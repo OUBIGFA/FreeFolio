@@ -29,6 +29,7 @@ type gitSyncHost interface {
 	clock() time.Time
 	cloudBusy() bool
 	flushForTask() bool
+	openSettings(tab string)
 	preferences() *prefs.Prefs
 	readAIKeys() (aiKeyring, error)
 	refreshTree()
@@ -484,6 +485,12 @@ func (gs *gitUIState) gitProvider(c gitsync.SpaceConfig) (agent.Provider, error)
 	return settings.NewProvider(), nil
 }
 func (gs *gitUIState) runGit(id, action string, automatic bool) {
+	gs.runGitAction(id, action, automatic, false)
+}
+
+// Quick sync uses the saved policy and discovers eligible changes, because the
+// sidebar has no file selection or commit-message editor. It stays a manual run.
+func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 	s := gs
 	if s.busy || s.broken {
 		return
@@ -493,7 +500,7 @@ func (gs *gitUIState) runGit(id, action string, automatic bool) {
 		return
 	}
 	cfg := *gs.gitSpaceConfig(id)
-	if automatic {
+	if automatic || quick {
 		var ok bool
 		cfg, ok = s.saved[id]
 		if !ok {
@@ -544,14 +551,17 @@ func (gs *gitUIState) runGit(id, action string, automatic bool) {
 			repo, e = g.Inspect(ctx, root)
 		}
 		initialFingerprint := repo.Fingerprint
-		if e == nil && !automatic && manualMessage != "" && messageFingerprint != "" && (action == "commit" || action == "sync" && cfg.Mode != "pull") && (messageFingerprint != repo.Fingerprint || !slices.Equal(paths, messagePaths)) {
+		if e == nil && !automatic && !quick && manualMessage != "" && messageFingerprint != "" && (action == "commit" || action == "sync" && cfg.Mode != "pull") && (messageFingerprint != repo.Fingerprint || !slices.Equal(paths, messagePaths)) {
 			e = errors.New(i18n.T("生成说明后改动已变化，请重新生成或清空说明"))
 		}
-		if e == nil && automatic {
+		if e == nil && (automatic || quick) {
 			paths = nil
 			for _, change := range repo.Changes {
 				if change.Staged && !change.ExcludedRemoval {
 					e = errors.New(i18n.T("仓库有已暂存的改动，自动同步已暂停"))
+					if quick {
+						e = errors.New(i18n.T("仓库有已暂存的改动，请先处理后再同步"))
+					}
 					break
 				}
 				if change.ExcludedRemoval || gitAutoPath(change.Path) {
@@ -601,7 +611,7 @@ func (gs *gitUIState) runGit(id, action string, automatic bool) {
 				commit := action == "commit" || action == "sync" && cfg.Mode != "pull"
 				if commit && len(paths) > 0 {
 					message = manualMessage
-					if automatic || message == "" {
+					if automatic || quick || message == "" {
 						switch cfg.MessageMode {
 						case "template":
 							message = gitsync.Template(cfg, started, len(paths))
@@ -678,7 +688,7 @@ func (gs *gitUIState) runGit(id, action string, automatic bool) {
 					s.message = fmt.Sprintf(i18n.T("已使用提交模板，OneBot 生成失败：%s"), fallback)
 				}
 			}
-			if e == nil && (action == "commit" || action == "sync") {
+			if e == nil && !quick && (action == "commit" || action == "sync") {
 				s.commitMessage = ""
 				s.messageFingerprint = ""
 				s.messagePaths = nil

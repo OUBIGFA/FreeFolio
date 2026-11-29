@@ -55,6 +55,8 @@ Windows 上，GCM 将令牌加密保存在 FreeFolio 配置目录的 `credential
 
 ## 登录与授权
 
+侧边栏的“立即同步”菜单在当前空间已启用 GitHub 同步时显示 GitHub。点击后按已保存的方向、排除规则和提交说明设置同步当前空间，无需先打开设置检查仓库。已有暂存改动时停止并提示，不代替用户提交；自动同步开关保持原值。
+
 1. 打开“设置 → GitHub 同步”，点击“连接 GitHub”
 2. 首次使用时等待组件准备完成，浏览器将自动打开 GitHub
 3. 登录并授权 Git Credential Manager，返回 FreeFolio 查看账号

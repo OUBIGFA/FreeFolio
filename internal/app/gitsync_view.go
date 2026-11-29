@@ -132,6 +132,28 @@ func gitInitial(login string) string {
 	return string(unicode.ToUpper(r))
 }
 
+// Only the active space's saved opt-in appears in the sidebar sync menu.
+func (gs *gitUIState) sidebarGitSyncItem(m *ui.Menu) bool {
+	sp := gs.host.spaces().ActiveSpace()
+	shown := sp != nil && !sp.IsExternal() && gs.saved[sp.ID].Enabled
+	if shown {
+		if m.Item("GitHub").Disabled(gs.busy || gs.broken || !gs.loaded || gs.host.cloudBusy()).Chosen() {
+			gs.runGitAction(sp.ID, "sync", false, true)
+		}
+	}
+	if gs.busy && !gs.loading {
+		if m.Item(i18n.T("取消 Git 同步")).Chosen() {
+			gs.cancelGit()
+		}
+	}
+	if gs.failed && !gs.busy {
+		if m.Item(i18n.T("解决 Git 同步问题")).Subtitle(strings.SplitN(gs.message, "\n", 2)[0]).Danger().Chosen() {
+			gs.host.openSettings(tabGit)
+		}
+	}
+	return shown
+}
+
 func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 	gs.initGitSync()
 	s := gs

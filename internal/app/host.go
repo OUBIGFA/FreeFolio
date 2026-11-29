@@ -282,6 +282,9 @@ func (a *App) documentSaved(d *document) {
 // gitBusy reports whether a Git operation is running.
 func (a *App) gitBusy() bool { return a.gitSync.busy }
 
+// sidebarGitSyncItem lets Git own its eligibility and action in the shared menu.
+func (a *App) sidebarGitSyncItem(m *ui.Menu) bool { return a.gitSync.sidebarGitSyncItem(m) }
+
 // trashBinDir is where deleted files keep their recovery copies.
 func (a *App) trashBinDir() string { return a.bin.Dir }
 

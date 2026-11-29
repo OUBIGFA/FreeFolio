@@ -614,7 +614,7 @@ func TestSidebarCloudSyncProblemHints(t *testing.T) {
 	a.cloud.message = "同步失败：网络超时\n详细信息"
 	a.cloud.conflicts = []cloudConflict{{space: a.state.Active, name: "Personal", detail: cloudsync.Conflict{Path: "Welcome.md"}}}
 	settle(tt)
-	for _, label := range []string{"云端同步", "解决同步问题"} {
+	for _, label := range []string{"云端同步", "立即同步"} {
 		info, ok := tt.Access(label)
 		if !ok || !strings.Contains(info.Description, "同步失败：网络超时") || !strings.Contains(info.Description, "1 个冲突待处理") || strings.Contains(info.Description, "详细信息") {
 			t.Fatalf("%s tooltip=%q", label, info.Description)

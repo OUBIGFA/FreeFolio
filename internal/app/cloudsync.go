@@ -58,6 +58,7 @@ type cloudHost interface {
 	clock() time.Time
 	flushForTask() bool
 	gitBusy() bool
+	sidebarGitSyncItem(m *ui.Menu) bool
 	invalidateResolvedImages()
 	openSettings(tab string)
 	refreshSearch()
@@ -152,12 +153,21 @@ func (cs *cloudState) setCloudProviderEnabled(provider string, enabled bool) {
 }
 
 func (cs *cloudState) startCloudSync(probe, manual bool) {
+	cs.startCloudSyncFor(probe, manual, "", "")
+}
+
+// A sidebar choice scopes this run without changing the saved services or spaces.
+func (cs *cloudState) startCloudSyncFor(probe, manual bool, provider, spaceID string) {
 	s := cs
 	// Explicit decisions belong to this attempt only, including failed preflight
 	// and a busy peer. Never let an automatic retry inherit an overwrite.
 	reconcile, resolutions, resolveTarget, recheck := s.reconcile, s.resolve, s.resolveTarget, s.recheck
 	s.reconcile, s.confirmReconcile, s.resolveTarget = "", "", ""
 	s.resolve, s.recheck = nil, false
+	if provider != "" {
+		// A fresh sidebar action cannot reuse an explicit recovery decision.
+		reconcile, resolutions, resolveTarget, recheck = "", nil, "", false
+	}
 	if !probe && cs.host.gitBusy() {
 		// Automatic jobs retain their due time until the other writer finishes.
 		if manual {
@@ -178,6 +188,16 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 	}
 	c := s.config
 	c.Spaces = maps.Clone(c.Spaces)
+	if provider != "" {
+		remote, selected := c.Spaces[spaceID]
+		if !selected || !slices.Contains(c.ActiveProviders(), provider) {
+			return
+		}
+		c.Provider = provider
+		c.Providers = []string{provider}
+		c.Spaces = map[string]string{spaceID: remote}
+		resolveTarget = c.TargetID()
+	}
 	if reconcile != "" {
 		c.Spaces = map[string]string{s.recovery.space: s.recovery.remote}
 	}
@@ -243,7 +263,7 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 	}
 	go func() {
 		defer cancel()
-		out := cloudOutcome{probe: probe, onlyTarget: onlyTarget}
+		out := cloudOutcome{probe: probe, onlyTarget: onlyTarget, onlySpace: spaceID}
 		if reconcile != "" {
 			out.onlySpace = spaces[0].ID
 		}
@@ -918,49 +938,35 @@ func (cs *cloudState) cloudProblem() string {
 	return strings.Join(parts, " · ")
 }
 
-// sidebarCloudActions renders compact cloud-sync icons in the sidebar footer:
-// a direct sync/cancel button and a quick menu for toggling spaces and settings.
+// sidebarCloudActions offers a per-service sync menu and cloud configuration.
 func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 	t := c.Theme()
 	s := cs
 	cfg := &s.config
 	locked := s.busy || s.broken
 
-	// Direct Sync Now / Cancel Sync button.
+	// Keep the menu available even when no service is enabled, so its empty
+	// state explains why there is nothing to synchronize in this space.
 	syncLabel := i18n.T("立即同步")
 	syncTip := syncLabel
-	syncIcon := iconCloudSync
-	syncDisabled := !cfg.Enabled || s.broken
 	if s.busy {
-		syncLabel = i18n.T("取消同步")
-		syncTip = syncLabel
 		if s.message != "" {
 			syncTip += " · " + strings.SplitN(s.message, "\n", 2)[0]
 		}
-		syncIcon = iconX
-		syncDisabled = false
 	} else if p := cs.cloudProblem(); p != "" {
-		syncLabel = i18n.T("解决同步问题")
-		syncTip = syncLabel + " · " + p
-		syncDisabled = false
-	} else if syncDisabled {
-		syncTip = i18n.T("立即同步（未启用云端同步）")
+		syncTip += " · " + p
 	} else if !s.last.IsZero() {
 		syncTip = fmt.Sprintf(i18n.T("立即同步 · 上次 %s"), s.last.Format("15:04:05"))
 	}
-	syncBtn := iconButton(c, "sidebar-cloud-sync", syncIcon, syncLabel, syncTip, syncDisabled).Size(28, 28)
+	syncBtn := iconButton(c, "sidebar-cloud-sync", iconCloudSync, syncLabel, syncTip, false).Size(28, 28).Role(ui.RoleMenuButton)
 	if s.busy {
 		syncBtn.TextColor(t.Success).Background(t.Success.Alpha(0.10))
 	}
-	if syncBtn.Clicked() {
-		if s.busy {
-			cs.cancelCloudSync()
-		} else if s.failed || len(s.conflicts) > 0 {
-			cs.host.openSettings(tabCloud)
-		} else {
-			cs.startCloudSync(false, true)
-		}
-	}
+	syncBtn.PopoverMenuButton(cs.sidebarSyncMenu, ui.PopoverMenuButtonOptions{
+		// The service labels need only their natural width, not the toolkit's
+		// minimum width reserved for general action menus.
+		Panel: func(panel ui.Element) { panel.MinWidth(0) },
+	})
 
 	// Cloud Sync quick menu: choose sync spaces, toggle enabled, test, or open settings.
 	cloudTip := i18n.T("云端同步") + " · " + cs.cloudSummary()
@@ -993,9 +999,7 @@ func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 				cs.cancelCloudSync()
 			}
 		} else {
-			if m.Item(i18n.T("立即同步")).Disabled(locked || !cfg.Enabled).Chosen() {
-				cs.startCloudSync(false, true)
-			}
+			m.Submenu(i18n.T("立即同步"), cs.sidebarSyncMenu)
 		}
 		m.Submenu(i18n.T("选择同步空间"), func(sub *ui.Menu) {
 			shown := 0
@@ -1038,6 +1042,33 @@ func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 			cs.host.openSettings(tabCloud)
 		}
 	})
+}
+
+// Both sidebar entry points use the same explicit service selection.
+func (cs *cloudState) sidebarSyncMenu(m *ui.Menu) {
+	shown := cs.host.sidebarGitSyncItem(m)
+	sp := cs.host.spaces().ActiveSpace()
+	if sp != nil && !sp.IsExternal() && cs.config.Enabled && cs.config.Spaces[sp.ID] != "" {
+		for _, provider := range cs.config.ActiveProviders() {
+			shown = true
+			if m.Item(cloudProviderName(provider)).Disabled(cs.busy || cs.broken || cs.host.gitBusy()).Chosen() {
+				cs.startCloudSyncFor(false, true, provider, sp.ID)
+			}
+		}
+	}
+	if !shown {
+		m.Item(i18n.T("当前空间未启用同步")).Disabled(true)
+	}
+	if cs.busy {
+		if m.Item(i18n.T("取消同步")).Chosen() {
+			cs.cancelCloudSync()
+		}
+	}
+	if p := cs.cloudProblem(); p != "" {
+		if m.Item(i18n.T("解决同步问题")).Subtitle(p).Danger().Chosen() {
+			cs.host.openSettings(tabCloud)
+		}
+	}
 }
 
 type cloudFieldSpec struct {

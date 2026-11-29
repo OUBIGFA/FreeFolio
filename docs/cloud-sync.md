@@ -26,6 +26,13 @@ A service failure is reported without skipping the other enabled service. Progre
 conflicts and recovery choices name the service; an explicit conflict or overwrite
 choice applies only to its original destination.
 
+The sidebar **Sync now** button opens a menu of the active space's enabled
+GitHub, WebDAV and S3 services. Choosing one synchronizes only that service and
+space; opening the menu does not start a transfer. Cloud services appear only
+when cloud sync is on and the active space is selected. The menu also retains
+cancellation and cloud problem-resolution actions. Settings and automatic cloud
+sync continue to visit all selected spaces and enabled services.
+
 Git and cloud file operations run in sequence to protect local files. An automatic
 job waits for the active operation and keeps its schedule. A manual operation
 asked to run during another transfer reports that it is busy; no configuration
