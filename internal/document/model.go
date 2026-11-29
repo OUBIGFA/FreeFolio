@@ -213,6 +213,10 @@ func (b *Block) Text() string {
 
 func (b *Block) Clone() *Block {
 	out := *b
+	if b.MapList != nil {
+		placement := *b.MapList
+		out.MapList = &placement
+	}
 	out.Runs = append([]Run(nil), b.Runs...)
 	out.Comments = append([]InlineComment(nil), b.Comments...)
 	out.Widths = append([]float32(nil), b.Widths...)

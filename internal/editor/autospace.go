@@ -1,10 +1,8 @@
 package editor
 
 import (
-	"unicode"
-	"unicode/utf8"
-
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/editrules"
 )
 
 // spaced puts a space before text typed at a collapsed caret where it
@@ -22,19 +20,5 @@ func (e *Editor) spaced(text string, at int) string {
 	}
 	block := leaf.Block.Text()
 	before := block[:document.ByteOffset(block, at-leaf.Start)]
-	if before == "" {
-		return text
-	}
-	prev, _ := utf8.DecodeLastRuneInString(before)
-	next, _ := utf8.DecodeRuneInString(text)
-	if han(prev) && latin(next) || latin(prev) && han(next) {
-		return " " + text
-	}
-	return text
+	return editrules.Spaced(before, text)
 }
-
-func han(r rune) bool { return unicode.Is(unicode.Han, r) }
-
-// latin is an ASCII letter or digit: other scripts and punctuation take no
-// space.
-func latin(r rune) bool { return r < 128 && (unicode.IsLetter(r) || unicode.IsDigit(r)) }

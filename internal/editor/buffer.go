@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/wordboundary"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -333,50 +333,37 @@ func (b *Buffer) boundary(at, direction int) int {
 
 func (b *Buffer) wordBoundary(at, direction int) int {
 	at = b.clamp(at)
-	spaces := direction < 0
 	for {
-		l := b.Engine.LeafAt(at)
-		text := l.Block.Text()
-		i := ui.UTF16ByteOffset(text, at-l.Start)
+		leaf := b.Engine.LeafAt(at)
+		text := leaf.Block.Text()
+		local := ui.UTF16ByteOffset(text, at-leaf.Start)
+		moved := wordboundary.Move(text, local, direction)
 		if direction < 0 {
-			for i > 0 {
-				r, n := utf8.DecodeLastRuneInString(text[:i])
-				if unicode.IsSpace(r) {
-					if !spaces {
-						return at
-					}
-				} else {
-					spaces = false
-				}
-				i -= n
-				at -= runeUnits(r)
+			if moved > 0 || strings.TrimSpace(text[:local]) != "" {
+				return leaf.Start + ui.UTF16Len(text[:moved])
 			}
-			if at == 0 || !spaces {
-				return at
+			if leaf.Start == 0 {
+				return 0
 			}
-			at-- // the separator belongs to the preceding leaf
-		} else {
-			for i < len(text) {
-				r, n := utf8.DecodeRuneInString(text[i:])
-				if unicode.IsSpace(r) {
-					spaces = true
-				} else if spaces {
-					return at
-				}
-				i += n
-				at += runeUnits(r)
-			}
-			if at == b.Len() {
-				return at
-			}
-			spaces = true
-			at++
+			at = leaf.Start - 1
+			continue
 		}
+		if moved < len(text) {
+			return leaf.Start + ui.UTF16Len(text[:moved])
+		}
+		// Finishing a word also crosses trailing whitespace, including the
+		// synthetic separators of empty paragraphs/table cells, but never the
+		// next word. Read only those leaves instead of flattening the document.
+		end := leaf.End
+		for end < b.Len() {
+			next := b.Engine.LeafAt(end + 1)
+			content := next.Block.Text()
+			rest := strings.TrimLeftFunc(content, unicode.IsSpace)
+			if rest != "" {
+				return next.Start + ui.UTF16Len(content[:len(content)-len(rest)])
+			}
+			end = next.End
+		}
+		return b.Len()
 	}
-}
-func runeUnits(r rune) int {
-	if r > 0xffff {
-		return 2
-	}
-	return 1
 }

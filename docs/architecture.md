@@ -190,11 +190,16 @@ invoke the same engine operations as the command palette.
 The engine indexes leaf IDs and keeps UTF-16 and UTF-8 lengths in two Fenwick
 trees. Text edits update lengths in logarithmic time; absolute positions are
 resolved on demand instead of rewriting every following leaf. Input range
-conversion and word navigation read only intersecting leaves. A flattened
+conversion and word navigation read only intersecting leaves. Word selection,
+movement and deletion share `internal/wordboundary` (UAX #29 and pinned ICU CJK
+data). Pairing, mixed-script spacing and Markdown prefix decisions live in the
+UI-independent `internal/editrules` package. A flattened
 display string is materialized only for consumers that need the whole value.
 The writing surface supplies its accessibility value through MyGo's lazy
-`Access` callback, retaining the full display text, including preedit. MyGo
-0.7.4 keeps that callback's node type internal; a small generic bridge infers
+`Access` callback, including preedit for ordinary documents and a bounded
+selection window for long documents. Visible blocks additionally expose heading,
+list, image, table and cell semantics using the same layout and stable IDs. MyGo
+keeps that callback's node type internal; a small generic bridge infers
 the type and sets its exported `Value` field through reflection, without unsafe
 access or a toolkit fork.
 
@@ -202,8 +207,8 @@ Consecutive text-only revisions reshape the affected top-level block and
 resolve retained rows' text positions lazily. A heading also updates its
 outline label; a table rebuilds its own geometry with the shared merged-cell
 layouter. Height changes translate following geometry without reshaping
-unrelated blocks. This translation remains linear in the following geometry;
-unchanged-height edits skip it. Columns, structural edits and missed revisions
+unrelated blocks. Virtualized layouts apply lazy suffix offsets; the ordinary
+layout retains its linear geometry fallback. Unchanged-height edits skip it. Columns, structural edits and missed revisions
 use the complete-layout fallback. Spatial bounding trees select visible rows
 and decorations in paint order and prune caret hit-test candidates, including
 columns and merged cells. Height changes refit the actual translated float32
@@ -217,7 +222,13 @@ matches; query or structural changes rebuild matches. Footnote references
 are cached by block ID and reparsed only for the edited leaf; reference changes
 recompute numbering, while formatting and structural changes rebuild the
 index. Text-only undo owns affected runs; bounded history evicts old entries
-without shifting the entire history slice. These caches do not alter the saved
+without shifting the entire history slice. Structural history shares private
+immutable blocks, while public snapshots remain independent mutable copies. A
+32 MiB conservative history allowance supplements the 200-entry limit. Structural
+transactions validate before publication and roll back errors or panics. Optional
+in-memory committed-change logs replay source-checked edits without depending on
+clock or random IDs. See [editor upgrade](editor-upgrade.md) for exact scope.
+These caches do not alter the saved
 format or the committed-text contract.
 
 IME preedit edits a temporary model. Candidate updates within a leaf use the

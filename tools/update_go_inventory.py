@@ -28,6 +28,8 @@ KNOWN_LICENSES = {
     "github.com/richardlehane/mscfb": "Apache-2.0",
     "github.com/richardlehane/msoleps": "Apache-2.0",
     "github.com/tetratelabs/wazero": "Apache-2.0",
+    # Indirect test dependency of onnxruntime_purego; license verified in module.
+    "github.com/up-zero/gotool": "MIT",
     "github.com/xdg-go/stringprep": "Apache-2.0",
     "github.com/yuin/goldmark": "MIT",
     # Files ported from libyaml are MIT; the rest is Apache-2.0.

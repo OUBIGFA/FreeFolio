@@ -2,39 +2,16 @@ package editor
 
 import (
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/editrules"
 	"github.com/egoist/mygo/ui"
 )
 
 type autoPair struct {
 	start, end  int
 	open, close string
-}
-
-var bracketPairs = map[string][2]string{
-	"(":  {"(", ")"},
-	"[":  {"[", "]"},
-	"{":  {"{", "}"},
-	"\"": {"“", "”"},
-	"'":  {"‘", "’"},
-	"$":  {"$", "$"},
-	"「":  {"「", "」"},
-	"『":  {"『", "』"},
-	"（":  {"（", "）"},
-	"【":  {"【", "】"},
-	"《":  {"《", "》"},
-	"“":  {"“", "”"},
-	"‘":  {"‘", "’"},
-}
-
-func pairCloserMatches(close, typed string) bool {
-	if close == typed {
-		return true
-	}
-	return (close == "”" && typed == "\"") || (close == "’" && typed == "'")
 }
 
 func (e *Editor) inInlineMathAt(pos int) bool {
@@ -88,7 +65,7 @@ func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
 		for i := len(e.pairs) - 1; i >= 0; i-- {
 			p := e.pairs[i]
 			clLen := document.Len(p.close)
-			if p.end == target.Start && pairCloserMatches(p.close, text) && e.slice(p.end, p.end+clLen) == p.close {
+			if p.end == target.Start && editrules.CloserMatches(p.close, text) && e.slice(p.end, p.end+clLen) == p.close {
 				if text == "$" && e.upgradeEmptyDollarPair(l, target.Start) {
 					return true
 				}
@@ -111,18 +88,7 @@ func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
 			return true
 		}
 	}
-	pair, ok := bracketPairs[text]
-	if utf8.RuneCountInString(text) != 1 {
-		ok = false
-	}
-	if ok && inMath && (text == "\"" || text == "'" || text == "$") {
-		ok = false
-	}
-	// Quotes inside an HTML tag or comment are its attribute quotes, typed
-	// as they are: never paired or curled.
-	if ok && (text == "\"" || text == "'") && e.inOpenHTMLTag(target.Start, l.Start) {
-		ok = false
-	}
+	open, close, ok := editrules.Pair(editrules.PairContext{Typed: text, Math: inMath, HTML: e.inOpenHTMLTag(target.Start, l.Start)})
 	if !ok {
 		if e.trySmartInput(r, text) {
 			return true
@@ -141,7 +107,6 @@ func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
 		e.pairRevision = e.Revision()
 		return true
 	}
-	open, close := pair[0], pair[1]
 	if target.Start > l.Start {
 		before := e.slice(l.Start, target.Start)
 		prev, _ := utf8.DecodeLastRuneInString(before)
@@ -152,21 +117,12 @@ func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
 			e.tryCompileDisplayMathParagraph()
 			return true
 		}
-		if prev == '\\' || (text == "'" || text == "\"") && (unicode.IsLetter(prev) || unicode.IsDigit(prev)) || text == "$" && prev == '$' || strings.Contains(before, "://") {
-			e.pairs = nil
-			return false
-		}
 	}
-	// Quotes within a word are literal; selected words are still wrapped.
-	if target.Start == target.End && target.End < l.End {
-		next, _ := utf8.DecodeRuneInString(e.slice(target.End, l.End))
-		if (text == "'" || text == "\"") && (unicode.IsLetter(next) || unicode.IsDigit(next)) {
-			return false
-		}
-		if text == "$" && (unicode.IsDigit(next) || next == '$') {
-			return false
-		}
+	if _, _, allowed := editrules.Pair(editrules.PairContext{Typed: text, Before: e.slice(l.Start, target.Start), After: e.slice(target.End, l.End), Selected: target.Start != target.End}); !allowed {
+		e.pairs = nil
+		return false
 	}
+
 	a, z := target.Start, target.End
 	nOpen, nClose := document.Len(open), document.Len(close)
 	selected := e.slice(a, z)

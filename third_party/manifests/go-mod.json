@@ -1,11 +1,11 @@
 {
-  "goModSha256": "c62648612167403112e3af7ee30ab65df8d4d4e75af3de446138188d88c00722",
-  "goSumSha256": "0b7e9dbde89d9c52a07e1041d396d37f012c650c315cadfa9bf58bfc0c8774c6",
+  "goModSha256": "eec1826233cb4737f9c894b44f511e6ba4640fb7be59fb94f8ac5792ac6cb49a",
+  "goSumSha256": "3c8c844de4f4f6da58b009318cceb49d335b29ba7bcb0d701347dcd081482543",
   "modules": [
     {
       "module": "github.com/clipperhouse/uax29/v2",
       "version": "v2.7.0",
-      "relation": "indirect",
+      "relation": "direct",
       "sourceUrl": "https://github.com/clipperhouse/uax29/v2",
       "archiveHash": "h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=",
       "goModHash": "h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=",
@@ -160,6 +160,16 @@
       "archiveHash": "h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZopYU=",
       "goModHash": "h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=",
       "spdxLicenseId": "Apache-2.0",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/up-zero/gotool",
+      "version": "v0.0.0-20260105010850-4a05e8fadd54",
+      "relation": "transitive",
+      "sourceUrl": "https://github.com/up-zero/gotool",
+      "archiveHash": "h1:am0pSei7ialD/EsBcWDo+gu2yVcCZz0Hv7ksOKJQll0=",
+      "goModHash": "h1:+jwIpLHojqHUvbEmNXv/F5acdHSEkJIbNXRqT1IE78I=",
+      "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {

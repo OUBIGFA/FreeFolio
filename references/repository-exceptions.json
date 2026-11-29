@@ -184,6 +184,14 @@
       "bytes": 14232970,
       "sha256": "630ab9f0e12f6115c65af0b1681b09321769178e0847254457ca91a159049dc1",
       "allowOversize": true
+    },
+    {
+      "path": "internal/wordboundary/dictionary.bin.gz",
+      "reason": "Compact Unicode CJK dictionary for native word selection, movement and deletion",
+      "source": "ICU release-78.3 cjdict.txt; tools/build_word_dictionary.py",
+      "license": "Unicode-3.0 AND BSD-3-Clause AND LicenseRef-ICU-CJK",
+      "bytes": 1867038,
+      "sha256": "a51e153afaa6d54eb7f87835fae0d85e24c48b0825a42dba55ec0d93192f6c1e"
     }
   ]
 }

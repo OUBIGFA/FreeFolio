@@ -895,6 +895,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 				surface = ui.Box(c.Key("writing-surface")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0).
 					HandleTextInput(e).Role(ui.RoleTextField).Label(i18n.T("文档")).FocusRing(false)
 				accessTextValue(surface.Access, e.accessText)
+				e.accessStructure(c)
 				if e.RequestFocus {
 					e.blurStage = blurIdle
 					// The editor reveals the caret explicitly. Returning focus from

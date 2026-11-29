@@ -4,9 +4,9 @@ import (
 	"math"
 	"runtime"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/wordboundary"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -798,23 +798,8 @@ func (e *Editor) selectWord(at int) {
 		return
 	}
 	text := e.slice(a, z)
-	start := ui.UTF16ByteOffset(text, at-a)
-	end := start
-	for start > 0 {
-		r, n := utf8.DecodeLastRuneInString(text[:start])
-		if strings.ContainsRune(" \t\r\n", r) {
-			break
-		}
-		start -= n
-	}
-	for end < len(text) {
-		r, n := utf8.DecodeRuneInString(text[end:])
-		if strings.ContainsRune(" \t\r\n", r) {
-			break
-		}
-		end += n
-	}
-	e.SetSelection(a+ui.UTF16Len(text[:start]), a+ui.UTF16Len(text[:end]))
+	span := wordboundary.At(text, ui.UTF16ByteOffset(text, at-a))
+	e.SetSelection(a+ui.UTF16Len(text[:span.Start]), a+ui.UTF16Len(text[:span.End]))
 }
 
 func runStyleAfter(l document.Leaf, docPos int) document.Style {

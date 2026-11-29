@@ -1,6 +1,7 @@
 package document
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/editrules"
 	"slices"
 	"strings"
 )
@@ -15,6 +16,10 @@ type Snapshot struct {
 // Engine applies structural changes atomically and owns one history for every
 // paragraph, table cell and column. Snapshots never alias mutable documents.
 type Engine struct {
+	frozen        FrozenDocument
+	recorder      *editRecorder
+	historyBudget int
+
 	editGroup            string
 	lastEditGroup        string
 	ReadOnly             bool // Session reading lock; does not change the stored document.
@@ -93,18 +98,9 @@ func (e *Engine) Edit(change func()) {
 		change()
 		return
 	}
-	e.depth++
-	defer func() { e.depth--; e.indexDoc = nil }()
-	e.notifyBeforeChange()
-	before := e.Capture()
-	change()
-	dropStrayColors(e.Doc.Blocks)
-	if SameDocument(before.Doc, e.Doc) {
-		return
+	if err := e.TryEdit(func() error { change(); return nil }); err != nil {
+		panic(err)
 	}
-	e.recordUndo(historyEntry{state: before})
-	e.version++
-	e.revision++
 }
 
 // EditGrouped publishes edits immediately while retaining one undo baseline
@@ -188,8 +184,11 @@ func (e *Engine) Undo() {
 	entry := e.undo[len(e.undo)-1]
 	e.redo = append(e.redo, e.captureHistory(entry.blockID))
 	e.restoreHistory(entry)
+	e.undo[len(e.undo)-1] = historyEntry{}
 	e.undo = e.undo[:len(e.undo)-1]
+	e.trimHistory()
 	e.version++
+	e.recordPublished()
 }
 
 func (e *Engine) Redo() {
@@ -203,8 +202,11 @@ func (e *Engine) Redo() {
 	entry := e.redo[len(e.redo)-1]
 	e.undo = append(e.undo, e.captureHistory(entry.blockID))
 	e.restoreHistory(entry)
+	e.redo[len(e.redo)-1] = historyEntry{}
 	e.redo = e.redo[:len(e.redo)-1]
+	e.trimHistory()
 	e.version++
+	e.recordPublished()
 }
 
 func styleAtRange(runs []Run, start, a, z int) Style {
@@ -426,18 +428,6 @@ func splitRunsByNewline(runs []Run) [][]Run {
 	return out
 }
 
-func isOrderedListPrefix(s string) bool {
-	if len(s) < 3 || len(s) > 5 || !strings.HasSuffix(s, ". ") {
-		return false
-	}
-	for i := 0; i < len(s)-2; i++ {
-		if s[i] < '0' || s[i] > '9' {
-			return false
-		}
-	}
-	return true
-}
-
 func (e *Engine) autoformat(inserted string) {
 	if inserted != " " || e.Anchor != e.Caret {
 		return
@@ -463,36 +453,7 @@ func (e *Engine) autoformat(inserted string) {
 		return
 	}
 	prefix := rawPrefix[lead:]
-	kind, level, checked := "", 0, false
-	if b.Kind == "bullet" {
-		switch prefix {
-		case "[] ", "[ ] ":
-			kind = "task"
-		case "[x] ", "[X] ":
-			kind, checked = "task", true
-		}
-	} else {
-		switch prefix {
-		case "# ", "## ", "### ", "#### ", "##### ", "###### ":
-			kind, level = "heading", len(prefix)-1
-		case "- ", "* ", "+ ":
-			kind = "bullet"
-		case "> ":
-			kind = "quote"
-		case "[] ", "[ ] ":
-			kind = "task"
-		case "[x] ", "[X] ":
-			kind, checked = "task", true
-		case "``` ":
-			kind = "code"
-		case "$$ ":
-			kind = "math"
-		default:
-			if isOrderedListPrefix(prefix) {
-				kind = "numbered"
-			}
-		}
-	}
+	kind, level, checked := editrules.MarkdownPrefix(b.Kind, prefix)
 	if kind == "" {
 		return
 	}
@@ -912,7 +873,7 @@ func (e *Engine) applyFormat(change func(*Style)) {
 				if !slices.Equal(runs, next) {
 					e.notifyBeforeLeafChange(first.Block.ID, runs)
 					i := e.leafIDs[first.Block.ID]
-					entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, first.Block.ID, slices.Clone(runs), slices.Clone(first.Block.Comments)}
+					entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, first.Block.ID, slices.Clone(runs), slices.Clone(first.Block.Comments), 0}
 					first.Block.Runs = next
 					e.recordUndo(entry)
 					e.version++

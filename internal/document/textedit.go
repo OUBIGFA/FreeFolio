@@ -26,6 +26,7 @@ type historyEntry struct {
 	blockID  string
 	runs     []Run
 	comments []InlineComment
+	charge   int
 }
 
 func (e *Engine) recordUndo(entry historyEntry) {
@@ -34,21 +35,19 @@ func (e *Engine) recordUndo(entry historyEntry) {
 		return
 	}
 	e.lastEditGroup = e.editGroup
+	entry.charge = historyCharge(entry)
 	e.undo = append(e.undo, entry)
-	if len(e.undo) > 200 {
-		e.undo[0] = historyEntry{}
-		e.undo = e.undo[1:]
-	}
 	e.redo = nil
+	e.trimHistory()
 }
 
 func (e *Engine) captureHistory(id string) historyEntry {
 	if id != "" {
 		if leaf, ok := e.LeafByID(id); ok {
-			return historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, id, slices.Clone(leaf.Block.Runs), slices.Clone(leaf.Block.Comments)}
+			return chargedHistory(historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, id, slices.Clone(leaf.Block.Runs), slices.Clone(leaf.Block.Comments), 0})
 		}
 	}
-	return historyEntry{state: e.Capture()}
+	return chargedHistory(historyEntry{state: e.sharedCapture()})
 }
 
 func (e *Engine) restoreHistory(entry historyEntry) {
@@ -124,7 +123,7 @@ func (e *Engine) replaceTextWithOptions(a, z int, text string, committed, allowA
 	nextComments := ShiftComments(b.Comments, a-first.Start, z-first.Start, Len(text), (first.End-first.Start)-(z-a)+Len(text))
 	var entry historyEntry
 	if committed {
-		entry = historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, b.ID, slices.Clone(b.Runs), slices.Clone(b.Comments)}
+		entry = historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, b.ID, slices.Clone(b.Runs), slices.Clone(b.Comments), 0}
 	}
 	e.Anchor, e.Caret = a+Len(text), a+Len(text)
 	e.applyTypingAfterReplace(text, style, false)
@@ -240,7 +239,7 @@ func (e *Engine) CommitLeaf(s LeafState, a, z int, text string) bool {
 		e.notifyBeforeLeafChange(s.BlockID, s.Runs)
 	}
 	if netChanged {
-		entry := historyEntry{Snapshot{Anchor: s.Anchor, Caret: s.Caret, Typing: s.Typing, Explicit: s.Explicit}, s.BlockID, slices.Clone(s.Runs), slices.Clone(s.Comments)}
+		entry := historyEntry{Snapshot{Anchor: s.Anchor, Caret: s.Caret, Typing: s.Typing, Explicit: s.Explicit}, s.BlockID, slices.Clone(s.Runs), slices.Clone(s.Comments), 0}
 		e.recordUndo(entry)
 		e.version++
 	}
@@ -275,7 +274,7 @@ func (e *Engine) ReplaceBlockRuns(id string, runs []Run, anchor, caret int, typi
 		before := b.Text()
 		after := blockText(next)
 		nextComments := shiftCommentsByDiff(b.Comments, before, after)
-		entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, id, slices.Clone(b.Runs), slices.Clone(b.Comments)}
+		entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, id, slices.Clone(b.Runs), slices.Clone(b.Comments), 0}
 		b.Runs = next
 		b.Comments = nextComments
 		e.recordUndo(entry)
@@ -309,7 +308,7 @@ func (e *Engine) ReplaceBlockRunsAndComments(id string, runs []Run, comments []I
 		e.notifyBeforeChange()
 		before := b.Text()
 		after := blockText(next)
-		entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, id, slices.Clone(b.Runs), slices.Clone(b.Comments)}
+		entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, id, slices.Clone(b.Runs), slices.Clone(b.Comments), 0}
 		b.Runs = next
 		b.Comments = nextComments
 		e.recordUndo(entry)
@@ -345,4 +344,5 @@ func (e *Engine) publishTextChange(index int, before, after string) {
 	e.unitIndex.add(index, delta)
 	e.byteIndex.add(index, byteDelta)
 	e.indexDoc, e.indexRevision = e.Doc, e.revision
+	e.recordPublished()
 }
