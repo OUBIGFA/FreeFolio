@@ -73,25 +73,28 @@ type cloudHost interface {
 }
 
 type cloudState struct {
-	host            cloudHost
-	config          cloudsync.Config
-	broken          bool
-	message         string
-	failed, busy    bool
-	cancel          context.CancelFunc
-	done            chan cloudOutcome
-	guards          chan cloudGuard
-	next, due, last time.Time
-	day             string
-	count, retries  int
-	started         bool
-	conflicts       []cloudConflict
-	resolve         map[string]map[string]cloudsync.Resolution
-	resolveTarget   string
-	progress        *atomic.Pointer[cloudProgress]
-	lastError       error
-	recheck         bool
-	recoveryFocus   string
+	host cloudHost
+	// scheduleMore and safetyMore show the less used rows of the schedule
+	// and safety cards (settingsDisclosure).
+	scheduleMore, safetyMore bool
+	config                   cloudsync.Config
+	broken                   bool
+	message                  string
+	failed, busy             bool
+	cancel                   context.CancelFunc
+	done                     chan cloudOutcome
+	guards                   chan cloudGuard
+	next, due, last          time.Time
+	day                      string
+	count, retries           int
+	started                  bool
+	conflicts                []cloudConflict
+	resolve                  map[string]map[string]cloudsync.Resolution
+	resolveTarget            string
+	progress                 *atomic.Pointer[cloudProgress]
+	lastError                error
+	recheck                  bool
+	recoveryFocus            string
 
 	recovery                    *cloudRecoveryTarget
 	reconcile, confirmReconcile string
@@ -629,47 +632,47 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 
 	settingsHeading(c, i18n.T("云端同步"))
 
-	// Overview: enable switch, primary actions, and immediate status feedback.
-	settingsGroup(c, "cloud-overview", func() {
-		settingDetailRow(c, "enabled", i18n.T("启用云端同步"), cs.cloudSummary(), func() {
-			enabled := cfg.Enabled
-			if ui.Switch(c.Key("control"), &enabled).Label(i18n.T("启用云端同步")).Disabled(locked).Changed() {
-				cs.setCloudEnabled(enabled)
+	// Overview: the page's state, its main switch and actions, and what
+	// went wrong with the way out, on one card above the details.
+	tone := ""
+	if s.broken || s.failed {
+		tone = "danger"
+	}
+	settingsOverview(c, "cloud-overview", i18n.T("启用云端同步"), cs.cloudSummary(), tone, func() {
+		enabled := cfg.Enabled
+		if ui.Switch(c.Key("control"), &enabled).Label(i18n.T("启用云端同步")).Disabled(locked).Changed() {
+			cs.setCloudEnabled(enabled)
+		}
+	}, func() {
+		if ui.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || !cfg.Enabled).Clicked() {
+			if cs.saveCloudSync() {
+				cs.startCloudSync(false, true)
 			}
+		}
+		if s.busy && ui.Button(c.Key("cancel"), i18n.T("取消同步")).Clicked() {
+			cs.cancelCloudSync()
+		}
+		if ui.Button(c.Key("probe"), i18n.T("测试连接")).Disabled(locked).Clicked() {
+			if cs.saveCloudSync() {
+				cs.startCloudSync(true, true)
+			}
+		}
+		if ui.Button(c.Key("save"), i18n.T("保存同步设置")).Disabled(locked).Clicked() {
+			cs.saveCloudSync()
+		}
+	}, func() {
+		if s.message == "" {
+			return
+		}
+		col, bg := t.TextMuted, t.SurfaceHover
+		if s.failed {
+			col, bg = t.Danger, t.Danger.Alpha(0.08)
+		}
+		ui.Row(c.Key("status-bar")).Padding(12, 16).Radius(controlRadius).Background(bg).Children(func() {
+			ui.Text(c.Key("status"), s.message).FontSize(13).TextColor(col).LineHeight(1.5).Grow(1)
 		})
-		settingsSeparator(c)
-		ui.Row(c.Key("cloud-actions")).Padding(settingsRowInset(c), 0).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-			if ui.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || !cfg.Enabled).Clicked() {
-				if cs.saveCloudSync() {
-					cs.startCloudSync(false, true)
-				}
-			}
-			if s.busy && ui.Button(c.Key("cancel"), i18n.T("取消同步")).Clicked() {
-				cs.cancelCloudSync()
-			}
-			if ui.Button(c.Key("probe"), i18n.T("测试连接")).Disabled(locked).Clicked() {
-				if cs.saveCloudSync() {
-					cs.startCloudSync(true, true)
-				}
-			}
-			if ui.Button(c.Key("save"), i18n.T("保存同步设置")).Disabled(locked).Clicked() {
-				cs.saveCloudSync()
-			}
-		})
-		if s.message != "" {
-			settingsSeparator(c)
-			col := t.TextMuted
-			bg := ui.Transparent
-			if s.failed {
-				col = t.Danger
-				bg = t.Danger.Alpha(0.08)
-			}
-			ui.Row(c.Key("status-bar")).Padding(16, 24).Radius(controlRadius).Background(bg).Children(func() {
-				ui.Text(c.Key("status"), s.message).FontSize(12).TextColor(col).LineHeight(1.45).Grow(1)
-			})
-			if s.failed && !s.busy {
-				cs.cloudRecoveryActions(c)
-			}
+		if s.failed && !s.busy {
+			cs.cloudRecoveryActions(c)
 		}
 	})
 
@@ -727,6 +730,7 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 				cfg.Provider = []string{"webdav", "s3"}[provider]
 			}
 		})
+		settingsSeparator(c)
 		providerLabel := i18n.T("启用 WebDAV 同步")
 		if cfg.Provider == "s3" {
 			providerLabel = i18n.T("启用 S3 同步")
@@ -847,33 +851,37 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 				cloudNumberRow(c, "interval", i18n.T("间隔（分钟）"), "", &cfg.IntervalMinutes, 1, 1440, locked)
 			}
 			settingsSeparator(c)
-			cloudNumberRow(c, "limit", i18n.T("每日最多次数（0 表示不限）"), "", &cfg.DailyLimit, 0, 1440, locked)
-			settingsSeparator(c)
-			cloudNumberRow(c, "retry", i18n.T("失败重试次数"), "", &cfg.RetryLimit, 0, 10, locked)
-			settingsSeparator(c)
 			settingRow(c, "startup", i18n.T("启动后同步一次"), i18n.T("仅在应用启动时执行；运行期间开启自动同步不会补跑"), func() {
 				ui.Switch(c.Key("control"), &cfg.SyncOnStart).Label(i18n.T("启动后同步一次")).Disabled(locked)
 			})
+			settingsSeparator(c)
+			if settingsDisclosure(c, "schedule-more", &s.scheduleMore) {
+				cloudNumberRow(c, "limit", i18n.T("每日最多次数（0 表示不限）"), "", &cfg.DailyLimit, 0, 1440, locked)
+				settingsSeparator(c)
+				cloudNumberRow(c, "retry", i18n.T("失败重试次数"), "", &cfg.RetryLimit, 0, 10, locked)
+			}
 		}
 	})
 
 	// Backups & encryption.
 	settingsSection(c, i18n.T("备份与加密"))
 	settingsGroup(c, "cloud-safety", func() {
-		cloudNumberRow(c, "retention", i18n.T("每个文件保留的远端备份数"), i18n.T("远端覆盖或删除前保留的历史副本数量"), &cfg.KeepSnapshots, 1, 100, locked)
-		settingsSeparator(c)
-		settingRow(c, "backups-row", i18n.T("本地恢复备份"), i18n.T("同步替换或删除本地文件前的恢复副本"), func() {
-			if ui.Button(c.Key("backups"), i18n.T("打开恢复备份")).Clicked() {
-				mygo.Shell.OpenPath(filepath.Join(cs.host.appConfig().ConfigDir, "sync-state", "backups"))
-			}
-		})
-		settingsSeparator(c)
 		settingDetailRow(c, "encrypt", i18n.T("加密云端文件内容"), i18n.T("加密时文件名仍可见；每台电脑需填写相同密码，忘记密码无法恢复内容"), func() {
 			ui.Switch(c.Key("control"), &cfg.Encrypt).Label(i18n.T("加密云端文件内容")).Disabled(locked)
 		})
 		if cfg.Encrypt {
 			settingsSeparator(c)
 			cloudFieldRow(c, "encryption-password", i18n.T("内容加密密码"), i18n.T("输入加密密码"), &cfg.EncryptPassword, true, locked)
+		}
+		settingsSeparator(c)
+		if settingsDisclosure(c, "safety-more", &s.safetyMore) {
+			cloudNumberRow(c, "retention", i18n.T("每个文件保留的远端备份数"), i18n.T("远端覆盖或删除前保留的历史副本数量"), &cfg.KeepSnapshots, 1, 100, locked)
+			settingsSeparator(c)
+			settingRow(c, "backups-row", i18n.T("本地恢复备份"), i18n.T("同步替换或删除本地文件前的恢复副本"), func() {
+				if ui.Button(c.Key("backups"), i18n.T("打开恢复备份")).Clicked() {
+					mygo.Shell.OpenPath(filepath.Join(cs.host.appConfig().ConfigDir, "sync-state", "backups"))
+				}
+			})
 		}
 	})
 }

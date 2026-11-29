@@ -194,7 +194,7 @@ func (a *App) settingsView(c *ui.Context) {
 				if !a.updates.installing && a.recording == "" && c.Shortcut(0, ui.KeyEscape) {
 					a.settingsOpen = false
 				}
-				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Background(t.Surface).Radius(panelRadius).Margin(0, 12, 12, 0).Clip()
+				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Margin(0, 12, 12, 0).Clip()
 				if compact {
 					pane.Margin(0).Radius(0)
 				}
@@ -262,26 +262,95 @@ func (a *App) settingsView(c *ui.Context) {
 	})
 }
 
+// The settings pages share one layout (docs/ui-design.md, "Settings"):
+// the page sits on the window's gray, each group of rows is one white card
+// on it, never a card in a card, and the hierarchy reads as page title, then
+// section title, then card, then row.
+
 // settingsHeading is a page's title. The page explains itself by its
 // layout, so no line of description follows it.
 func settingsHeading(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(24).FontWeight(600).Padding(0, 0, 8, 0)
+	ui.Text(c, title).FontSize(28).FontWeight(600).Padding(0, 0, 8, 4)
 }
 
-// settingsSection is the title above a group of rows.
+// settingsSection is the title above a group's card, with more room above
+// it than below so it belongs to the card it heads.
 func settingsSection(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(15).FontWeight(600).Padding(16, 0, 0, 0)
+	ui.Text(c, title).FontSize(15).FontWeight(600).Padding(16, 0, 0, 4)
 }
 
-// settingsGroup holds a section's rows. It draws no frame: the settings pane
-// is the only surface, and whitespace separates the groups.
+// settingsGroup holds a section's rows on one card.
 func settingsGroup(c *ui.Context, key string, rows func()) {
-	ui.Column(c.Key(key)).Clip().Children(rows)
+	settingsCard(c, key).Children(rows)
 }
 
-// settingsSeparator once drew a hairline between rows; rows are now kept
-// apart by their own padding, so it draws nothing.
-func settingsSeparator(c *ui.Context) {}
+// settingsCard is the card a group stands on: the surface over the page's
+// gray, rounded as a panel, its rows inset by its padding.
+func settingsCard(c *ui.Context, key string) ui.Element {
+	return ui.Column(c.Key(key)).Background(c.Theme().Surface).Radius(panelRadius).Padding(4, 20).Clip()
+}
+
+// settingsSeparator is the hairline between the rows of a card, inset by
+// the card's padding; long groups scan row by row with it.
+func settingsSeparator(c *ui.Context) {
+	ui.Box(c).Height(1).Shrink(0).Background(c.Theme().Border.Alpha(0.6))
+}
+
+// settingsOverview heads a long page (sync, updates): a card whose first
+// row is larger than the rows below it, its state in summary (tone colors
+// it: "danger", "success" or "" for muted), the page's main switch in
+// control and its main actions in a row of their own under it. extra adds
+// what belongs to the state, as a failure and its way out.
+func settingsOverview(c *ui.Context, key, title, summary, tone string, control, actions, extra func()) {
+	t := c.Theme()
+	ink := t.TextMuted
+	switch tone {
+	case "danger":
+		ink = t.Danger
+	case "success":
+		ink = t.Success
+	}
+	settingsCard(c, key).Padding(20).Gap(16).Children(func() {
+		ui.Row(c.Key("head")).Gap(24).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				ui.Text(c, title).FontSize(17).FontWeight(600)
+				if summary != "" {
+					ui.Text(c.Key("summary"), summary).FontSize(13).TextColor(ink).LineHeight(1.5)
+				}
+			})
+			if control != nil {
+				ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(control)
+			}
+		})
+		if actions != nil {
+			ui.Row(c.Key("actions")).Gap(12).Wrap().AlignItems(ui.Center).Children(actions)
+		}
+		if extra != nil {
+			extra()
+		}
+	})
+}
+
+// settingsDisclosure is the last row of a card that shows or hides the
+// card's less used rows ("更多选项"); it reports whether they show.
+func settingsDisclosure(c *ui.Context, key string, open *bool) bool {
+	t := c.Theme()
+	label := i18n.T("更多选项")
+	row := ui.Row(c.Key(key)).Height(44).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+		Focusable().Role(ui.RoleButton).Label(label).Expanded(*open)
+	icon := iconChevronRight
+	if *open {
+		icon = iconChevronDown
+	}
+	row.Children(func() {
+		ui.Text(c, label).FontSize(14).TextColor(t.Accent)
+		ui.Icon(c, icon).FontSize(13).TextColor(t.Accent)
+	})
+	if row.Clicked() {
+		*open = !*open
+	}
+	return *open
+}
 
 // settingsBadge renders a restrained pill badge for status or metadata.
 func settingsBadge(c *ui.Context, text, tone string) {
@@ -538,8 +607,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 		})
 		settingsSeparator(c)
 		toggleRow(c, "gray-folder-icons", i18n.T("侧边栏文件夹图标使用浅灰色"), "", &a.prefs.GrayFolderIcons, a.savePrefs)
-	})
-	settingsGroup(c, "sidebar-density", func() {
+		settingsSeparator(c)
 		settingRow(c, "density", i18n.T("侧边栏行高"), "", func() {
 			at := slices.Index(prefs.SidebarDensities, a.prefs.SidebarDensity)
 			before := at

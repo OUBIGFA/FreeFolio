@@ -888,6 +888,7 @@ var enApp = map[string]string{
 	"文件已不存在":               "File no longer exists",
 	"1 个文件已不存在":            "1 missing file",
 	"%d 个文件已不存在":           "%d missing files",
+	"更多选项":                 "More options",
 	"清理":                   "Clean",
 	"清理不存在的文件":             "Clean Missing Files",
 	"清理不存在的文件 (%d)":        "Clean Missing Files (%d)",

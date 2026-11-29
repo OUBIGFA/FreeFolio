@@ -43,7 +43,9 @@ type gitSyncHost interface {
 }
 
 type gitUIState struct {
-	host                                      gitSyncHost
+	host gitSyncHost
+	// scheduleMore shows the schedule card's less used rows.
+	scheduleMore                              bool
 	creation                                  *gitRepositoryDraft
 	createRemote                              func(context.Context, string, string) (gitsync.RemoteRepository, error)
 	exclusions                                *gitExclusionDraft

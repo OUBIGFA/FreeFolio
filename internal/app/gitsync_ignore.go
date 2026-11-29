@@ -99,7 +99,7 @@ func (gs *gitUIState) gitExclusionsView(c *ui.Context, id string, locked bool) {
 	draft := gs.exclusions
 	settingsSection(c, i18n.T("同步排除"))
 	settingsGroup(c, "git-exclusions", func() {
-		ui.Column(c).Padding(20).Gap(12).Children(func() {
+		ui.Column(c).Padding(16, 0).Gap(12).Children(func() {
 			ui.Text(c, i18n.T("勾选不想同步的文件或文件夹，保存后保留本地文件，已上传内容将在下次提交时从云端当前版本移除")).FontSize(12.5).LineHeight(1.45)
 			ui.TextInput(c.Key("filter"), &draft.filter).FillWidth().Placeholder(i18n.T("筛选文件或文件夹")).Label(i18n.T("筛选文件或文件夹")).Disabled(locked)
 		})

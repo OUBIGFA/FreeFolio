@@ -1485,9 +1485,11 @@ func (a *App) spaceBar(c *ui.Context) {
 		a.spaceBarFor = active.ID
 	}
 	draft := a.spaceForm.open && a.spaceForm.id == ""
-	// The bar sits on the chrome itself, without a card of its own; the
-	// chosen space is a tint.
-	foot := ui.Row(c.Key("spaces")).Height(40).Padding(4, 0).Gap(4).AlignItems(ui.Center)
+	// The bar stands on a surface of its own, a hairline round it, so it
+	// reads apart from the sidebar's gray above it; the chosen space is a
+	// tint on that surface (docs/ui-design.md, "Space bar").
+	foot := ui.Row(c.Key("spaces")).Height(44).Padding(4, 4, 4, 8).Gap(4).AlignItems(ui.Center).
+		Radius(panelRadius).Background(t.Surface).Border(1, t.Border)
 	a.tourMark("spaces", foot)
 	foot.Children(func() {
 		list := ui.ScrollHorizontal(c.Key("space-list")).Grow(1).MinWidth(0).Height(34).
@@ -1543,7 +1545,7 @@ func (a *App) spaceBar(c *ui.Context) {
 						b.Background(hoverFill(t))
 					}
 					if on {
-						b.Background(t.Accent.Alpha(0.10))
+						b.Background(t.Accent.Alpha(0.12))
 					}
 					b.Children(func() { a.spaceBarGlyph(c, s.Icon, s.Symbol, s.Image, s.Name, on, b.Hovered()) })
 

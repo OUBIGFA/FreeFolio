@@ -34,7 +34,7 @@ func (cg *chatGPTState) chatGPTAccountView(c *ui.Context) {
 	g := cg
 	id := cg.host.preferences().AI.Active
 	s := cg.chatGPTSession()
-	ui.Column(c.Key("chatgpt-account")).Padding(20).Gap(16).Children(func() {
+	ui.Column(c.Key("chatgpt-account")).Padding(16, 0).Gap(16).Children(func() {
 		ui.Row(c.Key("chatgpt-header")).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
 			ui.Text(c, i18n.T("使用 ChatGPT 套餐")).FontSize(14).FontWeight(500)
 			if s.Email != "" {

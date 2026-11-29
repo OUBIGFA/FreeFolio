@@ -350,7 +350,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		gs.gitWorkspaceChangesView(c, sp.ID, repo, cfg, locked)
 	}
 
-	ui.Row(c.Key("git-config-heading")).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("git-config-heading")).Gap(12).AlignItems(ui.End).Children(func() {
 		settingsSection(c, i18n.T("同步配置"))
 		if gs.gitConfigDirty(sp.ID) {
 			settingsBadge(c, i18n.T("未保存"), "accent")
@@ -470,9 +470,11 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			settingsSeparator(c)
 			cloudNumberRow(c, "delay", i18n.T("保存后等待（秒）"), i18n.T("0 表示立即同步，再次保存会重新计时"), &cfg.SaveDelaySeconds, 0, 3600, locked || !cfg.OnSave)
 			settingsSeparator(c)
-			cloudNumberRow(c, "limit", i18n.T("每日最多次数（0 表示不限）"), "", &cfg.DailyLimit, 0, 1440, locked)
-			settingsSeparator(c)
-			cloudNumberRow(c, "retry", i18n.T("失败重试次数"), "", &cfg.RetryLimit, 0, 10, locked)
+			if settingsDisclosure(c, "schedule-more", &s.scheduleMore) {
+				cloudNumberRow(c, "limit", i18n.T("每日最多次数（0 表示不限）"), "", &cfg.DailyLimit, 0, 1440, locked)
+				settingsSeparator(c)
+				cloudNumberRow(c, "retry", i18n.T("失败重试次数"), "", &cfg.RetryLimit, 0, 10, locked)
+			}
 		}
 		var meta []string
 		if sch := s.schedules[sp.ID]; sch != nil && !sch.Next.IsZero() {
@@ -483,9 +485,9 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		}
 		if len(meta) > 0 {
 			settingsSeparator(c)
-			ui.Row(c.Key("schedule-meta")).Padding(16, 20).Gap(20).Radius(controlRadius).Background(t.Text.Alpha(0.025)).Wrap().Children(func() {
+			ui.Row(c.Key("schedule-meta")).Padding(12, 0).Gap(20).Wrap().Children(func() {
 				for _, item := range meta {
-					ui.Text(c, item).FontSize(12).TextColor(t.TextMuted)
+					ui.Text(c, item).FontSize(13).TextColor(t.TextMuted)
 				}
 			})
 		}
@@ -555,7 +557,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 	creating := gs.creation != nil && gs.creation.space == id
 	settingsSection(c, i18n.T("工作区改动"))
 	settingsGroup(c, "git-workspace", func() {
-		ui.Column(c.Key("git-commit-box")).Padding(20).Gap(12).Children(func() {
+		ui.Column(c.Key("git-commit-box")).Padding(16, 0).Gap(12).Children(func() {
 			ui.Text(c, i18n.T("本次提交说明")).FontSize(12.5).FontWeight(500)
 			placeholder := i18n.T("留空时使用所选生成方式")
 			if creating {
@@ -579,7 +581,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 		})
 		settingsSeparator(c)
 		if len(repo.Changes) == 0 {
-			ui.Text(c, i18n.T("没有未提交的改动")).FontSize(12.5).TextColor(t.TextMuted).Padding(20)
+			ui.Text(c, i18n.T("没有未提交的改动")).FontSize(13).TextColor(t.TextMuted).Padding(16, 0)
 		} else {
 			selectedCount := 0
 			for _, change := range repo.Changes {
@@ -633,14 +635,14 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 				}
 			}
 			if len(repo.Changes) > 6 {
-				ui.Scroll(c.Key("git-changes")).MaxHeight(260).MinHeight(0).Padding(8, 12).Gap(4).Children(renderRows)
+				ui.Scroll(c.Key("git-changes")).MaxHeight(260).MinHeight(0).Padding(8, 0).Gap(4).Children(renderRows)
 			} else {
-				ui.Column(c.Key("git-changes")).Padding(8, 12).Gap(4).Children(renderRows)
+				ui.Column(c.Key("git-changes")).Padding(8, 0).Gap(4).Children(renderRows)
 			}
 		}
 		if s.preview != "" {
 			settingsSeparator(c)
-			ui.Column(c.Key("git-diff-box")).Padding(20).Gap(8).Children(func() {
+			ui.Column(c.Key("git-diff-box")).Padding(16, 0).Gap(8).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("选定文件的改动")).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Grow(1)
 					if ui.Button(c.Key("hide-diff"), i18n.T("收起预览")).Clicked() {
@@ -729,7 +731,7 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, p *gitsync.Merg
 		}
 		if s.conflictPath != "" {
 			settingsSeparator(c)
-			ui.Column(c.Key("conflict-detail")).Padding(20).Gap(12).Children(func() {
+			ui.Column(c.Key("conflict-detail")).Padding(16, 0).Gap(12).Children(func() {
 				ui.Text(c, s.conflictPath).FontSize(14)
 				if !s.versions.Binary {
 					ui.Text(c, i18n.T("共同版本")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)

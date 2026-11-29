@@ -82,7 +82,6 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 
 func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) {
 	t := c.Theme()
-	settingsSection(c, i18n.T("模型列表"))
 	settingsGroup(c, "models-group", func() {
 		ui.Row(c.Key("models")).Padding(20, 0, 12, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c.Key("search"), &ob.modelSearch).Grow(1).Placeholder(i18n.T("搜索模型")).Label(i18n.T("搜索模型"))
@@ -145,7 +144,7 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 			ui.Text(c, msg).FontSize(12.5).TextColor(t.TextMuted).Padding(20, 0)
 		} else {
 			ui.List(c.Key("model-list"), &ob.modelsList, len(visible)).Height(min(280, max(44, float32(len(visible))*38+8))).
-				Padding(8, 12).ItemKey(func(i int) any { return conn.Models[visible[i]].ID }).Rows(func(row ui.ListRow) {
+				Padding(8, 0).ItemKey(func(i int) any { return conn.Models[visible[i]].ID }).Rows(func(row ui.ListRow) {
 				idx := visible[row.Index]
 				model := &conn.Models[idx]
 				c := row.Context
@@ -209,7 +208,6 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 }
 
 func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) {
-	settingsSection(c, i18n.T("生成参数"))
 	settingsGroup(c, "params-group", func() {
 		if conn.Protocol != agent.ChatGPT {
 			settingRow(c, "parameters", i18n.T("输出上限"), i18n.T("0 为默认"), func() {
@@ -281,7 +279,6 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 			ui.Row(c).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(fn)
 		})
 	}
-	settingsSection(c, i18n.T("供应商与连接"))
 	settingsGroup(c, "provider-config", func() {
 		formRow("name", "供应商名称", func() {
 			if ui.TextInput(c.Key("field"), &conn.Name).Grow(1).Label(i18n.T("供应商名称")).Changed() {
@@ -491,7 +488,7 @@ func oneBotProtocolLabel(protocol string) string {
 
 func (ob *qaState) modelCapabilitiesView(c *ui.Context, m *agent.ModelInfo) {
 	t := c.Theme()
-	ui.Column(c.Key("model-capabilities")).Gap(12).Margin(8, 24, 20, 24).Padding(20, 20).Radius(8).
+	ui.Column(c.Key("model-capabilities")).Gap(12).Margin(8, 0, 16, 0).Padding(16, 20).Radius(8).
 		Background(t.Text.Alpha(0.025)).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, m.ID).FontSize(13).FontWeight(600).Grow(1).SingleLine()

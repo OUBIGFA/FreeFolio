@@ -93,7 +93,6 @@ var enOneBot = map[string]string{
 	"移除供应商":              "Remove provider",
 	"供应商名称":              "Provider name",
 	"接口协议":               "API protocol",
-	"模型列表":               "Models",
 	"搜索模型":               "Search models",
 	"更新模型能力":             "Refresh capabilities",
 	"能力":                 "Capabilities",
