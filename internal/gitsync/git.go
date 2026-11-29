@@ -442,6 +442,8 @@ func (g *Git) Push(ctx context.Context, root string, b Binding) error {
 			return e
 		}
 	}
-	_, e = g.run(ctx, root, nil, nil, "-c", "remote."+b.Remote+".mirror=false", "push", "--porcelain", b.URL, "HEAD:refs/heads/"+b.Branch)
+	// The verified remote name lets Git update its tracking ref after a
+	// successful push, so subsequent inspection reports the remaining work.
+	_, e = g.run(ctx, root, nil, nil, "-c", "remote."+b.Remote+".mirror=false", "push", "--porcelain", b.Remote, "HEAD:refs/heads/"+b.Branch)
 	return e
 }

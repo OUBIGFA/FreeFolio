@@ -102,7 +102,9 @@ func (g *Git) Pull(ctx context.Context, root string, b Binding) (*Merge, error) 
 	if s.Head == "" {
 		return nil, errors.New(i18n.T("请先为本地仓库创建提交"))
 	}
-	if _, e = g.run(ctx, root, nil, nil, "fetch", "--no-tags", b.URL, "refs/heads/"+b.Branch); e != nil {
+	// Fetch by the verified remote name to refresh its tracking ref as well
+	// as FETCH_HEAD, including when the subsequent merge finds conflicts.
+	if _, e = g.run(ctx, root, nil, nil, "fetch", "--no-tags", b.Remote, "refs/heads/"+b.Branch); e != nil {
 		return nil, e
 	}
 	remote, e := g.text(ctx, root, "rev-parse", "FETCH_HEAD")

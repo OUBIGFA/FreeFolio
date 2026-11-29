@@ -110,6 +110,7 @@ func TestMergeConflictKeepsOriginalAndCanResolve(t *testing.T) {
 	if len(p.Conflicts) != 1 {
 		t.Fatal(p)
 	}
+	assertSyncCounts(t, g, root, 1, 1)
 	data, _ := os.ReadFile(filepath.Join(root, "note.md"))
 	if string(data) != "local\n" {
 		t.Fatal("original changed", string(data))
@@ -127,6 +128,7 @@ func TestMergeConflictKeepsOriginalAndCanResolve(t *testing.T) {
 	if e = g.Push(context.Background(), root, b); e != nil {
 		t.Fatal(e)
 	}
+	assertSyncCounts(t, g, root, 0, 0)
 }
 
 func TestPullFastForwardPreservesUnrelatedFilesAndDoesNotCreateCommit(t *testing.T) {
@@ -147,6 +149,7 @@ func TestPullFastForwardPreservesUnrelatedFilesAndDoesNotCreateCommit(t *testing
 	if got := fixtureGit(t, root, "rev-parse", "HEAD"); got != want {
 		t.Fatal("fast-forward created a merge commit", got, want)
 	}
+	assertSyncCounts(t, g, root, 0, 0)
 	data, _ := os.ReadFile(filepath.Join(root, ".freefolio/local-state"))
 	if string(data) != "private local state" {
 		t.Fatal("local metadata changed")
