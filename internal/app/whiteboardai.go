@@ -520,6 +520,42 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 			}
 			return []editor.BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "image", Path: url, MIME: "image/png"}, Data: data}}, nil
 		}
+		if job.Node.Connection == "comfyui-ming" || job.Node.Connection == "comfyui-layers" {
+			if comfyCfg.Dir == "" && comfyCfg.URL == "" {
+				return nil, errors.New(i18n.T("请先配置 ComfyUI"))
+			}
+			if job.Node.Connection == "comfyui-layers" && job.Node.Role != whiteboard.AILayers || job.Node.Connection == "comfyui-ming" && job.Node.Role != whiteboard.AIImage {
+				return nil, errors.New(i18n.T("所选本地模型不可用，请重新选择"))
+			}
+			if job.Mask != nil {
+				return nil, errors.New(i18n.T("此模型不支持遮罩"))
+			}
+			p := job.Node.Params
+			req := localresource.DesignRequest{Model: job.Node.Model, Prompt: job.Prompt, Size: p.Size, AspectRatio: p.AspectRatio, Count: p.Count, Layers: p.Layers, Resolution: p.LayerResolution, Options: boardComfyOptions(p)}
+			for _, img := range job.Images {
+				req.Images = append(req.Images, img.Data)
+			}
+			imgs, err := comfyMgr.GenerateDesign(ctx, comfyCfg, req)
+			if err != nil {
+				return nil, err
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			out := make([]editor.BoardAIMedia, 0, len(imgs))
+			for i, data := range imgs {
+				name := fmt.Sprintf("design-%d.png", i+1)
+				if job.Node.Role == whiteboard.AILayers {
+					name = fmt.Sprintf("layer-%02d.png", i+1)
+				}
+				url, err := wa.host.writeAssetFor(d, path.Dir(rel), name, data)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, editor.BoardAIMedia{Output: whiteboard.AIOutput{Kind: "image", Path: url, MIME: "image/png"}, Data: data})
+			}
+			return out, nil
+		}
 		if job.Node.ImageHistory() && (job.Node.Connection == "comfyui-zimage" || job.Node.Connection == "comfyui-qwen-image") {
 			if job.Node.Model == "qwen-detail" {
 				return nil, errors.New(i18n.T("Detail Enhancer 已移除，请选择其他 LoRA"))

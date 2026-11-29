@@ -45,6 +45,10 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 	}
 	supported := true
 	switch m.Connection {
+	case "comfyui-ming", "comfyui-layers":
+		for _, node := range localresource.DesignNodes(m.Model) {
+			supported = supported && caps.NodeTypes[node]
+		}
 	case "comfyui-zimage":
 		supported = caps.ZImageNative
 		if m.Model == "z-image-gguf-q8" {
@@ -128,7 +132,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 
 func (wa *whiteboardAIFeature) boardRoleUnavailable(role whiteboard.AIRole) string {
 	switch role {
-	case whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
+	case whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
 	default:
 		return ""
 	}

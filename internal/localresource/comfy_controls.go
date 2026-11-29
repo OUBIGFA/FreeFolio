@@ -99,6 +99,17 @@ func NativeControls(connection, model string, specs ComfyInputSpecs) []NativeCon
 		num(id, kind, "temporal_overlap", labels[3], 8, 4, 4096, 4)
 	}
 	switch connection {
+	case "comfyui-ming", "comfyui-layers":
+		loader("1")
+		clip("3", "CLIPLoader")
+		sampler("8", "euler")
+		if model == "qwen-image-layered-fp8" {
+			shift("2", "ModelSamplingAuraFlow", 1)
+		} else {
+			add("2", "ModelSamplingFlux")
+			num("2", "ModelSamplingFlux", "max_shift", "最大采样偏移", 1.15, 0, 100, .01)
+			num("2", "ModelSamplingFlux", "base_shift", "基础采样偏移", .5, 0, 100, .01)
+		}
 	case "comfyui-zimage":
 		if model == "z-image-gguf-q8" {
 			add("1", "UnetLoaderGGUFAdvanced")

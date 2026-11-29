@@ -93,7 +93,7 @@ type BoardAIPreset struct {
 func (m BoardAIModel) label() string {
 	source := i18n.T("供应商模型")
 	switch m.Connection {
-	case "local", "local-ncnn", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image":
+	case "local", "local-ncnn", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
 		source = i18n.T("本地模型")
 	}
 	if m.Local {
@@ -221,7 +221,7 @@ type boardAICardText struct {
 }
 
 // aiRoleNames are the roles' names in the interface.
-var aiRoleNames = map[whiteboard.AIRole]string{whiteboard.AIPrompt: "文字节点", whiteboard.AIImageInput: "图片输入", whiteboard.AIText: "文本生成", whiteboard.AIImage: "图像生成", whiteboard.AIEnhance: "图片增强", whiteboard.AIModel: "加载底模", whiteboard.AILoRA: "加载 LoRA", whiteboard.AIVideo: "视频生成", whiteboard.AIAudio: "音频生成", whiteboard.AIConcat: "提示词拼接", whiteboard.AINote: "笔记引用", whiteboard.AICutout: "本地抠图", whiteboard.AIUpscale: "图片放大", whiteboard.AICompare: "图片对比"}
+var aiRoleNames = map[whiteboard.AIRole]string{whiteboard.AIPrompt: "文字节点", whiteboard.AIImageInput: "图片输入", whiteboard.AIText: "文本生成", whiteboard.AIImage: "图像生成", whiteboard.AIEnhance: "图片增强", whiteboard.AILayers: "图层拆分", whiteboard.AIModel: "加载底模", whiteboard.AILoRA: "加载 LoRA", whiteboard.AIVideo: "视频生成", whiteboard.AIAudio: "音频生成", whiteboard.AIConcat: "提示词拼接", whiteboard.AINote: "笔记引用", whiteboard.AICutout: "本地抠图", whiteboard.AIUpscale: "图片放大", whiteboard.AICompare: "图片对比"}
 
 // aiTextPresets are the text node's common instructions.
 var aiTextPresets = []struct{ label, instruction string }{
@@ -316,7 +316,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AIText || role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AIText || role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -325,7 +325,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	if role == whiteboard.AIImage {
 		n.Params.AspectRatio, n.Params.Size = "", ""
 	}
-	if role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AIVideo {
+	if role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIVideo {
 		n.Params.Count = 1
 	}
 	if role == whiteboard.AIUpscale {
@@ -843,7 +843,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	job.Node.Instruction = instruction
 	job.Node.Params.Lyrics = lyrics
 	switch n.Role {
-	case whiteboard.AIEnhance:
+	case whiteboard.AIEnhance, whiteboard.AILayers:
 		if len(images) != 1 {
 			return nil, errors.New(i18n.T("请连接一张输入图片"))
 		}

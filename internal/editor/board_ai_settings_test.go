@@ -98,6 +98,7 @@ func TestSettingsPanelFitsForEveryNodeFamily(t *testing.T) {
 			{whiteboard.AIAudio, "comfyui-media", "ace15-turbo"}, {whiteboard.AIAudio, "comfyui-media", "qwen3-tts"}, {whiteboard.AIVideo, "comfyui-media", "wan22-5b"},
 			{whiteboard.AIImage, "comfyui-qwen-image", "qwen-image-2.1-int8"}, {whiteboard.AIImage, "provider", "gpt-image-2"}, {whiteboard.AIText, "provider", "text"},
 			{whiteboard.AICutout, "comfyui-rmbg3", "rmbg3-fp8"}, {whiteboard.AIUpscale, "comfyui-seedvr2", "seedvr2-3b-int8"}, {whiteboard.AILoRA, "comfyui-zimage", "z-detail"},
+			{whiteboard.AILayers, "comfyui-layers", "ming-image-layer-int8"}, {whiteboard.AILayers, "comfyui-layers", "qwen-image-layered-fp8"}, {whiteboard.AIImage, "comfyui-ming", "ming-image-0.2-int8"},
 			{whiteboard.AIPrompt, "", ""}, {whiteboard.AIConcat, "", ""}, {whiteboard.AICompare, "", ""},
 		} {
 			t.Run(fmt.Sprintf("%s/%s/%d", tc.role, tc.model, size[0]), func(t *testing.T) {

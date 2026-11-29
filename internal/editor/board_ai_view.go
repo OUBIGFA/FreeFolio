@@ -14,7 +14,7 @@ import (
 
 var (
 	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
-	aiRoleIcons   = map[whiteboard.AIRole]string{whiteboard.AIPrompt: "text", whiteboard.AIImageInput: "image", whiteboard.AIText: "text", whiteboard.AIImage: "image", whiteboard.AIEnhance: "image", whiteboard.AIModel: "image", whiteboard.AILoRA: "sparkles", whiteboard.AIVideo: "player-play", whiteboard.AIAudio: "player-play", whiteboard.AIConcat: "group", whiteboard.AINote: "sticky-note", whiteboard.AICutout: "image", whiteboard.AIUpscale: "image", whiteboard.AICompare: "image"}
+	aiRoleIcons   = map[whiteboard.AIRole]string{whiteboard.AIPrompt: "text", whiteboard.AIImageInput: "image", whiteboard.AIText: "text", whiteboard.AIImage: "image", whiteboard.AIEnhance: "image", whiteboard.AILayers: "image", whiteboard.AIModel: "image", whiteboard.AILoRA: "sparkles", whiteboard.AIVideo: "player-play", whiteboard.AIAudio: "player-play", whiteboard.AIConcat: "group", whiteboard.AINote: "sticky-note", whiteboard.AICutout: "image", whiteboard.AIUpscale: "image", whiteboard.AICompare: "image"}
 )
 
 // aiStatus is the card's status line and whether it reports a failure.
@@ -305,6 +305,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 		{"ai-image", "生成图像", "图像", "image", "image", add(whiteboard.AIImage, "")},
 		{"ai-cutout", "本地抠图", "图像", "image", "image", add(whiteboard.AICutout, "")},
 		{"ai-upscale", "图片放大", "图像", "image", "image", add(whiteboard.AIUpscale, "")},
+		{"ai-layers", "图层拆分", "图像", "image", "image", add(whiteboard.AILayers, "")},
 		{"ai-enhance", "图片增强", "图像", "image", "image", add(whiteboard.AIEnhance, "")},
 		{"ai-compare", "图片对比", "图像", "image", "image", add(whiteboard.AICompare, "")},
 		{"ai-edit", "编辑图像", "图像", "sparkles", "image", add(whiteboard.AIImage, "编辑图像")},
@@ -312,7 +313,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-text": whiteboard.AIText, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-text": whiteboard.AIText, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -584,7 +585,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 			edit(func(n *whiteboard.AINode) { n.Params.Template = b.ai.buf.template })
 		}
 	}
-	if n.Role == whiteboard.AIText || n.Role == whiteboard.AIImage || n.Role == whiteboard.AIEnhance || n.Role == whiteboard.AIVideo || n.Role == whiteboard.AIAudio || n.Role == whiteboard.AICutout {
+	if n.Role == whiteboard.AIText || n.Role == whiteboard.AIImage || n.Role == whiteboard.AIEnhance || n.Role == whiteboard.AILayers || n.Role == whiteboard.AIVideo || n.Role == whiteboard.AIAudio || n.Role == whiteboard.AICutout {
 		aiPropSection(c, o, "指令")
 		value, placeholder := &b.ai.buf.instruction, i18n.T("输入指令或提示词")
 		if n.Role == whiteboard.AICutout {
@@ -625,6 +626,9 @@ func (b *Board) aiModelField(c *ui.Context, o BoardOptions, id string, n *whiteb
 // aiImageSizeChoices shares provider-specific resolutions between the card
 // and its settings panel; stored values remain the provider's API values.
 func aiImageSizeChoices(o BoardOptions, n *whiteboard.AINode, compact bool) ([]string, []string, bool) {
+	if n.Connection == "comfyui-ming" {
+		return []string{"", "1024x1024", "2048x2048", "2560x1440", "1440x2560"}, []string{i18n.T("跟随输入图"), "1024×1024", "2048×2048", "2560×1440", "1440×2560"}, false
+	}
 	if o.AI != nil && o.AI.Models != nil {
 		for _, m := range o.AI.Models(whiteboard.AIImage) {
 			if m.Connection == n.Connection && m.Model == n.Model && len(m.ImageSizes) > 0 {
@@ -668,6 +672,9 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 
 	}
 	switch n.Role {
+	case whiteboard.AILayers:
+		b.aiLayerFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		return
 	case whiteboard.AIEnhance:
 		return
 	case whiteboard.AIText:
@@ -817,7 +824,7 @@ func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
 			b.RunAI([]string{id}, true, false, o)
 		}
 		if ui.PrimaryButton(c.Key("run"), i18n.T("运行节点")).Height(aiFieldHeight).Clicked() {
-			b.RunAI([]string{id}, false, b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AIImage, o)
+			b.RunAI([]string{id}, false, b.aiNode(b.Scene.ElementByID(id)).ImageHistory(), o)
 		}
 	})
 }
@@ -886,6 +893,7 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 		}
 		if node.Connection != model.Connection || node.Model != model.Model {
 			node.Params.Native = nil
+			node.Params.LayerResolution = 0
 			node.Params.LoRAAutoTrigger = nil
 			node.Params.Steps = 0
 			node.Params.Guidance = nil

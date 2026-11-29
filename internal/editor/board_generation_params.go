@@ -93,6 +93,13 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 	}
 	steps, guidance := 8, 1.0
 	switch n.Connection {
+	case "comfyui-ming":
+		steps, guidance = 12, 1
+	case "comfyui-layers":
+		steps, guidance = 12, 2
+		if base == "qwen-image-layered-fp8" {
+			steps, guidance = 20, 2.5
+		}
 	case "comfyui-zimage":
 		if base == "z-image-int8" || base == "z-image-bf16" || base == "z-image-gguf-q8" {
 			steps, guidance = 40, 4
@@ -176,7 +183,7 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 		guidance = *p.Guidance
 	}
 	number("guidance", "提示词引导强度", guidance, 0, 100, .1, func(v float64) { set(func(p *whiteboard.AIParams) { p.Guidance = &v }) })
-	negative := n.Connection == "comfyui-zimage" || n.Connection == "comfyui-qwen-image" || n.Connection == "comfyui-media" && (n.Model == "stable-audio3" || n.Model == "wan22-5b")
+	negative := n.Connection == "comfyui-layers" && base == "qwen-image-layered-fp8" || n.Connection == "comfyui-zimage" || n.Connection == "comfyui-qwen-image" || n.Connection == "comfyui-media" && (n.Model == "stable-audio3" || n.Model == "wan22-5b")
 	if negative {
 		ui.Text(c, i18n.T("避免内容（引导强度不为 1 时生效）")).FontSize(12).TextColor(o.Theme.TextMuted)
 		if ui.TextArea(c.Key("generation-negative"), &b.ai.buf.negative).WidthPercent(100).Height(aiSettingsTextHeight(c, 84)).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {

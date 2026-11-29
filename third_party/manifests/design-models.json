@@ -1,0 +1,105 @@
+{
+  "checked": "2026-11-29",
+  "models": [
+    {
+      "id": "ming-image-0.2-int8",
+      "upstream": "inclusionAI/Ming-Image-0.2-Design",
+      "license": "MIT",
+      "licenseSource": "https://huggingface.co/inclusionAI/Ming-Image-0.2-Design/blob/3538f4c311cf8f5256d631ddb7f47793f741aa2e/LICENSE"
+    },
+    {
+      "id": "ming-image-layer-int8",
+      "upstream": "inclusionAI/Ming-Image-0.1-Design-Layer",
+      "license": "MIT",
+      "licenseSource": "https://huggingface.co/inclusionAI/Ming-Image-0.1-Design-Layer/blob/ff1b22d2bdd0ae6597c0024a42cac7923b24cf92/LICENSE"
+    },
+    {
+      "id": "qwen-image-layered-fp8",
+      "upstream": "Qwen/Qwen-Image-Layered",
+      "license": "Apache-2.0",
+      "licenseSource": "https://github.com/QwenLM/Qwen-Image-Layered/blob/54c4fe47e76d745775e03fc66ee38457280ed9ea/LICENSE"
+    }
+  ],
+  "resources": [
+    {
+      "repository": "Comfy-Org/Ming-Image",
+      "revision": "a9c56d4ca8f91013ed55b698fa43197856769a39",
+      "license": "MIT",
+      "files": [
+        {
+          "path": "diffusion_models/ming_image_0.1_design_layer_int8_convrot.safetensors",
+          "bytes": 6175255481,
+          "sha256": "ef3f306c7981ac477f1fc28693144338ea35fb3f17cb0954c570553f53727a92",
+          "source": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/a9c56d4ca8f91013ed55b698fa43197856769a39/diffusion_models/ming_image_0.1_design_layer_int8_convrot.safetensors"
+        },
+        {
+          "path": "diffusion_models/ming_image_0.2_design_int8_convrot.safetensors",
+          "bytes": 6175239953,
+          "sha256": "40732a86d99e47df8decc99acdee45ee42fd5d7ea6d3c70d5b6d40ec999a55a1",
+          "source": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/a9c56d4ca8f91013ed55b698fa43197856769a39/diffusion_models/ming_image_0.2_design_int8_convrot.safetensors"
+        },
+        {
+          "path": "text_encoders/ming_image_0.1_ling_mini_2.0_layer_int8_convrot.safetensors",
+          "bytes": 19507670525,
+          "sha256": "086324b766a04844dc918866e48e40b5cede499d869ac3fa05ceaa87ad7c6850",
+          "source": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/a9c56d4ca8f91013ed55b698fa43197856769a39/text_encoders/ming_image_0.1_ling_mini_2.0_layer_int8_convrot.safetensors"
+        },
+        {
+          "path": "text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors",
+          "bytes": 19507670525,
+          "sha256": "ea4403f8b20a46585273e277ea3ce505e0b96469e0b6ff3e9884654691fd9310",
+          "source": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/a9c56d4ca8f91013ed55b698fa43197856769a39/text_encoders/ming_image_0.2_ling_mini_2.0_int8_convrot.safetensors"
+        },
+        {
+          "path": "vae/ming_image_vae_bf16.safetensors",
+          "bytes": 253816696,
+          "sha256": "7f5bed402dc8c77dc2e0ab1929a85d4df433b7cf7b599dfa8c353da98db0b90a",
+          "source": "https://huggingface.co/Comfy-Org/Ming-Image/resolve/a9c56d4ca8f91013ed55b698fa43197856769a39/vae/ming_image_vae_bf16.safetensors"
+        }
+      ]
+    },
+    {
+      "repository": "Comfy-Org/Qwen-Image-Layered_ComfyUI",
+      "revision": "02130716aaf54a36f84c9fcfa8a373ab06284e2b",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "path": "split_files/diffusion_models/qwen_image_layered_fp8mixed.safetensors",
+          "bytes": 20533591821,
+          "sha256": "e68c406b1bc08c97382a46dce6ed46699bc18a0f50422d97952ee4e8b63ad50a",
+          "source": "https://huggingface.co/Comfy-Org/Qwen-Image-Layered_ComfyUI/resolve/02130716aaf54a36f84c9fcfa8a373ab06284e2b/split_files/diffusion_models/qwen_image_layered_fp8mixed.safetensors"
+        },
+        {
+          "path": "split_files/vae/qwen_image_layered_vae.safetensors",
+          "bytes": 253816616,
+          "sha256": "c5320595fc61859ccdd0282184208f7b781c983b8ce4c6bc3e7723a807d3d28d",
+          "source": "https://huggingface.co/Comfy-Org/Qwen-Image-Layered_ComfyUI/resolve/02130716aaf54a36f84c9fcfa8a373ab06284e2b/split_files/vae/qwen_image_layered_vae.safetensors"
+        }
+      ]
+    },
+    {
+      "repository": "Comfy-Org/Qwen-Image_ComfyUI",
+      "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+      "license": "Apache-2.0",
+      "files": [
+        {
+          "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+          "bytes": 9384670680,
+          "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4",
+          "source": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors"
+        }
+      ]
+    }
+  ],
+  "workflowReference": {
+    "repository": "https://github.com/Comfy-Org/workflow_templates",
+    "revision": "5a0d3d5fe921e72d3dfcaa6627f45ee95bacd150",
+    "templates": [
+      "templates/image_ming_image_01_design_t2i.json",
+      "templates/image_ming_image_01_design_image_edit.json",
+      "templates/image_qwen_image_layered.json"
+    ],
+    "engine": "ComfyUI v0.46.0"
+  },
+  "scope": "Optional user-initiated downloads only; no model weights or ComfyUI implementation code are bundled. Go code constructs native API graphs. GPU quality and memory usage are not yet verified."
+}

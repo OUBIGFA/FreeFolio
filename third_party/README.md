@@ -208,3 +208,10 @@ Native word boundaries use [Unicode ICU word data](icu-word-data/README.md).
 The editor design comparison with Incipit resulted in independent MIT
 implementations, not inclusion of its AGPL editor source. The precise adoption
 scope is recorded in [editor upgrade](../docs/editor-upgrade.md).
+
+
+Ming-Image 0.2 Design and Ming-Image 0.1 Design-Layer (MIT), and
+Qwen-Image-Layered (Apache-2.0), are optional local design resources.
+Weights remain external; no ComfyUI implementation code is bundled.
+Pinned model/encoder/VAE downloads, hashes and protocol workflow references
+are recorded in [design-models.json](manifests/design-models.json).

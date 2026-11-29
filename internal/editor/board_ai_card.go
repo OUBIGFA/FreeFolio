@@ -345,7 +345,7 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		switch n.Role {
 		case whiteboard.AIImage:
 			hint = i18n.T("运行后显示图像")
-		case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance:
+		case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers:
 			hint = i18n.T("请连接一张输入图片")
 		case whiteboard.AIAudio:
 			hint = i18n.T("运行后生成音频")
@@ -655,6 +655,8 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 	p := n.Params
 	key := func(k string) string { return "inline-" + k + "-" + id }
 	switch n.Role {
+	case whiteboard.AILayers:
+		b.aiLayerInline(c, o, id, n, disabled)
 	case whiteboard.AIEnhance:
 		b.aiLoRAStrength(c, o, id, n, disabled)
 	case whiteboard.AIText:

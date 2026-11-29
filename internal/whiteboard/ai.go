@@ -39,6 +39,8 @@ const (
 	AIImage AIRole = "image"
 	// AIEnhance restores one input picture with a local image-editing model.
 	AIEnhance AIRole = "enhance"
+	// AILayers decomposes one image into ordered transparent layers.
+	AILayers AIRole = "layers"
 	// AIModel and AILoRA carry model settings, not rendered image outputs.
 	AIModel AIRole = "model"
 	AILoRA  AIRole = "lora"
@@ -53,7 +55,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIImage, AIEnhance, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIImage, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -62,6 +64,9 @@ const MaxAIOutputs = 30
 // AIParams are a node's generation options. Zero values are the service's
 // defaults.
 type AIParams struct {
+	// Layers and LayerResolution control decomposition independently of image batches.
+	Layers          int `json:"layers,omitempty"`
+	LayerResolution int `json:"layerResolution,omitempty"`
 	// Native contains validated scalar controls for the selected local workflow.
 	Native          map[string]any `json:"native,omitempty"`
 	LoRAAutoTrigger *bool          `json:"loraAutoTrigger,omitempty"`
@@ -136,7 +141,9 @@ type AINode struct {
 }
 
 // ImageHistory identifies generation/edit nodes with persistent A/B history.
-func (n *AINode) ImageHistory() bool { return n.Role == AIImage || n.Role == AIEnhance }
+func (n *AINode) ImageHistory() bool {
+	return n.Role == AIImage || n.Role == AIEnhance || n.Role == AILayers
+}
 
 // Output is the output being shown, or nil.
 func (n *AINode) Output() *AIOutput {
@@ -152,7 +159,7 @@ func (n *AINode) Kind() string {
 	switch n.Role {
 	case AIModel, AILoRA:
 		return "model"
-	case AIImage, AIEnhance, AIImageInput, AICutout, AIUpscale, AICompare:
+	case AIImage, AIEnhance, AILayers, AIImageInput, AICutout, AIUpscale, AICompare:
 		return "image"
 	case AIVideo:
 		return "video"
@@ -261,7 +268,7 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 340, 360
 	case AICompare:
 		return 420, 380
-	case AIImage, AIEnhance:
+	case AIImage, AIEnhance, AILayers:
 		return 380, 528
 	case AIVideo, AIAudio:
 		return 380, 480

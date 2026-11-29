@@ -190,9 +190,14 @@ func aiHistoryCell(r ui.Rect, count, index int) ui.Rect {
 
 func aiHistoryLabels(n *whiteboard.AINode) ([]string, []string) {
 	values, labels := make([]string, len(n.Outputs)), make([]string, len(n.Outputs))
+	layers := map[int]int{}
 	for i, out := range n.Outputs {
 		values[i] = strconv.Itoa(i)
 		labels[i] = fmt.Sprintf(i18n.T("第 %d 张 · 第 %d 次"), i+1, out.Run)
+		if n.Role == whiteboard.AILayers {
+			layers[out.Run]++
+			labels[i] = fmt.Sprintf(i18n.T("第 %d 层 · 第 %d 次"), layers[out.Run], out.Run)
+		}
 	}
 	return values, labels
 }

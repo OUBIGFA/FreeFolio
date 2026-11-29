@@ -63,6 +63,7 @@ var aiSlotSpecs = map[AIRole][]aiSlotSpec{
 	AICutout:  {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "抠图说明", AITypeString, false, true}},
 	AIUpscale: {{"image", "输入图片", AITypeImage, false, false}},
 	AIEnhance: {{"model", "模型", AITypeModel, false, false}, {"image", "输入图片", AITypeImage, false, false}, {"prompt", "增强说明", AITypeString, false, true}},
+	AILayers:  {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "拆层说明", AITypeString, false, true}},
 	AICompare: {{"a", "图片 A", AITypeImage, false, false}, {"b", "图片 B", AITypeImage, false, false}},
 	AIText:    {{"prompt", "指令", AITypeString, false, true}, {"text", "文本", AITypeString, true, false}, {"image", "图片", AITypeImage, true, false}},
 	AIImage:   {{"prompt", "提示词", AITypeString, false, true}, {"image", "参考图", AITypeImage, true, false}, {"mask", "遮罩", AITypeImage, false, false}, {"model", "模型", AITypeModel, false, false}},
@@ -77,7 +78,7 @@ func (n *AINode) AcceptsPrompt() bool {
 	switch n.Role {
 	case AICutout:
 		return n.Connection == "comfyui-rmbg3" || n.Connection == "comfyui-sa2va"
-	case AIPrompt, AIText, AIImage, AIEnhance, AIVideo, AIAudio:
+	case AIPrompt, AIText, AIImage, AIEnhance, AILayers, AIVideo, AIAudio:
 		return true
 	}
 	return false
@@ -89,7 +90,7 @@ func AIOutputType(role AIRole) string {
 	switch role {
 	case AIModel, AILoRA:
 		return AITypeModel
-	case AIImage, AIEnhance, AIImageInput, AICutout, AIUpscale:
+	case AIImage, AIEnhance, AILayers, AIImageInput, AICutout, AIUpscale:
 		return AITypeImage
 	case AIAudio:
 		return AITypeAudio
@@ -117,7 +118,7 @@ func AISlots(n *AINode) []AISlot {
 		if sp.typ == AITypeModel && n.Role != AILoRA && n.Connection != "" && n.Connection != "comfyui-zimage" && n.Connection != "comfyui-qwen-image" && n.LinkAt("model") == "" {
 			continue
 		}
-		disabled := n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && n.Connection == "comfyui-zimage" && sp.typ == AITypeImage
+		disabled := n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && sp.typ == AITypeImage || n.Connection == "comfyui-ming" && sp.group == "mask")
 		if !sp.list {
 			out = append(out, AISlot{Name: sp.group, Group: sp.group, Label: sp.label, Type: sp.typ, Widget: sp.widget, Disabled: disabled})
 			continue
@@ -134,7 +135,7 @@ func AISlots(n *AINode) []AISlot {
 			if count > 1 {
 				number = i + 1
 			}
-			out = append(out, AISlot{Name: fmt.Sprintf("%s.%d", sp.group, i), Group: sp.group, Label: sp.label, Type: sp.typ, Number: number, Disabled: disabled})
+			out = append(out, AISlot{Name: fmt.Sprintf("%s.%d", sp.group, i), Group: sp.group, Label: sp.label, Type: sp.typ, Number: number, Disabled: disabled || n.Connection == "comfyui-ming" && sp.group == "image" && i > 0})
 		}
 	}
 	return out

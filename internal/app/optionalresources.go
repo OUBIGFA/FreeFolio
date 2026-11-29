@@ -603,6 +603,8 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	}
 	purpose := ""
 	switch pack.Kind {
+	case "ming-design", "ming-layer", "qwen-layer":
+		purpose = i18n.T(pack.Description)
 	case "rmbg3":
 		purpose = i18n.T("精细抠图，可填写材质说明")
 	case "sa2va":
@@ -640,6 +642,14 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 		badge = fmt.Sprintf(i18n.T("建议 %d GB+ 显存"), pack.MinVRAMGiB)
 	}
 	detail = fmt.Sprintf("%s · %s · %s", purpose, sizeText, license)
+	if pack.Kind == "ming-design" || pack.Kind == "ming-layer" || pack.Kind == "qwen-layer" {
+		var size int64
+		for _, f := range pack.Dependencies {
+			size += f.Size
+		}
+		detail += "\n" + fmt.Sprintf(i18n.T("另需编码器与 VAE：%s"), formatResourceBytes(size))
+		badge = i18n.T("显存占用待验证")
+	}
 	if pack.Kind == "seedvr2" {
 		detail += "\n" + fmt.Sprintf(i18n.T("另需 VAE：%s"), formatResourceBytes(pack.TotalSize()-pack.Files[0].Size))
 	}

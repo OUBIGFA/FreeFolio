@@ -15,6 +15,12 @@ func (wa *whiteboardAIFeature) boardEnhancementPresets() []editor.BoardAIPreset 
 		m := editor.BoardAIModel{Model: pack.ModelID, Name: pack.Name, ConnectionName: "ComfyUI", Local: true, Category: pack.Category, Instruction: pack.Instruction, BaseModel: pack.BaseModel, NeedsDownload: !wa.host.optionalResources().installed[pack.ID]}
 		role := whiteboard.AIImage
 		switch pack.Kind {
+		case "ming-design":
+			m.Connection = "comfyui-ming"
+		case "ming-layer", "qwen-layer":
+			m.Connection = "comfyui-layers"
+			role = whiteboard.AILayers
+			m.Category = "图层拆分"
 		case "audio-music", "audio-sfx", "audio-tts":
 			m.Connection = "comfyui-media"
 			role = whiteboard.AIAudio
