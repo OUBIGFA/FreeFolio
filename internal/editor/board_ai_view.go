@@ -368,7 +368,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	}
 	slices.SortStableFunc(items, func(a, b aiBarItem) int { return groupOrder[a.group] - groupOrder[b.group] })
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(66).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-96)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
+	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(66).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-66-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
 		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, func() { b.ai.bar = false })
 		ui.Row(c).WidthPercent(100).Gap(16).Justify(ui.Start).Children(func() {
 			for _, source := range []struct{ label, connection string }{{"本地", "local"}, {"ComfyUI", "comfyui"}, {"供应商", "cloud"}} {
@@ -438,7 +438,7 @@ func aiChoiceControl(c *ui.Context, o BoardOptions, key, label, current string, 
 	aiField(c, "field-"+key, label, func(compact bool) {
 		sel := ui.Select(c.Key("board-ai-"+key), &shown, labels).FontSize(13).Disabled(disabled).Label(i18n.T(label))
 		if compact {
-			sel.WidthPercent(60).Height(28)
+			sel.WidthPercent(50).Height(28)
 		} else {
 			sel.WidthPercent(100).Height(aiFieldHeight)
 		}

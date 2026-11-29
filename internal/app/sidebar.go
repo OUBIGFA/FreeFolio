@@ -147,7 +147,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			width := search.Bounds().W
 			search.Children(func() {
 				ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
-				if width >= 72 {
+				if width >= 88 {
 					text := label
 					if width < 150 {
 						text = i18n.T("搜索")

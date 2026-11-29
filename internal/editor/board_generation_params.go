@@ -13,7 +13,7 @@ func aiParamNumber(c *ui.Context, key, label string, value, lo, hi, step float64
 	aiField(c, "number-"+key, label, func(compact bool) {
 		in := ui.NumberInput(c.Key("parameter-"+key), &v, lo, hi, step).Disabled(disabled).Label(i18n.T(label))
 		if compact {
-			in.WidthPercent(60).Height(28)
+			in.WidthPercent(50).Height(28)
 		} else {
 			in.WidthPercent(100).Height(aiFieldHeight)
 		}

@@ -195,7 +195,7 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 		}
 		settingsSeparator(c)
 		ui.Row(c.Key("manual")).Padding(16, 0).Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("手动添加模型")).FontSize(14).Width(84).Shrink(0)
+			ui.Text(c, i18n.T("手动添加模型")).FontSize(14).Width(112).Shrink(0)
 			in := ui.TextInput(c.Key("field"), &ob.manualName).Grow(1).Placeholder(i18n.T("输入模型名称")).Label(i18n.T("输入模型名称"))
 			if in.Submitted() {
 				ob.addManualAIModel()
@@ -275,7 +275,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 	t := c.Theme()
 	formRow := func(key, label string, fn func()) {
 		ui.Row(c.Key(key)).Padding(settingsRowInset(c), 0).Gap(20).AlignItems(ui.Center).MinHeight(46).Children(func() {
-			ui.Text(c, i18n.T(label)).FontSize(14).Width(84).Shrink(0)
+			ui.Text(c, i18n.T(label)).FontSize(14).Width(112).Shrink(0)
 			ui.Row(c).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(fn)
 		})
 	}

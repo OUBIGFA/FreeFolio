@@ -282,13 +282,11 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 			ui.Icon(c, iconAsk).FontSize(19).TextColor(t.Accent)
 		})
 		ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			title, hint := fmt.Sprintf(i18n.T("向「%s」提问"), name), i18n.T("搜索这个空间的文档，并在回答中标出来源")
+			title := fmt.Sprintf(i18n.T("向「%s」提问"), name)
 			if ob.host.fileLocations() != nil {
-				title, hint = i18n.T("向打开的文件提问"), i18n.T("搜索已打开的文件，并在回答中标出来源")
+				title = i18n.T("向打开的文件提问")
 			}
 			ui.Text(c, title).FontSize(18).FontWeight(600).TextAlign(ui.Center)
-			ui.Text(c, hint).
-				FontSize(13).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
 		})
 		if err := ob.qaReady(); err != nil {
 			ui.Column(c.Key("qa-unset-card")).Gap(16).Padding(20, 24).Radius(10).AlignItems(ui.Center).

@@ -97,7 +97,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						aiField(c, "name-field", "名称", func(compact bool) {
 							in := ui.TextInput(c.Key("board-ai-title"), &s.buf.title).Disabled(disabled).Label(i18n.T("名称"))
 							if compact {
-								in.WidthPercent(60).Height(28)
+								in.WidthPercent(50).Height(28)
 							} else {
 								in.WidthPercent(100).Height(aiFieldHeight)
 							}

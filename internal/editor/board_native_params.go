@@ -167,7 +167,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 						aiField(c, "native-field-"+key, field.Label, func(compact bool) {
 							in := ui.TextInput(c.Key("native-text-"+key), buf).Disabled(fieldDisabled).Label(i18n.T(field.Label))
 							if compact {
-								in.WidthPercent(60).Height(28)
+								in.WidthPercent(50).Height(28)
 							} else {
 								in.WidthPercent(100).Height(aiFieldHeight)
 							}

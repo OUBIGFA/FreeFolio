@@ -202,7 +202,7 @@ func (a *App) iconPicker(c *ui.Context, f *spaceForm, anchor ui.Element) {
 
 // pickerHeader is the Emoji / Icon tabs and the button removing the icon.
 func (a *App) pickerHeader(c *ui.Context, f *spaceForm) {
-	ui.Row(c).Padding(0, 0, 0, 4).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Padding(0, 0, 0, 4).Gap(12).AlignItems(ui.Center).Children(func() {
 		ui.Tabs(c.Key("icon-tabs"), &f.picker.tab, i18n.T("表情符号"), i18n.T("图标集"), i18n.T("自定义")).Label(i18n.T("图标类型")).Shrink(1).MinWidth(0)
 		ui.Spacer(c)
 		if iconButton(c, "remove-icon", symbolIcon("trash"), i18n.T("移除图标"), i18n.T("移除图标"), f.icon == "" && f.symbol == "" && f.image == "").Size(28, 28).Clicked() {

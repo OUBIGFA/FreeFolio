@@ -155,7 +155,7 @@ func (a *App) settingsView(c *ui.Context) {
 	bar := a.titleBar(c)
 	rail := float32(212)
 	if w < 800 {
-		rail = 148
+		rail = 172
 	}
 	compact := w < 720
 	if compact {
@@ -949,7 +949,7 @@ func (a *App) settingsAbout(c *ui.Context) {
 		ui.Image(c, brandLogo()).Size(48, 48).Shrink(0)
 		ui.Column(c).Gap(4).Children(func() {
 			ui.Text(c, "FreeFolio").FontSize(20).FontWeight(600)
-			ui.Text(c, i18n.T("版本 ")+Version+" · "+i18n.T("安静地写作，有序地整理")).FontSize(13).TextColor(t.TextMuted)
+			ui.Text(c, i18n.T("版本 ")+Version).FontSize(13).TextColor(t.TextMuted)
 		})
 	})
 	settingsGroup(c, "about-intro", func() {

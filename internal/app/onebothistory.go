@@ -720,13 +720,10 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 
 		if total == 0 {
 			ui.Column(c.Key("qa-history-empty")).Grow(1).Center().Gap(16).Padding(36, 28).Children(func() {
-				ui.Box(c.Key("qa-history-empty-badge")).Size(40, 40).Radius(11).Background(t.Text.Alpha(0.05)).
-					Border(1, t.Border.Alpha(0.45)).Center().Children(func() {
+				ui.Box(c.Key("qa-history-empty-badge")).Size(40, 40).Center().Children(func() {
 					ui.Icon(c, iconHistory).FontSize(18).TextColor(t.TextMuted)
 				})
 				ui.Text(c, i18n.T("还没有历史对话")).FontSize(14).FontWeight(600)
-				ui.Text(c, i18n.T("提问后对话会自动保存在这里，方便随时查看、继续或删除")).
-					FontSize(12).LineHeight(1.5).TextColor(t.TextMuted).TextAlign(ui.Center).MaxWidth(260)
 			})
 			return
 		}

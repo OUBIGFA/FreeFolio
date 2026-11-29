@@ -115,9 +115,8 @@ func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view 
 		if db.Icon != "" {
 			ui.Text(c, db.Icon).FontSize(22).NoWrap()
 		} else {
-			ui.Box(c).Size(30, 30).Radius(8).Background(pal.AccentSoft).
-				Border(1, pal.Accent.Alpha(0.18)).Center().Shrink(0).Children(func() {
-				ui.Icon(c, ViewIcon(view.Type)).FontSize(15).TextColor(pal.Accent)
+			ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
+				ui.Icon(c, ViewIcon(view.Type)).FontSize(18).TextColor(pal.Accent)
 			})
 		}
 
