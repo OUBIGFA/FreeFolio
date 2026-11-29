@@ -349,7 +349,7 @@ func addDefaultStatusProperty(st *State, db *database.Database, view database.Vi
 }
 
 func renderFieldBindingPill(c *ui.Context, key, slotLabel, valueLabel string, muted bool, pal Palette) ui.Element {
-	btn := ui.Row(c.Key(key)).Height(26).Padding(0, 8).Radius(6).Gap(4).
+	btn := ui.Row(c.Key(key)).Height(26).Padding(0, 12).Radius(8).Gap(8).
 		Background(pal.Paper).Border(1, pal.Border).AlignItems(ui.Center).
 		Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).
 		Label(slotLabel + ": " + valueLabel)
@@ -369,12 +369,12 @@ func renderFieldBindingPill(c *ui.Context, key, slotLabel, valueLabel string, mu
 }
 
 func renderFallbackBindingBanner(c *ui.Context, key, message, actionLabel string, pal Palette, onAction func()) {
-	ui.Row(c.Key(key)).Height(32).Padding(0, 14).Gap(8).AlignItems(ui.Center).
+	ui.Row(c.Key(key)).Height(32).Padding(0, 20).Gap(12).AlignItems(ui.Center).
 		Background(pal.AccentSoft.Alpha(0.5)).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
 		ui.Icon(c, iconClock).FontSize(12.5).TextColor(pal.Accent)
 		ui.Text(c, message).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 		if actionLabel != "" && onAction != nil {
-			act := ui.Row(c.Key(key+"-act")).Height(22).Padding(0, 8).Radius(5).
+			act := ui.Row(c.Key(key+"-act")).Height(22).Padding(0, 12).Radius(8).
 				Background(pal.Paper).Border(1, pal.Accent.Alpha(0.35)).AlignItems(ui.Center).
 				Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(actionLabel)
 			if act.Hovered() {

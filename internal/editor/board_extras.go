@@ -58,7 +58,7 @@ func (b *Board) searchPanel(c *ui.Context) {
 			if runes := []rune(title); len(runes) > 100 {
 				title = string(runes[:100]) + "…"
 			}
-			button := ui.ButtonBase(c.Key("board-search-result-"+row.ElementID)).WidthPercent(100).Padding(7, 10).Radius(6).Focusable().Label(title)
+			button := ui.ButtonBase(c.Key("board-search-result-"+row.ElementID)).WidthPercent(100).Padding(12, 16).Radius(8).Focusable().Label(title)
 			if i == s.index {
 				button.Background(c.Theme().Accent.Alpha(.14))
 				if s.reveal {

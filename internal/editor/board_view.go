@@ -162,7 +162,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 		}
 		if b.err != nil {
 			st := boardChromeFor(o.Theme)
-			ui.Row(c.Key("board-error")).Absolute().Top(64).Right(14).MaxWidth(400).Padding(10, 12).Gap(8).AlignItems(ui.Center).Background(st.surface).Border(1, st.danger).Radius(10).Shadow(0, 4, 14, 0, st.shadow).Children(func() {
+			ui.Row(c.Key("board-error")).Absolute().Top(64).Right(14).MaxWidth(400).Padding(16, 20).Gap(12).AlignItems(ui.Center).Background(st.surface).Border(1, st.danger).Radius(10).Shadow(0, 4, 14, 0, st.shadow).Children(func() {
 				ui.Text(c, b.err.Error()).FontSize(13).TextColor(st.danger).Grow(1)
 				if boardIconButton(c, "board-error-close", "close", i18n.T("关闭"), false).Size(24, 24).Clicked() {
 					b.err = nil
@@ -178,7 +178,7 @@ func boardButton(c *ui.Context, id, label string, active bool) ui.Element {
 func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
 	ui.Row(c.Key("board-toolbar-wrap")).Absolute().Top(10).Left(8).Right(8).Justify(ui.Center).PassThrough().Children(func() {
-		boardSurface(ui.Row(c.Key("board-toolbar")).Padding(4).Gap(2).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
+		boardSurface(ui.Row(c.Key("board-toolbar")).Padding(8).Gap(4).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
 			lock := "unlocked"
 			if b.ToolLocked {
 				lock = "locked"
@@ -295,7 +295,7 @@ func (b *Board) toolCapacity(o BoardOptions) int {
 }
 func (b *Board) footer(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Row(c.Key("board-footer")).Absolute().Bottom(12).Left(12).Gap(2).Padding(4, 5).AlignItems(ui.Center), st).Children(func() {
+	boardSurface(ui.Row(c.Key("board-footer")).Absolute().Bottom(12).Left(12).Gap(4).Padding(8, 8).AlignItems(ui.Center), st).Children(func() {
 		run := func(id string) {
 			b.RunAction(id, o)
 			b.RequestFocus = true
@@ -303,7 +303,7 @@ func (b *Board) footer(c *ui.Context, o BoardOptions) {
 		if boardIconButton(c, "board-zoom-out", "zoom-out", i18n.T("缩小"), false).Size(28, 28).Clicked() {
 			run("zoom-out")
 		}
-		if boardFlatButton(c, "board-reset-zoom", fmt.Sprintf("%.0f%%", b.Zoom*100), false, st).Height(28).MinWidth(48).PaddingX(6).Tooltip(i18n.T("重置缩放")).Clicked() {
+		if boardFlatButton(c, "board-reset-zoom", fmt.Sprintf("%.0f%%", b.Zoom*100), false, st).Height(28).MinWidth(48).PaddingX(8).Tooltip(i18n.T("重置缩放")).Clicked() {
 			run("reset-zoom")
 		}
 		if boardIconButton(c, "board-zoom-in", "zoom-in", i18n.T("放大"), false).Size(28, 28).Clicked() {
@@ -376,7 +376,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
 	top := float32(62)
 	if b.lastRect.W < 600 {
-		boardSurface(ui.Row(c.Key("board-style-toggle")).Absolute().Left(8).Top(top).Padding(2), st).Children(func() {
+		boardSurface(ui.Row(c.Key("board-style-toggle")).Absolute().Left(8).Top(top).Padding(4), st).Children(func() {
 			if boardFlatButton(c, "toggle", i18n.T("图形样式"), b.compactStyleOpen, st).Clicked() {
 				b.compactStyleOpen = !b.compactStyleOpen
 			}
@@ -386,7 +386,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 		}
 		top += 38
 	}
-	panel := boardSurface(ui.Scroll(c.Key("board-properties")).Absolute().Top(top).Width(min(232, max(1, b.lastRect.W-24))).MaxHeight(max(44, b.lastRect.H-top-56)).Padding(12).Gap(8), st)
+	panel := boardSurface(ui.Scroll(c.Key("board-properties")).Absolute().Top(top).Width(min(boardStylePanelW, max(1, b.lastRect.W-24))).MaxHeight(max(44, b.lastRect.H-top-56)).Padding(16).Gap(12), st)
 	if len(ids) > 0 && b.lastRect.W >= 600 {
 		bounds := whiteboard.SelectionBounds(b.Scene, ids)
 		center, _, _, _ := b.canvasRect(bounds.X+bounds.W/2, 0, 0, 0)
@@ -401,7 +401,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 	panel.Role(ui.RoleGroup).Label(i18n.T("图形样式")).Children(func() {
 		for _, which := range []struct{ key, label, current string }{{"stroke", "描边", e.StrokeColor}, {"fill", "填充", e.FillColor}} {
 			boardSectionLabel(c, st, i18n.T(which.label))
-			ui.Row(c.Key(which.key)).Gap(5).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key(which.key)).Gap(8).AlignItems(ui.Center).Children(func() {
 				for _, color := range []string{"#1e1e1e", "#e03131", "#2f9e44", "#1971c2", "#f08c00", "transparent"} {
 					if boardSwatch(c, which.key+color, color, which.label+color, color == which.current, o.Theme.Dark, st).Clicked() {
 						b.ChangeProperty(which.key, color, o)
@@ -416,12 +416,12 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 				})
 			})
 		}
-		ui.Box(c).Height(1).Margin(2, 0).Background(st.divider)
-		ui.Row(c.Key("prop-style-row")).Gap(6).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Box(c).Height(1).Margin(4, 0).Background(st.divider)
+		ui.Row(c.Key("prop-style-row")).Gap(8).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				b.propSelect(c, "fill-style", "填充样式", string(e.FillStyle), []string{"hachure", "cross-hatch", "solid", "zigzag"}, o)
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				b.propSelect(c, "stroke-style", "线条样式", string(e.StrokeStyle), []string{"solid", "dashed", "dotted"}, o)
 			})
 		})
@@ -431,7 +431,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 		if round != beforeRound {
 			b.ChangeProperty("round", round, o)
 		}
-		ui.Box(c).Height(1).Margin(2, 0).Background(st.divider)
+		ui.Box(c).Height(1).Margin(4, 0).Background(st.divider)
 		for _, p := range []struct {
 			key, label    string
 			value, lo, hi float64
@@ -448,7 +448,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 			}
 		}
 		if len(ids) == 0 || e.Kind == whiteboard.KindText || e.BoundTextID() != "" {
-			ui.Box(c).Height(1).Margin(2, 0).Background(st.divider)
+			ui.Box(c).Height(1).Margin(4, 0).Background(st.divider)
 			v := fmt.Sprint(e.FontFamily)
 			if e.FontFamily == 0 {
 				v = "5"
@@ -462,24 +462,24 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 				n, _ := strconv.Atoi(strings.Fields(selected)[0])
 				b.ChangeProperty("font", n, o)
 			}
-			ui.Row(c).Gap(4).Children(func() {
+			ui.Row(c).Gap(8).Children(func() {
 				for _, size := range []float64{16, 20, 28, 36} {
 					if boardFlatButton(c, fmt.Sprint("font", size), fmt.Sprint(size), e.FontSize == size, st).Grow(1).MinWidth(0).PaddingX(0).Clicked() {
 						b.ChangeProperty("font-size", size, o)
 					}
 				}
 			})
-			ui.Row(c.Key("prop-align-row")).Gap(6).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Row(c.Key("prop-align-row")).Gap(8).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 					b.propSelect(c, "text-align", "文字对齐", e.TextAlign, []string{"left", "center", "right"}, o)
 				})
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 					b.propSelect(c, "vertical-align", "垂直对齐", e.VerticalAlign, []string{"top", "middle", "bottom"}, o)
 				})
 			})
 		}
 		if e.IsLinear() || b.Tool == ToolArrow || b.Tool == ToolLine {
-			ui.Box(c).Height(1).Margin(2, 0).Background(st.divider)
+			ui.Box(c).Height(1).Margin(4, 0).Background(st.divider)
 			dim := e.DimArrow
 			if ui.Checkbox(c.Key("board-dim0-arrow"), &dim, i18n.T("dim0 箭头")).Changed() {
 				b.ChangeProperty("dim0-arrow", dim, o)
@@ -492,18 +492,18 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 			}
 			b.propSelect(c, "routing", "连线", routing, []string{"sharp", "curved", "elbow"}, o)
 			heads := []string{"", "arrow", "triangle", "barb", "bar", "circle", "circle_outline", "triangle_outline", "diamond", "diamond_outline", "cardinality_one", "cardinality_many", "cardinality_one_or_many", "cardinality_exactly_one", "cardinality_zero_or_one", "cardinality_zero_or_many"}
-			ui.Row(c.Key("prop-heads-row")).Gap(6).Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Row(c.Key("prop-heads-row")).Gap(8).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 					b.propSelect(c, "start-arrow", "起点", string(e.StartArrowhead), heads, o)
 				})
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 					b.propSelect(c, "end-arrow", "终点", string(e.EndArrowhead), heads, o)
 				})
 			})
 		}
 		if len(ids) > 0 {
-			ui.Box(c).Height(1).Margin(2, 0).Background(st.divider)
-			ui.Row(c).Gap(4).Children(func() {
+			ui.Box(c).Height(1).Margin(4, 0).Background(st.divider)
+			ui.Row(c).Gap(8).Children(func() {
 				for _, a := range []struct{ id, label string }{{"duplicate", "复制图形"}, {"delete", "删除"}} {
 					if boardFlatButton(c, a.id, i18n.T(a.label), false, st).Grow(1).MinWidth(0).Clicked() {
 						b.RunAction(a.id, o)
@@ -541,7 +541,7 @@ var boardArrange = []boardActionGroup{
 // arrangeButtons are the selection's layout menus in the properties panel,
 // so they need no right click; alignment needs two elements or more.
 func (b *Board) arrangeButtons(c *ui.Context, o BoardOptions, selected int) {
-	ui.Row(c.Key("board-arrange-row")).Gap(3).Children(func() {
+	ui.Row(c.Key("board-arrange-row")).Gap(4).Children(func() {
 		for _, g := range boardArrange {
 			if selected < g.min {
 				continue
@@ -717,7 +717,7 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 		return
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(66).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(14).Gap(10), st).Children(func() {
+	boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(66).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(20).Gap(16), st).Children(func() {
 		boardPanelHeader(c, st, b.panelTitle(), "", "", o.Theme.Dark, func() { b.panel = "" })
 		switch {
 		case b.panel == "search":
@@ -742,10 +742,10 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 				{"Shift / Alt", "保持比例与拖动复制"},
 				{"Enter / Esc", "编辑文字与返回"},
 			}
-			ui.Column(c).Gap(6).Children(func() {
+			ui.Column(c).Gap(8).Children(func() {
 				for _, sc := range shortcuts {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Padding(2, 6).Radius(4).Background(st.surfaceMuted).Children(func() {
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Box(c).Padding(4, 8).Radius(8).Background(st.surfaceMuted).Children(func() {
 							ui.Text(c, sc[0]).FontSize(11.5).FontWeight(500).TextColor(st.text).NoWrap()
 						})
 						ui.Text(c, i18n.T(sc[1])).FontSize(12).TextColor(st.muted).Grow(1).MinWidth(0)
@@ -808,7 +808,7 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 		case b.panel == "mermaid":
 			b.mermaidPanel(c, o)
 		case b.panel == "background":
-			ui.Row(c).Gap(8).Children(func() {
+			ui.Row(c).Gap(12).Children(func() {
 				currentBg := strings.ToLower(b.Scene.AppState.ViewBackgroundColor)
 				for _, color := range []string{"#ffffff", "#f8f9fa", "#fff9db", "#e7f5ff", "#f3f0ff", "#000000"} {
 					sw := ui.ButtonBase(c.Key(color)).Size(30, 30).Radius(8).Background(boardColor(color, false)).Border(1, st.border).Focusable().Label(color)

@@ -91,7 +91,7 @@ func (e *Editor) videoControls(c *ui.Context) {
 		key := func(part string) *ui.Context { return c.Key("video-" + part + ":" + s.key) }
 		if e.video.key == s.key && e.video.player != nil && e.video.err == nil && e.video.player.Err() == nil {
 			p := e.video.player
-			v := ui.Video(key("player"), p).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Fit(ui.Contain).Radius(4).Clip().
+			v := ui.Video(key("player"), p).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Fit(ui.Contain).Radius(8).Clip().
 				Background(ui.RGB(0, 0, 0)).Focusable().Role(ui.RoleButton).Cursor(ui.CursorPointer).
 				Label(i18n.T("视频")).Tooltip(s.src)
 			toggle := func() {
@@ -129,8 +129,8 @@ func (e *Editor) videoControls(c *ui.Context) {
 		}
 		if e.video.key == s.key && (e.video.err != nil || e.video.player != nil && e.video.player.Err() != nil || e.openVideo == nil) {
 			// The system cannot play it: say so, and offer the link.
-			ui.Column(key("failed")).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Center().Gap(6).
-				Background(pg.Scrim).Radius(4).Children(func() {
+			ui.Column(key("failed")).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Center().Gap(8).
+				Background(pg.Scrim).Radius(8).Children(func() {
 				ui.Text(c, i18n.T("无法播放视频")).FontSize(13).TextColor(pg.OnScrim)
 				if e.openLink != nil && r.H >= 64 {
 					if ui.Button(key("open"), i18n.T("在浏览器中打开")).Clicked() {

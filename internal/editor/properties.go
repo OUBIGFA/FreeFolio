@@ -336,7 +336,7 @@ func (e *Editor) propsField(c *ui.Context, id, current, label string, commit fun
 	}
 	// Even padding, not a fixed height, centers the line in the box: a
 	// height of 26 left less room than the line and pushed the text down.
-	in := ui.TextInput(c.Key(id), &draft).Label(label).FontSize(13).Padding(4, 6).Grow(1).MinWidth(0)
+	in := ui.TextInput(c.Key(id), &draft).Label(label).FontSize(13).Padding(8, 8).Grow(1).MinWidth(0)
 	was, now := ps.focused[id], in.Focused()
 	ps.focused[id] = now
 	e.quietField(c, in, now, 4, 6)
@@ -385,7 +385,7 @@ func (e *Editor) propertiesView(c *ui.Context) {
 		if e.propsFolded {
 			icon = iconChevronRight
 		}
-		toggle := ui.ButtonBase(c.Key("properties-toggle")).Height(propsToggleH).PaddingX(4).Gap(6).Radius(6).
+		toggle := ui.ButtonBase(c.Key("properties-toggle")).Height(propsToggleH).PaddingX(8).Gap(8).Radius(8).
 			AlignSelf(ui.Start).AlignItems(ui.Center).Role(ui.RoleButton).Label(i18n.T("笔记属性")).Expanded(!e.propsFolded).
 			KeepFocus().Cursor(ui.CursorPointer)
 		if toggle.Hovered() {
@@ -412,9 +412,9 @@ func (e *Editor) propertiesView(c *ui.Context) {
 		}
 		ps := e.propsState()
 		if ps.adding {
-			ui.Row(c.Key("property-new")).Height(propsRowH).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("property-new")).Height(propsRowH).Gap(12).AlignItems(ui.Center).Children(func() {
 				name := ui.TextInput(c.Key("property-new-name"), &ps.newName).Label(i18n.T("新属性名")).
-					Placeholder(i18n.T("属性名")).FontSize(13).Padding(4, 6).Width(propsKeyW).Shrink(0)
+					Placeholder(i18n.T("属性名")).FontSize(13).Padding(8, 8).Width(propsKeyW).Shrink(0)
 				if !ps.focused["new"] {
 					name.Focus()
 				}
@@ -432,7 +432,7 @@ func (e *Editor) propertiesView(c *ui.Context) {
 				}
 			})
 		} else {
-			add := ui.ButtonBase(c.Key("property-add")).Height(26).PaddingX(4).Gap(6).Radius(6).AlignSelf(ui.Start).
+			add := ui.ButtonBase(c.Key("property-add")).Height(26).PaddingX(8).Gap(8).Radius(8).AlignSelf(ui.Start).
 				AlignItems(ui.Center).Label(i18n.T("添加属性")).KeepFocus().Cursor(ui.CursorPointer)
 			if add.Hovered() {
 				add.Background(pg.Hover)
@@ -446,7 +446,7 @@ func (e *Editor) propertiesView(c *ui.Context) {
 			}
 		}
 		if ps.err != "" {
-			ui.Text(c, ps.err).FontSize(12).TextColor(pg.Danger).PaddingStart(4).Padding(4, 0)
+			ui.Text(c, ps.err).FontSize(12).TextColor(pg.Danger).PaddingStart(8).Padding(8, 0)
 		}
 	})
 	// A list of chips may wrap: the next layout takes the height shown.
@@ -463,10 +463,10 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 	t := c.Theme()
 	pg := e.page
 	before := e.Doc.Frontmatter
-	row := ui.Row(c.Key("property:" + p.key)).MinHeight(propsRowH).Gap(8).AlignItems(ui.Center)
+	row := ui.Row(c.Key("property:" + p.key)).MinHeight(propsRowH).Gap(12).AlignItems(ui.Center)
 	row.Children(func() {
 		if !editable {
-			ui.Text(c, p.key).Width(propsKeyW).Shrink(0).PaddingStart(7).FontSize(13).TextColor(pg.Caption).SingleLine().Tooltip(p.key)
+			ui.Text(c, p.key).Width(propsKeyW).Shrink(0).PaddingStart(12).FontSize(13).TextColor(pg.Caption).SingleLine().Tooltip(p.key)
 		} else {
 			ui.Row(c).Width(propsKeyW).Shrink(0).Children(func() {
 				e.propsField(c, "key:"+p.key, p.key, i18n.T("属性名"), func(name string) { e.renameProperty(i, name) }).
@@ -482,7 +482,7 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 			}
 			return
 		}
-		del := ui.ButtonBase(c.Key("property-delete")).Size(24, 24).Radius(6).Center().Label(i18n.T("删除属性")).
+		del := ui.ButtonBase(c.Key("property-delete")).Size(24, 24).Radius(8).Center().Label(i18n.T("删除属性")).
 			Tooltip(i18n.T("删除属性")).KeepFocus().Cursor(ui.CursorPointer)
 		ink := pg.Caption.Alpha(0.6)
 		if del.Hovered() {
@@ -524,15 +524,15 @@ func (e *Editor) propertyValue(c *ui.Context, i int, p property, editable bool) 
 	if !editable {
 		switch {
 		case len(p.values) == 0:
-			ui.Text(c, i18n.T("空")).PaddingStart(7).FontSize(13).TextColor(pg.Caption.Alpha(0.7))
+			ui.Text(c, i18n.T("空")).PaddingStart(12).FontSize(13).TextColor(pg.Caption.Alpha(0.7))
 		case p.list:
-			ui.Row(c).Gap(4).Shrink(1).MinWidth(0).Clip().AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(8).Shrink(1).MinWidth(0).Clip().AlignItems(ui.Center).Children(func() {
 				for j, v := range p.values {
 					tagChip(c.Key(j), v, nil)
 				}
 			})
 		default:
-			ui.Text(c, value).PaddingStart(7).FontSize(13).TextColor(t.Text).SingleLine().Shrink(1).MinWidth(0).Tooltip(value)
+			ui.Text(c, value).PaddingStart(12).FontSize(13).TextColor(t.Text).SingleLine().Shrink(1).MinWidth(0).Tooltip(value)
 		}
 		return
 	}
@@ -561,7 +561,7 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 	ps := e.propsState()
 	id := "tags:" + p.key
 	draft := ps.drafts[id]
-	box := ui.Row(c.Key("value-list")).Wrap().Gap(4).AlignItems(ui.Center).Grow(1).MinWidth(0).Padding(4, 6).Radius(t.Radius)
+	box := ui.Row(c.Key("value-list")).Wrap().Gap(8).AlignItems(ui.Center).Grow(1).MinWidth(0).Padding(8, 8).Radius(t.Radius)
 	var in ui.Element
 	box.Children(func() {
 		for _, v := range p.values {
@@ -617,13 +617,13 @@ func tagChip(c *ui.Context, text string, remove func()) {
 	if remove != nil {
 		end = 3
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(1, end, 2, 8).Radius(10).Background(t.Text.Alpha(0.07)).Shrink(0).Children(func() {
+	ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 12).Radius(10).Background(t.Text.Alpha(0.07)).Shrink(0).Children(func() {
 		ui.Text(c, text).FontSize(13).TextColor(t.Text).NoWrap()
 		if remove == nil {
 			return
 		}
 		label := i18n.T("移除标签") + " " + text
-		x := ui.ButtonBase(c.Key("remove")).Size(14, 14).Radius(7).Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+		x := ui.ButtonBase(c.Key("remove")).Size(14, 14).Radius(8).Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 		x.Draw(func(p *ui.Painter, r ui.Rect) {
 			if x.Hovered() {
 				p.Fill(r, t.Text.Alpha(0.10), r.H/2)

@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"maps"
 	"math"
 	"sort"
 	"time"
@@ -43,12 +44,14 @@ type motionState struct {
 	foldFade   map[string]float32
 	dimGlow    map[string]float32
 	callouts   map[string]calloutMotion
-	seen       map[string]bool
-	dimOwner   string
-	wasDim     bool
-	at         time.Time
-	doc        *document.Document
-	width      float32
+	// calloutPalette is the page's callout colors the motion last saw.
+	calloutPalette map[string]Callout
+	seen           map[string]bool
+	dimOwner       string
+	wasDim         bool
+	at             time.Time
+	doc            *document.Document
+	width          float32
 	// column is the text column laid out; a new width snaps the blocks
 	// into place rather than sliding them (ArcMD 8e9fecf).
 	column   float32
@@ -519,6 +522,13 @@ func colorClose(a, b ui.Color) bool {
 
 func (e *Editor) recordCalloutColors(snap bool, alpha float32) {
 	m := &e.motion
+	// A new palette (the system appearance turned light or dark) takes
+	// effect at once: easing a callout's fill from the old paper's would
+	// leave light fills under dark-paper text until frames run.
+	if !maps.Equal(m.calloutPalette, e.page.Callouts) {
+		m.calloutPalette = maps.Clone(e.page.Callouts)
+		snap = true
+	}
 	clear(m.seen)
 	e.visibleDecRange(func(i int) {
 		d := e.indexedDecoration(i)

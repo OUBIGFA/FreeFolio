@@ -27,7 +27,7 @@ func listView(
 	items := buildTableItems(view, res)
 	props := visibleNonTitleProps(db, &view)
 
-	ui.Column(c.Key("list-area")).Grow(1).MinWidth(0).MinHeight(0).Padding(8, 22, 14, 22).Children(func() {
+	ui.Column(c.Key("list-area")).Grow(1).MinWidth(0).MinHeight(0).Padding(12, 32, 20, 32).Children(func() {
 		st.ListScroll.KeepOffset = true
 		st.ListScroll.MoveAnimation = &dbSpringList
 		list := ui.List(c.Key("list-rows"), &st.ListScroll, len(items)).
@@ -66,8 +66,8 @@ func renderListGroupHeader(
 	if g == nil {
 		return
 	}
-	hdr := ui.Row(c.Key("lgh:"+g.Key)).Height(36).Padding(4, 8, 2, 8).Radius(8).
-		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+	hdr := ui.Row(c.Key("lgh:"+g.Key)).Height(36).Padding(8, 12, 4, 12).Radius(8).
+		Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Role(ui.RoleButton).Label(g.Label).
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 	if hdr.Hovered() {
@@ -122,8 +122,8 @@ func renderListAddRow(
 	if opts.ReadOnly {
 		return
 	}
-	row := ui.Row(c.Key("ladd:"+groupProp+":"+groupVal.PlainString())).Height(36).Padding(0, 10).Radius(8).
-		Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+	row := ui.Row(c.Key("ladd:"+groupProp+":"+groupVal.PlainString())).Height(36).Padding(0, 16).Radius(8).
+		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Role(ui.RoleButton).Label(i18n.T("新建页面")).
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 	addHovered := row.Hovered()
@@ -171,7 +171,7 @@ func renderListRecordRow(
 	if rec == nil {
 		return
 	}
-	row := ui.Row(c.Key("lrec:"+groupKey+":"+rec.ID)).Height(40).Padding(0, 10).Radius(9).Gap(10).
+	row := ui.Row(c.Key("lrec:"+groupKey+":"+rec.ID)).Height(40).Padding(0, 16).Radius(9).Gap(16).
 		AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.5)).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleListItem).Label(rec.Title)
 

@@ -104,10 +104,10 @@ func optionCellPopover(
 		commitOption(name)
 	}
 
-	ui.Column(c.Key("opt-pop")).Width(248).Gap(6).Padding(4).Children(func() {
+	ui.Column(c.Key("opt-pop")).Width(248).Gap(8).Padding(8).Children(func() {
 		in := ui.TextInput(c.Key("opt-search"), &st.EditOptionQuery).
 			Placeholder(i18n.T("搜索或输入新选项…")).Label(i18n.T("选项搜索")).
-			Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
+			Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 		if in.Submitted() {
 			createAndSelect(st.EditOptionQuery)
 			return
@@ -124,11 +124,11 @@ func optionCellPopover(
 
 		listBox := ui.Scroll(c.Key("opt-scroll")).MaxHeight(240).MinWidth(0)
 		listBox.Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
+			ui.Column(c).Gap(4).Children(func() {
 				renderOptionRow := func(opt database.SelectOption, idx int) {
 					picked := selectedMap[strings.ToLower(opt.Name)]
 					row := ui.Row(c.Key(fmt.Sprintf("opt:%s:%d", opt.ID, idx))).
-						Height(30).Padding(0, 6).Radius(6).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+						Height(30).Padding(0, 8).Radius(8).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 					if row.Hovered() {
 						row.Background(pal.RowHover)
 					}
@@ -138,7 +138,7 @@ func optionCellPopover(
 						if picked {
 							ui.Icon(c, iconCheck).FontSize(13).TextColor(pal.Accent)
 						}
-						menuBtn := ui.Box(c.Key("opt-more:"+opt.ID)).Size(22, 22).Radius(5).Center().Cursor(ui.CursorPointer).
+						menuBtn := ui.Box(c.Key("opt-more:"+opt.ID)).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 							Role(ui.RoleMenuButton).Label(i18n.T("选项设置"))
 						if menuBtn.Hovered() {
 							menuBtn.Background(pal.Surface)
@@ -226,7 +226,7 @@ func optionCellPopover(
 						if len(groupIndices) == 0 {
 							continue
 						}
-						ui.Text(c, grp.label).FontSize(11).FontWeight(600).TextColor(pal.TextMuted).Padding(4, 6, 2, 6)
+						ui.Text(c, grp.label).FontSize(11).FontWeight(600).TextColor(pal.TextMuted).Padding(8, 8, 4, 8)
 						for _, idx := range groupIndices {
 							renderOptionRow(prop.Options[idx], idx)
 						}
@@ -241,7 +241,7 @@ func optionCellPopover(
 				}
 
 				if trimmed := strings.TrimSpace(st.EditOptionQuery); trimmed != "" && !exactMatch {
-					createRow := ui.Row(c.Key("opt-create")).Height(30).Padding(0, 8).Radius(6).Gap(6).
+					createRow := ui.Row(c.Key("opt-create")).Height(30).Padding(0, 12).Radius(8).Gap(8).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).Background(pal.AccentSoft)
 					createRow.Children(func() {
 						ui.Icon(c, iconPlus).FontSize(13).TextColor(pal.Accent)
@@ -255,7 +255,7 @@ func optionCellPopover(
 		})
 
 		if !val.IsEmpty() {
-			clearRow := ui.Row(c.Key("opt-clear")).Height(28).Padding(0, 8).Radius(6).Gap(6).
+			clearRow := ui.Row(c.Key("opt-clear")).Height(28).Padding(0, 12).Radius(8).Gap(8).
 				AlignItems(ui.Center).Cursor(ui.CursorPointer)
 			if clearRow.Hovered() {
 				clearRow.Background(pal.RowHover)
@@ -299,11 +299,11 @@ func dateCellPopover(
 		st.setCellAndNotify(rec.ID, prop.ID, val, opts)
 	}
 
-	ui.Column(c.Key("date-pop")).Width(272).Gap(8).Padding(6).Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+	ui.Column(c.Key("date-pop")).Width(272).Gap(12).Padding(8).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			startIn := ui.TextInput(c.Key("date-start"), &st.EditDateStart).
 				Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期")).
-				Grow(1).MinWidth(0).Height(28).Padding(2, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text)
+				Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 			if startIn.Focused() {
 				st.EditDateEditingEnd = false
 			}
@@ -314,7 +314,7 @@ func dateCellPopover(
 				ui.Text(c, "→").FontSize(12).TextColor(pal.TextMuted)
 				endIn := ui.TextInput(c.Key("date-end"), &st.EditDateEnd).
 					Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期")).
-					Grow(1).MinWidth(0).Height(28).Padding(2, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text)
+					Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 				if endIn.Focused() {
 					st.EditDateEditingEnd = true
 				}
@@ -348,8 +348,8 @@ func dateCellPopover(
 			}
 		})
 
-		ui.Row(c).Gap(6).Children(func() {
-			if ui.Button(c.Key("date-today"), i18n.T("今天")).Height(26).Padding(0, 8).Clicked() {
+		ui.Row(c).Gap(8).Children(func() {
+			if ui.Button(c.Key("date-today"), i18n.T("今天")).Height(26).Padding(0, 12).Clicked() {
 				d := now.Format("2006-01-02")
 				st.EditDateCursor = now
 				if st.EditDateHasEnd && st.EditDateEditingEnd {
@@ -359,7 +359,7 @@ func dateCellPopover(
 				}
 				commitDate()
 			}
-			if ui.Button(c.Key("date-tomorrow"), i18n.T("明天")).Height(26).Padding(0, 8).Clicked() {
+			if ui.Button(c.Key("date-tomorrow"), i18n.T("明天")).Height(26).Padding(0, 12).Clicked() {
 				tm := now.AddDate(0, 0, 1)
 				d := tm.Format("2006-01-02")
 				st.EditDateCursor = tm
@@ -370,7 +370,7 @@ func dateCellPopover(
 				}
 				commitDate()
 			}
-			if ui.Button(c.Key("date-nextweek"), i18n.T("下周")).Height(26).Padding(0, 8).Clicked() {
+			if ui.Button(c.Key("date-nextweek"), i18n.T("下周")).Height(26).Padding(0, 12).Clicked() {
 				nw := now.AddDate(0, 0, 7)
 				d := nw.Format("2006-01-02")
 				st.EditDateCursor = nw
@@ -382,7 +382,7 @@ func dateCellPopover(
 				commitDate()
 			}
 			ui.Spacer(c)
-			if ui.Button(c.Key("date-clear"), i18n.T("清除")).Height(26).Padding(0, 8).Clicked() {
+			if ui.Button(c.Key("date-clear"), i18n.T("清除")).Height(26).Padding(0, 12).Clicked() {
 				st.EditDateStart = ""
 				st.EditDateEnd = ""
 				st.EditDateHasEnd = false
@@ -420,28 +420,28 @@ func listCellPopover(
 		st.EditListItemDraft = ""
 	}
 
-	ui.Column(c.Key("list-pop")).Width(240).Gap(6).Padding(6).Children(func() {
-		ui.Row(c).Gap(6).Children(func() {
+	ui.Column(c.Key("list-pop")).Width(240).Gap(8).Padding(8).Children(func() {
+		ui.Row(c).Gap(8).Children(func() {
 			in := ui.TextInput(c.Key("list-add-in"), &st.EditListItemDraft).
 				Placeholder(i18n.T("输入名称后回车添加…")).Label(prop.Name).
-				Grow(1).MinWidth(0).Height(28).Padding(2, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
+				Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 			if in.Submitted() {
 				addItem()
 			}
-			if ui.Button(c.Key("list-add-btn"), i18n.T("添加")).Height(28).Padding(0, 8).Clicked() {
+			if ui.Button(c.Key("list-add-btn"), i18n.T("添加")).Height(28).Padding(0, 12).Clicked() {
 				addItem()
 			}
 		})
 
 		if len(items) == 0 {
-			ui.Text(c, i18n.T("暂无条目")).FontSize(12).TextColor(pal.TextMuted).Padding(4, 2)
+			ui.Text(c, i18n.T("暂无条目")).FontSize(12).TextColor(pal.TextMuted).Padding(8, 4)
 		} else {
 			for i, item := range items {
 				idx := i
-				ui.Row(c.Key(fmt.Sprintf("item:%d:%s", i, item))).Height(28).Padding(0, 6).Radius(6).
+				ui.Row(c.Key(fmt.Sprintf("item:%d:%s", i, item))).Height(28).Padding(0, 8).Radius(8).
 					AlignItems(ui.Center).Background(pal.Surface).Children(func() {
 					ui.Text(c, item).FontSize(12.5).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
-					del := ui.Box(c.Key("rm")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).
+					del := ui.Box(c.Key("rm")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("移除"))
 					if del.Hovered() {
 						del.Background(pal.RowHover)
@@ -520,21 +520,21 @@ func relationCellPopover(
 		}
 	}
 
-	ui.Column(c.Key("rel-pop")).Width(282).Gap(8).Padding(6).Children(func() {
+	ui.Column(c.Key("rel-pop")).Width(282).Gap(12).Padding(8).Children(func() {
 		ui.Text(c, i18n.T("已关联记录")).FontSize(12).FontWeight(600).TextColor(pal.TextMuted)
 		if len(items) == 0 {
-			ui.Text(c, i18n.T("尚未关联记录")).FontSize(12).TextColor(pal.TextMuted).Padding(0, 2)
+			ui.Text(c, i18n.T("尚未关联记录")).FontSize(12).TextColor(pal.TextMuted).Padding(0, 4)
 		} else {
-			ui.Column(c.Key("rel-linked")).Gap(3).Children(func() {
+			ui.Column(c.Key("rel-linked")).Gap(4).Children(func() {
 				for i, ref := range items {
 					curRef := ref
-					ui.Row(c.Key(fmt.Sprintf("rl:%d:%s", i, curRef))).Height(28).Padding(0, 8).Radius(6).
-						Gap(6).AlignItems(ui.Center).Background(pal.AccentSoft).Children(func() {
+					ui.Row(c.Key(fmt.Sprintf("rl:%d:%s", i, curRef))).Height(28).Padding(0, 12).Radius(8).
+						Gap(8).AlignItems(ui.Center).Background(pal.AccentSoft).Children(func() {
 						ui.Icon(c, iconPropRelation).FontSize(12).TextColor(pal.Accent)
 						ui.Text(c, candTitle(curRef)).FontSize(12.5).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 
 						if opts.OnOpenRelationTarget != nil || (targetDB == "" && opts.OnOpenRecord != nil) {
-							goBtn := ui.Box(c.Key("open")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).
+							goBtn := ui.Box(c.Key("open")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).
 								Role(ui.RoleButton).Label(i18n.T("打开") + ": " + curRef).Tooltip(i18n.T("打开记录"))
 							if goBtn.Hovered() {
 								goBtn.Background(pal.RowHover)
@@ -546,7 +546,7 @@ func relationCellPopover(
 							}
 						}
 
-						rm := ui.Box(c.Key("rm")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).
+						rm := ui.Box(c.Key("rm")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).
 							Role(ui.RoleButton).Label(i18n.T("移除") + ": " + curRef)
 						if rm.Hovered() {
 							rm.Background(pal.RowHover)
@@ -562,7 +562,7 @@ func relationCellPopover(
 
 		in := ui.TextInput(c.Key("rel-search"), &st.RelationQuery).
 			Placeholder(i18n.T("搜索关联记录…")).Label(i18n.T("搜索关联记录")).
-			Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
+			Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 
 		q := strings.ToLower(strings.TrimSpace(st.RelationQuery))
 		var filtered []database.RelationCandidate
@@ -582,16 +582,16 @@ func relationCellPopover(
 		}
 
 		ui.Scroll(c.Key("rel-cand-scroll")).MaxHeight(196).MinWidth(0).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
+			ui.Column(c).Gap(4).Children(func() {
 				if len(filtered) == 0 {
-					ui.Text(c, i18n.T("无匹配的可关联记录")).FontSize(12).TextColor(pal.TextMuted).Padding(6, 4)
+					ui.Text(c, i18n.T("无匹配的可关联记录")).FontSize(12).TextColor(pal.TextMuted).Padding(8, 8)
 					return
 				}
 				for i, cand := range filtered {
 					rc := cand
 					linked := slices.ContainsFunc(items, func(s string) bool { return strings.EqualFold(s, rc.Ref) })
-					row := ui.Row(c.Key(fmt.Sprintf("rc:%d:%s", i, rc.Ref))).Height(30).Padding(0, 8).Radius(6).
-						Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+					row := ui.Row(c.Key(fmt.Sprintf("rc:%d:%s", i, rc.Ref))).Height(30).Padding(0, 12).Radius(8).
+						Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 						Role(ui.RoleOption).Selected(linked).Label(rc.Title)
 					if row.Hovered() {
 						row.Background(pal.RowHover)

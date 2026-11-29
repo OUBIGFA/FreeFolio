@@ -86,7 +86,7 @@ func paletteOf(t *ui.Theme) Palette {
 			OnSolid:       onSolid,
 			PopoverBg:     paper.Mix(ui.RGB(255, 255, 255), 0.032),
 			PopoverBorder: ui.RGBA(255, 255, 255, 0.12),
-			PopoverShadow: ui.RGBA(0, 0, 0, 0.52),
+			PopoverShadow: ui.RGBA(0, 0, 0, 0.40),
 			ShadowEdge:    ui.RGBA(0, 0, 0, 0.28),
 		}
 	}
@@ -94,16 +94,18 @@ func paletteOf(t *ui.Theme) Palette {
 	if paper.A == 0 {
 		paper = ui.RGB(255, 255, 255)
 	}
+	// Neutral grays, as the rest of the interface (docs/ui-design.md).
+	ink := ui.RGB(0, 0, 0)
 	return Palette{
 		Dark:          false,
 		Paper:         paper,
-		Surface:       ui.RGBA(15, 23, 42, 0.038),
-		HeaderBg:      paper.Mix(ui.RGB(15, 23, 42), 0.024),
-		RowHover:      paper.Mix(ui.RGB(15, 23, 42), 0.032),
+		Surface:       ink.Alpha(0.04),
+		HeaderBg:      paper.Mix(ink, 0.025),
+		RowHover:      paper.Mix(ink, 0.035),
 		RowSelected:   paper.Mix(accent, 0.085),
-		RowAlt:        ui.RGBA(15, 23, 42, 0.014),
-		Border:        ui.RGBA(15, 23, 42, 0.075),
-		BorderStrong:  ui.RGBA(15, 23, 42, 0.15),
+		RowAlt:        ink.Alpha(0.015),
+		Border:        ink.Alpha(0.10),
+		BorderStrong:  ink.Alpha(0.18),
 		Text:          t.Text,
 		TextMuted:     t.TextMuted,
 		Accent:        accent,
@@ -112,9 +114,9 @@ func paletteOf(t *ui.Theme) Palette {
 		Danger:        danger,
 		OnSolid:       onSolid,
 		PopoverBg:     ui.RGB(255, 255, 255),
-		PopoverBorder: ui.RGBA(15, 23, 42, 0.10),
-		PopoverShadow: ui.RGBA(15, 23, 42, 0.14),
-		ShadowEdge:    ui.RGBA(15, 23, 42, 0.075),
+		PopoverBorder: ink.Alpha(0.12),
+		PopoverShadow: ink.Alpha(0.10),
+		ShadowEdge:    ink.Alpha(0.08),
 	}
 }
 

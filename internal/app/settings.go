@@ -729,11 +729,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 	if !a.prefs.SidebarLeft {
 		frame.Reverse()
 	}
-	icon := func(svg *ui.SVG) { ui.Icon(c, svg).FontSize(10).TextColor(t.TextMuted) }
+	icon := func(svg *ui.SVG) { ui.Icon(c, svg).FontSize(11).TextColor(t.TextMuted) }
 	previewBrand := func() {
 		ui.Row(c.Key("preview-brand")).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
 			ui.Image(c, brandLogo()).Size(14, 14)
-			ui.Text(c, "FreeFolio").FontSize(10).FontWeight(600)
+			ui.Text(c, "FreeFolio").FontSize(11).FontWeight(600)
 		})
 	}
 	frame.Children(func() {
@@ -757,8 +757,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 				icon(iconForward)
 				icon(iconReload)
 				ui.Row(c).Grow(1).MinWidth(0).Height(20).Radius(controlRadius).Background(t.Surface).PaddingX(8).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
-					ui.Text(c, i18n.T("搜索")).FontSize(10).TextColor(t.TextMuted).SingleLine()
+					ui.Icon(c, iconSearch).FontSize(11).TextColor(t.TextMuted)
+					ui.Text(c, i18n.T("搜索")).FontSize(11).TextColor(t.TextMuted).SingleLine()
 				})
 			})
 			for i, name := range []string{title, i18n.T("读书笔记"), i18n.T("旅行计划")} {
@@ -770,11 +770,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 				}
 				row.Children(func() {
 					if i == 1 {
-						ui.Icon(c, iconFolder).FontSize(10).TextColor(a.sidebarFolderIconColor(t))
+						ui.Icon(c, iconFolder).FontSize(11).TextColor(a.sidebarFolderIconColor(t))
 					} else {
-						ui.Icon(c, iconFile).FontSize(10).TextColor(ink)
+						ui.Icon(c, iconFile).FontSize(11).TextColor(ink)
 					}
-					ui.Text(c, name).FontSize(10).TextColor(ink).SingleLine()
+					ui.Text(c, name).FontSize(11).TextColor(ink).SingleLine()
 				})
 			}
 		})
@@ -785,7 +785,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 					ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, title+".md").FontSize(11).FontWeight(600).SingleLine()
 						if sp := a.state.ActiveSpace(); sp != nil {
-							ui.Text(c, sp.Name).FontSize(10).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, sp.Name).FontSize(11).TextColor(t.TextMuted).SingleLine()
 						}
 					})
 				}
@@ -870,7 +870,7 @@ func (a *App) settingsSpaces(c *ui.Context) {
 							ui.Text(c, s.Name).FontSize(14).SingleLine()
 							if active != nil && active.ID == s.ID {
 								ui.Row(c).Padding(4, 8).Radius(8).Background(accent.Alpha(0.12)).AlignItems(ui.Center).Shrink(0).Children(func() {
-									ui.Text(c, i18n.T("当前")).FontSize(10.5).FontWeight(600).TextColor(accent).SingleLine()
+									ui.Text(c, i18n.T("当前")).FontSize(11).FontWeight(600).TextColor(accent).SingleLine()
 								})
 							}
 						})

@@ -299,7 +299,7 @@ func (e *Editor) findBox(c *ui.Context) {
 	t := c.Theme()
 	pg := e.page
 	button := func(key, label string, icon *ui.SVG, on bool) ui.Element {
-		b := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(4).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+		b := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(8).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 		if on || b.Hovered() {
 			b.Background(pg.Hover)
 		}
@@ -307,7 +307,7 @@ func (e *Editor) findBox(c *ui.Context) {
 		return b
 	}
 	field := func(key, placeholder string, value *string, focus bool) ui.Element {
-		in := ui.TextInput(c.Key(key), value).Placeholder(placeholder).Label(placeholder).FontSize(14).Padding(5, 8).Grow(1).MinWidth(0)
+		in := ui.TextInput(c.Key(key), value).Placeholder(placeholder).Label(placeholder).FontSize(14).Padding(8, 12).Grow(1).MinWidth(0)
 		if focus {
 			in.Focus()
 		}
@@ -316,7 +316,7 @@ func (e *Editor) findBox(c *ui.Context) {
 	// Not e.popover: its fields must take the keyboard.
 	toggle := func(tg findToggle) {
 		tip := i18n.T(tg.label) + " (" + tg.combo.Label() + ")"
-		b := ui.ToggleBase(c.Key(tg.key), tg.on).Size(24, 24).Radius(4).Center().Label(i18n.T(tg.label)).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+		b := ui.ToggleBase(c.Key(tg.key), tg.on).Size(24, 24).Radius(8).Center().Label(i18n.T(tg.label)).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 		color := pg.CodeText
 		switch {
 		case *tg.on:
@@ -327,16 +327,16 @@ func (e *Editor) findBox(c *ui.Context) {
 		}
 		b.Children(func() { ui.Text(c, tg.glyph).FontSize(12).FontWeight(600).TextColor(color).NoWrap() })
 	}
-	box := ui.Column(c.Key("find-box")).Absolute().Right(16).Top(12).Width(min(500, max(300, e.width-32))).Padding(8).Gap(8).
-		Background(pg.Popover).Border(1, t.Border).Radius(8).Shadow(0, 4, 16, 0, t.Text.Alpha(.12)).
+	box := ui.Column(c.Key("find-box")).Absolute().Right(16).Top(12).Width(min(500, max(300, e.width-32))).Padding(12).Gap(12).
+		Background(pg.Popover).Border(1, t.Border).Radius(8).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).
 		Transition(ui.ElementTransition{
 			Duration: 120 * time.Millisecond,
 			Colors:   true,
 			Enter:    &ui.Motion{Opacity: 0, Scale: 0.98, Y: -3},
 		})
 	box.Children(func() {
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			toggleBtn := ui.ButtonBase(c.Key("find-toggle")).Size(24, 24).Radius(4).Center().
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			toggleBtn := ui.ButtonBase(c.Key("find-toggle")).Size(24, 24).Radius(8).Center().
 				Label(i18n.T("切换替换 (⇧⌘H)")).Tooltip(i18n.T("切换替换 (⇧⌘H)")).KeepFocus().Cursor(ui.CursorPointer).Disabled(e.ReadOnly)
 			if f.replace || toggleBtn.Hovered() {
 				toggleBtn.Background(pg.Hover)
@@ -385,7 +385,7 @@ func (e *Editor) findBox(c *ui.Context) {
 		if !f.replace {
 			return
 		}
-		ui.Row(c.Key("replace-row")).Gap(6).AlignItems(ui.Center).Padding(0, 0, 0, 30).
+		ui.Row(c.Key("replace-row")).Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 44).
 			Transition(ui.ElementTransition{
 				Duration: 120 * time.Millisecond,
 				Enter:    &ui.Motion{Opacity: 0, Y: -3},
@@ -402,7 +402,7 @@ func (e *Editor) findBox(c *ui.Context) {
 				label string
 				run   func()
 			}{{i18n.T("替换"), e.replaceCurrent}, {i18n.T("全部替换"), e.replaceAll}} {
-				el := ui.ButtonBase(c.Key("find:"+b.label)).Height(28).Width(80).Radius(6).Border(1, t.Border).Center().Label(b.label).KeepFocus().Cursor(ui.CursorPointer)
+				el := ui.ButtonBase(c.Key("find:"+b.label)).Height(28).Width(80).Radius(8).Border(1, t.Border).Center().Label(b.label).KeepFocus().Cursor(ui.CursorPointer)
 				if len(f.matches) == 0 {
 					el.Disabled(true).Opacity(.4)
 				} else if el.Hovered() {

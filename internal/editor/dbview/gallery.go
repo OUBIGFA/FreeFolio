@@ -46,14 +46,14 @@ func galleryView(
 	animatePos := measuredW > 120
 
 	scroller.Children(func() {
-		ui.Column(c.Key("gallery-body")).Padding(14, padX, 24, padX).Gap(16).Children(func() {
+		ui.Column(c.Key("gallery-body")).Padding(20, padX, 36, padX).Gap(24).Children(func() {
 			if len(res.Groups) == 0 {
 				renderGalleryGrid(c, st, &view, db, res, res.Rows, cols, cardW, coverH, gap, animatePos, gcfg, props, "", database.EmptyValue(), opts, pal)
 				return
 			}
 			for i := range res.Groups {
 				g := res.Groups[i]
-				ui.Column(c.Key("gg:" + g.Key)).Gap(10).Children(func() {
+				ui.Column(c.Key("gg:" + g.Key)).Gap(16).Children(func() {
 					renderGalleryGroupHeader(c, st, &view, db, g, opts, pal)
 					if !g.Collapsed {
 						gPropID := ""
@@ -88,7 +88,7 @@ func renderGalleryGroupHeader(
 	opts Options,
 	pal Palette,
 ) {
-	hdr := ui.Row(c.Key("ggh:"+g.Key)).Height(32).Padding(0, 8).Radius(8).Gap(8).
+	hdr := ui.Row(c.Key("ggh:"+g.Key)).Height(32).Padding(0, 12).Radius(8).Gap(12).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(g.Label).
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 	if hdr.Hovered() {
@@ -191,7 +191,7 @@ func renderGalleryCard(
 		cardBg = tintBg
 	}
 	card := ui.Column(c.Key("gcard:"+rec.ID)).Grow(1).MinWidth(0).Radius(12).
-		Background(cardBg).Border(1, pal.Border).Shadow(0, 1, 4, 0, pal.ShadowEdge).
+		Background(cardBg).Border(1, pal.Border).
 		Cursor(ui.CursorPointer).Clip().Focusable().Role(ui.RoleListItem).Label(rec.Title)
 
 	cardDragging := false
@@ -232,7 +232,7 @@ func renderGalleryCard(
 
 	hovered := card.Hovered() && !cardDragging
 	if hovered {
-		card.Border(1, pal.BorderStrong).Shadow(0, 8, 20, -4, pal.ShadowEdge)
+		card.Border(1, pal.BorderStrong)
 	}
 	applyCardHoverLift(card, hovered, cardDragging)
 
@@ -250,7 +250,7 @@ func renderGalleryCard(
 	var consumedTitle, consumedProps bool
 	card.Children(func() {
 		renderCardPreview(c, db, rec, gcfg.CoverSource, gcfg.FitImage, coverH, true, opts, pal)
-		ui.Column(c.Key("gcard-body")).Padding(10, 12).Gap(6).MinWidth(0).Children(func() {
+		ui.Column(c.Key("gcard-body")).Padding(16, 20).Gap(8).MinWidth(0).Children(func() {
 			consumedTitle = renderCardTitleRow(c, st, db, rec, gcfg.ShowIcon, true, opts, pal)
 			consumedProps = renderCardProperties(c, st, rec, props, false, opts, pal)
 		})
@@ -272,7 +272,7 @@ func renderGalleryAddCard(
 	pal Palette,
 ) {
 	box := ui.Column(c.Key("gadd:" + groupPropID + ":" + groupVal.PlainString())).
-		Grow(1).MinWidth(0).MinHeight(minH).Radius(12).Center().Gap(6).
+		Grow(1).MinWidth(0).MinHeight(minH).Radius(12).Center().Gap(8).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("新建页面")).
 		Transition(ui.ElementTransition{Animation: &dbSpringCard, Position: true, Colors: true})
 	hovered := box.Hovered()

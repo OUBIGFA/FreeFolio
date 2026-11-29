@@ -382,13 +382,13 @@ func renderFloatingDragOverlay(
 		pillW := clampF32(w, 104, 240)
 		pillH := float32(36)
 		box := ui.Row(c.Key("db-drag-pill")).Absolute().Left(x).Top(y).Size(pillW, pillH).
-			Padding(0, 12).Radius(9).Gap(7).AlignItems(ui.Center).IgnoreInput(true).
+			Padding(0, 20).Radius(9).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
 			Scale(1+0.025*lift, 1+0.025*lift).Rotate(tilt*0.5*lift).
 			Background(fill).Border(1, rim).
 			Shadow(0, 4+10*lift, 12+16*lift, -2, shadowCol)
 		box.Children(func() {
 			if hasAccent {
-				ui.Box(c).Size(7, 7).Radius(3.5).Background(accent).Shrink(0)
+				ui.Box(c).Size(7, 7).Radius(8).Background(accent).Shrink(0)
 			} else {
 				ui.Icon(c, iconGrip).FontSize(12).TextColor(pal.TextMuted)
 			}
@@ -402,19 +402,19 @@ func renderFloatingDragOverlay(
 		pillW := clampF32(w, 160, 340)
 		pillH := clampF32(h, 34, 44)
 		box := ui.Row(c.Key("db-drag-row")).Absolute().Left(x).Top(y).Size(pillW, pillH).
-			Padding(0, 12).Radius(10).Gap(8).AlignItems(ui.Center).IgnoreInput(true).
+			Padding(0, 20).Radius(10).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
 			Scale(1+0.015*lift, 1+0.015*lift).Rotate(tilt*0.35*lift).
 			Background(fill).Border(1, rim).
 			Shadow(0, 6+12*lift, 16+18*lift, -3, shadowCol)
 		box.Children(func() {
 			if hasAccent {
-				ui.Box(c).Size(3, 18).Radius(1.5).Background(accent).Shrink(0)
+				ui.Box(c).Size(3, 18).Radius(8).Background(accent).Shrink(0)
 			} else {
 				ui.Icon(c, iconFileDoc).FontSize(13).TextColor(pal.Accent)
 			}
 			ui.Text(c, title).FontSize(13.5).FontWeight(500).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 			if subtitle != "" {
-				ui.Box(c).Padding(2, 7).Radius(999).Background(pal.Surface).Shrink(0).Children(func() {
+				ui.Box(c).Padding(4, 12).Radius(999).Background(pal.Surface).Shrink(0).Children(func() {
 					ui.Text(c, subtitle).FontSize(11).TextColor(pal.TextMuted).NoWrap()
 				})
 			}
@@ -424,23 +424,23 @@ func renderFloatingDragOverlay(
 		cardW := clampF32(w, 180, 320)
 		cardH := clampF32(h, 64, 150)
 		box := ui.Column(c.Key("db-drag-card")).Absolute().Left(x).Top(y).Width(cardW).MinHeight(cardH).
-			Padding(11, 13).Radius(12).Gap(7).IgnoreInput(true).
+			Padding(16, 20).Radius(12).Gap(12).IgnoreInput(true).
 			TransformOrigin(0.5, 0.5).
 			Scale(1+0.03*lift, 1+0.03*lift).Rotate(tilt*lift+0.9*lift).
 			Background(fill).Border(1, rim).
 			Shadow(0, 8+14*lift, 22+22*lift, -4, shadowCol)
 		box.Children(func() {
-			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				if hasAccent {
-					ui.Box(c).Size(7, 7).Radius(3.5).Background(accent).Shrink(0)
+					ui.Box(c).Size(7, 7).Radius(8).Background(accent).Shrink(0)
 				} else {
 					ui.Icon(c, iconFileDoc).FontSize(13).TextColor(pal.Accent)
 				}
 				ui.Text(c, title).FontSize(13.5).FontWeight(600).TextColor(pal.Text).Wrap().Grow(1).MinWidth(0)
 			})
 			if subtitle != "" {
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Padding(2, 8).Radius(999).Background(pal.AccentSoft).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Padding(4, 12).Radius(999).Background(pal.AccentSoft).Children(func() {
 						ui.Text(c, subtitle).FontSize(11).FontWeight(500).TextColor(pal.Accent).NoWrap()
 					})
 				})
@@ -490,7 +490,7 @@ func styledPopover(c *ui.Context, key string, anchor ui.Element, open *bool, pal
 		return ui.Element{}
 	}
 	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
-		applyPopoverMotion(panel, pal).Margin(4, 0, 0, 0).Padding(4).Children(fn)
+		applyPopoverMotion(panel, pal).Margin(8, 0, 0, 0).Padding(8).Children(fn)
 	})
 }
 

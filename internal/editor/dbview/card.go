@@ -123,7 +123,7 @@ func renderCardPreview(
 	if coverSource == "content" {
 		txt := excerptPreviewText(rec)
 		box := ui.Column(c.Key("prev-content:"+rec.ID)).Height(height).Background(pal.Surface).
-			BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.75)).Padding(14, 14).Clip()
+			BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.75)).Padding(20, 20).Clip()
 		box.Children(func() {
 			if txt != "" {
 				ui.Text(c, txt).FontSize(12).LineHeight(1.6).TextColor(pal.TextMuted).Wrap()
@@ -157,8 +157,8 @@ func renderCardPreview(
 
 	if txt := excerptPreviewText(rec); txt != "" {
 		ui.Column(c.Key("prev-excerpt:"+rec.ID)).Height(height).Background(pal.Surface).
-			BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.75)).Padding(14, 14).Gap(6).Clip().Children(func() {
-			ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+			BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.75)).Padding(20, 20).Gap(8).Clip().Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconFileDoc).FontSize(11).TextColor(pal.TextMuted.Alpha(0.45))
 				ui.Box(c).Height(1).Grow(1).Background(pal.Border.Alpha(0.5))
 			})
@@ -190,7 +190,7 @@ func renderCardTitleRow(
 	editing := tp != nil && st.Editing && st.EditRecordID == rec.ID && st.EditPropID == tp.ID && !opts.ReadOnly
 	if editing {
 		in := ui.TextInput(c.Key("card-title-in:"+rec.ID), &st.EditText).
-			Grow(1).MinWidth(0).Height(26).Padding(2, 6).Radius(5).
+			Grow(1).MinWidth(0).Height(26).Padding(4, 8).Radius(8).
 			Background(pal.Paper).Border(1, pal.Accent).TextColor(pal.Text).
 			AutoFocus().Label(tp.Name)
 		if st.EditFocusPending {
@@ -213,7 +213,7 @@ func renderCardTitleRow(
 	if title == "" {
 		title = i18n.T("未命名")
 	}
-	ui.Row(c.Key("card-title:" + rec.ID)).Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
+	ui.Row(c.Key("card-title:" + rec.ID)).Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
 		if showIcon {
 			if rec.Icon != "" {
 				ui.Text(c, rec.Icon).FontSize(14).NoWrap()
@@ -245,7 +245,7 @@ func renderCardProperties(
 	}
 
 	if compactInline {
-		ui.Row(c.Key("cprops:" + rec.ID)).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row(c.Key("cprops:" + rec.ID)).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
 			for _, prop := range props {
 				p := prop
 				val := rec.ValueFor(p)
@@ -271,7 +271,7 @@ func renderCardProperties(
 		return false
 	}
 
-	ui.Column(c.Key("cprops:" + rec.ID)).Gap(5).MinWidth(0).Children(func() {
+	ui.Column(c.Key("cprops:" + rec.ID)).Gap(8).MinWidth(0).Children(func() {
 		for _, prop := range props {
 			p := prop
 			val := rec.ValueFor(p)
@@ -308,7 +308,7 @@ func renderCompactCardProp(
 	switch prop.Type {
 	case database.PropCheckbox:
 		checked := val.Kind == database.ValBool && val.Bool
-		row := ui.Row(c.Key("cp:" + prop.ID)).Gap(5).AlignItems(ui.Center)
+		row := ui.Row(c.Key("cp:" + prop.ID)).Gap(8).AlignItems(ui.Center)
 		if !readOnly {
 			row.Cursor(ui.CursorPointer)
 		}
@@ -368,7 +368,7 @@ func renderCompactCardProp(
 
 	case database.PropDate:
 		txt := database.FormatValue(prop, val)
-		dateBtn := ui.Row(c.Key("cp:"+prop.ID)).Padding(1, 4).Radius(4).AlignItems(ui.Center)
+		dateBtn := ui.Row(c.Key("cp:"+prop.ID)).Padding(4, 8).Radius(8).AlignItems(ui.Center)
 		if !readOnly {
 			dateBtn.Cursor(ui.CursorPointer)
 			if dateBtn.Hovered() {
@@ -389,9 +389,9 @@ func renderCompactCardProp(
 		return consumed
 
 	case database.PropNumber:
-		row := ui.Row(c.Key("cp:" + prop.ID)).Gap(5).AlignItems(ui.Center)
+		row := ui.Row(c.Key("cp:" + prop.ID)).Gap(8).AlignItems(ui.Center)
 		if !inlineRow {
-			row.AlignSelf(ui.Start).Padding(2, 7).Radius(6).Background(pal.Surface)
+			row.AlignSelf(ui.Start).Padding(4, 12).Radius(8).Background(pal.Surface)
 		}
 		row.Children(func() {
 			if !inlineRow {
@@ -413,7 +413,7 @@ func renderCompactCardProp(
 			return false
 		}
 		if val.Kind == database.ValNumber {
-			row := ui.Row(c.Key("cp:" + prop.ID)).Gap(4).AlignItems(ui.Center)
+			row := ui.Row(c.Key("cp:" + prop.ID)).Gap(8).AlignItems(ui.Center)
 			row.Children(func() {
 				if !inlineRow {
 					ui.Text(c, prop.Name+":").FontSize(11.5).TextColor(pal.TextMuted).SingleLine()
@@ -432,7 +432,7 @@ func renderCompactCardProp(
 		return false
 
 	case database.PropUniqueID:
-		ui.Box(c.Key("cp:"+prop.ID)).Padding(1, 5).Radius(4).Background(pal.Surface).Children(func() {
+		ui.Box(c.Key("cp:"+prop.ID)).Padding(4, 8).Radius(8).Background(pal.Surface).Children(func() {
 			ui.Text(c, val.Text).FontSize(11).FontWeight(500).TextColor(pal.TextMuted).SingleLine()
 		})
 		return false

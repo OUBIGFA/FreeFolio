@@ -701,7 +701,7 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 				})
 			} else {
 				ui.Box(c.Key("search-badge")).Size(17, 17).Radius(8).Background(t.Accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
-					ui.Icon(c, iconSparkles).FontSize(10.5).TextColor(t.Accent)
+					ui.Icon(c, iconSparkles).FontSize(11).TextColor(t.Accent)
 				})
 			}
 			ui.Text(c, fmt.Sprintf(i18n.T("查找了 %d 步 · 阅读 %d 处"), len(turn.steps), reads)).
@@ -793,7 +793,7 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index, 
 				if meta.scope != "" {
 					ui.Box(c.Key("scope")).Padding(4, 8).Radius(8).Background(t.Text.Alpha(0.055)).
 						Shrink(2).MinWidth(0).MaxWidth(96).Clip().Children(func() {
-						ui.Text(c, meta.scope).FontSize(10.5).TextColor(t.TextMuted).SingleLine().Tooltip(meta.scope)
+						ui.Text(c, meta.scope).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(meta.scope)
 					})
 				}
 				ui.Spacer(c)
@@ -808,7 +808,7 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index, 
 						resBg = t.Accent.Alpha(0.10)
 					}
 					ui.Box(c.Key("res")).Padding(4, 8).Radius(8).Background(resBg).Shrink(0).Children(func() {
-						ui.Text(c, r).FontSize(10.5).FontWeight(500).TextColor(resInk).NoWrap()
+						ui.Text(c, r).FontSize(11).FontWeight(500).TextColor(resInk).NoWrap()
 					})
 				}
 				if canExpand {
@@ -858,7 +858,7 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index, 
 									SingleLine().Shrink(1).MinWidth(0)
 								ui.Spacer(c)
 								if h.loc != "" {
-									ui.Text(c, h.loc).FontSize(10.5).TextColor(t.TextMuted).NoWrap().Shrink(0)
+									ui.Text(c, h.loc).FontSize(11).TextColor(t.TextMuted).NoWrap().Shrink(0)
 								}
 							})
 							if h.text != "" {
@@ -905,7 +905,7 @@ func qaStepNode(c *ui.Context, st *qaStep, meta qaStepMeta) {
 			icon = iconLink
 		}
 		ui.Box(c.Key("ic")).Size(18, 18).Radius(9).Background(t.Text.Alpha(0.06)).Center().Shrink(0).Children(func() {
-			ui.Icon(c, icon).FontSize(10.5).TextColor(t.TextMuted)
+			ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted)
 		})
 	}
 }

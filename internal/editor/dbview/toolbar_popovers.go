@@ -39,12 +39,12 @@ func filterPopover(
 			fg = &database.FilterGroup{Conjunction: "and"}
 		}
 
-		ui.Column(c.Key("filter-box")).Width(470).Gap(8).Padding(6).Children(func() {
+		ui.Column(c.Key("filter-box")).Width(470).Gap(12).Padding(8).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, i18n.T("筛选条件")).FontSize(13).FontWeight(600).TextColor(pal.Text)
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					andBtn := ui.Button(c.Key("fg-and"), i18n.T("满足全部 (AND)")).Height(24).Padding(0, 8)
-					orBtn := ui.Button(c.Key("fg-or"), i18n.T("满足任一 (OR)")).Height(24).Padding(0, 8)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					andBtn := ui.Button(c.Key("fg-and"), i18n.T("满足全部 (AND)")).Height(24).Padding(0, 12)
+					orBtn := ui.Button(c.Key("fg-or"), i18n.T("满足任一 (OR)")).Height(24).Padding(0, 12)
 					if fg.Conjunction != "or" {
 						andBtn.Background(pal.AccentSoft).TextColor(pal.Accent)
 					} else {
@@ -64,7 +64,7 @@ func filterPopover(
 			})
 
 			if len(fg.Rules) == 0 {
-				ui.Text(c, i18n.T("暂无筛选条件，点击下方按钮添加")).FontSize(12).TextColor(pal.TextMuted).Padding(4, 2)
+				ui.Text(c, i18n.T("暂无筛选条件，点击下方按钮添加")).FontSize(12).TextColor(pal.TextMuted).Padding(8, 4)
 			}
 
 			for i := range fg.Rules {
@@ -79,9 +79,9 @@ func filterPopover(
 					continue
 				}
 
-				ui.Row(c.Key("frule:" + rule.ID)).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("frule:" + rule.ID)).Gap(8).AlignItems(ui.Center).Children(func() {
 					// Property selector.
-					propBtn := ui.ButtonBase(c.Key("fprop")).Height(28).Padding(0, 8).Radius(6).
+					propBtn := ui.ButtonBase(c.Key("fprop")).Height(28).Padding(0, 12).Radius(8).
 						Background(pal.Surface).Cursor(ui.CursorPointer).Width(118).AlignItems(ui.Center).
 						Role(ui.RoleMenuButton).Label(i18n.T("选择属性"))
 					propBtn.Children(func() {
@@ -105,7 +105,7 @@ func filterPopover(
 
 					// Operator selector.
 					ops := filterOpsForType(prop.Type)
-					opBtn := ui.ButtonBase(c.Key("fop")).Height(28).Padding(0, 8).Radius(6).
+					opBtn := ui.ButtonBase(c.Key("fop")).Height(28).Padding(0, 12).Radius(8).
 						Background(pal.Surface).Cursor(ui.CursorPointer).Width(118).AlignItems(ui.Center).
 						Role(ui.RoleMenuButton).Label(i18n.T("选择条件"))
 					opBtn.Children(func() {
@@ -135,7 +135,7 @@ func filterPopover(
 						saveViewAndNotify(st, view, opts)
 					}, pal)
 
-					del := ui.Box(c.Key("fdel")).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).
+					del := ui.Box(c.Key("fdel")).Size(24, 24).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("删除条件"))
 					if del.Hovered() {
 						del.Background(pal.RowHover)
@@ -154,8 +154,8 @@ func filterPopover(
 				})
 			}
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("f-add"), "+ "+i18n.T("添加筛选条件")).Height(28).Padding(0, 10).Clicked() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c.Key("f-add"), "+ "+i18n.T("添加筛选条件")).Height(28).Padding(0, 16).Clicked() {
 					if len(db.Properties) > 0 {
 						p0 := db.Properties[0]
 						fg.Rules = append(fg.Rules, database.FilterRule{
@@ -169,7 +169,7 @@ func filterPopover(
 				}
 				ui.Spacer(c)
 				if len(fg.Rules) > 0 || len(fg.Groups) > 0 {
-					if ui.Button(c.Key("f-clear"), i18n.T("清空筛选")).Height(28).Padding(0, 10).Clicked() {
+					if ui.Button(c.Key("f-clear"), i18n.T("清空筛选")).Height(28).Padding(0, 16).Clicked() {
 						clear(st.FilterDrafts)
 						view.Filter = nil
 						saveViewAndNotify(st, view, opts)
@@ -216,7 +216,7 @@ func filterRuleValueEditor(
 		if curLabel == "" {
 			curLabel = i18n.T("选择范围")
 		}
-		btn := ui.ButtonBase(c.Key("fwithin")).Grow(1).MinWidth(0).Height(28).Padding(0, 8).Radius(6).
+		btn := ui.ButtonBase(c.Key("fwithin")).Grow(1).MinWidth(0).Height(28).Padding(0, 12).Radius(8).
 			Background(pal.Surface).Cursor(ui.CursorPointer).AlignItems(ui.Center).
 			Role(ui.RoleMenuButton).Label(i18n.T("相对日期"))
 		btn.Children(func() {
@@ -249,7 +249,7 @@ func filterRuleValueEditor(
 				break
 			}
 		}
-		btn := ui.ButtonBase(c.Key("fsgrp")).Grow(1).MinWidth(0).Height(28).Padding(0, 8).Radius(6).
+		btn := ui.ButtonBase(c.Key("fsgrp")).Grow(1).MinWidth(0).Height(28).Padding(0, 12).Radius(8).
 			Background(pal.Surface).Cursor(ui.CursorPointer).AlignItems(ui.Center).
 			Role(ui.RoleMenuButton).Label(i18n.T("状态组"))
 		btn.Children(func() {
@@ -273,7 +273,7 @@ func filterRuleValueEditor(
 		if cur == "" {
 			cur = i18n.T("选择选项…")
 		}
-		btn := ui.ButtonBase(c.Key("fopt")).Grow(1).MinWidth(0).Height(28).Padding(0, 8).Radius(6).
+		btn := ui.ButtonBase(c.Key("fopt")).Grow(1).MinWidth(0).Height(28).Padding(0, 12).Radius(8).
 			Background(pal.Surface).Cursor(ui.CursorPointer).AlignItems(ui.Center).
 			Role(ui.RoleMenuButton).Label(i18n.T("筛选值"))
 		btn.Children(func() {
@@ -305,7 +305,7 @@ func filterRuleValueEditor(
 	}
 	in := ui.TextInput(c.Key("fval"), &draft).
 		Placeholder(i18n.T("输入值…")).Label(i18n.T("筛选值")).
-		Grow(1).MinWidth(0).Height(28).Padding(2, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text)
+		Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 	if in.Changed() || in.Submitted() {
 		st.FilterDrafts[rule.ID] = draft
 		trimmed := strings.TrimSpace(draft)
@@ -344,7 +344,7 @@ func sortPopover(
 ) {
 	styledPopover(c, "pop-sort", anchor, &st.SortOpen, pal, func() {
 		sorts := slices.Clone(view.Sorts)
-		ui.Column(c.Key("sort-box")).Width(320).Gap(8).Padding(6).Children(func() {
+		ui.Column(c.Key("sort-box")).Width(320).Gap(12).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("排序规则")).FontSize(13).FontWeight(600).TextColor(pal.Text)
 			if len(sorts) == 0 {
 				ui.Text(c, i18n.T("暂无排序规则，按默认顺序排列")).FontSize(12).TextColor(pal.TextMuted)
@@ -359,9 +359,9 @@ func sortPopover(
 					propLabel = prop.Name
 					propType = prop.Type
 				}
-				ui.Row(c.Key(fmt.Sprintf("srule:%d", idx))).Gap(6).AlignItems(ui.Center).Children(func() {
-					pBtn := ui.ButtonBase(c.Key("sprop")).Grow(1).MinWidth(0).Height(28).Padding(0, 8).Radius(6).
-						Background(pal.Surface).Cursor(ui.CursorPointer).Gap(6).AlignItems(ui.Center).
+				ui.Row(c.Key(fmt.Sprintf("srule:%d", idx))).Gap(8).AlignItems(ui.Center).Children(func() {
+					pBtn := ui.ButtonBase(c.Key("sprop")).Grow(1).MinWidth(0).Height(28).Padding(0, 12).Radius(8).
+						Background(pal.Surface).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center).
 						Role(ui.RoleMenuButton).Label(i18n.T("排序属性"))
 					pBtn.Children(func() {
 						ui.Icon(c, PropertyIcon(propType)).FontSize(12).TextColor(pal.TextMuted)
@@ -382,13 +382,13 @@ func sortPopover(
 					if sr.Desc {
 						dirLabel = i18n.T("降序")
 					}
-					if ui.Button(c.Key("sdir"), dirLabel).Height(28).Padding(0, 8).Clicked() {
+					if ui.Button(c.Key("sdir"), dirLabel).Height(28).Padding(0, 12).Clicked() {
 						sorts[idx].Desc = !sorts[idx].Desc
 						view.Sorts = sorts
 						saveViewAndNotify(st, view, opts)
 					}
 
-					del := ui.Box(c.Key("sdel")).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).
+					del := ui.Box(c.Key("sdel")).Size(24, 24).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("删除排序"))
 					if del.Hovered() {
 						del.Background(pal.RowHover)
@@ -401,8 +401,8 @@ func sortPopover(
 				})
 			}
 
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("s-add"), "+ "+i18n.T("添加排序")).Height(28).Padding(0, 10).Clicked() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c.Key("s-add"), "+ "+i18n.T("添加排序")).Height(28).Padding(0, 16).Clicked() {
 					if len(db.Properties) > 0 {
 						picked := db.Properties[0].ID
 						for _, p := range db.Properties {
@@ -424,7 +424,7 @@ func sortPopover(
 				}
 				ui.Spacer(c)
 				if len(sorts) > 0 {
-					if ui.Button(c.Key("s-clear"), i18n.T("清空排序")).Height(28).Padding(0, 10).Clicked() {
+					if ui.Button(c.Key("s-clear"), i18n.T("清空排序")).Height(28).Padding(0, 16).Clicked() {
 						view.Sorts = nil
 						saveViewAndNotify(st, view, opts)
 					}
@@ -454,9 +454,9 @@ func groupPopover(
 			}
 		}
 
-		ui.Column(c.Key("group-box")).Width(260).Gap(8).Padding(6).Children(func() {
+		ui.Column(c.Key("group-box")).Width(260).Gap(12).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("分组依据")).FontSize(13).FontWeight(600).TextColor(pal.Text)
-			btn := ui.ButtonBase(c.Key("g-prop")).Height(30).Padding(0, 10).Radius(6).
+			btn := ui.ButtonBase(c.Key("g-prop")).Height(30).Padding(0, 16).Radius(8).
 				Background(pal.Surface).Cursor(ui.CursorPointer).AlignItems(ui.Center).
 				Role(ui.RoleMenuButton).Label(i18n.T("分组属性"))
 			btn.Children(func() {
@@ -496,7 +496,7 @@ func groupPopover(
 						if grp.StatusBy == "group" {
 							modeLabel = i18n.T("按状态组")
 						}
-						mb := ui.Button(c.Key("g-status-by"), modeLabel).Height(26).Padding(0, 8)
+						mb := ui.Button(c.Key("g-status-by"), modeLabel).Height(26).Padding(0, 12)
 						mb.PopoverMenuButton(func(m *ui.Menu) {
 							if m.Item(i18n.T("按选项")).Checked(grp.StatusBy != "group").Chosen() {
 								grp.StatusBy = "option"
@@ -529,7 +529,7 @@ func groupPopover(
 								break
 							}
 						}
-						dbBtn := ui.Button(c.Key("g-date-by"), dl).Height(26).Padding(0, 8)
+						dbBtn := ui.Button(c.Key("g-date-by"), dl).Height(26).Padding(0, 12)
 						dbBtn.PopoverMenuButton(func(m *ui.Menu) {
 							for _, dm := range dateModes {
 								mode := dm
@@ -552,7 +552,7 @@ func groupPopover(
 					case "desc":
 						sl = i18n.T("降序")
 					}
-					sb := ui.Button(c.Key("g-sort"), sl).Height(26).Padding(0, 8)
+					sb := ui.Button(c.Key("g-sort"), sl).Height(26).Padding(0, 12)
 					sb.PopoverMenuButton(func(m *ui.Menu) {
 						for _, opt := range []struct{ id, label string }{
 							{"manual", i18n.T("默认")},
@@ -595,21 +595,21 @@ func propertiesPopover(
 ) {
 	styledPopover(c, "pop-props", anchor, &st.PropsOpen, pal, func() {
 		ordered := orderedViewProperties(db, &view)
-		ui.Column(c.Key("props-box")).Width(260).Gap(6).Padding(6).Children(func() {
+		ui.Column(c.Key("props-box")).Width(260).Gap(8).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("显示属性")).FontSize(13).FontWeight(600).TextColor(pal.Text)
 			ui.Scroll(c.Key("props-scroll")).MaxHeight(260).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
+				ui.Column(c).Gap(4).Children(func() {
 					for i, item := range ordered {
 						idx := i
 						vp := item.vp
 						prop := item.prop
-						ui.Row(c.Key("vp:"+prop.ID)).Height(30).Padding(0, 6).Radius(6).Gap(6).
+						ui.Row(c.Key("vp:"+prop.ID)).Height(30).Padding(0, 8).Radius(8).Gap(8).
 							AlignItems(ui.Center).Children(func() {
 							ui.Icon(c, PropertyIcon(prop.Type)).FontSize(13).TextColor(pal.TextMuted)
 							ui.Text(c, prop.Name).FontSize(12.5).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 
 							if !opts.ReadOnly && (prop.Type == database.PropRelation || prop.Type == database.PropRollup || prop.Type == database.PropFormula || prop.Type == database.PropNumber) {
-								cfgBtn := ui.Box(c.Key("cfg")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+								cfgBtn := ui.Box(c.Key("cfg")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 									Role(ui.RoleButton).Label(i18n.T("配置属性") + ": " + prop.Name).Tooltip(i18n.T("编辑属性配置"))
 								if cfgBtn.Hovered() {
 									cfgBtn.Background(pal.RowHover)
@@ -622,7 +622,7 @@ func propertiesPopover(
 							}
 
 							if idx > 0 {
-								up := ui.Box(c.Key("up")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+								up := ui.Box(c.Key("up")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 									Role(ui.RoleButton).Label(i18n.T("上移"))
 								if up.Hovered() {
 									up.Background(pal.RowHover)
@@ -636,7 +636,7 @@ func propertiesPopover(
 								}
 							}
 							if idx+1 < len(ordered) {
-								dn := ui.Box(c.Key("dn")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+								dn := ui.Box(c.Key("dn")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 									Role(ui.RoleButton).Label(i18n.T("下移"))
 								if dn.Hovered() {
 									dn.Background(pal.RowHover)
@@ -654,7 +654,7 @@ func propertiesPopover(
 							if !vp.Visible {
 								visIcon = iconEyeOff
 							}
-							eye := ui.Box(c.Key("vis")).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).
+							eye := ui.Box(c.Key("vis")).Size(24, 24).Radius(8).Center().Cursor(ui.CursorPointer).
 								Disabled(prop.Type == database.PropTitle).
 								Role(ui.RoleButton).Label(i18n.T("切换显示"))
 							if eye.Hovered() && prop.Type != database.PropTitle {
@@ -672,7 +672,7 @@ func propertiesPopover(
 				})
 			})
 			if !opts.ReadOnly {
-				if ui.Button(c.Key("vp-add-prop"), "+ "+i18n.T("新建属性")).Height(28).Padding(0, 10).Clicked() {
+				if ui.Button(c.Key("vp-add-prop"), "+ "+i18n.T("新建属性")).Height(28).Padding(0, 16).Clicked() {
 					st.PropsOpen = false
 					st.AddPropOpen = true
 					st.NewPropName = ""
@@ -745,18 +745,18 @@ func addPropertyPopover(
 			}
 		}
 
-		ui.Column(c.Key("add-prop-box")).Width(240).Gap(8).Padding(6).Children(func() {
+		ui.Column(c.Key("add-prop-box")).Width(240).Gap(12).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("新建属性")).FontSize(13).FontWeight(600).TextColor(pal.Text)
 			in := ui.TextInput(c.Key("new-prop-name"), &st.NewPropName).
 				Placeholder(i18n.T("属性名称…")).Label(i18n.T("属性名称")).
-				Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
+				Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 			if in.Submitted() {
 				create()
 				return
 			}
 
-			typeBtn := ui.ButtonBase(c.Key("new-prop-type")).Height(30).Padding(0, 10).Radius(6).
-				Background(pal.Surface).Cursor(ui.CursorPointer).Gap(6).AlignItems(ui.Center).
+			typeBtn := ui.ButtonBase(c.Key("new-prop-type")).Height(30).Padding(0, 16).Radius(8).
+				Background(pal.Surface).Cursor(ui.CursorPointer).Gap(8).AlignItems(ui.Center).
 				Role(ui.RoleMenuButton).Label(i18n.T("属性类型"))
 			typeBtn.Children(func() {
 				ui.Icon(c, PropertyIcon(st.NewPropType)).FontSize(13).TextColor(pal.TextMuted)
@@ -772,11 +772,11 @@ func addPropertyPopover(
 				}
 			})
 
-			ui.Row(c).Justify(ui.End).Gap(6).Children(func() {
-				if ui.Button(c.Key("np-cancel"), i18n.T("取消")).Height(28).Padding(0, 10).Clicked() {
+			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+				if ui.Button(c.Key("np-cancel"), i18n.T("取消")).Height(28).Padding(0, 16).Clicked() {
 					st.AddPropOpen = false
 				}
-				if ui.PrimaryButton(c.Key("np-ok"), i18n.T("创建")).Height(28).Padding(0, 12).Clicked() {
+				if ui.PrimaryButton(c.Key("np-ok"), i18n.T("创建")).Height(28).Padding(0, 20).Clicked() {
 					create()
 				}
 			})
@@ -823,22 +823,22 @@ func newViewPopover(
 			}
 		}
 
-		ui.Column(c.Key("new-view-box")).Width(336).Gap(8).Padding(6).Children(func() {
+		ui.Column(c.Key("new-view-box")).Width(336).Gap(12).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("新建视图")).FontSize(13).FontWeight(600).TextColor(pal.Text)
 			in := ui.TextInput(c.Key("nv-name"), &st.NewViewName).
 				Placeholder(i18n.T("视图名称…")).Label(i18n.T("视图名称")).
-				Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
+				Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 			if in.Submitted() {
 				create()
 				return
 			}
 
-			ui.Row(c).Wrap().Gap(6).Children(func() {
+			ui.Row(c).Wrap().Gap(8).Children(func() {
 				for _, sp := range specs {
 					cand := sp
 					picked := st.NewViewType == cand.Type
-					chip := ui.Row(c.Key("vt:"+string(cand.Type))).Width(104).Height(32).Padding(0, 8).Radius(6).
-						Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+					chip := ui.Row(c.Key("vt:"+string(cand.Type))).Width(104).Height(32).Padding(0, 12).Radius(8).
+						Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 					if picked {
 						chip.Background(pal.AccentSoft).Border(1, pal.Accent)
 					} else {
@@ -858,11 +858,11 @@ func newViewPopover(
 				}
 			})
 
-			ui.Row(c).Justify(ui.End).Gap(6).Children(func() {
-				if ui.Button(c.Key("nv-cancel"), i18n.T("取消")).Height(28).Padding(0, 10).Clicked() {
+			ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+				if ui.Button(c.Key("nv-cancel"), i18n.T("取消")).Height(28).Padding(0, 16).Clicked() {
 					st.NewViewOpen = false
 				}
-				if ui.PrimaryButton(c.Key("nv-ok"), i18n.T("创建视图")).Height(28).Padding(0, 12).Clicked() {
+				if ui.PrimaryButton(c.Key("nv-ok"), i18n.T("创建视图")).Height(28).Padding(0, 20).Clicked() {
 					create()
 				}
 			})
@@ -1093,7 +1093,7 @@ func layoutPopover(
 	pal Palette,
 ) {
 	styledPopover(c, "pop-layout", anchor, &st.LayoutOpen, pal, func() {
-		ui.Column(c.Key("layout-box")).Width(292).Gap(10).Padding(6).Children(func() {
+		ui.Column(c.Key("layout-box")).Width(292).Gap(16).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("视图布局")).FontSize(13).FontWeight(600).TextColor(pal.Text)
 
 			// Default record peek open mode.
@@ -1115,7 +1115,7 @@ func layoutPopover(
 			}
 			ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, i18n.T("默认打开方式")).FontSize(12.5).TextColor(pal.Text)
-				mb := ui.Button(c.Key("lay-open"), openLbl).Height(26).Padding(0, 8)
+				mb := ui.Button(c.Key("lay-open"), openLbl).Height(26).Padding(0, 12)
 				mb.PopoverMenuButton(func(m *ui.Menu) {
 					for _, om := range openModes {
 						mode := om
@@ -1205,7 +1205,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("泳道子分组")).FontSize(12.5).TextColor(pal.Text)
-					sb := ui.Button(c.Key("lay-sub"), subName).Height(26).Padding(0, 8)
+					sb := ui.Button(c.Key("lay-sub"), subName).Height(26).Padding(0, 12)
 					sb.PopoverMenuButton(func(m *ui.Menu) {
 						if m.Item(i18n.T("不分子分组")).Checked(bcfg.SubGroup == nil || bcfg.SubGroup.PropertyID == "").Chosen() {
 							vc := view.Clone()
@@ -1271,7 +1271,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("成员筛选字段")).FontSize(12.5).TextColor(pal.Text)
-					ab := ui.Button(c.Key("lay-bassignee"), assigneeName).Height(26).Padding(0, 8)
+					ab := ui.Button(c.Key("lay-bassignee"), assigneeName).Height(26).Padding(0, 12)
 					ab.PopoverMenuButton(func(m *ui.Menu) {
 						isNone := bcfg.AssigneePropID == database.PropBindNone || (curAssignee == nil && bcfg.AssigneePropID == "")
 						if m.Item(i18n.T("关闭")).Checked(isNone).Chosen() {
@@ -1302,7 +1302,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("优先级徽标")).FontSize(12.5).TextColor(pal.Text)
-					pb := ui.Button(c.Key("lay-bpri"), priName).Height(26).Padding(0, 8)
+					pb := ui.Button(c.Key("lay-bpri"), priName).Height(26).Padding(0, 12)
 					pb.PopoverMenuButton(func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, curPri, bcfg.PriorityPropID, i18n.T("关闭"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1325,7 +1325,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("卡片日期字段")).FontSize(12.5).TextColor(pal.Text)
-					dbtn := ui.Button(c.Key("lay-bdate"), bDateName).Height(26).Padding(0, 8)
+					dbtn := ui.Button(c.Key("lay-bdate"), bDateName).Height(26).Padding(0, 12)
 					dbtn.PopoverMenuButton(func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, curBDateID, true, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1374,12 +1374,12 @@ func layoutPopover(
 				})
 
 			case database.ViewList:
-				ui.Row(c).Gap(6).Children(func() {
-					if ui.Button(c.Key("lay-list-grp"), i18n.T("设置分组…")).Height(26).Padding(0, 8).Clicked() {
+				ui.Row(c).Gap(8).Children(func() {
+					if ui.Button(c.Key("lay-list-grp"), i18n.T("设置分组…")).Height(26).Padding(0, 12).Clicked() {
 						st.LayoutOpen = false
 						st.GroupOpen = true
 					}
-					if ui.Button(c.Key("lay-list-props"), i18n.T("管理属性…")).Height(26).Padding(0, 8).Clicked() {
+					if ui.Button(c.Key("lay-list-props"), i18n.T("管理属性…")).Height(26).Padding(0, 12).Clicked() {
 						st.LayoutOpen = false
 						st.PropsOpen = true
 					}
@@ -1394,7 +1394,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("日历日期属性")).FontSize(12.5).TextColor(pal.Text)
-					btn := ui.Button(c.Key("lay-cal-prop"), resolvedDate.Name).Height(26).Padding(0, 8)
+					btn := ui.Button(c.Key("lay-cal-prop"), resolvedDate.Name).Height(26).Padding(0, 12)
 					btn.PopoverMenuButton(func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, curDateID, false, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1413,7 +1413,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("分类着色")).FontSize(12.5).TextColor(pal.Text)
-					cbtn := ui.Button(c.Key("lay-cal-color"), colorName).Height(26).Padding(0, 8)
+					cbtn := ui.Button(c.Key("lay-cal-color"), colorName).Height(26).Padding(0, 12)
 					cbtn.PopoverMenuButton(func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, resolvedColor, ccfg.ColorPropID, i18n.T("不按分类着色"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1427,7 +1427,7 @@ func layoutPopover(
 
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("日历模式")).FontSize(12.5).TextColor(pal.Text)
-					ui.Row(c.Key("lay-cal-mode")).Wrap().Gap(3).Children(func() {
+					ui.Row(c.Key("lay-cal-mode")).Wrap().Gap(4).Children(func() {
 						for _, m := range []struct{ id, label string }{
 							{"day", i18n.T("日")},
 							{"week", i18n.T("周")},
@@ -1436,7 +1436,7 @@ func layoutPopover(
 							{"agenda", i18n.T("日程")},
 						} {
 							cand := m
-							btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 8)
+							btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 12)
 							if ccfg.Mode == cand.id {
 								btn.Background(pal.AccentSoft).TextColor(pal.Accent)
 							}
@@ -1456,13 +1456,13 @@ func layoutPopover(
 					}
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("年视图布局")).FontSize(12.5).TextColor(pal.Text)
-						ui.Row(c.Key("lay-cal-ymode")).Gap(3).Children(func() {
+						ui.Row(c.Key("lay-cal-ymode")).Gap(4).Children(func() {
 							for _, ym := range []struct{ id, label string }{
 								{"fixed-week", i18n.T("按月对齐")},
 								{"year-canvas", i18n.T("连续画布")},
 							} {
 								cand := ym
-								btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 8)
+								btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 12)
 								if yMode == cand.id {
 									btn.Background(pal.AccentSoft).TextColor(pal.Accent)
 								}
@@ -1493,7 +1493,7 @@ func layoutPopover(
 
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("每周起始日")).FontSize(12.5).TextColor(pal.Text)
-					ui.Row(c.Key("lay-cal-start")).Gap(3).Children(func() {
+					ui.Row(c.Key("lay-cal-start")).Gap(4).Children(func() {
 						for _, ws := range []struct {
 							day   int
 							label string
@@ -1502,7 +1502,7 @@ func layoutPopover(
 							{0, i18n.T("周日")},
 						} {
 							cand := ws
-							btn := ui.Button(c.Key(fmt.Sprintf("ws%d", cand.day)), cand.label).Height(24).Padding(0, 8)
+							btn := ui.Button(c.Key(fmt.Sprintf("ws%d", cand.day)), cand.label).Height(24).Padding(0, 12)
 							if ccfg.WeekStart == cand.day {
 								btn.Background(pal.AccentSoft).TextColor(pal.Accent)
 							}
@@ -1531,7 +1531,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("开始日期属性")).FontSize(12.5).TextColor(pal.Text)
-					btn := ui.Button(c.Key("lay-tl-start"), resolvedStart.Name).Height(26).Padding(0, 8)
+					btn := ui.Button(c.Key("lay-tl-start"), resolvedStart.Name).Height(26).Padding(0, 12)
 					btn.PopoverMenuButton(func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, curStartID, false, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1550,7 +1550,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("条形配色")).FontSize(12.5).TextColor(pal.Text)
-					cbtn := ui.Button(c.Key("lay-tl-color"), tlColorName).Height(26).Padding(0, 8)
+					cbtn := ui.Button(c.Key("lay-tl-color"), tlColorName).Height(26).Padding(0, 12)
 					cbtn.PopoverMenuButton(func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, resolvedTLColor, tcfg.ColorPropID, i18n.T("不按属性着色"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1563,7 +1563,7 @@ func layoutPopover(
 				})
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("结束日期属性")).FontSize(12.5).TextColor(pal.Text)
-					btn := ui.Button(c.Key("lay-tl-end"), epName).Height(26).Padding(0, 8)
+					btn := ui.Button(c.Key("lay-tl-end"), epName).Height(26).Padding(0, 12)
 					btn.PopoverMenuButton(func(m *ui.Menu) {
 						if m.Item(i18n.T("使用同一日期范围")).Checked(tcfg.EndPropID == "").Chosen() {
 							vc := view.Clone()
@@ -1588,7 +1588,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("时间缩放")).FontSize(12.5).TextColor(pal.Text)
 					zLbl := timelineZoomLabel(tcfg.Zoom)
-					zb := ui.Button(c.Key("lay-tl-zoom"), zLbl).Height(26).Padding(0, 8)
+					zb := ui.Button(c.Key("lay-tl-zoom"), zLbl).Height(26).Padding(0, 12)
 					zb.PopoverMenuButton(func(m *ui.Menu) {
 						for _, z := range timelineZoomLevels() {
 							cand := z
@@ -1613,7 +1613,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("图表类型")).FontSize(12.5).TextColor(pal.Text)
 					kLbl := chartKindLabel(chCfg.Kind)
-					kb := ui.Button(c.Key("lay-ch-kind"), kLbl).Height(26).Padding(0, 8)
+					kb := ui.Button(c.Key("lay-ch-kind"), kLbl).Height(26).Padding(0, 12)
 					kb.PopoverMenuButton(func(m *ui.Menu) {
 						for _, ck := range chartKindsList() {
 							cand := ck
@@ -1635,7 +1635,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("X 轴属性")).FontSize(12.5).TextColor(pal.Text)
-					xb := ui.Button(c.Key("lay-ch-x"), xName).Height(26).Padding(0, 8)
+					xb := ui.Button(c.Key("lay-ch-x"), xName).Height(26).Padding(0, 12)
 					xb.PopoverMenuButton(func(m *ui.Menu) {
 						for _, p := range db.Properties {
 							cand := p
@@ -1664,7 +1664,7 @@ func layoutPopover(
 					}
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("日期粒度")).FontSize(12.5).TextColor(pal.Text)
-						dbtn := ui.Button(c.Key("lay-ch-dateby"), dLbl).Height(26).Padding(0, 8)
+						dbtn := ui.Button(c.Key("lay-ch-dateby"), dLbl).Height(26).Padding(0, 12)
 						dbtn.PopoverMenuButton(func(m *ui.Menu) {
 							for _, dm := range dateModes {
 								cand := dm
@@ -1694,7 +1694,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("X 轴排序")).FontSize(12.5).TextColor(pal.Text)
-					sb := ui.Button(c.Key("lay-ch-xsort"), sortLbl).Height(26).Padding(0, 8)
+					sb := ui.Button(c.Key("lay-ch-xsort"), sortLbl).Height(26).Padding(0, 12)
 					sb.PopoverMenuButton(func(m *ui.Menu) {
 						for _, sc := range sortChoices {
 							cand := sc
@@ -1714,7 +1714,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("Y 轴计算")).FontSize(12.5).TextColor(pal.Text)
-					yb := ui.Button(c.Key("lay-ch-ymode"), yModeLbl).Height(26).Padding(0, 8)
+					yb := ui.Button(c.Key("lay-ch-ymode"), yModeLbl).Height(26).Padding(0, 12)
 					yb.PopoverMenuButton(func(m *ui.Menu) {
 						if m.Item(i18n.T("记录数")).Checked(chCfg.YMode != "prop").Chosen() {
 							vc := view.Clone()
@@ -1746,7 +1746,7 @@ func layoutPopover(
 					}
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("Y 轴属性")).FontSize(12.5).TextColor(pal.Text)
-						ypb := ui.Button(c.Key("lay-ch-yprop"), ypName).Height(26).Padding(0, 8)
+						ypb := ui.Button(c.Key("lay-ch-yprop"), ypName).Height(26).Padding(0, 12)
 						ypb.PopoverMenuButton(func(m *ui.Menu) {
 							for _, p := range db.Properties {
 								cand := p
@@ -1769,7 +1769,7 @@ func layoutPopover(
 					}
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("聚合方式")).FontSize(12.5).TextColor(pal.Text)
-						ab := ui.Button(c.Key("lay-ch-yagg"), aggLbl).Height(26).Padding(0, 8)
+						ab := ui.Button(c.Key("lay-ch-yagg"), aggLbl).Height(26).Padding(0, 12)
 						ab.PopoverMenuButton(func(m *ui.Menu) {
 							for _, a := range []database.AggregationType{
 								database.AggSum, database.AggAverage, database.AggMedian,
@@ -1793,7 +1793,7 @@ func layoutPopover(
 					}
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("堆叠分组")).FontSize(12.5).TextColor(pal.Text)
-						sb := ui.Button(c.Key("lay-ch-stack"), stkName).Height(26).Padding(0, 8)
+						sb := ui.Button(c.Key("lay-ch-stack"), stkName).Height(26).Padding(0, 12)
 						sb.PopoverMenuButton(func(m *ui.Menu) {
 							if m.Item(i18n.T("不堆叠")).Checked(chCfg.StackPropID == "").Chosen() {
 								vc := view.Clone()
@@ -1854,7 +1854,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("状态徽标")).FontSize(12.5).TextColor(pal.Text)
-					sb := ui.Button(c.Key("lay-fd-status"), fsName).Height(26).Padding(0, 8)
+					sb := ui.Button(c.Key("lay-fd-status"), fsName).Height(26).Padding(0, 12)
 					sb.PopoverMenuButton(func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, feedStatus, fcfg.StatusPropID, i18n.T("关闭"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1879,7 +1879,7 @@ func layoutPopover(
 				}
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("时间徽标")).FontSize(12.5).TextColor(pal.Text)
-					dbtn := ui.Button(c.Key("lay-fd-date"), fdName).Height(26).Padding(0, 8)
+					dbtn := ui.Button(c.Key("lay-fd-date"), fdName).Height(26).Padding(0, 12)
 					dbtn.PopoverMenuButton(func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, fdID, true, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
@@ -1923,7 +1923,7 @@ func layoutPopover(
 					if st.FormEditMode {
 						lbl = i18n.T("返回填写表单")
 					}
-					if ui.Button(c.Key("lay-fm-mode"), lbl).Height(26).Padding(0, 10).Clicked() {
+					if ui.Button(c.Key("lay-fm-mode"), lbl).Height(26).Padding(0, 16).Clicked() {
 						st.FormEditMode = !st.FormEditMode
 						st.LayoutOpen = false
 					}
@@ -1937,7 +1937,7 @@ func layoutPopover(
 				if len(view.Colors) > 0 {
 					lbl = fmt.Sprintf("%s (%d)", i18n.T("已启用"), len(view.Colors))
 				}
-				if ui.Button(c.Key("lay-colors"), lbl).Height(26).Padding(0, 10).Clicked() {
+				if ui.Button(c.Key("lay-colors"), lbl).Height(26).Padding(0, 16).Clicked() {
 					st.LayoutOpen = false
 					st.ColorRulesOpen = true
 				}
@@ -1959,14 +1959,14 @@ func renderLayoutSwitch(c *ui.Context, key, label string, val *bool, pal Palette
 func renderCardSizeSelector(c *ui.Context, key, cur string, pal Palette, onPick func(string)) {
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("卡片尺寸")).FontSize(12.5).TextColor(pal.Text)
-		ui.Row(c.Key(key)).Gap(3).Children(func() {
+		ui.Row(c.Key(key)).Gap(4).Children(func() {
 			for _, sz := range []struct{ id, label string }{
 				{"small", i18n.T("小")},
 				{"medium", i18n.T("中")},
 				{"large", i18n.T("大")},
 			} {
 				cand := sz
-				btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 8)
+				btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 12)
 				if cur == cand.id {
 					btn.Background(pal.AccentSoft).TextColor(pal.Accent)
 				}
@@ -2003,7 +2003,7 @@ func renderCoverSourceSelector(c *ui.Context, key string, db *database.Database,
 	}
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("卡片预览")).FontSize(12.5).TextColor(pal.Text)
-		btn := ui.Button(c.Key(key), curLbl).Height(26).Padding(0, 8)
+		btn := ui.Button(c.Key(key), curLbl).Height(26).Padding(0, 12)
 		btn.PopoverMenuButton(func(m *ui.Menu) {
 			for _, ch := range choices {
 				cand := ch

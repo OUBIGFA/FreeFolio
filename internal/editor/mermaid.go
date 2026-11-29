@@ -1022,12 +1022,12 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 			Duration: 150 * time.Millisecond,
 			Enter:    &ui.Motion{Opacity: 0},
 		})
-		panel.Size(w, h).Padding(12).Gap(10).Radius(12).Background(c.Theme().Background).Label(i18n.T("图表预览")).
+		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).Label(i18n.T("图表预览")).
 			Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
 				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
 			})
-		ui.Row(c).Height(32).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, v.title).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
 			fitLabel := i18n.T("适应窗口")
 			if v.fitAll && v.zoom == 0 {

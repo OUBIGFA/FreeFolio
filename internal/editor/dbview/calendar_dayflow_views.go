@@ -522,7 +522,7 @@ func renderDayRightPanel(
 
 	ui.Column(c.Key("cal-day-right")).Width(258).Shrink(0).
 		Background(df.sidebarBg).BorderWidth(0, 0, 0, 1).BorderColor(pal.Border).Children(func() {
-		ui.Box(c).Padding(12, 12, 12, 12).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
+		ui.Box(c).Padding(20, 20, 20, 20).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).Children(func() {
 			renderMiniCalendar(
 				c, "dayright", st.CalendarMiniMonth, cursor, today, ccfg.WeekStart,
 				eventsByDay, pal, df, loc,
@@ -536,19 +536,19 @@ func renderDayRightPanel(
 			)
 		})
 
-		ui.Column(c.Key("cal-day-agenda")).Grow(1).MinHeight(0).Padding(12, 12).Gap(8).Children(func() {
+		ui.Column(c.Key("cal-day-agenda")).Grow(1).MinHeight(0).Padding(20, 20).Gap(12).Children(func() {
 			dayHdr := fmt.Sprintf(i18n.T("%d 月 %d 日 %s"), int(cursor.Month()), cursor.Day(), weekdayFull[int(cursor.Weekday())])
 			ui.Text(c, dayHdr).FontSize(14).FontWeight(600).TextColor(pal.Text).SingleLine()
 
 			if len(dayEvents) == 0 {
-				ui.Box(c).Padding(16, 4).Children(func() {
+				ui.Box(c).Padding(24, 8).Children(func() {
 					ui.Text(c, i18n.T("当日暂无日程")).FontSize(12.5).TextColor(pal.TextMuted)
 				})
 				return
 			}
 
 			ui.Scroll(c.Key("cal-day-rscroll")).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c).Gap(6).Children(func() {
+				ui.Column(c).Gap(8).Children(func() {
 					for _, ev := range dayEvents {
 						item := ev
 						evCol := dayflowEventColors(pal.Dark, item.color)
@@ -562,7 +562,7 @@ func renderDayRightPanel(
 							subFg = evCol.selectedText.Alpha(0.85)
 						}
 						ak := "dayright:" + dayKey + ":" + item.rec.ID
-						card := ui.Column(c.Key("cdr:"+ak)).Padding(7, 10).Radius(7).Gap(2).
+						card := ui.Column(c.Key("cdr:"+ak)).Padding(12, 16).Radius(8).Gap(4).
 							Background(bg).Border(1, pal.Border).BorderWidth(1, 1, 1, 3.5).
 							BorderColor(pal.Border).Cursor(ui.CursorPointer).Role(ui.RoleListItem).Label(item.rec.Title)
 						card.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -671,13 +671,13 @@ func renderDayOrWeekTimeGrid(
 			ui.Box(c).Width(dfTimeGutterW).Shrink(0)
 			if isDayMode {
 				d := days[0]
-				ui.Box(c).Grow(1).Padding(0, 10).Children(func() {
+				ui.Box(c).Grow(1).Padding(0, 16).Children(func() {
 					ui.Text(c, weekdayFull[int(d.Weekday())]).FontSize(12.5).FontWeight(500).TextColor(pal.TextMuted).SingleLine()
 				})
 			} else {
 				for i, d := range days {
 					isToday := d.Year() == today.Year() && d.Month() == today.Month() && d.Day() == today.Day()
-					ui.Row(c).Width(0).Grow(1).Gap(5).Center().Children(func() {
+					ui.Row(c).Width(0).Grow(1).Gap(8).Center().Children(func() {
 						ui.Text(c, wkNames[int(d.Weekday())]).FontSize(12).FontWeight(500).TextColor(pal.TextMuted).NoWrap()
 						if isToday {
 							ui.Box(c).Size(22, 22).Radius(11).Background(df.todayBg).Center().Children(func() {
@@ -695,7 +695,7 @@ func renderDayOrWeekTimeGrid(
 		// 2. Fixed All-Day Row with packed multi-day/all-day spanning bars.
 		ui.Row(c.Key("cal-tg-allday")).Height(allDayRowH).AlignItems(ui.Stretch).
 			BorderWidth(0, 0, 1, 0).BorderColor(df.gridLine).Children(func() {
-			ui.Box(c).Width(dfTimeGutterW).Padding(0, 6).AlignItems(ui.End).Justify(ui.Center).Shrink(0).Children(func() {
+			ui.Box(c).Width(dfTimeGutterW).Padding(0, 8).AlignItems(ui.End).Justify(ui.Center).Shrink(0).Children(func() {
 				ui.Text(c, i18n.T("全天")).FontSize(11).TextColor(pal.TextMuted).NoWrap()
 			})
 
@@ -772,9 +772,9 @@ func renderDayOrWeekTimeGrid(
 				if todayCol >= 0 {
 					gutter.Children(func() {
 						badgeY := max(0, min(totalGridH-18, nowY-9))
-						ui.Box(c.Key("cal-now-badge")).Absolute().Right(6).Top(badgeY).Height(18).Padding(0, 6).
-							Radius(4).Background(df.nowBadgeBg).Center().Children(func() {
-							ui.Text(c, now.Format("15:04")).FontSize(10.5).FontWeight(600).TextColor(df.nowBadgeFg).NoWrap()
+						ui.Box(c.Key("cal-now-badge")).Absolute().Right(6).Top(badgeY).Height(18).Padding(0, 8).
+							Radius(8).Background(df.nowBadgeBg).Center().Children(func() {
+							ui.Text(c, now.Format("15:04")).FontSize(11).FontWeight(600).TextColor(df.nowBadgeFg).NoWrap()
 						})
 					})
 				}
@@ -848,7 +848,7 @@ func renderDayOrWeekTimeGrid(
 						}
 						line := ui.Box(c.Key("cal-now-line")).Absolute().Left(0).Right(0).Top(nowY).Height(1.5).Background(df.nowLine).PassThrough()
 						_ = line
-						ui.Box(c.Key("cal-now-dot")).Absolute().Left(dotX).Top(nowY-3).Size(7, 7).Radius(3.5).Background(df.nowLine).PassThrough()
+						ui.Box(c.Key("cal-now-dot")).Absolute().Left(dotX).Top(nowY-3).Size(7, 7).Radius(8).Background(df.nowLine).PassThrough()
 					}
 				})
 			})
@@ -916,10 +916,10 @@ func renderTimedEventBlock(
 
 	anchorKey := "timed:" + dayKey + ":" + ev.rec.ID
 	blk := ui.Column(c.Key("ctimed:"+anchorKey)).Absolute().Left(x).Top(topPx).Width(w).Height(hPx).
-		Radius(6).Background(bg).BorderWidth(0, 0, 0, 3).BorderColor(evCol.line).Clip().
+		Radius(8).Background(bg).BorderWidth(0, 0, 0, 3).BorderColor(evCol.line).Clip().
 		Cursor(ui.CursorPointer).Role(ui.RoleListItem).Label(ev.rec.Title)
 	if draggingMove || draggingTop || draggingBot {
-		blk.Shadow(0, 4, 12, 0, pal.ShadowEdge).Border(1, evCol.line)
+		blk.Shadow(0, 8, 24, 0, pal.ShadowEdge).Border(1, evCol.line)
 	} else if blk.Hovered() && !isSelected {
 		blk.Background(bg.Mix(pal.Text, 0.05))
 	}
@@ -931,7 +931,7 @@ func renderTimedEventBlock(
 	var moved bool
 	blk.Children(func() {
 		if editingTitle {
-			ui.Box(c).Padding(2, 4).Grow(1).MinWidth(0).Children(func() {
+			ui.Box(c).Padding(4, 8).Grow(1).MinWidth(0).Children(func() {
 				renderCalendarEventTitleInput(c, "cal-tm-tin:"+anchorKey, st, tp, pal, opts, 20)
 			})
 			return
@@ -947,7 +947,7 @@ func renderTimedEventBlock(
 		}
 
 		// Center draggable body.
-		body := ui.Column(c.Key("ctmB:"+anchorKey)).Grow(1).MinHeight(0).Padding(2, 6).Gap(1)
+		body := ui.Column(c.Key("ctmB:"+anchorKey)).Grow(1).MinHeight(0).Padding(4, 8).Gap(4)
 		if !readOnlyDate {
 			body.Cursor(ui.CursorGrab)
 			if trackTimedEventDrag(st, body, ev, calDragTimedMove, dayW, numDays, dateProp, loc, opts) {
@@ -967,7 +967,7 @@ func renderTimedEventBlock(
 			}
 			if hPx >= 36 {
 				timeTxt := fmt.Sprintf("%s – %s", dispStart.Format("15:04"), dispEnd.Format("15:04"))
-				ui.Text(c, timeTxt).FontSize(10.5).TextColor(fg.Alpha(0.82)).SingleLine()
+				ui.Text(c, timeTxt).FontSize(11).TextColor(fg.Alpha(0.82)).SingleLine()
 			}
 		})
 
@@ -1146,7 +1146,7 @@ func renderYearFixedWeekView(
 					row := ui.Row(c.Key(fmt.Sprintf("yrm:%d:%d", year, int(m)))).Height(rowH).
 						AlignItems(ui.Stretch).BorderWidth(0, 0, 1, 0).BorderColor(df.gridLine)
 					row.Children(func() {
-						ui.Box(c).Width(monthLabelW).Padding(6, 4).AlignItems(ui.Center).Shrink(0).
+						ui.Box(c).Width(monthLabelW).Padding(8, 8).AlignItems(ui.Center).Shrink(0).
 							BorderWidth(0, 1, 0, 0).BorderColor(df.gridLine).Children(func() {
 							ui.Text(c, shortMonthLabel(m)).FontSize(11.5).FontWeight(600).TextColor(pal.TextMuted).NoWrap()
 						})
@@ -1159,7 +1159,7 @@ func renderYearFixedWeekView(
 									isWknd := wd == 0 || wd == 6
 									dayNum := col - offset + 1
 									valid := dayNum >= 1 && dayNum <= daysInM
-									cell := ui.Box(c).Width(0).Grow(1).Height(rowH).Padding(3, 2, 0, 0).
+									cell := ui.Box(c).Width(0).Grow(1).Height(rowH).Padding(4, 4, 0, 0).
 										BorderWidth(0, 1, 0, 0).BorderColor(df.subGridLine)
 									if isWknd {
 										cell.Background(df.weekendBg)
@@ -1169,13 +1169,13 @@ func renderYearFixedWeekView(
 										isToday := d.Year() == today.Year() && d.Month() == today.Month() && d.Day() == today.Day()
 										cell.Cursor(ui.CursorPointer)
 										cell.Children(func() {
-											ui.Row(c).Justify(ui.End).Padding(0, 2).Children(func() {
+											ui.Row(c).Justify(ui.End).Padding(0, 4).Children(func() {
 												if isToday {
 													ui.Box(c).Size(17, 17).Radius(8.5).Background(df.todayBg).Center().Children(func() {
-														ui.Text(c, fmt.Sprintf("%d", dayNum)).FontSize(10).FontWeight(600).TextColor(df.todayFg).NoWrap()
+														ui.Text(c, fmt.Sprintf("%d", dayNum)).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 													})
 												} else {
-													ui.Text(c, fmt.Sprintf("%d", dayNum)).FontSize(10.5).TextColor(pal.TextMuted).NoWrap()
+													ui.Text(c, fmt.Sprintf("%d", dayNum)).FontSize(11).TextColor(pal.TextMuted).NoWrap()
 												}
 											})
 										})
@@ -1261,7 +1261,7 @@ func renderYearCanvasView(
 							isToday := d.Year() == today.Year() && d.Month() == today.Month() && d.Day() == today.Day()
 							isMonthStart := d.Day() == 1
 							cell := ui.Box(c.Key("yrcd:"+d.Format("2006-01-02"))).Width(0).Grow(1).Height(rowH).
-								Padding(4, 4, 0, 4).BorderWidth(0, 1, 0, 0).BorderColor(df.subGridLine).
+								Padding(8, 8, 0, 8).BorderWidth(0, 1, 0, 0).BorderColor(df.subGridLine).
 								Cursor(ui.CursorPointer)
 							if isMonthStart {
 								cell.Draw(func(p *ui.Painter, r ui.Rect) {
@@ -1271,15 +1271,15 @@ func renderYearCanvasView(
 							cell.Children(func() {
 								ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 									if isMonthStart {
-										ui.Box(c).Padding(1, 5).Radius(4).Background(df.todayBg).Children(func() {
-											ui.Text(c, shortMonthLabel(d.Month())).FontSize(10).FontWeight(700).TextColor(df.todayFg).NoWrap()
+										ui.Box(c).Padding(4, 8).Radius(8).Background(df.todayBg).Children(func() {
+											ui.Text(c, shortMonthLabel(d.Month())).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 										})
 									} else {
 										ui.Box(c)
 									}
 									if isToday {
 										ui.Box(c).Size(18, 18).Radius(9).Background(df.todayBg).Center().Children(func() {
-											ui.Text(c, fmt.Sprintf("%d", d.Day())).FontSize(10).FontWeight(600).TextColor(df.todayFg).NoWrap()
+											ui.Text(c, fmt.Sprintf("%d", d.Day())).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 										})
 									} else {
 										ui.Text(c, fmt.Sprintf("%d", d.Day())).FontSize(11).TextColor(pal.TextMuted).NoWrap()
@@ -1339,7 +1339,7 @@ func renderYearEventPill(
 		rr = 0
 	}
 	pill := ui.Row(c.Key("ypill:"+anchorKey)).Absolute().Left(x).Top(y).Width(w).Height(h).
-		Padding(0, 3).Radius(lr, rr, rr, lr).Background(bg).AlignItems(ui.Center).Gap(2).Clip().
+		Padding(0, 4).Radius(lr, rr, rr, lr).Background(bg).AlignItems(ui.Center).Gap(4).Clip().
 		Cursor(ui.CursorPointer).Role(ui.RoleListItem).Label(ev.rec.Title)
 	if !contLeft {
 		pill.BorderWidth(0, 0, 0, 2).BorderColor(evCol.line)
@@ -1349,7 +1349,7 @@ func renderYearEventPill(
 		if title == "" {
 			title = i18n.T("未命名")
 		}
-		ui.Text(c, title).FontSize(10).FontWeight(500).TextColor(fg).SingleLine()
+		ui.Text(c, title).FontSize(11).FontWeight(500).TextColor(fg).SingleLine()
 	})
 	if pill.DoubleClicked() {
 		st.CalendarDetailOpen = false
@@ -1417,40 +1417,40 @@ func renderAgendaView(
 	}
 
 	ui.Scroll(c.Key("cal-agenda-scroll")).TrackScroll(&st.CalendarAgendaScroll).Grow(1).MinWidth(0).MinHeight(0).
-		Padding(14, 22).Children(func() {
+		Padding(20, 32).Children(func() {
 		if len(daysList) == 0 {
-			ui.Column(c).Grow(1).Center().Padding(48).Gap(8).Children(func() {
+			ui.Column(c).Grow(1).Center().Padding(72).Gap(12).Children(func() {
 				ui.Icon(c, iconViewCalendar).FontSize(28).TextColor(pal.TextMuted.Alpha(0.45))
 				ui.Text(c, i18n.T("本月暂无日程")).FontSize(14).FontWeight(500).TextColor(pal.TextMuted)
 			})
 			return
 		}
 
-		ui.Column(c.Key("cal-agenda-list")).MaxWidth(820).Gap(14).Children(func() {
+		ui.Column(c.Key("cal-agenda-list")).MaxWidth(820).Gap(20).Children(func() {
 			for _, ag := range daysList {
 				d := ag.day
 				dKey := d.Format("2006-01-02")
 				isToday := d.Year() == today.Year() && d.Month() == today.Month() && d.Day() == today.Day()
 
-				ui.Column(c.Key("agday:" + dKey)).Gap(6).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(0, 2, 4, 2).
+				ui.Column(c.Key("agday:" + dKey)).Gap(8).Children(func() {
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 4, 8, 4).
 						BorderWidth(0, 0, 1, 0).BorderColor(df.gridLine).Children(func() {
 						label := fmt.Sprintf(i18n.T("%d 月 %d 日 · %s"), int(d.Month()), d.Day(), weekdayFull[int(d.Weekday())])
 						ui.Text(c, label).FontSize(13.5).FontWeight(600).TextColor(pal.Text)
 						if isToday {
-							ui.Box(c).Padding(1, 7).Radius(9).Background(df.todayBg).Children(func() {
-								ui.Text(c, i18n.T("今天")).FontSize(10.5).FontWeight(600).TextColor(df.todayFg).NoWrap()
+							ui.Box(c).Padding(4, 12).Radius(9).Background(df.todayBg).Children(func() {
+								ui.Text(c, i18n.T("今天")).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 							})
 						}
 					})
 
 					if len(ag.allDay) > 0 {
-						ui.Row(c).Wrap().Gap(6).Children(func() {
+						ui.Row(c).Wrap().Gap(8).Children(func() {
 							for _, ev := range ag.allDay {
 								item := ev
 								evCol := dayflowEventColors(pal.Dark, item.color)
 								ak := "agad:" + dKey + ":" + item.rec.ID
-								chip := ui.Row(c.Key("agchip:"+ak)).Padding(4, 9).Radius(6).Gap(6).AlignItems(ui.Center).
+								chip := ui.Row(c.Key("agchip:"+ak)).Padding(8, 12).Radius(8).Gap(8).AlignItems(ui.Center).
 									Background(evCol.bg).BorderWidth(0, 0, 0, 3).BorderColor(evCol.line).
 									Cursor(ui.CursorPointer).Role(ui.RoleListItem).Label(item.rec.Title)
 								chip.Children(func() {
@@ -1481,7 +1481,7 @@ func renderAgendaView(
 						item := ev
 						evCol := dayflowEventColors(pal.Dark, item.color)
 						ak := "agtm:" + dKey + ":" + item.rec.ID
-						row := ui.Row(c.Key("agrow:"+ak)).Padding(7, 10).Radius(7).Gap(10).AlignItems(ui.Center).
+						row := ui.Row(c.Key("agrow:"+ak)).Padding(12, 16).Radius(8).Gap(16).AlignItems(ui.Center).
 							Background(pal.Paper).Border(1, pal.Border).Cursor(ui.CursorPointer).
 							Role(ui.RoleListItem).Label(item.rec.Title)
 						if row.Hovered() {
@@ -1489,7 +1489,7 @@ func renderAgendaView(
 						}
 						attachRecordContextMenu(row, st, item.rec, opts)
 						row.Children(func() {
-							ui.Box(c).Width(3).Height(18).Radius(1.5).Background(evCol.line).Shrink(0)
+							ui.Box(c).Width(3).Height(18).Radius(8).Background(evCol.line).Shrink(0)
 							ui.Text(c, formatEventTimeRange(item)).FontSize(12).FontWeight(500).TextColor(pal.TextMuted).Width(94).NoWrap()
 							title := strings.TrimSpace(item.rec.Title)
 							if title == "" {
@@ -1497,7 +1497,7 @@ func renderAgendaView(
 							}
 							ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 							if item.category != uncategorizedCatKey && item.category != "" {
-								ui.Box(c).Padding(2, 7).Radius(5).Background(evCol.bg).Shrink(0).Children(func() {
+								ui.Box(c).Padding(4, 12).Radius(8).Background(evCol.bg).Shrink(0).Children(func() {
 									ui.Text(c, item.category).FontSize(11).FontWeight(500).TextColor(evCol.text).NoWrap()
 								})
 							}

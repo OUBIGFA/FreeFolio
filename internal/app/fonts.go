@@ -606,7 +606,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 					ui.Text(c, previewTitle).FontSize(13).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 					if previewGroup != "" {
 						ui.Row(c).Padding(4, 8).Radius(8).Background(t.Surface).Shrink(0).Children(func() {
-							ui.Text(c, i18n.T(previewGroup)).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, i18n.T(previewGroup)).FontSize(11).TextColor(t.TextMuted).SingleLine()
 						})
 					}
 				})

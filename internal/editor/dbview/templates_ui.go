@@ -36,7 +36,7 @@ func templatesPopover(
 			}
 		}
 
-		ui.Column(c.Key("tpl-box")).Width(320).Gap(8).Padding(8).Children(func() {
+		ui.Column(c.Key("tpl-box")).Width(320).Gap(12).Padding(12).Children(func() {
 			if st.EditingTemplateID != "" {
 				var curTpl *database.Template
 				for i := range db.Templates {
@@ -50,21 +50,21 @@ func templatesPopover(
 					return
 				}
 
-				ui.Row(c).AlignItems(ui.Center).Gap(6).Children(func() {
-					if ui.Button(c.Key("tpl-back"), i18n.T("返回")).Height(24).Padding(0, 8).Clicked() {
+				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+					if ui.Button(c.Key("tpl-back"), i18n.T("返回")).Height(24).Padding(0, 12).Clicked() {
 						st.EditingTemplateID = ""
 						return
 					}
 					ui.Text(c, i18n.T("编辑记录模板")).FontSize(13).FontWeight(600).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 				})
 
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					ui.TextInput(c.Key("tpl-icon"), &st.TplIconDraft).
 						Placeholder("🚀").Label(i18n.T("图标")).
-						Width(52).Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text)
+						Width(52).Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text)
 					ui.TextInput(c.Key("tpl-name"), &st.TplNameDraft).
 						Placeholder(i18n.T("模板名称（支持 {{date}}）")).Label(i18n.T("模板名称")).
-						Grow(1).MinWidth(0).Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text)
+						Grow(1).MinWidth(0).Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text)
 				})
 
 				for _, p := range db.Properties {
@@ -77,7 +77,7 @@ func templatesPopover(
 						}
 						ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, i18n.T("默认")+statusProp.Name).FontSize(12).TextColor(pal.TextMuted)
-							sb := ui.Button(c.Key("tpl-st"), lbl).Height(26).Padding(0, 8)
+							sb := ui.Button(c.Key("tpl-st"), lbl).Height(26).Padding(0, 12)
 							sb.PopoverMenuButton(func(m *ui.Menu) {
 								if m.Item(i18n.T("不设置")).Checked(st.TplStatusDraft == "").Chosen() {
 									st.TplStatusDraft = ""
@@ -95,17 +95,17 @@ func templatesPopover(
 					}
 				}
 
-				ui.Column(c).Gap(4).Children(func() {
+				ui.Column(c).Gap(8).Children(func() {
 					ui.Text(c, i18n.T("模板正文")).FontSize(12).FontWeight(600).TextColor(pal.TextMuted)
 					ui.TextArea(c.Key("tpl-body"), &st.TplBodyDraft).
-						MinHeight(92).Padding(8, 10).Radius(6).
+						MinHeight(92).Padding(12, 16).Radius(8).
 						Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text).
 						Placeholder("## " + i18n.T("目标") + "\n{{title}} - {{date}}").Label(i18n.T("模板正文"))
 					ui.Text(c, "{{date}} · {{time}} · {{weekday}} · {{title}}").FontSize(11).TextColor(pal.TextMuted)
 				})
 
-				ui.Row(c).Justify(ui.End).Gap(6).Children(func() {
-					if ui.PrimaryButton(c.Key("tpl-save"), i18n.T("保存模板")).Height(28).Padding(0, 14).Clicked() {
+				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
+					if ui.PrimaryButton(c.Key("tpl-save"), i18n.T("保存模板")).Height(28).Padding(0, 20).Clicked() {
 						next := curTpl.Clone()
 						next.Name = strings.TrimSpace(st.TplNameDraft)
 						next.Icon = strings.TrimSpace(st.TplIconDraft)
@@ -141,11 +141,11 @@ func templatesPopover(
 				ui.Text(c, i18n.T("暂无模板，可新建带有默认属性与正文的模板")).FontSize(12).TextColor(pal.TextMuted).Wrap()
 			} else {
 				ui.Scroll(c.Key("tpl-scroll")).MaxHeight(240).Children(func() {
-					ui.Column(c).Gap(3).Children(func() {
+					ui.Column(c).Gap(4).Children(func() {
 						for i, tpl := range db.Templates {
 							cur := tpl
-							row := ui.Row(c.Key(fmt.Sprintf("tpl:%d:%s", i, cur.ID))).Height(32).Padding(0, 8).Radius(6).
-								Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+							row := ui.Row(c.Key(fmt.Sprintf("tpl:%d:%s", i, cur.ID))).Height(32).Padding(0, 12).Radius(8).
+								Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 							if row.Hovered() {
 								row.Background(pal.RowHover)
 							}
@@ -159,7 +159,7 @@ func templatesPopover(
 								ui.Text(c, cur.Name).FontSize(12.5).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 
 								if !opts.ReadOnly {
-									ed := ui.Box(c.Key("edit")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+									ed := ui.Box(c.Key("edit")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 										Role(ui.RoleButton).Label(i18n.T("编辑模板") + ": " + cur.Name)
 									if ed.Hovered() {
 										ed.Background(pal.Surface)
@@ -170,7 +170,7 @@ func templatesPopover(
 										openEditor(cur)
 									}
 
-									del := ui.Box(c.Key("del")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+									del := ui.Box(c.Key("del")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 										Role(ui.RoleButton).Label(i18n.T("删除模板") + ": " + cur.Name)
 									if del.Hovered() {
 										del.Background(pal.Surface)
@@ -214,7 +214,7 @@ func templatesPopover(
 			}
 
 			if !opts.ReadOnly {
-				if ui.PrimaryButton(c.Key("tpl-new"), "+ "+i18n.T("新建模板")).Height(28).Padding(0, 12).Clicked() {
+				if ui.PrimaryButton(c.Key("tpl-new"), "+ "+i18n.T("新建模板")).Height(28).Padding(0, 20).Clicked() {
 					nt := database.Template{
 						ID:   "tpl_" + database.NewID()[:6],
 						Name: i18n.T("新记录模板") + " {{date}}",

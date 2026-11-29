@@ -45,84 +45,110 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		columns++
 	}
 	winW, winH := c.Size()
-	width := min(float32(columns)*300+28, max(240, winW-24))
+	width := min(float32(columns)*320+48+float32(columns-1)*32, max(240, winW-24))
 	if s.parameterView {
-		width = min(960, max(240, winW-24))
+		width = min(1040, max(240, winW-24))
 	}
-	gap := float32(10)
-	padding := float32(12)
-	if winH < 600 {
-		gap = 2
-		padding = 8
+	// Room in and around the panel's parts, tighter in a short window.
+	pad, gap, sectionGap := float32(24), float32(16), float32(24)
+	switch {
+	case winH < 600:
+		pad, gap, sectionGap = 12, 8, 8
+	case winH < 760:
+		pad, gap, sectionGap = 16, 12, 12
 	}
 	ui.PopoverBase(c.Key("board-ai-properties-popup"), s.settingsAnchor, &s.panel, func(popup ui.Element) {
-		boardSurface(popup, st).Width(width)
+		boardSurface(popup, st).Width(width).Radius(16)
 		popup.AttachTo(s.settingsAnchor, ui.AnchorStart, ui.AnchorStart)
-		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Padding(padding).Gap(gap).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
-			ui.Row(c.Key("settings-heading")).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(14).TextColor(st.text).Grow(1)
+		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
+			// Header: the node's icon and kind, the view switch, and close.
+			ui.Row(c.Key("settings-heading")).Padding(pad-4, pad-8, gap, pad).Gap(12).AlignItems(ui.Center).Children(func() {
+				if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
+					ui.Icon(c, icon).FontSize(18).TextColor(o.Theme.Accent).Shrink(0)
+				}
+				ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(16).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
 				if b.hasNativeControls(o, n) {
-					label := "更多模型参数"
+					view := 0
 					if s.parameterView {
-						label = "返回常用设置"
+						view = 1
 					}
-					if ui.Button(c.Key("native-settings-view"), i18n.T(label)).Height(26).Clicked() {
-						s.parameterView = !s.parameterView
+					before := view
+					boardSegmented(c, "settings-view", &view, []string{i18n.T("常用设置"), i18n.T("模型参数")}, st)
+					if view != before {
+						s.parameterView = view == 1
 						s.parameterPage = 0
 						s.nativeText = nil
 					}
 				} else {
 					s.parameterView = false
 				}
-				if boardIconButton(c, "close", "close", i18n.T("关闭"), false).Size(26, 26).Clicked() {
+				if boardIconButton(c, "close", "close", i18n.T("关闭"), false).Size(32, 32).Clicked() {
 					s.panel = false
 				}
 			})
-			if s.parameterView {
-				b.aiNativeParameterFields(c, o, id, n, disabled)
-				return
-			}
-
-			ui.Row(c.Key("settings-identity")).Gap(10).AlignItems(ui.Start).Children(func() {
-				ui.Column(c.Key("identity-name")).Grow(1).MinWidth(0).Gap(3).Children(func() {
-					ui.Text(c, i18n.T("名称")).FontSize(12).TextColor(st.muted)
-					if ui.TextInput(c.Key("board-ai-title"), &s.buf.title).WidthPercent(100).Height(28).Disabled(disabled).Label(i18n.T("名称")).Changed() {
-						b.editAINode(o, id, func(n *whiteboard.AINode) { n.Title = s.buf.title })
+			body := ui.Column(c.Key("settings-body")).WidthPercent(100).Padding(0, pad, pad, pad).Gap(sectionGap)
+			body.Children(func() {
+				if s.parameterView {
+					b.aiNativeParameterFields(c, o, id, n, disabled)
+					return
+				}
+				ui.Row(c.Key("settings-identity")).Gap(16).AlignItems(ui.Start).Children(func() {
+					ui.Column(c.Key("identity-name")).Grow(1).MinWidth(0).Children(func() {
+						aiField(c, "name-field", "名称", func(compact bool) {
+							in := ui.TextInput(c.Key("board-ai-title"), &s.buf.title).Disabled(disabled).Label(i18n.T("名称"))
+							if compact {
+								in.WidthPercent(60).Height(28)
+							} else {
+								in.WidthPercent(100).Height(aiFieldHeight)
+							}
+							if in.Changed() {
+								b.editAINode(o, id, func(n *whiteboard.AINode) { n.Title = s.buf.title })
+							}
+						})
+					})
+					if n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat && n.Role != whiteboard.AICompare {
+						ui.Column(c.Key("identity-model")).Grow(2).MinWidth(0).Children(func() { b.aiModelField(c, o, id, n) })
 					}
 				})
-				if n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat && n.Role != whiteboard.AICompare {
-					ui.Column(c.Key("identity-model")).Grow(2).MinWidth(0).Gap(3).Children(func() { b.aiModelField(c, o, id, n) })
-				}
-			})
-			ui.Row(c.Key("settings-columns")).Gap(14).AlignItems(ui.Start).Children(func() {
-				ui.Column(c.Key("settings-content")).Grow(1).MinWidth(0).Gap(gap).Children(func() {
-					b.aiSettingsContent(c, o, e, n)
-					b.aiLyricsField(c, o, id, n, disabled)
-					if len(inputs) <= 3 {
-						b.aiSettingsInputs(c, o, id, n, inputs, disabled)
+				// Columns of sections, apart by whitespace alone.
+				ui.Row(c.Key("settings-columns")).Gap(32).AlignItems(ui.Start).Children(func() {
+					column := func(key string, fill func()) {
+						ui.Column(c.Key(key)).Grow(1).MinWidth(0).Gap(gap).Children(fill)
 					}
-					if simple {
-						b.aiMainParamsFields(c, o, id, n)
+					column("settings-content", func() {
+						b.aiSettingsContent(c, o, e, n)
+						b.aiLyricsField(c, o, id, n, disabled)
+						if len(inputs) <= 3 {
+							b.aiSettingsInputs(c, o, id, n, inputs, disabled)
+						}
+						if simple {
+							b.aiMainParamsFields(c, o, id, n)
+						}
+					})
+					if !simple {
+						column("settings-parameters", func() { b.aiMainParamsFields(c, o, id, n) })
+						if details {
+							column("settings-details", func() { b.aiComfySamplingParams(c, o, id, n, disabled) })
+						}
+					}
+					if len(inputs) > 3 {
+						column("settings-inputs", func() { b.aiSettingsInputs(c, o, id, n, inputs, disabled) })
+					}
+					if resultColumn {
+						column("settings-result", func() { b.aiOutputActions(c, o, id, n) })
 					}
 				})
-				if !simple {
-					ui.Column(c.Key("settings-parameters")).Grow(1).MinWidth(0).Gap(gap).Children(func() { b.aiMainParamsFields(c, o, id, n) })
-					if details {
-						ui.Column(c.Key("settings-details")).Grow(1).MinWidth(0).Gap(gap).Children(func() { b.aiComfySamplingParams(c, o, id, n, disabled) })
-					}
-				}
-				if len(inputs) > 3 {
-					ui.Column(c.Key("settings-inputs")).Grow(1).MinWidth(0).Gap(gap).Children(func() { b.aiSettingsInputs(c, o, id, n, inputs, disabled) })
-				}
-				if resultColumn {
-					ui.Column(c.Key("settings-result")).Grow(1).MinWidth(0).Gap(gap).Children(func() { b.aiOutputActions(c, o, id, n) })
+				if !resultColumn {
+					b.aiOutputActions(c, o, id, n)
 				}
 			})
-			if !resultColumn {
-				b.aiOutputActions(c, o, id, n)
-			}
-			if aiRunnableRole(n.Role) {
-				b.aiRunControls(c, o, id)
+			// Footer: running is the panel's main action, at its bottom right.
+			// A window too short for it keeps the node's own run button and
+			// the selection bar's upstream run instead.
+			if !s.parameterView && aiRunnableRole(n.Role) && winH >= 600 {
+				ui.Row(c.Key("settings-footer")).WidthPercent(100).Padding(gap, pad, pad, pad).Background(st.surfaceMuted).Children(func() {
+					b.aiRunControls(c, o, id)
+				})
 			}
 		})
 	})
@@ -139,10 +165,10 @@ func (b *Board) aiSettingsInputs(c *ui.Context, o BoardOptions, id string, n *wh
 	if height < 600 && len(inputs) > 8 {
 		columns = 2
 	}
-	ui.Grid(c.Key("input-rows")).Columns(columns).Gap(2).WidthPercent(100).Children(func() {
+	ui.Grid(c.Key("input-rows")).Columns(columns).Gap(4).WidthPercent(100).Children(func() {
 		for i, in := range inputs {
 			sl, _ := whiteboard.AISlotByName(b.Scene.AIInputNode(n), in.Slot)
-			ui.Row(c.Key(fmt.Sprint("in", i))).Height(24).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key(fmt.Sprint("in", i))).Height(24).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, aiSlotLabel(sl)).FontSize(12).TextColor(st.muted).SingleLine()
 				ui.Text(c, b.aiSourceName(b.Scene.ElementByID(in.From))).FontSize(12).TextColor(st.text).SingleLine().Grow(1).MinWidth(0)
 				if boardIconButton(c, "disconnect", "close", i18n.T("断开连接"), false).Size(22, 22).Disabled(disabled).Clicked() {

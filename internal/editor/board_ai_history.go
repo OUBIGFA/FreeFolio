@@ -213,10 +213,10 @@ func (b *Board) aiHistoryImageControls(c *ui.Context, o BoardOptions, e *whitebo
 	values, labels := aiHistoryLabels(n)
 	for i, index := range images {
 		r := aiHistoryCell(l.preview, len(images), i)
-		ui.Row(c.Key(fmt.Sprintf("ai-image-cell-%s-%d", e.ID, i))).Absolute().Left(x+(r.X+4)*z).Top(y+(r.Y+r.H-25)*z).Size(max(0, r.W-8), 24).TransformOrigin(0, 0).Scale(z, z).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key(fmt.Sprintf("ai-image-cell-%s-%d", e.ID, i))).Absolute().Left(x+(r.X+4)*z).Top(y+(r.Y+r.H-25)*z).Size(max(0, r.W-8), 24).TransformOrigin(0, 0).Scale(z, z).Gap(8).AlignItems(ui.Center).Children(func() {
 			if h.compare {
 				field := []string{"对比图片 A", "对比图片 B", "对比图片 C", "对比图片 D"}[i]
-				ui.Box(c).Size(18, 18).Radius(4).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
+				ui.Box(c).Size(18, 18).Radius(8).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
 					ui.Text(c, string(rune('A'+i))).FontSize(11).FontWeight(600).TextColor(st.text)
 				})
 				if value, ok := aiInlineSelect(c, "image", i18n.T(field), strconv.Itoa(index), values, labels, false); ok {
@@ -229,11 +229,11 @@ func (b *Board) aiHistoryImageControls(c *ui.Context, o BoardOptions, e *whitebo
 				if selected {
 					label = i18n.T("已选输出")
 				}
-				if boardFlatButton(c, "select", label, selected, st).Height(22).Grow(1).MinWidth(0).PaddingX(6).Label(fmt.Sprintf(i18n.T("使用第 %d 张图片"), index+1)).Clicked() {
+				if boardFlatButton(c, "select", label, selected, st).Height(22).Grow(1).MinWidth(0).PaddingX(8).Label(fmt.Sprintf(i18n.T("使用第 %d 张图片"), index+1)).Clicked() {
 					b.aiSelectImage(o, e, n, index)
 				}
 			}
-			if o.AI.OpenHistoryImage != nil && boardFlatButton(c, "open", i18n.T("查看"), false, st).Height(22).PaddingX(8).Label(fmt.Sprintf(i18n.T("查看第 %d 张图片"), index+1)).Clicked() {
+			if o.AI.OpenHistoryImage != nil && boardFlatButton(c, "open", i18n.T("查看"), false, st).Height(22).PaddingX(12).Label(fmt.Sprintf(i18n.T("查看第 %d 张图片"), index+1)).Clicked() {
 				o.AI.OpenHistoryImage(e.ID, index)
 			}
 		})
@@ -249,8 +249,8 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 	values, labels := aiHistoryLabels(n)
 	st := boardChromeFor(o.Theme)
 	ui.Column(c.Key("ai-history-"+e.ID)).Absolute().Left(x+l.history.X*z).Top(y+l.history.Y*z).Size(l.history.W, l.history.H).TransformOrigin(0, 0).Scale(z, z).
-		Padding(0, 4).Radius(7).Background(st.surfaceMuted).Border(1, st.divider).Gap(4).Children(func() {
-		ui.Row(c).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
+		Padding(0, 8).Radius(8).Background(st.surfaceMuted).Border(1, st.divider).Gap(8).Children(func() {
+		ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 			if boardFlatButton(c, "previous", "‹", false, st).Width(24).Height(24).PaddingX(0).Label(i18n.T("上张图片")).Disabled(current == 0).Clicked() {
 				b.aiSelectImage(o, e, n, current-1)
 			}
@@ -265,7 +265,7 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 			if h.compare {
 				text, label = i18n.T("退出"), i18n.T("退出对比")
 			}
-			if boardFlatButton(c, "compare", text, h.compare, st).Height(24).PaddingX(8).Label(label).Disabled(len(n.Outputs) < 2).Clicked() {
+			if boardFlatButton(c, "compare", text, h.compare, st).Height(24).PaddingX(12).Label(label).Disabled(len(n.Outputs) < 2).Clicked() {
 				images := b.aiHistoryImages(e, n)
 				h.compare = !h.compare
 				if h.compare {
@@ -287,7 +287,7 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 		if !h.compare {
 			return
 		}
-		ui.Row(c).Height(24).Gap(3).Padding(2).Radius(6).Background(st.surface).Border(1, st.divider).Children(func() {
+		ui.Row(c).Height(24).Gap(4).Padding(4).Radius(8).Background(st.surface).Border(1, st.divider).Children(func() {
 			for _, mode := range []struct{ value, label string }{{"slider", "滑杆"}, {"two", "两格"}, {"four", "四格"}} {
 				if boardFlatButton(c, mode.value, i18n.T(mode.label), h.mode == mode.value, st).Height(20).Grow(1).Label(i18n.T(mode.label)).Clicked() {
 					h.mode = mode.value
@@ -301,9 +301,9 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 			label, description string
 			value              *int
 		}{{"A", i18n.T("对比图片 A"), &h.a}, {"B", i18n.T("对比图片 B"), &h.b}}
-		ui.Row(c).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 			for _, field := range fields {
-				ui.Box(c).Size(18, 18).Radius(4).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
+				ui.Box(c).Size(18, 18).Radius(8).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
 					ui.Text(c, field.label).FontSize(11).FontWeight(600).TextColor(st.text)
 				})
 				if v, ok := aiInlineSelect(c, field.label, field.description, strconv.Itoa(*field.value), values, labels, false); ok {

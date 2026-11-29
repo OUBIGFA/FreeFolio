@@ -359,7 +359,6 @@ func (e *Editor) paintImage(p *ui.Painter, bounds ui.Rect, row row, t *ui.Theme)
 					p.After(next)
 				}
 			}
-			p.Shadow(r, 8, 0, 2, 10, 0, e.page.ImageShadow)
 			p.Clip(r, 8, func() {
 				p.Image(bitmap, r, ui.Contain)
 				if !e.printing && !e.reduceMotion && !f.resource.LoadedAt.IsZero() {
@@ -682,12 +681,12 @@ func (e *Editor) imagePreview(c *ui.Context) {
 			Duration: 150 * time.Millisecond,
 			Enter:    &ui.Motion{Opacity: 0},
 		})
-		panel.Size(w, h).Padding(12).Gap(10).Radius(12).Background(c.Theme().Background).Label(i18n.T("图片预览")).
+		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).Label(i18n.T("图片预览")).
 			Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
 				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
 			})
-		ui.Row(c).Height(32).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, v.name).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
 			label := i18n.T("原始大小")
 			if v.actual {

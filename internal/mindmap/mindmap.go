@@ -622,9 +622,9 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 				case item.Image:
 					el.Background(t.Background.Alpha(0))
 				case item.CodeBlock:
-					el.Background(t.Background.Mix(t.Text, .045).Mix(branchInk(t, o.Colors, nd.branch), .025)).Border(1, t.Border).Radius(6)
+					el.Background(t.Background.Mix(t.Text, .045).Mix(branchInk(t, o.Colors, nd.branch), .025)).Border(1, t.Border).Radius(8)
 				case item.Panel:
-					el.Background(t.Background.Alpha(0)).Radius(6)
+					el.Background(t.Background.Alpha(0)).Radius(8)
 					if el.Hovered() {
 						el.Border(1, t.Border.Alpha(.75))
 					}

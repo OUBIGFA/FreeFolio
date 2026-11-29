@@ -94,8 +94,8 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 			node.Params.Native[key] = value
 		})
 	}
-	ui.Row(c.Key("native-navigation")).Gap(8).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c.Key("native-reset"), i18n.T("恢复模型参数默认值")).Disabled(disabled).Clicked() {
+	ui.Row(c.Key("native-navigation")).Gap(12).AlignItems(ui.Center).Children(func() {
+		if ui.Button(c.Key("native-reset"), i18n.T("恢复模型参数默认值")).Height(aiFieldHeight).Disabled(disabled).Clicked() {
 			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Native = nil })
 			s.nativeText = nil
 		}
@@ -111,7 +111,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 	})
 	begin := s.parameterPage * perPage
 	end := min(begin+perPage, len(controls))
-	ui.Row(c.Key("native-columns")).Gap(16).AlignItems(ui.Start).Children(func() {
+	ui.Row(c.Key("native-columns")).Gap(32).AlignItems(ui.Start).Children(func() {
 		for col := 0; col < columns; col++ {
 			columnRows := (end - begin + columns - 1) / columns
 			first := begin + col*columnRows
@@ -119,7 +119,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 			if first >= last {
 				break
 			}
-			ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).MinWidth(0).Gap(8).Children(func() {
+			ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).MinWidth(0).Gap(16).Children(func() {
 				for _, field := range controls[first:last] {
 					fieldDisabled := disabled || !field.Enabled(effectiveValues)
 					value, exists := n.Params.Native[field.Key]
@@ -163,8 +163,17 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 							// settings stay open; reflect that state in the text widget.
 							*buf = v
 						}
-						ui.Text(c, i18n.T(field.Label)).FontSize(12).TextColor(o.Theme.TextMuted)
-						if ui.TextInput(c.Key("native-text-"+key), buf).WidthPercent(100).Height(28).Disabled(fieldDisabled).Label(i18n.T(field.Label)).Changed() {
+						changed := false
+						aiField(c, "native-field-"+key, field.Label, func(compact bool) {
+							in := ui.TextInput(c.Key("native-text-"+key), buf).Disabled(fieldDisabled).Label(i18n.T(field.Label))
+							if compact {
+								in.WidthPercent(60).Height(28)
+							} else {
+								in.WidthPercent(100).Height(aiFieldHeight)
+							}
+							changed = in.Changed()
+						})
+						if changed {
 							set(field.Key, *buf)
 						}
 					}

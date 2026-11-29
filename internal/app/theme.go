@@ -403,14 +403,16 @@ func documentTheme(dark bool) *ui.Theme {
 	if dark {
 		return darkPaperTheme()
 	}
-	// The paper is a Feishu-style document theme.
+	// The paper keeps the chrome's neutral grays and inks (docs/ui-design.md);
+	// only the document's own named colors stay tinted.
 	t := *ui.LightTheme()
 	t.Font = "system-ui"
 	t.Background = ui.Hex("#FFFFFF")
-	t.Surface = ui.Hex("#F5F6F7")
-	t.Text = ui.Hex("#1F2329")
-	t.TextMuted = ui.Hex("#646A73")
-	t.Border = ui.Hex("#DEE0E3")
+	t.Surface = ui.Hex("#F5F5F5")
+	t.SurfaceHover, t.SurfacePressed = ui.Hex("#EBEBEB"), ui.Hex("#E0E0E0")
+	t.Text = ui.Hex("#181818")
+	t.TextMuted = ui.Hex("#6A6A6A")
+	t.Border = ui.Hex("#D6D6D6")
 	t.Accent = ui.Hex("#336DF4")
 	t.Selection = ui.Hex("#1456F02E")
 	t.Focus = t.Accent.Alpha(0.55)
@@ -422,11 +424,12 @@ func documentTheme(dark bool) *ui.Theme {
 func darkPaperTheme() *ui.Theme {
 	t := *ui.DarkTheme()
 	t.Font = "system-ui"
-	t.Background = ui.Hex("#1F2023")
-	t.Surface = ui.Hex("#2A2B2F")
-	t.Text = ui.Hex("#E3E4E7")
-	t.TextMuted = ui.Hex("#A2A5AB")
-	t.Border = ui.Hex("#393B40")
+	t.Background = ui.Hex("#1E1E1E")
+	t.Surface = ui.Hex("#2A2A2A")
+	t.SurfaceHover, t.SurfacePressed = ui.Hex("#333333"), ui.Hex("#3D3D3D")
+	t.Text = ui.Hex("#EDEDED")
+	t.TextMuted = ui.Hex("#A0A0A0")
+	t.Border = ui.Hex("#3A3A3A")
 	t.Accent = ui.Hex("#4C88FF")
 	t.Selection = ui.Hex("#4C88FF4D")
 	t.Focus = t.Accent.Alpha(0.55)
@@ -444,28 +447,28 @@ func pageStyle(dark bool) editor.Page {
 	}
 	return editor.Page{
 		ImageShadow: ui.Hex("#00000014"),
-		MathBorder:  ui.Hex("#DEE0E3"),
+		MathBorder:  ui.Hex("#D6D6D6"),
 		MathShadow:  ui.Hex("#0000001F"),
 		Marker:      ui.Hex("#1456F0"),
-		Caption:     ui.Hex("#646A73"),
-		Placeholder: ui.Hex("#BBBFC4"),
+		Caption:     ui.Hex("#6A6A6A"),
+		Placeholder: ui.Hex("#B8B8B8"),
 		TaskBorder:  ui.Hex("#00000038"),
-		TaskDone:    ui.Hex("#646A73B3"),
-		QuoteBar:    ui.Hex("#BBBFC4"),
-		Rule:        ui.Hex("#1F232926"),
-		CodeFill:    ui.Hex("#F5F6F7"),
-		CodeBorder:  ui.Hex("#DEE0E3"),
-		CodeText:    ui.Hex("#2B2F36"),
+		TaskDone:    ui.Hex("#6A6A6AB3"),
+		QuoteBar:    ui.Hex("#B8B8B8"),
+		Rule:        ui.Hex("#18181826"),
+		CodeFill:    ui.Hex("#F5F5F5"),
+		CodeBorder:  ui.Hex("#D6D6D6"),
+		CodeText:    ui.Hex("#2B2B2B"),
 		CodeHover:   ui.Hex("#336DF4"),
-		InlineFill:  ui.Hex("#F2F3F5"),
-		InlineText:  ui.Hex("#2B2F36"),
-		TableLine:   ui.Hex("#DEE0E3"),
-		TableHeader: ui.Hex("#F2F3F5"),
-		Hover:       ui.Hex("#1F232914"),
+		InlineFill:  ui.Hex("#F2F2F2"),
+		InlineText:  ui.Hex("#2B2B2B"),
+		TableLine:   ui.Hex("#D6D6D6"),
+		TableHeader: ui.Hex("#F2F2F2"),
+		Hover:       ui.Hex("#18181814"),
 		TurnActive:  ui.Hex("#E0E9FF"),
 		// Table bars and the selected line, from the same theme's tokens.
-		BarFill:      ui.Hex("#EFF0F1"),
-		BarHover:     ui.Hex("#DEE0E3"),
+		BarFill:      ui.Hex("#EFEFEF"),
+		BarHover:     ui.Hex("#D6D6D6"),
 		CellSelected: ui.Hex("#1456F01A"),
 		Danger:       ui.Hex("#F54A45"),
 		DangerCell:   ui.Hex("#FEF0F0"),
@@ -500,7 +503,7 @@ func pageStyle(dark bool) editor.Page {
 			"orange": ui.Hex("#FF811A"), "teal": ui.Hex("#2DBEAB"), "yellow": ui.Hex("#FFC60A"), "wathet": ui.Hex("#1295CA"),
 		},
 		Tokens: editor.CodeTokens{
-			Comment:  ui.Hex("#8D9096"),
+			Comment:  ui.Hex("#8C8C8C"),
 			Keyword:  ui.Hex("#B2565C"),
 			String:   ui.Hex("#89713A"),
 			Number:   ui.Hex("#9759B3"),
@@ -535,27 +538,27 @@ func searchMark(t *ui.Theme) ui.Color {
 // as the same color on either paper.
 func darkPageStyle() editor.Page {
 	return editor.Page{
-		MathBorder:   ui.Hex("#393B40"),
+		MathBorder:   ui.Hex("#3A3A3A"),
 		MathShadow:   ui.Hex("#00000059"),
 		Marker:       ui.Hex("#4C88FF"),
-		Caption:      ui.Hex("#A2A5AB"),
-		Placeholder:  ui.Hex("#61646B"),
+		Caption:      ui.Hex("#A0A0A0"),
+		Placeholder:  ui.Hex("#646464"),
 		TaskBorder:   ui.Hex("#FFFFFF4D"),
-		TaskDone:     ui.Hex("#A2A5ABB3"),
-		QuoteBar:     ui.Hex("#5A5D63"),
+		TaskDone:     ui.Hex("#A0A0A0B3"),
+		QuoteBar:     ui.Hex("#5C5C5C"),
 		Rule:         ui.Hex("#FFFFFF26"),
-		CodeFill:     ui.Hex("#27282C"),
-		CodeBorder:   ui.Hex("#36383D"),
-		CodeText:     ui.Hex("#D5D7DB"),
+		CodeFill:     ui.Hex("#262626"),
+		CodeBorder:   ui.Hex("#383838"),
+		CodeText:     ui.Hex("#D6D6D6"),
 		CodeHover:    ui.Hex("#4C88FF"),
-		InlineFill:   ui.Hex("#303136"),
-		InlineText:   ui.Hex("#D5D7DB"),
-		TableLine:    ui.Hex("#393B40"),
-		TableHeader:  ui.Hex("#28292D"),
+		InlineFill:   ui.Hex("#303030"),
+		InlineText:   ui.Hex("#D6D6D6"),
+		TableLine:    ui.Hex("#3A3A3A"),
+		TableHeader:  ui.Hex("#282828"),
 		Hover:        ui.Hex("#FFFFFF14"),
 		TurnActive:   ui.Hex("#22355C"),
-		BarFill:      ui.Hex("#2E3034"),
-		BarHover:     ui.Hex("#3E4046"),
+		BarFill:      ui.Hex("#2E2E2E"),
+		BarHover:     ui.Hex("#404040"),
 		CellSelected: ui.Hex("#4C88FF2E"),
 		Danger:       ui.Hex("#F76964"),
 		DangerCell:   ui.Hex("#4A2627"),
@@ -580,13 +583,13 @@ func darkPageStyle() editor.Page {
 			"red": ui.Hex("#F7696480"), "orange": ui.Hex("#FFA53D80"), "yellow": ui.Hex("#FFE92873"), "green": ui.Hex("#62D25680"),
 			"blue": ui.Hex("#4E83FD80"), "purple": ui.Hex("#935AF680"),
 		},
-		Popover: ui.Hex("#2A2B2F"),
+		Popover: ui.Hex("#2A2A2A"),
 		Tints: map[string]ui.Color{
 			"blue": ui.Hex("#4C88FF"), "indigo": ui.Hex("#7880F7"), "green": ui.Hex("#45C95A"),
 			"orange": ui.Hex("#FF9233"), "teal": ui.Hex("#35C9B5"), "yellow": ui.Hex("#FFC60A"), "wathet": ui.Hex("#2AA8DA"),
 		},
 		Tokens: editor.CodeTokens{
-			Comment:  ui.Hex("#7F848E"),
+			Comment:  ui.Hex("#808080"),
 			Keyword:  ui.Hex("#E8838A"),
 			String:   ui.Hex("#D6B66E"),
 			Number:   ui.Hex("#C495E6"),

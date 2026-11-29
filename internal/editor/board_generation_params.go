@@ -10,16 +10,14 @@ import (
 
 func aiParamNumber(c *ui.Context, key, label string, value, lo, hi, step float64, disabled bool, change func(float64)) {
 	v := value
-	_, height := c.Size()
-	if height < 600 {
-		ui.Row(c.Key("number-" + key)).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T(label)).FontSize(12).TextColor(c.Theme().TextMuted).Grow(1).MinWidth(0)
-			ui.NumberInput(c.Key("parameter-"+key), &v, lo, hi, step).WidthPercent(64).Height(28).Disabled(disabled).Label(i18n.T(label))
-		})
-	} else {
-		ui.Text(c, i18n.T(label)).FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.NumberInput(c.Key("parameter-"+key), &v, lo, hi, step).WidthPercent(100).Disabled(disabled).Label(i18n.T(label))
-	}
+	aiField(c, "number-"+key, label, func(compact bool) {
+		in := ui.NumberInput(c.Key("parameter-"+key), &v, lo, hi, step).Disabled(disabled).Label(i18n.T(label))
+		if compact {
+			in.WidthPercent(60).Height(28)
+		} else {
+			in.WidthPercent(100).Height(aiFieldHeight)
+		}
+	})
 	if v != value && !disabled {
 		change(v)
 	}
@@ -119,7 +117,7 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 		}
 	}
 	aiPropSection(c, o, "生成细节")
-	if ui.Button(c.Key("reset-generation"), i18n.T("恢复生成细节默认值")).Disabled(disabled).Clicked() {
+	if ui.Button(c.Key("reset-generation"), i18n.T("恢复生成细节默认值")).Height(aiFieldHeight).AlignSelf(ui.Start).Disabled(disabled).Clicked() {
 		set(func(p *whiteboard.AIParams) {
 			p.Seed = nil
 			p.Steps = 0

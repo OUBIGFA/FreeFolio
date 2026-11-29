@@ -27,21 +27,21 @@ func colorRulesPopover(
 			saveViewAndNotify(st, vc, opts)
 		}
 
-		ui.Column(c.Key("colors-box")).Width(392).Gap(8).Padding(8).Children(func() {
+		ui.Column(c.Key("colors-box")).Width(392).Gap(12).Padding(12).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, i18n.T("条件着色规则")).FontSize(13.5).FontWeight(600).TextColor(pal.Text)
 				if len(view.Colors) > 0 {
-					if ui.Button(c.Key("clr-clear"), i18n.T("清空")).Height(24).Padding(0, 8).Clicked() {
+					if ui.Button(c.Key("clr-clear"), i18n.T("清空")).Height(24).Padding(0, 12).Clicked() {
 						saveColors(nil)
 					}
 				}
 			})
 
 			if len(view.Colors) == 0 {
-				ui.Text(c, i18n.T("按条件自动高亮行或卡片背景颜色")).FontSize(12).TextColor(pal.TextMuted).Padding(4, 2)
+				ui.Text(c, i18n.T("按条件自动高亮行或卡片背景颜色")).FontSize(12).TextColor(pal.TextMuted).Padding(8, 4)
 			} else {
 				ui.Scroll(c.Key("colors-scroll")).MaxHeight(280).Children(func() {
-					ui.Column(c).Gap(6).Children(func() {
+					ui.Column(c).Gap(8).Children(func() {
 						for i, rule := range view.Colors {
 							idx := i
 							cur := rule
@@ -60,15 +60,15 @@ func colorRulesPopover(
 								prop = *p
 							}
 
-							ui.Column(c.Key("cr:"+cur.ID)).Padding(6, 8).Radius(7).Background(pal.Surface).
-								Border(1, pal.Border).Gap(6).Children(func() {
-								ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+							ui.Column(c.Key("cr:"+cur.ID)).Padding(8, 12).Radius(8).Background(pal.Surface).
+								Border(1, pal.Border).Gap(8).Children(func() {
+								ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 									// Color swatch dropdown.
-									cBtn := ui.ButtonBase(c.Key("col")).Height(26).Padding(0, 8).Radius(5).
-										Background(pal.Paper).Border(1, pal.Border).Gap(5).AlignItems(ui.Center).
+									cBtn := ui.ButtonBase(c.Key("col")).Height(26).Padding(0, 12).Radius(8).
+										Background(pal.Paper).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
 										Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("高亮颜色") + ": " + colorLabel(cur.Color))
 									cBtn.Children(func() {
-										ui.Box(c).Size(9, 9).Radius(4.5).Background(StatusDotColor(pal.Dark, cur.Color)).Shrink(0)
+										ui.Box(c).Size(9, 9).Radius(8).Background(StatusDotColor(pal.Dark, cur.Color)).Shrink(0)
 										ui.Text(c, colorLabel(cur.Color)).FontSize(11.5).TextColor(pal.Text).SingleLine()
 									})
 									cBtn.PopoverMenuButton(func(m *ui.Menu) {
@@ -87,7 +87,7 @@ func colorRulesPopover(
 									})
 
 									// Property picker.
-									pBtn := ui.Button(c.Key("prop"), prop.Name).Height(26).Padding(0, 8)
+									pBtn := ui.Button(c.Key("prop"), prop.Name).Height(26).Padding(0, 12)
 									pBtn.PopoverMenuButton(func(m *ui.Menu) {
 										for _, p := range db.Properties {
 											cand := p
@@ -116,7 +116,7 @@ func colorRulesPopover(
 											database.OpIsEmpty, database.OpIsNotEmpty,
 										}
 									}
-									opBtn := ui.Button(c.Key("op"), filterOpLabel(r.Op)).Height(26).Padding(0, 8)
+									opBtn := ui.Button(c.Key("op"), filterOpLabel(r.Op)).Height(26).Padding(0, 12)
 									opBtn.PopoverMenuButton(func(m *ui.Menu) {
 										for _, cand := range ops {
 											co := cand
@@ -139,7 +139,7 @@ func colorRulesPopover(
 									ui.Spacer(c)
 
 									if idx > 0 {
-										up := ui.Box(c.Key("up")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+										up := ui.Box(c.Key("up")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 											Role(ui.RoleButton).Label(i18n.T("上移"))
 										if up.Hovered() {
 											up.Background(pal.RowHover)
@@ -152,7 +152,7 @@ func colorRulesPopover(
 										}
 									}
 
-									del := ui.Box(c.Key("del")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+									del := ui.Box(c.Key("del")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 										Role(ui.RoleButton).Label(i18n.T("移除"))
 									if del.Hovered() {
 										del.Background(pal.RowHover)
@@ -173,7 +173,7 @@ func colorRulesPopover(
 									}
 									in := ui.TextInput(c.Key("val"), slot).
 										Placeholder(i18n.T("条件匹配值…")).Label(fmt.Sprintf("%s: %s", i18n.T("条件匹配值"), cur.ID)).
-										Height(28).Padding(2, 8).Radius(6).Background(pal.Paper).Border(1, pal.Border).TextColor(pal.Text)
+										Height(28).Padding(4, 12).Radius(8).Background(pal.Paper).Border(1, pal.Border).TextColor(pal.Text)
 									if in.Changed() || in.Submitted() {
 										raw := strings.TrimSpace(*slot)
 										val := database.TextValue(raw)
@@ -201,7 +201,7 @@ func colorRulesPopover(
 			}
 
 			if !opts.ReadOnly && len(db.Properties) > 0 {
-				if ui.Button(c.Key("cr-add"), "+ "+i18n.T("添加着色规则")).Height(28).Padding(0, 10).Clicked() {
+				if ui.Button(c.Key("cr-add"), "+ "+i18n.T("添加着色规则")).Height(28).Padding(0, 16).Clicked() {
 					p := db.Properties[0]
 					defVal := database.EmptyValue()
 					for _, cand := range db.Properties {

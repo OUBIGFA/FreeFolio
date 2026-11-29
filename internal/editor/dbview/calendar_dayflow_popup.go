@@ -96,14 +96,14 @@ func renderCalendarEventDetailPopover(
 			st.setCellAndNotify(ev.rec.ID, tp.ID, database.TextValue(next), opts)
 		}
 
-		ui.Column(c.Key("cdp-box")).Width(364).Padding(10).Gap(10).Children(func() {
+		ui.Column(c.Key("cdp-box")).Width(364).Padding(16).Gap(16).Children(func() {
 			// 1. Header: Event Title + Color/Category Swatch Picker.
-			ui.Column(c).Gap(5).Children(func() {
+			ui.Column(c).Gap(8).Children(func() {
 				ui.Text(c, i18n.T("事件标题")).FontSize(11.5).FontWeight(500).TextColor(pal.TextMuted)
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if !opts.ReadOnly && tp != nil {
 						tin := ui.TextInput(c.Key("cdp-tin"), &st.CalendarDetailTitleDraft).
-							Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(8).
+							Grow(1).MinWidth(0).Height(32).Padding(0, 16).Radius(8).
 							Background(pal.Paper).Border(1, pal.BorderStrong).TextColor(pal.Text).
 							Label(i18n.T("事件标题"))
 						if tin.Submitted() {
@@ -118,11 +118,11 @@ func renderCalendarEventDetailPopover(
 					}
 
 					if catProp != nil && !opts.ReadOnly {
-						swBtn := ui.Row(c.Key("cdp-cat")).Height(32).Padding(0, 8).Radius(8).Gap(5).
+						swBtn := ui.Row(c.Key("cdp-cat")).Height(32).Padding(0, 12).Radius(8).Gap(8).
 							Background(pal.Paper).Border(1, pal.BorderStrong).AlignItems(ui.Center).
 							Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("选择分类"))
 						swBtn.Children(func() {
-							ui.Box(c).Size(14, 14).Radius(4).Background(evCol.line)
+							ui.Box(c).Size(14, 14).Radius(8).Background(evCol.line)
 							ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 						})
 						swBtn.PopoverMenuButton(func(m *ui.Menu) {
@@ -140,20 +140,20 @@ func renderCalendarEventDetailPopover(
 							}
 						})
 					} else {
-						ui.Box(c).Size(24, 24).Radius(6).Background(evCol.bg).Center().Children(func() {
-							ui.Box(c).Size(10, 10).Radius(3).Background(evCol.line)
+						ui.Box(c).Size(24, 24).Radius(8).Background(evCol.bg).Center().Children(func() {
+							ui.Box(c).Size(10, 10).Radius(8).Background(evCol.line)
 						})
 					}
 				})
 			})
 
 			// 2. Time Range Section + All-Day Switch.
-			ui.Column(c).Gap(6).Children(func() {
+			ui.Column(c).Gap(8).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("时间范围")).FontSize(11.5).FontWeight(500).TextColor(pal.TextMuted)
 					if !readOnlyDate {
 						allDay := !st.EditDateIncludeTime
-						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("全天")).FontSize(11.5).TextColor(pal.TextMuted)
 							sw := ui.Switch(c.Key("cdp-allday"), &allDay).Label(i18n.T("全天"))
 							if sw.Changed() {
@@ -203,9 +203,9 @@ func renderCalendarEventDetailPopover(
 					endLabel = startLabel
 				}
 
-				rangeBox := ui.Row(c.Key("cdp-range")).Gap(6).AlignItems(ui.Center)
+				rangeBox := ui.Row(c.Key("cdp-range")).Gap(8).AlignItems(ui.Center)
 				rangeBox.Children(func() {
-					sBtn := ui.Row(c.Key("cdp-sbtn")).Grow(1).MinWidth(0).Height(32).Padding(0, 7).Radius(8).
+					sBtn := ui.Row(c.Key("cdp-sbtn")).Grow(1).MinWidth(0).Height(32).Padding(0, 12).Radius(8).
 						Background(pal.Paper).Border(1, pal.BorderStrong).AlignItems(ui.Center).
 						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("开始时间"))
 					if st.CalendarDetailPickerOpen && !st.CalendarDetailEditingEnd {
@@ -230,7 +230,7 @@ func renderCalendarEventDetailPopover(
 
 					ui.Text(c, "→").FontSize(12).TextColor(pal.TextMuted).NoWrap()
 
-					eBtn := ui.Row(c.Key("cdp-ebtn")).Grow(1).MinWidth(0).Height(32).Padding(0, 7).Radius(8).
+					eBtn := ui.Row(c.Key("cdp-ebtn")).Grow(1).MinWidth(0).Height(32).Padding(0, 12).Radius(8).
 						Background(pal.Paper).Border(1, pal.BorderStrong).AlignItems(ui.Center).
 						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("结束时间"))
 					if st.CalendarDetailPickerOpen && st.CalendarDetailEditingEnd {
@@ -264,9 +264,9 @@ func renderCalendarEventDetailPopover(
 			})
 
 			// 3. Footer Bar: Open Detail Page + Delete.
-			ui.Row(c.Key("cdp-foot")).Padding(8, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).
+			ui.Row(c.Key("cdp-foot")).Padding(12, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).
 				AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				openBtn := ui.Row(c.Key("cdp-open")).Height(28).Padding(0, 10).Radius(7).Gap(5).
+				openBtn := ui.Row(c.Key("cdp-open")).Height(28).Padding(0, 16).Radius(8).Gap(8).
 					AlignItems(ui.Center).Background(pal.Surface).Cursor(ui.CursorPointer).
 					Role(ui.RoleButton).Label(i18n.T("打开详情页"))
 				if openBtn.Hovered() {
@@ -286,7 +286,7 @@ func renderCalendarEventDetailPopover(
 				}
 
 				if !opts.ReadOnly {
-					delBtn := ui.Row(c.Key("cdp-del")).Height(28).Padding(0, 10).Radius(7).Gap(5).
+					delBtn := ui.Row(c.Key("cdp-del")).Height(28).Padding(0, 16).Radius(8).Gap(8).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("删除"))
 					if delBtn.Hovered() {
@@ -332,14 +332,14 @@ func renderDayflowInlineDateTimePicker(
 		st.CalendarDetailPickerMonth = monthCur
 	}
 
-	ui.Column(c.Key("cdp-picker")).Padding(10).Radius(10).Gap(8).
+	ui.Column(c.Key("cdp-picker")).Padding(16).Radius(10).Gap(12).
 		Background(pal.Paper).Border(1, pal.BorderStrong).Shadow(0, 4, 14, 0, pal.ShadowEdge).Children(func() {
-		ui.Row(c).Gap(10).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c).Gap(16).AlignItems(ui.Stretch).Children(func() {
 			// Left: Mini Month Calendar with << < YYYY年M月 > >>
-			ui.Column(c.Key("cdp-cal")).Grow(1).MinWidth(0).Gap(5).Children(func() {
+			ui.Column(c.Key("cdp-cal")).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				ui.Row(c).Height(22).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					ui.Row(c).Gap(2).Children(func() {
-						prevY := ui.Box(c.Key("cdp-py")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-py")
+					ui.Row(c).Gap(4).Children(func() {
+						prevY := ui.Box(c.Key("cdp-py")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-py")
 						if prevY.Hovered() {
 							prevY.Background(pal.RowHover)
 						}
@@ -348,7 +348,7 @@ func renderDayflowInlineDateTimePicker(
 							st.CalendarDetailPickerMonth = monthCur.AddDate(-1, 0, 0)
 						}
 
-						prevM := ui.Box(c.Key("cdp-pm")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-pm")
+						prevM := ui.Box(c.Key("cdp-pm")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-pm")
 						if prevM.Hovered() {
 							prevM.Background(pal.RowHover)
 						}
@@ -361,8 +361,8 @@ func renderDayflowInlineDateTimePicker(
 					ui.Text(c, fmt.Sprintf(i18n.T("%d 年 %d 月"), monthCur.Year(), int(monthCur.Month()))).
 						FontSize(12).FontWeight(600).TextColor(pal.Text).NoWrap()
 
-					ui.Row(c).Gap(2).Children(func() {
-						nextM := ui.Box(c.Key("cdp-nm")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-nm")
+					ui.Row(c).Gap(4).Children(func() {
+						nextM := ui.Box(c.Key("cdp-nm")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-nm")
 						if nextM.Hovered() {
 							nextM.Background(pal.RowHover)
 						}
@@ -371,7 +371,7 @@ func renderDayflowInlineDateTimePicker(
 							st.CalendarDetailPickerMonth = monthCur.AddDate(0, 1, 0)
 						}
 
-						nextY := ui.Box(c.Key("cdp-ny")).Size(20, 20).Radius(4).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-ny")
+						nextY := ui.Box(c.Key("cdp-ny")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-ny")
 						if nextY.Hovered() {
 							nextY.Background(pal.RowHover)
 						}
@@ -405,7 +405,7 @@ func renderDayflowInlineDateTimePicker(
 							sel := d.Year() == curT.Year() && d.Month() == curT.Month() && d.Day() == curT.Day()
 							btn := ui.Box(c.Key("cdp-d:" + dKey)).Width(0).Grow(1).Height(24).Center().
 								Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-day:" + dKey)
-							cellBox := ui.Box(c).Size(22, 22).Radius(6).Center()
+							cellBox := ui.Box(c).Size(22, 22).Radius(8).Center()
 							ink := pal.Text
 							if !inM {
 								ink = pal.TextMuted.Alpha(0.42)
@@ -432,7 +432,7 @@ func renderDayflowInlineDateTimePicker(
 
 			// Right: Dual Hour / Minute Picker Columns (when IncludeTime == true).
 			if st.EditDateIncludeTime {
-				ui.Column(c.Key("cdp-time")).Width(98).Shrink(0).Padding(0, 0, 0, 8).Gap(6).
+				ui.Column(c.Key("cdp-time")).Width(98).Shrink(0).Padding(0, 0, 0, 12).Gap(8).
 					BorderWidth(0, 0, 0, 1).BorderColor(pal.Border).Children(func() {
 					ui.Box(c).Height(22).Center().Children(func() {
 						ui.Text(c, curT.Format("15:04")).FontSize(12.5).FontWeight(600).TextColor(pal.Text).NoWrap()
@@ -444,15 +444,15 @@ func renderDayflowInlineDateTimePicker(
 						slices.Sort(minChoices)
 					}
 
-					ui.Row(c).Height(156).Gap(4).AlignItems(ui.Start).Children(func() {
+					ui.Row(c).Height(156).Gap(8).AlignItems(ui.Start).Children(func() {
 						// Hours 00..23
 						ui.Scroll(c.Key("cdp-hrs")).TrackScroll(&st.CalendarDetailHourScroll).
 							Width(0).Grow(1).Height(156).MaxHeight(156).Clip().Children(func() {
-							ui.Column(c).Gap(2).Children(func() {
+							ui.Column(c).Gap(4).Children(func() {
 								for h := 0; h < 24; h++ {
 									hr := h
 									active := curT.Hour() == hr
-									item := ui.Box(c.Key(fmt.Sprintf("cdph:%02d", hr))).Height(22).Radius(5).Center().
+									item := ui.Box(c.Key(fmt.Sprintf("cdph:%02d", hr))).Height(22).Radius(8).Center().
 										Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(fmt.Sprintf("%02d", hr))
 									ink := pal.Text
 									if active {
@@ -475,11 +475,11 @@ func renderDayflowInlineDateTimePicker(
 						// Minutes
 						ui.Scroll(c.Key("cdp-mins")).TrackScroll(&st.CalendarDetailMinScroll).
 							Width(0).Grow(1).Height(156).MaxHeight(156).Clip().Children(func() {
-							ui.Column(c).Gap(2).Children(func() {
+							ui.Column(c).Gap(4).Children(func() {
 								for _, m := range minChoices {
 									mn := m
 									active := curT.Minute() == mn
-									item := ui.Box(c.Key(fmt.Sprintf("cdpm:%02d", mn))).Height(22).Radius(5).Center().
+									item := ui.Box(c.Key(fmt.Sprintf("cdpm:%02d", mn))).Height(22).Radius(8).Center().
 										Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(fmt.Sprintf("%02d", mn))
 									ink := pal.Text
 									if active {
@@ -505,7 +505,7 @@ func renderDayflowInlineDateTimePicker(
 
 		// Bottom-right Confirm pill button matching popup.png.
 		ui.Row(c).Justify(ui.End).Children(func() {
-			okBtn := ui.Row(c.Key("cdp-ok")).Height(26).Padding(0, 14).Radius(7).Center().
+			okBtn := ui.Row(c.Key("cdp-ok")).Height(26).Padding(0, 20).Radius(8).Center().
 				Background(df.todayBg).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("确定"))
 			okBtn.Children(func() {
 				ui.Text(c, i18n.T("确定")).FontSize(12).FontWeight(600).TextColor(df.todayFg).NoWrap()

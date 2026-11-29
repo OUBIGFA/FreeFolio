@@ -50,7 +50,7 @@ func boardScaledIcon(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, 
 
 func boardIconButton(c *ui.Context, key, name, label string, active bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(32, 32).Center().Radius(7).Focusable().Label(label).Tooltip(label)
+	b := ui.ButtonBase(c.Key(key)).Size(32, 32).Center().Radius(8).Focusable().Label(label).Tooltip(label)
 	ink := t.Text
 	if active {
 		b.Background(t.Accent.Alpha(.14)).Border(1, t.Accent.Alpha(.40))

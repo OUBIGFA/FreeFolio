@@ -99,7 +99,7 @@ func renderBeuiCheckbox(
 
 func renderBeuiPill(c *ui.Context, name, colorName string, pillIcon *ui.SVG, pal Palette) {
 	bg, fg := bePillColors(pal.Dark, colorName)
-	pill := ui.Row(c).Padding(2.5, 9).Radius(999).Background(bg).Gap(4).AlignItems(ui.Center).Shrink(0)
+	pill := ui.Row(c).Padding(4, 12).Radius(999).Background(bg).Gap(8).AlignItems(ui.Center).Shrink(0)
 	pill.Children(func() {
 		if pillIcon != nil {
 			ui.Icon(c, pillIcon).FontSize(11).TextColor(fg.Alpha(0.85))

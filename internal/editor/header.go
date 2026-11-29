@@ -185,7 +185,7 @@ func (e *Editor) headerShown() bool {
 // headerButton is a quiet text button of the header.
 func (e *Editor) headerButton(c *ui.Context, key string, icon *ui.SVG, label string, solid bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Height(28).PaddingX(8).Gap(6).Radius(6).AlignItems(ui.Center).
+	b := ui.ButtonBase(c.Key(key)).Height(28).PaddingX(12).Gap(8).Radius(8).AlignItems(ui.Center).
 		Label(label).KeepFocus().Cursor(ui.CursorPointer)
 	if solid {
 		b.Background(t.Background.Alpha(.86))
@@ -226,7 +226,7 @@ func (e *Editor) headerControls(c *ui.Context) {
 		return
 	}
 	if h.coverRect.H > 0 && (e.hovered(h.coverRect, 0) || h.coverOpen) {
-		ui.Row(c.Key("cover-buttons")).Absolute().Right(e.rightPadding).Top(h.coverRect.H - 40).Gap(6).Children(func() {
+		ui.Row(c.Key("cover-buttons")).Absolute().Right(e.rightPadding).Top(h.coverRect.H - 40).Gap(8).Children(func() {
 			if h.coverMovable() && e.headerButton(c, "cover-move", iconMoveVertical, i18n.T("调整位置"), true).Clicked() {
 				h.moving, h.movingY, h.coverOpen, h.iconOpen = true, e.Doc.CoverY, false, false
 			}
@@ -255,7 +255,7 @@ func (e *Editor) headerControls(c *ui.Context) {
 	case e.Doc.Icon != "":
 		top = h.iconRect.Y - 36
 	}
-	ui.Row(c.Key("header-add")).Absolute().Left(left).Top(max(4, top)).Gap(4).Children(func() {
+	ui.Row(c.Key("header-add")).Absolute().Left(left).Top(max(4, top)).Gap(8).Children(func() {
 		if e.Doc.Icon == "" && e.headerButton(c, "icon-add", iconSmile, i18n.T("添加图标"), false).Clicked() {
 			e.Engine.SetPageIcon(pageEmoji[0])
 			h.iconOpen, h.coverOpen = true, false
@@ -292,7 +292,7 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 		if h.iconOpen {
 			x := bounds.X + h.iconRect.X
 			y := bounds.Y + h.iconRect.Y + h.iconRect.H + 6
-			panel := ui.Column(c.Key("page-icons")).Absolute().Left(x).Top(y).Width(318).Padding(10).Gap(8)
+			panel := ui.Column(c.Key("page-icons")).Absolute().Left(x).Top(y).Width(318).Padding(16).Gap(12)
 			e.popover(c, panel).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("页面图标")).FontSize(12).TextColor(t.Text).Grow(1)
@@ -301,11 +301,11 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 						h.iconOpen = false
 					}
 				})
-				ui.Column(c).Gap(2).Children(func() {
+				ui.Column(c).Gap(4).Children(func() {
 					for row := 0; row < len(pageEmoji); row += 10 {
-						ui.Row(c.Key(row)).Gap(2).Children(func() {
+						ui.Row(c.Key(row)).Gap(4).Children(func() {
 							for _, emoji := range pageEmoji[row:min(row+10, len(pageEmoji))] {
-								cell := ui.ButtonBase(c.Key("page-emoji:"+emoji)).Size(28, 28).Radius(4).Center().
+								cell := ui.ButtonBase(c.Key("page-emoji:"+emoji)).Size(28, 28).Radius(8).Center().
 									Label(i18n.T("图标：") + emoji).KeepFocus().Cursor(ui.CursorPointer)
 								if e.Doc.Icon == emoji {
 									cell.Background(e.page.TurnActive)
@@ -326,14 +326,14 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 		if h.coverOpen {
 			x := bounds.X + bounds.W - e.rightPadding - 300
 			y := bounds.Y + h.coverRect.H - e.Scroll.Y + 2
-			panel := ui.Column(c.Key("page-covers")).Absolute().Left(max(8, x)).Top(y).Width(300).Padding(10).Gap(10)
+			panel := ui.Column(c.Key("page-covers")).Absolute().Left(max(8, x)).Top(y).Width(300).Padding(16).Gap(16)
 			e.popover(c, panel).Children(func() {
 				ui.Text(c, i18n.T("封面")).FontSize(12).TextColor(t.Text)
-				ui.Row(c).Gap(8).Wrap().Children(func() {
+				ui.Row(c).Gap(12).Wrap().Children(func() {
 					for _, name := range document.CoverGradients {
 						colors := e.page.Covers[name]
 						value := "gradient:" + name
-						sw := ui.ButtonBase(c.Key("cover:"+name)).Size(82, 44).Radius(6).Label(i18n.T("封面：") + coverName(name)).
+						sw := ui.ButtonBase(c.Key("cover:"+name)).Size(82, 44).Radius(8).Label(i18n.T("封面：") + coverName(name)).
 							Tooltip(coverName(name)).KeepFocus().Cursor(ui.CursorPointer)
 						on := e.Doc.Cover == value
 						hovered := sw.Hovered()
@@ -412,7 +412,7 @@ func (e *Editor) coverMover(c *ui.Context) {
 			ui.Text(c, i18n.T("拖动图片以调整位置")).FontSize(13).TextColor(e.page.OnScrim)
 		})
 	})
-	ui.Row(c.Key("cover-buttons")).Absolute().Right(e.rightPadding).Top(r.H - 40).Gap(6).Children(func() {
+	ui.Row(c.Key("cover-buttons")).Absolute().Right(e.rightPadding).Top(r.H - 40).Gap(8).Children(func() {
 		if e.headerButton(c, "cover-save", iconCheck, i18n.T("保存位置"), true).Clicked() {
 			h.moving = false
 			e.Engine.SetCoverY(h.movingY)

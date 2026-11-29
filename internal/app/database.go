@@ -1732,7 +1732,7 @@ func (df *databaseFeature) databaseViewTree(c *ui.Context, sp *space.Space, n *v
 				}
 				if vw.Primary {
 					ui.Box(c).Padding(4, 8).Radius(8).Background(t.Text.Alpha(0.06)).Shrink(0).Children(func() {
-						ui.Text(c, i18n.T("主视图")).FontSize(10).TextColor(t.TextMuted).NoWrap()
+						ui.Text(c, i18n.T("主视图")).FontSize(11).TextColor(t.TextMuted).NoWrap()
 					})
 				}
 			})

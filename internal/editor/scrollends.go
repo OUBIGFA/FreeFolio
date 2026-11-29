@@ -99,11 +99,11 @@ func (e *Editor) scrollEnds(c *ui.Context) {
 	right := min(16, max(4, (e.padding-w)/2))
 	// These buttons share the margin with the scrollbar, never its hit area.
 	right = max(right, (ui.ScrollbarStyle{}).Resolve(t).TrackWidth)
-	group := ui.Column(c.Key("scroll-ends")).Absolute().Right(right).Bottom(16).Width(w).Padding(scrollEndsPad).Gap(2).
+	group := ui.Column(c.Key("scroll-ends")).Absolute().Right(right).Bottom(16).Width(w).Padding(scrollEndsPad).Gap(4).
 		Radius(8).Background(pg.Popover).Border(1, pg.CodeBorder).Role(ui.RoleGroup).Label(i18n.T("页面位置"))
 	group.Children(func() {
 		button := func(key string, icon *ui.SVG, label string, dir int, disabled bool) {
-			b := ui.ButtonBase(c.Key(key)).Size(scrollEndsSize, scrollEndsSize).Radius(6).Center().Label(label).Tooltip(label).
+			b := ui.ButtonBase(c.Key(key)).Size(scrollEndsSize, scrollEndsSize).Radius(8).Center().Label(label).Tooltip(label).
 				KeepFocus().Cursor(ui.CursorPointer).Disabled(disabled)
 			ink := t.Text.Alpha(.55)
 			if disabled {

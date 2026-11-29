@@ -24,10 +24,10 @@ import (
 
 // Card geometry, in scene units.
 const (
-	aiHeader       = 40
-	aiSlotRow      = 22
-	aiFooter       = 24
-	aiPad          = 12
+	aiHeader       = 44
+	aiSlotRow      = 24
+	aiFooter       = 28
+	aiPad          = 16
 	aiPort         = 5
 	aiCardRadius   = 12
 	aiPromptHeight = 80
@@ -55,9 +55,9 @@ func aiRunnableRole(role whiteboard.AIRole) bool {
 func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	switch role {
 	case whiteboard.AIModel:
-		return 70
+		return 26
 	case whiteboard.AILoRA:
-		return 102
+		return 26 + 8 + 26
 	case whiteboard.AINote:
 		return 30
 	case whiteboard.AICutout:
@@ -76,7 +76,8 @@ func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	if linkedPrompt {
 		promptH = 30
 	}
-	return promptH + 6 + 26 + 4 + 26
+	// The rows sit 8 apart, the gap the inline controls leave between them.
+	return promptH + 8 + 26 + 8 + 26
 }
 
 func aiPromptHeightFor(n *whiteboard.AINode) float32 {
@@ -128,7 +129,7 @@ func aiMinHeight(n *whiteboard.AINode) float64 {
 	linkedPrompt := n.AcceptsPrompt() && n.LinkAt("prompt") != ""
 	wh := aiNodeWidgetHeight(n, linkedPrompt)
 	if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
-		wh += 30
+		wh += 8 + 26
 	}
 	previewGap := float32(10)
 	if wh == 0 {
@@ -162,7 +163,7 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 	top := l.slotTop + float32(aiSlotRows(l.slots, l.out))*aiSlotRow + 6
 	wh := aiNodeWidgetHeight(n, linkedPrompt)
 	if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
-		wh += 30
+		wh += 8 + 26
 	}
 	l.widgets = ui.Rect{X: aiPad, Y: top, W: innerW, H: wh}
 	if n.Role == whiteboard.AIPrompt {
@@ -291,18 +292,28 @@ func (b *Board) aiLinkHit(p whiteboard.Point) *aiLink {
 	return nil
 }
 
+// aiTypeColor is a slot's and a link's color by what flows through it, as
+// LiteGraph colors its types. These muted hues are functional, the one place
+// a node shows more than the board's single accent (docs/ui-design.md).
 func aiTypeColor(typ string, dark bool) ui.Color {
-	if typ == whiteboard.AITypeModel {
-		return ui.Hex("#9562CD")
-	}
-	kind := "text"
 	switch typ {
+	case whiteboard.AITypeModel:
+		return ui.Hex("#9562CD")
 	case whiteboard.AITypeImage:
-		kind = "image"
+		if dark {
+			return ui.Hex("#34D399")
+		}
+		return ui.Hex("#15803D")
 	case whiteboard.AITypeVideo:
-		kind = "video"
+		if dark {
+			return ui.Hex("#FB923C")
+		}
+		return ui.Hex("#C2410C")
 	}
-	return aiNodePalette(kind, dark).accent
+	if dark {
+		return ui.Hex("#60A5FA")
+	}
+	return ui.Hex("#2563EB")
 }
 
 func aiSplinePath(c [4]whiteboard.Point) *ui.Path {

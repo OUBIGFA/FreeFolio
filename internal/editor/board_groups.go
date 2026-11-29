@@ -213,7 +213,7 @@ func (b *Board) groupControls(c *ui.Context, o BoardOptions) {
 				// size. Its value contains only committed IME text.
 				input := ui.TextInput(c.Key("board-group-name:"+group.ID), &b.groupNameInput).
 					Absolute().Left(x).Top(y).Width(max(w, 80)).Height(boardGroupHeader).
-					Padding(2, 4).FontSize(boardGroupTitleFont.Size).FontWeight(500).
+					Padding(4, 8).FontSize(boardGroupTitleFont.Size).FontWeight(500).
 					Label(i18n.T("分组名称"))
 				if b.groupNameFocus {
 					input.Focus(ui.FocusOptions{PreventScroll: true}).SetTextSelection(0, utf8.RuneCountInString(b.groupNameInput))

@@ -262,17 +262,17 @@ func (e *Editor) wikiMenu(c *ui.Context, surface ui.Element) {
 	anchor := ui.Rect{X: bounds.X + caret.X, Y: bounds.Y + caret.Y, W: caret.W, H: caret.H}
 	x, y, maxH := placeMenu(anchor, width, height, 4, windowW, windowH)
 	ui.Overlay(c, func() {
-		menu := ui.Column(c.Key("wiki-menu")).Absolute().Left(x).Top(y).Width(width).Padding(1)
+		menu := ui.Column(c.Key("wiki-menu")).Absolute().Left(x).Top(y).Width(width).Padding(4)
 		e.popover(c, menu).Children(func() {
-			ui.Text(c, i18n.T("链接到文档")).FontSize(12).TextColor(e.page.Caption).Padding(8, 12, 2, 12).AlignSelf(ui.Start)
+			ui.Text(c, i18n.T("链接到文档")).FontSize(12).TextColor(e.page.Caption).Padding(12, 20, 4, 20).AlignSelf(ui.Start)
 			ui.Scroll(c.Key("wiki-scroll")).MaxHeight(min(8*rowH+10, max(rowH, maxH-30))).TrackScroll(&w.scroll).Children(func() {
 				topAnchor := ui.Box(c.Key("wiki-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(4, 6, 6, 6).Children(func() {
+				ui.Column(c).Padding(8, 8, 8, 8).Children(func() {
 					for i, it := range w.items {
 						selected := i == w.index
-						row := ui.ButtonBase(c.Key("wiki-row:" + it.Name + it.Hint)).Height(rowH).PaddingX(8).Gap(8).Radius(4).
+						row := ui.ButtonBase(c.Key("wiki-row:" + it.Name + it.Hint)).Height(rowH).PaddingX(12).Gap(12).Radius(8).
 							KeepFocus().Label(i18n.T("链接到 ") + it.Name).Cursor(ui.CursorPointer).AlignItems(ui.Center)
 						if !selected && row.Hovered() {
 							row.Background(e.page.Hover)

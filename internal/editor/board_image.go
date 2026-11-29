@@ -134,7 +134,7 @@ func (b *Board) annotationToolbar(c *ui.Context, o BoardOptions) {
 	}
 	st := boardChromeFor(o.Theme)
 	ui.Row(c.Key("annotation-tools")).Absolute().Top(12).Left(12).Right(12).Justify(ui.Center).PassThrough().Children(func() {
-		boardSurface(ui.Row(c).Padding(4, 6).Gap(2).AlignItems(ui.Center), st).Children(func() {
+		boardSurface(ui.Row(c).Padding(8, 8).Gap(4).AlignItems(ui.Center), st).Children(func() {
 			for gi, group := range groups {
 				if gi > 0 {
 					boardToolbarDivider(c, fmt.Sprintf("ann-sep-%d", gi), st)
@@ -174,13 +174,13 @@ func (b *Board) annotationProperties(c *ui.Context, o BoardOptions) {
 		}
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Column(c.Key("annotation-properties")).Absolute().Top(64).Left(12).Width(220).Padding(12).Gap(10), st).Children(func() {
+	boardSurface(ui.Column(c.Key("annotation-properties")).Absolute().Top(64).Left(12).Width(boardStylePanelW).Padding(16).Gap(16), st).Children(func() {
 		for _, which := range []struct{ key, label, value string }{{"stroke", "颜色", e.StrokeColor}, {"fill", "填充", e.FillColor}} {
 			if which.key == "fill" && b.Tool != ToolRect && b.Tool != ToolEllipse && e.Kind != whiteboard.KindRectangle && e.Kind != whiteboard.KindEllipse {
 				continue
 			}
 			boardSectionLabel(c, st, i18n.T(which.label))
-			ui.Row(c.Key(which.key)).Gap(6).Children(func() {
+			ui.Row(c.Key(which.key)).Gap(8).Children(func() {
 				for _, color := range []string{"#e03131", "#1971c2", "#2f9e44", "#f08c00", "#1e1e1e", "#ffffff", "transparent"} {
 					if boardSwatch(c, color, color, i18n.T(which.label)+color, color == which.value, false, st).Clicked() {
 						b.ChangeProperty(which.key, color, o)
@@ -188,12 +188,11 @@ func (b *Board) annotationProperties(c *ui.Context, o BoardOptions) {
 				}
 			})
 		}
-		ui.Box(c).Height(1).Background(st.divider)
 		for _, field := range []struct {
 			key, label, unit string
 			value, lo, hi    float64
 		}{{"width", "线宽", " px", e.StrokeWidth, 1, 16}, {"opacity", "不透明度", "%", e.Opacity, 10, 100}} {
-			ui.Column(c.Key(field.key + "-group")).Gap(4).Children(func() {
+			ui.Column(c.Key(field.key + "-group")).Gap(8).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T(field.label)).FontSize(11.5).FontWeight(600).TextColor(o.Theme.TextMuted).Grow(1)
 					ui.Text(c, fmt.Sprintf("%.0f%s", field.value, field.unit)).FontSize(11.5).TextColor(o.Theme.Text)
@@ -206,7 +205,7 @@ func (b *Board) annotationProperties(c *ui.Context, o BoardOptions) {
 			})
 		}
 		if b.Tool == ToolText || e.Kind == whiteboard.KindText {
-			ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
+			ui.Row(c).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Text(c, i18n.T("字号")).FontSize(11.5).FontWeight(600).TextColor(o.Theme.TextMuted).Grow(1)
 				size := e.FontSize
 				if size == 0 {

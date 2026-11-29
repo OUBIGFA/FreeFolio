@@ -158,18 +158,18 @@ func slidingPill(c *ui.Context, match any, fill ui.Color, radius float32) {
 // soft drop, and smooth position/size/enter transitions.
 func (e *Editor) popover(c *ui.Context, el ui.Element) ui.Element {
 	t := c.Theme()
-	return el.Background(e.page.Popover).Border(1, t.Border).Radius(6).Shadow(0, 4, 16, 0, t.Text.Alpha(.12)).Transition(popoverTransition).KeepFocus()
+	return el.Background(e.page.Popover).Border(1, t.Border).Radius(8).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).Transition(popoverTransition).KeepFocus()
 }
 
 // menuRow is a 32 tall row: an 18 icon, the label, an optional hint.
 func (e *Editor) menuRow(c *ui.Context, key string, icon *ui.SVG, iconColor ui.Color, label, hint string, on bool) ui.Element {
 	t := c.Theme()
-	row := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(8).Radius(4).KeepFocus().Label(label).Cursor(ui.CursorPointer)
+	row := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(12).Radius(8).KeepFocus().Label(label).Cursor(ui.CursorPointer)
 	if on || row.Hovered() {
 		row.Background(e.page.Hover)
 	}
 	row.Children(func() {
-		ui.Row(c).Grow(1).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).Gap(20).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icon).FontSize(18).TextColor(iconColor)
 			ui.Text(c, label).FontSize(14).TextColor(t.Text).Grow(1).NoWrap()
 			switch hint {
@@ -191,7 +191,7 @@ func menuSeparator(c *ui.Context) {
 
 // groupTitle names a group of the slash menu.
 func (e *Editor) groupTitle(c *ui.Context, title string) {
-	ui.Row(c).Height(32).PaddingX(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Height(32).PaddingX(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).FontSize(14).TextColor(e.page.Caption)
 	})
 }
@@ -202,7 +202,7 @@ func (e *Editor) gridCell(c *ui.Context, key string, it insertion, on, active bo
 	if it.md != "" {
 		tip += "\nMarkdown：" + it.md
 	}
-	cell := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(4).Center().Label(it.label()).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	cell := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(8).Center().Label(it.label()).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 	switch {
 	case active:
 		cell.Background(e.page.TurnActive)
@@ -224,7 +224,7 @@ func (e *Editor) gridCell(c *ui.Context, key string, it insertion, on, active bo
 
 // iconGrid lays cells out six to a row, spread across the menu.
 func iconGrid[T any](c *ui.Context, items []T, cell func(i int, item T)) {
-	ui.Column(c).Gap(12).PaddingX(4).Margin(0, 0, 8, 0).Children(func() {
+	ui.Column(c).Gap(20).PaddingX(8).Margin(0, 0, 12, 0).Children(func() {
 		for start := 0; start < len(items); start += gridCols {
 			ui.Row(c.Key(start)).Justify(ui.SpaceBetween).Children(func() {
 				for i := start; i < min(start+gridCols, len(items)); i++ {
@@ -299,15 +299,15 @@ func (e *Editor) slashMenu(c *ui.Context, surface ui.Element) {
 	anchor := ui.Rect{X: bounds.X + caret.X, Y: bounds.Y + caret.Y, W: caret.W, H: caret.H}
 	x, y, maxH := placeMenu(anchor, menuWidth, naturalH, 4, windowW, windowH)
 	ui.Overlay(c, func() {
-		menu := ui.Column(c.Key("slash-menu")).Absolute().Left(x).Top(y).Width(menuWidth).Padding(1)
+		menu := ui.Column(c.Key("slash-menu")).Absolute().Left(x).Top(y).Width(menuWidth).Padding(4)
 		e.popover(c, menu).Children(func() {
 			ui.Scroll(c.Key("slash-scroll")).MaxHeight(min(float32(slashMaxH), maxH) - 4).TrackScroll(&e.slashScroll).Children(func() {
 				topAnchor := ui.Box(c.Key("slash-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(8).Children(func() {
+				ui.Column(c).Padding(12).Children(func() {
 					if len(entries) == 0 {
-						ui.Row(c).Height(32).PaddingX(8).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Height(32).PaddingX(12).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("未能找到相关结果")).FontSize(14).TextColor(e.page.Caption)
 						})
 						return
@@ -343,7 +343,7 @@ func (e *Editor) slashMenu(c *ui.Context, surface ui.Element) {
 						}
 						it := en.item
 						selected := i == e.slashIndex
-						row := ui.ButtonBase(c.Key("slash-row:" + it.label())).Height(32).PaddingX(4).Radius(4).KeepFocus().Label(it.label()).Cursor(ui.CursorPointer)
+						row := ui.ButtonBase(c.Key("slash-row:" + it.label())).Height(32).PaddingX(8).Radius(8).KeepFocus().Label(it.label()).Cursor(ui.CursorPointer)
 						if !selected && row.Hovered() {
 							row.Background(e.page.Hover)
 						}
@@ -355,7 +355,7 @@ func (e *Editor) slashMenu(c *ui.Context, surface ui.Element) {
 								ui.Box(c).Size(24, 24).Center().Children(func() {
 									ui.Icon(c, it.icon).FontSize(18).TextColor(e.tint(it.tint))
 								})
-								ui.Text(c, it.label()).FontSize(14).TextColor(t.Text).Margin(0, 0, 0, 16).Grow(1)
+								ui.Text(c, it.label()).FontSize(14).TextColor(t.Text).Margin(0, 0, 0, 24).Grow(1)
 							})
 						})
 						if selected {
@@ -518,7 +518,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 		menu := ui.Column(c.Key("block-menu")).Absolute().Left(x).Top(y).Width(menuWidth)
 		e.popover(c, menu).Children(func() {
 			ui.Scroll(c.Key("block-menu-scroll")).MaxHeight(maxH - 2).TrackScroll(&e.menuScroll).Children(func() {
-				ui.Column(c).Padding(8).Children(func() {
+				ui.Column(c).Padding(12).Children(func() {
 					if items := turnItems(b); len(items) > 0 {
 						iconGrid(c, items, func(_ int, it insertion) {
 							if e.gridCell(c, "turn:"+it.label(), it, false, sameKind(b, it)).Clicked() {
@@ -615,7 +615,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 			side := ui.Column(c.Key("block-menu-side")).Absolute().Left(sideX).Top(sideY).Width(menuWidth)
 			e.popover(c, side).Children(func() {
 				ui.Scroll(c.Key("block-menu-side-scroll")).MaxHeight(sideMaxH - 2).Children(func() {
-					ui.Column(c).Padding(8).Children(func() {
+					ui.Column(c).Padding(12).Children(func() {
 						switch e.menuSub {
 						case "indent":
 							if b.Kind != "code" && b.Kind != "callout" && b.Kind != "rule" && b.Kind != "table" && b.Kind != "columns" {
@@ -635,7 +635,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 								act(func() { e.Engine.FocusBlock(id); e.Engine.Indent(-1) })()
 							}
 						case "color":
-							ui.Text(c, i18n.T("高亮块颜色")).FontSize(12).TextColor(t.Text).Margin(0, 0, 6, 0)
+							ui.Text(c, i18n.T("高亮块颜色")).FontSize(12).TextColor(t.Text).Margin(0, 0, 8, 0)
 							e.colorSwatches(c, id, done)
 						}
 					})
@@ -718,16 +718,16 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 	leaf := e.Engine.LeafAt(e.Caret)
 	style := e.Engine.CurrentStyle()
 	ui.Overlay(c, func() {
-		bar := ui.Row(c.Key("selection-bar")).Absolute().Left(x).Top(y).Height(height).PaddingX(8).Gap(8).AlignItems(ui.Center)
+		bar := ui.Row(c.Key("selection-bar")).Absolute().Left(x).Top(y).Height(height).PaddingX(12).Gap(12).AlignItems(ui.Center)
 		e.popover(c, bar).Children(func() {
 			drop := func(key, tip string, icon *ui.SVG, build func(m *ui.Menu)) {
-				b := ui.ButtonBase(c.Key(key)).Size(44, 24).Radius(4).Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+				b := ui.ButtonBase(c.Key(key)).Size(44, 24).Radius(8).Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 				if b.Hovered() {
 					b.Background(e.page.Hover)
 				}
 				b.Menu(build)
 				b.Children(func() {
-					ui.Row(c).Grow(1).Gap(6).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Grow(1).Gap(8).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, icon).FontSize(18).TextColor(e.page.CodeText)
 						ui.Icon(c, iconChevron).FontSize(12).TextColor(e.page.Placeholder)
 					})
@@ -889,7 +889,7 @@ func ColorName(name string, highlight bool) string {
 func markButton(c *ui.Context, pg Page, key string, icon *ui.SVG, tip string, on bool) ui.Element {
 	label := strings.SplitN(tip, " ", 2)[0]
 	label = strings.SplitN(label, "\n", 2)[0]
-	b := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(4).Center().Label(label).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	b := ui.ButtonBase(c.Key(key)).Size(24, 24).Radius(8).Center().Label(label).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 	color := pg.CodeText
 	switch {
 	case on:
@@ -941,8 +941,8 @@ func (e *Editor) blocksMenu(c *ui.Context, surface ui.Element, handle *blockHand
 		menu := ui.Column(c.Key("blocks-menu")).Absolute().Left(x).Top(y).Width(menuWidth)
 		e.popover(c, menu).Children(func() {
 			ui.Scroll(c.Key("blocks-menu-scroll")).MaxHeight(maxH - 2).TrackScroll(&e.menuScroll).Children(func() {
-				ui.Column(c).Padding(8).Children(func() {
-					ui.Row(c).Height(28).PaddingX(4).AlignItems(ui.Center).Children(func() {
+				ui.Column(c).Padding(12).Children(func() {
+					ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 个内容块"), len(ids))).FontSize(12).TextColor(e.page.Caption)
 					})
 					iconGrid(c, items, func(_ int, it insertion) {

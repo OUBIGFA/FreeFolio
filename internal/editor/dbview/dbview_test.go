@@ -95,9 +95,9 @@ func TestTableRenderAndBrowse(t *testing.T) {
 			t.Fatalf("expected text %q in rendered table, got texts=%v", want, tt.Texts())
 		}
 	}
-	// Default footer displays total count "共 3 条".
-	if !tt.HasText("共 3 条") {
-		t.Fatalf("expected row count badge in header, got texts=%v", tt.Texts())
+	// The footer shows the total; the header carries no count badge.
+	if !tt.HasText("共 3") || tt.HasText("共 3 条") {
+		t.Fatalf("expected the total only in the footer, got texts=%v", tt.Texts())
 	}
 }
 
@@ -358,9 +358,10 @@ func TestBeuiTableSortSelectHandlesAndInsert(t *testing.T) {
 		return ui.AccessInfo{}, false
 	}
 
-	// 1. Meta row count & header sort cycling (none -> asc -> desc -> none).
-	if !tt.HasText("3 行") {
-		t.Fatalf("expected '3 行' in table meta strip, texts=%v", tt.Texts())
+	// 1. The meta strip shows only a selection, then header sort cycling
+	// (none -> asc -> desc -> none).
+	if tt.HasText("3 行") {
+		t.Fatalf("meta strip repeats the footer's row count, texts=%v", tt.Texts())
 	}
 	if err := tt.Click("负责人"); err != nil {
 		t.Fatalf("click 负责人 header sort (asc) failed: %v", err)
@@ -481,8 +482,8 @@ func TestBeuiTableSortSelectHandlesAndInsert(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 
-	if len(st.Records()) != 4 || !tt.HasText("新插行") || !tt.HasText("4 行") {
-		t.Fatalf("expected inserted row 新插行 and '4 行', count=%d texts=%v", len(st.Records()), tt.Texts())
+	if len(st.Records()) != 4 || !tt.HasText("新插行") || !tt.HasText("共 4") {
+		t.Fatalf("expected inserted row 新插行 and the footer's '共 4', count=%d texts=%v", len(st.Records()), tt.Texts())
 	}
 	res := st.Query(state.ActiveViewID(), database.QueryOptions{Now: time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)})
 	planRowIdx, newRowIdx := -1, -1

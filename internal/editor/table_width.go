@@ -204,8 +204,8 @@ func (e *Editor) tableWidthControls(c *ui.Context) {
 		if e.tableWidthDrag.id == d.id && e.tableWidthDrag.moved && !e.tableWidthDrag.cancelled {
 			if _, auto := e.tableWidthDrag.preview(); auto {
 				ui.Text(c.Key("table:auto-width-hint:"+d.id), i18n.T("自适应宽度")).Absolute().
-					Left(d.rect.X + d.rect.W - 112).Top(d.rect.Y + dy - 42).Height(24).PaddingX(8).
-					FontSize(13).TextColor(e.page.OnScrim).Background(e.page.Scrim).Radius(4).PassThrough()
+					Left(d.rect.X + d.rect.W - 112).Top(d.rect.Y + dy - 42).Height(24).PaddingX(12).
+					FontSize(13).TextColor(e.page.OnScrim).Background(e.page.Scrim).Radius(8).PassThrough()
 			}
 		}
 	}

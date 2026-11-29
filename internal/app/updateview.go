@@ -146,7 +146,7 @@ func (up *updateState) updatedCard(c *ui.Context, bl bannerLook, entering bool) 
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, i18n.T("FreeFolio 已更新")).FontSize(12.5).FontWeight(600).TextColor(bl.title).SingleLine()
 					if version != "" {
-						ui.Text(c, "v"+version).FontSize(10.5).TextColor(bl.secondary).SingleLine()
+						ui.Text(c, "v"+version).FontSize(11).TextColor(bl.secondary).SingleLine()
 					}
 				})
 				dismissed = bannerDismissButton(c, bl)

@@ -171,7 +171,7 @@ func renderBoardColumns(
 	scroller := ui.ScrollHorizontal(c.Key("board-x")).TrackScroll(&st.BoardScrollX).
 		Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 	scroller.Children(func() {
-		ui.Row(c.Key("board-row")).Padding(12, 18, 18, 18).Gap(12).AlignItems(ui.Stretch).MinHeightPercent(100).Children(func() {
+		ui.Row(c.Key("board-row")).Padding(20, 28, 28, 28).Gap(20).AlignItems(ui.Stretch).MinHeightPercent(100).Children(func() {
 			for i := range res.Groups {
 				g := res.Groups[i]
 				filteredRows := filterRowsByAssignee(g.Rows, personProp, st.BoardAssigneeFilter)
@@ -204,7 +204,7 @@ func renderCollapsedBoardColumn(
 ) {
 	bg := columnFillColor(g.Color, colorCol, pal)
 	col := ui.Column(c.Key("bcol-collapsed:"+g.Key)).Width(42).Shrink(0).Radius(14).
-		Background(bg).Border(1, pal.Border.Alpha(0.7)).Padding(10, 4).Gap(8).AlignItems(ui.Center).
+		Background(bg).Border(1, pal.Border.Alpha(0.7)).Padding(16, 8).Gap(12).AlignItems(ui.Center).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("展开此列") + ": " + g.Label).
 		Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Width: true, Colors: true})
 	if col.Hovered() {
@@ -232,7 +232,7 @@ func renderCollapsedBoardColumn(
 	col.Children(func() {
 		ui.Icon(c, iconChevronRight).FontSize(13).TextColor(pal.TextMuted)
 		if g.Color != "" && g.Color != "default" {
-			ui.Box(c).Size(7, 7).Radius(3.5).Background(StatusDotColor(pal.Dark, g.Color))
+			ui.Box(c).Size(7, 7).Radius(8).Background(StatusDotColor(pal.Dark, g.Color))
 		}
 		ui.Text(c, fmt.Sprintf("%d", visibleCount)).FontSize(11.5).TextColor(pal.TextMuted).SingleLine()
 		ui.Text(c, g.Label).FontSize(12).FontWeight(500).TextColor(pal.TextMuted).MaxWidth(28).TextAlign(ui.Center)
@@ -313,7 +313,7 @@ func renderExpandedBoardColumn(
 			renderBoardColumnRenameBox(c, st, db, res, groupProp, g, opts, pal)
 		} else {
 			// Column Header: pill badge + soft count + smoothly fading hover actions (+, ..., fold).
-			hdr := ui.Row(c.Key("bhdr:"+g.Key)).Height(42).Padding(4, 8, 2, 10).Gap(6).AlignItems(ui.Center)
+			hdr := ui.Row(c.Key("bhdr:"+g.Key)).Height(42).Padding(8, 12, 4, 16).Gap(8).AlignItems(ui.Center)
 			if view.Group != nil && !opts.ReadOnly {
 				hdr.Cursor(ui.CursorGrab).Drag(boardColDrag{key: g.Key})
 				st.Motion.trackDrag(c, hdr, dragKindGroup, g.Key, g.Label, formatRecordDragSubtitle(len(rows)), colAccent, true)
@@ -322,7 +322,7 @@ func renderExpandedBoardColumn(
 				if g.Color != "" && g.Color != "default" {
 					renderTagPill(c, g.Label, g.Color, groupProp.Type == database.PropStatus, pal)
 				} else {
-					ui.Box(c).Height(24).Padding(0, 8).Radius(6).Background(pal.Surface).Center().Children(func() {
+					ui.Box(c).Height(24).Padding(0, 12).Radius(8).Background(pal.Surface).Center().Children(func() {
 						ui.Text(c, g.Label).FontSize(13).FontWeight(500).TextColor(pal.Text).SingleLine()
 					})
 				}
@@ -332,7 +332,7 @@ func renderExpandedBoardColumn(
 				ui.Spacer(c)
 
 				if !opts.ReadOnly {
-					addBtn := ui.Box(c.Key("bhdr-add:"+g.Key)).Size(24, 24).Radius(6).Center().
+					addBtn := ui.Box(c.Key("bhdr-add:"+g.Key)).Size(24, 24).Radius(8).Center().
 						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("在此分组新建") + ": " + g.Label).
 						Tooltip(i18n.T("在此分组新建")).
 						Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
@@ -354,7 +354,7 @@ func renderExpandedBoardColumn(
 					}
 
 					if canEditBoardOption(groupProp, view.Group, g.Key) {
-						menuBtn := ui.Box(c.Key("bhdr-menu:"+g.Key)).Size(24, 24).Radius(6).Center().
+						menuBtn := ui.Box(c.Key("bhdr-menu:"+g.Key)).Size(24, 24).Radius(8).Center().
 							Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("列菜单") + ": " + g.Label).
 							Tooltip(i18n.T("列菜单")).
 							Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
@@ -396,7 +396,7 @@ func renderExpandedBoardColumn(
 				}
 
 				if view.Group != nil {
-					foldBtn := ui.Box(c.Key("bhdr-fold:"+g.Key)).Size(24, 24).Radius(6).Center().
+					foldBtn := ui.Box(c.Key("bhdr-fold:"+g.Key)).Size(24, 24).Radius(8).Center().
 						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("折叠此列") + ": " + g.Label).
 						Tooltip(i18n.T("折叠此列")).
 						Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
@@ -416,7 +416,7 @@ func renderExpandedBoardColumn(
 
 		// Cards Scroll Body.
 		ui.Scroll(c.Key("bcol-sc:" + g.Key)).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c.Key("bcards:"+g.Key)).Padding(2, 8, 10, 8).Gap(8).Children(func() {
+			ui.Column(c.Key("bcards:"+g.Key)).Padding(4, 12, 16, 12).Gap(12).Children(func() {
 				slot := st.BoardDrag.slot
 				slotHere := !opts.ReadOnly && slot.active && !slot.collapsed && slot.groupKey == g.Key && slot.subKey == ""
 				restIdx := 0
@@ -441,7 +441,7 @@ func renderExpandedBoardColumn(
 				}
 
 				if !opts.ReadOnly {
-					footAdd := ui.Row(c.Key("bfoot-add:"+g.Key)).Height(32).Padding(0, 9).Radius(8).Gap(6).
+					footAdd := ui.Row(c.Key("bfoot-add:"+g.Key)).Height(32).Padding(0, 12).Radius(8).Gap(8).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("新建") + ": " + g.Label).
 						Transition(ui.ElementTransition{Animation: &boardListAnim, Position: true, Colors: true})
 					if footAdd.Hovered() {
@@ -608,7 +608,6 @@ func renderBoardCard(
 	}
 	cardHovered := card.Hovered() && !st.BoardDrag.grab.active
 	if cardHovered {
-		card.Shadow(0, 6, 16, -3, pal.ShadowEdge)
 		if !isFocused {
 			card.Border(1, pal.BorderStrong)
 		}
@@ -659,12 +658,12 @@ func renderBoardCardContent(
 	pal Palette,
 ) (consumedTitle, consumedProps, consumedDF bool) {
 	renderCardPreview(c, db, rec, bcfg.CoverSource, bcfg.FitImage, covH, false, opts, pal)
-	ui.Column(c.Key("bcard-body")).Padding(10, 11).Gap(6).MinWidth(0).Children(func() {
+	ui.Column(c.Key("bcard-body")).Padding(16, 16).Gap(8).MinWidth(0).Children(func() {
 		priProp, dateProp, personProp, extraProps := splitDayflowBoardProps(db, bcfg, cardProps)
 
 		// Title + DayFlow 3-bar Priority Signal Indicator in Head Row.
 		if priProp != nil && !rec.ValueFor(*priProp).IsEmpty() {
-			ui.Row(c.Key("bcard-head")).Gap(6).AlignItems(ui.Start).MinWidth(0).Children(func() {
+			ui.Row(c.Key("bcard-head")).Gap(8).AlignItems(ui.Start).MinWidth(0).Children(func() {
 				ui.Box(c).Grow(1).MinWidth(0).Children(func() {
 					consumedTitle = renderCardTitleRow(c, st, db, rec, true, true, opts, pal)
 				})
@@ -708,9 +707,9 @@ func renderBoardSwimlanes(
 	scrollerX := ui.ScrollHorizontal(c.Key("board-swim-x")).TrackScroll(&st.BoardScrollX).
 		Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 	scrollerX.Children(func() {
-		ui.Column(c.Key("board-swim-root")).Padding(12, 18, 18, 18).Gap(8).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c.Key("board-swim-root")).Padding(20, 28, 28, 28).Gap(12).Grow(1).MinHeight(0).Children(func() {
 			// Column Header Row aligned with cells below.
-			ui.Row(c.Key("bswim-colhdrs")).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("bswim-colhdrs")).Gap(20).AlignItems(ui.Center).Children(func() {
 				for _, g := range res.Groups {
 					if g.Collapsed {
 						hdr := ui.Box(c.Key("bsw-ch:" + g.Key)).Width(42).Height(34).Radius(8).
@@ -726,9 +725,9 @@ func renderBoardSwimlanes(
 						}
 						continue
 					}
-					hdr := ui.Row(c.Key("bsw-ch:"+g.Key)).Width(colW).Height(36).Padding(0, 10).Radius(8).
+					hdr := ui.Row(c.Key("bsw-ch:"+g.Key)).Width(colW).Height(36).Padding(0, 16).Radius(8).
 						Background(columnFillColor(g.Color, bcfg.ColorColumn, pal)).
-						Gap(6).AlignItems(ui.Center)
+						Gap(8).AlignItems(ui.Center)
 					hdr.Children(func() {
 						if g.Color != "" && g.Color != "default" {
 							renderTagPill(c, g.Label, g.Color, groupProp.Type == database.PropStatus, pal)
@@ -740,7 +739,7 @@ func renderBoardSwimlanes(
 							ui.Text(c, fmt.Sprintf("%d", cnt)).FontSize(12).TextColor(pal.TextMuted).SingleLine()
 						}
 						ui.Spacer(c)
-						fold := ui.Box(c.Key("bsw-fold:"+g.Key)).Size(22, 22).Radius(4).Center().
+						fold := ui.Box(c.Key("bsw-fold:"+g.Key)).Size(22, 22).Radius(8).Center().
 							Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("折叠此列") + ": " + g.Label)
 						if fold.Hovered() {
 							fold.Background(pal.RowHover)
@@ -757,13 +756,13 @@ func renderBoardSwimlanes(
 
 			// Vertically scrollable Swimlane Matrix.
 			ui.Scroll(c.Key("board-swim-y")).TrackScroll(&st.BoardScrollY).Grow(1).MinHeight(0).Children(func() {
-				ui.Column(c.Key("bswim-lanes")).Gap(10).Children(func() {
+				ui.Column(c.Key("bswim-lanes")).Gap(16).Children(func() {
 					for _, lane := range lanes {
 						ln := lane
-						ui.Column(c.Key("bsw-lane:" + ln.key)).Gap(6).Children(func() {
+						ui.Column(c.Key("bsw-lane:" + ln.key)).Gap(8).Children(func() {
 							// Swimlane Header.
-							lhdr := ui.Row(c.Key("bsw-lhdr:"+ln.key)).Height(32).Padding(0, 10).Radius(7).
-								Background(pal.Surface).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+							lhdr := ui.Row(c.Key("bsw-lhdr:"+ln.key)).Height(32).Padding(0, 16).Radius(8).
+								Background(pal.Surface).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 								Role(ui.RoleButton).Label(ln.label)
 							if lhdr.Hovered() {
 								lhdr.Background(pal.RowHover)
@@ -792,7 +791,7 @@ func renderBoardSwimlanes(
 							}
 
 							// Swimlane Cells Row.
-							ui.Row(c.Key("bsw-row:" + ln.key)).Gap(12).AlignItems(ui.Stretch).Children(func() {
+							ui.Row(c.Key("bsw-row:" + ln.key)).Gap(20).AlignItems(ui.Stretch).Children(func() {
 								for _, g := range res.Groups {
 									bg := columnFillColor(g.Color, bcfg.ColorColumn, pal)
 									colAccent := columnAccentColor(g.Color, pal)
@@ -821,7 +820,7 @@ func renderBoardSwimlanes(
 
 									cellRows := filterRowsByAssignee(ln.cells[g.Key], personProp, st.BoardAssigneeFilter)
 									cell := ui.Column(c.Key("bsw-cell:"+g.Key)).Width(colW).MinHeight(72).Radius(10).
-										Background(bg).Border(1, ui.Transparent).Padding(8).Gap(7)
+										Background(bg).Border(1, ui.Transparent).Padding(12).Gap(12)
 									if !opts.ReadOnly {
 										restingCount := 0
 										for _, r := range cellRows {
@@ -869,8 +868,8 @@ func renderBoardSwimlanes(
 											st.BoardDrag.renderDragSlot(c, colAccent, g.Key, ln.key, slot.index, slot.self)
 										}
 										if !opts.ReadOnly {
-											addCell := ui.Row(c.Key("bsw-add:"+g.Key+":"+ln.key)).Height(28).Padding(0, 8).Radius(6).
-												Gap(4).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).
+											addCell := ui.Row(c.Key("bsw-add:"+g.Key+":"+ln.key)).Height(28).Padding(0, 12).Radius(8).
+												Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).
 												Label(i18n.T("新建") + ": " + g.Label + " / " + ln.label)
 											if addCell.Hovered() {
 												addCell.Background(pal.RowHover)
@@ -950,8 +949,8 @@ func renderAddBoardGroupSlot(
 	pal Palette,
 ) {
 	if !st.AddingGroup {
-		btn := ui.Row(c.Key("board-add-grp")).Width(148).Height(38).Padding(0, 12).Radius(12).
-			Gap(6).AlignItems(ui.Center).Background(pal.Surface).
+		btn := ui.Row(c.Key("board-add-grp")).Width(148).Height(38).Padding(0, 20).Radius(12).
+			Gap(8).AlignItems(ui.Center).Background(pal.Surface).
 			Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("添加分组")).
 			Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Colors: true})
 		hovered := btn.Hovered()
@@ -1006,15 +1005,15 @@ func renderAddBoardGroupSlot(
 		}
 	}
 
-	ui.Column(c.Key("board-new-grp-box")).Width(216).Padding(10).Radius(12).Background(pal.HeaderBg).
-		Border(1, pal.Accent).Gap(8).Shrink(0).
+	ui.Column(c.Key("board-new-grp-box")).Width(216).Padding(16).Radius(12).Background(pal.HeaderBg).
+		Border(1, pal.Accent).Gap(12).Shrink(0).
 		Transition(ui.ElementTransition{
 			Animation: &dbSpringSnappy,
 			Enter:     &ui.Motion{Scale: 0.96, Opacity: 0},
 		}).Children(func() {
 		in := ui.TextInput(c.Key("board-new-grp-in"), &st.NewGroupName).
 			Placeholder(i18n.T("分组名称…")).Label(i18n.T("分组名称")).
-			Height(30).Padding(4, 8).Radius(6).Background(pal.Paper).TextColor(pal.Text).AutoFocus()
+			Height(30).Padding(8, 12).Radius(8).Background(pal.Paper).TextColor(pal.Text).AutoFocus()
 		if st.NewGroupFocusPending {
 			in.Focus()
 			st.NewGroupFocusPending = false
@@ -1028,12 +1027,12 @@ func renderAddBoardGroupSlot(
 			commit()
 			return
 		}
-		ui.Row(c).Gap(6).Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("bng-cancel"), i18n.T("取消")).Height(26).Padding(0, 8).Clicked() {
+		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			if ui.Button(c.Key("bng-cancel"), i18n.T("取消")).Height(26).Padding(0, 12).Clicked() {
 				st.AddingGroup = false
 				st.NewGroupName = ""
 			}
-			if ui.PrimaryButton(c.Key("bng-ok"), i18n.T("创建")).Height(26).Padding(0, 10).Clicked() {
+			if ui.PrimaryButton(c.Key("bng-ok"), i18n.T("创建")).Height(26).Padding(0, 16).Clicked() {
 				commit()
 			}
 		})

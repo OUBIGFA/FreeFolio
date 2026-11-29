@@ -105,9 +105,9 @@ func chartView(
 		renderChartSubToolbar(c, st, &view, db, *cfg, opts, pal)
 		ui.Box(c).Height(1).Background(pal.Border)
 
-		ui.Column(c.Key("chart-wrap")).Grow(1).MinWidth(0).MinHeight(0).Padding(14, 22, 20, 22).Children(func() {
+		ui.Column(c.Key("chart-wrap")).Grow(1).MinWidth(0).MinHeight(0).Padding(20, 32, 32, 32).Children(func() {
 			card := ui.Column(c.Key("chart-card")).Grow(1).MinWidth(0).MinHeight(300).
-				Radius(14).Background(pal.Paper).Border(1, pal.Border).Padding(18, 22).Gap(14).
+				Radius(14).Background(pal.Paper).Border(1, pal.Border).Padding(28, 32).Gap(20).
 				Shadow(0, 1, 4, 0, pal.ShadowEdge)
 
 			card.Children(func() {
@@ -124,14 +124,14 @@ func chartView(
 					heading := fmt.Sprintf(i18n.T("按「%s」统计 · %s"), data.XPropName, subTitle)
 					ui.Text(c, heading).FontSize(14).FontWeight(600).TextColor(pal.Text).SingleLine()
 
-					ui.Box(c).Padding(3, 10).Radius(10).Background(pal.Surface).Children(func() {
+					ui.Box(c).Padding(4, 16).Radius(10).Background(pal.Surface).Children(func() {
 						ui.Text(c, fmt.Sprintf(i18n.T("总计 %s"), formatChartValue(data.GrandTotal))).
 							FontSize(12).FontWeight(600).TextColor(pal.TextMuted).SingleLine()
 					})
 				})
 
 				if len(data.Categories) == 0 || data.MaxValue <= 0 {
-					ui.Column(c.Key("chart-empty")).Grow(1).Center().Gap(8).Children(func() {
+					ui.Column(c.Key("chart-empty")).Grow(1).Center().Gap(12).Children(func() {
 						ui.Icon(c, iconViewChart).FontSize(28).TextColor(pal.TextMuted.Alpha(0.45))
 						ui.Text(c, i18n.T("暂无可展示的图表数据")).FontSize(13.5).TextColor(pal.TextMuted)
 					})
@@ -176,13 +176,13 @@ func renderChartSubToolbar(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Row(c.Key("chart-bar")).Height(40).Padding(4, 22).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("chart-bar")).Height(40).Padding(8, 32).Gap(12).AlignItems(ui.Center).Children(func() {
 		// 4-kind segmented switcher with spring-matched sliding active pill.
-		ui.Row(c.Key("chart-kinds")).Gap(2).Padding(2).Radius(9).Background(pal.Surface).Children(func() {
+		ui.Row(c.Key("chart-kinds")).Gap(4).Padding(4).Radius(9).Background(pal.Surface).Children(func() {
 			for _, k := range chartKindsList() {
 				cand := k
 				active := cfg.Kind == cand.id
-				btn := ui.ButtonBase(c.Key("ck:"+cand.id)).Height(25).Padding(0, 10).Radius(7).
+				btn := ui.ButtonBase(c.Key("ck:"+cand.id)).Height(25).Padding(0, 16).Radius(8).
 					AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 					Role(ui.RoleTab).Selected(active).Label(cand.label).
 					Background(ui.Transparent).TextColor(pal.Text).
@@ -193,8 +193,8 @@ func renderChartSubToolbar(
 				applyPressSpring(btn, false)
 				btn.Children(func() {
 					if active {
-						ui.Box(c.Key("ck-pill")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(7).
-							Background(pal.Paper).Shadow(0, 1, 2, 0, pal.ShadowEdge).
+						ui.Box(c.Key("ck-pill")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(8).
+							Background(pal.Paper).
 							IgnoreInput(true).ZIndex(0).
 							Transition(ui.ElementTransition{
 								Animation: &dbSpringSnappy,
@@ -222,8 +222,8 @@ func renderChartSubToolbar(
 		if xp, idx := db.PropertyByID(cfg.XPropID); idx >= 0 {
 			xLabel = xp.Name
 		}
-		xBtn := ui.ButtonBase(c.Key("ch-x-quick")).Height(26).Padding(0, 10).Radius(6).
-			Background(pal.Surface).Border(1, pal.Border).Gap(5).AlignItems(ui.Center).
+		xBtn := ui.ButtonBase(c.Key("ch-x-quick")).Height(26).Padding(0, 16).Radius(8).
+			Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("X 轴属性") + ": " + xLabel)
 		xBtn.Children(func() {
 			ui.Text(c, i18n.T("X 轴")+": "+xLabel).FontSize(12).TextColor(pal.Text).SingleLine()
@@ -247,8 +247,8 @@ func renderChartSubToolbar(
 				yLabel = yp.Name
 			}
 		}
-		yBtn := ui.ButtonBase(c.Key("ch-y-quick")).Height(26).Padding(0, 10).Radius(6).
-			Background(pal.Surface).Border(1, pal.Border).Gap(5).AlignItems(ui.Center).
+		yBtn := ui.ButtonBase(c.Key("ch-y-quick")).Height(26).Padding(0, 16).Radius(8).
+			Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("Y 轴计算") + ": " + yLabel)
 		yBtn.Children(func() {
 			ui.Text(c, i18n.T("Y 轴")+": "+yLabel).FontSize(12).TextColor(pal.Text).SingleLine()
@@ -280,12 +280,12 @@ func renderChartSubToolbar(
 }
 
 func renderChartLegend(c *ui.Context, data database.ChartData, cfg database.ChartViewConfig, pal Palette) {
-	ui.Row(c.Key("chart-legend")).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("chart-legend")).Wrap().Gap(20).AlignItems(ui.Center).Children(func() {
 		if len(data.Series) > 1 && cfg.Kind != "donut" {
 			for si, s := range data.Series {
 				col := chartSeriesColor(pal.Dark, s.Color, si)
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(9, 9).Radius(3).Background(col).Shrink(0)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(9, 9).Radius(8).Background(col).Shrink(0)
 					ui.Text(c, s.Label).FontSize(12).TextColor(pal.Text).SingleLine()
 				})
 			}
@@ -307,8 +307,8 @@ func renderChartLegend(c *ui.Context, data database.ChartData, cfg database.Char
 					pct := data.Totals[ci] * 100 / data.GrandTotal
 					pctText = fmt.Sprintf(" (%.0f%%)", pct)
 				}
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(9, 9).Radius(3).Background(col).Shrink(0)
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(9, 9).Radius(8).Background(col).Shrink(0)
 					ui.Text(c, cat+" · "+valStr+pctText).FontSize(12).TextColor(pal.TextMuted).SingleLine()
 				})
 			}

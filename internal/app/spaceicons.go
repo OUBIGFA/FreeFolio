@@ -110,7 +110,7 @@ func (a *App) spaceGlyph(c *ui.Context, emoji, symbol, image, name string, size 
 		}
 		return ui.Text(c, emoji).FontSize(size).TextColor(color).NoWrap()
 	}
-	return ui.Text(c, monogram(vault.Title(name))).FontSize(size * 0.85).FontWeight(650).TextColor(color)
+	return ui.Text(c, monogram(vault.Title(name))).FontSize(size * 0.85).FontWeight(600).TextColor(color)
 }
 
 // iconPickerState is what the picker remembers while it is open.

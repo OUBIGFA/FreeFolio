@@ -228,17 +228,17 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 		title = i18n.T("提及日期或文档")
 	}
 	ui.Overlay(c, func() {
-		menu := ui.Column(c.Key("complete-menu")).Absolute().Left(x).Top(y).Width(width).Padding(1)
+		menu := ui.Column(c.Key("complete-menu")).Absolute().Left(x).Top(y).Width(width).Padding(4)
 		e.popover(c, menu).Children(func() {
-			ui.Text(c, title).FontSize(12).TextColor(e.page.Caption).Padding(8, 12, 2, 12).AlignSelf(ui.Start)
+			ui.Text(c, title).FontSize(12).TextColor(e.page.Caption).Padding(12, 20, 4, 20).AlignSelf(ui.Start)
 			ui.Scroll(c.Key("complete-scroll")).MaxHeight(min(8*rowH+10, max(rowH, maxH-30))).TrackScroll(&m.scroll).Children(func() {
 				topAnchor := ui.Box(c.Key("complete-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(4, 6, 6, 6).Children(func() {
+				ui.Column(c).Padding(8, 8, 8, 8).Children(func() {
 					for i, it := range m.items {
 						selected := i == m.index
-						row := ui.ButtonBase(c.Key("complete-row:" + it.label + it.hint)).Height(rowH).PaddingX(8).Gap(8).Radius(4).
+						row := ui.ButtonBase(c.Key("complete-row:" + it.label + it.hint)).Height(rowH).PaddingX(12).Gap(12).Radius(8).
 							KeepFocus().Label(it.label).Cursor(ui.CursorPointer).AlignItems(ui.Center)
 						if !selected && row.Hovered() {
 							row.Background(e.page.Hover)

@@ -88,25 +88,22 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	running := run != nil && (run.status == "running" || run.status == "queued")
 	status, failed := b.aiStatus(e, n)
 
-	p.Shadow(card, aiCardRadius, 0, 2, 8, 0, pal.shadow)
 	p.Fill(card, pal.cardBg, aiCardRadius)
 	p.Clip(card, aiCardRadius, func() {
-		// Clean header: icon badge + title; action sits on the right in inline controls.
-		p.Fill(ui.Rect{W: w, H: aiHeader}, pal.headerBg, 0)
-		p.Line(0, aiHeader, w, aiHeader, 1, pal.divider.Alpha(0.75))
-		badge := ui.Rect{X: aiPad, Y: (aiHeader - 22) / 2, W: 22, H: 22}
-		p.Fill(badge, pal.accentSoft, 6)
+		// Header: the role's icon in the accent and the title; the run
+		// action sits at the right in the inline controls. No band or rule
+		// sets it apart; the slots below start after whitespace.
 		if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-			paintBoardIcon(p, icon, ui.Rect{X: badge.X + 3, Y: badge.Y + 3, W: boardCompactIconSize, H: boardCompactIconSize}, pal.accent, zoom)
+			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, pal.accent, zoom)
 		}
-		tx := float32(aiPad + 30)
+		tx := float32(aiPad + boardCompactIconSize + 8)
 		maxW := w - tx - aiPad
 		if l.headerRun.W > 0 {
 			maxW = l.headerRun.X - tx - 8
 		}
-		titleFontSize := float32(13)
+		titleFontSize := float32(14)
 		if zoom < 0.5 {
-			titleFontSize = min(float32(22), 13/max(float32(0.45), zoom))
+			titleFontSize = min(float32(22), 14/max(float32(0.45), zoom))
 		}
 		title := b.aiCardTextFont(e.ID+"#title", cmpOr(n.Title, i18n.T(aiRoleNames[n.Role])), 0, ui.Font{Size: titleFontSize, Weight: 600})
 		_, th := title.Size()
@@ -124,12 +121,12 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			if sl.Disabled || !b.aiSlotUsable(e.ID, sl.Type, true) {
 				color = color.Alpha(0.30)
 			}
-			slLayout := b.aiCardTextFont(e.ID+"#slot"+sl.Name, aiSlotLabel(sl), 0, ui.Font{Size: 11.5, Weight: 500})
+			slLayout := b.aiCardTextFont(e.ID+"#slot"+sl.Name, aiSlotLabel(sl), 0, ui.Font{Size: 12})
 			_, sh := slLayout.Size()
 			p.TextLayout(slLayout, aiPad, y+(aiSlotRow-sh)/2, color)
 		}
 		if l.out != "" {
-			label := b.aiCardTextFont(e.ID+"#out", aiTypeName(l.out), 0, ui.Font{Size: 11.5, Weight: 500})
+			label := b.aiCardTextFont(e.ID+"#out", aiTypeName(l.out), 0, ui.Font{Size: 12})
 			lw, lh := label.Size()
 			color := pal.muted
 			if s.linkedOut[e.ID] {
@@ -139,10 +136,6 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 				color = color.Alpha(0.30)
 			}
 			p.TextLayout(label, w-aiPad-lw, l.slotTop+(aiSlotRow-lh)/2, color)
-		}
-		if (len(l.slots) > 0 || l.out != "") && l.widgets.H > 0 {
-			y := l.widgets.Y - 4
-			p.Line(aiPad, y, w-aiPad, y, 1, pal.divider.Alpha(0.6))
 		}
 
 		// Without widgets (far out, or in an export) the controls' values
@@ -158,10 +151,8 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			}
 		}
 
-		// Slim integrated status footer.
+		// Status footer, on the card itself.
 		fy := h - aiFooter
-		p.Fill(ui.Rect{Y: fy, W: w, H: aiFooter}, pal.footerBg, 0)
-		p.Line(0, fy, w, fy, 1, pal.divider.Alpha(0.55))
 		var meta string
 		if len(n.Outputs) > 0 {
 			cur := n.Current
@@ -176,15 +167,15 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		}
 		var metaW float32
 		if meta != "" {
-			ml := b.aiCardTextFont(e.ID+"#meta", meta, 0, ui.Font{Size: 10.5, Weight: 600})
+			ml := b.aiCardTextFont(e.ID+"#meta", meta, 0, ui.Font{Size: 11, Weight: 500})
 			mw, mh := ml.Size()
-			pillW, pillH := mw+12, float32(16)
+			pillW, pillH := mw+16, float32(20)
 			metaW = pillW + 8
 			pillRect := ui.Rect{X: w - aiPad - pillW, Y: fy + (aiFooter-pillH)/2, W: pillW, H: pillH}
-			p.Fill(pillRect, pal.divider.Alpha(0.45), 8)
-			p.TextLayout(ml, pillRect.X+6, fy+(aiFooter-mh)/2, pal.secondary)
+			p.Fill(pillRect, pal.mediaBg, 10)
+			p.TextLayout(ml, pillRect.X+8, pillRect.Y+(pillH-mh)/2, pal.secondary)
 		}
-		sl := b.aiCardTextFont(e.ID+"#status", status, 0, ui.Font{Size: 11, Weight: 500})
+		sl := b.aiCardTextFont(e.ID+"#status", status, 0, ui.Font{Size: 12})
 		_, sh := sl.Size()
 		color := pal.muted
 		if running {
@@ -522,18 +513,13 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				b.RequestFocus = true
 			}
 		}
-		ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(6).Children(func() {
+		ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(8).Children(func() {
 			switch n.Role {
 			case whiteboard.AIModel, whiteboard.AILoRA:
 				ui.Row(c).Height(26).Children(func() { b.aiInlineModelSelect(c, o, id, n, disabled) })
 				if n.Role == whiteboard.AILoRA {
-					ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
+					ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
 				}
-				note := i18n.T("将模型输出连到 LoRA 或生成节点")
-				if n.Role == whiteboard.AILoRA {
-					note = i18n.T("左侧连接底模，右侧连接生成节点")
-				}
-				ui.Text(c, note).FontSize(11.5).WidthPercent(100).TextColor(o.Theme.TextMuted)
 			case whiteboard.AIPrompt:
 				el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
 				if el.Hovered() {
@@ -541,7 +527,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				}
 				focus(el)
 			case whiteboard.AINote:
-				ui.Row(c).Height(28).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
 					focus(ui.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入引用的笔记名称")).FontSize(12).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("引用的笔记")))
 					if n.Note != "" && o.OpenWiki != nil && boardFlatButton(c, "inline-open-note-"+id, i18n.T("打开"), false, st).Height(28).Clicked() {
 						o.OpenWiki(n.Note, false)
@@ -567,7 +553,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					focus(ui.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("可选：指定对象或材质，如「左边的人」或「透明玻璃」")).FontSize(11.5).WidthPercent(100).Height(28).Disabled(disabled).Label(i18n.T("抠图说明")))
 				}
 			case whiteboard.AIUpscale:
-				ui.Row(c).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 					b.aiInlineModelSelect(c, o, id, n, disabled)
 					scale := strconv.Itoa(aiUpscaleFactor(n.Params.Scale))
 					ui.Row(c.Key("inline-upscale-box-" + id)).Width(64).Shrink(0).Children(func() {
@@ -600,15 +586,15 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					}
 					focus(el)
 				}
-				ui.Column(c.Key("inline-cfg-" + id)).Gap(4).Children(func() {
-					ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.Column(c.Key("inline-cfg-" + id)).Gap(8).Children(func() {
+					ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 						b.aiInlineModelSelect(c, o, id, n, disabled)
 					})
-					ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 						b.aiInlineParams(c, o, id, n, disabled)
 					})
 					if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
-						ui.Row(c.Key("inline-lora-" + id)).Height(26).Gap(6).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
+						ui.Row(c.Key("inline-lora-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
 					}
 				})
 			}
@@ -624,7 +610,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 	run := b.ai.runs[id]
 	if b.AIRunning() && run != nil && (run.status == "running" || run.status == "queued") {
-		btn := ui.ButtonBase(c.Key("inline-stop-"+id)).Height(26).PaddingX(9).Gap(3).Center().Radius(6).Background(pal.dangerSoft).Border(1, pal.danger.Alpha(0.28)).Focusable().Label(i18n.T("停止运行"))
+		btn := ui.ButtonBase(c.Key("inline-stop-"+id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.dangerSoft).Border(1, pal.danger.Alpha(0.28)).Focusable().Label(i18n.T("停止运行"))
 		btn.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
 				boardScaledIcon(c, icon, boardCompactIconSize, pal.danger, float32(b.Zoom))
@@ -636,7 +622,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		}
 		return
 	}
-	btn := ui.ButtonBase(c.Key("inline-run-"+id)).Height(26).PaddingX(9).Gap(3).Center().Radius(6).Background(pal.accentSoft).Border(1, pal.accent.Alpha(0.28)).Focusable().Disabled(disabled || b.AIRunning()).Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
+	btn := ui.ButtonBase(c.Key("inline-run-"+id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.accentSoft).Border(1, pal.accent.Alpha(0.28)).Focusable().Disabled(disabled || b.AIRunning()).Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
 	if btn.Hovered() {
 		btn.Background(pal.accent.Alpha(0.20))
 	}
@@ -747,14 +733,14 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 		left = max(8, x-212)
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Column(c.Key("board-ai-picker")).Absolute().Left(left).Top(y).Width(204).Padding(8).Gap(3), st).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
-		ui.Box(c).Padding(2, 6, 4, 6).Children(func() {
+	boardSurface(ui.Column(c.Key("board-ai-picker")).Absolute().Left(left).Top(y).Width(204).Padding(12).Gap(4), st).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
+		ui.Box(c).Padding(4, 8, 8, 8).Children(func() {
 			boardSectionLabel(c, st, i18n.T("接入新节点"))
 		})
 		for _, role := range aiPickerRoles(pk) {
 			label := i18n.T(aiRoleNames[role])
 			kind := (&whiteboard.AINode{Role: role}).Kind()
-			row := ui.ButtonBase(c.Key("pick-"+string(role))).WidthPercent(100).Padding(5, 8).Gap(8).AlignItems(ui.Center).Radius(6).Focusable().Label(label)
+			row := ui.ButtonBase(c.Key("pick-"+string(role))).WidthPercent(100).Padding(8, 12).Gap(12).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
 			if row.Hovered() {
 				row.Background(st.hover)
 			}

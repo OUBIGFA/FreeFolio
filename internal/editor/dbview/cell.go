@@ -100,7 +100,7 @@ func cellViewStyled(
 	}
 
 	box := ui.Row(c.Key("c:"+rec.ID+":"+prop.ID)).
-		Grow(1).MinWidth(0).MinHeight(minH).Padding(padY, padX).Gap(6).AlignItems(ui.Center)
+		Grow(1).MinWidth(0).MinHeight(minH).Padding(padY, padX).Gap(8).AlignItems(ui.Center)
 
 	if focused && !editingInline {
 		ringCol := pal.Accent
@@ -126,7 +126,7 @@ func cellViewStyled(
 				inH, inPadX, inRad = 32, 8, 6
 				inBg, inBorder = be.headerBg, be.primary
 			}
-			in := ui.TextInput(c.Key("in"), &st.EditText).Grow(1).MinWidth(0).Height(inH).Padding(2, inPadX).
+			in := ui.TextInput(c.Key("in"), &st.EditText).Grow(1).MinWidth(0).Height(inH).Padding(4, inPadX).
 				TextColor(pal.Text).Background(inBg).Radius(inRad).Border(1, inBorder).
 				AutoFocus().Label(prop.Name)
 			if st.EditFocusPending {
@@ -171,7 +171,7 @@ func cellViewStyled(
 			if inTable {
 				cb = renderBeuiCheckbox(c, "chk", &checked, false, 18, 5, readOnlyProp, prop.Name, *be)
 			} else {
-				cb = ui.CheckboxBase(c.Key("chk"), &checked).Size(18, 18).Radius(4).Center().
+				cb = ui.CheckboxBase(c.Key("chk"), &checked).Size(18, 18).Radius(8).Center().
 					Disabled(readOnlyProp).Label(prop.Name)
 				if !readOnlyProp {
 					cb.Cursor(ui.CursorPointer)
@@ -242,7 +242,7 @@ func cellViewStyled(
 					el.SingleLine()
 				}
 				if box.Hovered() || focused {
-					btn := ui.Box(c.Key("open-url")).Size(22, 22).Radius(5).Center().Cursor(ui.CursorPointer).
+					btn := ui.Box(c.Key("open-url")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("打开链接")).Tooltip(u)
 					if btn.Hovered() {
 						btn.Background(pal.Surface)
@@ -264,7 +264,7 @@ func cellViewStyled(
 				if inTable {
 					rad, padX = 999, 8
 				}
-				ui.Box(c).Padding(2, padX).Radius(rad).Background(pal.Surface).Children(func() {
+				ui.Box(c).Padding(4, padX).Radius(rad).Background(pal.Surface).Children(func() {
 					ui.Text(c, val.Text).FontSize(11.5).FontWeight(500).TextColor(pal.TextMuted).SingleLine()
 				})
 			}
@@ -373,11 +373,11 @@ func renderNumberCellSized(c *ui.Context, prop database.Property, val database.V
 	}
 
 	// Bar visualization.
-	ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 		if cfg.ShowNumber || cfg.Format != "" {
 			ui.Text(c, txt).FontSize(12.5).TextColor(pal.Text).SingleLine()
 		}
-		bar := ui.Box(c).Grow(1).MinWidth(36).Height(6).Radius(3)
+		bar := ui.Box(c).Grow(1).MinWidth(36).Height(6).Radius(8)
 		bar.Draw(func(p *ui.Painter, r ui.Rect) {
 			p.Fill(r, pal.Surface, 3)
 			if ratio > 0 {
@@ -430,13 +430,13 @@ func renderTagPill(c *ui.Context, name, colorName string, withDot bool, pal Pale
 
 func renderStyledPill(c *ui.Context, name, colorName string, withDot bool, pillIcon *ui.SVG, pal Palette) {
 	bg, fg := TagColors(pal.Dark, colorName)
-	pill := ui.Row(c).Padding(2, 8).Radius(5).Background(bg).Gap(5).AlignItems(ui.Center).Shrink(0)
+	pill := ui.Row(c).Padding(4, 12).Radius(8).Background(bg).Gap(8).AlignItems(ui.Center).Shrink(0)
 	pill.Children(func() {
 		if pillIcon != nil {
 			ui.Icon(c, pillIcon).FontSize(11).TextColor(pal.TextMuted)
 		} else if withDot {
 			dot := StatusDotColor(pal.Dark, colorName)
-			ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
+			ui.Box(c).Size(6, 6).Radius(8).Background(dot).Shrink(0)
 		}
 		ui.Text(c, name).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
 	})
@@ -451,7 +451,7 @@ func renderTagListCellStyled(c *ui.Context, prop database.Property, items []stri
 	if !wrap && maxShow > 3 {
 		maxShow = 3
 	}
-	row := ui.Row(c).Gap(4).AlignItems(ui.Center).MinWidth(0)
+	row := ui.Row(c).Gap(8).AlignItems(ui.Center).MinWidth(0)
 	if wrap {
 		row.Wrap()
 	} else {
@@ -479,7 +479,7 @@ func renderTagListCellStyled(c *ui.Context, prop database.Property, items []stri
 			if beuiPill {
 				rad = 999
 			}
-			ui.Box(c).Padding(2, 7).Radius(rad).Background(pal.Surface).Shrink(0).Children(func() {
+			ui.Box(c).Padding(4, 12).Radius(rad).Background(pal.Surface).Shrink(0).Children(func() {
 				ui.Text(c, fmt.Sprintf("+%d", len(items)-maxShow)).FontSize(11.5).TextColor(pal.TextMuted).SingleLine()
 			})
 		}

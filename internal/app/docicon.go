@@ -25,7 +25,7 @@ func docIcon(c *ui.Context, title string, size float32) ui.Element {
 	}
 	ink, fill := docIconColors(c.Theme(), title)
 	return ui.Box(c).Size(size, size).Shrink(0).Radius(size * 0.28).Background(fill).Center().Children(func() {
-		ui.Text(c, docInitial(title)).FontSize(size * 0.6).FontWeight(650).TextColor(ink).NoWrap()
+		ui.Text(c, docInitial(title)).FontSize(size * 0.6).FontWeight(600).TextColor(ink).NoWrap()
 	})
 }
 

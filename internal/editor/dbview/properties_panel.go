@@ -39,8 +39,8 @@ func PagePropertiesView(
 
 	isCollapsed := collapsed != nil && *collapsed
 
-	ui.Column(c.Key("page-props:"+recordID)).Padding(8, 16, 4, 16).Gap(4).Children(func() {
-		head := ui.Row(c.Key("props-toggle")).Height(28).Padding(0, 6).Radius(6).Gap(6).
+	ui.Column(c.Key("page-props:"+recordID)).Padding(12, 24, 8, 24).Gap(8).Children(func() {
+		head := ui.Row(c.Key("props-toggle")).Height(28).Padding(0, 8).Radius(8).Gap(8).
 			AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).Expanded(!isCollapsed).
 			Label(i18n.T("页面属性"))
 		if head.Hovered() {
@@ -63,10 +63,10 @@ func PagePropertiesView(
 			return
 		}
 
-		ui.Column(c.Key("props-rows")).Gap(2).Padding(2, 0, 6, 0).Children(func() {
+		ui.Column(c.Key("props-rows")).Gap(4).Padding(4, 0, 8, 0).Children(func() {
 			for _, prop := range editableProps {
-				ui.Row(c.Key("prop-row:" + prop.ID)).MinHeight(32).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Row(c).Width(128).Shrink(0).Gap(6).Padding(4, 6).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("prop-row:" + prop.ID)).MinHeight(32).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Width(128).Shrink(0).Gap(8).Padding(8, 8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, PropertyIcon(prop.Type)).FontSize(13).TextColor(pal.TextMuted)
 						ui.Text(c, prop.Name).FontSize(12.5).TextColor(pal.TextMuted).SingleLine().Grow(1).MinWidth(0)
 					})
@@ -75,7 +75,7 @@ func PagePropertiesView(
 			}
 
 			if !opts.ReadOnly {
-				addBtn := ui.Row(c.Key("props-add")).Height(28).Padding(0, 6).Radius(6).Gap(6).
+				addBtn := ui.Row(c.Key("props-add")).Height(28).Padding(0, 8).Radius(8).Gap(8).
 					AlignItems(ui.Center).Cursor(ui.CursorPointer)
 				if addBtn.Hovered() {
 					addBtn.Background(pal.RowHover)

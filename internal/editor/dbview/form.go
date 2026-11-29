@@ -27,11 +27,11 @@ func formView(
 	fields := resolvedFormFields(db, fcfg)
 
 	ui.Scroll(c.Key("form-scroll")).TrackScroll(&st.FormScroll).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-		ui.Column(c.Key("form-center")).FillWidth().AlignItems(ui.Center).Padding(20, 22, 32, 22).Children(func() {
-			ui.Column(c.Key("form-shell")).Width(640).MaxWidthPercent(100).Gap(12).Children(func() {
+		ui.Column(c.Key("form-center")).FillWidth().AlignItems(ui.Center).Padding(32, 32, 48, 32).Children(func() {
+			ui.Column(c.Key("form-shell")).Width(640).MaxWidthPercent(100).Gap(20).Children(func() {
 				if !opts.ReadOnly {
 					ui.Row(c.Key("form-mode-bar")).Justify(ui.End).Children(func() {
-						ui.Row(c).Gap(2).Padding(2).Radius(7).Background(pal.Surface).Children(func() {
+						ui.Row(c).Gap(4).Padding(4).Radius(8).Background(pal.Surface).Children(func() {
 							for _, m := range []struct {
 								edit  bool
 								label string
@@ -41,11 +41,11 @@ func formView(
 							} {
 								cand := m
 								active := st.FormEditMode == cand.edit
-								btn := ui.ButtonBase(c.Key("fm:"+cand.label)).Height(26).Padding(0, 10).Radius(5).
+								btn := ui.ButtonBase(c.Key("fm:"+cand.label)).Height(26).Padding(0, 16).Radius(8).
 									AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 									Role(ui.RoleTab).Selected(active).Label(cand.label)
 								if active {
-									btn.Background(pal.Paper).Shadow(0, 1, 2, 0, pal.ShadowEdge)
+									btn.Background(pal.Paper)
 								} else if btn.Hovered() {
 									btn.Background(pal.RowHover)
 								}
@@ -217,11 +217,11 @@ func renderFormFillCard(
 		submitText = i18n.T("提交")
 	}
 
-	ui.Column(c.Key("form-card")).Padding(24, 28).Radius(14).Background(pal.Paper).
-		Border(1, pal.Border).Shadow(0, 2, 10, -2, pal.ShadowEdge).Gap(16).Children(func() {
+	ui.Column(c.Key("form-card")).Padding(36, 44).Radius(14).Background(pal.Paper).
+		Border(1, pal.Border).Gap(24).Children(func() {
 		// Form Title + Description.
-		ui.Column(c.Key("form-hdr")).Gap(6).Children(func() {
-			ui.Text(c, title).FontSize(20).FontWeight(700).TextColor(pal.Text).Wrap()
+		ui.Column(c.Key("form-hdr")).Gap(8).Children(func() {
+			ui.Text(c, title).FontSize(20).FontWeight(600).TextColor(pal.Text).Wrap()
 			if desc := strings.TrimSpace(fcfg.Description); desc != "" {
 				ui.Text(c, desc).FontSize(13).LineHeight(1.5).TextColor(pal.TextMuted).Wrap()
 			}
@@ -230,8 +230,8 @@ func renderFormFillCard(
 		// Submission Confirmation Banner.
 		if st.FormSubmittedTitle != "" {
 			okBg, okFg := TagColors(pal.Dark, "green")
-			ui.Row(c.Key("form-done-banner")).Padding(10, 12).Radius(9).Background(okBg).
-				Gap(8).AlignItems(ui.Center).
+			ui.Row(c.Key("form-done-banner")).Padding(16, 20).Radius(9).Background(okBg).
+				Gap(12).AlignItems(ui.Center).
 				Transition(ui.ElementTransition{
 					Animation:    &dbSpringSnappy,
 					Colors:       true,
@@ -244,12 +244,12 @@ func renderFormFillCard(
 					FontSize(13).FontWeight(500).TextColor(okFg).SingleLine().Grow(1).MinWidth(0)
 				if opts.OnOpenRecord != nil && st.FormLastRecordID != "" {
 					if rec := st.Store.Record(st.FormLastRecordID); rec != nil {
-						if ui.Button(c.Key("form-view-rec"), i18n.T("查看记录")).Height(24).Padding(0, 8).Clicked() {
+						if ui.Button(c.Key("form-view-rec"), i18n.T("查看记录")).Height(24).Padding(0, 12).Clicked() {
 							opts.OnOpenRecord(rec, resolveCardOpenMode(view))
 						}
 					}
 				}
-				if ui.Button(c.Key("form-done-close"), i18n.T("关闭")).Height(24).Padding(0, 8).Clicked() {
+				if ui.Button(c.Key("form-done-close"), i18n.T("关闭")).Height(24).Padding(0, 12).Clicked() {
 					st.FormSubmittedTitle = ""
 				}
 			})
@@ -270,20 +270,20 @@ func renderFormFillCard(
 		}
 
 		// Optional Body Note.
-		ui.Column(c.Key("ff-body-box")).Gap(6).Children(func() {
+		ui.Column(c.Key("ff-body-box")).Gap(8).Children(func() {
 			ui.Text(c, i18n.T("正文内容")).FontSize(13).FontWeight(600).TextColor(pal.Text)
-			ui.TextArea(c.Key("ff-body"), formDraftPtr(st.FormTextDrafts, "_body")).MinHeight(88).Padding(8, 10).Radius(7).
+			ui.TextArea(c.Key("ff-body"), formDraftPtr(st.FormTextDrafts, "_body")).MinHeight(88).Padding(12, 16).Radius(8).
 				Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text).
 				Placeholder(i18n.T("可选补充正文（Markdown）…")).Label(i18n.T("正文内容")).Disabled(opts.ReadOnly)
 		})
 
 		if !opts.ReadOnly {
-			ui.Row(c.Key("form-actions")).Gap(8).Justify(ui.End).Padding(6, 0, 0, 0).Children(func() {
-				if ui.Button(c.Key("form-reset"), i18n.T("清空")).Height(32).Padding(0, 14).Clicked() {
+			ui.Row(c.Key("form-actions")).Gap(12).Justify(ui.End).Padding(8, 0, 0, 0).Children(func() {
+				if ui.Button(c.Key("form-reset"), i18n.T("清空")).Height(32).Padding(0, 20).Clicked() {
 					resetFormInputs(st, &fcfg, db)
 					st.FormSubmittedTitle = ""
 				}
-				if ui.PrimaryButton(c.Key("form-submit"), submitText).Height(32).Padding(0, 18).Clicked() {
+				if ui.PrimaryButton(c.Key("form-submit"), submitText).Height(32).Padding(0, 28).Clicked() {
 					submitDatabaseForm(st, db, fcfg, fields, opts)
 				}
 			})
@@ -309,12 +309,12 @@ func renderFormFieldInput(
 		borderCol = pal.Danger
 	}
 
-	ui.Column(c.Key("ff-box:" + prop.ID)).Gap(6).Children(func() {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Column(c.Key("ff-box:" + prop.ID)).Gap(8).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, PropertyIcon(prop.Type)).FontSize(12.5).TextColor(pal.TextMuted)
 			ui.Text(c, lbl).FontSize(13).FontWeight(600).TextColor(pal.Text).SingleLine()
 			if fld.Required {
-				ui.Text(c, "*").FontSize(13).FontWeight(700).TextColor(pal.Danger).NoWrap()
+				ui.Text(c, "*").FontSize(13).FontWeight(600).TextColor(pal.Danger).NoWrap()
 			}
 		})
 		if help := strings.TrimSpace(fld.Help); help != "" {
@@ -325,8 +325,8 @@ func renderFormFieldInput(
 		case database.PropCheckbox:
 			val := st.FormDraft[prop.ID]
 			checked := val.Kind == database.ValBool && val.Bool
-			row := ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				cb := ui.CheckboxBase(c.Key("ff-chk:"+prop.ID), &checked).Size(18, 18).Radius(4).Center().
+			row := ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				cb := ui.CheckboxBase(c.Key("ff-chk:"+prop.ID), &checked).Size(18, 18).Radius(8).Center().
 					Disabled(opts.ReadOnly).Label(lbl)
 				if !opts.ReadOnly {
 					cb.Cursor(ui.CursorPointer)
@@ -349,13 +349,13 @@ func renderFormFieldInput(
 
 		case database.PropSelect, database.PropStatus:
 			cur := st.FormDraft[prop.ID].Text
-			ui.Row(c.Key("ff-opts:" + prop.ID)).Wrap().Gap(6).Children(func() {
+			ui.Row(c.Key("ff-opts:" + prop.ID)).Wrap().Gap(8).Children(func() {
 				for _, opt := range prop.Options {
 					cand := opt
 					selected := strings.EqualFold(cur, cand.Name)
 					bg, fg := TagColors(pal.Dark, cand.Color)
-					chip := ui.Row(c.Key("fopt:"+cand.ID)).Height(28).Padding(0, 10).Radius(6).
-						Gap(5).AlignItems(ui.Center).Background(bg).Cursor(ui.CursorPointer).
+					chip := ui.Row(c.Key("fopt:"+cand.ID)).Height(28).Padding(0, 16).Radius(8).
+						Gap(8).AlignItems(ui.Center).Background(bg).Cursor(ui.CursorPointer).
 						Focusable().Role(ui.RoleOption).Selected(selected).Label(cand.Name)
 					if selected {
 						chip.Border(1.5, pal.Accent)
@@ -365,7 +365,7 @@ func renderFormFieldInput(
 					chip.Children(func() {
 						if prop.Type == database.PropStatus {
 							dot := StatusDotColor(pal.Dark, cand.Color)
-							ui.Box(c).Size(6, 6).Radius(3).Background(dot).Shrink(0)
+							ui.Box(c).Size(6, 6).Radius(8).Background(dot).Shrink(0)
 						}
 						ui.Text(c, cand.Name).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
 						if selected {
@@ -385,13 +385,13 @@ func renderFormFieldInput(
 
 		case database.PropMultiSelect:
 			curList := slices.Clone(st.FormDraft[prop.ID].List)
-			ui.Row(c.Key("ff-mopts:" + prop.ID)).Wrap().Gap(6).Children(func() {
+			ui.Row(c.Key("ff-mopts:" + prop.ID)).Wrap().Gap(8).Children(func() {
 				for _, opt := range prop.Options {
 					cand := opt
 					selected := slices.ContainsFunc(curList, func(s string) bool { return strings.EqualFold(s, cand.Name) })
 					bg, fg := TagColors(pal.Dark, cand.Color)
-					chip := ui.Row(c.Key("fmopt:"+cand.ID)).Height(28).Padding(0, 10).Radius(6).
-						Gap(5).AlignItems(ui.Center).Background(bg).Cursor(ui.CursorPointer).
+					chip := ui.Row(c.Key("fmopt:"+cand.ID)).Height(28).Padding(0, 16).Radius(8).
+						Gap(8).AlignItems(ui.Center).Background(bg).Cursor(ui.CursorPointer).
 						Focusable().Role(ui.RoleOption).Selected(selected).Label(cand.Name)
 					if selected {
 						chip.Border(1.5, pal.Accent)
@@ -423,10 +423,10 @@ func renderFormFieldInput(
 		case database.PropDate:
 			startPtr := formDraftPtr(st.FormTextDrafts, prop.ID)
 			endPtr := formDraftPtr(st.FormDateEndDrafts, prop.ID)
-			ui.Row(c.Key("ff-date:" + prop.ID)).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("ff-date:" + prop.ID)).Gap(8).AlignItems(ui.Center).Children(func() {
 				sin := ui.TextInput(c.Key("ff-ds:"+prop.ID), startPtr).
 					Placeholder("YYYY-MM-DD").Label(lbl).
-					Grow(1).MinWidth(0).Height(32).Padding(4, 10).Radius(7).
+					Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
 					Background(pal.Surface).Border(1, borderCol).TextColor(pal.Text).Disabled(opts.ReadOnly)
 				if sin.Changed() {
 					delete(st.FormErrors, prop.ID)
@@ -434,13 +434,13 @@ func renderFormFieldInput(
 				ui.Text(c, "–").FontSize(13).TextColor(pal.TextMuted)
 				ein := ui.TextInput(c.Key("ff-de:"+prop.ID), endPtr).
 					Placeholder(i18n.T("结束日期（可选）")).Label(lbl+" "+i18n.T("结束日期")).
-					Grow(1).MinWidth(0).Height(32).Padding(4, 10).Radius(7).
+					Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
 					Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text).Disabled(opts.ReadOnly)
 				if ein.Changed() {
 					delete(st.FormErrors, prop.ID)
 				}
 				if !opts.ReadOnly {
-					if ui.Button(c.Key("ff-dtoday:"+prop.ID), i18n.T("今天")).Height(32).Padding(0, 10).Clicked() {
+					if ui.Button(c.Key("ff-dtoday:"+prop.ID), i18n.T("今天")).Height(32).Padding(0, 16).Clicked() {
 						now := opts.Now
 						if now.IsZero() {
 							now = time.Now()
@@ -460,7 +460,7 @@ func renderFormFieldInput(
 			}
 			in := ui.TextInput(c.Key("ff-in:"+prop.ID), formDraftPtr(st.FormTextDrafts, prop.ID)).
 				Placeholder(ph).Label(lbl).
-				Height(34).Padding(4, 10).Radius(7).
+				Height(34).Padding(8, 16).Radius(8).
 				Background(pal.Surface).Border(1, borderCol).TextColor(pal.Text).Disabled(opts.ReadOnly)
 			if in.Changed() {
 				delete(st.FormErrors, prop.ID)
@@ -638,9 +638,9 @@ func renderFormBuilderCard(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Column(c.Key("form-builder")).Padding(22, 26).Radius(12).Background(pal.Paper).
-		Border(1, pal.Border).Shadow(0, 2, 8, 0, pal.ShadowEdge).Gap(14).Children(func() {
-		ui.Text(c, i18n.T("编辑表单配置")).FontSize(17).FontWeight(700).TextColor(pal.Text)
+	ui.Column(c.Key("form-builder")).Padding(32, 40).Radius(12).Background(pal.Paper).
+		Border(1, pal.Border).Gap(20).Children(func() {
+		ui.Text(c, i18n.T("编辑表单配置")).FontSize(17).FontWeight(600).TextColor(pal.Text)
 
 		saveMeta := func(mutate func(*database.FormViewConfig)) {
 			vc := view.Clone()
@@ -649,39 +649,39 @@ func renderFormBuilderCard(
 			saveViewAndNotify(st, vc, opts)
 		}
 
-		ui.Column(c).Gap(6).Children(func() {
+		ui.Column(c).Gap(8).Children(func() {
 			ui.Text(c, i18n.T("表单标题")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
 			in := ui.TextInput(c.Key("fb-title"), &st.FormTitleDraft).
-				Height(32).Padding(4, 10).Radius(6).Background(pal.Surface).TextColor(pal.Text)
+				Height(32).Padding(8, 16).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 			if in.Changed() || in.Submitted() {
 				next := st.FormTitleDraft
 				saveMeta(func(fc *database.FormViewConfig) { fc.Title = next })
 			}
 		})
 
-		ui.Column(c).Gap(6).Children(func() {
+		ui.Column(c).Gap(8).Children(func() {
 			ui.Text(c, i18n.T("表单说明")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
 			in := ui.TextInput(c.Key("fb-desc"), &st.FormDescDraft).
 				Placeholder(i18n.T("向填写者展示的说明文字…")).
-				Height(32).Padding(4, 10).Radius(6).Background(pal.Surface).TextColor(pal.Text)
+				Height(32).Padding(8, 16).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 			if in.Changed() || in.Submitted() {
 				next := st.FormDescDraft
 				saveMeta(func(fc *database.FormViewConfig) { fc.Description = next })
 			}
 		})
 
-		ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Row(c).Gap(24).AlignItems(ui.Center).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				ui.Text(c, i18n.T("提交按钮文案")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
 				in := ui.TextInput(c.Key("fb-subtxt"), &st.FormSubmitTextDraft).
-					Height(30).Padding(4, 8).Radius(6).Background(pal.Surface).TextColor(pal.Text)
+					Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 				if in.Changed() || in.Submitted() {
 					next := st.FormSubmitTextDraft
 					saveMeta(func(fc *database.FormViewConfig) { fc.SubmitText = next })
 				}
 			})
 			cont := fcfg.ContinueOnSubmit
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(18, 0, 0, 0).Children(func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(28, 0, 0, 0).Children(func() {
 				ui.Text(c, i18n.T("提交后继续填写")).FontSize(12.5).TextColor(pal.Text)
 				sw := ui.Switch(c.Key("fb-cont"), &cont).Label(i18n.T("提交后继续填写"))
 				if sw.Changed() {
@@ -701,15 +701,15 @@ func renderFormBuilderCard(
 				continue
 			}
 			isTitle := prop.Type == database.PropTitle
-			ui.Row(c.Key("fbf:"+prop.ID)).Height(36).Padding(0, 10).Radius(7).
-				Background(pal.Surface).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("fbf:"+prop.ID)).Height(36).Padding(0, 16).Radius(8).
+				Background(pal.Surface).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, PropertyIcon(prop.Type)).FontSize(13).TextColor(pal.TextMuted)
 				ui.Text(c, prop.Name).FontSize(13).FontWeight(500).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 
 				// Required checkbox.
 				req := fld.Required
-				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-					cb := ui.CheckboxBase(c.Key("fbreq"), &req).Size(15, 15).Radius(4).Center().
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					cb := ui.CheckboxBase(c.Key("fbreq"), &req).Size(15, 15).Radius(8).Center().
 						Disabled(isTitle).Label(i18n.T("必填") + ": " + prop.Name)
 					if !isTitle {
 						cb.Cursor(ui.CursorPointer)
@@ -732,7 +732,7 @@ func renderFormBuilderCard(
 
 				// Up / Down arrows.
 				if idx > 0 {
-					up := ui.Box(c.Key("fbup")).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).
+					up := ui.Box(c.Key("fbup")).Size(24, 24).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("上移") + ": " + prop.Name)
 					if up.Hovered() {
 						up.Background(pal.RowHover)
@@ -745,7 +745,7 @@ func renderFormBuilderCard(
 					}
 				}
 				if idx+1 < len(fields) {
-					dn := ui.Box(c.Key("fbdn")).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).
+					dn := ui.Box(c.Key("fbdn")).Size(24, 24).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("下移") + ": " + prop.Name)
 					if dn.Hovered() {
 						dn.Background(pal.RowHover)
@@ -763,7 +763,7 @@ func renderFormBuilderCard(
 				if fld.Hidden {
 					visIcon = iconEyeOff
 				}
-				eye := ui.Box(c.Key("fbeye")).Size(24, 24).Radius(5).Center().Cursor(ui.CursorPointer).
+				eye := ui.Box(c.Key("fbeye")).Size(24, 24).Radius(8).Center().Cursor(ui.CursorPointer).
 					Disabled(isTitle).Role(ui.RoleButton).Label(i18n.T("切换显示") + ": " + prop.Name)
 				if eye.Hovered() && !isTitle {
 					eye.Background(pal.RowHover)

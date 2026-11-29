@@ -663,7 +663,7 @@ func (e *Editor) caretCell() (*document.Block, bool) {
 
 // cellFillButton opens the cell background panel.
 func (e *Editor) cellFillButton(c *ui.Context) {
-	b := ui.ButtonBase(c.Key("table:fill")).Size(24, 24).Radius(4).Center().Label(i18n.T("单元格背景颜色")).Tooltip(i18n.T("单元格背景颜色")).KeepFocus().Cursor(ui.CursorPointer)
+	b := ui.ButtonBase(c.Key("table:fill")).Size(24, 24).Radius(8).Center().Label(i18n.T("单元格背景颜色")).Tooltip(i18n.T("单元格背景颜色")).KeepFocus().Cursor(ui.CursorPointer)
 	if b.Hovered() || e.cellFillOpen {
 		b.Background(e.page.Hover)
 	}
@@ -680,11 +680,11 @@ func (e *Editor) cellFillPanel(c *ui.Context, x, y float32, id string, r documen
 	}
 	t := c.Theme()
 	pg := e.page
-	panel := ui.Column(c.Key("cell-fill-panel")).Absolute().Left(max(8, x)).Top(y).Width(230).Padding(4, 10, 12, 10)
+	panel := ui.Column(c.Key("cell-fill-panel")).Absolute().Left(max(8, x)).Top(y).Width(230).Padding(8, 16, 20, 16)
 	e.popover(c, panel).Children(func() {
-		ui.Text(c, i18n.T("单元格背景颜色")).FontSize(12).TextColor(t.Text).Margin(7, 0, 4, 0)
+		ui.Text(c, i18n.T("单元格背景颜色")).FontSize(12).TextColor(t.Text).Margin(12, 0, 8, 0)
 		names := append([]string{""}, document.TextHighlights...)
-		ui.Column(c).Gap(4).Children(func() {
+		ui.Column(c).Gap(8).Children(func() {
 			for row := 0; row < len(names); row += 8 {
 				ui.Row(c.Key(row)).Justify(ui.SpaceBetween).Children(func() {
 					for _, name := range names[row:min(row+8, len(names))] {
@@ -692,14 +692,14 @@ func (e *Editor) cellFillPanel(c *ui.Context, x, y float32, id string, r documen
 						if name != "" {
 							label = i18n.T("单元格背景：") + ColorName(name, true)
 						}
-						s := ui.ButtonBase(c.Key("cf:"+name)).Size(26, 26).Radius(4).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+						s := ui.ButtonBase(c.Key("cf:"+name)).Size(26, 26).Radius(8).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 						if current == name {
 							s.Border(2, pg.CodeHover)
 						} else if s.Hovered() {
 							s.Background(pg.Hover)
 						}
 						s.Children(func() {
-							box := ui.Box(c).Size(22, 22).Radius(2).Border(1, pg.Hover)
+							box := ui.Box(c).Size(22, 22).Radius(8).Border(1, pg.Hover)
 							if name == "" {
 								box.Background(t.Background).Center().Children(func() {
 									ui.Icon(c, iconSlash).FontSize(20).TextColor(pg.Placeholder)
@@ -755,7 +755,7 @@ func (e *Editor) tableToolbar(c *ui.Context, surface ui.Element) {
 		lines = document.CellRange{Row0: sel.index, Col0: 0, Row1: sel.index, Col1: len(d.cols) - 2}
 	}
 	ui.Overlay(c, func() {
-		bar := ui.Row(c.Key("table-toolbar")).Absolute().Left(bounds.X + x).Top(bounds.Y + y).Height(40).PaddingX(8).Gap(8).AlignItems(ui.Center)
+		bar := ui.Row(c.Key("table-toolbar")).Absolute().Left(bounds.X + x).Top(bounds.Y + y).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center)
 		e.popover(c, bar).Children(func() {
 			insert := func(at int) {
 				id, rows := sel.id, sel.rows
@@ -831,7 +831,7 @@ func (e *Editor) tableToolbar(c *ui.Context, surface ui.Element) {
 				}
 			})
 			ui.Box(c).Size(1, 20).Background(c.Theme().Border)
-			del := ui.ButtonBase(c.Key("table:delete")).Size(24, 24).Radius(4).Center().Label(remove).Tooltip(remove + " (⌫)").KeepFocus().Cursor(ui.CursorPointer)
+			del := ui.ButtonBase(c.Key("table:delete")).Size(24, 24).Radius(8).Center().Label(remove).Tooltip(remove + " (⌫)").KeepFocus().Cursor(ui.CursorPointer)
 			e.tableDanger = del.Hovered()
 			if e.tableDanger {
 				del.Background(e.page.DangerCell)
@@ -871,7 +871,7 @@ func (e *Editor) cellToolbar(c *ui.Context, bounds ui.Rect, id string, r documen
 	x, y := d.cols[r.Col0], d.rows[r.Row0]-46
 	current := table.Children[r.Row0].Children[r.Col0].Background
 	ui.Overlay(c, func() {
-		bar := ui.Row(c.Key("cell-toolbar")).Absolute().Left(bounds.X + x).Top(bounds.Y + y).Height(40).PaddingX(8).Gap(8).AlignItems(ui.Center)
+		bar := ui.Row(c.Key("cell-toolbar")).Absolute().Left(bounds.X + x).Top(bounds.Y + y).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center)
 		e.popover(c, bar).Children(func() {
 			if !single && markButton(c, e.page, "cell:merge", iconMerge, i18n.T("合并单元格"), false).Clicked() {
 				e.Engine.MergeCells(id, r)

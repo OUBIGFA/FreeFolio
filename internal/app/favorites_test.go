@@ -168,7 +168,7 @@ func drag(tt *ui.Tester, from, to string, dy float32, over func()) {
 // one light, for review.
 func TestFavoritesSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render the favorites")
-	for _, n := range []int{1, 3, 5} {
+	for _, n := range []int{1, 3, 5, 12, 24} {
 		for _, dark := range []bool{false, true} {
 			name := fmt.Sprintf("favorites-%d", n)
 			if dark {
@@ -360,5 +360,29 @@ func TestRenameFavorite(t *testing.T) {
 	tt.Advance(time.Second)
 	if _, err := os.Stat(filepath.Join(home.Root, "Bye.md")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Many favorites scroll in a bounded strip: the space's title and its bar
+// keep their place in the sidebar.
+func TestManyFavoritesKeepSpaceInView(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1000, 600)
+	sp := a.state.ActiveSpace()
+	for i := 1; i < 24; i++ {
+		rel := fmt.Sprintf("Note %d.md", i)
+		os.WriteFile(filepath.Join(sp.Root, rel), []byte("# x\n"), 0o644)
+		a.state.ToggleFavorite(sp.ID, rel)
+	}
+	a.refreshTree()
+	for range 3 {
+		tt.Frame()
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	title, ok := tt.Find("空间标题")
+	bar, barOK := tt.Find("新建空间")
+	if !ok || !barOK || title.H < 1 || title.Y+title.H > bar.Y || bar.Y+bar.H > 600 {
+		t.Fatalf("favorites pushed the space out of view: title=%v (%v) bar=%v (%v)", title, ok, bar, barOK)
 	}
 }

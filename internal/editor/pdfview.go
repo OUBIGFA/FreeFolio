@@ -719,7 +719,7 @@ func PDFView(c *ui.Context, v *PDFViewer, opts PDFOptions) ui.Element {
 	root := ui.Row(c.Key("pdf-root")).Grow(1).WidthPercent(100).HeightPercent(100).MinWidth(0).MinHeight(0).Clip()
 	if v == nil || v.LoadErr != nil || v.Doc == nil || v.Doc.PageCount() == 0 {
 		root.Center().Background(t.Background).Children(func() {
-			card := ui.Column(c.Key("pdf-err")).MaxWidth(420).Padding(24).Gap(10).Radius(12).
+			card := ui.Column(c.Key("pdf-err")).MaxWidth(420).Padding(36).Gap(16).Radius(12).
 				Border(1, pg.TableLine).AlignItems(ui.Center)
 			card.Children(func() {
 				ui.Icon(c, iconFileDoc).FontSize(28).TextColor(t.TextMuted)
@@ -736,7 +736,7 @@ func PDFView(c *ui.Context, v *PDFViewer, opts PDFOptions) ui.Element {
 				ui.Text(c, title).FontSize(15).FontWeight(600).TextColor(t.Text)
 				ui.Text(c, detail).FontSize(13).TextColor(t.TextMuted)
 				if opts.RevealFile != nil {
-					btn := ui.ButtonBase(c.Key("pdf-reveal-err")).Height(30).PaddingX(12).Radius(8).
+					btn := ui.ButtonBase(c.Key("pdf-reveal-err")).Height(30).PaddingX(20).Radius(8).
 						Border(1, pg.TableLine).Center().Cursor(ui.CursorPointer)
 					if btn.Hovered() {
 						btn.Background(pg.Hover)
@@ -1134,13 +1134,13 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 		Background(t.Background).BorderWidth(0, 1, 0, 0).BorderColor(pg.TableLine)
 	rail.Children(func() {
 		hasOutlines := len(v.outlinesFlat) > 0
-		hdr := ui.Row(c.Key("pdf-side-hdr")).Height(40).PaddingX(10).Gap(4).AlignItems(ui.Center).
+		hdr := ui.Row(c.Key("pdf-side-hdr")).Height(40).PaddingX(16).Gap(8).AlignItems(ui.Center).
 			BorderWidth(0, 0, 1, 0).BorderColor(pg.TableLine)
 		hdr.Children(func() {
 			if hasOutlines {
 				for idx, name := range []string{i18n.T("缩略图"), i18n.T("目录")} {
 					active := v.SidebarTab == idx
-					tab := ui.ButtonBase(c.Key(fmt.Sprintf("pdf-tab:%d", idx))).Height(26).PaddingX(10).Radius(6).
+					tab := ui.ButtonBase(c.Key(fmt.Sprintf("pdf-tab:%d", idx))).Height(26).PaddingX(16).Radius(8).
 						Center().Cursor(ui.CursorPointer)
 					if active {
 						tab.Background(t.Accent.Alpha(0.14))
@@ -1162,10 +1162,10 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 				}
 			} else {
 				ui.Text(c, fmt.Sprintf(i18n.T("缩略图 · %d 页"), v.PageCount())).
-					FontSize(12.5).FontWeight(600).TextColor(t.TextMuted).PaddingX(4)
+					FontSize(12.5).FontWeight(600).TextColor(t.TextMuted).PaddingX(8)
 			}
 			ui.Box(c).Grow(1)
-			closeBtn := ui.ButtonBase(c.Key("pdf-side-close")).Size(24, 24).Radius(6).Center().
+			closeBtn := ui.ButtonBase(c.Key("pdf-side-close")).Size(24, 24).Radius(8).Center().
 				Cursor(ui.CursorPointer).Tooltip(i18n.T("收起 (⇧⌘O)"))
 			if closeBtn.Hovered() {
 				closeBtn.Background(pg.Hover)
@@ -1180,12 +1180,12 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 		if hasOutlines && v.SidebarTab == 1 {
 			ui.Scroll(c.Key("pdf-outline-scroll")).Grow(1).MinHeight(0).TrackScroll(&v.OutlineScroll).Children(func() {
-				list := ui.Column(c.Key("pdf-outline-list")).Padding(8).Gap(2)
+				list := ui.Column(c.Key("pdf-outline-list")).Padding(12).Gap(4)
 				list.Children(func() {
 					for i, item := range v.outlinesFlat {
 						active := item.page == v.CurrentPage
 						row := ui.Row(c.Key(fmt.Sprintf("pdf-out:%d", i))).Height(30).
-							Padding(0, 8, 0, float32(8+item.depth*12)).Gap(6).Radius(7).
+							Padding(0, 12, 0, float32(8+item.depth*12)).Gap(8).Radius(8).
 							AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(item.title)
 						if active {
 							row.Background(t.Accent.Alpha(0.13))
@@ -1239,7 +1239,7 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 					cell := ui.Column(c.Key(fmt.Sprintf("pdf-th:%d", pageIdx))).
 						Absolute().Left(10).Top(8+float32(pageIdx)*itemH).Size(pdfSidebarW-20, itemH-6).
-						Radius(9).AlignItems(ui.Center).Justify(ui.Center).Gap(6).
+						Radius(9).AlignItems(ui.Center).Justify(ui.Center).Gap(8).
 						Cursor(ui.CursorPointer)
 					if active {
 						cell.Background(t.Accent.Alpha(0.11))
@@ -1249,8 +1249,8 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 					bmp := v.thumbBitmap(pageIdx, invalidate)
 					cell.Children(func() {
-						sheet := ui.Box(c.Key("sheet")).Size(boxW, boxH).Radius(4).
-							Background(ui.RGB(255, 255, 255)).Shadow(0, 2, 6, 0, ui.RGBA(0, 0, 0, 0.11))
+						sheet := ui.Box(c.Key("sheet")).Size(boxW, boxH).Radius(8).
+							Background(ui.RGB(255, 255, 255))
 						if active {
 							sheet.Border(2, t.Accent)
 						} else {
@@ -1282,14 +1282,14 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 func (v *PDFViewer) findBarView(c *ui.Context, t *ui.Theme, pg Page, invalidate func()) {
 	bar := ui.Row(c.Key("pdf-find-bar")).Absolute().Right(16).Top(12).Width(440).Height(38).
-		PaddingX(10).Gap(6).Radius(10).AlignItems(ui.Center).
+		PaddingX(16).Gap(8).Radius(10).AlignItems(ui.Center).
 		Background(pg.Popover).Border(1, pg.TableLine).Shadow(0, 6, 20, 0, pg.MathShadow)
 
 	bar.Children(func() {
 		ui.Icon(c, iconSearchPDF).FontSize(14).TextColor(t.TextMuted)
 		in := ui.TextInput(c.Key("pdf-find-input"), &v.FindQuery).
 			Placeholder(i18n.T("在 PDF 中查找")).Label(i18n.T("在 PDF 中查找")).
-			FontSize(13).Padding(4, 4).Grow(1).MinWidth(0)
+			FontSize(13).Padding(8, 8).Grow(1).MinWidth(0)
 		if v.FindFocus {
 			in.Focus()
 			v.FindFocus = false
@@ -1318,7 +1318,7 @@ func (v *PDFViewer) findBarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 		for _, tg := range findToggles(&v.FindOpts) {
 			tip := i18n.T(tg.label) + " (" + tg.combo.Label() + ")"
-			b := ui.ToggleBase(c.Key("pdf-"+tg.key), tg.on).Size(24, 24).Radius(4).Center().Label(i18n.T(tg.label)).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+			b := ui.ToggleBase(c.Key("pdf-"+tg.key), tg.on).Size(24, 24).Radius(8).Center().Label(i18n.T(tg.label)).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 			color := pg.CodeText
 			switch {
 			case *tg.on:
@@ -1365,7 +1365,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 	holder := ui.Row(c.Key("pdf-island-wrap")).Absolute().Left(0).Right(0).Bottom(14).
 		Justify(ui.Center).PassThrough()
 	holder.Children(func() {
-		island := ui.Row(c.Key("pdf-island")).Height(36).PaddingX(8).Gap(3).Radius(11).
+		island := ui.Row(c.Key("pdf-island")).Height(36).PaddingX(12).Gap(4).Radius(11).
 			AlignItems(ui.Center).Background(bg).Border(1, border).
 			Shadow(0, 6, 22, 0, pg.MathShadow)
 
@@ -1385,7 +1385,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 
 			if v.PageInputOpen {
 				pin := ui.TextInput(c.Key("pdf-page-in"), &v.PageInputText).Width(56).FontSize(12.5).
-					Padding(2, 6).Label(i18n.T("跳转到页码"))
+					Padding(4, 8).Label(i18n.T("跳转到页码"))
 				if v.PageInputFocus {
 					pin.Focus()
 					v.PageInputFocus = false
@@ -1410,7 +1410,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 					return false
 				})
 			} else {
-				pagePill := ui.ButtonBase(c.Key("pdf-page-pill")).Height(26).PaddingX(8).Radius(7).
+				pagePill := ui.ButtonBase(c.Key("pdf-page-pill")).Height(26).PaddingX(12).Radius(8).
 					Center().Cursor(ui.CursorPointer).Tooltip(i18n.T("点击输入页码跳转"))
 				if pagePill.Hovered() {
 					pagePill.Background(pg.Hover)
@@ -1438,7 +1438,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 				v.SetZoom(v.effectiveZoom() / 1.2)
 			}
 
-			zReset := ui.ButtonBase(c.Key("pdf-btn-zpct")).Height(26).PaddingX(7).Radius(7).
+			zReset := ui.ButtonBase(c.Key("pdf-btn-zpct")).Height(26).PaddingX(12).Radius(8).
 				Center().Cursor(ui.CursorPointer).Tooltip(i18n.T("重置为适应宽度 (⌘0)"))
 			if zReset.Hovered() {
 				zReset.Background(pg.Hover)
@@ -1522,7 +1522,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 
 			if opts.Done != nil {
 				pdfIslandDivider(c, pg)
-				doneBtn := ui.ButtonBase(c.Key("pdf-btn-done")).Height(26).PaddingX(10).Radius(7).
+				doneBtn := ui.ButtonBase(c.Key("pdf-btn-done")).Height(26).PaddingX(16).Radius(8).
 					Background(t.Accent).Center().Cursor(ui.CursorPointer)
 				doneBtn.Children(func() {
 					ui.Text(c, i18n.T("完成")).FontSize(12).FontWeight(600).TextColor(t.AccentText).NoWrap()
@@ -1544,7 +1544,7 @@ func pdfIconBtn(c *ui.Context, key string, icon *ui.SVG, tip string, disabled bo
 }
 
 func pdfIconBtnActive(c *ui.Context, key string, icon *ui.SVG, tip string, disabled, active bool, pg Page, t *ui.Theme) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).Size(28, 28).Radius(7).Center().Tooltip(tip)
+	btn := ui.ButtonBase(c.Key(key)).Size(28, 28).Radius(8).Center().Tooltip(tip)
 	if disabled {
 		btn.Disabled(true)
 	} else {

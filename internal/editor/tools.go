@@ -82,7 +82,7 @@ func (e *Editor) insertItemAfter(prepare func(), item insertion) {
 // formatted from the bar over a selection, blocks from "/", the "+" and the
 // handle beside each block, and everything from the command bar.
 func (e *Editor) Corner(c *ui.Context) {
-	ui.Row(c.Key("page-corner")).Gap(2).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("page-corner")).Gap(4).AlignItems(ui.Center).Children(func() {
 		e.WordButton(c)
 		e.actionButtons(c)
 	})
@@ -90,7 +90,7 @@ func (e *Editor) Corner(c *ui.Context) {
 
 // ActionsCorner holds the format menu and read-only lock without the word count.
 func (e *Editor) ActionsCorner(c *ui.Context) {
-	ui.Row(c.Key("page-corner")).Gap(2).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("page-corner")).Gap(4).AlignItems(ui.Center).Children(func() {
 		e.actionButtons(c)
 	})
 }
@@ -250,7 +250,7 @@ func (e *Editor) emojiGrid(c *ui.Context, id string, done func()) {
 		done()
 	}
 	items := append([]string{""}, calloutEmoji...)
-	ui.Column(c).Gap(2).Children(func() {
+	ui.Column(c).Gap(4).Children(func() {
 		for row := 0; row < len(items); row += 8 {
 			ui.Row(c.Key(row)).Justify(ui.SpaceBetween).Children(func() {
 				for _, emoji := range items[row:min(row+8, len(items))] {
@@ -258,7 +258,7 @@ func (e *Editor) emojiGrid(c *ui.Context, id string, done func()) {
 					if emoji != "" {
 						label = i18n.T("图标：") + emoji
 					}
-					cell := ui.ButtonBase(c.Key("emoji:"+emoji)).Size(26, 26).Radius(4).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+					cell := ui.ButtonBase(c.Key("emoji:"+emoji)).Size(26, 26).Radius(8).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 					if b.Emoji == emoji {
 						cell.Background(e.page.TurnActive)
 					} else if cell.Hovered() {
@@ -291,7 +291,7 @@ func (e *Editor) colorSwatches(c *ui.Context, id string, done func()) {
 	if b == nil {
 		return
 	}
-	ui.Row(c).Gap(6).Children(func() {
+	ui.Row(c).Gap(8).Children(func() {
 		for _, tone := range document.CalloutColors {
 			hue := e.calloutHue(tone, t)
 			name := CalloutName(tone)
@@ -448,7 +448,7 @@ func countWords(text string) int {
 // the selection already has.
 func toolButton(c *ui.Context, key string, icon *ui.SVG, tip string, on bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(30, 30).Radius(7).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	b := ui.ButtonBase(c.Key(key)).Size(30, 30).Radius(8).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 	color := t.Text.Alpha(.68)
 	if b.Hovered() {
 		b.Background(t.Text.Alpha(.06))
@@ -550,10 +550,10 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 			panel := ui.Column(c.Key("callout-colors")).Absolute().Left(x).Top(y).Width(230)
 			e.popover(c, panel).Children(func() {
 				ui.Scroll(c.Key("callout-colors-scroll")).MaxHeight(max(72, maxH-2)).Children(func() {
-					ui.Column(c).Padding(10).Gap(6).Children(func() {
+					ui.Column(c).Padding(16).Gap(8).Children(func() {
 						ui.Text(c, i18n.T("高亮块颜色")).FontSize(12).TextColor(t.Text)
 						e.colorSwatches(c, e.colorID, func() { e.colorOpen = false })
-						ui.Text(c, i18n.T("图标")).FontSize(12).TextColor(t.Text).Margin(6, 0, 0, 0)
+						ui.Text(c, i18n.T("图标")).FontSize(12).TextColor(t.Text).Margin(8, 0, 0, 0)
 						e.emojiGrid(c, e.colorID, func() { e.colorOpen = false })
 					})
 				})
@@ -576,10 +576,10 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 		}
 		ui.Overlay(c, func() {
 			ui.Column(c.Key("code-languages")).Absolute().Left(x).Top(y).Width(180).
-				Padding(6).Radius(10).Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, t.Text.Alpha(.14)).KeepFocus().Children(func() {
+				Padding(8).Radius(10).Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).KeepFocus().Children(func() {
 				ui.Scroll(c).MaxHeight(min(280, maxH-14)).Children(func() {
 					for _, l := range codeLanguages {
-						row := ui.ButtonBase(c.Key("lang:" + l.name)).Height(30).PaddingX(8).Radius(6).KeepFocus().Label(i18n.T("代码语言：") + i18n.T(l.label)).Cursor(ui.CursorPointer)
+						row := ui.ButtonBase(c.Key("lang:" + l.name)).Height(30).PaddingX(12).Radius(8).KeepFocus().Label(i18n.T("代码语言：") + i18n.T(l.label)).Cursor(ui.CursorPointer)
 						if row.Hovered() {
 							row.Background(t.Text.Alpha(.05))
 						}
@@ -753,7 +753,7 @@ func (e *Editor) wordButton(c *ui.Context, maxWidth, height float32) {
 		shown = pickWordCountLabel(c, maxWidth, count, fmt.Sprintf("%d/%d", selWords, words), fmt.Sprintf("%d", selWords))
 	}
 	reached := goal > 0 && words >= goal
-	b := ui.ButtonBase(c.Key("word-count")).Height(height).PaddingX(6).Radius(7).Label(count).
+	b := ui.ButtonBase(c.Key("word-count")).Height(height).PaddingX(8).Radius(8).Label(count).
 		Tooltip(i18n.T("字数（中文按字、英文按词）· 点击设置字数目标")).KeepFocus().Cursor(ui.CursorPointer)
 	if maxWidth > 0 {
 		b.MaxWidth(maxWidth).Shrink(1).MinWidth(0)
@@ -762,7 +762,7 @@ func (e *Editor) wordButton(c *ui.Context, maxWidth, height float32) {
 		b.Background(t.Text.Alpha(.06))
 	}
 	b.Children(func() {
-		ui.Column(c).Gap(3).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).Gap(4).AlignItems(ui.Center).Children(func() {
 			color := t.TextMuted
 			if reached {
 				color = t.Accent
@@ -780,8 +780,8 @@ func (e *Editor) wordButton(c *ui.Context, maxWidth, height float32) {
 					barW = min(barW, max(16, maxWidth-12))
 				}
 				done := float32(min(words, goal)) / float32(goal)
-				ui.Box(c).Size(barW, 2).Radius(1).Background(t.Text.Alpha(.1)).Children(func() {
-					ui.Box(c).Size(barW*done, 2).Radius(1).Background(t.Accent)
+				ui.Box(c).Size(barW, 2).Radius(8).Background(t.Text.Alpha(.1)).Children(func() {
+					ui.Box(c).Size(barW*done, 2).Radius(8).Background(t.Accent)
 				})
 			}
 		})
@@ -844,7 +844,7 @@ func (e *Editor) goalPopover(c *ui.Context, anchor ui.Element) {
 		caption = t.TextMuted
 	}
 	ui.Overlay(c, func() {
-		panel := ui.Column(c.Key("goal-popover")).Absolute().Left(x).Top(y).Width(popW).Padding(12).Gap(8)
+		panel := ui.Column(c.Key("goal-popover")).Absolute().Left(x).Top(y).Width(popW).Padding(20).Gap(12)
 		e.popover(c, panel)
 		if e.page.Popover == (ui.Color{}) {
 			panel.Background(t.Background)
@@ -867,7 +867,7 @@ func (e *Editor) goalPopover(c *ui.Context, anchor ui.Element) {
 				e.goalEditing = false
 				e.RequestFocus = true
 			}
-			ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
+			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
 				if ui.Button(c.Key("goal-cancel"), i18n.T("取消")).Clicked() {
 					e.goalEditing = false
 				}

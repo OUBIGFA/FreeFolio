@@ -418,7 +418,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 			Shadow(0, 2, 12, 0, e.page.MathShadow).Clip()
 		card.Children(func() {
 			// Compact card header bound to a single linked view.
-			hdr := ui.Row(c.Key("hdr")).Height(34).Padding(0, 8, 0, 12).Gap(6).AlignItems(ui.Center).
+			hdr := ui.Row(c.Key("hdr")).Height(34).Padding(0, 12, 0, 20).Gap(8).AlignItems(ui.Center).
 				Background(t.Background.Mix(t.Text, 0.025)).BorderWidth(0, 0, 1, 0).BorderColor(t.Border)
 			hdr.ContextMenu(func(m *ui.Menu) {
 				if !e.ReadOnly && spec.Target != "" {
@@ -449,8 +449,8 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 					ui.Icon(c, dbview.ViewIcon(boundView.Type)).FontSize(12).TextColor(t.TextMuted)
 					ui.Text(c, embeddedViewDisplayName(boundView.Name, boundView.Type)).FontSize(12.5).FontWeight(500).TextColor(t.Text).SingleLine().MinWidth(0)
 				}
-				ui.Box(c).Padding(2, 6).Radius(4).Background(t.Accent.Alpha(0.10)).Shrink(0).Children(func() {
-					ui.Text(c, i18n.T("关联视图")).FontSize(10.5).FontWeight(500).TextColor(t.Accent).SingleLine()
+				ui.Box(c).Padding(4, 8).Radius(8).Background(t.Accent.Alpha(0.10)).Shrink(0).Children(func() {
+					ui.Text(c, i18n.T("关联视图")).FontSize(11).FontWeight(500).TextColor(t.Accent).SingleLine()
 				})
 				ui.Spacer(c)
 
@@ -561,7 +561,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 					e.updateDatabaseBlockSpec(id, nextSpec, nextSnap)
 				}
 			} else {
-				ui.Column(c.Key("missing")).Grow(1).Center().Gap(8).Padding(16).Children(func() {
+				ui.Column(c.Key("missing")).Grow(1).Center().Gap(12).Padding(24).Children(func() {
 					ui.Icon(c, iconDatabase).FontSize(22).TextColor(t.TextMuted)
 					msg := i18n.T("尚未关联数据库")
 					if spec.Target != "" {
@@ -572,7 +572,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 					}
 					ui.Text(c, msg).FontSize(12.5).TextColor(t.TextMuted).SingleLine()
 					if !e.ReadOnly {
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 							if e.listDatabases != nil {
 								pickBtn := dbHeaderBtn(c, "pick-missing", nil, i18n.T("选择数据库…"), "", t, e.page)
 								pickBtn.PopoverMenuButton(func(m *ui.Menu) {
@@ -606,7 +606,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 		// Bottom drag handle for resizing inline height.
 		if !e.ReadOnly {
 			grip := ui.Box(c.Key("db-resize:"+id)).Absolute().Left(box.X+box.W/2-36).Top(box.Y+box.H-5).
-				Size(72, 10).Radius(5).Cursor(ui.CursorResizeNS).Tooltip(i18n.T("拖动调整视图高度"))
+				Size(72, 10).Radius(8).Cursor(ui.CursorResizeNS).Tooltip(i18n.T("拖动调整视图高度"))
 			if grip.Hovered() || e.dbDragID == id {
 				grip.Background(t.Accent.Alpha(0.35))
 			} else {
@@ -641,7 +641,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 }
 
 func dbHeaderBtn(c *ui.Context, key string, icon *ui.SVG, label, tip string, t *ui.Theme, pg Page) ui.Element {
-	btn := ui.ButtonBase(c.Key(key)).Height(24).PaddingX(7).Radius(5).Gap(4).AlignItems(ui.Center).
+	btn := ui.ButtonBase(c.Key(key)).Height(24).PaddingX(12).Radius(8).Gap(8).AlignItems(ui.Center).
 		Cursor(ui.CursorPointer).Role(ui.RoleButton)
 	if label != "" {
 		btn.Label(label)
@@ -702,11 +702,11 @@ func (e *Editor) databasePickerControl(c *ui.Context, surface ui.Element, o Opti
 			return
 		}
 		panel := ui.Column(c.Key("db-picker")).Absolute().Left(x).Top(y).Width(pickerW).MaxHeight(maxH).
-			Padding(8).Gap(6)
+			Padding(12).Gap(8)
 		e.popover(c, panel).Children(func() {
 			in := ui.TextInput(c.Key("db-pick-q"), &e.dbPickerQuery).
 				Placeholder(i18n.T("搜索要关联的数据库或视图…")).Label(i18n.T("搜索要关联的数据库或视图")).
-				Height(30).Padding(4, 8).Radius(6).Background(t.Background).TextColor(t.Text).AutoFocus()
+				Height(30).Padding(8, 12).Radius(8).Background(t.Background).TextColor(t.Text).AutoFocus()
 			if in.Shortcut(0, ui.KeyEscape) {
 				e.dbPickerOpen = false
 				e.RequestFocus = true
@@ -765,23 +765,23 @@ func (e *Editor) databasePickerControl(c *ui.Context, surface ui.Element, o Opti
 			}
 
 			ui.Scroll(c.Key("db-pick-scroll")).MaxHeight(216).MinWidth(0).Children(func() {
-				ui.Column(c).Gap(2).Children(func() {
+				ui.Column(c).Gap(4).Children(func() {
 					if len(groups) == 0 {
-						ui.Text(c, i18n.T("没有匹配的视图")).FontSize(12.5).TextColor(t.TextMuted).Padding(6, 4)
+						ui.Text(c, i18n.T("没有匹配的视图")).FontSize(12.5).TextColor(t.TextMuted).Padding(8, 8)
 						return
 					}
 					for _, grp := range groups {
 						dbi := grp.dbi
 						if len(grp.views) > 0 {
-							ui.Row(c.Key("pick-hdr:"+dbi.RelPath)).Height(24).Padding(2, 8, 0, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+							ui.Row(c.Key("pick-hdr:"+dbi.RelPath)).Height(24).Padding(4, 12, 0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Icon(c, iconDatabase).FontSize(12).TextColor(t.Accent)
 								ui.Text(c, dbi.Title).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
 							})
 							for _, v := range grp.views {
 								vv := v
 								vName := embeddedViewDisplayName(vv.Name, vv.Type)
-								row := ui.Row(c.Key("pick:"+dbi.RelPath+"/"+vv.ID)).Height(28).Padding(0, 8, 0, 22).Radius(6).
-									Gap(7).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+								row := ui.Row(c.Key("pick:"+dbi.RelPath+"/"+vv.ID)).Height(28).Padding(0, 12, 0, 32).Radius(8).
+									Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 									Role(ui.RoleOption).Label(dbi.Title + " / " + vName)
 								if row.Hovered() {
 									row.Background(e.page.Hover)
@@ -798,8 +798,8 @@ func (e *Editor) databasePickerControl(c *ui.Context, surface ui.Element, o Opti
 							continue
 						}
 
-						row := ui.Row(c.Key("pick:"+dbi.RelPath)).Height(30).Padding(0, 8).Radius(6).
-							Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+						row := ui.Row(c.Key("pick:"+dbi.RelPath)).Height(30).Padding(0, 12).Radius(8).
+							Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 							Role(ui.RoleOption).Label(dbi.Title)
 						if row.Hovered() {
 							row.Background(e.page.Hover)

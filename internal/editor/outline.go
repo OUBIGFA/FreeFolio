@@ -249,7 +249,7 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	}
 	shown := pane.Animate("outline-open", target, outlineSlide)
 	if shown < 1 {
-		open := ui.ButtonBase(c.Key("outline-open")).Absolute().Right(barWidth+16).Top(s.buttonTop).Size(28, 28).Radius(6).Center().
+		open := ui.ButtonBase(c.Key("outline-open")).Absolute().Right(barWidth+24).Top(s.buttonTop).Size(28, 28).Radius(8).Center().
 			Label(i18n.T("展开目录")).Tooltip(i18n.T("展开目录")).KeepFocus().Cursor(ui.CursorPointer).Opacity(1 - shown)
 		color := t.Text.Alpha(.55)
 		if open.Hovered() {
@@ -271,9 +271,9 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 		bottom += scrollEndsH + 16
 	}
 	panel := ui.Column(c.Key("outline")).Absolute().Right(barWidth).Top(0).Width(s.width).Height(e.viewport).
-		Padding(s.buttonTop, 16, bottom, 12).Gap(8).Opacity(shown)
+		Padding(s.buttonTop, 24, bottom, 20).Gap(12).Opacity(shown)
 	panel.Children(func() {
-		close := ui.ButtonBase(c.Key("outline-close")).Size(28, 28).Radius(6).Center().AlignSelf(ui.End).
+		close := ui.ButtonBase(c.Key("outline-close")).Size(28, 28).Radius(8).Center().AlignSelf(ui.End).
 			Label(i18n.T("收起目录")).Tooltip(i18n.T("收起目录")).KeepFocus().Cursor(ui.CursorPointer)
 		color := t.Text.Alpha(.55)
 		if close.Hovered() {
@@ -348,7 +348,7 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 	// As tall as its entries, within floatPanelMax of the view: the list
 	// scrolls past that.
 	panel := ui.Column(c.Key("outline")).Absolute().Right(right).Top(s.buttonTop-6).
-		Width(min(float32(outlineWidth), s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(6).Radius(10).
+		Width(min(float32(outlineWidth), s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8).Radius(10).
 		Background(e.page.Popover).Border(1, t.Text.Alpha(.12)).KeepFocus().
 		Role(ui.RoleDialog).Label(i18n.T("目录")).Opacity(shown)
 	panel.Children(func() { e.outlineList(c) })
@@ -439,8 +439,8 @@ func (e *Editor) outlineList(c *ui.Context) {
 			for i := a; i < z; i++ {
 				item := *e.indexedOutline(i)
 				on := i == active
-				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(outlineRow).Radius(6).
-					Padding(0, 8, 0, 8+float32(min(item.level-top, 4))*outlineIndent).
+				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(outlineRow).Radius(8).
+					Padding(0, 12, 0, 8+float32(min(item.level-top, 4))*outlineIndent).
 					Label(i18n.T("跳到 ") + item.text).Tooltip(item.text).KeepFocus().Cursor(ui.CursorPointer)
 				if item.id != title {
 					row.Drag(outlineDrag{item.id})

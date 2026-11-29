@@ -177,6 +177,6 @@ func (a *App) draftState(c *ui.Context) {
 	}
 	ui.Column(c).Grow(1).Center().Gap(16).Children(func() {
 		a.spaceGlyph(c, f.icon, f.symbol, f.image, name, 40, t.Accent)
-		ui.Text(c, name).FontSize(20).Bold()
+		ui.Text(c, name).FontSize(20).FontWeight(600)
 	})
 }

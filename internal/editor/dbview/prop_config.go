@@ -37,11 +37,11 @@ func propertyConfigPopover(
 			w = 372
 		}
 
-		ui.Column(c.Key("prop-cfg-box:" + prop.ID)).Width(w).Gap(10).Padding(8).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+		ui.Column(c.Key("prop-cfg-box:" + prop.ID)).Width(w).Gap(16).Padding(12).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, PropertyIcon(prop.Type)).FontSize(14).TextColor(pal.Accent)
 				ui.Text(c, prop.Name+" · "+propertyTypeLabel(prop.Type)).FontSize(13.5).FontWeight(600).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
-				cls := ui.Box(c.Key("cfg-close")).Size(22, 22).Radius(4).Center().Cursor(ui.CursorPointer).
+				cls := ui.Box(c.Key("cfg-close")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
 					Role(ui.RoleButton).Label(i18n.T("关闭"))
 				if cls.Hovered() {
 					cls.Background(pal.RowHover)
@@ -106,7 +106,7 @@ func renderRelationConfigSection(
 
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("目标数据库")).FontSize(12.5).TextColor(pal.Text)
-		tb := ui.Button(c.Key("cfg-rel-target"), targetLbl).Height(28).Padding(0, 10)
+		tb := ui.Button(c.Key("cfg-rel-target"), targetLbl).Height(28).Padding(0, 16)
 		tb.PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item(i18n.T("当前数据库（自关联）")).Checked(cfg.TargetDB == "").Chosen() {
 				next := prop.Clone()
@@ -146,20 +146,20 @@ func renderRelationConfigSection(
 		saveProp(next)
 	})
 
-	ui.Column(c).Gap(6).Padding(6).Radius(7).Background(pal.Surface).Children(func() {
+	ui.Column(c).Gap(8).Padding(8).Radius(8).Background(pal.Surface).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Text(c, i18n.T("双向关联")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
 			if cfg.SyncedPropID != "" {
 				bg, fg := TagColors(pal.Dark, "green")
-				ui.Box(c).Padding(2, 7).Radius(5).Background(bg).Children(func() {
+				ui.Box(c).Padding(4, 12).Radius(8).Background(bg).Children(func() {
 					ui.Text(c, i18n.T("已同步")).FontSize(11).FontWeight(500).TextColor(fg)
 				})
 			}
 		})
 		ui.TextInput(c.Key("cfg-rel-back"), &st.EditRelationBackName).
 			Placeholder(i18n.T("对端属性名称…")).Label(i18n.T("对端属性名称")).
-			Height(30).Padding(4, 8).Radius(6).Background(pal.Paper).Border(1, pal.Border).TextColor(pal.Text)
-		if ui.PrimaryButton(c.Key("cfg-rel-sync"), i18n.T("启用双向关联")).Height(28).Padding(0, 12).Clicked() {
+			Height(30).Padding(8, 12).Radius(8).Background(pal.Paper).Border(1, pal.Border).TextColor(pal.Text)
+		if ui.PrimaryButton(c.Key("cfg-rel-sync"), i18n.T("启用双向关联")).Height(28).Padding(0, 20).Clicked() {
 			if _, err := st.Store.SetupTwoWayRelation(prop.ID, cfg.TargetDB, st.EditRelationBackName); err != nil {
 				if opts.OnNotify != nil {
 					opts.OnNotify(err.Error())
@@ -210,7 +210,7 @@ func renderRollupConfigSection(
 
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("关联属性")).FontSize(12.5).TextColor(pal.Text)
-		rb := ui.Button(c.Key("cfg-ro-rel"), relName).Height(28).Padding(0, 10)
+		rb := ui.Button(c.Key("cfg-ro-rel"), relName).Height(28).Padding(0, 16)
 		rb.PopoverMenuButton(func(m *ui.Menu) {
 			if len(relProps) == 0 {
 				m.Item(i18n.T("暂无关联属性")).Disabled(true)
@@ -252,7 +252,7 @@ func renderRollupConfigSection(
 
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("目标属性")).FontSize(12.5).TextColor(pal.Text)
-		tb := ui.Button(c.Key("cfg-ro-tgt"), targetName).Height(28).Padding(0, 10)
+		tb := ui.Button(c.Key("cfg-ro-tgt"), targetName).Height(28).Padding(0, 16)
 		tb.PopoverMenuButton(func(m *ui.Menu) {
 			if len(targetProps) == 0 {
 				m.Item(i18n.T("请先配置关联属性")).Disabled(true)
@@ -293,7 +293,7 @@ func renderRollupConfigSection(
 	}
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("计算方式")).FontSize(12.5).TextColor(pal.Text)
-		ab := ui.Button(c.Key("cfg-ro-agg"), aggregationLabel(rcfg.Calculate)).Height(28).Padding(0, 10)
+		ab := ui.Button(c.Key("cfg-ro-agg"), aggregationLabel(rcfg.Calculate)).Height(28).Padding(0, 16)
 		ab.PopoverMenuButton(func(m *ui.Menu) {
 			for _, agg := range rollupAggs {
 				cand := agg
@@ -320,21 +320,21 @@ func renderFormulaConfigSection(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Column(c).Gap(6).Children(func() {
+	ui.Column(c).Gap(8).Children(func() {
 		ui.Text(c, i18n.T("公式表达式")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
 		ui.TextArea(c.Key("cfg-fm-expr"), &st.EditFormulaExpr).
-			MinHeight(82).Padding(8, 10).Radius(7).
+			MinHeight(82).Padding(12, 16).Radius(8).
 			Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text).
 			Placeholder(i18n.T(`if(prop("权重") >= 80, "高优", "常规")`)).Label(i18n.T("公式表达式"))
 
 		// Property quick-insert chips.
-		ui.Row(c.Key("cfg-fm-chips")).Wrap().Gap(4).Children(func() {
+		ui.Row(c.Key("cfg-fm-chips")).Wrap().Gap(8).Children(func() {
 			for _, p := range db.Properties {
 				if p.ID == prop.ID {
 					continue
 				}
 				cand := p
-				chip := ui.Button(c.Key("fmc:"+cand.ID), cand.Name).Height(22).Padding(0, 7)
+				chip := ui.Button(c.Key("fmc:"+cand.ID), cand.Name).Height(22).Padding(0, 12)
 				if chip.Clicked() {
 					st.EditFormulaExpr += fmt.Sprintf(`prop(%q)`, cand.Name)
 				}
@@ -345,7 +345,7 @@ func renderFormulaConfigSection(
 				{"round()", i18n.T(`round(值, 2)`)},
 			} {
 				sc := snip
-				if ui.Button(c.Key("fms:"+sc.label), sc.label).Height(22).Padding(0, 7).Clicked() {
+				if ui.Button(c.Key("fms:"+sc.label), sc.label).Height(22).Padding(0, 12).Clicked() {
 					st.EditFormulaExpr += sc.insert
 				}
 			}
@@ -372,8 +372,8 @@ func renderFormulaConfigSection(
 			}
 		}
 
-		ui.Row(c).Justify(ui.End).Padding(2, 0, 0, 0).Children(func() {
-			if ui.PrimaryButton(c.Key("cfg-fm-save"), i18n.T("保存公式")).Height(28).Padding(0, 14).
+		ui.Row(c).Justify(ui.End).Padding(4, 0, 0, 0).Children(func() {
+			if ui.PrimaryButton(c.Key("cfg-fm-save"), i18n.T("保存公式")).Height(28).Padding(0, 20).
 				Disabled(syntaxErr != nil).Clicked() {
 				next := prop.Clone()
 				next.Formula = &database.FormulaConfig{Expression: st.EditFormulaExpr}
@@ -417,7 +417,7 @@ func renderNumberFormatSection(
 	}
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("数字格式")).FontSize(12.5).TextColor(pal.Text)
-		fb := ui.Button(c.Key("cfg-num-fmt"), fmtLabel).Height(26).Padding(0, 8)
+		fb := ui.Button(c.Key("cfg-num-fmt"), fmtLabel).Height(26).Padding(0, 12)
 		fb.PopoverMenuButton(func(m *ui.Menu) {
 			for _, f := range formats {
 				cand := f
@@ -439,10 +439,10 @@ func renderNumberFormatSection(
 	}
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("展示样式")).FontSize(12.5).TextColor(pal.Text)
-		ui.Row(c.Key("cfg-num-show")).Gap(3).Children(func() {
+		ui.Row(c.Key("cfg-num-show")).Gap(4).Children(func() {
 			for _, s := range styles {
 				cand := s
-				btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 8)
+				btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 12)
 				if nc.ShowAs == cand.id {
 					btn.Background(pal.AccentSoft).TextColor(pal.Accent)
 				}

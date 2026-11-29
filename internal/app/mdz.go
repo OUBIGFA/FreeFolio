@@ -688,7 +688,7 @@ func (mz *mdzFeature) mdzCorner(c *ui.Context, d *document) {
 			}
 		}
 		ui.Row(c.Key("mdz-badge")).Height(22).PaddingX(12).Radius(8).Background(t.Text.Alpha(0.08)).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, "MDZ").FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).NoWrap()
+			ui.Text(c, "MDZ").FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
 		})
 		if m.hasActivePage() {
 			unpack := ui.ButtonBase(c.Key("mdz-unpack")).Height(28).PaddingX(16).Radius(8).Center().
@@ -851,7 +851,7 @@ func (mz *mdzFeature) mdzPageRail(c *ui.Context, d *document, dt *ui.Theme) {
 				}
 			}
 			ui.Box(c).Padding(4, 8).Radius(8).Background(dt.Text.Alpha(0.06)).Children(func() {
-				ui.Text(c, fmt.Sprintf("%d", len(m.pages))).FontSize(10.5).FontWeight(500).TextColor(dt.TextMuted).NoWrap()
+				ui.Text(c, fmt.Sprintf("%d", len(m.pages))).FontSize(11).FontWeight(500).TextColor(dt.TextMuted).NoWrap()
 			})
 		})
 		ui.Scroll(c.Key("mdz-rail-scroll")).Grow(1).MinHeight(0).Padding(8).Children(func() {

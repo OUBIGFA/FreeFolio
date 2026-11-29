@@ -692,9 +692,9 @@ const (
 // applies the last mark used, the arrow opens the mark picker.
 func (e *Editor) annotateSplit(c *ui.Context) {
 	pg := e.page
-	ui.Row(c.Key("float:annotate")).Height(24).Radius(4).Children(func() {
+	ui.Row(c.Key("float:annotate")).Height(24).Radius(8).Children(func() {
 		name := i18n.T(AnnotationNames[e.lastAnnotation])
-		apply := ui.ButtonBase(c.Key("float:annotate-apply")).Size(24, 24).Radius(4).Center().Label(i18n.T("手绘标注")).
+		apply := ui.ButtonBase(c.Key("float:annotate-apply")).Size(24, 24).Radius(8).Center().Label(i18n.T("手绘标注")).
 			Tooltip(i18n.T("手绘标注：") + name).KeepFocus().Cursor(ui.CursorPointer)
 		if apply.Hovered() {
 			apply.Background(pg.Hover)
@@ -708,7 +708,7 @@ func (e *Editor) annotateSplit(c *ui.Context) {
 		if apply.Clicked() {
 			e.Annotate(e.lastAnnotation, e.lastAnnotationColor)
 		}
-		open := ui.ButtonBase(c.Key("float:annotate-open")).Size(20, 24).Radius(4).Center().Label(i18n.T("选择标注")).Tooltip(i18n.T("选择手绘标注")).KeepFocus().Cursor(ui.CursorPointer)
+		open := ui.ButtonBase(c.Key("float:annotate-open")).Size(20, 24).Radius(8).Center().Label(i18n.T("选择标注")).Tooltip(i18n.T("选择手绘标注")).KeepFocus().Cursor(ui.CursorPointer)
 		if open.Hovered() || e.annotatePanel {
 			open.Background(pg.Hover)
 		}
@@ -734,21 +734,21 @@ func (e *Editor) annotationPanel(c *ui.Context, x, y float32) {
 	windowW, _ := c.Size()
 	x = max(8, min(x, windowW-annotationPanelWidth-8))
 	title := func(text string) {
-		ui.Text(c, text).FontSize(12).TextColor(t.Text).Margin(7, 0, 6, 0)
+		ui.Text(c, text).FontSize(12).TextColor(t.Text).Margin(12, 0, 8, 0)
 	}
 	color := style.AnnotationColor
 	if style.Annotation == "" {
 		color = e.lastAnnotationColor
 	}
-	panel := ui.Column(c.Key("annotation-panel")).Absolute().Left(x).Top(y).Width(annotationPanelWidth).Padding(4, 10, 12, 10)
+	panel := ui.Column(c.Key("annotation-panel")).Absolute().Left(x).Top(y).Width(annotationPanelWidth).Padding(8, 16, 20, 16)
 	e.popover(c, panel).Children(func() {
 		title(i18n.T("手绘标注"))
-		ui.Column(c).Gap(6).Children(func() {
+		ui.Column(c).Gap(8).Children(func() {
 			for row := 0; row < len(annotationLooks); row += 3 {
-				ui.Row(c.Key(row)).Gap(6).Children(func() {
+				ui.Row(c.Key(row)).Gap(8).Children(func() {
 					for _, look := range annotationLooks[row:min(row+3, len(annotationLooks))] {
 						name := i18n.T(AnnotationNames[look.name])
-						tile := ui.ButtonBase(c.Key("an:" + look.name)).Height(46).Grow(1).Basis(0).Radius(6).Label(name).
+						tile := ui.ButtonBase(c.Key("an:" + look.name)).Height(46).Grow(1).Basis(0).Radius(8).Label(name).
 							Tooltip(name).KeepFocus().Cursor(ui.CursorPointer)
 						switch {
 						case style.Annotation == look.name:
@@ -792,7 +792,7 @@ func (e *Editor) annotationPanel(c *ui.Context, x, y float32) {
 				}
 			}
 		})
-		remove := ui.ButtonBase(c.Key("annotation-remove")).Height(24).Margin(12, 0, 0, 0).Radius(6).Border(1, t.Border).Center().
+		remove := ui.ButtonBase(c.Key("annotation-remove")).Height(24).Margin(20, 0, 0, 0).Radius(8).Border(1, t.Border).Center().
 			Label(i18n.T("移除标注")).KeepFocus().Cursor(ui.CursorPointer)
 		if remove.Hovered() {
 			remove.Background(pg.Hover)
@@ -915,12 +915,12 @@ func (e *Editor) markBar(c *ui.Context, surface ui.Element) {
 	pg := e.page
 	t := c.Theme()
 	ui.Overlay(c, func() {
-		bar := ui.Column(c.Key("mark-bar")).Absolute().Left(x).Top(y).Width(w).Padding(6, 8, 6, 8).Gap(4)
+		bar := ui.Column(c.Key("mark-bar")).Absolute().Left(x).Top(y).Width(w).Padding(8, 12, 8, 12).Gap(8)
 		e.popover(c, bar).Children(func() {
-			ui.Row(c).Gap(2).Children(func() {
+			ui.Row(c).Gap(4).Children(func() {
 				for _, look := range annotationLooks {
 					name := i18n.T(AnnotationNames[look.name])
-					b := ui.ButtonBase(c.Key("mk:"+look.name)).Size(26, 26).Radius(4).Label(i18n.T("改为") + name).Tooltip(name).KeepFocus().Cursor(ui.CursorPointer)
+					b := ui.ButtonBase(c.Key("mk:"+look.name)).Size(26, 26).Radius(8).Label(i18n.T("改为") + name).Tooltip(name).KeepFocus().Cursor(ui.CursorPointer)
 					switch {
 					case run.variant == look.name:
 						b.Background(pg.TurnActive)
@@ -935,7 +935,7 @@ func (e *Editor) markBar(c *ui.Context, surface ui.Element) {
 					}
 				}
 			})
-			ui.Row(c).Gap(2).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 				for _, name := range append([]string{""}, document.TextColors...) {
 					label := i18n.T("标注自带颜色")
 					if name != "" {
@@ -954,7 +954,7 @@ func (e *Editor) markBar(c *ui.Context, surface ui.Element) {
 					}
 				}
 				ui.Box(c).Grow(1)
-				remove := ui.ButtonBase(c.Key("mark-remove")).Height(26).PaddingX(10).Radius(6).Center().Label(i18n.T("移除标注")).KeepFocus().Cursor(ui.CursorPointer)
+				remove := ui.ButtonBase(c.Key("mark-remove")).Height(26).PaddingX(16).Radius(8).Center().Label(i18n.T("移除标注")).KeepFocus().Cursor(ui.CursorPointer)
 				if remove.Hovered() {
 					remove.Background(pg.DangerCell)
 				}
@@ -977,7 +977,7 @@ func colorDot(c *ui.Context, pg Page, name string) {
 	dot := ui.Box(c).Size(16, 16).Radius(8)
 	if name == "" {
 		dot.Border(1.5, t.TextMuted).Center().Children(func() {
-			ui.Box(c).Size(6, 6).Radius(3).Background(t.TextMuted)
+			ui.Box(c).Size(6, 6).Radius(8).Background(t.TextMuted)
 		})
 	} else {
 		dot.Background(pg.TextColors[name])

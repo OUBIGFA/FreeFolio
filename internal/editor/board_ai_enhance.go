@@ -11,7 +11,7 @@ func (b *Board) aiLoRAStrength(c *ui.Context, o BoardOptions, id string, n *whit
 	if n.Params.LoRAStrength == nil {
 		return
 	}
-	ui.Text(c, i18n.T("LoRA 强度")).FontSize(11.5).TextColor(o.Theme.TextMuted).Shrink(0)
+	ui.Text(c, i18n.T("LoRA 强度")).FontSize(12).TextColor(o.Theme.TextMuted).Shrink(0)
 	strength := *n.Params.LoRAStrength
 	value := strength
 	ui.NumberInput(c.Key("lora-strength-"+id), &value, -100, 100, .01).Grow(1).MinWidth(0).Height(26).Disabled(disabled).Label(i18n.T("LoRA 强度"))

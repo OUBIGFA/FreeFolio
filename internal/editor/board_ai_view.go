@@ -185,7 +185,7 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 	}
 	st := boardChromeFor(o.Theme)
 	boardToolbarDivider(c, "board-ai-sep", st)
-	aiBtn := ui.ButtonBase(c.Key("board-ai")).Height(32).PaddingX(9).Gap(5).Center().Radius(7).Focusable().Label(i18n.T("AI 节点")).Tooltip(i18n.T("AI 节点"))
+	aiBtn := ui.ButtonBase(c.Key("board-ai")).Height(32).PaddingX(12).Gap(8).Center().Radius(8).Focusable().Label(i18n.T("AI 节点")).Tooltip(i18n.T("AI 节点"))
 	aiInk := st.text
 	if b.ai.bar {
 		aiBtn.Background(st.activeBg)
@@ -204,7 +204,7 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		b.ai.barFocus = b.ai.bar
 	}
 	if b.AIRunning() {
-		stop := ui.ButtonBase(c.Key("board-ai-stop")).Size(32, 32).Center().Radius(7).Background(st.dangerSoft).Focusable().Label(i18n.T("停止运行")).Tooltip(i18n.T("停止运行"))
+		stop := ui.ButtonBase(c.Key("board-ai-stop")).Size(32, 32).Center().Radius(8).Background(st.dangerSoft).Focusable().Label(i18n.T("停止运行")).Tooltip(i18n.T("停止运行"))
 		stop.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
 				ui.Icon(c, icon).FontSize(16).TextColor(st.danger)
@@ -234,7 +234,8 @@ type aiBarItem struct {
 
 func aiItemBadge(c *ui.Context, icon, kind string, dark bool) {
 	pal := aiNodePalette(kind, dark)
-	ui.Box(c).Size(24, 24).Radius(6).Background(pal.accentSoft).Center().Shrink(0).Children(func() {
+	// The icon alone, in the accent: no tinted tile behind it.
+	ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
 		if svg := boardIcon(icon); svg != nil {
 			ui.Icon(c, svg).FontSize(boardCompactIconSize).TextColor(pal.accent)
 		}
@@ -367,14 +368,13 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	}
 	slices.SortStableFunc(items, func(a, b aiBarItem) int { return groupOrder[a.group] - groupOrder[b.group] })
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(66).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-96)).Padding(12).Gap(4).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
+	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(66).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-96)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
 		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, func() { b.ai.bar = false })
-		ui.Text(c, i18n.T("模型线：底模 → LoRA → 生成；提示词接生成节点")).FontSize(12).WidthPercent(100).TextColor(st.muted)
-		ui.Row(c).WidthPercent(100).Gap(10).Justify(ui.Start).Children(func() {
+		ui.Row(c).WidthPercent(100).Gap(16).Justify(ui.Start).Children(func() {
 			for _, source := range []struct{ label, connection string }{{"本地", "local"}, {"ComfyUI", "comfyui"}, {"供应商", "cloud"}} {
-				ui.Row(c.Key(source.connection)).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(6, 6).Radius(3).Background((BoardAIModel{Connection: source.connection}).sourceColor())
-					ui.Text(c, i18n.T(source.label)).FontSize(11.5).TextColor(st.muted)
+				ui.Row(c.Key(source.connection)).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(6, 6).Radius(8).Background((BoardAIModel{Connection: source.connection}).sourceColor())
+					ui.Text(c, i18n.T(source.label)).FontSize(12).TextColor(st.muted)
 				})
 			}
 		})
@@ -395,17 +395,17 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 				if group != "" {
 					ui.Box(c).Height(2)
 				}
-				ui.Row(c.Key("g-"+group)).WidthPercent(100).Justify(ui.Start).Padding(6, 4, 2, 4).Children(func() {
+				ui.Row(c.Key("g-"+group)).WidthPercent(100).Justify(ui.Start).Padding(8, 8, 4, 8).Children(func() {
 					boardSectionLabel(c, st, i18n.T(group))
 				})
 			}
-			row := ui.ButtonBase(c.Key("board-ai-item-"+it.key)).WidthPercent(100).Padding(7, 8).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Radius(6).Focusable().Label(label).Disabled(unavailable[it.key] != "").Description(unavailable[it.key]).Tooltip(unavailable[it.key])
+			row := ui.ButtonBase(c.Key("board-ai-item-"+it.key)).WidthPercent(100).Padding(12, 12).Gap(12).Justify(ui.Start).AlignItems(ui.Center).Radius(8).Focusable().Label(label).Disabled(unavailable[it.key] != "").Description(unavailable[it.key]).Tooltip(unavailable[it.key])
 			if row.Hovered() {
 				row.Background(st.hover)
 			}
 			row.Children(func() {
 				aiItemBadge(c, it.icon, it.kind, o.Theme.Dark)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, label).FontSize(13).TextColor(st.text).WidthPercent(100).TextAlign(ui.Start).SingleLine()
 					if desc := descriptions[it.key]; desc != "" {
 						ui.Text(c, desc).FontSize(12).TextColor(st.muted).WidthPercent(100).TextAlign(ui.Start)
@@ -435,16 +435,14 @@ func aiChoiceControl(c *ui.Context, o BoardOptions, key, label, current string, 
 		}
 	}
 	before := shown
-	_, height := c.Size()
-	if height < 600 {
-		ui.Row(c.Key("field-" + key)).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T(label)).FontSize(12).TextColor(o.Theme.TextMuted).Grow(1).MinWidth(0)
-			ui.Select(c.Key("board-ai-"+key), &shown, labels).WidthPercent(64).Height(28).FontSize(12).Disabled(disabled).Label(i18n.T(label))
-		})
-	} else {
-		ui.Text(c, i18n.T(label)).FontSize(12).TextColor(o.Theme.TextMuted)
-		ui.Select(c.Key("board-ai-"+key), &shown, labels).WidthPercent(100).FontSize(13).Disabled(disabled).Label(i18n.T(label))
-	}
+	aiField(c, "field-"+key, label, func(compact bool) {
+		sel := ui.Select(c.Key("board-ai-"+key), &shown, labels).FontSize(13).Disabled(disabled).Label(i18n.T(label))
+		if compact {
+			sel.WidthPercent(60).Height(28)
+		} else {
+			sel.WidthPercent(100).Height(aiFieldHeight)
+		}
+	})
 	if shown != before && !disabled {
 		for i, l := range labels {
 			if l == shown {
@@ -469,12 +467,38 @@ type aiEditBuffers struct {
 	title, instruction, note, template, extra, lyrics, voiceStyle, negative string
 }
 
-func aiPropDivider(c *ui.Context, o BoardOptions) {
-	ui.Box(c).Height(1).Margin(4, 0).Background(boardChromeFor(o.Theme).divider)
+// The settings panel's form (docs/ui-design.md, "AI node settings"): each
+// field is its label over its control, 8 apart, controls aiFieldHeight tall;
+// fields stand 16 apart in a section, sections 24 apart in a column, and
+// no rule divides them.
+const aiFieldHeight = 32
+
+// aiField lays out one field: the label over the control, or, in a window
+// too short for that, the label beside it (compact).
+func aiField(c *ui.Context, key, label string, control func(compact bool)) {
+	t := c.Theme()
+	_, height := c.Size()
+	if height < 600 {
+		ui.Row(c.Key(key)).WidthPercent(100).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, i18n.T(label)).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+			control(true)
+		})
+		return
+	}
+	ui.Column(c.Key(key)).WidthPercent(100).Gap(8).Children(func() {
+		ui.Text(c, i18n.T(label)).FontSize(13).TextColor(t.TextMuted)
+		control(false)
+	})
 }
 
+// aiPropDivider once drew a rule between sections; whitespace parts them now.
+func aiPropDivider(c *ui.Context, o BoardOptions) {
+	ui.Box(c).Height(8).Shrink(0)
+}
+
+// aiPropSection is a section's title in the settings panel.
 func aiPropSection(c *ui.Context, o BoardOptions, title string) {
-	boardSectionLabel(c, boardChromeFor(o.Theme), i18n.T(title))
+	ui.Text(c, i18n.T(title)).FontSize(14).FontWeight(600).TextColor(boardChromeFor(o.Theme).text)
 }
 
 // aiProperties is the selected node's panel, as Vibe-Workflow's Properties:
@@ -576,9 +600,14 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 }
 
 func (b *Board) aiModelField(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
-	ui.Text(c, i18n.T("模型")).FontSize(12).TextColor(o.Theme.TextMuted)
-	ui.Row(c).WidthPercent(100).Children(func() {
-		b.aiModelSelect(c, o, id, n, "board-ai-model", b.ReadOnly || b.Scene.ElementByID(id).Locked, 30)
+	aiField(c, "model-field", "模型", func(compact bool) {
+		height, width := float32(aiFieldHeight), float32(100)
+		if compact {
+			height, width = 28, 70
+		}
+		ui.Row(c).WidthPercent(width).Children(func() {
+			b.aiModelSelect(c, o, id, n, "board-ai-model", b.ReadOnly || b.Scene.ElementByID(id).Locked, height)
+		})
 	})
 }
 
@@ -616,7 +645,7 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	}
 	p := n.Params
 	if n.Params.LoRAStrength != nil {
-		ui.Row(c.Key("lora-strength-prop")).Height(28).Gap(6).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked) })
+		ui.Row(c.Key("lora-strength-prop")).Height(28).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked) })
 		trigger := "true"
 		if p.LoRAAutoTrigger != nil && !*p.LoRAAutoTrigger {
 			trigger = "false"
@@ -629,7 +658,6 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	}
 	switch n.Role {
 	case whiteboard.AIEnhance:
-		ui.Text(c, i18n.T("按原图比例增强，输出约 2MP 的新图片")).FontSize(12).TextColor(o.Theme.TextMuted)
 		return
 	case whiteboard.AIText:
 		b.aiPresetRow(c, o, id)
@@ -642,8 +670,8 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 		values, labels, nativeSize := aiImageSizeChoices(o, n, false)
 		aiPropDivider(c, o)
 		aiPropSection(c, o, "生成参数")
-		ui.Row(c.Key("img-row-1")).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Row(c.Key("img-row-1")).Gap(12).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				if v := aiChoice(c, o, "size", "尺寸", p.Size, values, labels); v != p.Size {
 					set(func(p *whiteboard.AIParams) {
 						p.Size = v
@@ -653,21 +681,21 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 					})
 				}
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				if v := aiChoice(c, o, "aspect", "画幅比例", p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}, []string{i18n.T("跟随输入图"), "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}); v != p.AspectRatio {
 					set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 				}
 			})
 		})
-		ui.Row(c.Key("img-row-2")).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Row(c.Key("img-row-2")).Gap(12).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				count := strconv.Itoa(max(1, p.Count))
 				if v := aiChoice(c, o, "count", "数量", count, []string{"1", "2", "3", "4"}, []string{"1", "2", "3", "4"}); v != count {
 					k, _ := strconv.Atoi(v)
 					set(func(p *whiteboard.AIParams) { p.Count = k })
 				}
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				if nativeSize || strings.HasPrefix(n.Connection, "comfyui") {
 					return
 				}
@@ -701,15 +729,15 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	case whiteboard.AIVideo:
 		aiPropDivider(c, o)
 		aiPropSection(c, o, "生成参数")
-		ui.Row(c.Key("vid-row-1")).Gap(8).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+		ui.Row(c.Key("vid-row-1")).Gap(12).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				secs := strconv.Itoa(p.Seconds)
 				if v := aiChoice(c, o, "seconds", "时长", secs, []string{"0", "4", "5", "8", "10", "12"}, translated("服务默认", "4 秒", "5 秒", "8 秒", "10 秒", "12 秒")); v != secs {
 					k, _ := strconv.Atoi(v)
 					set(func(p *whiteboard.AIParams) { p.Seconds = k })
 				}
 			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				if v := aiChoice(c, o, "vsize", "分辨率", p.Size, []string{"", "1280x720", "720x1280", "1792x1024", "1024x1792"}, translated("服务默认", "1280×720 横向", "720×1280 竖向", "1792×1024 横向高清", "1024×1792 竖向高清")); v != p.Size {
 					set(func(p *whiteboard.AIParams) { p.Size = v })
 				}
@@ -726,8 +754,8 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	}
 	// Services add options of their own; they pass through as given, as
 	// Vibe-Workflow renders each model's own input schema.
-	ui.Text(c, i18n.T("附加参数（JSON，可选）")).FontSize(12).TextColor(o.Theme.TextMuted)
-	if ui.TextInput(c.Key("board-ai-extra"), &b.ai.buf.extra).Placeholder(`{"style": "vivid"}`).WidthPercent(100).Changed() {
+	ui.Text(c, i18n.T("附加参数（JSON，可选）")).FontSize(13).TextColor(o.Theme.TextMuted)
+	if ui.TextInput(c.Key("board-ai-extra"), &b.ai.buf.extra).Placeholder(`{"style": "vivid"}`).WidthPercent(100).Height(aiFieldHeight).Changed() {
 		raw := strings.TrimSpace(b.ai.buf.extra)
 		var extra map[string]any
 		b.ai.extraErr = ""
@@ -745,10 +773,10 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 }
 
 func (b *Board) aiPresetRow(c *ui.Context, o BoardOptions, id string) {
-	ui.Text(c, i18n.T("常用指令")).FontSize(12).TextColor(o.Theme.TextMuted)
-	ui.Row(c.Key("board-ai-presets")).Gap(5).Wrap().Children(func() {
+	ui.Text(c, i18n.T("常用指令")).FontSize(13).TextColor(o.Theme.TextMuted)
+	ui.Row(c.Key("board-ai-presets")).Gap(8).Wrap().Children(func() {
 		for _, preset := range aiTextPresets {
-			chip := ui.ButtonBase(c.Key("preset-"+preset.label)).Height(26).PaddingX(9).Center().Radius(13).Background(o.Theme.Surface).Border(1, o.Theme.Border).Focusable().Label(i18n.T(preset.label))
+			chip := ui.ButtonBase(c.Key("preset-" + preset.label)).Height(28).PaddingX(12).Center().Radius(14).Background(o.Theme.Surface).Focusable().Label(i18n.T(preset.label))
 			if chip.Hovered() {
 				chip.Background(o.Theme.SurfaceHover)
 			}
@@ -761,25 +789,25 @@ func (b *Board) aiPresetRow(c *ui.Context, o BoardOptions, id string) {
 	})
 }
 
+// aiRunControls are the settings panel's footer actions, right-aligned with
+// the main one last: the less used runs, then running the node.
 func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
-	ui.Row(c.Key("board-ai-run")).Gap(6).Margin(2, 0, 0, 0).Children(func() {
+	ui.Row(c.Key("board-ai-run")).Grow(1).Gap(12).Justify(ui.End).Wrap().AlignItems(ui.Center).Children(func() {
 		if b.AIRunning() {
-			if ui.Button(c.Key("stop"), i18n.T("停止")).WidthPercent(100).Clicked() {
+			if ui.Button(c.Key("stop"), i18n.T("停止")).Height(aiFieldHeight).Clicked() {
 				b.StopAI()
 			}
 			return
 		}
-		if ui.PrimaryButton(c.Key("run"), i18n.T("运行节点")).Grow(1).Clicked() {
+		if ui.Button(c.Key("force"), i18n.T("强制重新运行")).Height(aiFieldHeight).Clicked() {
+			b.RunAI([]string{id}, false, true, o)
+		}
+		if ui.Button(c.Key("run-up"), i18n.T("连同上游运行")).Height(aiFieldHeight).Clicked() {
+			b.RunAI([]string{id}, true, false, o)
+		}
+		if ui.PrimaryButton(c.Key("run"), i18n.T("运行节点")).Height(aiFieldHeight).Clicked() {
 			b.RunAI([]string{id}, false, b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AIImage, o)
 		}
-		ui.Row(c).Gap(6).Children(func() {
-			if ui.Button(c.Key("run-up"), i18n.T("连同上游运行")).Grow(1).Clicked() {
-				b.RunAI([]string{id}, true, false, o)
-			}
-			if ui.Button(c.Key("force"), i18n.T("强制重新运行")).Grow(1).Clicked() {
-				b.RunAI([]string{id}, false, true, o)
-			}
-		})
 	})
 }
 
@@ -809,7 +837,7 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 		prompt := out.Prompt
 		ui.TextArea(c.Key("output-prompt"), &prompt).ReadOnly(true).Height(aiSettingsTextHeight(c, 64)).WidthPercent(100).FontSize(12).Label(i18n.T("服务改写的提示词："))
 	}
-	ui.Row(c.Key("board-ai-out")).Gap(6).Wrap().Children(func() {
+	ui.Row(c.Key("board-ai-out")).Gap(8).Wrap().Children(func() {
 		if out.Kind == "image" {
 			b.aiImageButtons(c, o, id, false)
 		}
@@ -905,11 +933,11 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 		}
 		if len(n.Outputs) > 1 && n.Role != whiteboard.AIImage {
 			boardToolbarDivider(c, "node-bar-sep-1", st)
-			if boardFlatButton(c, "board-ai-prev", "‹", false, st).Height(26).MinWidth(24).PaddingX(6).Label(i18n.T("上一个结果")).Disabled(n.Current <= 0).Clicked() {
+			if boardFlatButton(c, "board-ai-prev", "‹", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("上一个结果")).Disabled(n.Current <= 0).Clicked() {
 				b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current-- })
 			}
-			ui.Text(c, fmt.Sprintf("%d/%d", n.Current+1, len(n.Outputs))).FontSize(11.5).TextColor(st.muted).PaddingX(2)
-			if boardFlatButton(c, "board-ai-next", "›", false, st).Height(26).MinWidth(24).PaddingX(6).Label(i18n.T("下一个结果")).Disabled(n.Current >= len(n.Outputs)-1).Clicked() {
+			ui.Text(c, fmt.Sprintf("%d/%d", n.Current+1, len(n.Outputs))).FontSize(11.5).TextColor(st.muted).PaddingX(4)
+			if boardFlatButton(c, "board-ai-next", "›", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("下一个结果")).Disabled(n.Current >= len(n.Outputs)-1).Clicked() {
 				b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current++ })
 			}
 		}

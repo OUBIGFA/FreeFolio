@@ -174,7 +174,6 @@ var enDatabase = map[string]string{
 	"不早于":      "On or after",
 	"在范围内":     "Within range",
 	"数据库名称":    "Database title",
-	"共 %d 条":   "%d rows",
 	"重命名视图…":   "Rename view…",
 	"复制视图":     "Duplicate view",
 	"默认打开方式":   "Default open mode",

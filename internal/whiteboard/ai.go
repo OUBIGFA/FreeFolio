@@ -247,24 +247,26 @@ func SetAINode(e *Element, n *AINode) error {
 // that needs more room for its slots.
 func AINodeSize(role AIRole) (float64, float64) {
 	switch role {
-	case AIModel, AILoRA:
+	case AIModel:
 		return 340, 200
+	case AILoRA:
+		return 340, 240
 	case AIPrompt:
 		return 300, 220
 	case AIImageInput:
 		return 300, 300
 	case AICutout:
-		return 340, 380
+		return 340, 392
 	case AIUpscale:
 		return 340, 360
 	case AICompare:
 		return 420, 380
 	case AIImage, AIEnhance:
-		return 380, 520
+		return 380, 528
 	case AIVideo, AIAudio:
-		return 380, 470
+		return 380, 480
 	case AIText:
-		return 350, 430
+		return 350, 448
 	case AIConcat:
 		return 310, 280
 	}

@@ -73,7 +73,7 @@ func TestAdvancedParameterPagesFitSmallWindows(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Frame()
-				if err := tt.Click("更多模型参数"); err != nil {
+				if err := tt.Click("模型参数"); err != nil {
 					t.Fatal(err)
 				}
 				tt.Frame()

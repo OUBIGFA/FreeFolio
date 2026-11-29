@@ -337,9 +337,9 @@ func (a *App) newModalView(c *ui.Context) {
 								AlignItems(ui.Center).Shrink(0).Background(pal.chipBg).Children(func() {
 								ui.Box(c).Size(18, 18).Radius(8).Background(pal.chipMarkBg).Center().Shrink(0).Children(func() {
 									if sp.Icon != "" {
-										ui.Text(c, sp.Icon).FontSize(10.5).NoWrap()
+										ui.Text(c, sp.Icon).FontSize(11).NoWrap()
 									} else {
-										ui.Icon(c, iconFolder).FontSize(10.5).TextColor(pal.chipMarkInk)
+										ui.Icon(c, iconFolder).FontSize(11).TextColor(pal.chipMarkInk)
 									}
 								})
 								ui.Text(c, chipText).FontSize(12).FontWeight(600).TextColor(pal.accent).SingleLine()

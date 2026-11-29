@@ -190,7 +190,7 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 				if d.conflict || d.missing {
 					label = i18n.T("文件冲突")
 				}
-				ui.Text(c, label).FontSize(10).TextColor(t.Danger).NoWrap()
+				ui.Text(c, label).FontSize(11).TextColor(t.Danger).NoWrap()
 			}
 		})
 		if address.Clicked() {

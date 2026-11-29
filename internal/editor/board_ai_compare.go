@@ -515,14 +515,14 @@ func (b *Board) aiCompareBarControls(c *ui.Context, o BoardOptions, e *whiteboar
 	if w.W < 120 || w.H < 24 {
 		return
 	}
-	ui.Row(c.Key("ai-compare-bar-"+e.ID)).Absolute().Left(x+w.X*z).Top(y+w.Y*z).Size(w.W, w.H).TransformOrigin(0, 0).Scale(z, z).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("ai-compare-bar-"+e.ID)).Absolute().Left(x+w.X*z).Top(y+w.Y*z).Size(w.W, w.H).TransformOrigin(0, 0).Scale(z, z).Gap(8).AlignItems(ui.Center).Children(func() {
 		if v, ok := aiInlineSelect(c, "cmp-mode-"+e.ID, i18n.T("对比模式"), mode, compareModeValues, translated(compareModeLabels...), false); ok {
 			b.setCompareMode(o, e, v)
 		}
 		if v, ok := aiInlineSelect(c, "cmp-bg-"+e.ID, i18n.T("对比背景"), bg, compareBgValues, translated(compareBgLabels...), false); ok {
 			b.setCompareBg(o, e, v)
 		}
-		if boardFlatButton(c, "cmp-swap-"+e.ID, i18n.T("对调"), false, st).Height(26).PaddingX(8).Disabled(disabled).Tooltip(i18n.T("交换图片 A 与图片 B")).Clicked() {
+		if boardFlatButton(c, "cmp-swap-"+e.ID, i18n.T("对调"), false, st).Height(26).PaddingX(12).Disabled(disabled).Tooltip(i18n.T("交换图片 A 与图片 B")).Clicked() {
 			b.swapCompareInputs(o, e)
 		}
 	})

@@ -394,7 +394,7 @@ func (e *Editor) bookmarkMarks(c *ui.Context) {
 			color = t.Text.Alpha(.3)
 		}
 		mark := ui.ButtonBase(c.Key("bookmark-mark:"+id)).Absolute().Left(x).Top(top).Size(bookmarkMark, bookmarkMark).
-			Radius(4).Center().Label(label).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+			Radius(8).Center().Label(label).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 		if mark.Hovered() {
 			mark.Background(t.Text.Alpha(.06))
 			color = t.Accent
@@ -436,7 +436,7 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Row(c.Key("outline-bookmarks")).Height(outlineRow).Padding(0, 8, 0, 8).Margin(12, 0, 0, 0).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("outline-bookmarks")).Height(outlineRow).Padding(0, 12, 0, 12).Margin(20, 0, 0, 0).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, i18n.T("书签 · ")+itoa(len(blocks))).FontSize(12).FontWeight(500).TextColor(t.Text.Alpha(.5))
 	})
 	for _, block := range blocks {
@@ -458,7 +458,7 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 		}
 		if b.renaming == id {
 			input := ui.TextInput(c.Key("bookmark-name:"+id), &b.name).Placeholder(BlockExcerpt(block)).
-				Label(i18n.T("书签名称")).FontSize(14).Padding(4, 8)
+				Label(i18n.T("书签名称")).FontSize(14).Padding(8, 12)
 			// The field asks for the focus until it has it; only then does
 			// leaving it keep the name.
 			if !b.focused {
@@ -482,7 +482,7 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 			}
 			continue
 		}
-		row := ui.ButtonBase(c.Key("outline-bookmark:"+id)).Height(height).Radius(6).Padding(0, 4, 0, 8).
+		row := ui.ButtonBase(c.Key("outline-bookmark:"+id)).Height(height).Radius(8).Padding(0, 8, 0, 12).
 			Label(i18n.T("跳到书签 ") + title).Tooltip(title).KeepFocus().Cursor(ui.CursorPointer)
 		hovered := row.Hovered()
 		if hovered {
@@ -498,7 +498,7 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 		})
 		removed := false
 		row.Children(func() {
-			ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconBookmark).FontSize(13).TextColor(t.Accent.Alpha(.8))
 				if formula != nil {
 					ui.Box(c.Key("bookmark-formula:" + id)).Height(height).MinWidth(0).Shrink(1).Grow(1).
@@ -507,7 +507,7 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 					ui.Text(c, title).FontSize(14).TextColor(t.Text.Alpha(.72)).SingleLine().MinWidth(0).Shrink(1).Grow(1)
 				}
 				if hovered {
-					x := ui.ButtonBase(c.Key("outline-bookmark-remove:"+id)).Size(20, 20).Radius(4).Center().
+					x := ui.ButtonBase(c.Key("outline-bookmark-remove:"+id)).Size(20, 20).Radius(8).Center().
 						Label(i18n.T("移除书签")).Tooltip(i18n.T("移除书签")).KeepFocus().Cursor(ui.CursorPointer)
 					color := t.Text.Alpha(.45)
 					if x.Hovered() {

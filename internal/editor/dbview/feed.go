@@ -38,14 +38,14 @@ func feedView(
 
 	scroller := ui.Scroll(c.Key("feed-scroll")).TrackScroll(&st.FeedScroll).Grow(1).MinWidth(0).MinHeight(0)
 	scroller.Children(func() {
-		ui.Column(c.Key("feed-center")).FillWidth().AlignItems(ui.Center).Padding(16, 20, 28, 20).Children(func() {
-			ui.Column(c.Key("feed-stream")).Width(720).MaxWidthPercent(100).Gap(12).Children(func() {
+		ui.Column(c.Key("feed-center")).FillWidth().AlignItems(ui.Center).Padding(24, 32, 44, 32).Children(func() {
+			ui.Column(c.Key("feed-stream")).Width(720).MaxWidthPercent(100).Gap(20).Children(func() {
 				if !opts.ReadOnly {
 					renderFeedQuickCompose(c, st, db, opts, pal)
 				}
 
 				if res == nil || len(res.Rows) == 0 {
-					ui.Column(c.Key("feed-empty")).Padding(40).Center().Gap(8).Children(func() {
+					ui.Column(c.Key("feed-empty")).Padding(60).Center().Gap(12).Children(func() {
 						ui.Icon(c, iconViewFeed).FontSize(26).TextColor(pal.TextMuted.Alpha(0.45))
 						ui.Text(c, i18n.T("暂无条目")).FontSize(13.5).TextColor(pal.TextMuted)
 					})
@@ -110,19 +110,19 @@ func renderFeedQuickCompose(
 		}
 	}
 
-	ui.Row(c.Key("feed-compose")).Padding(10, 12).Radius(11).
-		Background(pal.Paper).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
+	ui.Row(c.Key("feed-compose")).Padding(16, 20).Radius(11).
+		Background(pal.Paper).Border(1, pal.Border).Gap(12).AlignItems(ui.Center).
 		Shadow(0, 1, 3, 0, pal.ShadowEdge).Children(func() {
 		in := ui.TextInput(c.Key("feed-quick-in"), &st.FeedQuickDraft).
 			Placeholder(i18n.T("快速发布一条动态，回车创建…")).Label(i18n.T("快速发布")).
-			Grow(1).MinWidth(0).Height(32).Padding(4, 10).Radius(7).
+			Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
 			Background(pal.Surface).TextColor(pal.Text)
 		if in.Submitted() {
 			post()
 			return
 		}
 		canPost := strings.TrimSpace(st.FeedQuickDraft) != ""
-		btn := ui.PrimaryButton(c.Key("feed-quick-btn"), i18n.T("发布")).Height(32).Padding(0, 14).Disabled(!canPost)
+		btn := ui.PrimaryButton(c.Key("feed-quick-btn"), i18n.T("发布")).Height(32).Padding(0, 20).Disabled(!canPost)
 		if btn.Clicked() && canPost {
 			post()
 		}
@@ -159,7 +159,7 @@ func renderFeedCard(
 		cardBg = tintBg
 	}
 	card := ui.Column(c.Key("fcard:"+rec.ID)).Radius(12).Background(cardBg).
-		Border(1, pal.Border).Shadow(0, 1, 4, 0, pal.ShadowEdge).
+		Border(1, pal.Border).
 		Padding(padY, padX).Gap(gap).Cursor(ui.CursorPointer).Clip().
 		Focusable().Role(ui.RoleArticle).Label(rec.Title).
 		Transition(ui.ElementTransition{
@@ -184,7 +184,7 @@ func renderFeedCard(
 	}
 	hovered := card.Hovered()
 	if hovered {
-		card.Border(1, pal.BorderStrong).Shadow(0, 6, 16, -3, pal.ShadowEdge)
+		card.Border(1, pal.BorderStrong)
 	}
 	applyCardHoverLift(card, hovered, false)
 	attachRecordContextMenu(card, st, rec, opts)
@@ -216,7 +216,7 @@ func renderFeedCard(
 		if dateStr != "" || hasStatus {
 			ui.Row(c.Key("fmeta")).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				if dateStr != "" {
-					ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconViewCalendar).FontSize(12).TextColor(pal.TextMuted)
 						ui.Text(c, dateStr).FontSize(11.5).TextColor(pal.TextMuted).SingleLine()
 					})

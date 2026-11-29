@@ -129,26 +129,32 @@ func (a *App) favorites(c *ui.Context) {
 		// The height the layout takes is the animated one, so the list
 		// under the tiles slides with them rather than jumping when a slot
 		// adds a row.
-		box := ui.Box(c.Key("favorites-grid")).Label(i18n.T("收藏"))
-		box.Height(box.AnimateTo("height", g.h, listAnim))
-		a.favoritesDrag(c, box, resting)
+		// Many favorites scroll within a bounded strip, so they never push
+		// the space's tree and the space bar out of the sidebar.
+		_, winH := c.Size()
+		limit := grid4(max(2*favoriteTileH+favoriteGap, winH*0.3))
 		dragging := false
-		box.Children(func() {
-			for k, i := range resting {
-				slot := k
-				if drop != nil && k >= drop.slot {
-					slot = k + 1
+		ui.Scroll(c.Key("favorites-scroll")).MaxHeight(limit).Shrink(0).Children(func() {
+			box := ui.Box(c.Key("favorites-grid")).Label(i18n.T("收藏"))
+			box.Height(box.AnimateTo("height", g.h, listAnim))
+			a.favoritesDrag(c, box, resting)
+			box.Children(func() {
+				for k, i := range resting {
+					slot := k
+					if drop != nil && k >= drop.slot {
+						slot = k + 1
+					}
+					if a.favoriteTile(c, i, favs[i], g, slot, false) {
+						dragging = true
+					}
 				}
-				if a.favoriteTile(c, i, favs[i], g, slot, false) {
-					dragging = true
+				if drop != nil && drop.from >= 0 && drop.from < len(favs) {
+					// The favorite dragged waits, hidden, in the open slot.
+					if a.favoriteTile(c, drop.from, favs[drop.from], g, drop.slot, true) {
+						dragging = true
+					}
 				}
-			}
-			if drop != nil && drop.from >= 0 && drop.from < len(favs) {
-				// The favorite dragged waits, hidden, in the open slot.
-				if a.favoriteTile(c, drop.from, favs[drop.from], g, drop.slot, true) {
-					dragging = true
-				}
-			}
+			})
 		})
 		// A favorite's drag that ended anywhere gives its slot back.
 		if drop != nil && drop.from >= 0 && !dragging {
@@ -374,13 +380,13 @@ func (a *App) favoritesCard(c *ui.Context) {
 					star = ui.RGB(40, 40, 40)
 				}
 				ui.Box(c).Size(16, 16).Margin(16, 0, 0, 0).Radius(8).Background(ink).Center().Children(func() {
-					ui.Icon(c, iconStar).FontSize(10).TextColor(star)
+					ui.Icon(c, iconStar).FontSize(11).TextColor(star)
 				})
 				ui.Text(c, i18n.T("拖动以添加收藏")).FontSize(13).FontWeight(600).TextColor(text).Margin(8, 0, 0, 0).NoWrap()
 			})
 			x := ui.Box(c.Key("card-close")).Absolute().Right(8).Top(8).Size(14, 14).Center().Cursor(ui.CursorPointer).
 				Focusable().Role(ui.RoleButton).Label(i18n.T("关闭")).Tooltip(i18n.T("不再显示"))
-			x.Children(func() { ui.Icon(c, iconX).FontSize(10).TextColor(text.Alpha(0.7)) })
+			x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(text.Alpha(0.7)) })
 			if x.Clicked() {
 				a.state.FavoritesHintDismissed = true
 				a.saveState()

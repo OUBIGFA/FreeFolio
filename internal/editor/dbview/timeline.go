@@ -218,7 +218,7 @@ func renderTimelineSubToolbar(
 	anchorDate := originDay.AddDate(0, 0, centerDays)
 	anchorLabel := fmt.Sprintf(i18n.T("%d 年 %d 月"), anchorDate.Year(), int(anchorDate.Month()))
 
-	ui.Row(c.Key("tl-bar")).Height(40).Padding(4, 18).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("tl-bar")).Height(40).Padding(8, 28).Gap(12).AlignItems(ui.Center).Children(func() {
 		tblBtn := toolbarPillBtn(c, "tl-toggle-tbl", iconPanelRight, i18n.T("显示表格"), tcfg.ShowTable, pal)
 		if tblBtn.Clicked() {
 			vc := view.Clone()
@@ -257,7 +257,7 @@ func renderTimelineSubToolbar(
 		ui.Spacer(c)
 
 		maxScroll := max(float32(0), leftW+canvasW-viewportW)
-		prevBtn := ui.Box(c.Key("tl-prev")).Size(26, 26).Radius(6).Center().
+		prevBtn := ui.Box(c.Key("tl-prev")).Size(26, 26).Radius(8).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("向左滚动")).Tooltip(i18n.T("向左滚动"))
 		if prevBtn.Hovered() {
 			prevBtn.Background(pal.RowHover)
@@ -267,13 +267,13 @@ func renderTimelineSubToolbar(
 			st.TimelineScrollX.X = max(0, st.TimelineScrollX.X-laneW*0.45)
 		}
 
-		todayBtn := ui.Button(c.Key("tl-today"), i18n.T("今天")).Height(26).Padding(0, 10)
+		todayBtn := ui.Button(c.Key("tl-today"), i18n.T("今天")).Height(26).Padding(0, 16)
 		if todayBtn.Clicked() {
 			target := todayX - laneW*0.28
 			st.TimelineScrollX.X = min(maxScroll, max(0, target))
 		}
 
-		nextBtn := ui.Box(c.Key("tl-next")).Size(26, 26).Radius(6).Center().
+		nextBtn := ui.Box(c.Key("tl-next")).Size(26, 26).Radius(8).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("向右滚动")).Tooltip(i18n.T("向右滚动"))
 		if nextBtn.Hovered() {
 			nextBtn.Background(pal.RowHover)
@@ -283,8 +283,8 @@ func renderTimelineSubToolbar(
 			st.TimelineScrollX.X = min(maxScroll, st.TimelineScrollX.X+laneW*0.45)
 		}
 
-		zBtn := ui.ButtonBase(c.Key("tl-zoom-btn")).Height(26).Padding(0, 10).Radius(6).
-			Background(pal.Surface).Border(1, pal.Border).Gap(5).AlignItems(ui.Center).
+		zBtn := ui.ButtonBase(c.Key("tl-zoom-btn")).Height(26).Padding(0, 16).Radius(8).
+			Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("缩放粒度") + ": " + spec.label)
 		if zBtn.Hovered() {
 			zBtn.Background(pal.RowHover)
@@ -414,7 +414,7 @@ func renderTimelineHeaderRow(
 		if showTable && leftW > 0 {
 			frozen := ui.Row(c.Key("tl-fz-head")).Absolute().Left(0).Top(0).Bottom(0).Width(leftW).
 				Translate(scrollX, 0).Background(pal.HeaderBg).AlignItems(ui.Center).
-				Padding(0, 0, 0, 12).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border)
+				Padding(0, 0, 0, 20).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border)
 			if scrollX > 0.5 {
 				frozen.Shadow(2, 0, 8, 0, pal.ShadowEdge)
 			}
@@ -455,7 +455,7 @@ func renderTimelineAddRow(
 	}
 	row.Children(func() {
 		inner := ui.Row(c).Absolute().Left(0).Top(0).Bottom(0).Width(200).Translate(scrollX, 0).
-			Padding(0, 14).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			Padding(0, 20).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		inner.Children(func() {
 			ui.Icon(c, iconPlus).FontSize(13).TextColor(pal.TextMuted)
 			ui.Text(c, i18n.T("新建")).FontSize(13).TextColor(pal.TextMuted).SingleLine()
@@ -594,7 +594,7 @@ func renderTimelineRecordRow(
 				}
 
 				bar := ui.Row(c.Key("tlbar:"+rec.ID)).Absolute().Left(leftW+barX).Top(5).Width(barW).Height(30).
-					Radius(7).Background(barBg).Border(1, accent.Alpha(0.45)).
+					Radius(8).Background(barBg).Border(1, accent.Alpha(0.45)).
 					BorderWidth(1, 1, 1, 3).AlignItems(ui.Center).Clip().
 					Role(ui.RoleListItem).Label(rec.Title)
 				if !draggingThis {
@@ -607,8 +607,11 @@ func renderTimelineRecordRow(
 					})
 				}
 				barHovered := bar.Hovered()
-				if barHovered || draggingThis {
-					bar.Shadow(0, 4, 12, -2, pal.ShadowEdge).Border(1, accent)
+				// Hover outlines the bar; only a drag lifts it.
+				if draggingThis {
+					bar.Shadow(0, 8, 24, 0, pal.ShadowEdge).Border(1, accent)
+				} else if barHovered {
+					bar.Border(1, accent)
 				}
 				if pulse := st.Motion.pulseAlpha(c, rec.ID); pulse > 0.01 {
 					bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -627,7 +630,7 @@ func renderTimelineRecordRow(
 					}
 
 					// Center draggable bar body.
-					body := ui.Row(c.Key("tlbody")).Grow(1).MinWidth(0).Height(30).Padding(0, 6).Gap(5).
+					body := ui.Row(c.Key("tlbody")).Grow(1).MinWidth(0).Height(30).Padding(0, 8).Gap(8).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer)
 					if !readOnlyDate {
 						body.Cursor(ui.CursorGrab)
@@ -647,7 +650,7 @@ func renderTimelineRecordRow(
 						ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 						if draggingThis && barW >= 120 {
 							rangeTxt := fmt.Sprintf("%s → %s", dispStart.Format("01-02"), dispEnd.Format("01-02"))
-							ui.Text(c, rangeTxt).FontSize(10.5).TextColor(pal.TextMuted).NoWrap()
+							ui.Text(c, rangeTxt).FontSize(11).TextColor(pal.TextMuted).NoWrap()
 						}
 					})
 					if body.Clicked() && !wasMoved && opts.OnOpenRecord != nil {
@@ -664,8 +667,8 @@ func renderTimelineRecordRow(
 			} else if !readOnlyDate {
 				// Undated record: always-discoverable quick schedule pill right after Today line.
 				slotX := min(max(todayX+spec.dayW*0.5+8, 6), max(6, canvasW-116))
-				schedBtn := ui.ButtonBase(c.Key("tl-sched:"+rec.ID)).Absolute().Left(leftW+slotX).Top(7).Height(26).Padding(0, 10).
-					Radius(5).Background(pal.Paper).Border(1, pal.Border).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+				schedBtn := ui.ButtonBase(c.Key("tl-sched:"+rec.ID)).Absolute().Left(leftW+slotX).Top(7).Height(26).Padding(0, 16).
+					Radius(8).Background(pal.Paper).Border(1, pal.Border).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 					Role(ui.RoleButton).Label(i18n.T("安排排期") + ": " + rec.Title)
 				txtCol := pal.TextMuted
 				if hovered || schedBtn.Hovered() {
@@ -687,7 +690,7 @@ func renderTimelineRecordRow(
 		if showTable && leftW > 0 {
 			fz := ui.Row(c.Key("tlfz:"+rec.ID)).Absolute().Left(0).Top(0).Bottom(0).Width(leftW).
 				Translate(scrollX, 0).Background(rowBg).AlignItems(ui.Center).
-				Padding(0, 8, 0, 12).Gap(6).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border).
+				Padding(0, 12, 0, 20).Gap(8).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border).
 				Cursor(ui.CursorPointer)
 			if scrollX > 0.5 {
 				fz.Shadow(2, 0, 8, 0, pal.ShadowEdge)
@@ -704,7 +707,7 @@ func renderTimelineRecordRow(
 					if !sv.IsEmpty() {
 						opt := findOption(*statusProp, sv.Text)
 						dot := StatusDotColor(pal.Dark, opt.Color)
-						ui.Box(c).Size(7, 7).Radius(3.5).Background(dot).Shrink(0).Tooltip(sv.Text)
+						ui.Box(c).Size(7, 7).Radius(8).Background(dot).Shrink(0).Tooltip(sv.Text)
 					}
 				}
 			})

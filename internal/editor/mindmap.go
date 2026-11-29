@@ -1259,7 +1259,7 @@ func (m *MindMap) locate(v ui.Rect) {
 
 func mapControlButton(c *ui.Context, key string, icon *ui.SVG, tip string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(26, 26).Radius(6).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	b := ui.ButtonBase(c.Key(key)).Size(26, 26).Radius(8).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 	color := t.Text.Alpha(.68)
 	if b.Hovered() {
 		b.Background(t.Text.Alpha(.06))
@@ -1276,20 +1276,20 @@ func mapLayoutSwitch(c *ui.Context, both bool) bool {
 	}
 	t := c.Theme()
 	parts := ui.SegmentedBase(c, &selected, 2)
-	parts.Track.Label(i18n.T("导图布局")).AlignItems(ui.Stretch).Padding(2).Radius(7).Background(t.Surface).Border(1, t.Border).Children(func() {
+	parts.Track.Label(i18n.T("导图布局")).AlignItems(ui.Stretch).Padding(4).Radius(8).Background(t.Surface).Border(1, t.Border).Children(func() {
 		for i, icon := range []*ui.SVG{iconMapOneSide, iconMapBothSides} {
 			name := i18n.T("单侧布局")
 			if i == 1 {
 				name = i18n.T("双侧布局")
 			}
-			segment := parts.Segment(i).Size(27, 20).Radius(5).Label(name).Tooltip(name)
+			segment := parts.Segment(i).Size(27, 20).Radius(8).Label(name).Tooltip(name)
 			ink := t.TextMuted
 			if i == selected {
 				fill := t.Background
 				if t.Dark {
 					fill = t.SurfacePressed
 				}
-				segment.Background(fill).Shadow(0, 1, 2, 0, t.Text.Alpha(.14))
+				segment.Background(fill)
 				ink = t.Text
 			}
 			segment.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(ink) })
@@ -1338,7 +1338,7 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 	m.focusID = ""
 	t := o.Theme
 	ui.Column(c.Key("map-pane")).Width(width).HeightPercent(100).MinWidth(0).MinHeight(0).Clip().Children(func() {
-		controls := ui.Row(c.Key("map-controls")).Height(36).Padding(0, 8, 0, 12).Gap(2).AlignItems(ui.Center)
+		controls := ui.Row(c.Key("map-controls")).Height(36).Padding(0, 12, 0, 20).Gap(4).AlignItems(ui.Center)
 		controls.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, t.Border.Alpha(.45))
 		})
@@ -1372,7 +1372,7 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 			}
 			if width >= 270 {
 				pct := fmt.Sprintf("%d%%", int(math.Round(float64(m.zoom*100))))
-				zb := ui.ButtonBase(c.Key("map-zoom-reset")).Height(24).PaddingX(5).Radius(5).Center().
+				zb := ui.ButtonBase(c.Key("map-zoom-reset")).Height(24).PaddingX(8).Radius(8).Center().
 					Label(i18n.T("重置缩放")).Tooltip(i18n.T("重置缩放 (100%)")).KeepFocus().Cursor(ui.CursorPointer)
 				if zb.Hovered() {
 					zb.Background(t.Text.Alpha(.06))

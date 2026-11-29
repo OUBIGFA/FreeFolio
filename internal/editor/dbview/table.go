@@ -167,15 +167,15 @@ func tableView(
 	tableArea.Children(func() {
 		wrap := ui.Column(c.Key("table-wrap")).Grow(1).MinWidth(0).MinHeight(0)
 		if opts.Embedded {
-			wrap.Padding(4, 0, 8, 0).Gap(6)
+			wrap.Padding(8, 0, 12, 0).Gap(8)
 		} else {
-			wrap.Padding(8, 22, 16, 22).Gap(6)
+			wrap.Padding(12, 32, 24, 32).Gap(8)
 		}
 
 		wrap.Children(func() {
-			// Quiet meta strip ("6 行" / "已选 1 项").
-			ui.Row(c.Key("table-meta")).Height(18).Padding(0, 2).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-				ui.Text(c, fmt.Sprintf(i18n.T("%d 行"), rowTotal)).FontSize(11.5).FontWeight(500).TextColor(be.metaInk).NoWrap()
+			// Quiet meta strip: only the selection ("已选 1 项"); the row
+			// count is the footer's.
+			ui.Row(c.Key("table-meta")).Height(18).Padding(0, 4).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				if selectedCount > 0 {
 					ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 项"), selectedCount)).FontSize(11.5).FontWeight(500).TextColor(be.primary).NoWrap()
 				}
@@ -512,7 +512,7 @@ func renderColumnHeaderCell(
 
 			if renaming {
 				in := ui.TextInput(c.Key("hdr-ren"), &st.RenamingPropText).Grow(1).MinWidth(0).Height(28).
-					Padding(2, 6).Radius(6).Background(be.cardBg).Border(1, be.primary).
+					Padding(4, 8).Radius(8).Background(be.cardBg).Border(1, be.primary).
 					TextColor(pal.Text).AutoFocus().Label(i18n.T("属性名称"))
 				if st.RenamingPropPending {
 					in.Focus()
@@ -599,7 +599,7 @@ func renderColumnHeaderCell(
 				colHandle.Background(be.primaryHover)
 			}
 			colHandle.Children(func() {
-				ui.Icon(c, iconMoreHoriz).FontSize(10).TextColor(be.primaryFg)
+				ui.Icon(c, iconMoreHoriz).FontSize(11).TextColor(be.primaryFg)
 			})
 			colHandle.PopoverMenuButton(buildColMenu, ui.PopoverMenuButtonOptions{Open: &colOpen})
 			if colOpen {
@@ -665,7 +665,7 @@ func renderTableGroupHeaderRow(
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 	row.Children(func() {
 		inner := ui.Row(c.Key("gh-in")).Absolute().Left(0).Top(0).Bottom(0).Width(420).
-			Translate(scrollX, 0).Padding(0, 14).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			Translate(scrollX, 0).Padding(0, 20).Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		if inner.Hovered() {
 			row.Background(be.rowHover)
 		}
@@ -692,7 +692,7 @@ func renderEmptyTableRow(
 	be beTableColors,
 	pal Palette,
 ) {
-	row := ui.Box(c.Key("table-empty")).Width(contentW).Padding(36, 16).
+	row := ui.Box(c.Key("table-empty")).Width(contentW).Padding(56, 24).
 		Background(be.cardBg).BorderWidth(0, 0, 1, 0).BorderColor(be.rowBorder)
 	row.Children(func() {
 		ui.Row(c).Translate(scrollX, 0).Center().Children(func() {
@@ -724,7 +724,7 @@ func renderAddRow(
 	}
 	row.Children(func() {
 		inner := ui.Row(c).Absolute().Left(0).Top(0).Bottom(0).Width(200).Translate(scrollX, 0).
-			Padding(0, 16).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+			Padding(0, 24).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		ink := be.metaInk
 		if addHovered || inner.Hovered() {
 			ink = be.primary
@@ -947,7 +947,7 @@ func renderRecordRow(
 						st.Motion.trackDrag(c, rowHandle, dragKindRow, rec.ID, rec.Title, "", be.primary, true)
 					}
 					rowHandle.Children(func() {
-						ui.Icon(c, iconMoreVert).FontSize(10).TextColor(be.primaryFg)
+						ui.Icon(c, iconMoreVert).FontSize(11).TextColor(be.primaryFg)
 					})
 					rowHandle.PopoverMenuButton(buildRowMenu, ui.PopoverMenuButtonOptions{Open: &rowOpen})
 					if rowOpen {
@@ -964,13 +964,13 @@ func renderRecordRow(
 				focused := st.FocusRow == rIdx && st.FocusCol == 0
 				wrap := frozenCol.wrap || (view.Table != nil && view.Table.WrapAll)
 				titleWrap := ui.Row(c.Key("title-cell")).Width(frozenCol.width).Shrink(0).
-					AlignItems(ui.Center).Padding(0, 6, 0, 0).Clip()
+					AlignItems(ui.Center).Padding(0, 8, 0, 0).Clip()
 				if rowSettling {
 					st.Motion.trackDrag(c, titleWrap, dragKindRow, rec.ID, rec.Title, "", be.primary, true)
 				}
 				titleWrap.Children(func() {
 					if (view.Table == nil || view.Table.ShowIcon) && rec.Icon != "" {
-						ui.Text(c, rec.Icon).FontSize(14).Padding(0, 0, 0, 12)
+						ui.Text(c, rec.Icon).FontSize(14).Padding(0, 0, 0, 20)
 					}
 					out := tableCellView(c, st, rec, frozenCol.prop, focused, wrap, false, rowH, be, opts, pal)
 					if out.clicked {
@@ -980,7 +980,7 @@ func renderRecordRow(
 						tabDir = out.tabDir
 					}
 					if opts.OnOpenRecord != nil && (hovered || focused) && !(st.Editing && st.EditRecordID == rec.ID && st.EditPropID == frozenCol.prop.ID) {
-						openBtn := ui.ButtonBase(c.Key("open-rec")).Height(24).Padding(0, 8).Radius(6).
+						openBtn := ui.ButtonBase(c.Key("open-rec")).Height(24).Padding(0, 12).Radius(8).
 							Background(be.headerBg).Border(1, be.border).Cursor(ui.CursorPointer).
 							AlignItems(ui.Center).Role(ui.RoleButton).Label(i18n.T("打开")).
 							Tooltip(i18n.T("打开记录")).
@@ -1073,7 +1073,7 @@ func renderAggFooterCell(
 	}
 
 	cell := ui.Row(c.Key("agg:"+prop.ID)).Width(col.width).Shrink(0).Height(tableFooterH).
-		Padding(0, 14).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+		Padding(0, 20).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Role(ui.RoleMenuButton).Label(i18n.T("列统计"))
 	if cell.Hovered() {
 		cell.Background(be.rowHover)
