@@ -61,6 +61,10 @@ const (
 	PageZoomStep    float32 = 0.10
 )
 
+// Appearances are the values of Prefs.Appearance, in the order the
+// settings offer them.
+var Appearances = []string{"", "light", "dark"}
+
 // Prefs are the preferences.
 type Prefs struct {
 	PageZoom             float32      `json:"pageZoom,omitempty"`
@@ -119,6 +123,10 @@ type Prefs struct {
 	// Language is the interface's language, "zh-Hans" or "en"; "" follows
 	// the system.
 	Language string `json:"language,omitempty"`
+	// Appearance is the interface's light or dark look, one of Appearances:
+	// "" follows the system (the default), "light" or "dark" keep one.
+	// Absent from older files, it reads as following the system, as they did.
+	Appearance string `json:"appearance,omitempty"`
 	// Font is the body text's typeface, one of Fonts ("" the system's);
 	// Page the text column's width, one of Pages ("" the standard 820);
 	// SidebarDensity the sidebar file tree row density, one of SidebarDensities

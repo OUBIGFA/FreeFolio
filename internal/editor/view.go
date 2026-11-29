@@ -69,13 +69,16 @@ type Editor struct {
 	noteRefs         []noteReferences
 	noteOrder        []string
 	imageResize      imageResize
-	linkRevision     uint64
-	wikiHover        wikiHoverState
-	services         ui.Services
-	pairs            []autoPair
-	pairRevision     uint64
-	noAutoPair       bool
-	hoverID          string
+	// imageChosen is the picture the user clicked: only it shows its
+	// controls (resize handles, zoom), and only while the caret stays on it.
+	imageChosen  string
+	linkRevision uint64
+	wikiHover    wikiHoverState
+	services     ui.Services
+	pairs        []autoPair
+	pairRevision uint64
+	noAutoPair   bool
+	hoverID      string
 	*Buffer
 	Scroll                    ui.ScrollState
 	RequestFocus              bool

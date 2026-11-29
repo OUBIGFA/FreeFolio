@@ -253,6 +253,9 @@ func TestPageZoomPrintingIsolationAndImageResize(t *testing.T) {
 	// visual 600 -> 450, divided by 1.5 zoom -> persisted logical width 300).
 	handleX := r.picture.bounds.X + r.picture.bounds.W
 	handleY := r.picture.bounds.Y + r.picture.bounds.H/2
+	// The handles show once the picture is chosen.
+	tt.ClickAt(r.picture.bounds.X+r.picture.bounds.W/2, handleY)
+	tt.Frame()
 	tt.Move(handleX, handleY)
 	tt.Frame()
 	tt.Press(handleX, handleY)

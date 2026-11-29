@@ -584,6 +584,15 @@ func (a *App) settingsAppearance(c *ui.Context) {
 	settingsSection(c, i18n.T("窗口"))
 	settingsGroup(c, "window", func() {
 		at := map[string]int{"": 0, "zh-Hans": 1, "en": 2}[a.prefs.Language]
+		// The appearance follows the system unless the user keeps one look.
+		look := max(0, slices.Index(prefs.Appearances, a.prefs.Appearance))
+		settingRow(c, "appearance", i18n.T("外观模式"), "", func() {
+			if segmentedChoice(c.Key("choice"), &look, i18n.T("跟随系统"), i18n.T("浅色"), i18n.T("深色")).Label(i18n.T("外观模式")).Changed() {
+				a.prefs.Appearance = prefs.Appearances[look]
+				a.savePrefs()
+			}
+		})
+		settingsSeparator(c)
 		settingRow(c, "language", i18n.T("界面语言"), i18n.T("菜单栏在重新启动后切换"), func() {
 			before := at
 			segmentedChoice(c.Key("choice"), &at, i18n.T("跟随系统"), "简体中文", "English").Label(i18n.T("界面语言"))

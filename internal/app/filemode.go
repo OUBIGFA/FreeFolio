@@ -353,10 +353,11 @@ const fileBarHeight = 44
 func (a *App) fileView(c *ui.Context) {
 	f := a.files
 	w, _ := c.Size()
-	a.docTheme = c.Theme()
-	a.paperDark = c.Theme().Dark
+	base := a.appearanceTheme(c.Theme())
+	a.docTheme = base
+	a.paperDark = base.Dark
 	a.look = lookOf(space.NewTheme(0), a.paperDark)
-	t := spaceTheme(c.Theme(), a.look)
+	t := spaceTheme(base, a.look)
 	c.SetTheme(t)
 	a.syncWatches()
 	if a.autosaveEnabled() {

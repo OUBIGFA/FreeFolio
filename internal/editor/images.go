@@ -568,6 +568,7 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 			e.hoverID = row.leaf.Owner
 		}
 		if picture.Clicked() {
+			e.imageChosen = id
 			e.FocusBlock(id)
 			if e.imageCaptionID != "" {
 				e.imageCaptionID, e.ready = "", false
@@ -631,8 +632,10 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 				menuAction(m, i18n.T("在文件夹中显示"), func() { o.RevealImage(src) })
 			}
 		})
-		e.imageHandles(c, row)
-		if (picture.Hovered() || picture.Focused() || e.hovered(r, 0)) && r.W >= 100 && r.H >= 56 {
+		e.imageHandles(c, row, picture.FocusVisible())
+		// The zoom button, as the handles, waits for the user to choose the
+		// picture: a click, or the keyboard's focus on it.
+		if (e.imageChosenAt(id) || picture.FocusVisible()) && r.W >= 100 && r.H >= 56 {
 			button := e.imageButton(c.Key(key+":zoom"), i18n.T("放大查看"), ui.Rect{X: r.X + r.W - 82, Y: r.Y + 8, W: 74, H: 28})
 			button.Background(e.page.Popover)
 			if button.Clicked() {

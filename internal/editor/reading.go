@@ -29,6 +29,7 @@ func (e *Editor) SetReadOnly(on bool) {
 	e.tableWidthDrag = tableWidthDrag{}
 	e.tableWidthFocus = ""
 	e.imageResize = imageResize{}
+	e.imageChosen = ""
 	e.imageCaptionID = ""
 	e.closeHeader()
 }

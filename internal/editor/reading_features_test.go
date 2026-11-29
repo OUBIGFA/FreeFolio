@@ -393,6 +393,11 @@ func TestWikiHoverDelayAndDismissal(t *testing.T) {
 func TestImageResizeAndContinuousZoom(t *testing.T) {
 	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 800, 400)))
 	e, tt := imageTester("![picture](photo.png)\n\nAfter", 900, ImageResource{Bitmap: bitmap}, nil, nil)
+	// Opening the document shows no controls; choosing the picture does.
+	if _, shown := tt.Find("调整图片宽度"); shown {
+		t.Fatal("resize handles showed before the picture was chosen")
+	}
+	chooseImage(t, tt)
 	r, ok := tt.Find("调整图片宽度")
 	if !ok {
 		t.Fatal("no image handle")

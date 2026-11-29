@@ -20,6 +20,27 @@ const (
 	dialogRadius  = 24
 )
 
+// appearanceTheme is the system's theme as the appearance setting has it:
+// unchanged while following the system, turned light or dark otherwise. The
+// chrome and the paper derive their darkness from its Dark.
+func (a *App) appearanceTheme(system *ui.Theme) *ui.Theme {
+	dark := system.Dark
+	if a.prefs != nil {
+		switch a.prefs.Appearance {
+		case "light":
+			dark = false
+		case "dark":
+			dark = true
+		}
+	}
+	if dark == system.Dark {
+		return system
+	}
+	t := *system
+	t.Dark = dark
+	return &t
+}
+
 // grid4 rounds a length computed from the window down to the 4px grid every
 // spacing of the chrome sits on.
 func grid4(v float32) float32 { return float32(math.Floor(float64(v)/4) * 4) }

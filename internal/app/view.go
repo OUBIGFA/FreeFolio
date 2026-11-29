@@ -81,7 +81,7 @@ func (a *App) View(c *ui.Context) {
 	a.pagerTick(c)
 	a.tourTheme()
 	sp := a.state.ActiveSpace()
-	base := c.Theme()
+	base := a.appearanceTheme(c.Theme())
 	a.docTheme = base
 	th := space.ThemeOf(sp)
 	if f := &a.spaceForm; f.open && (f.id == "" || sp != nil && f.id == sp.ID) {

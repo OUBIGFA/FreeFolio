@@ -105,3 +105,32 @@ func TestSpaceChromeContrast(t *testing.T) {
 	}
 	t.Logf("Minimum text and icon contrast %.2f:1", lowest)
 }
+
+// The appearance follows the system by default; light or dark keeps one
+// look whatever the system shows.
+func TestAppearanceSetting(t *testing.T) {
+	a, tt := newTestApp(t)
+	if a.prefs.Appearance != "" {
+		t.Fatalf("default appearance = %q, want following the system", a.prefs.Appearance)
+	}
+	tt.Frame()
+	if a.paperDark {
+		t.Fatal("light system showed dark paper while following the system")
+	}
+	a.prefs.Appearance = "dark"
+	tt.Frame()
+	if !a.paperDark || !a.look.Dark {
+		t.Fatal("dark appearance kept light chrome or paper")
+	}
+	tt.SetDark(true)
+	a.prefs.Appearance = "light"
+	tt.Frame()
+	if a.paperDark || a.look.Dark {
+		t.Fatal("light appearance followed the dark system")
+	}
+	a.prefs.Appearance = ""
+	tt.Frame()
+	if !a.paperDark {
+		t.Fatal("following the system did not show the system's dark look")
+	}
+}

@@ -14,13 +14,21 @@ type imageResize struct {
 	width float32
 }
 
-func (e *Editor) imageHandles(c *ui.Context, r row) {
+// imageChosenAt reports whether the picture id is the one the user clicked
+// and the caret is still on it; moving the caret away puts its controls away.
+func (e *Editor) imageChosenAt(id string) bool {
+	return e.imageChosen == id && e.LeafAt(e.Caret).Block.ID == id
+}
+
+// imageHandles draws a picture's resize handles once the user has chosen it
+// (a click, or keyboard focus); opening a document or hovering shows none.
+func (e *Editor) imageHandles(c *ui.Context, r row, focused bool) {
 	if e.ReadOnly || r.picture == nil || r.picture.resource.Bitmap == nil {
 		return
 	}
 	id := r.leaf.Block.ID
 	rect := r.picture.bounds
-	if e.imageResize.id != id && !e.hovered(rect, 12) && e.LeafAt(e.Caret).Block.ID != id {
+	if e.imageResize.id != id && !e.imageChosenAt(id) && !focused {
 		return
 	}
 	for _, side := range []int{-1, 1} {
