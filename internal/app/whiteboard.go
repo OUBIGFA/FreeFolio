@@ -415,6 +415,8 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	} else if a.win != nil {
 		o.Dispatch = func(fn func()) { a.win.Update(fn) }
 	}
+	// Board pictures decode whole before shrinking: memTrim returns that.
+	o.ImageDecoded = func() { imageDecodesDone.Add(1) }
 	// Only a board document owns its results' paths; a Markdown document's
 	// embedded preview gets no AI tools.
 	if d.board != nil && d.loadErr == nil {

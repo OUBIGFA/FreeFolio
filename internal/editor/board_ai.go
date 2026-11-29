@@ -171,10 +171,10 @@ type boardAIState struct {
 	runs          map[string]*boardAIRun
 	cancel        context.CancelFunc
 	nodes         map[string]boardAINodeCache
-	media         map[string]*ui.Bitmap
+	media         map[string]*boardBitmap
 	mediaErr      map[string]error
 	mediaPending  map[string]bool
-	mediaWanted   map[string]bool
+	mediaWanted   map[string]int
 	history       map[string]*aiImageHistory
 	compares      map[string]*aiCompareState
 	compareDiffs  map[string]*aiCompareDiffCache
@@ -239,7 +239,7 @@ func (b *Board) aiState() *boardAIState {
 	if s.runs == nil {
 		s.runs = map[string]*boardAIRun{}
 		s.nodes = map[string]boardAINodeCache{}
-		s.media = map[string]*ui.Bitmap{}
+		s.media = map[string]*boardBitmap{}
 		s.mediaErr = map[string]error{}
 		s.mediaPending = map[string]bool{}
 		s.videos = map[string]*ui.VideoPlayer{}

@@ -318,14 +318,14 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			drawBorder()
 			return
 		}
-		iw, ih := bm.Size()
-		src := ui.Rect{W: float32(iw), H: float32(ih)}
+		iw, ih := bm.natural()
+		src := ui.Rect{W: iw, H: ih}
 		if crop := e.Crop; crop != nil {
 			src = ui.Rect{X: float32(crop.X), Y: float32(crop.Y), W: float32(crop.Width), H: float32(crop.Height)}
 		}
 		scale := min(r.W/src.W, r.H/src.H)
 		w, h := src.W*scale, src.H*scale
-		p.ImageRegion(bm, src, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, ui.ImageOptions{FlipX: e.Scale[0] < 0, FlipY: e.Scale[1] < 0, Tint: ui.RGB(255, 255, 255).Alpha(float32(e.Opacity / 100))})
+		p.ImageRegion(bm.bm, bm.region(e.Crop), ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, ui.ImageOptions{FlipX: e.Scale[0] < 0, FlipY: e.Scale[1] < 0, Tint: ui.RGB(255, 255, 255).Alpha(float32(e.Opacity / 100))})
 		drawBorder()
 		return
 	}
@@ -383,10 +383,10 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			drawBorder()
 			return
 		}
-		iw, ih := bm.Size()
-		scale := min(r.W/float32(iw), r.H/float32(ih))
-		dw, dh := float32(iw)*scale, float32(ih)*scale
-		p.ImageRegion(bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
+		iw, ih := bm.natural()
+		scale := min(r.W/iw, r.H/ih)
+		dw, dh := iw*scale, ih*scale
+		p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
 		drawBorder()
 	case "video", "audio":
 		p.Fill(r, ui.Hex("#14161A"), 8)

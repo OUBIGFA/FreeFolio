@@ -35,7 +35,7 @@ type aiCompareDiffCache struct {
 
 type aiCompareInput struct {
 	ok    bool
-	bm    *ui.Bitmap
+	bm    *boardBitmap
 	err   error
 	file  *whiteboard.FileData
 	rel   string
@@ -126,7 +126,7 @@ func (b *Board) aiCompareDiffKey(e *whiteboard.Element, n *whiteboard.AINode) (s
 	return inA.key + "\x00" + inB.key, inA, inB, true
 }
 
-func (b *Board) prepareCompareMedia(o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, needed map[string]bool) {
+func (b *Board) prepareCompareMedia(o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, needed map[string]int) {
 	if n.Role != whiteboard.AICompare {
 		return
 	}
@@ -171,7 +171,7 @@ func (b *Board) prepareCompareMedia(o BoardOptions, e *whiteboard.Element, n *wh
 		return img, err
 	}
 	entry.pending = true
-	load := func() (*ui.Bitmap, error) {
+	load := func() (*boardBitmap, error) {
 		imgA, err := readInput(inA)
 		if err != nil {
 			return nil, err
@@ -181,9 +181,10 @@ func (b *Board) prepareCompareMedia(o BoardOptions, e *whiteboard.Element, n *wh
 			return nil, err
 		}
 		diff := computeCompareDiffImage(imgA, imgB, inA.crop, inB.crop, inA.flipX, inA.flipY, inB.flipX, inB.flipY)
-		return ui.NewBitmap(diff), nil
+		size := diff.Bounds().Size()
+		return &boardBitmap{bm: ui.NewBitmap(diff), w: size.X, h: size.Y}, nil
 	}
-	apply := func(bm *ui.Bitmap, err error) {
+	apply := func(bm *boardBitmap, err error) {
 		entry.pending = false
 		if !entry.wanted {
 			return
@@ -191,7 +192,7 @@ func (b *Board) prepareCompareMedia(o BoardOptions, e *whiteboard.Element, n *wh
 		if err != nil {
 			entry.err = err
 		} else {
-			entry.bitmap = bm
+			entry.bitmap = bm.bm
 		}
 	}
 	if !b.loadBitmap(o, load, apply) {
@@ -363,10 +364,11 @@ func (b *Board) paintCompareInput(p *ui.Painter, e *whiteboard.Element, r ui.Rec
 		p.TextLayout(tl, r.X+max(10, (r.W-tw)/2), r.Y+max(10, (r.H-th)/2), pal.muted)
 		return
 	}
-	iw, ih := in.bm.Size()
-	src := ui.Rect{W: float32(iw), H: float32(ih)}
+	iw, ih := in.bm.natural()
+	src, region := ui.Rect{W: iw, H: ih}, ui.Rect{}
 	if in.crop != nil && in.crop.Width > 0 && in.crop.Height > 0 {
 		src = ui.Rect{X: float32(in.crop.X), Y: float32(in.crop.Y), W: float32(in.crop.Width), H: float32(in.crop.Height)}
+		region = in.bm.region(in.crop)
 	}
 	scale := min(r.W/src.W, r.H/src.H)
 	w, h := src.W*scale, src.H*scale
@@ -374,7 +376,7 @@ func (b *Board) paintCompareInput(p *ui.Painter, e *whiteboard.Element, r ui.Rec
 	if alpha < 0.999 {
 		opts.Tint = ui.RGB(255, 255, 255).Alpha(alpha)
 	}
-	p.ImageRegion(in.bm, src, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, opts)
+	p.ImageRegion(in.bm.bm, region, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, opts)
 }
 
 func (b *Board) paintAIComparePreview(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, pal aiNodeColors, zoom float32) {

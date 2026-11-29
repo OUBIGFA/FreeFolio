@@ -227,3 +227,76 @@ func BenchmarkBoardImageViewport(b *testing.B) {
 		board.Close()
 	}
 }
+
+func boardMediaSizedPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+// A board zoomed out to see its whole decodes its pictures as small as they
+// show, keeps crops in the picture's own pixels, and decodes them sharper as
+// it zooms in, showing the smaller one until then; exports keep full pixels.
+func TestBoardImagesDecodeAtShownSize(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	e := whiteboard.NewElement(whiteboard.KindImage, 0, 0, 1000, 500)
+	e.FileID = "image"
+	e.Crop = &whiteboard.ImageCrop{X: 1024, Y: 0, Width: 1024, Height: 1024, NaturalWidth: 2048, NaturalHeight: 1024}
+	b.Scene.Elements = append(b.Scene.Elements, e)
+	b.Scene.Files[e.FileID] = &whiteboard.FileData{ID: e.FileID}
+	data := boardMediaSizedPNG(t, 2048, 1024)
+	done := make(chan func(), 1)
+	o := BoardOptions{Dispatch: func(fn func()) { done <- fn }, ResolveFile: func(*whiteboard.FileData) ([]byte, error) { return data, nil }}
+	finish := func() {
+		t.Helper()
+		select {
+		case apply := <-done:
+			apply()
+		case <-time.After(5 * time.Second):
+			t.Fatal("image did not load")
+		}
+	}
+	b.lastRect = ui.Rect{W: 800, H: 600}
+	b.pixelScale = 1
+	b.Zoom = 0.1
+	b.prepareImages(o)
+	finish()
+	small := b.images[e.FileID]
+	if small == nil {
+		t.Fatal("image did not load")
+	}
+	if w, h := small.bm.Size(); w != 256 || h != 128 {
+		t.Fatalf("zoomed-out image decoded at %dx%d, want 256x128", w, h)
+	}
+	if w, h := small.natural(); w != 2048 || h != 1024 {
+		t.Fatalf("natural size %vx%v, want 2048x1024", w, h)
+	}
+	if got := small.region(e.Crop); got != (ui.Rect{X: 128, Y: 0, W: 128, H: 128}) {
+		t.Fatalf("crop region %+v in decoded pixels", got)
+	}
+	b.Zoom = 1
+	b.prepareImages(o)
+	if b.images[e.FileID] != small || !b.imagePending[e.FileID] {
+		t.Fatal("zooming in did not keep the smaller picture while decoding a sharper one")
+	}
+	finish()
+	if w, _ := b.images[e.FileID].bm.Size(); w != 1024 {
+		t.Fatalf("zoomed-in image decoded %d wide, want 1024", w)
+	}
+	b.Zoom = 0.1
+	b.prepareImages(o)
+	finish()
+	if w, _ := b.images[e.FileID].bm.Size(); w != 256 {
+		t.Fatalf("zooming back out kept a %d wide picture", w)
+	}
+	export := NewBoard(b.Scene.Clone())
+	defer export.Close()
+	export.prepareImages(BoardOptions{ResolveFile: o.ResolveFile})
+	if w, h := export.images[e.FileID].bm.Size(); w != 2048 || h != 1024 {
+		t.Fatalf("export decoded %dx%d, want the full picture", w, h)
+	}
+}

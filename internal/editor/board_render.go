@@ -155,33 +155,44 @@ func boardFileBytes(f *whiteboard.FileData, o BoardOptions) ([]byte, error) {
 }
 func (b *Board) prepareImages(o BoardOptions) {
 	if b.imageWanted == nil {
-		b.imageWanted = map[string]bool{}
+		b.imageWanted = map[string]int{}
 	}
 	clear(b.imageWanted)
+	want := func(id string, side int) {
+		if old, ok := b.imageWanted[id]; ok {
+			side = widerSide(old, side)
+		}
+		b.imageWanted[id] = side
+	}
 	for _, e := range b.Scene.Elements {
 		if e.FileID != "" && b.mediaVisible(e) {
-			b.imageWanted[e.FileID] = true
+			want(e.FileID, b.imageSide(e.W, e.H))
 		}
+		// A comparison shows its inputs at its own size.
 		if n := b.aiNode(e); n != nil && n.Role == whiteboard.AICompare && b.mediaVisible(e) {
 			for _, slot := range []string{"a", "b"} {
 				if from := b.Scene.AILinkSource(n, slot); from != nil && from.FileID != "" {
-					b.imageWanted[from.FileID] = true
+					want(from.FileID, b.imageSide(e.W, e.H))
 				}
 			}
 		}
 	}
 	for id := range b.images {
-		if !b.imageWanted[id] {
+		if _, ok := b.imageWanted[id]; !ok {
 			delete(b.images, id)
 		}
 	}
 	for id := range b.imageErrors {
-		if !b.imageWanted[id] {
+		if _, ok := b.imageWanted[id]; !ok {
 			delete(b.imageErrors, id)
 		}
 	}
-	for id := range b.imageWanted {
-		if b.images[id] != nil || b.imageErrors[id] != nil || b.imagePending[id] {
+	for id, side := range b.imageWanted {
+		if b.imageErrors[id] != nil || b.imagePending[id] {
+			continue
+		}
+		// A picture of the wrong size stays shown until its redecode lands.
+		if bb := b.images[id]; bb != nil && bb.fits(side) {
 			continue
 		}
 		if o.Dispatch != nil && b.imageLoads >= boardImageLoadLimit {
@@ -190,25 +201,27 @@ func (b *Board) prepareImages(o BoardOptions) {
 		source := b.Scene.Files[id]
 		f := source.Clone()
 		b.imagePending[id] = true
-		load := func() (*ui.Bitmap, error) {
+		load := func() (*boardBitmap, error) {
 			data, err := boardFileBytes(f, o)
 			if err != nil {
 				return nil, err
 			}
-			return decodeBoardBitmap(data)
+			return decodeBoardBitmap(data, side)
 		}
-		apply := func(bitmap *ui.Bitmap, err error) {
+		apply := func(bitmap *boardBitmap, err error) {
 			if b.imagePending == nil {
 				return
 			}
 			delete(b.imagePending, id)
-			if !b.imageWanted[id] || b.Scene.Files[id] != source {
+			if _, ok := b.imageWanted[id]; !ok || b.Scene.Files[id] != source {
 				return // The viewport or scene changed while this file decoded.
 			}
 			if err != nil {
+				delete(b.images, id)
 				b.imageErrors[id] = err
 			} else {
 				b.images[id] = bitmap
+				b.imageGen++
 			}
 		}
 		if !b.loadBitmap(o, load, apply) {
@@ -217,6 +230,7 @@ func (b *Board) prepareImages(o BoardOptions) {
 	}
 }
 func (b *Board) paint(p *ui.Painter, r ui.Rect, dark bool, controls bool) {
+	b.pixelScale = p.Scale()
 	p.Fill(r, boardColor(b.Scene.AppState.ViewBackgroundColor, dark), 0)
 	if b.ShowGrid && controls {
 		step := b.Scene.AppState.GridSize * b.Zoom
@@ -321,6 +335,7 @@ func (b *Board) paintDenseScene(p *ui.Painter, r ui.Rect, dark bool, viewport wh
 		signature ^= h * 1099511628211 // order-free: maps iterate at random
 	}
 	signature = signature*31 + uint64(len(b.ai.media))
+	signature = signature*31 + b.imageGen
 	if d := b.ai.drag; d != nil && d.live {
 		for _, ch := range d.from + d.to + d.typ + d.target + d.targetSlot {
 			signature = signature*31 + uint64(ch)
@@ -393,11 +408,7 @@ func (b *Board) paintElement(p *ui.Painter, e *whiteboard.Element, dark bool, zo
 				}
 			case whiteboard.KindImage:
 				if bitmap := b.images[e.FileID]; bitmap != nil {
-					src := ui.Rect{}
-					if c := e.Crop; c != nil {
-						src = ui.Rect{X: float32(c.X), Y: float32(c.Y), W: float32(c.Width), H: float32(c.Height)}
-					}
-					p.ImageRegion(bitmap, src, ui.Rect{W: float32(e.W), H: float32(e.H)}, ui.ImageOptions{FlipX: e.Scale[0] < 0, FlipY: e.Scale[1] < 0, Tint: ui.RGB(255, 255, 255).Alpha(float32(e.Opacity / 100))})
+					p.ImageRegion(bitmap.bm, bitmap.region(e.Crop), ui.Rect{W: float32(e.W), H: float32(e.H)}, ui.ImageOptions{FlipX: e.Scale[0] < 0, FlipY: e.Scale[1] < 0, Tint: ui.RGB(255, 255, 255).Alpha(float32(e.Opacity / 100))})
 				} else {
 					p.Stroke(ui.Rect{W: float32(e.W), H: float32(e.H)}, boardColor("#e03131", dark), 3, 1)
 					message := i18n.T("正在加载图片")

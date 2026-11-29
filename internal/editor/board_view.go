@@ -660,9 +660,25 @@ func (b *Board) beginCrop(id string) {
 	if e == nil || e.Kind != whiteboard.KindImage {
 		return
 	}
-	bm := b.images[e.FileID]
-	if bm == nil {
+	shown := b.images[e.FileID]
+	if shown == nil {
 		return
+	}
+	// The cropper measures the frame in the picture's own pixels: one the
+	// board shows smaller is decoded whole for it, once, as cropping starts.
+	bm := shown.bm
+	if shown.side != 0 {
+		data, err := boardFileBytes(b.Scene.Files[e.FileID], b.options)
+		if err == nil {
+			var full *boardBitmap
+			if full, err = decodeBoardBitmap(data, 0); err == nil {
+				bm = full.bm
+			}
+		}
+		if err != nil {
+			b.err = err
+			return
+		}
 	}
 	w, h := bm.Size()
 	crop := whiteboard.ImageCrop{Width: float64(w), Height: float64(h), NaturalWidth: float64(w), NaturalHeight: float64(h)}
@@ -795,7 +811,7 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 				e := b.Scene.ElementByID(b.cropID)
 				if valid && e != nil {
 					if bm := b.images[e.FileID]; bm != nil {
-						w, h := bm.Size()
+						w, h := bm.w, bm.h
 						b.err = b.SetImageCrop(e.ID, whiteboard.ImageCrop{X: vs[0], Y: vs[1], Width: vs[2], Height: vs[3], NaturalWidth: float64(w), NaturalHeight: float64(h)})
 						if b.err == nil {
 							b.panel = ""

@@ -365,10 +365,10 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 			p.TextLayout(b.aiCardTextFont(e.ID+"#history-"+rel, msg, max(0, r.W-20), ui.Font{Size: 12}), r.X+10, r.Y+16, pal.muted)
 			return
 		}
-		iw, ih := bm.Size()
-		scale := min(r.W/float32(iw), r.H/float32(ih))
-		w, height := float32(iw)*scale, float32(ih)*scale
-		p.ImageRegion(bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-height)/2, W: w, H: height}, ui.ImageOptions{})
+		iw, ih := bm.natural()
+		scale := min(r.W/iw, r.H/ih)
+		w, height := iw*scale, ih*scale
+		p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-height)/2, W: w, H: height}, ui.ImageOptions{})
 	}
 	if h.compare && h.mode != "two" && h.mode != "four" {
 		p.Clip(r, 8, func() {

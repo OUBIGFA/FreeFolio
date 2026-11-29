@@ -83,63 +83,74 @@ func (b *Board) aiPrepareMedia(o BoardOptions) {
 	}
 	s := b.aiState()
 	if s.mediaWanted == nil {
-		s.mediaWanted = map[string]bool{}
+		s.mediaWanted = map[string]int{}
 	}
 	needed := s.mediaWanted
 	clear(needed)
+	// A result shown by its node and by a comparison serves the larger.
 	for _, e := range b.Scene.Elements {
 		if e == nil || e.IsDeleted || len(e.CustomData) == 0 || !b.mediaVisible(e) {
 			continue
 		}
-		n := b.aiNode(e)
-		if n == nil || e.IsDeleted {
+		if n := b.aiNode(e); n != nil {
+			for _, rel := range b.aiPreviewPaths(e, n) {
+				side := b.imageSide(e.W, e.H)
+				if old, ok := needed[rel]; ok {
+					side = widerSide(old, side)
+				}
+				needed[rel] = side
+			}
+		}
+	}
+	for rel, side := range needed {
+		if s.mediaErr[rel] != nil || s.mediaPending[rel] {
 			continue
 		}
-		for _, rel := range b.aiPreviewPaths(e, n) {
-			needed[rel] = true
-			if s.media[rel] != nil || s.mediaErr[rel] != nil || s.mediaPending[rel] {
-				continue
+		// A result of the wrong size stays shown until its redecode lands.
+		if bm := s.media[rel]; bm != nil && bm.fits(side) {
+			continue
+		}
+		if o.Dispatch != nil && b.imageLoads >= boardImageLoadLimit {
+			continue
+		}
+		s.mediaPending[rel] = true
+		read := o.AI.ReadFile
+		load := func() (*boardBitmap, error) {
+			data, err := read(rel)
+			if err != nil {
+				return nil, err
 			}
-			if o.Dispatch != nil && b.imageLoads >= boardImageLoadLimit {
-				continue
+			return decodeBoardBitmap(data, side)
+		}
+		apply := func(bm *boardBitmap, err error) {
+			if b.ai.mediaPending == nil {
+				return
 			}
-			s.mediaPending[rel] = true
-			read := o.AI.ReadFile
-			load := func() (*ui.Bitmap, error) {
-				data, err := read(rel)
-				if err != nil {
-					return nil, err
-				}
-				return decodeBoardBitmap(data)
+			delete(s.mediaPending, rel)
+			if _, ok := s.mediaWanted[rel]; !ok {
+				return
 			}
-			apply := func(bm *ui.Bitmap, err error) {
-				if b.ai.mediaPending == nil {
-					return
-				}
-				delete(s.mediaPending, rel)
-				if !s.mediaWanted[rel] {
-					return
-				}
-				if err != nil {
-					s.mediaErr[rel] = err
-				} else {
-					s.media[rel] = bm
-				}
+			if err != nil {
+				delete(s.media, rel)
+				s.mediaErr[rel] = err
+			} else {
+				s.media[rel] = bm
+				b.imageGen++
 			}
-			if !b.loadBitmap(o, load, apply) {
-				delete(s.mediaPending, rel)
-			}
+		}
+		if !b.loadBitmap(o, load, apply) {
+			delete(s.mediaPending, rel)
 		}
 	}
 	// History stores lightweight references. Retain decoded images only
 	// while a node displays them, so browsing does not retain every bitmap.
 	for rel := range s.media {
-		if !needed[rel] {
+		if _, ok := needed[rel]; !ok {
 			delete(s.media, rel)
 		}
 	}
 	for rel := range s.mediaErr {
-		if !needed[rel] {
+		if _, ok := needed[rel]; !ok {
 			delete(s.mediaErr, rel)
 		}
 	}

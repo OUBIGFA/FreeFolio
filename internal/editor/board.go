@@ -60,6 +60,7 @@ type BoardOptions struct {
 	Export            func(string)
 	History           func()
 	Dispatch          func(func())
+	ImageDecoded      func() // after each picture Dispatch's loads decode, on their goroutine
 	ResolveFile       func(*whiteboard.FileData) ([]byte, error)
 	UserLibrary       func() []whiteboard.LibraryItem
 	SaveLibrary       func([]whiteboard.LibraryItem)
@@ -117,10 +118,10 @@ type Board struct {
 	bounds                                     map[string]boardBoundsCache
 	viewCache                                  boardViewCache
 	texts                                      map[string]boardTextCache
-	images                                     map[string]*ui.Bitmap
+	images                                     map[string]*boardBitmap
 	imageErrors                                map[string]error
 	imagePending                               map[string]bool
-	imageWanted                                map[string]bool
+	imageWanted                                map[string]int // the side each shown picture is wanted at (imageSide)
 	imageLoads                                 int
 	err                                        error
 	panel                                      string
@@ -138,6 +139,11 @@ type Board struct {
 	// aiPainting is set while the interactive view paints, where node
 	// cards get live widgets; exports draw the widgets' values instead.
 	aiPainting bool
+	// imageGen counts the pictures and AI results that loaded, so that the
+	// dense scene's cached pixels redraw as one turns sharper.
+	imageGen uint64
+	// pixelScale is the screen's pixels per DIP at the last paint.
+	pixelScale float32
 }
 
 func NewBoard(s *whiteboard.Scene) *Board {
@@ -147,7 +153,7 @@ func NewBoard(s *whiteboard.Scene) *Board {
 	style := whiteboard.NewElement(whiteboard.KindRectangle, 0, 0, 0, 0)
 	style.DimArrow = true
 	style.EndArrowhead = whiteboard.ArrowTriangle
-	return &Board{Scene: s, History: whiteboard.NewHistory(), Selected: map[string]bool{}, Zoom: 1, ArrowBinding: true, MidpointSnap: true, style: style, paths: map[string]boardPathCache{}, texts: map[string]boardTextCache{}, images: map[string]*ui.Bitmap{}, imageErrors: map[string]error{}, imagePending: map[string]bool{}}
+	return &Board{Scene: s, History: whiteboard.NewHistory(), Selected: map[string]bool{}, Zoom: 1, ArrowBinding: true, MidpointSnap: true, style: style, paths: map[string]boardPathCache{}, texts: map[string]boardTextCache{}, images: map[string]*boardBitmap{}, imageErrors: map[string]error{}, imagePending: map[string]bool{}}
 }
 func (b *Board) Revision() uint64 { return b.revision }
 

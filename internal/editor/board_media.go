@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"math"
 
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -25,7 +26,81 @@ func (b *Board) mediaVisible(e *whiteboard.Element) bool {
 	return view.Expand(240 / b.Zoom).Intersects(b.elementBounds(e))
 }
 
-func decodeBoardBitmap(data []byte) (*ui.Bitmap, error) {
+// boardImageMinSide is the smallest side a picture is decoded to, so that
+// a board zoomed far out redecodes nothing as it zooms in a little.
+const boardImageMinSide = 256
+
+// boardBitmap is a picture decoded no larger than the board shows it: a
+// board zoomed out to see all of it holds the memory of thumbnails, not of
+// its photos, and so do the textures the GPU keeps of them. Crops stay
+// measured in the picture's own pixels, w by h.
+type boardBitmap struct {
+	bm   *ui.Bitmap
+	w, h int
+	// side is the longest side asked for, which the bitmap has; 0 when it
+	// holds the full picture.
+	side int
+}
+
+// natural is the size of the full picture, upright.
+func (bb *boardBitmap) natural() (float32, float32) { return float32(bb.w), float32(bb.h) }
+
+// region is crop, in the picture's own pixels, in the bitmap's; empty for
+// the whole bitmap.
+func (bb *boardBitmap) region(crop *whiteboard.ImageCrop) ui.Rect {
+	if crop == nil {
+		return ui.Rect{}
+	}
+	bw, _ := bb.bm.Size()
+	k := float32(bw) / float32(bb.w)
+	return ui.Rect{X: float32(crop.X) * k, Y: float32(crop.Y) * k, W: float32(crop.Width) * k, H: float32(crop.Height) * k}
+}
+
+// fits tells whether the bitmap can stay for a picture wanted at side:
+// sharp enough, and at most one step larger, so that zooming back and forth
+// across a step redecodes nothing.
+func (bb *boardBitmap) fits(side int) bool {
+	if bb.side == 0 {
+		return side == 0 || max(bb.w, bb.h) <= 2*side
+	}
+	return side != 0 && bb.side >= side && bb.side <= 2*side
+}
+
+// imageSide is the longest side to decode a picture shown over a w by h box
+// of the scene at: its size on the screen, rounded up to a power of two so
+// that zooming redecodes only as it crosses one. 0 asks for the full
+// picture, as exports and boards not laid out yet do, which have no view.
+func (b *Board) imageSide(w, h float64) int {
+	if b.lastRect.W <= 0 || b.lastRect.H <= 0 {
+		return 0
+	}
+	scale := float64(b.pixelScale)
+	if scale <= 0 {
+		scale = 2 // before the first paint, the sharper of the usual screens
+	}
+	need := math.Max(math.Abs(w), math.Abs(h)) * b.Zoom * scale
+	side := boardImageMinSide
+	for float64(side) < need {
+		if side >= 1<<14 {
+			return 0
+		}
+		side *= 2
+	}
+	return side
+}
+
+// widerSide is the side that serves both a and b, where 0 is the full
+// picture.
+func widerSide(a, b int) int {
+	if a == 0 || b == 0 {
+		return 0
+	}
+	return max(a, b)
+}
+
+// decodeBoardBitmap decodes data no longer on either side than side, or
+// whole for 0. The bitmap keeps neither data nor the full pixels.
+func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
@@ -33,13 +108,26 @@ func decodeBoardBitmap(data []byte) (*ui.Bitmap, error) {
 	if int64(cfg.Width)*int64(cfg.Height) > 100_000_000 {
 		return nil, fmt.Errorf("image dimensions exceed limit")
 	}
-	return ui.DecodeBitmap(data)
+	if side >= max(cfg.Width, cfg.Height) {
+		side = 0
+	}
+	bm, err := ui.DecodeBitmapScaled(data, side)
+	if err != nil {
+		return nil, err
+	}
+	// A JPEG turned by its EXIF orientation shows with its sides swapped,
+	// which the bitmap, shrunk or not, has kept.
+	w, h := cfg.Width, cfg.Height
+	if bw, bh := bm.Size(); (bw > bh) != (w > h) && bw != bh && w != h {
+		w, h = h, w
+	}
+	return &boardBitmap{bm: bm, w: w, h: h, side: side}, nil
 }
 
 // Share two decode slots between imported pictures and generated previews.
 // Defer unscheduled work to the frame requested by the next completion rather
 // than spawning a goroutine for every image in a large scene.
-func (b *Board) loadBitmap(o BoardOptions, load func() (*ui.Bitmap, error), apply func(*ui.Bitmap, error)) bool {
+func (b *Board) loadBitmap(o BoardOptions, load func() (*boardBitmap, error), apply func(*boardBitmap, error)) bool {
 	if o.Dispatch == nil {
 		apply(load())
 		return true
@@ -50,6 +138,9 @@ func (b *Board) loadBitmap(o BoardOptions, load func() (*ui.Bitmap, error), appl
 	b.imageLoads++
 	go func() {
 		bitmap, err := load()
+		if o.ImageDecoded != nil {
+			o.ImageDecoded()
+		}
 		o.Dispatch(func() {
 			b.imageLoads--
 			apply(bitmap, err)
