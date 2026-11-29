@@ -43,6 +43,9 @@ type remoteImages struct {
 	dir     string
 	client  *http.Client
 	entries map[string]*remoteImage
+	// maxAge opts changing account pictures into refresh on later launches.
+	// Document images keep the existing persistent-cache behavior when zero.
+	maxAge time.Duration
 	// tweetEndpoint replaces X's embed service in tests (videoembed.go).
 	tweetEndpoint string
 }
@@ -158,17 +161,30 @@ func (r *remoteImages) fetch(url string) editor.ImageResource {
 		return r.fetchEmbed(url)
 	}
 	path := r.cachePath(url)
+	var cached editor.ImageResource
 	if data, err := os.ReadFile(path); err == nil {
-		if res := decodeImageData(data, false); res.Bitmap != nil {
-			return res
+		cached = decodeImageData(data, false)
+		if cached.Bitmap != nil {
+			if r.maxAge <= 0 {
+				return cached
+			}
+			if info, err := os.Stat(path); err == nil && time.Since(info.ModTime()) < r.maxAge {
+				return cached
+			}
 		}
 	}
 	data, err := r.download(url)
 	if err != nil {
+		if cached.Bitmap != nil {
+			return cached // A failed refresh must not hide the last known avatar.
+		}
 		return editor.ImageResource{Problem: editor.ImageRemote}
 	}
 	res := decodeImageData(data, false)
 	if res.Bitmap == nil {
+		if cached.Bitmap != nil {
+			return cached
+		}
 		return editor.ImageResource{Problem: editor.ImageUnsupported}
 	}
 	// A cache that cannot be written only costs the next launch a fetch.

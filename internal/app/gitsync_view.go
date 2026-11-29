@@ -181,8 +181,17 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		for _, account := range s.accounts {
 			settingsSeparator(c)
 			ui.Row(c.Key(account.ID)).Padding(settingsRowInset(c), 0).Gap(16).AlignItems(ui.Center).MinHeight(48).Children(func() {
+				var avatar *ui.Bitmap
+				if address := account.AvatarAddress(); address != "" {
+					avatar = s.avatars.resource(address, gs.host.asyncPost(), nil).Bitmap
+				}
 				ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
-					ui.Text(c, gitInitial(account.Login)).FontSize(12).FontWeight(600).TextColor(t.Accent).NoWrap()
+					if avatar != nil {
+						ui.Image(c, avatar).Size(24, 24).Radius(controlRadius).Label(account.Login)
+					} else {
+						// Loading and offline accounts keep an identifiable placeholder.
+						ui.Text(c, gitInitial(account.Login)).FontSize(12).FontWeight(600).TextColor(t.Accent).NoWrap()
+					}
 				})
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Text(c, account.Login).FontSize(14).SingleLine()

@@ -93,7 +93,7 @@ func TestGitHubBrowserLoginNeedsNoRegistration(t *testing.T) {
 			w.WriteHeader(401)
 			return
 		}
-		fmt.Fprint(w, `{"id":42,"login":"octo","name":"Octo"}`)
+		fmt.Fprint(w, `{"id":42,"login":"octo","name":"Octo","avatar_url":"https://avatars.githubusercontent.com/u/42?v=4"}`)
 	}))
 	defer server.Close()
 	c.api = server.URL
@@ -102,6 +102,9 @@ func TestGitHubBrowserLoginNeedsNoRegistration(t *testing.T) {
 	if e != nil || a.ID != "42" || a.Login != "octo" {
 		t.Fatal(a, e)
 	}
+	if a.AvatarURL != "https://avatars.githubusercontent.com/u/42?v=4" {
+		t.Fatalf("login lost the GitHub avatar: %+v", a)
+	}
 	token, e := c.Token(context.Background(), a.ID)
 	if e != nil || token != "fixture-token" {
 		t.Fatal(e)
@@ -109,6 +112,9 @@ func TestGitHubBrowserLoginNeedsNoRegistration(t *testing.T) {
 	accounts, e := c.Accounts()
 	if e != nil || len(accounts) != 1 {
 		t.Fatal(accounts, e)
+	}
+	if accounts[0].AvatarURL != a.AvatarURL {
+		t.Fatal("saved account lost its avatar", accounts)
 	}
 	var profile githubToken
 	c.withStore(context.Background(), func(s *accountStore) error { profile = s.Accounts[a.ID]; return nil })

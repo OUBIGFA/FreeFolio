@@ -10,9 +10,60 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 )
+
+func TestRemoteAvatarCacheRefreshAndOfflineFallback(t *testing.T) {
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	hits := 0
+	available := true
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if !available {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write(picture.Bytes())
+	}))
+	defer server.Close()
+	r := newRemoteImages(t.TempDir())
+	r.maxAge = 24 * time.Hour
+	address := server.URL + "/avatar.png"
+	if res := r.fetch(address); res.Bitmap == nil || hits != 1 {
+		t.Fatal("first download failed", res, hits)
+	}
+	if res := r.fetch(address); res.Bitmap == nil || hits != 1 {
+		t.Fatal("fresh cache should not download again", res, hits)
+	}
+	old := time.Now().Add(-48 * time.Hour)
+	if err := os.Chtimes(r.cachePath(address), old, old); err != nil {
+		t.Fatal(err)
+	}
+	picture.Reset()
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 5, 4))); err != nil {
+		t.Fatal(err)
+	}
+	if res := r.fetch(address); res.Bitmap == nil || res.Width != 5 || res.Height != 4 || hits != 2 {
+		t.Fatal("expired avatar was not refreshed", res, hits)
+	}
+	if err := os.Chtimes(r.cachePath(address), old, old); err != nil {
+		t.Fatal(err)
+	}
+	available = false
+	if res := r.fetch(address); res.Bitmap == nil || res.Width != 5 || hits != 3 {
+		t.Fatal("offline refresh discarded the last avatar", res, hits)
+	}
+	// A zero maxAge preserves the document cache contract, even for old files.
+	r.maxAge = 0
+	if res := r.fetch(address); res.Bitmap == nil || hits != 3 {
+		t.Fatal("document image unexpectedly refreshed", res, hits)
+	}
+}
 
 func TestRemoteImagesFetchCacheAndFail(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 3, 2))

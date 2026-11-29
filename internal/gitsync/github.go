@@ -9,16 +9,39 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 )
 
-type Account struct{ ID, Login, Name, Email string }
+type Account struct{ ID, Login, Name, Email, AvatarURL string }
+
+// AvatarAddress keeps old profiles usable without another browser login. GitHub
+// serves avatars by immutable account ID, including the default identicon.
+func (a Account) AvatarAddress() string {
+	address := a.AvatarURL
+	if address == "" {
+		id, err := strconv.ParseInt(a.ID, 10, 64)
+		if err != nil || id <= 0 {
+			return ""
+		}
+		address = fmt.Sprintf("https://avatars.githubusercontent.com/u/%d?v=4", id)
+	}
+	u, err := url.Parse(address)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+		return ""
+	}
+	query := u.Query()
+	query.Set("s", "96")
+	u.RawQuery = query.Encode()
+	return u.String()
+}
 
 // Existing account metadata remains readable; old OAuth credentials are not
 // reused by GCM and the user reconnects once through the browser.

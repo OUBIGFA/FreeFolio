@@ -6,6 +6,29 @@ import (
 	"testing"
 )
 
+func TestAccountAvatarAddress(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		account Account
+		want    string
+	}{
+		{"profile", Account{ID: "42", AvatarURL: "https://avatars.githubusercontent.com/u/42?v=4&s=400"}, "https://avatars.githubusercontent.com/u/42?s=96&v=4"},
+		{"existing login", Account{ID: "42"}, "https://avatars.githubusercontent.com/u/42?s=96&v=4"},
+		{"missing id", Account{}, ""},
+		{"invalid id", Account{ID: "../42"}, ""},
+		{"zero id", Account{ID: "0"}, ""},
+		{"insecure address", Account{AvatarURL: "http://example.com/avatar.png"}, ""},
+		{"local file", Account{AvatarURL: "file:///avatar.png"}, ""},
+		{"embedded credentials", Account{AvatarURL: "https://user:secret@example.com/avatar.png"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.account.AvatarAddress(); got != tc.want {
+				t.Fatalf("avatar address = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCredentialSessionScopesTokenAndStops(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

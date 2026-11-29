@@ -131,12 +131,12 @@ func settingsTabs() []struct{ id, label, icon string } {
 		{tabFiles, i18n.T("文件浏览"), "files"},
 		{tabSpaces, i18n.T("空间"), "layers"},
 		{tabAI, i18n.T("OneBot"), "ask"},
-		{tabAgents, i18n.T("本地 Agent 接入"), "code"},
 		{tabResources, i18n.T("可选资源"), "folder"},
 		{tabCloud, i18n.T("云端同步"), "cloud"},
 		{tabGit, i18n.T("GitHub 同步"), "git"},
 		{tabShortcuts, i18n.T("快捷键"), "keyboard"},
 		{tabUpdates, i18n.T("更新"), "refresh"},
+		{tabAgents, i18n.T("本地 Agent 接入"), "code"},
 		{tabAbout, i18n.T("关于"), "info"},
 	}
 }

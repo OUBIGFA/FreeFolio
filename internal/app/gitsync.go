@@ -24,6 +24,7 @@ import (
 // gitSyncHost is what GitHub repository sync needs from the window.
 type gitSyncHost interface {
 	appConfig() Config
+	asyncPost() func(func())
 	chatGPTTokenSource(id string) *chatgpt.TokenSource
 	clock() time.Time
 	cloudBusy() bool
@@ -56,6 +57,7 @@ type gitUIState struct {
 	selected, message, commitMessage, preview string
 	client                                    *gitsync.GitHub
 	accounts                                  []gitsync.Account
+	avatars                                   *remoteImages
 	repos                                     map[string]gitsync.Repository
 	schedules                                 map[string]*gitsync.Schedule
 	checked                                   map[string]map[string]bool
@@ -82,6 +84,8 @@ func (gs *gitUIState) initGitSync() {
 	s.config = gitsync.Config{Version: 1, Spaces: map[string]*gitsync.SpaceConfig{}}
 	s.saved = map[string]gitsync.SpaceConfig{}
 	s.client = gitsync.NewGitHub(filepath.Join(gs.host.appConfig().ConfigDir, "credentials"))
+	s.avatars = newRemoteImages(filepath.Join(gs.host.appConfig().ConfigDir, "cache", "github-avatars"))
+	s.avatars.maxAge = 24 * time.Hour
 	s.createRemote = s.client.CreatePrivateRepository
 	s.signIn = func(ctx context.Context, progress func(gitsync.RuntimeProgress)) (gitsync.Account, []gitsync.Account, error) {
 		account, e := s.client.Login(ctx, progress)

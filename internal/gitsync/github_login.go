@@ -40,6 +40,7 @@ func (c *GitHub) Login(ctx context.Context, progress func(RuntimeProgress)) (Acc
 	var user struct {
 		ID          int64 `json:"id"`
 		Login, Name string
+		AvatarURL   string `json:"avatar_url"`
 	}
 	if e = c.request(ctx, "GET", c.api+"/user", token, nil, &user); e != nil {
 		return account, e
@@ -47,7 +48,7 @@ func (c *GitHub) Login(ctx context.Context, progress func(RuntimeProgress)) (Acc
 	if user.ID <= 0 || !githubLoginPattern.MatchString(user.Login) || !strings.EqualFold(user.Login, login) {
 		return account, errors.New(i18n.T("GitHub 账号响应无效"))
 	}
-	account = Account{ID: strconv.FormatInt(user.ID, 10), Login: user.Login, Name: user.Name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, user.Login)}
+	account = Account{ID: strconv.FormatInt(user.ID, 10), Login: user.Login, Name: user.Name, Email: fmt.Sprintf("%d+%s@users.noreply.github.com", user.ID, user.Login), AvatarURL: user.AvatarURL}
 	var previous githubToken
 	e = c.withStore(ctx, func(s *accountStore) error {
 		previous = s.Accounts[account.ID]
