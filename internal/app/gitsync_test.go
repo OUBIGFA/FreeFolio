@@ -212,7 +212,7 @@ func TestGitSyncSettingsExposeCompleteControls(t *testing.T) {
 		}
 	}
 }
-func TestGitSyncEnableDoesNotRunAndCloudOverlapRejected(t *testing.T) {
+func TestGitSyncEnableDoesNotRunAndCloudCanCoexist(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.gitSync.initGitSync()
 	a.gitSync.loaded = true
@@ -228,9 +228,14 @@ func TestGitSyncEnableDoesNotRunAndCloudOverlapRejected(t *testing.T) {
 		t.Fatal("enable started sync")
 	}
 	a.cloud.config.Enabled = true
+	a.cloud.config.Providers = []string{"webdav", "s3"}
 	a.cloud.config.Spaces[a.state.Active] = "notes"
-	if a.gitSync.saveGitSync() {
-		t.Fatal("overlapping sync accepted")
+	if !a.gitSync.saveGitSync() {
+		t.Fatal("cloud services prevented Git settings from being saved", a.gitSync.message)
+	}
+	tt.Advance(time.Second)
+	if a.gitSync.busy || a.cloud.busy {
+		t.Fatal("saving coexistence settings started sync")
 	}
 }
 

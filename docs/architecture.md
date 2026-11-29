@@ -71,7 +71,7 @@ Rules for panels:
 
 - A panel reads App state only through its host. Accessors for App fields
   (`appConfig`, `spaces`, `activeDocument`, …) and questions one feature asks
-  another (`cloudSyncsSpace`, `gitBusy`, `documentSaved`, …) live in
+  another (`cloudBusy`, `gitBusy`, `documentSaved`, …) live in
   `host.go`; a panel never writes App fields.
 - When another host needs a panel's method, `host.go` adds a one-line App
   delegator rather than handing out the panel.

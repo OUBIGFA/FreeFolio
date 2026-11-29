@@ -16,101 +16,11 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
-	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/net/webdav"
 )
-
-func TestCloudGitConflictClearsWhenResolved(t *testing.T) {
-	for _, resolution := range []string{"disable-git", "disable-cloud", "remove-space", "change-language", "multiple-spaces"} {
-		t.Run(resolution, func(t *testing.T) {
-			a, tt := newTestApp(t)
-			a.gitSync.initGitSync()
-			a.gitSync.loaded = true
-			id := a.state.Active
-			git := a.gitSync.gitSpaceConfig(id)
-			git.Enabled = true
-			a.cloud.config.Enabled = true
-			a.cloud.config.Spaces[id] = "Notes"
-			a.openSettings(tabCloud)
-			a.cloud.startCloudSync(false, true)
-			tt.Frame()
-			if !tt.HasText("同一空间不能同时启用 Git 与云端同步") || !a.cloud.failed || a.cloud.busy {
-				t.Fatal("overlapping sync did not show a blocking warning", tt.Texts())
-			}
-			// Merely pausing automatic runs does not resolve a manual-sync conflict.
-			a.cloud.config.Automatic = false
-			tt.Frame()
-			if !a.cloud.failed || a.cloud.cloudProblem() == "" {
-				t.Fatal("unresolved overlap lost its warning")
-			}
-			switch resolution {
-			case "disable-git":
-				git.Enabled = false
-			case "disable-cloud":
-				a.cloud.config.Enabled = false
-			case "remove-space":
-				delete(a.cloud.config.Spaces, id)
-			case "change-language":
-				i18n.SetLanguage("en")
-				t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
-				git.Enabled = false
-			case "multiple-spaces":
-				a.gitSync.gitSpaceConfig("other").Enabled = true
-				a.cloud.config.Spaces["other"] = "Other"
-				git.Enabled = false
-				tt.Frame()
-				if !a.cloud.failed || !tt.HasText("同一空间不能同时启用 Git 与云端同步") {
-					t.Fatal("warning disappeared while another space still overlapped")
-				}
-				delete(a.cloud.config.Spaces, "other")
-			}
-			tt.Frame()
-			if a.cloud.failed || a.cloud.message != "" || a.cloud.cloudProblem() != "" || tt.HasText("同一空间不能同时启用 Git 与云端同步") {
-				t.Fatalf("resolved overlap kept its warning: failed=%v message=%q", a.cloud.failed, a.cloud.message)
-			}
-			if a.cloud.busy {
-				t.Fatal("resolving the warning started sync")
-			}
-		})
-	}
-}
-
-func TestCloudGitConflictDoesNotClearLaterFailure(t *testing.T) {
-	for _, failure := range []string{"save", "git-busy"} {
-		t.Run(failure, func(t *testing.T) {
-			a, tt := newTestApp(t)
-			a.gitSync.initGitSync()
-			a.gitSync.loaded = true
-			git := a.gitSync.gitSpaceConfig(a.state.Active)
-			git.Enabled = true
-			a.cloud.config.Enabled = true
-			a.cloud.config.Spaces[a.state.Active] = "Notes"
-			a.cloud.startCloudSync(false, true)
-			if failure == "save" {
-				// A file at the config directory path makes the real save fail.
-				a.cfg.ConfigDir = filepath.Join(t.TempDir(), "blocked")
-				if err := os.WriteFile(a.cfg.ConfigDir, []byte("keep"), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if a.cloud.saveCloudSync() {
-					t.Fatal("saving to a file path unexpectedly succeeded")
-				}
-			} else {
-				a.gitSync.busy = true
-				a.cloud.startCloudSync(false, true)
-				a.gitSync.busy = false
-			}
-			message := a.cloud.message
-			git.Enabled = false
-			tt.Frame()
-			if !a.cloud.failed || a.cloud.message != message || a.cloud.cloudProblem() == "" {
-				t.Fatal("resolving overlap cleared a later failure", message, a.cloud.message)
-			}
-		})
-	}
-}
 
 func TestCloudRemoteFailureOffersRecheckAction(t *testing.T) {
 	a, tt := newTestApp(t)
@@ -499,6 +409,107 @@ func TestCloudUnchangedAndCanceledOutcomes(t *testing.T) {
 	}
 }
 
+func TestCloudSettingsDisablePersistsBeforeGitSetup(t *testing.T) {
+	a, tt := newTestApp(t)
+	id := a.state.Active
+	a.cloud.config.Enabled, a.cloud.config.Automatic = true, true
+	a.cloud.config.Spaces[id] = "Notes"
+	if !a.cloud.saveCloudSync() {
+		t.Fatal(a.cloud.message)
+	}
+	a.gitSync.initGitSync()
+	a.gitSync.loaded = true
+	git := a.gitSync.gitSpaceConfig(id)
+	git.Enabled = true
+	git.Binding = gitsync.Binding{Remote: "origin", URL: "https://example.invalid/notes.git", Branch: "main"}
+	if !a.gitSync.saveGitSync() {
+		t.Fatal("cloud sync blocked Git setup", a.gitSync.message)
+	}
+	a.openSettings(tabCloud)
+	tt.Frame()
+	switcher, ok := tt.AccessByRole(ui.RoleSwitch, "启用云端同步")
+	if !ok {
+		t.Fatal("cloud enable switch missing")
+	}
+	tt.ClickAt(switcher.Bounds.X+switcher.Bounds.W/2, switcher.Bounds.Y+switcher.Bounds.H/2)
+	tt.Frame()
+	if a.cloud.config.Enabled || a.cloud.busy || !a.cloud.next.IsZero() || !a.cloud.due.IsZero() {
+		t.Fatal("disabling cloud sync left it active or scheduled")
+	}
+	if !a.gitSync.saveGitSync() {
+		t.Fatal(a.gitSync.message)
+	}
+	// A fresh app must see the same disabled cloud state as the settings page.
+	restarted, err := New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restarted.cloud.config.Enabled {
+		t.Fatal("cloud sync re-enabled after restart")
+	}
+	restarted.gitSync.initGitSync()
+	restarted.gitSync.config, err = gitsync.LoadConfig(a.cfg.ConfigDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !restarted.gitSync.config.Spaces[id].Enabled || !restarted.gitSync.saveGitSync() {
+		t.Fatal("Git setup did not survive restart", restarted.gitSync.message)
+	}
+}
+
+func TestCloudEnableSwitchPersistsOrReportsFailure(t *testing.T) {
+	for _, entry := range []string{"settings", "sidebar"} {
+		for _, failure := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/failure=%v", entry, failure), func(t *testing.T) {
+				a, tt := newTestApp(t)
+				a.cloud.config.Automatic = true
+				if !a.cloud.saveCloudSync() {
+					t.Fatal(a.cloud.message)
+				}
+				if failure {
+					// A real filesystem error must not leave a successful-looking switch.
+					a.cfg.ConfigDir = filepath.Join(t.TempDir(), "blocked")
+					if err := os.WriteFile(a.cfg.ConfigDir, []byte("keep"), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if entry == "settings" {
+					a.openSettings(tabCloud)
+					tt.Frame()
+					switcher, ok := tt.AccessByRole(ui.RoleSwitch, "启用云端同步")
+					if !ok {
+						t.Fatal("cloud enable switch missing")
+					}
+					tt.ClickAt(switcher.Bounds.X+switcher.Bounds.W/2, switcher.Bounds.Y+switcher.Bounds.H/2)
+				} else {
+					settle(tt)
+					if err := tt.Click("云端同步"); err != nil {
+						t.Fatal(err)
+					}
+					tt.Frame()
+					if err := tt.Click("启用云端同步"); err != nil {
+						t.Fatal(err)
+					}
+				}
+				tt.Frame()
+				if failure {
+					if a.cloud.config.Enabled || !a.cloud.failed || a.cloud.message == "" {
+						t.Fatal("failed save did not restore the switch and report the error")
+					}
+				} else {
+					cfg, err := cloudsync.LoadConfig(a.cfg.ConfigDir)
+					if err != nil || !cfg.Enabled || !a.cloud.config.Enabled {
+						t.Fatal("enable switch was not persisted", err)
+					}
+				}
+				if a.cloud.busy || !a.cloud.due.IsZero() || a.cloud.count != 0 {
+					t.Fatal("toggling cloud sync started or queued an immediate transfer")
+				}
+			})
+		}
+	}
+}
+
 func TestCloudSettingsSaveAndProtectActiveEdits(t *testing.T) {
 	a, tt := newTestApp(t)
 	if a.cloud.config.Enabled || a.cloud.config.Automatic {
@@ -707,6 +718,7 @@ func TestCloudSyncSnapshot(t *testing.T) {
 		tt.SetDark(dark)
 		a.cloud.config.Enabled = true
 		a.cloud.config.WebDAVURL = "https://dav.example.com/notes"
+		a.cloud.config.Providers = []string{"webdav", "s3"}
 		a.cloud.config.Spaces[a.state.Active] = "Notes"
 		a.openSettings(tabCloud)
 		for range 3 {
@@ -736,6 +748,7 @@ func TestCloudSyncSnapshot(t *testing.T) {
 	a.cloud.config.S3Endpoint = "https://s3.example.com"
 	a.cloud.config.S3Region = "us-east-1"
 	a.cloud.config.S3Bucket = "freefolio-notes"
+	a.cloud.config.Providers = []string{"webdav", "s3"}
 	a.cloud.config.Automatic = true
 	a.cloud.config.Encrypt = true
 	a.cloud.config.Spaces[a.state.Active] = "Personal"

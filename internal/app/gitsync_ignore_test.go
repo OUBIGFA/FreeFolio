@@ -16,6 +16,8 @@ func TestGitExclusionSelectionPersistsAndCanBeReopened(t *testing.T) {
 	gs.initGitSync()
 	gs.loaded = true
 	id, spaceRoot := a.state.Active, root(a)
+	a.cloud.config.Enabled = true
+	a.cloud.config.Spaces[id] = "Notes"
 	gs.selected = id
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(spaceRoot))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")

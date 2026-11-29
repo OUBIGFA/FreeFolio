@@ -1,20 +1,35 @@
 # Cloud sync
 
-Open Settings → Cloud sync. Select WebDAV or S3, enter your endpoint and account,
-and choose **Save sync settings** followed by **Test connection**. Remote services
-require HTTPS. HTTP is accepted only for a loopback service on the same computer.
+Open Settings → Cloud sync. Open the WebDAV or S3 connection tab, enter your
+endpoint and account, and choose **Save sync settings** followed by **Test connection**.
+The tabs only choose which connection to edit or test. Each service has its own
+enable switch; WebDAV and S3 can both be enabled. The service switches save
+immediately and share the spaces, schedule and encryption settings below.
+Remote services require HTTPS. HTTP is accepted only for a loopback service on the same computer.
 Certificate verification stays enabled and credential-bearing redirects are not
 followed.
+
+The **Enable cloud sync** switch saves immediately in both Settings and the
+sidebar menu. Turning it off persists across restarts and pauses all enabled cloud
+services. If saving fails, the switch returns to its previous state and the error
+remains visible. Turning it on does not start a sync.
 
 Enable the spaces you want to synchronize. Give each a remote folder name.
 On another computer, select its corresponding local space and use the same
 remote folder. Data lives below the connection's `FreeFolio` directory. Neither
 computer has to share the other's local space ID or filesystem path.
 
-A space cannot use Git sync and cloud sync at the same time. If a sync attempt
-reports this overlap, the warning clears when Git sync or cloud sync is disabled,
-or all overlapping spaces are removed from the cloud selection. Resolving the
-warning does not itself start a sync.
+The same space can use GitHub, WebDAV and S3 together. Cloud sync visits every
+enabled service in sequence and keeps a separate baseline for each destination.
+Configuring another service does not reset the existing destination's baseline.
+A service failure is reported without skipping the other enabled service. Progress,
+conflicts and recovery choices name the service; an explicit conflict or overwrite
+choice applies only to its original destination.
+
+Git and cloud file operations run in sequence to protect local files. An automatic
+job waits for the active operation and keeps its schedule. A manual operation
+asked to run during another transfer reports that it is busy; no configuration
+needs to be disabled. Enabling a service or saving settings does not start a sync.
 
 **Sync now** transfers notes and attachments in both directions. Files larger
 than 64 MiB are refused with an error. Hidden folders, FreeFolio internal history,
@@ -56,9 +71,10 @@ speed measurements.
 Canceling a run shows **Sync canceled** and does not schedule a failure retry.
 Confirmed files retain their baselines, so canceling a later check does not
 discard earlier verification work. Scheduled sync remains enabled. Connections
-time out after 30 seconds without traffic; the overall run is limited to ten
-minutes. These timeouts report a failure instead of leaving a stalled transfer
-indefinitely busy. Completed transfers and recovery copies remain in place.
+time out after 30 seconds without traffic. The overall run is limited to ten
+minutes with one service selected, or twenty minutes with both services selected.
+These timeouts report a failure instead of leaving a stalled transfer indefinitely
+busy. Completed transfers and recovery copies remain in place.
 
 Markdown and `.arcmd` retain a local common-content ancestor. Disjoint block edits
 merge automatically. Overlapping paragraphs, metadata, delete/edit conflicts,
@@ -118,8 +134,10 @@ visible. Enabling encryption also encrypts existing unchanged files on a subsequ
 sync; previous recovery backups can retain their earlier plaintext form. A lost
 content password cannot be recovered.
 
-Connection settings live in the application's versioned `sync.json`. Passwords
-and secret keys are stored separately under `credentials/`, with owner-only
+Connection settings live in version 2 of the application's `sync.json`. Version 1
+settings migrate with only their original service selected, preserving the master
+switch, credentials and existing baseline. Migration never enables another service.
+Passwords and secret keys are stored separately under `credentials/`, with owner-only
 permissions where supported. Windows protects those credential values with
 DPAPI for the current user. On other platforms they use the same owner-only
 credential files as the existing AI key store. Credentials and local settings

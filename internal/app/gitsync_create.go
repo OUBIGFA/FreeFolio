@@ -21,8 +21,8 @@ func (gs *gitUIState) prepareGitRepository(id string) {
 	if sp == nil || gs.busy {
 		return
 	}
-	if gs.host.cloudBusy() || gs.host.cloudSyncsSpace(id) {
-		gs.gitError(errors.New(i18n.T("请先关闭此空间的云端同步")))
+	if gs.host.cloudBusy() {
+		gs.gitError(errors.New(i18n.T("云端同步正在执行，请稍后再试")))
 		return
 	}
 	if !gs.host.flushForTask() {
@@ -62,8 +62,8 @@ func (gs *gitUIState) createGitRepository(id string) {
 	if sp == nil || gs.busy || gs.creation == nil || gs.creation.space != id {
 		return
 	}
-	if gs.host.cloudBusy() || gs.host.cloudSyncsSpace(id) {
-		gs.gitError(errors.New(i18n.T("请先关闭此空间的云端同步")))
+	if gs.host.cloudBusy() {
+		gs.gitError(errors.New(i18n.T("云端同步正在执行，请稍后再试")))
 		return
 	}
 	if !gs.host.flushForTask() {

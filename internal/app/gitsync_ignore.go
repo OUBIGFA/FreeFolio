@@ -54,8 +54,8 @@ func (gs *gitUIState) saveGitExclusions(id string) {
 	if sp == nil || gs.busy || gs.exclusions == nil || gs.exclusions.space != id {
 		return
 	}
-	if gs.host.cloudBusy() || gs.host.cloudSyncsSpace(id) {
-		gs.gitError(errors.New(i18n.T("请先关闭此空间的云端同步")))
+	if gs.host.cloudBusy() {
+		gs.gitError(errors.New(i18n.T("云端同步正在执行，请稍后再试")))
 		return
 	}
 	if !gs.host.flushForTask() {

@@ -27,12 +27,13 @@ type cloudGuard struct {
 	reply      chan error
 }
 type cloudOutcome struct {
-	result    cloudsync.Result
-	err       error
-	probe     bool
-	conflicts []cloudConflict
-	recovery  *cloudRecoveryTarget
-	onlySpace string
+	result     cloudsync.Result
+	err        error
+	probe      bool
+	conflicts  []cloudConflict
+	recovery   *cloudRecoveryTarget
+	onlySpace  string
+	onlyTarget string
 }
 
 // Recovery is bound to the failed space and destination, so editing settings
@@ -42,6 +43,7 @@ type cloudRecoveryTarget struct {
 }
 type cloudConflict struct {
 	space, name string
+	target      string
 	detail      cloudsync.Conflict
 }
 type cloudProgress struct {
@@ -56,7 +58,6 @@ type cloudHost interface {
 	clock() time.Time
 	flushForTask() bool
 	gitBusy() bool
-	gitSyncsSpace(id string) bool
 	invalidateResolvedImages()
 	openSettings(tab string)
 	refreshSearch()
@@ -76,7 +77,6 @@ type cloudState struct {
 	broken          bool
 	message         string
 	failed, busy    bool
-	gitConflict     bool
 	cancel          context.CancelFunc
 	done            chan cloudOutcome
 	guards          chan cloudGuard
@@ -86,6 +86,7 @@ type cloudState struct {
 	started         bool
 	conflicts       []cloudConflict
 	resolve         map[string]map[string]cloudsync.Resolution
+	resolveTarget   string
 	progress        *atomic.Pointer[cloudProgress]
 	lastError       error
 	recheck         bool
@@ -98,7 +99,6 @@ type cloudState struct {
 func (cs *cloudState) applyLoadedCloudSync(c cloudsync.Config, err error) {
 	cs.config = c
 	if err != nil {
-		cs.gitConflict = false
 		cs.broken = true
 		cs.failed = true
 		cs.message = fmt.Sprintf(i18n.T("读取同步设置失败：%v"), err)
@@ -107,14 +107,12 @@ func (cs *cloudState) applyLoadedCloudSync(c cloudsync.Config, err error) {
 
 func (cs *cloudState) saveCloudSync() bool {
 	if cs.broken {
-		cs.gitConflict = false
 		cs.message = i18n.T("同步设置无法读取，原文件已保留")
 		return false
 	}
 	if cs.busy {
 		return false
 	}
-	cs.gitConflict = false
 	if err := cloudsync.SaveConfig(cs.host.appConfig().ConfigDir, cs.config); err != nil {
 		cs.failed = true
 		cs.message = err.Error()
@@ -126,37 +124,48 @@ func (cs *cloudState) saveCloudSync() bool {
 	return true
 }
 
-// Git overlap is a live configuration problem, not a lasting sync failure.
-func (cs *cloudState) hasGitSyncConflict() bool {
-	if cs.config.Enabled {
-		for id := range cs.config.Spaces {
-			if cs.host.gitSyncsSpace(id) {
-				return true
-			}
-		}
+// Both entry points persist the switch immediately.
+// Keep the previous state on failure so a restart cannot silently undo it.
+func (cs *cloudState) setCloudEnabled(enabled bool) {
+	previous := cs.config.Enabled
+	cs.config.Enabled = enabled
+	if !cs.saveCloudSync() {
+		cs.config.Enabled = previous
 	}
-	return false
+}
+
+func (cs *cloudState) setCloudProviderEnabled(provider string, enabled bool) {
+	previous := cs.config.Providers
+	providers := cs.config.ActiveProviders()
+	if enabled && !slices.Contains(providers, provider) {
+		providers = append(providers, provider)
+	} else if !enabled {
+		providers = slices.DeleteFunc(providers, func(value string) bool { return value == provider })
+	}
+	if providers == nil {
+		providers = []string{}
+	}
+	cs.config.Providers = providers
+	if !cs.saveCloudSync() {
+		cs.config.Providers = previous
+	}
 }
 
 func (cs *cloudState) startCloudSync(probe, manual bool) {
-	if cs.gitConflict {
-		cs.gitConflict, cs.failed, cs.message = false, false, ""
-	}
-	if !probe && cs.host.gitBusy() {
-		cs.failed = true
-		cs.message = i18n.T("Git 操作正在执行，请稍后再试")
-		return
-	}
-	if !probe && cs.hasGitSyncConflict() {
-		cs.gitConflict, cs.failed = true, true
-		cs.message = i18n.T("同一空间不能同时启用 Git 与云端同步")
-		return
-	}
 	s := cs
-	// Consume recovery before any early return. A canceled save or failed
-	// preflight must never leave an overwrite queued for an automatic run.
-	reconcile := s.reconcile
-	s.reconcile, s.confirmReconcile = "", ""
+	// Explicit decisions belong to this attempt only, including failed preflight
+	// and a busy peer. Never let an automatic retry inherit an overwrite.
+	reconcile, resolutions, resolveTarget, recheck := s.reconcile, s.resolve, s.resolveTarget, s.recheck
+	s.reconcile, s.confirmReconcile, s.resolveTarget = "", "", ""
+	s.resolve, s.recheck = nil, false
+	if !probe && cs.host.gitBusy() {
+		// Automatic jobs retain their due time until the other writer finishes.
+		if manual {
+			cs.failed = true
+			cs.message = i18n.T("Git 操作正在执行，请稍后再试")
+		}
+		return
+	}
 	if s.busy || s.broken {
 		return
 	}
@@ -172,6 +181,31 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 	if reconcile != "" {
 		c.Spaces = map[string]string{s.recovery.space: s.recovery.remote}
 	}
+	// Connection tests use the visible tab; synchronization visits every enabled
+	// service. Explicit conflict/recovery choices remain bound to one target.
+	providers := c.ActiveProviders()
+	onlyTarget := resolveTarget
+	if reconcile != "" {
+		onlyTarget = s.recovery.target
+	}
+	if probe {
+		providers = []string{c.Provider}
+	}
+	var targets []cloudsync.Config
+	for _, provider := range providers {
+		target := c
+		target.Provider = provider
+		if onlyTarget == "" || target.TargetID() == onlyTarget {
+			targets = append(targets, target)
+		}
+	}
+	if len(targets) == 0 {
+		s.failed, s.message = true, i18n.T("请至少启用一个云端同步服务")
+		if onlyTarget != "" {
+			s.message = i18n.T("同步目标已改变，请先重新同步")
+		}
+		return
+	}
 	var spaces []space.Space
 	for id := range c.Spaces {
 		if sp := cs.host.spaces().Get(id); sp != nil && !sp.IsExternal() {
@@ -184,7 +218,7 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 		s.message = i18n.T("请至少选择一个同步空间")
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(len(targets))*10*time.Minute)
 	s.cancel = cancel
 	s.busy = true
 	s.failed = false
@@ -197,10 +231,6 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 	s.progress = &atomic.Pointer[cloudProgress]{}
 	done, guards := s.done, s.guards
 	progress := s.progress
-	resolutions := s.resolve
-	s.resolve = nil
-	recheck := s.recheck
-	s.recheck = false
 	stateDir := filepath.Join(cs.host.appConfig().ConfigDir, "sync-state")
 	bin := trashbin.Bin{Dir: cs.host.trashBinDir()}
 	trash := cs.host.trashItem
@@ -213,7 +243,7 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 	}
 	go func() {
 		defer cancel()
-		out := cloudOutcome{probe: probe}
+		out := cloudOutcome{probe: probe, onlyTarget: onlyTarget}
 		if reconcile != "" {
 			out.onlySpace = spaces[0].ID
 		}
@@ -222,57 +252,68 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 			done <- out
 			return
 		}
-		for _, sp := range spaces {
-			hooks := cloudsync.Hooks{
-				Reconcile: reconcile,
-				Recheck:   recheck || len(resolutions[sp.ID]) > 0,
-				Merge:     editor.MergeFiles,
-				// Keep the latest progress without making the worker wait for a frame.
-				Progress: func(p cloudsync.Progress) { progress.Store(&cloudProgress{sp.Name, p}) },
-				Resolve:  resolutions[sp.ID],
-				BeforeApply: func(rel string) error {
-					reply := make(chan error, 1)
-					select {
-					case guards <- cloudGuard{sp.ID, rel, reply}:
-					case <-ctx.Done():
-						return ctx.Err()
-					}
-					select {
-					case err := <-reply:
-						return err
-					case <-ctx.Done():
-						return ctx.Err()
-					}
-				},
-				Trash: func(full string) error {
-					rel, err := filepath.Rel(sp.Root, full)
-					if err != nil {
-						return err
-					}
-					if _, err = bin.Add(sp.ID, sp.Name, sp.Root, filepath.ToSlash(rel), time.Now()); err != nil {
-						return err
-					}
-					return trash(full)
-				},
-			}
-			r, err := cloudsync.Sync(ctx, c, cloudsync.Space{ID: sp.ID, Root: sp.Root, Remote: c.Spaces[sp.ID]}, stateDir, hooks)
-			out.result.Uploaded += r.Uploaded
-			out.result.Downloaded += r.Downloaded
-			out.result.Deleted += r.Deleted
-			out.result.Merged += r.Merged
-			for _, detail := range r.Details {
-				out.conflicts = append(out.conflicts, cloudConflict{sp.ID, sp.Name, detail})
-			}
-			for _, rel := range r.Conflicts {
-				out.result.Conflicts = append(out.result.Conflicts, sp.Name+" / "+rel)
-			}
-			for _, rel := range r.Skipped {
-				out.result.Skipped = append(out.result.Skipped, sp.Name+" / "+rel)
-			}
-			if err != nil {
-				out.err = fmt.Errorf("%s: %w", sp.Name, err)
-				out.recovery = &cloudRecoveryTarget{sp.ID, sp.Name, sp.Root, c.Spaces[sp.ID], c.TargetID()}
+		for _, c := range targets {
+			if ctx.Err() != nil {
+				out.err = errors.Join(out.err, ctx.Err())
 				break
+			}
+			for _, sp := range spaces {
+				name := cloudProviderName(c.Provider) + " · " + sp.Name
+				hooks := cloudsync.Hooks{
+					Reconcile: reconcile,
+					Recheck:   recheck || len(resolutions[sp.ID]) > 0,
+					Merge:     editor.MergeFiles,
+					// Keep the latest progress without making the worker wait for a frame.
+					Progress: func(p cloudsync.Progress) { progress.Store(&cloudProgress{name, p}) },
+					Resolve:  resolutions[sp.ID],
+					BeforeApply: func(rel string) error {
+						reply := make(chan error, 1)
+						select {
+						case guards <- cloudGuard{sp.ID, rel, reply}:
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+						select {
+						case err := <-reply:
+							return err
+						case <-ctx.Done():
+							return ctx.Err()
+						}
+					},
+					Trash: func(full string) error {
+						rel, err := filepath.Rel(sp.Root, full)
+						if err != nil {
+							return err
+						}
+						if _, err = bin.Add(sp.ID, sp.Name, sp.Root, filepath.ToSlash(rel), time.Now()); err != nil {
+							return err
+						}
+						return trash(full)
+					},
+				}
+				r, err := cloudsync.Sync(ctx, c, cloudsync.Space{ID: sp.ID, Root: sp.Root, Remote: c.Spaces[sp.ID]}, stateDir, hooks)
+				out.result.Uploaded += r.Uploaded
+				out.result.Downloaded += r.Downloaded
+				out.result.Deleted += r.Deleted
+				out.result.Merged += r.Merged
+				for _, detail := range r.Details {
+					out.conflicts = append(out.conflicts, cloudConflict{space: sp.ID, name: name, target: c.TargetID(), detail: detail})
+				}
+				for _, rel := range r.Conflicts {
+					out.result.Conflicts = append(out.result.Conflicts, name+" / "+rel)
+				}
+				for _, rel := range r.Skipped {
+					out.result.Skipped = append(out.result.Skipped, name+" / "+rel)
+				}
+				if err != nil {
+					// An overwrite action must name the service with the version error,
+					// even if another service failed authentication earlier in the run.
+					if out.recovery == nil || errors.Is(err, cloudsync.ErrRemoteChanged) && !errors.Is(out.err, cloudsync.ErrRemoteChanged) {
+						out.recovery = &cloudRecoveryTarget{sp.ID, name, sp.Root, c.Spaces[sp.ID], c.TargetID()}
+					}
+					out.err = errors.Join(out.err, fmt.Errorf("%s: %w", name, err))
+					break
+				}
 			}
 		}
 		done <- out
@@ -284,19 +325,15 @@ func (cs *cloudState) startCloudSync(probe, manual bool) {
 func (cs *cloudState) cloudTick(c *ui.Context) {
 	s := cs
 	now := c.Now()
-	// Recheck before the automatic-sync early returns so manual-only and
-	// disabled sync also dismiss a resolved warning without another attempt.
-	if s.gitConflict && !cs.hasGitSyncConflict() {
-		s.gitConflict, s.failed, s.message = false, false, ""
-	}
+	enabled := s.config.Enabled && (s.config.Providers == nil || len(s.config.Providers) > 0)
 	if !s.started {
 		// Startup is a one-time launch decision, even when automatic sync is off.
 		s.started = true
-		if s.config.Enabled && s.config.Automatic && !s.broken && s.config.SyncOnStart {
+		if enabled && s.config.Automatic && !s.broken && s.config.SyncOnStart {
 			s.due = now.Add(2 * time.Second)
 		}
 	}
-	if !s.config.Enabled || !s.config.Automatic || s.broken {
+	if !enabled || !s.config.Automatic || s.broken {
 		// Turning sync off cancels pending work, so enabling it cannot replay
 		// startup, save, retry or overdue scheduled jobs from before the pause.
 		s.next = time.Time{}
@@ -340,14 +377,15 @@ func (cs *cloudState) cloudTick(c *ui.Context) {
 			}
 			g.reply <- err
 		case out := <-s.done:
-			s.gitConflict = false
 			s.lastError = out.err
 			s.recovery, s.confirmReconcile = out.recovery, ""
 			if !out.probe {
-				if out.onlySpace == "" {
+				if out.onlyTarget == "" {
 					s.conflicts = out.conflicts
 				} else {
-					s.conflicts = slices.DeleteFunc(s.conflicts, func(conflict cloudConflict) bool { return conflict.space == out.onlySpace })
+					s.conflicts = slices.DeleteFunc(s.conflicts, func(conflict cloudConflict) bool {
+						return conflict.target == out.onlyTarget && (out.onlySpace == "" || conflict.space == out.onlySpace)
+					})
 					s.conflicts = append(s.conflicts, out.conflicts...)
 				}
 			}
@@ -411,7 +449,7 @@ func (cs *cloudState) cloudTick(c *ui.Context) {
 		c.After(50 * time.Millisecond)
 		return
 	}
-	if !s.config.Enabled || !s.config.Automatic || s.broken {
+	if !enabled || !s.config.Automatic || s.broken {
 		return
 	}
 	if day := now.Format("2006-01-02"); day != s.day {
@@ -444,7 +482,7 @@ func (cs *cloudState) cloudSaved(d *document) {
 		return
 	}
 	d.justSaved = false
-	if cs.config.Enabled && cs.config.Automatic && cs.config.Spaces[d.space.ID] != "" {
+	if cs.config.Enabled && cs.config.Automatic && (cs.config.Providers == nil || len(cs.config.Providers) > 0) && cs.config.Spaces[d.space.ID] != "" {
 		cs.due = cs.host.clock().Add(15 * time.Second)
 	}
 }
@@ -458,7 +496,16 @@ func (cs *cloudState) cancelCloudSync() {
 func (cs *cloudState) cloudRecoveryValid() bool {
 	s := cs
 	r := s.recovery
-	if r == nil || r.target != s.config.TargetID() || s.config.Spaces[r.space] != r.remote {
+	if r == nil || s.config.Spaces[r.space] != r.remote {
+		return false
+	}
+	matched := false
+	for _, provider := range s.config.ActiveProviders() {
+		cfg := s.config
+		cfg.Provider = provider
+		matched = matched || r.target == cfg.TargetID()
+	}
+	if !matched {
 		return false
 	}
 	sp := cs.host.spaces().Get(r.space)
@@ -565,7 +612,10 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 	// Overview: enable switch, primary actions, and immediate status feedback.
 	settingsGroup(c, "cloud-overview", func() {
 		settingDetailRow(c, "enabled", i18n.T("启用云端同步"), cs.cloudSummary(), func() {
-			ui.Switch(c.Key("control"), &cfg.Enabled).Label(i18n.T("启用云端同步")).Disabled(locked)
+			enabled := cfg.Enabled
+			if ui.Switch(c.Key("control"), &enabled).Label(i18n.T("启用云端同步")).Disabled(locked).Changed() {
+				cs.setCloudEnabled(enabled)
+			}
 		})
 		settingsSeparator(c)
 		ui.Row(c.Key("cloud-actions")).Padding(settingsRowInset(c), 0).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
@@ -619,6 +669,7 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 				}
 				settingDetailRow(c, fmt.Sprintf("conflict:%d", i), conflict.name+" / "+conflict.detail.Path, note, func() {
 					choose := func(local bool) {
+						s.resolveTarget = conflict.target
 						s.resolve = map[string]map[string]cloudsync.Resolution{
 							conflict.space: {conflict.detail.Path: {UseLocal: local, RemoteHash: conflict.detail.RemoteHash}},
 						}
@@ -648,8 +699,22 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 			provider = 1
 		}
 		settingRow(c, "provider-row", i18n.T("同步服务"), "", func() {
+			// Switching tabs edits a connection without changing which services run.
 			if segmentedChoice(c.Key("provider"), &provider, "WebDAV", "S3").Label(i18n.T("同步服务")).Disabled(locked).Changed() {
+				if cfg.Providers == nil {
+					cfg.Providers = cfg.ActiveProviders()
+				}
 				cfg.Provider = []string{"webdav", "s3"}[provider]
+			}
+		})
+		providerLabel := i18n.T("启用 WebDAV 同步")
+		if cfg.Provider == "s3" {
+			providerLabel = i18n.T("启用 S3 同步")
+		}
+		settingRow(c, "provider-enabled", providerLabel, i18n.T("WebDAV、S3 与 GitHub 可同时启用，云端服务共用下方的空间和计划"), func() {
+			enabled := slices.Contains(cfg.ActiveProviders(), cfg.Provider)
+			if ui.Switch(c.Key("control"), &enabled).Label(providerLabel).Disabled(locked).Changed() {
+				cs.setCloudProviderEnabled(cfg.Provider, enabled)
 			}
 		})
 		settingsSeparator(c)
@@ -793,6 +858,13 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 	})
 }
 
+func cloudProviderName(provider string) string {
+	if provider == "s3" {
+		return "S3"
+	}
+	return "WebDAV"
+}
+
 func (cs *cloudState) cloudSummary() string {
 	s := cs
 	cfg := &s.config
@@ -801,6 +873,9 @@ func (cs *cloudState) cloudSummary() string {
 	}
 	if !cfg.Enabled {
 		return i18n.T("已关闭 · 开启后可手动或自动同步选定空间")
+	}
+	if len(cfg.ActiveProviders()) == 0 {
+		return i18n.T("请至少启用一个云端同步服务")
 	}
 	selected := 0
 	for id := range cfg.Spaces {
@@ -947,8 +1022,7 @@ func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 			}
 		})
 		if m.Item(i18n.T("启用云端同步")).Checked(cfg.Enabled).Disabled(locked).Chosen() {
-			cfg.Enabled = !cfg.Enabled
-			cs.saveCloudSync()
+			cs.setCloudEnabled(!cfg.Enabled)
 		}
 		if m.Item(i18n.T("测试连接")).Disabled(locked).Chosen() {
 			cs.startCloudSync(true, true)

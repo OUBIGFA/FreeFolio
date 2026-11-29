@@ -37,6 +37,8 @@ func TestGitPrivateCreationRequiresFileReviewAndRejectsChangedPreview(t *testing
 	gs.initGitSync()
 	gs.loaded = true
 	id, spaceRoot := a.state.Active, root(a)
+	a.cloud.config.Enabled = true
+	a.cloud.config.Spaces[id] = "Notes"
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(spaceRoot))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)

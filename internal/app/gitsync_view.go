@@ -244,22 +244,15 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				if sp != nil && ui.Button(c.Key("inspect"), i18n.T("检查仓库")).Disabled(s.busy || !s.loaded).Clicked() {
 					gs.refreshGit(sp.ID)
 				}
-				if sp != nil && ui.Button(c.Key("exclusions"), i18n.T("同步排除")).Disabled(locked || gs.host.cloudSyncsSpace(sp.ID)).Clicked() {
+				if sp != nil && ui.Button(c.Key("exclusions"), i18n.T("同步排除")).Disabled(locked).Clicked() {
 					gs.openGitExclusions(sp.ID)
 				}
 			})
 		})
-		if sp != nil && gs.host.cloudSyncsSpace(sp.ID) {
-			settingsSeparator(c)
-			ui.Row(c.Key("git-cloud-overlap")).Padding(12, 20).Gap(12).Radius(controlRadius).Background(t.Danger.Alpha(0.06)).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, iconAlert).FontSize(14).TextColor(t.Danger).Shrink(0)
-				ui.Text(c, i18n.T("此空间已启用云端同步，无法同时启用 Git 同步")).FontSize(12).TextColor(t.Danger).LineHeight(1.4).Grow(1).MinWidth(0)
-			})
-		}
 		if sp != nil && (gs.creation == nil || gs.creation.space != sp.ID) && cfg.Binding.Remote == "" && (!known || repo.Head == "" && len(repo.Remotes) == 0) {
 			settingsSeparator(c)
 			settingRow(c, "create", i18n.T("创建私有仓库"), i18n.T("为尚未使用 Git 的空间创建仓库，先检查文件再确认上传"), func() {
-				if ui.Button(c.Key("prepare"), i18n.T("创建私有仓库")).Disabled(locked || len(s.accounts) == 0 || gs.host.cloudSyncsSpace(sp.ID)).Clicked() {
+				if ui.Button(c.Key("prepare"), i18n.T("创建私有仓库")).Disabled(locked || len(s.accounts) == 0).Clicked() {
 					gs.prepareGitRepository(sp.ID)
 				}
 			})

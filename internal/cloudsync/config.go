@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,9 +23,16 @@ import (
 // Config contains local connection and scheduling choices. Secrets are excluded
 // from JSON and are stored under credentials/, never in a document space.
 type Config struct {
-	Version         int    `json:"version"`
-	Enabled         bool   `json:"enabled"`
-	Provider        string `json:"provider"`
+	Version  int    `json:"version"`
+	Enabled  bool   `json:"enabled"`
+	Provider string `json:"provider"`
+	// Provider is the connection being edited or run; Providers selects all
+	// enabled connections. A nil list is the legacy single-provider format.
+	Providers []string `json:"providers"`
+	// Preserve the v1 baseline for the migrated destination. New destinations
+	// use only their own connection fields, independent of the other service.
+	LegacyTargetID  string `json:"legacyTargetID,omitempty"`
+	LegacyIdentity  string `json:"legacyIdentity,omitempty"`
 	WebDAVURL       string `json:"webdavURL,omitempty"`
 	WebDAVUser      string `json:"webdavUser,omitempty"`
 	WebDAVPassword  string `json:"-"`
@@ -51,7 +59,7 @@ type Config struct {
 }
 
 func DefaultConfig() Config {
-	return Config{Version: 1, Provider: "webdav", S3PathStyle: true, Schedule: "interval", IntervalMinutes: 30, DailyTime: "21:00", SyncOnStart: true, RetryLimit: 3, KeepSnapshots: 5, Spaces: map[string]string{}}
+	return Config{Version: 2, Provider: "webdav", S3PathStyle: true, Schedule: "interval", IntervalMinutes: 30, DailyTime: "21:00", SyncOnStart: true, RetryLimit: 3, KeepSnapshots: 5, Spaces: map[string]string{}}
 }
 
 func LoadConfig(dir string) (Config, error) {
@@ -66,9 +74,17 @@ func LoadConfig(dir string) (Config, error) {
 	if err = json.Unmarshal(b, &c); err != nil {
 		return c, err
 	}
-	if c.Version != 1 {
+	if c.Version != 1 && c.Version != 2 {
 		return c, fmt.Errorf("unsupported sync configuration version %d", c.Version)
 	}
+	if c.Version == 1 || c.Providers == nil {
+		c.Providers = []string{c.Provider}
+	}
+	if c.Version == 1 {
+		c.LegacyTargetID = c.legacyTargetID()
+		c.LegacyIdentity = c.targetIdentity()
+	}
+	c.Version = 2
 	secrets := prefs.Secrets{Dir: filepath.Join(dir, "credentials")}
 	for name, target := range c.secrets() {
 		b, err := secrets.Get(name)
@@ -97,7 +113,10 @@ func SaveConfig(dir string, c Config) error {
 	if err := c.ValidatePlan(); err != nil {
 		return err
 	}
-	c.Version = 1
+	c.Version = 2
+	if c.Providers == nil {
+		c.Providers = []string{c.Provider}
+	}
 	secrets := prefs.Secrets{Dir: filepath.Join(dir, "credentials")}
 	for name, target := range c.secrets() {
 		sealed, err := protect(*target)
@@ -118,6 +137,11 @@ func SaveConfig(dir string, c Config) error {
 func (c Config) ValidatePlan() error {
 	if c.Provider != "webdav" && c.Provider != "s3" {
 		return errors.New("请选择 WebDAV 或 S3")
+	}
+	for i, provider := range c.Providers {
+		if provider != "webdav" && provider != "s3" || slices.Contains(c.Providers[:i], provider) {
+			return errors.New("同步服务列表无效")
+		}
 	}
 	if c.Schedule != "interval" && c.Schedule != "daily" {
 		return errors.New("请选择按间隔或每天定时同步")
@@ -151,6 +175,14 @@ func (c Config) ValidatePlan() error {
 	return nil
 }
 
+// ActiveProviders returns a copy so a worker keeps its selection while running.
+func (c Config) ActiveProviders() []string {
+	if c.Providers == nil {
+		return []string{c.Provider}
+	}
+	return slices.Clone(c.Providers)
+}
+
 func (c Config) Next(now time.Time) time.Time {
 	if c.Schedule == "daily" {
 		clock, _ := time.Parse("15:04", c.DailyTime)
@@ -166,6 +198,24 @@ func (c Config) Next(now time.Time) time.Time {
 // TargetID separates baselines when the account, destination or encryption
 // mode changes. Password rotations do not discard an existing baseline.
 func (c Config) TargetID() string {
+	identity := c.targetIdentity()
+	if c.LegacyTargetID != "" && c.LegacyIdentity == identity {
+		return c.LegacyTargetID
+	}
+	return identity
+}
+
+func (c Config) targetIdentity() string {
+	if c.Provider == "s3" {
+		c.WebDAVURL, c.WebDAVUser = "", ""
+	} else {
+		c.S3Endpoint, c.S3Region, c.S3Bucket, c.S3Prefix, c.S3AccessKey = "", "", "", "", ""
+		c.S3PathStyle = true
+	}
+	return c.legacyTargetID()
+}
+
+func (c Config) legacyTargetID() string {
 	parts := []string{c.Provider, c.WebDAVURL, c.WebDAVUser, c.S3Endpoint, c.S3Region, c.S3Bucket, c.S3Prefix, c.S3AccessKey, fmt.Sprint(c.S3PathStyle), fmt.Sprint(c.Encrypt)}
 	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
 	return hex.EncodeToString(sum[:16])

@@ -282,21 +282,10 @@ func (a *App) documentSaved(d *document) {
 // gitBusy reports whether a Git operation is running.
 func (a *App) gitBusy() bool { return a.gitSync.busy }
 
-// gitSyncsSpace reports whether Git sync is on for the space id.
-func (a *App) gitSyncsSpace(id string) bool {
-	c := a.gitSync.config.Spaces[id]
-	return c != nil && c.Enabled
-}
-
 // trashBinDir is where deleted files keep their recovery copies.
 func (a *App) trashBinDir() string { return a.bin.Dir }
 
 // Cross-feature questions panels ask each other through App.
-
-// cloudSyncsSpace reports whether cloud sync is on for the space id.
-func (a *App) cloudSyncsSpace(id string) bool {
-	return a.cloud.config.Enabled && a.cloud.config.Spaces[id] != ""
-}
 
 // cloudBusy reports whether a cloud sync is running.
 func (a *App) cloudBusy() bool { return a.cloud.busy }

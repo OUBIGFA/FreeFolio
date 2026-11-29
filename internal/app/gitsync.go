@@ -27,7 +27,6 @@ type gitSyncHost interface {
 	chatGPTTokenSource(id string) *chatgpt.TokenSource
 	clock() time.Time
 	cloudBusy() bool
-	cloudSyncsSpace(id string) bool
 	flushForTask() bool
 	preferences() *prefs.Prefs
 	readAIKeys() (aiKeyring, error)
@@ -174,12 +173,6 @@ func (gs *gitUIState) saveGitSync() bool {
 	s := gs
 	if s.busy || s.broken {
 		return false
-	}
-	for id, c := range s.config.Spaces {
-		if c.Enabled && gs.host.cloudSyncsSpace(id) {
-			gs.gitError(errors.New(i18n.T("同一空间不能同时启用 Git 与云端同步")))
-			return false
-		}
 	}
 	if e := gitsync.SaveConfig(gs.host.appConfig().ConfigDir, s.config); e != nil {
 		gs.gitError(e)
@@ -504,10 +497,10 @@ func (gs *gitUIState) runGit(id, action string, automatic bool) {
 		}
 	}
 	root := sp.Root
-	if gs.host.cloudBusy() || gs.host.cloudSyncsSpace(id) {
-		gs.gitError(errors.New(i18n.T("请先关闭此空间的云端同步")))
-		if sch := s.schedules[id]; sch != nil {
-			sch.Finished(gs.host.clock(), false, false)
+	if gs.host.cloudBusy() {
+		// Keep automatic jobs due; another sync running is not a failed attempt.
+		if !automatic {
+			gs.gitError(errors.New(i18n.T("云端同步正在执行，请稍后再试")))
 		}
 		return
 	}
