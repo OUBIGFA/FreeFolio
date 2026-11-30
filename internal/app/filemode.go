@@ -102,7 +102,8 @@ func (a *App) openLooseFile(full string) bool {
 		readOnly = a.prefs.Files.ReadOnly
 	}
 	a.doc.ed.SetReadOnly(readOnly)
-	a.doc.ed.RequestFocus = true
+	// Opening a file tab is a browsing action; wait for explicit user input
+	// before giving the editor focus and showing a content selection.
 	return true
 }
 

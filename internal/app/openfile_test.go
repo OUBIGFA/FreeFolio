@@ -99,6 +99,28 @@ func TestLooseFileNeverRegistersInWorkspace(t *testing.T) {
 	}
 }
 
+func TestSystemOpenDoesNotFocusDocument(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		text string
+	}{
+		{name: "text", text: "# Note\n\nBody text\n"},
+		{name: "image", text: "![Picture](missing.png)\n\nBody text\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			file := externalFile(t, tc.name+".md", tc.text)
+			if !a.openSystemFile(file) {
+				t.Fatal("open failed")
+			}
+			tt.Frame()
+			if a.doc == nil || a.doc.ed.Focused() || tt.Focused("文档") || a.doc.ed.RequestFocus {
+				t.Fatalf("opening %s focused the document: editorFocused=%v surfaceFocused=%v request=%v", tc.name, a.doc != nil && a.doc.ed.Focused(), tt.Focused("文档"), a.doc != nil && a.doc.ed.RequestFocus)
+			}
+		})
+	}
+}
+
 func TestSaveAsRescuesConflictAndRoutesDestination(t *testing.T) {
 	a, _ := newTestApp(t)
 	original := externalFile(t, "original.md", "# Original\\n")
