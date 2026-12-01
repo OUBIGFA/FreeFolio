@@ -512,7 +512,11 @@ func (a *App) liveIndex() *search.Index {
 			continue
 		}
 		_, indexed := s.index.TextOf(d.space.ID, d.rel)
-		if !d.dirty() && (indexed || !visible[d]) {
+		// Saving does not refresh the background disk index. Keep a resident
+		// document's live text once indexed, so autosave cannot restore stale
+		// tags, backlinks or search results while that document stays open.
+		_, live := s.liveDocs[d]
+		if !live && !d.dirty() && (indexed || !visible[d]) {
 			continue
 		}
 		docs = append(docs, d)
