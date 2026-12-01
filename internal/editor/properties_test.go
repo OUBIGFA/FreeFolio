@@ -25,7 +25,7 @@ func TestParseProperties(t *testing.T) {
 		{key: "date", values: []string{"2026-05-24"}, start: 1, end: 2},
 		{key: "tag", values: []string{"Evergreen", "历史存档"}, list: true, start: 3, end: 6},
 		{key: "aliases", values: []string{"one", "two"}, list: true, start: 6, end: 7},
-		{key: "description", values: []string{"什么时候: 自由"}, start: 7, end: 8},
+		{key: "description", values: []string{"什么时候: 自由"}, start: 7, end: 8, fixed: true},
 		{key: "note", values: []string{"first line second line"}, start: 8, end: 11, fixed: true},
 		{key: "show", values: []string{"true"}, start: 11, end: 12},
 		{key: "meta", values: []string{"a: 1"}, start: 12, end: 14, fixed: true},
@@ -196,5 +196,25 @@ func TestTagListAddsAndRemoves(t *testing.T) {
 	tt.Frame()
 	if got := parseProperties(e.Doc.Frontmatter); strings.Join(got[0].values, "|") != "Design|prompt" {
 		t.Fatalf("tag not removed: %q", e.Doc.Frontmatter)
+	}
+}
+
+func TestPropertyHoverKeepsGeometry(t *testing.T) {
+	_, tt := newTester("---\ntitle: A stable title\nother: Notes\n---\n\nBody")
+	for range 3 {
+		tt.Frame()
+	}
+	before, ok := tt.Find("title")
+	if !ok {
+		t.Fatal("missing title field")
+	}
+	for range 6 {
+		tt.Move(before.X+before.W/2, before.Y+before.H/2)
+		tt.Frame()
+		if got, _ := tt.Find("title"); got != before {
+			t.Fatalf("hover moved title: %+v -> %+v", before, got)
+		}
+		tt.Move(0, 0)
+		tt.Frame()
 	}
 }

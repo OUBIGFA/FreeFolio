@@ -30,6 +30,7 @@ type rowWindow struct {
 	// top is where the section's first row was in the frame laid out
 	// before, in window DIPs, and lo and hi the band rows are built in.
 	top, lo, hi float32
+	view        ui.Rect
 	// off is the next row's offset in the section, index its place in the
 	// section's order, and last the place of the row skip last let through.
 	off         float32
@@ -73,6 +74,7 @@ func (a *App) beginRows(c *ui.Context, spaceID, section string, col, tree ui.Ele
 		view = ui.Rect{H: h}
 	}
 	margin := max(view.H, rowMargin)
+	w.view = view
 	w.lo, w.hi = view.Y-margin, view.Y+view.H+margin
 	if b := col.Bounds(); b.W > 0 {
 		w.top = b.Y
@@ -119,6 +121,9 @@ func (w *rowWindow) skip(key string, h float32) bool {
 // move to next.
 func (w *rowWindow) keeps(key string, index int) bool {
 	a := w.a
+	if a.search.reveal == (place{w.space, key}) {
+		return true
+	}
 	if a.renaming == key && a.renameSpace == w.space {
 		return true
 	}

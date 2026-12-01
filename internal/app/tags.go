@@ -45,9 +45,11 @@ func (a *App) renameTag(from, to string) {
 	if from == "" || !wiki.ValidTag(to) || from == to {
 		return
 	}
-	change := func(s string) string {
-		out, _ := wiki.RenameTag(s, from, to)
-		return out
+	change := func(d *document) bool {
+		if d.board != nil {
+			return a.mapDocumentProse(d, func(s string) string { out, _ := wiki.RenameTag(s, from, to); return out })
+		}
+		return d.ed.RenameTag(from, to)
 	}
 	merging := !strings.EqualFold(from, to) && a.tagCount(to) > 0
 	resident := map[place]*document{}
@@ -64,7 +66,7 @@ func (a *App) renameTag(from, to string) {
 			}
 			continue
 		}
-		if a.mapDocumentProse(d, change) {
+		if change(d) {
 			edited = append(edited, d)
 		}
 	}
@@ -84,7 +86,7 @@ func (a *App) renameTag(from, to string) {
 			continue
 		}
 		d := openDocument(sp, p.rel, before, false)
-		if d.loadErr != nil || !a.mapDocumentProse(d, change) {
+		if d.loadErr != nil || !change(d) {
 			continue
 		}
 		if err := d.save(); err != nil {

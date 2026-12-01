@@ -2,6 +2,19 @@ package i18n
 
 // enEditor translates the document editors and viewers.
 var enEditor = map[string]string{
+	"属性编辑":             "Edit property",
+	"请输入 true 或 false": "Enter true or false",
+	"更改属性类型":           "Change property type",
+	"请输入有效日期或日期时间":     "Enter a valid date or date and time",
+	"日期值":              "Date value",
+	"列表值":              "List value",
+	"标签不能包含空格，且必须含有非数字字符": "Tags cannot contain spaces and need a non-numeric character",
+	"空间内暂无标签": "No tags in this space",
+	"日期时间":    "Date and time",
+	"搜索或新增标签": "Search or add tags",
+	"列表含多个值，请先整理内容再更改类型": "Edit the list values before changing its type",
+	"添加标签 %s":     "Add tag %s",
+	"空间根目录":       "Space root",
 	"代码语言：":       "Code language: ",
 	"公式有误：":       "Formula error: ",
 	"单元格背景：":      "Cell background: ",

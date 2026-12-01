@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"strings"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
@@ -301,6 +303,13 @@ func (a *App) chatGPTTokenSource(id string) *chatgpt.TokenSource {
 
 func (a *App) appConfig() Config         { return a.cfg }
 func (a *App) preferences() *prefs.Prefs { return a.prefs }
+
+func (a *App) savePropertyPreferences() error {
+	if a.prefsBroken {
+		return fmt.Errorf("%s", i18n.T("偏好设置文件无法读取，修改不会保存"))
+	}
+	return a.prefStore.Save(a.prefs)
+}
 func (a *App) window() *mygo.Window      { return a.win }
 func (a *App) clock() time.Time          { return a.now }
 func (a *App) spaces() *space.State      { return a.state }

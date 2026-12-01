@@ -12,7 +12,7 @@ import (
 
 const (
 	cacheMagic          = "ARCMSCH\x01"
-	cacheVersion uint32 = 1
+	cacheVersion uint32 = 2 // include frontmatter tag semantics in extracted text
 )
 
 var errInvalidCache = errors.New("search: invalid or incompatible disk cache")

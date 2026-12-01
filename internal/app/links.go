@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fuzzy"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -20,6 +22,8 @@ import (
 
 // linksHost is what wiki links, tags and the page footer need from the window.
 type linksHost interface {
+	preferences() *prefs.Prefs
+	savePropertyPreferences() error
 	activateDocument(d *document) bool
 	activeDocument() *document
 	activeTree() []*vault.Node
@@ -50,7 +54,46 @@ type linksHost interface {
 // linkFeature resolves wiki links and tags, keeps them in step with renames,
 // and draws the page footer of backlinks.
 type linkFeature struct {
-	host linksHost
+	host      linksHost
+	tagIndex  *search.Index
+	tagSpaces map[string][]string
+}
+
+// propertyTagsFor reads the immutable search snapshot, never the filesystem.
+func (lk *linkFeature) propertyTagsFor(d *document) []string {
+	ix := lk.host.liveIndex()
+	if lk.tagIndex != ix || lk.tagSpaces == nil {
+		lk.tagIndex, lk.tagSpaces = ix, map[string][]string{}
+	}
+	if tags, ok := lk.tagSpaces[d.space.ID]; ok {
+		return tags
+	}
+	var tags []string
+	for _, tag := range ix.TagsIn(d.space.ID) {
+		tags = append(tags, tag.Name)
+	}
+	lk.tagSpaces[d.space.ID] = tags
+	return tags
+}
+
+func (lk *linkFeature) setPropertyTypeFor(d *document, name, kind string) error {
+	p := lk.host.preferences()
+	previous := p.PropertyTypes
+	p.PropertyTypes = maps.Clone(previous)
+	if p.PropertyTypes == nil {
+		p.PropertyTypes = map[string]map[string]string{}
+	}
+	types := maps.Clone(p.PropertyTypes[d.space.ID])
+	if types == nil {
+		types = map[string]string{}
+	}
+	types[name] = kind
+	p.PropertyTypes[d.space.ID] = types
+	if err := lk.host.savePropertyPreferences(); err != nil {
+		p.PropertyTypes = previous
+		return err
+	}
+	return nil
 }
 
 // Links between documents are [[Name]] in their text (package wiki): ⌘-click

@@ -196,6 +196,8 @@ func TestPaletteLongResultsScroll(t *testing.T) {
 				a.palette.pane = a.split.panes[a.split.active]
 				a.palette.query = "反推"
 				tt.Advance(300 * time.Millisecond)
+				// The new pane publishes its bounds after the first layout pass.
+				settle(tt)
 			}
 			input, ok := tt.Find("命令栏")
 			if !ok || input.X < 16 || input.X+input.W > float32(size.width)-16 {
@@ -215,7 +217,7 @@ func TestPaletteLongResultsScroll(t *testing.T) {
 			tt.Scroll(last.X+last.W/2, last.Y+last.H/2, 0, -100000)
 			tt.Advance(200 * time.Millisecond)
 			if after, ok := tt.Find("命令栏"); !ok || after != input {
-				t.Fatalf("scrolling moved the search input: %+v -> %+v", input, after)
+				t.Fatalf("scrolling moved the search input: %+v -> %+v; palette open=%v pane=%+v", input, after, a.palette.open, a.palette.pane)
 			}
 			if err := tt.Click("笔记00"); err != nil {
 				t.Fatalf("wheel did not reveal the first result: %v", err)
@@ -231,7 +233,7 @@ func TestPaletteLongResultsScroll(t *testing.T) {
 // for review.
 func TestPaletteSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render the command bar")
-	for _, name := range []string{"idle", "text", "many", "narrow"} {
+	for _, name := range []string{"idle", "text", "dark", "many", "narrow"} {
 		t.Run(name, func(t *testing.T) {
 			a, tt := newTestApp(t)
 			addSpace(t, a, "Work", map[string]string{
@@ -241,7 +243,7 @@ func TestPaletteSnapshot(t *testing.T) {
 			a.open("Journal/Ideas.md")
 			a.open("Welcome.md")
 			q := ""
-			if name == "text" {
+			if name == "text" || name == "dark" {
 				q = "folders"
 			}
 			if name == "many" || name == "narrow" {
@@ -256,9 +258,11 @@ func TestPaletteSnapshot(t *testing.T) {
 				}
 			}
 			typeQuery(a, tt, q)
+			tt.SetDark(name == "dark")
 			for range 3 {
 				tt.Frame()
 			}
+			settle(tt)
 			savePNG(t, filepath.Join(dir, "palette-"+name+".png"), tt)
 		})
 	}

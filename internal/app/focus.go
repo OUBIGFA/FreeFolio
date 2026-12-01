@@ -276,6 +276,9 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		OpenTag:          func(tag string) { run(func() { a.links.openTag(tag) }) },
 		PreviewWiki:      func(name string) editor.WikiPreview { return a.links.previewWikiFor(d, name) },
 		WikiSuggest:      func(typed string) []editor.WikiItem { return a.links.wikiSuggestFor(d, typed) },
+		PropertyTypes:    a.prefs.PropertyTypes[d.space.ID],
+		SetPropertyType:  func(name, kind string) error { return a.links.setPropertyTypeFor(d, name, kind) },
+		PropertyTags:     func() []string { return a.links.propertyTagsFor(d) },
 		Footer:           func(c *ui.Context) { a.links.pageFooterFor(c, d) },
 		Typewriter:       a.prefs.Typewriter,
 		DrawAnnotations:  a.prefs.DrawAnnotations,
@@ -299,6 +302,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		options.PreviewWiki = nil
 		options.WikiSuggest = nil
 		options.OpenTag = nil
+		options.PropertyTypes, options.SetPropertyType, options.PropertyTags = nil, nil, nil
 	}
 	if d != nil {
 		options.DocTitle = d.title()

@@ -1,12 +1,16 @@
 package editor
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"github.com/egoist/mygo/ui"
+	"go.yaml.in/yaml/v3"
 )
 
 // The note's properties, as Obsidian shows and edits them: the keys of the
@@ -83,6 +87,10 @@ func parseProperties(fm string) []property {
 				if fixedYAMLValue(item) || strings.Contains(item, ": ") {
 					cur.fixed = true
 				}
+				var parsed yaml.Node
+				if yaml.Unmarshal([]byte(item), &parsed) == nil && len(parsed.Content) == 1 && parsed.Content[0].LineComment != "" {
+					cur.fixed = true
+				}
 				if v := unquoteYAMLScalar(item); v != "" {
 					cur.values = append(cur.values, v)
 				}
@@ -110,18 +118,28 @@ func parseProperties(fm string) []property {
 			cur.fixed = true
 		case strings.HasPrefix(v, "[") && strings.HasSuffix(v, "]"):
 			cur.list = true
-			for _, item := range strings.Split(v[1:len(v)-1], ",") {
-				item = strings.TrimSpace(item)
-				if fixedYAMLValue(item) {
+			var node yaml.Node
+			if err := yaml.Unmarshal([]byte(v), &node); err != nil || len(node.Content) != 1 || node.Content[0].Kind != yaml.SequenceNode {
+				cur.fixed = true
+				cur.values = []string{v}
+				break
+			}
+			for _, item := range node.Content[0].Content {
+				if item.Kind != yaml.ScalarNode || item.Anchor != "" || item.Style&yaml.TaggedStyle != 0 {
 					cur.fixed = true
 				}
-				if item = unquoteYAMLScalar(item); item != "" {
-					cur.values = append(cur.values, item)
-				}
+				cur.values = append(cur.values, item.Value)
 			}
 		default:
 			cur.fixed = fixedYAMLValue(v) || strings.HasPrefix(v, "[")
 			cur.values = []string{unquoteYAMLScalar(v)}
+			var parsed yaml.Node
+			if yaml.Unmarshal([]byte(v), &parsed) == nil && len(parsed.Content) == 1 {
+				n := parsed.Content[0]
+				if n.Kind != yaml.ScalarNode || n.LineComment != "" || n.Anchor != "" || n.Style&yaml.TaggedStyle != 0 {
+					cur.fixed = true
+				}
+			}
 		}
 	}
 	flush()
@@ -154,6 +172,9 @@ func formatProperty(key string, values []string, list bool) []string {
 		return []string{head + " " + formatYAMLScalar(values[0])}
 	}
 	lines := []string{head}
+	if len(values) == 0 {
+		return []string{head + " []"}
+	}
 	for _, v := range values {
 		lines = append(lines, "  - "+formatYAMLScalar(v))
 	}
@@ -199,6 +220,10 @@ func (e *Editor) properties() []property {
 	}
 	if e.Doc.Frontmatter != e.propsSource {
 		e.propsSource, e.props = e.Doc.Frontmatter, parseProperties(e.Doc.Frontmatter)
+		e.propsEdit.inferred = make(map[string]string, len(e.props))
+		for _, p := range e.props {
+			e.propsEdit.inferred[p.key] = e.inferPropertyType(p)
+		}
 	}
 	return e.props
 }
@@ -208,12 +233,18 @@ func (e *Editor) properties() []property {
 // the focus in the last frame, a new property's name being typed, the
 // error of the last name refused, and the measured height of the list.
 type propsEditing struct {
-	drafts  map[string]string
-	focused map[string]bool
-	adding  bool
-	newName string
-	err     string
-	height  float32
+	drafts     map[string]string
+	focused    map[string]bool
+	adding     bool
+	newName    string
+	err        string
+	height     float32
+	types      map[string]string
+	popup      string
+	date       time.Time
+	dateLayout string
+	query      string
+	inferred   map[string]string
 }
 
 // propsState is the editing state, its maps made.
@@ -221,6 +252,9 @@ func (e *Editor) propsState() *propsEditing {
 	ps := &e.propsEdit
 	if ps.drafts == nil {
 		ps.drafts, ps.focused = map[string]string{}, map[string]bool{}
+	}
+	if ps.types == nil {
+		ps.types = map[string]string{}
 	}
 	return ps
 }
@@ -233,8 +267,47 @@ func (e *Editor) setProperties(fm string) {
 	e.sync()
 }
 
+// RenameTag updates both standard tag properties and prose in one undo step.
+// Opaque YAML is retained, as it is during interactive property editing.
+func (e *Editor) RenameTag(from, to string) bool {
+	before := e.Revision()
+	e.Engine.Edit(func() {
+		e.Engine.MapProse(func(text string) string { out, _ := wiki.RenameTag(text, from, to); return out })
+		fm := e.Doc.Frontmatter
+		props := parseProperties(fm)
+		for i := len(props) - 1; i >= 0; i-- {
+			p := props[i]
+			if p.fixed || (p.key != "tags" && p.key != "tag") {
+				continue
+			}
+			values := make([]string, 0, len(p.values))
+			changed := false
+			for _, value := range p.values {
+				tag := strings.TrimPrefix(value, "#")
+				renamed, _ := wiki.RenameTag("#"+tag, from, to)
+				next := strings.TrimPrefix(renamed, "#")
+				if next != tag {
+					value, changed = next, true
+				}
+				if !slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(v, value) }) {
+					values = append(values, value)
+				}
+			}
+			if changed {
+				fm = spliceLines(fm, p.start, p.end, formatProperty(p.key, values, true))
+			}
+		}
+		e.Engine.SetFrontmatter(fm)
+	})
+	e.sync()
+	return e.Revision() != before
+}
+
 // setProperty writes property i with values, as a list or one value.
 func (e *Editor) setProperty(i int, values []string, list bool) {
+	if e.ReadOnly || i < 0 || i >= len(e.props) || e.props[i].fixed {
+		return
+	}
 	p := e.props[i]
 	e.setProperties(spliceLines(e.Doc.Frontmatter, p.start, p.end, formatProperty(p.key, values, list)))
 }
@@ -250,6 +323,15 @@ func (e *Editor) renameProperty(i int, name string) {
 		return
 	}
 	p := e.props[i]
+	if kind := e.propertyTypes[p.key]; kind != "" && e.setPropertyType != nil {
+		if err := e.setPropertyType(name, kind); err != nil {
+			e.propsEdit.err = err.Error()
+			return
+		}
+	}
+	if kind := e.propsEdit.types[p.key]; kind != "" {
+		e.propsEdit.types[name] = kind
+	}
 	lines := strings.Split(e.Doc.Frontmatter, "\n")
 	_, rest, _ := strings.Cut(lines[p.start], ":")
 	e.setProperties(spliceLines(e.Doc.Frontmatter, p.start, p.start+1, []string{formatYAMLScalar(name) + ":" + rest}))
@@ -339,7 +421,7 @@ func (e *Editor) propsField(c *ui.Context, id, current, label string, commit fun
 	in := ui.TextInput(c.Key(id), &draft).Label(label).FontSize(13).Padding(8, 8).Grow(1).MinWidth(0)
 	was, now := ps.focused[id], in.Focused()
 	ps.focused[id] = now
-	e.quietField(c, in, now, 4, 6)
+	e.quietField(c, in, now, 8, 8)
 	if now && c.Shortcut(0, ui.KeyEscape) {
 		draft = current
 	}
@@ -463,17 +545,19 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 	t := c.Theme()
 	pg := e.page
 	before := e.Doc.Frontmatter
-	row := ui.Row(c.Key("property:" + p.key)).MinHeight(propsRowH).Gap(12).AlignItems(ui.Center)
+	row := ui.Row(c.Key("property:" + p.key)).MinHeight(propsRowH).Gap(8).AlignItems(ui.Center)
+	keyWidth := min(float32(128), max(56, e.header.propsRect.W*0.24))
 	row.Children(func() {
+		e.propertyTypeControl(c, p, editable)
 		if !editable {
-			ui.Text(c, p.key).Width(propsKeyW).Shrink(0).PaddingStart(12).FontSize(13).TextColor(pg.Caption).SingleLine().Tooltip(p.key)
+			ui.Text(c, p.key).Width(keyWidth).Shrink(0).PaddingStart(12).FontSize(13).TextColor(pg.Caption).SingleLine().Tooltip(p.key)
 		} else {
-			ui.Row(c).Width(propsKeyW).Shrink(0).Children(func() {
+			ui.Row(c).Width(keyWidth).Shrink(0).Children(func() {
 				e.propsField(c, "key:"+p.key, p.key, i18n.T("属性名"), func(name string) { e.renameProperty(i, name) }).
 					TextColor(pg.Caption)
 			})
 		}
-		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Wrap().Gap(4).Children(func() {
 			e.propertyValue(c, i, p, editable)
 		})
 		if !editable {
@@ -484,6 +568,9 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 		}
 		del := ui.ButtonBase(c.Key("property-delete")).Size(24, 24).Radius(8).Center().Label(i18n.T("删除属性")).
 			Tooltip(i18n.T("删除属性")).KeepFocus().Cursor(ui.CursorPointer)
+		if !row.Hovered() && !row.FocusWithin() {
+			del.Opacity(0)
+		}
 		ink := pg.Caption.Alpha(0.6)
 		if del.Hovered() {
 			del.Background(pg.Hover)
@@ -496,13 +583,7 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 	})
 	if editable {
 		row.ContextMenu(func(m *ui.Menu) {
-			if m.Item(i18n.T("列表")).Checked(p.list).Chosen() && e.Doc.Frontmatter == before {
-				if p.list {
-					e.setProperty(i, []string{strings.Join(p.values, ", ")}, false)
-				} else {
-					e.setProperty(i, slices.DeleteFunc(slices.Clone(p.values), func(v string) bool { return v == "" }), true)
-				}
-			}
+			e.propertyTypeMenu(m, p)
 			m.Separator()
 			if m.Item(i18n.T("删除属性")).Chosen() && e.Doc.Frontmatter == before {
 				e.deleteProperty(i)
@@ -529,24 +610,40 @@ func (e *Editor) propertyValue(c *ui.Context, i int, p property, editable bool) 
 			ui.Row(c).Gap(8).Shrink(1).MinWidth(0).Clip().AlignItems(ui.Center).Children(func() {
 				for j, v := range p.values {
 					tagChip(c.Key(j), v, nil)
+					e.propertyLinkButton(c.Key(j), v)
 				}
 			})
 		default:
 			ui.Text(c, value).PaddingStart(12).FontSize(13).TextColor(t.Text).SingleLine().Shrink(1).MinWidth(0).Tooltip(value)
+			e.propertyLinkButton(c, value)
 		}
 		return
 	}
-	switch lower := strings.ToLower(value); {
-	case p.list:
+	if p.list && len(p.values) > 1 && e.propertyType(p) != "list" && e.propertyType(p) != "tags" {
+		// Another note may change the space schema; keep every existing item.
 		e.tagList(c, i, p)
-	case lower == "true" || lower == "false":
-		on := lower == "true"
-		if ui.Checkbox(c.Key("value-check"), &on, "").Label(p.key).Changed() {
-			e.setProperty(i, []string{strconv.FormatBool(on)}, false)
+		ui.Icon(c, iconWarn).FontSize(14).TextColor(t.Danger).Tooltip(i18n.T("列表含多个值，请先整理内容再更改类型"))
+		return
+	}
+	switch e.propertyType(p) {
+	case "list", "tags":
+		e.tagList(c, i, p)
+	case "checkbox":
+		if value != "" && !strings.EqualFold(value, "true") && !strings.EqualFold(value, "false") {
+			e.propertyTextField(c, i, p, value)
+			return
 		}
+		on := strings.EqualFold(value, "true")
+		// Match the text, date and chip fields' content inset, not their boxes.
+		ui.Row(c.Key("check-inset")).PaddingStart(8).AlignItems(ui.Center).Children(func() {
+			if ui.Checkbox(c.Key("value-check"), &on, "").Label(p.key).Changed() {
+				e.setProperty(i, []string{strconv.FormatBool(on)}, false)
+			}
+		})
+	case "date", "datetime":
+		e.propertyDate(c, i, p, value)
 	default:
-		e.propsField(c, "value:"+p.key, value, p.key, func(v string) { e.setProperty(i, []string{v}, false) }).
-			Placeholder(i18n.T("空"))
+		e.propertyTextField(c, i, p, value)
 	}
 }
 
@@ -561,18 +658,41 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 	ps := e.propsState()
 	id := "tags:" + p.key
 	draft := ps.drafts[id]
-	box := ui.Row(c.Key("value-list")).Wrap().Gap(8).AlignItems(ui.Center).Grow(1).MinWidth(0).Padding(8, 8).Radius(t.Radius)
+	before := e.Doc.Frontmatter
+	box := ui.Row(c.Key("value-list")).Wrap().Gap(4).AlignItems(ui.Center).Grow(1).MinWidth(0).Padding(4, 8).Radius(8)
 	var in ui.Element
 	box.Children(func() {
-		for _, v := range p.values {
-			tagChip(c.Key("tag:"+v), v, func() {
+		for j, v := range p.values {
+			chip := tagChip(c.Key(j), v, func() {
 				e.setProperty(i, slices.DeleteFunc(slices.Clone(p.values), func(x string) bool { return x == v }), true)
 			})
+			if chip.Clicked() && e.Doc.Frontmatter == before {
+				if e.propertyType(p) == "tags" && e.propertyTags != nil {
+					ps.popup, ps.query = "select:"+p.key, ""
+				} else {
+					ps.popup, ps.query = fmt.Sprintf("item:%s:%d", p.key, j), v
+				}
+			}
+			e.propertyListEditor(c.Key(j), chip, i, p, j)
+			e.propertyLinkButton(c.Key("link:"+v), v)
 		}
-		in = ui.TextInputBase(c.Key("tag-input"), &draft).Label(p.key).FontSize(13).Grow(1).MinWidth(60)
+		placeholder := ""
+		if len(p.values) == 0 {
+			placeholder = i18n.T("空")
+		}
+		in = ui.TextInputBase(c.Key("tag-input"), &draft).Label(p.key).Placeholder(placeholder).FontSize(13).Grow(1).MinWidth(24)
 	})
+	if e.Doc.Frontmatter != before {
+		return
+	}
 	was, now := ps.focused[id], in.Focused()
 	ps.focused[id] = now
+	if e.propertyType(p) == "tags" && e.propertyTags != nil {
+		if in.Clicked() || now && !was {
+			ps.popup, ps.query = "select:"+p.key, draft
+		}
+		e.propertyListPicker(c, box, i, p)
+	}
 	switch {
 	case now:
 		box.Draw(func(pt *ui.Painter, r ui.Rect) { pt.Stroke(r, t.Focus, t.Radius, 1) })
@@ -595,7 +715,21 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 	ps.drafts[id] = rest
 	values := slices.Clone(p.values)
 	for _, v := range strings.Split(pending, ",") {
-		if v = strings.TrimSpace(v); v != "" && !slices.Contains(values, v) {
+		v = strings.TrimSpace(v)
+		if e.propertyType(p) == "tags" {
+			v = strings.TrimPrefix(v, "#")
+			if v != "" && !wiki.ValidTag(v) {
+				ps.err = i18n.T("标签不能包含空格，且必须含有非数字字符")
+				ps.drafts[id] = pending
+				return
+			}
+		}
+		if v != "" && !slices.ContainsFunc(values, func(old string) bool {
+			if e.propertyType(p) == "tags" {
+				return strings.EqualFold(old, v)
+			}
+			return old == v
+		}) {
 			values = append(values, v)
 		}
 	}
@@ -611,19 +745,23 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 // that takes it out. The line box leaves its glyphs low, so the pill's
 // padding is one DIP thinner on top: Chinese then sits centered and Latin
 // capitals within half a DIP of it (measured on the properties snapshot).
-func tagChip(c *ui.Context, text string, remove func()) {
+func tagChip(c *ui.Context, text string, remove func()) ui.Element {
 	t := c.Theme()
 	end := float32(8)
 	if remove != nil {
 		end = 3
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 12).Radius(10).Background(t.Text.Alpha(0.07)).Shrink(0).Children(func() {
+	chip := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 8).Radius(8).Background(t.Text.Alpha(0.06)).Shrink(0)
+	chip.Children(func() {
 		ui.Text(c, text).FontSize(13).TextColor(t.Text).NoWrap()
 		if remove == nil {
 			return
 		}
 		label := i18n.T("移除标签") + " " + text
 		x := ui.ButtonBase(c.Key("remove")).Size(14, 14).Radius(8).Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+		if !chip.Hovered() && !chip.FocusWithin() {
+			x.Opacity(0)
+		}
 		x.Draw(func(p *ui.Painter, r ui.Rect) {
 			if x.Hovered() {
 				p.Fill(r, t.Text.Alpha(0.10), r.H/2)
@@ -637,4 +775,5 @@ func tagChip(c *ui.Context, text string, remove func()) {
 			remove()
 		}
 	})
+	return chip
 }

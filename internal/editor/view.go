@@ -212,6 +212,9 @@ type Editor struct {
 	directLinks, disableFind, hideReadOnlyNotice bool
 	readOnlyNotice                               string
 	hideFrontmatter                              bool
+	propertyTypes                                map[string]string
+	setPropertyType                              func(string, string) error
+	propertyTags                                 func() []string
 	laidFM                                       frontmatterLayoutKey
 	// wiki completes the [[link]] being typed (wikilinks.go).
 	wiki wikiState
@@ -654,6 +657,10 @@ type Options struct {
 	OpenWiki    func(name string)
 	OpenTag     func(tag string)
 	WikiSuggest func(typed string) []WikiItem
+	// PropertyTypes applies this document's space schema without rewriting notes.
+	PropertyTypes   map[string]string
+	SetPropertyType func(name, kind string) error
+	PropertyTags    func() []string
 	// EmojiSuggest lists the emoji whose shortcodes match what is typed
 	// after a colon, the best first.
 	EmojiSuggest func(typed string) []EmojiItem
@@ -801,6 +808,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		e.openReveal = openReveal{checked: true, pending: o.DrawAnnotations && hasAnnotations(e.Doc.Blocks)}
 	}
 	e.openWiki, e.openTag, e.openLink = o.OpenWiki, o.OpenTag, o.OpenLink
+	e.propertyTypes, e.setPropertyType, e.propertyTags = o.PropertyTypes, o.SetPropertyType, o.PropertyTags
 	e.directLinks, e.disableFind, e.hideReadOnlyNotice, e.hideFrontmatter = o.DirectLinks, o.DisableFind, o.HideReadOnlyNotice, o.HideFrontmatter
 	e.readOnlyNotice = o.ReadOnlyNotice
 	e.loadDatabase = o.LoadDatabase

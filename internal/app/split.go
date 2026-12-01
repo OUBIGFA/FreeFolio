@@ -578,9 +578,21 @@ func (a *App) runPaletteAction(act action) {
 		if a.fillPane(pane, act.doc.space, act.doc.rel) && act.kind == i18n.T("内容") && a.doc.loadErr == nil {
 			a.doc.ed.FindTextWithFallback(strings.TrimSpace(a.palette.query), act.findTerm)
 		}
+		a.search.locateResult(a, act.doc)
 		return
 	}
+	if act.doc.rel != "" && act.bookmark == nil && a.files == nil {
+		if sp := a.state.ActiveSpace(); sp != nil && sp.ID != act.doc.space {
+			a.switchSpaceOnly(act.doc.space)
+			if a.state.ActiveSpace().ID != act.doc.space {
+				return
+			}
+		}
+	}
 	act.run()
+	if act.doc.rel != "" && act.bookmark == nil {
+		a.search.locateResult(a, act.doc)
+	}
 }
 
 func (a *App) replaceReferences(old, replacement *document) {

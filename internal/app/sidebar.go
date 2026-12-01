@@ -855,6 +855,16 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	inset := float32(depth * rowIndent)
 
 	row := ui.Row(c.Key("node:" + n.Path))
+	locating := live && a.search.reveal == (place{sp.ID, n.Path})
+	if locating {
+		row.ScrollIntoView()
+		if w := a.rowWin; w != nil {
+			r := row.Bounds()
+			if r.H > 0 && r.Y >= w.view.Y && r.Y+r.H <= w.view.Y+w.view.H {
+				a.search.reveal = place{}
+			}
+		}
+	}
 	// The row dragged to another space keeps dragging from its page,
 	// which no longer acts.
 	carried := a.carried != nil && *a.carried == dragged{sp.ID, n.Path}
@@ -974,7 +984,9 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 		}
 	}
 
-	if justLanded {
+	if locating {
+		// A result must reach its final row position before scrolling to it.
+	} else if justLanded {
 		row.Transition(ui.ElementTransition{Colors: true})
 	} else {
 		enter := &ui.Motion{}

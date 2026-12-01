@@ -633,9 +633,19 @@ type TagCount struct {
 // Tags are every tag of the documents, most used first, then by name,
 // each spelled as first seen.
 func (ix *Index) Tags(live *Live) []TagCount {
+	return ix.tagsIn("", live)
+}
+
+// TagsIn returns all tags of one space, including its unsaved overlay.
+func (ix *Index) TagsIn(spaceID string) []TagCount { return ix.tagsIn(spaceID, nil) }
+
+func (ix *Index) tagsIn(spaceID string, live *Live) []TagCount {
 	counts := map[string]*TagCount{}
 	var order []string
-	ix.each(live, func(_, _, text string) {
+	ix.each(live, func(space, _, text string) {
+		if spaceID != "" && space != spaceID {
+			return
+		}
 		if !strings.Contains(text, "#") {
 			return
 		}

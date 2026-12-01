@@ -16,12 +16,14 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/textfind"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
+	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 )
 
 // searchState is the command bar's full-text search: the index of every
 // space's documents, and the hits last found, which the bar asks for
 // every frame.
 type searchState struct {
+	reveal      place // selected search result awaiting a visible sidebar row
 	index       *search.Index
 	cacheLoaded bool
 	// A pointer move or viewport resize does not change searchable text.
@@ -37,6 +39,25 @@ type searchState struct {
 	// hits were found for hitsKey.
 	hits    []search.Hit
 	hitsKey hitsKey
+}
+
+// locateResult runs only after a result opened successfully. Ordinary opens
+// retain their sidebar position; explicit search navigation reveals its owner.
+func (s *searchState) locateResult(a *App, p place) {
+	if a.files != nil || a.doc == nil || a.doc.loadErr != nil || a.doc.space.ID != p.space || a.doc.rel != p.rel {
+		return
+	}
+	a.revealSidebar()
+	if a.state.ActiveSpace() != a.doc.space {
+		return
+	}
+	a.clearPicks("")
+	// An explicit locate may open database record folders too.
+	for dir := path.Dir(p.rel); dir != "." && dir != "/"; dir = path.Dir(dir) {
+		a.doc.space.SetExpanded(dir, true)
+	}
+	a.saveState()
+	s.reveal = p
 }
 
 type liveStamp struct {
@@ -101,7 +122,7 @@ func extractText(name, content string) (search.Extracted, error) {
 		if err != nil {
 			return search.Extracted{}, err
 		}
-		return search.Extracted{Text: doc.PlainText(), Icon: doc.Icon}, nil
+		return search.Extracted{Text: withPropertySearchText(doc.PlainText(), doc.Frontmatter), Icon: doc.Icon}, nil
 	}
 	text, icon := editor.ExtractMarkdownText(content)
 	if fm, _, hasFM, _ := database.SplitFrontmatter(content); hasFM && fm != nil && !fm.IsEmpty() {
@@ -121,6 +142,22 @@ func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
 		return ""
 	}
 	var out []string
+	// Tags in YAML have no # prefix, but share search and completion behavior
+	// with inline tags. Other text properties remain plain text.
+	for _, key := range []string{"tags", "tag"} {
+		if value, ok := fm.Get(key); ok {
+			values := value.List
+			if value.Kind != database.FMList {
+				values = []string{value.Scalar}
+			}
+			for _, tag := range values {
+				tag = strings.TrimPrefix(strings.TrimSpace(tag), "#")
+				if wiki.ValidTag(tag) {
+					out = append(out, "#"+tag)
+				}
+			}
+		}
+	}
 	skipKey := false
 	for _, rawLine := range strings.Split(fm.Format(), "\n") {
 		trimmed := strings.TrimSpace(rawLine)
@@ -131,7 +168,7 @@ func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
 			if k, v, ok := strings.Cut(trimmed, ":"); ok {
 				key := strings.TrimSpace(k)
 				switch key {
-				case "icon", "cover", "coverY", "goal":
+				case "icon", "cover", "coverY", "goal", "tags", "tag":
 					skipKey = true
 					continue
 				default:
@@ -157,6 +194,17 @@ func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+func withPropertySearchText(text, raw string) string {
+	if raw == "" {
+		return text
+	}
+	fm, _, _, _ := database.SplitFrontmatter("---\n" + raw + "\n---\n")
+	if extra := extractFrontmatterSearchText(fm); extra != "" {
+		return text + "\n" + extra
+	}
+	return text
 }
 
 func (a *App) searchCachePath() string {
@@ -266,6 +314,9 @@ func (d *document) plainText() string {
 	if d.sourceHasPendingEdits() {
 		if !d.sourcePlainKnown || d.sourcePlainVer != d.sourceVersion {
 			text, _ := editor.ExtractMarkdownText(d.preview)
+			if fm, _, hasFM, _ := database.SplitFrontmatter(d.preview); hasFM {
+				text = withPropertySearchText(text, fm.Format())
+			}
 			d.sourcePlain, d.sourcePlainVer, d.sourcePlainKnown = text, d.sourceVersion, true
 		}
 		return d.sourcePlain
@@ -275,6 +326,7 @@ func (d *document) plainText() string {
 		if editor.HasInlineWhiteboards(d.ed.Committed()) {
 			d.plain = editor.SemanticDocumentText(d.ed.Committed())
 		}
+		d.plain = withPropertySearchText(d.plain, d.ed.Committed().Frontmatter)
 	}
 	return d.plain
 }

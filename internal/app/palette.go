@@ -3,9 +3,10 @@ package app
 import (
 	"fmt"
 	"maps"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -59,8 +60,6 @@ type action struct {
 	// cannot take back, as discarding edits.
 	danger bool
 }
-
-type palettePillMatch struct{}
 
 func (a *App) openPalette() {
 	a.ensurePluginsLoaded()
@@ -591,7 +590,7 @@ func (a *App) results() []action {
 		return a.idleResults()
 	}
 	if strings.HasPrefix(strings.TrimSpace(q), "#") {
-		return a.links.tagResults(q)
+		return groupSearchResults(a.links.tagResults(q))
 	}
 	type scored struct {
 		action
@@ -638,7 +637,44 @@ func (a *App) results() []action {
 		out = append(out, action{kind: i18n.T("内容"), title: vault.Title(rel), hint: hint, doc: p,
 			snippet: h.Snippet, match: h.Match, findTerm: term, run: func() { a.openAtTextTerm(id, rel, query, term) }})
 	}
-	return out
+	return groupSearchResults(out)
+}
+
+// groupSearchResults keeps the best match's group first and preserves ranking
+// inside each folder. Commands and tag suggestions follow the document groups.
+func groupSearchResults(results []action) []action {
+	type folders struct {
+		order []string
+		items map[string][]action
+	}
+	spaces := map[string]*folders{}
+	var order []string
+	var other []action
+	for _, act := range results {
+		if act.doc.rel == "" {
+			other = append(other, act)
+			continue
+		}
+		f := spaces[act.doc.space]
+		if f == nil {
+			f = &folders{items: map[string][]action{}}
+			spaces[act.doc.space] = f
+			order = append(order, act.doc.space)
+		}
+		dir := path.Dir(act.doc.rel)
+		if _, ok := f.items[dir]; !ok {
+			f.order = append(f.order, dir)
+		}
+		f.items[dir] = append(f.items[dir], act)
+	}
+	out := make([]action, 0, len(results))
+	for _, id := range order {
+		f := spaces[id]
+		for _, dir := range f.order {
+			out = append(out, f.items[dir]...)
+		}
+	}
+	return append(out, other...)
 }
 
 // recentBonus lifts the commands used lately in the bar's matches, and
@@ -768,7 +804,39 @@ func (a *App) paletteView(c *ui.Context) {
 			// the user scrolls through long document searches.
 			ui.Scroll(c.Key("palette-results")).Role(ui.RoleListBox).Label(i18n.T("搜索结果")).MaxHeight(resultHeight).MinHeight(0).Children(func() {
 				duplicates := make(map[[5]string]int)
+				lastSpace, lastFolder := "", ""
+				grouped := strings.TrimSpace(p.query) != "" && !p.bookmarks
 				for i, act := range res {
+					if grouped && act.doc.rel != "" {
+						dir := path.Dir(act.doc.rel)
+						sp := a.state.Get(act.doc.space)
+						if sp != nil && sp.IsExternal() {
+							dir = filepath.Dir(sp.ExternalFiles[act.doc.rel])
+						}
+						if act.doc.space != lastSpace {
+							name := act.doc.space
+							if sp != nil {
+								name = sp.Name
+							}
+							topPad := float32(20)
+							if i == 0 {
+								topPad = 8
+							}
+							ui.Text(c.Key("space:"+act.doc.space), name).FontSize(15).FontWeight(600).Padding(topPad, 16, 4, 16).TextColor(t.Text).SingleLine().Tooltip(name)
+							lastSpace, lastFolder = act.doc.space, ""
+						}
+						if dir != lastFolder {
+							label := dir
+							if label == "." {
+								label = i18n.T("空间根目录")
+							}
+							ui.Row(c.Key("folder:"+act.doc.space+":"+dir)).Gap(8).Padding(8, 16, 4, 16).AlignItems(ui.Center).Children(func() {
+								ui.Icon(c, iconFolder).FontSize(14).TextColor(t.TextMuted)
+								ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1).Tooltip(label)
+							})
+							lastFolder = dir
+						}
+					}
 					key := [5]string{act.kind, act.title, act.hint, act.doc.space, act.doc.rel}
 					if mark := act.bookmark; mark != nil {
 						key = [5]string{act.kind, mark.Space, mark.Path, mark.Block}
@@ -779,13 +847,16 @@ func (a *App) paletteView(c *ui.Context) {
 						identity [5]string
 						ordinal  int
 					}{key, ordinal}
-					row := ui.Row(c.Key(rowKey)).Gap(16).Padding(12, 20).Radius(controlRadius).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleOption).AccessSelected(i == p.index).Label(act.title)
+					row := ui.Row(c.Key(rowKey)).Gap(12).Padding(12, 16).Radius(controlRadius).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleOption).AccessSelected(i == p.index).Label(act.title).Tooltip(act.hint)
+					hint := act.hint
+					if grouped && act.doc.rel != "" {
+						hint = ""
+					}
 					confirming := act.danger && p.confirm == act.title
-					renamingMark := act.bookmark != nil && p.renameOn && sameBookmark(p.renaming, *act.bookmark)
 					if confirming {
 						row.Background(t.Danger.Alpha(0.14))
-					} else if i == p.index && renamingMark {
-						row.Background(t.Accent.Alpha(0.16))
+					} else if i == p.index {
+						row.Background(navigationFill(t))
 					} else if i != p.index && row.Hovered() {
 						row.Background(t.Text.Alpha(0.06))
 					}
@@ -799,16 +870,11 @@ func (a *App) paletteView(c *ui.Context) {
 						continue
 					}
 					row.Children(func() {
-						if i == p.index && !confirming {
-							ui.Box(c.Key("sel")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(controlRadius).
-								Background(navigationFill(t)).PassThrough().
-								Transition(ui.ElementTransition{Duration: 90 * time.Millisecond, Ease: ui.EaseOut, Match: palettePillMatch{}})
-						}
 						// The kind shows as a glyph, not a word, and is named for
 						// assistive technology.
 						ui.Icon(c, paletteKindIcon(act.kind)).FontSize(16).TextColor(t.TextMuted).Shrink(0).Label(act.kind)
 						if act.snippet == "" {
-							title := ui.Text(c, act.title).Grow(1).SingleLine().MinWidth(0)
+							title := ui.Text(c, act.title).FontSize(14).Grow(1).SingleLine().MinWidth(0)
 							if act.danger {
 								title.TextColor(t.Danger)
 							}
@@ -816,8 +882,8 @@ func (a *App) paletteView(c *ui.Context) {
 								ui.Text(c, i18n.T("再按一次确认，此操作无法撤销")).FontSize(12).TextColor(t.Danger).NoWrap()
 								return
 							}
-							if act.hint != "" {
-								ui.Text(c, act.hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+							if hint != "" {
+								ui.Text(c, hint).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
 							}
 							return
 						}
@@ -825,9 +891,9 @@ func (a *App) paletteView(c *ui.Context) {
 						// match marked as the find box marks it.
 						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 							ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, act.title).Grow(1).SingleLine().MinWidth(0)
-								if act.hint != "" {
-									ui.Text(c, act.hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+								ui.Text(c, act.title).FontSize(14).Grow(1).SingleLine().MinWidth(0)
+								if hint != "" {
+									ui.Text(c, hint).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
 								}
 							})
 							s, m := act.snippet, act.match
@@ -835,7 +901,7 @@ func (a *App) paletteView(c *ui.Context) {
 								ui.Span{Text: s[:m[0]]},
 								ui.Span{Text: s[m[0]:m[1]], Color: t.Text, Weight: 600, Background: searchMark(t), Radius: 3},
 								ui.Span{Text: s[m[1]:]},
-							).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+							).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						})
 					})
 					if row.Clicked() {
