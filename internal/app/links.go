@@ -69,7 +69,7 @@ func (lk *linkFeature) propertyTagsFor(d *document) []string {
 		return tags
 	}
 	var tags []string
-	for _, tag := range ix.TagsIn(d.space.ID) {
+	for _, tag := range ix.PropertyTagsIn(d.space.ID) {
 		tags = append(tags, tag.Name)
 	}
 	lk.tagSpaces[d.space.ID] = tags

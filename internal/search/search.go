@@ -36,7 +36,8 @@ type Extract func(name, content string) (Extracted, error)
 // Extracted is what the index keeps of a document: its plain text and its
 // page icon, an emoji or "".
 type Extracted struct {
-	Text, Icon string
+	Text, Icon   string
+	PropertyTags []string // tags explicitly stored in the note's properties
 }
 
 type key struct{ space, path string }
@@ -45,13 +46,14 @@ type key struct{ space, path string }
 const maxPDFIndexSize = 32 << 20
 
 type entry struct {
-	file  string
-	text  string
-	icon  string
-	size  int64
-	mod   time.Time
-	space string
-	path  string
+	propertyTags []string
+	file         string
+	text         string
+	icon         string
+	size         int64
+	mod          time.Time
+	space        string
+	path         string
 }
 
 // Index is a snapshot of the documents' text. The zero value is empty.
@@ -122,7 +124,7 @@ func RefreshChanged(prev *Index, roots []Root, extract Extract) (*Index, bool) {
 				continue
 			}
 			changed = true
-			next.entries[k] = &entry{file: fullFile, text: ex.Text, icon: ex.Icon, size: info.Size(), mod: info.ModTime(), space: r.Space, path: d.Path}
+			next.entries[k] = &entry{file: fullFile, text: ex.Text, icon: ex.Icon, propertyTags: slices.Clone(ex.PropertyTags), size: info.Size(), mod: info.ModTime(), space: r.Space, path: d.Path}
 			next.order = append(next.order, k)
 		}
 	}
@@ -157,6 +159,7 @@ type Hit struct {
 // unsaved edits, for a search.
 type Live struct {
 	Space, Path, Text string
+	PropertyTags      []string
 }
 
 // Worth reports whether a query is long enough to search text for: two
@@ -633,24 +636,36 @@ type TagCount struct {
 // Tags are every tag of the documents, most used first, then by name,
 // each spelled as first seen.
 func (ix *Index) Tags(live *Live) []TagCount {
-	return ix.tagsIn("", live)
+	return ix.tagsIn("", live, false)
 }
 
-// TagsIn returns all tags of one space, including its unsaved overlay.
-func (ix *Index) TagsIn(spaceID string) []TagCount { return ix.tagsIn(spaceID, nil) }
+// PropertyTagsIn returns explicitly assigned tags of one space, including
+// unsaved properties, without promoting hashtags from document prose.
+func (ix *Index) PropertyTagsIn(spaceID string) []TagCount { return ix.tagsIn(spaceID, nil, true) }
 
-func (ix *Index) tagsIn(spaceID string, live *Live) []TagCount {
+func (ix *Index) tagsIn(spaceID string, live *Live, propertiesOnly bool) []TagCount {
 	counts := map[string]*TagCount{}
 	var order []string
-	ix.each(live, func(space, _, text string) {
+	ix.each(live, func(space, rel, text string) {
 		if spaceID != "" && space != spaceID {
 			return
 		}
-		if !strings.Contains(text, "#") {
-			return
+		var names []string
+		if propertiesOnly {
+			names = ix.entries[key{space, rel}].propertyTags
+		} else {
+			if !strings.Contains(text, "#") {
+				return
+			}
+			names = wiki.TagNames(text)
 		}
-		for _, name := range wiki.TagNames(text) {
+		seen := map[string]bool{}
+		for _, name := range names {
 			k := strings.ToLower(name)
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
 			if counts[k] == nil {
 				counts[k] = &TagCount{Name: name}
 				order = append(order, k)
@@ -693,6 +708,7 @@ func (ix *Index) WithLive(live []Live) *Index {
 			next.order = append(next.order, k)
 		}
 		e.text = d.Text
+		e.propertyTags = slices.Clone(d.PropertyTags)
 		next.entries[k] = &e
 	}
 	return next

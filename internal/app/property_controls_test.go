@@ -1,9 +1,11 @@
 package app
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -51,12 +53,30 @@ func TestPropertyTypesPersistPerSpace(t *testing.T) {
 	}
 }
 
+func TestPropertyTagExtractionForMarkdownAndNativeNotes(t *testing.T) {
+	md := "---\ntags: [chosen, '#explicit']\ntag: legacy\naliases: [ignored]\n---\nBody #inline"
+	native, err := editor.ImportMarkdown(md).Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string]string{"Note.md": md, "Note.arcmd": native} {
+		extracted, err := extractText(name, content)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(extracted.PropertyTags, []string{"chosen", "explicit", "legacy"}) {
+			t.Errorf("%s property tags: %v", name, extracted.PropertyTags)
+		}
+	}
+}
+
 func TestPropertyTagPickerUsesOwningSpace(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.prefs.NoAutosave = true
 	id := addSpace(t, a, "Work", map[string]string{
-		"Note.md":  "---\ntags: [selected]\n---\nBody #inline",
-		"Other.md": "---\ntags: [metadata, selected]\n---\nBody #bodytag",
+		"Note.md":   "---\ntags: [selected]\n---\nBody #inline",
+		"Other.md":  "---\ntags: [metadata, selected]\n---\nBody #bodytag",
+		"Legacy.md": "---\ntag: legacy\naliases: [not-a-tag]\n---\nBody",
 	})
 	addSpace(t, a, "Private", map[string]string{"Other.md": "---\ntags: [elsewhere]\n---\n#foreign"})
 	a.switchSpace(id)
@@ -67,13 +87,18 @@ func TestPropertyTagPickerUsesOwningSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt)
-	for _, label := range []string{"metadata", "inline", "bodytag", "selected"} {
+	for _, label := range []string{"metadata", "legacy", "selected"} {
 		if !tt.HasText(label) {
 			t.Errorf("missing tag %s", label)
 		}
 	}
 	if tt.HasText("elsewhere") || tt.HasText("foreign") {
 		t.Fatal("foreign space tags leaked")
+	}
+	for _, unwanted := range []string{"inline", "bodytag", "elsewhere", "foreign", "not-a-tag"} {
+		if slices.Contains(a.links.propertyTagsFor(a.doc), unwanted) {
+			t.Errorf("property picker included %q", unwanted)
+		}
 	}
 	if err := tt.Click("metadata"); err != nil {
 		t.Fatal(err)
@@ -82,6 +107,17 @@ func TestPropertyTagPickerUsesOwningSpace(t *testing.T) {
 	settle(tt)
 	if hits := a.liveIndex().Tagged("metadata", nil); len(hits) != 2 {
 		t.Fatalf("unsaved tag missing: %+v; fm=%q text=%q dirty=%v", hits, a.doc.ed.Committed().Frontmatter, a.doc.plainText(), a.doc.dirty())
+	}
+	if len(a.liveIndex().Tagged("bodytag", nil)) != 1 {
+		t.Fatal("inline tag search stopped working")
+	}
+	a.doc.ed.Engine.SetFrontmatter("tags: [fresh]\n")
+	if tags := a.links.propertyTagsFor(a.doc); !slices.Contains(tags, "fresh") || slices.Contains(tags, "inline") {
+		t.Fatalf("live property tags: %v", tags)
+	}
+	a.doc.ed.Undo()
+	if slices.Contains(a.links.propertyTagsFor(a.doc), "fresh") {
+		t.Fatal("undone property tag remained in picker")
 	}
 }
 

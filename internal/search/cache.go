@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
@@ -12,7 +13,7 @@ import (
 
 const (
 	cacheMagic          = "ARCMSCH\x01"
-	cacheVersion uint32 = 2 // include frontmatter tag semantics in extracted text
+	cacheVersion uint32 = 3 // retain property tag provenance separately from text
 )
 
 var errInvalidCache = errors.New("search: invalid or incompatible disk cache")
@@ -38,7 +39,7 @@ func SaveCache(path string, ix *Index) error {
 		count = uint32(len(ix.order))
 		for _, k := range ix.order {
 			if e := ix.entries[k]; e != nil {
-				approx += 20 + len(e.space) + len(e.path) + len(e.file) + len(e.icon) + len(e.text) + 20
+				approx += 24 + len(e.space) + len(e.path) + len(e.file) + len(e.icon) + len(e.text) + len(strings.Join(e.propertyTags, "\n")) + 20
 			}
 		}
 	}
@@ -62,6 +63,7 @@ func SaveCache(path string, ix *Index) error {
 				appendStr("")
 				appendStr("")
 				appendStr("")
+				appendStr("")
 				buf = binary.LittleEndian.AppendUint64(buf, 0)
 				buf = binary.LittleEndian.AppendUint64(buf, 0)
 				buf = binary.LittleEndian.AppendUint32(buf, 0)
@@ -72,6 +74,7 @@ func SaveCache(path string, ix *Index) error {
 			appendStr(e.file)
 			appendStr(e.icon)
 			appendStr(e.text)
+			appendStr(strings.Join(e.propertyTags, "\n"))
 			buf = binary.LittleEndian.AppendUint64(buf, uint64(e.size))
 			buf = binary.LittleEndian.AppendUint64(buf, uint64(e.mod.Unix()))
 			buf = binary.LittleEndian.AppendUint32(buf, uint32(e.mod.Nanosecond()))
@@ -113,8 +116,8 @@ func LoadCache(path string) (*Index, error) {
 	}
 	count := binary.LittleEndian.Uint32(data[pos:])
 	pos += 4
-	// Each entry takes at least 5*4 + 20 = 40 bytes.
-	if uint64(count)*40 > uint64(len(data)-pos) {
+	// Each entry takes at least 6*4 + 20 = 44 bytes.
+	if uint64(count)*44 > uint64(len(data)-pos) {
 		return nil, errInvalidCache
 	}
 
@@ -142,7 +145,8 @@ func LoadCache(path string) (*Index, error) {
 		file, ok3 := readStr()
 		icon, ok4 := readStr()
 		text, ok5 := readStr()
-		if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || len(data)-pos < 20 {
+		tags, ok6 := readStr()
+		if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || len(data)-pos < 20 {
 			return nil, errInvalidCache
 		}
 		size := int64(binary.LittleEndian.Uint64(data[pos:]))
@@ -166,6 +170,9 @@ func LoadCache(path string) (*Index, error) {
 			mod:   time.Unix(modSec, int64(modNsec)),
 			space: space,
 			path:  relPath,
+		}
+		if tags != "" {
+			ix.entries[k].propertyTags = strings.Split(tags, "\n")
 		}
 		ix.order = append(ix.order, k)
 	}

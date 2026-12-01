@@ -122,10 +122,12 @@ func extractText(name, content string) (search.Extracted, error) {
 		if err != nil {
 			return search.Extracted{}, err
 		}
-		return search.Extracted{Text: withPropertySearchText(doc.PlainText(), doc.Frontmatter), Icon: doc.Icon}, nil
+		return search.Extracted{Text: withPropertySearchText(doc.PlainText(), doc.Frontmatter), Icon: doc.Icon, PropertyTags: rawPropertyTags(doc.Frontmatter)}, nil
 	}
 	text, icon := editor.ExtractMarkdownText(content)
+	var tags []string
 	if fm, _, hasFM, _ := database.SplitFrontmatter(content); hasFM && fm != nil && !fm.IsEmpty() {
+		tags = frontmatterTags(fm)
 		if fmText := extractFrontmatterSearchText(fm); fmText != "" {
 			if text != "" {
 				text += "\n" + fmText
@@ -134,16 +136,12 @@ func extractText(name, content string) (search.Extracted, error) {
 			}
 		}
 	}
-	return search.Extracted{Text: text, Icon: icon}, nil
+	return search.Extracted{Text: text, Icon: icon, PropertyTags: tags}, nil
 }
 
-func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
-	if fm == nil || fm.IsEmpty() {
-		return ""
-	}
+// frontmatterTags keeps the origin of assigned tags for property completion.
+func frontmatterTags(fm *database.FrontmatterDoc) []string {
 	var out []string
-	// Tags in YAML have no # prefix, but share search and completion behavior
-	// with inline tags. Other text properties remain plain text.
 	for _, key := range []string{"tags", "tag"} {
 		if value, ok := fm.Get(key); ok {
 			values := value.List
@@ -153,10 +151,31 @@ func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
 			for _, tag := range values {
 				tag = strings.TrimPrefix(strings.TrimSpace(tag), "#")
 				if wiki.ValidTag(tag) {
-					out = append(out, "#"+tag)
+					out = append(out, tag)
 				}
 			}
 		}
+	}
+	return out
+}
+
+func rawPropertyTags(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	fm, _, _, _ := database.SplitFrontmatter("---\n" + raw + "\n---\n")
+	return frontmatterTags(fm)
+}
+
+func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
+	if fm == nil || fm.IsEmpty() {
+		return ""
+	}
+	var out []string
+	// Assigned tags remain searchable alongside inline tags, while completion
+	// reads their separately retained provenance.
+	for _, tag := range frontmatterTags(fm) {
+		out = append(out, "#"+tag)
 	}
 	skipKey := false
 	for _, rawLine := range strings.Split(fm.Format(), "\n") {
@@ -512,7 +531,14 @@ func (a *App) liveIndex() *search.Index {
 		if a.files != nil && d.space == a.files.locations {
 			continue
 		}
-		live = append(live, search.Live{Space: d.space.ID, Path: d.rel, Text: d.plainText()})
+		var tags []string
+		if d.sourceHasPendingEdits() {
+			fm, _, _, _ := database.SplitFrontmatter(d.preview)
+			tags = frontmatterTags(fm)
+		} else if d.ed != nil {
+			tags = rawPropertyTags(d.ed.Committed().Frontmatter)
+		}
+		live = append(live, search.Live{Space: d.space.ID, Path: d.rel, Text: d.plainText(), PropertyTags: tags})
 	}
 	s.overlay, s.liveBase, s.overlayReady = s.index.WithLive(live), s.index, true
 	return s.overlay
