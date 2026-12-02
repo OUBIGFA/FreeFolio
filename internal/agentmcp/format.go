@@ -119,23 +119,23 @@ Use ` + "`<details open>`" + ` for initially expanded or ` + "`<details>`" + ` f
 ` + "```markdown\n<details open>\n<summary>展开查看压测数据</summary>\n\n- P99 延迟：`12.4 ms`\n- 吞吐量：`18,500 req/s`\n\n</details>\n```" + `
 
 ### 3.3 Multi-Column Layouts (2–5 Columns)
-Wrap 2 to 5 ` + "`<div class=\"arcmd-column\">`" + ` blocks inside ` + "`<div class=\"arcmd-columns\">`" + `. Optional ` + "`data-widths=\"60,40\"`" + ` sets custom width percentages:
+Wrap 2 to 5 ` + "`<div class=\"freefolio-column\">`" + ` blocks inside ` + "`<div class=\"freefolio-columns\">`" + `. Optional ` + "`data-widths=\"60,40\"`" + ` sets custom width percentages:
 ` + "```markdown" + `
-<div class="arcmd-columns" data-widths="55,45" style="display:flex;gap:24px">
+<div class="freefolio-columns" data-widths="55,45" style="display:flex;gap:24px">
 
-<div class="arcmd-column" style="flex:55;min-width:0">
+<div class="freefolio-column" style="flex:55;min-width:0">
 
 ### 方案优势
 
 - 纯本地 Markdown 存储，零云端锁定
-- GPU 原生排版，启动帧率稳定 120 Hz
+- 在本机阅读和编辑笔记
 
 </div>
 
-<div class="arcmd-column" style="flex:45;min-width:0">
+<div class="freefolio-column" style="flex:45;min-width:0">
 
 > [!IMPORTANT]
-> 所有跨目录移动都会自动改写双链与附件路径。
+> 移动笔记后，请核对附件链接。
 
 </div>
 

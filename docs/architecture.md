@@ -288,11 +288,10 @@ undo/redo states and saved versions for both `.md` and legacy `.arcmd`
 documents. A resource failure rolls back the file move. Existing broken image
 references are not repaired by moving a document.
 
-Local images resolve relative to the document's directory, including URL-encoded
-names and `../images` resources outside its Space. This is a read-only exception:
-resource writes remain inside the destination Space, using `assets/` and rebasing
-native document URLs when a parent reference would escape. GIFs show their first
-frame.
+Local image paths resolve relative to the document. New images default to the
+note’s `assets/` folder. On main after v0.1.4, users can also select a shared
+folder outside the space for new attachments. Covers stay inside the space.
+See [attachment locations](attachment-locations.md). GIFs show their first frame.
 
 `editor/images.go` owns image layout, recovery cards, focus targets and the
 image preview. Figures follow Textus: natural size, centered in the column,

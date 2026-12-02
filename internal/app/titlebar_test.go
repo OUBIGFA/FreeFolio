@@ -4,9 +4,11 @@ import (
 	"fmt"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -381,6 +383,11 @@ func TestSidebarBrandSnapshot(t *testing.T) {
 	}
 }
 
+// Keep a three-digit count for the narrow footer without depending on the welcome note.
+func setWordCountFixture(a *App) {
+	a.doc.ed.Engine.ReplaceDocument(editor.ImportMarkdown(strings.Repeat("example ", 148)))
+}
+
 func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
 	for _, width := range []float32{sidebarMin, sidebarWidth, 350, sidebarMax} {
@@ -390,6 +397,7 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 				a.prefs.SidebarWidth, a.prefs.SidebarLeft = width, left
 				a.prefs.Language = language
 				a.applyLanguage()
+				setWordCountFixture(a)
 				a.doc.ed.SetGoal(500)
 				a.doc.ed.SetSelection(0, 7)
 				settle(tt)
@@ -435,6 +443,8 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 
 	// Custom word goal popover opens above the sidebar footer button inside the window.
 	a, tt := titleBarTestApp(t, "normal", 1240, windowsTitleBar)
+	setWordCountFixture(a)
+	settle(tt)
 	wordBefore, ok := tt.Find("148 字")
 	if !ok || wordBefore.Y < 700 {
 		t.Fatalf("expected sidebar word count, got %+v ok=%v", wordBefore, ok)

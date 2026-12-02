@@ -1,4 +1,4 @@
-// Package dbview draws ArcMD's native Notion-style database views using MyGo's
+// Package dbview draws FreeFolio's native Notion-style database views using MyGo's
 // immediate-mode UI toolkit. It communicates with the application host solely
 // through Options callbacks and never imports internal/app or internal/editor.
 package dbview

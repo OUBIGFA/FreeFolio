@@ -539,7 +539,7 @@ func (lb *library) cardRow(c *ui.Context, key, label string, depth int) ui.Eleme
 // libraryPlugins is the Plugins page, empty until the market opens.
 func (lb *library) libraryPlugins(c *ui.Context) {
 	ui.Box(c).Height(46).Shrink(0)
-	libraryEmpty(c, iconPlugins, i18n.T("插件市场即将开放"), "")
+	libraryEmpty(c, iconPlugins, i18n.T("插件市场暂未开放"), "")
 }
 
 // libraryEmpty is a page with nothing on it: a glyph, a title and a line

@@ -18,7 +18,7 @@ func TestFormatGuideTopics(t *testing.T) {
 	for _, needle := range []string{
 		"data-mark=",
 		"data-highlight=",
-		"arcmd-columns",
+		"freefolio-columns",
 		"<colgroup>",
 		".excalidraw.svg",
 		"arcmd-db:view",

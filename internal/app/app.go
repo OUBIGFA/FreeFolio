@@ -9,6 +9,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio"
 	"github.com/OUBIGFA/FreeFolio/internal/agentmcp"
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
@@ -37,8 +39,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Version is FreeFolio's version, which plugins' engines are checked against.
-const Version = "0.1.4"
+// Version uses MyGo's package metadata. Plain Go builds use the embedded manifest.
+var Version = cmp.Or(mygo.App.Version(), freefolio.SourceVersion())
 
 // Config says where FreeFolio keeps its files.
 type Config struct {
@@ -848,7 +850,7 @@ func (a *App) formatMenu() *mygo.MenuItem {
 // viewMenu is the View menu without MyGo's webview reload and zoom roles:
 // native UI windows ignore those roles in performRole, yet their NSMenu
 // key equivalents (Cmd+R, Shift+Cmd+R, Cmd+0, Cmd++ / hidden Cmd+=, and
-// Cmd+-) would otherwise intercept ArcMD's reload, global replace, and
+// Cmd+-) would otherwise intercept FreeFolio's reload, global replace, and
 // zoom shortcuts before key events reach the window.
 func (a *App) viewMenu() *mygo.MenuItem {
 	return &mygo.MenuItem{
@@ -1995,9 +1997,9 @@ Open a Markdown file directly or organize a folder as a workspace. Documents sav
 - [ ] Drag a document onto a folder to move it
 - [ ] Right-click a name and choose Rename to rename it
 
-## Plugins
+## OneBot
 
-AI and other powers will come from the plugin marketplace. FreeFolio's core stays small.
+Open Settings → OneBot to connect an AI service. Use OneBot to ask questions about your notes or review proposed edits.
 `
 
 const ideas = `# Ideas

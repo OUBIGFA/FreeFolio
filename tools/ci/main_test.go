@@ -32,8 +32,7 @@ func TestVersionGates(t *testing.T) {
 func testVersionGates(t *testing.T, newline string) {
 	t.Helper()
 	root := t.TempDir()
-	write(t, root, "mygo.json", `{"name":"FreeFolio","slug":"freefolio","version":"0.0.1"}`)
-	write(t, root, "internal/app/app.go", "package app"+newline+"const Version = \"0.0.1\""+newline)
+	write(t, root, "mygo.json", "{"+newline+`"name":"FreeFolio","slug":"freefolio","version":"0.0.1"}`+newline)
 	env := map[string]string{"GITHUB_REF_TYPE": "tag", "GITHUB_REF_NAME": "v0.0.1"}
 	get := func(k string) string { return env[k] }
 	if _, err := metadata(root, get); err != nil {
@@ -43,10 +42,10 @@ func testVersionGates(t *testing.T, newline string) {
 	if _, err := metadata(root, get); err == nil {
 		t.Fatal("mismatched tag accepted")
 	}
-	env["GITHUB_REF_NAME"] = "v0.0.1"
-	write(t, root, "internal/app/app.go", "const Version = \"0.2.0\""+newline)
+	env["GITHUB_REF_TYPE"] = ""
+	write(t, root, "mygo.json", `{"name":"FreeFolio","slug":"freefolio","version":"invalid"}`)
 	if _, err := metadata(root, get); err == nil {
-		t.Fatal("mismatched app version accepted")
+		t.Fatal("invalid build version accepted")
 	}
 }
 func TestUnsupportedBackend(t *testing.T) {

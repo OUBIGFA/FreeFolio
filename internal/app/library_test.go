@@ -105,7 +105,7 @@ func TestLibraryPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	settle(tt)
-	if a.library.page != libPlugins || !tt.HasText("插件市场即将开放") {
+	if a.library.page != libPlugins || !tt.HasText("插件市场暂未开放") {
 		t.Fatalf("page %v: %q", a.library.page, tt.Texts())
 	}
 	if err := tt.Click("最近删除"); err != nil {

@@ -18,6 +18,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/mdz"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
+	"github.com/egoist/mygo"
 )
 
 func buildTestProjectMDZ(t testing.TB) []byte {
@@ -138,6 +139,25 @@ func TestExportAndOpenMDZRoundTrip(t *testing.T) {
 	if arc.EntryPoint() != "index.md" || arc.Mode() != mdz.ModeDocument || arc.CoverPath() != "assets/Cover.png" {
 		t.Fatalf("unexpected exported manifest state: ep=%q mode=%q cover=%q", arc.EntryPoint(), arc.Mode(), arc.CoverPath())
 	}
+	wantVersion := mygo.App.Version()
+	if wantVersion == "" {
+		data, err := os.ReadFile("../../mygo.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var config struct{ Version string }
+		if err := json.Unmarshal(data, &config); err != nil || config.Version == "" {
+			t.Fatalf("missing build version: %v", err)
+		}
+		wantVersion = config.Version
+	}
+	producer := arc.Manifest().Producer
+	if producer == nil || producer.Application == nil {
+		t.Fatal("missing application metadata in exported manifest")
+	}
+	if app := producer.Application; app.Name != "FreeFolio" || app.Version != wantVersion {
+		t.Fatalf("exported producer = %s %s, want FreeFolio %s", app.Name, app.Version, wantVersion)
+	}
 	for _, want := range []string{"index.md", "assets/Cover.png", "assets/Diagram.png", "assets/Flow.excalidraw.svg", "assets/spec.txt"} {
 		if !arc.HasFile(want) {
 			t.Fatalf("exported archive missing %q; files=%v", want, arc.Files())
@@ -149,7 +169,7 @@ func TestExportAndOpenMDZRoundTrip(t *testing.T) {
 	}
 	_ = arc.Close()
 
-	// Open exported .mdz inside ArcMD and verify read-only rendering + in-memory asset decode.
+	// Open the exported document and verify read-only rendering and asset decoding.
 	a.open("Architecture.mdz")
 	settle(tt)
 	if a.doc == nil || !a.doc.isMDZ() || !a.doc.mdz.hasActivePage() {

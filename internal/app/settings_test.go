@@ -189,6 +189,7 @@ func TestSettingsSnapshot(t *testing.T) {
 // sits in the sidebar settings footer, and both leave in Markdown source mode.
 func TestToolbarCorner(t *testing.T) {
 	a, tt := newTestApp(t)
+	setWordCountFixture(a)
 	tt.Frame()
 	r, ok := tt.Find("更多格式")
 	if !ok || r.Y > 46 {

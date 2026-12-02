@@ -1,6 +1,6 @@
-# 打开文档不自动选中内容 Implementation Plan
+# 打开文档不自动选中内容（v0.1.4 实施记录）
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+提交 `69c9864` 已随 v0.1.4 发布。以下保留实施时的步骤和预期结果。
 
 **Goal:** 打开普通文档后保持未聚焦、未选中，直到用户明确操作文档。
 
@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27.3、MyGo `ui.Tester`、FreeFolio `internal/app`。
 
-**Spec:** `docs/superpowers/specs/2026-11-30-open-document-no-selection-design.md`
+[设计说明](../specs/2026-11-30-open-document-no-selection-design.md)
 
 ## Global Constraints
 

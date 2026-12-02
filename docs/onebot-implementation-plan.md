@@ -1,6 +1,6 @@
-# OneBot Implementation Plan
+# OneBot implementation plan for v0.1.0 (archived)
 
-> Execute inline in the existing main checkout. The approved project rules prohibit unsolicited branches and subagents. Track implementation evidence in the ignored task workspace; publish only durable source, tests and documentation.
+This checklist records the original implementation plan. For current controls and behavior, see the [OneBot guide](onebot.md).
 
 **Goal:** Deliver the approved document editing workflow and OneBot multi-provider model management together.
 

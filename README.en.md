@@ -45,9 +45,9 @@ FreeFolio opens common office files and reference files in one window. You do no
 
 ### Key features
 
-- **Whiteboard AI image generation and creation.** Select **AI** on the **Whiteboard** toolbar to add text, image, and video nodes. Enter a prompt to generate images, or connect sticky notes, images, or frames to edit images and create videos. Browse past results and select **Place on Whiteboard** to add them to your board.
+- **Whiteboard AI image generation and creation.** Select **AI** on the **Whiteboard** toolbar to add text, image, and video nodes. After selecting a model and entering a prompt, select **Run** to generate an image. Connect sticky notes, images, or frames to edit images or create videos. Browse past results and select **Place on Whiteboard** to add them to your board.
 - **Write and format notes.** Add note properties, images, tables, task lists, math formulas, and diagrams to your notes. Use full-width pages or focus mode, and export notes as PDF or HTML pages.
-- **Browse files anywhere.** Select **Open File…** to open a file from any folder on your computer. FreeFolio shows each file in a separate tab and does not scan the whole folder. Save changes to the original file or select **Save as…**, then select **Return to workspace**.
+- **Browse files anywhere.** Select **Open File** to open a file from any folder on your computer. FreeFolio shows each file in a separate tab and does not scan the whole folder. For editable notes, save changes to the original file or select **Save as**, then select **Return to workspace**.
 - **Organize spaces and find content fast.** Use separate spaces for work and personal files, or drag a folder onto **+** to add a space. Search across notes and PDFs, and use favorites, pins, bookmarks, **Outline**, and the document map to move quickly.
 - **Draw on whiteboards in split view.** Select **Whiteboard** to add sticky notes, shapes, and arrows. You can view a whiteboard and a note side by side.
 
@@ -56,7 +56,7 @@ FreeFolio opens common office files and reference files in one window. You do no
 ### Install FreeFolio
 
 1. Open the [FreeFolio download page](https://github.com/OUBIGFA/FreeFolio/releases).
-2. Download the installation file for your computer.
+2. On Windows x64, download the installer whose name ends in `-Setup.exe`.
 3. Open the downloaded file.
 4. Follow the instructions on the screen to install FreeFolio.
 
@@ -66,11 +66,11 @@ Open FreeFolio.
 
 1. To create a note, select **+** above the file list.
 2. To create a space, select **+** in the space bar, or drag a folder onto **+**.
-3. To open a file in a space, select the folder icon below the file list.
-4. Select a **.md** note, an office file, or a PDF.
-5. To open a file outside a space, select **Open File…**.
-6. Select **Return to workspace** or **Close Document** when you finish.
-7. FreeFolio saves your note changes to your local folder. Select **Settings…** to change the language, font, or sidebar position.
+3. To open a document in a space, select its name in the file list.
+4. To open a file outside a space, select **Open File**.
+5. Select **Return to workspace** or **Close Document** when you finish.
+
+FreeFolio saves notes automatically by default. If you turn off **Settings → Writing → Autosave**, save your changes manually.
 
 ## Options
 
@@ -83,14 +83,14 @@ Open FreeFolio.
 - **Drag a folder to create a space.** Drag any folder from your computer directly onto **+** in the bottom space bar to create a new space right away.
 - **Select whiteboard items to generate images.** Select sticky notes, images, or frames on the **Whiteboard**, then click **AI Image**, **AI Text**, or **AI Video** above the selection to create and connect a node automatically.
 - **Turn read-only office files into notes.** While viewing a Word, Excel, or PowerPoint file, select **Save as an Editable Markdown Copy** to annotate and edit without changing the original file.
-- **Open a file without adding a space.** Select **Open File…** to view or edit any file in a separate tab, then select **Return to workspace** when you are done.
+- **Open a file without adding a space.** Select **Open File** to view or edit any file in a separate tab, then select **Return to workspace** when you are done.
 - **Drop files into OneBot for edits.** Drag a file or image into OneBot to request text edits, and preview the changes before applying them.
 
 ## Notes
 
-- **Offline and online use.** FreeFolio stores your notes and files on your computer, so reading, writing, and whiteboards work offline. You need an internet connection only for OneBot, cloud sync, and update checks.
+- **Offline and online use.** FreeFolio stores your notes and files on your computer, so reading, writing, and whiteboards work offline. Cloud AI, cloud sync, update checks, and model downloads require an internet connection.
 - **Opt-in sync and read-only files.** Cloud sync stays off until you turn it on for selected spaces. FreeFolio opens office files, e-books, and archives in read-only mode and does not modify the original file.
-- **Updates and plugins.** On Windows, select **Check for Updates…** in **Settings → Update** to download and install updates. Other platforms open the download page. The plugin marketplace is in development (planned).
+- **Updates and plugins.** On Windows, open **Settings → Update**. Select **Check for Updates**. When an update is available, select **Download and Install**. If the installer has already downloaded, select **Install and Restart**. On other platforms, builds without a signed update feed link to the download page. The plugin marketplace is unavailable.
 
 ## Sources and license
 

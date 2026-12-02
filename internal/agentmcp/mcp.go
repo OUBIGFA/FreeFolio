@@ -11,9 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/OUBIGFA/FreeFolio"
 )
 
-// ToolCaller executes an FreeFolio control action and returns a JSON-serializable
+// ToolCaller executes a FreeFolio control action and returns a JSON-serializable
 // result plus whether the action ran against a live FreeFolio GUI window.
 type ToolCaller func(ctx context.Context, action string, params json.RawMessage) (result any, live bool, err error)
 
@@ -327,7 +329,7 @@ type rpcError struct {
 // and Content-Length header framing.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, version string, caller ToolCaller) error {
 	if version == "" {
-		version = "0.5.1"
+		version = freefolio.SourceVersion()
 	}
 	br := bufio.NewReaderSize(in, 64*1024)
 	var writeMu sync.Mutex

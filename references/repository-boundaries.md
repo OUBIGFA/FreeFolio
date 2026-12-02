@@ -22,7 +22,7 @@
 | `references/` 边界与例外登记 | Git 跟踪 | 公开边界规则与精确例外清单 | `tools/check_repo.py` 与 `tests/repository` |
 | `third_party/` 来源、许可正文与 `manifests/` | Git 跟踪 | 第三方组件归属、上游基线与依赖校验 | `tools/check_repo.py` 校验 `upstreams.json` 与 `go-mod.json` |
 | `.github/workflows/repository-check.yml`、`.python-version` | Git 跟踪 | 最小权限只读仓库卫生检查 CI | GitHub Actions |
-| `/docs/images/`、`/docs/performance/`、`/docs/performance.md`、`/docs/building.md` | 移除跟踪并忽略 | 上游大型宣传图、GIF、性能采样、pprof 与本机路径记录 | `.gitignore` + `tools/check_repo.py` 禁止 |
+| `/docs/images/`、`/docs/performance/`、`/docs/performance.md`、`/docs/building.md` | 移除跟踪并忽略 | 上游宣传素材、性能采样和本机路径记录。[ArcMD 构建说明原文](https://github.com/Ciao1019/ArcMD/blob/27322d387268751932624ef83a7c580cb0b068d5/docs/building.md)适用于上游 v0.2.1 | `.gitignore` + `tools/check_repo.py` 禁止 |
 | `/.github/workflows/build.yml` | 移除跟踪并忽略 | 上游 ArcMD 发布签名与发版工作流，不直接复用其发布密钥 | `.gitignore` + `tools/check_repo.py` 禁止 |
 | `**/AGENTS.md`、`**/CLAUDE.md`、`**/.agents/`、`**/.claude/` | 移除跟踪并忽略 | 本地代理指令与会话状态，不进入公开主分支 | `.gitignore` + `tools/check_repo.py` 禁止 |
 | `.local/`（按需创建） | 忽略，不提交 | 本地下载包、上游快照对比、工具链与私有测试输入 | `.gitignore` + `tools/check_repo.py` 探针 |
@@ -44,6 +44,8 @@ _temp/<task>/                # 单次临时文件与测试工作区
 仅在实际存放内容时按需创建对应目录，不预先提交空目录占位。
 
 ## 验证入口
+
+FreeFolio 的版本号取自 [mygo.json](../mygo.json)。本地 Windows x64 测试包使用[测试安装器构建脚本](../tools/build_test_installer.py)。
 
 仓库边界检查与行为测试统一入口：
 

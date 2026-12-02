@@ -865,8 +865,7 @@ func (h *htmlImporter) walk(n *html.Node, style document.Style) {
 			}
 			return
 		}
-		// A picture elsewhere is a link to it: ArcMD shows pictures kept
-		// beside the document.
+		// Keep the source as a link when this import does not embed the image.
 		label := attr(n, "alt")
 		if label == "" {
 			label = i18n.T("图片")

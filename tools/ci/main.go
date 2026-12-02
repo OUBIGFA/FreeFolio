@@ -37,15 +37,6 @@ func metadata(root string, getenv func(string) string) (config, error) {
 	if c.Name == "" || c.Slug == "" || strings.ContainsAny(c.Name+c.Slug, `/\`) {
 		return c, fmt.Errorf("package name and slug must be nonempty filenames")
 	}
-	data, err := os.ReadFile(filepath.Join(root, "internal/app/app.go"))
-	if err != nil {
-		return c, err
-	}
-	// Windows checkouts may use CRLF even though the source is stored as LF.
-	match := regexp.MustCompile(`(?m)^const Version = "([^"]+)"\r?$`).FindSubmatch(data)
-	if len(match) != 2 || string(match[1]) != c.Version {
-		return c, fmt.Errorf("mygo.json version must match internal/app.Version")
-	}
 	if getenv("GITHUB_REF_TYPE") == "tag" && getenv("GITHUB_REF_NAME") != "v"+c.Version {
 		return c, fmt.Errorf("release tag must match v%s", c.Version)
 	}

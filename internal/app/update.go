@@ -13,14 +13,9 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// Software updates, as Arc's and Cra's: FreeFolio checks its GitHub releases
-// in the background, ten seconds after launch and every eight hours,
-// downloads a new version on its own (unless the user turned that off) and
-// says so in a card above the spaces at the foot of the sidebar, or in a
-// toast while the sidebar is hidden. Clicking it restarts into the new
-// version, whose first launch says "FreeFolio 已更新！". "检查更新…" shows the
-// result in Settings > Updates. Windows downloads a verified full installer; other platforms
-// use MyGo's signed bundle updates. The views are in updateview.go.
+// Windows checks GitHub Releases for a verified installer. Other platforms
+// use the signed MyGo feed when configured. The installer starts after the user requests it
+// and FreeFolio saves open documents.
 
 // updateService finds new versions for the current platform.
 type updateService interface {

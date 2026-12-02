@@ -446,7 +446,7 @@ var enApp = map[string]string{
 	"按英文名称搜索表情":    "Search emoji by English name",
 	"排序方式":         "Sort By",
 	"插件":           "Plugins",
-	"插件市场即将开放":     "The plugin marketplace is coming soon",
+	"插件市场暂未开放":     "The plugin marketplace is unavailable",
 	"插入 %s 失败；%v":  "Couldn't insert %s; %v",
 	"插入代码块":        "Insert Code Block",
 	"插入公式":         "Insert Formula",

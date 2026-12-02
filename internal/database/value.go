@@ -1,4 +1,4 @@
-// Package database implements ArcMD's local-first Notion-style database engine:
+// Package database implements FreeFolio's local-first Notion-style database engine:
 // schema definitions, strongly-typed property values, lossless YAML frontmatter
 // mapping, amphibious .db.md serialization, multi-view query pipelines, and
 // bounded undo/redo history. It has no dependency on the window or UI toolkit.
