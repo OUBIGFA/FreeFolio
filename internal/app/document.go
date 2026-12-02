@@ -34,6 +34,7 @@ const autosaveDelay = 700 * time.Millisecond
 
 // document owns a rich model, its persisted baseline and export preview.
 type document struct {
+	localizingImages bool
 	board            *editor.Board
 	boardOverlay     *document
 	boardLoading     bool
@@ -1548,6 +1549,9 @@ func resolveSpaceImageWith(sp *space.Space, rel, url string, find func(root, nam
 	root, docRel, err := fileLocation(sp, rel)
 	if err != nil {
 		return "", err
+	}
+	if strings.HasPrefix(url, "file:") {
+		return selectedFileURL(sp, url)
 	}
 	direct, err := localImageFile(root, docRel, url)
 	if err != nil || sp == nil || sp.IsExternal() {

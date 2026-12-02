@@ -77,6 +77,7 @@ type place struct{ space, rel string }
 // spaceSession keeps each space's last editor and sidebar scroll position
 // while the window is open. The Markdown file remains authoritative.
 type spaceSession struct {
+	treeTop float32
 	// doc is the document the space showed when it was left: its own, or
 	// a favorite of another space, which it shows again on coming back.
 	doc           *document
@@ -131,7 +132,8 @@ type App struct {
 	tray     *mygo.Tray
 	quitting bool
 	// remote fetches and keeps the documents' pictures from the web.
-	remote *remoteImages
+	remote      *remoteImages
+	attachments attachmentFeature
 	// memTrim returns decoding's freed memory to the system (memtrim.go).
 	memTrim memTrim
 	// spaceIcons are the pictures chosen as space icons, decoded, by name.

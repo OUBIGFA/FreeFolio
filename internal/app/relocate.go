@@ -101,8 +101,18 @@ func (a *App) moveWithResources(src *space.Space, rel string, dst *space.Space, 
 			if resolveErr != nil {
 				continue
 			}
+			original := knownAttachment(src, file)
+			if original && src.ID == dst.ID {
+				if asset, rerr := filepath.Rel(sourceRoot, file); rerr == nil && within(filepath.ToSlash(asset), sourcePath) {
+					file = filepath.Join(dst.Root, filepath.FromSlash(to+filepath.ToSlash(asset)[len(sourcePath):]))
+				}
+				d.urls[old] = attachmentReference(filepath.Join(dst.Root, filepath.FromSlash(target)), file)
+				continue
+			}
 			asset, relErr := filepath.Rel(sourceRoot, file)
-			if relErr != nil {
+			if relErr != nil && original {
+				asset = filepath.Base(file)
+			} else if relErr != nil {
 				return to, copied, relErr
 			}
 			asset = filepath.ToSlash(asset)
@@ -156,6 +166,12 @@ func (a *App) moveWithResources(src *space.Space, rel string, dst *space.Space, 
 						orig = strings.TrimPrefix(clean, assetsDir+"/")
 					}
 				}
+				if original {
+					orig = assetName(filepath.Base(file))
+					if !folderMode {
+						orig = path.Join(assetsDir, orig)
+					}
+				}
 				fileRel, made, firstUsed, copyErr := publishCopy(dst.Root, destDir, orig, data, useFolder)
 				if copyErr != nil {
 					return to, copied, copyErr
@@ -164,7 +180,7 @@ func (a *App) moveWithResources(src *space.Space, rel string, dst *space.Space, 
 					created = append(created, made)
 				}
 				switch {
-				case useFolder:
+				case useFolder || original:
 					newURL = docRelativeURL(targetDir, fileRel)
 				case firstUsed:
 					newURL = old // the picture sits where the URL points
@@ -269,6 +285,7 @@ func (a *App) movingDocuments(sp *space.Space, rel string) ([]*movingDocument, e
 			if err != nil {
 				return err
 			}
+			collectOriginalLinks(doc, sp, p.Path, d.urls)
 			doc.MapImages(func(url string) string { d.urls[url] = url; return url })
 			return nil
 		}
@@ -355,12 +372,14 @@ func relocateText(rel, text string, urls map[string]string) (string, error) {
 		return encodeBoard(rel, s)
 	}
 	mapURLs := func(doc *model.Document) {
-		doc.MapImages(func(url string) string {
+		mapRef := func(url string) string {
 			if to, ok := urls[url]; ok {
 				return to
 			}
 			return url
-		})
+		}
+		doc.MapImages(mapRef)
+		doc.MapFileLinks(mapRef)
 	}
 	if vault.IsMarkdown(rel) {
 		if strings.HasPrefix(strings.TrimSpace(text), "{") {

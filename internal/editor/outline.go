@@ -235,6 +235,7 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	if s.mode == outlineOff {
 		return
 	}
+	e.headingBreadcrumb(c)
 	if s.mode == outlineFloating {
 		e.floatingOutline(c, pane)
 		return
@@ -378,6 +379,37 @@ func (e *Editor) activeOutline() int {
 		}
 	}
 	return active
+}
+
+// headingBreadcrumb keeps the current section and its parent reachable when the
+// heading has scrolled off the page. The right-hand outline and scrollbar stay clear.
+func (e *Editor) headingBreadcrumb(c *ui.Context) {
+	if len(e.outline) < 2 || e.Scroll.Y < 48 || e.width < 260 {
+		return
+	}
+	i := sort.Search(len(e.outline), func(i int) bool { return e.indexedOutline(i).y >= e.Scroll.Y }) - 1
+	if i < 0 {
+		return
+	}
+	current := *e.indexedOutline(i)
+	row := ui.Row(c.Key("heading-path")).Absolute().Left(8).Top(0).MaxWidth(max(120, e.width-e.outlineState.width-64)).Height(24).Radius(8).Background(c.Theme().Surface).Clip()
+	row.Children(func() {
+		add := func(item outlineItem) {
+			b := ui.ButtonBase(c.Key(item.id)).PaddingX(8).Height(24).MinWidth(0).Shrink(1).Label(item.text).Tooltip(item.text).KeepFocus()
+			b.Children(func() { ui.Text(c, item.text).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted) })
+			if b.Clicked() {
+				e.jumpTo(c, item.id, item.y)
+			}
+		}
+		for j := i - 1; j >= 0; j-- {
+			if e.outline[j].level < current.level {
+				add(*e.indexedOutline(j))
+				ui.Text(c, "›").TextColor(c.Theme().TextMuted)
+				break
+			}
+		}
+		add(current)
+	})
 }
 
 // outlineTopLevel is the level of the outline's highest heading, from

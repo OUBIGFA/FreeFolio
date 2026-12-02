@@ -199,6 +199,26 @@ func scanInlineTokens(s string, disallowed func(int) bool) []inlineToken {
 	return out
 }
 
+// MapInlinePictureURLs rewrites only image destinations recognised by the inline renderer.
+func MapInlinePictureURLs(text string, change func(string) string) string {
+	if !strings.Contains(text, "![") {
+		return text
+	}
+	tokens := scanInlineTokens(text, nil)
+	for _, tok := range slices.Backward(tokens) {
+		if tok.image == "" {
+			continue
+		}
+		next := change(tok.image)
+		if next == tok.image {
+			continue
+		}
+		m := inlineImageRe.FindStringSubmatchIndex(text[tok.start:tok.end])
+		text = text[:tok.start+m[4]] + next + text[tok.start+m[5]:]
+	}
+	return text
+}
+
 // inlineImageRe is an image of Markdown within text: ![alt](address) with
 // an optional "title", which the line shows as the image.
 var inlineImageRe = regexp.MustCompile(`^!\[([^\]\n]*)\]\(\s*<?([^\s()<>]+)>?(?:\s+"[^"\n]*")?\s*\)`)

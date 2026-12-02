@@ -478,18 +478,27 @@ func (cp *copyFeature) copyWithResources(src *space.Space, rel string, dst *spac
 		if !sameDir {
 			for old := range d.urls {
 				oldBase, oldFrag, hasFrag := strings.Cut(old, "#")
-				if vault.IsWhiteboard(oldBase) || vault.IsPDF(oldBase) {
+				file, resolveErr := resolveSpaceImage(src, d.rel, oldBase)
+				if resolveErr != nil {
+					continue
+				}
+				original := knownAttachment(src, file)
+				if original && src.ID == dst.ID {
+					next := attachmentReference(filepath.Join(dst.Root, filepath.FromSlash(target)), file)
+					d.urls[old], coverURLs[old] = next, next
+					continue
+				}
+				if !original && (vault.IsWhiteboard(oldBase) || vault.IsPDF(oldBase)) {
 					clean := strings.TrimPrefix(path.Clean(unescapeImagePath(oldBase)), "/")
 					if !underAttachmentFolder(clean, assetsDir) && !underAttachmentFolder(clean, attachmentFolder(src)) {
 						continue
 					}
 				}
-				file, resolveErr := resolveSpaceImage(src, d.rel, oldBase)
-				if resolveErr != nil {
-					continue
-				}
+
 				asset, relErr := filepath.Rel(sourceRoot, file)
-				if relErr != nil {
+				if relErr != nil && original {
+					asset = filepath.Base(file)
+				} else if relErr != nil {
 					return "", relErr
 				}
 				asset = filepath.ToSlash(asset)
@@ -526,6 +535,12 @@ func (cp *copyFeature) copyWithResources(src *space.Space, rel string, dst *spac
 							orig = strings.TrimPrefix(clean, assetsDir+"/")
 						}
 					}
+					if original {
+						orig = assetName(filepath.Base(file))
+						if !folderMode {
+							orig = path.Join(assetsDir, orig)
+						}
+					}
 					fileRel, made, firstUsed, copyErr := publishCopy(dst.Root, destDir, orig, data, useFolder)
 					if copyErr != nil {
 						return "", copyErr
@@ -535,7 +550,7 @@ func (cp *copyFeature) copyWithResources(src *space.Space, rel string, dst *spac
 						cp.host.markSelfWrite(made)
 					}
 					switch {
-					case useFolder:
+					case useFolder || original:
 						newURL = docRelativeURL(targetDir, fileRel)
 						coverURL = escapeImagePath(fileRel)
 					case firstUsed:
@@ -618,6 +633,7 @@ func (cp *copyFeature) copyDocuments(sp *space.Space, rel string) ([]*movingDocu
 		if err != nil {
 			return nil, err
 		}
+		collectOriginalLinks(doc, sp, p.Path, d.urls)
 		doc.MapImages(func(url string) string { d.urls[url] = url; return url })
 		docs = append(docs, d)
 	}
@@ -632,6 +648,12 @@ func copyDocumentText(rel, text string, urls, coverURLs map[string]string) (stri
 		return text, nil
 	}
 	mapCopyURLs := func(doc *model.Document) {
+		doc.MapFileLinks(func(u string) string {
+			if next, ok := urls[u]; ok {
+				return next
+			}
+			return u
+		})
 		if doc.Cover != "" {
 			if to, ok := coverURLs[doc.Cover]; ok {
 				doc.Cover = to

@@ -89,13 +89,17 @@ func (a *App) syncWatches() {
 	type target struct {
 		sp        *space.Space
 		root, rel string
+		shared    bool
 	}
 	targets := map[string]target{}
 	for id, sp := range want {
+		if sp.SharedAttachments != "" {
+			targets[id+":assets"] = target{sp: sp, root: sp.SharedAttachments, shared: true}
+		}
 		if sp.IsExternal() {
 			for rel := range sp.ExternalFiles {
 				if full, err := vault.Files(sp.ExternalFiles).Resolve(rel); err == nil {
-					targets[id+":"+rel] = target{sp, full, rel}
+					targets[id+":"+rel] = target{sp: sp, root: full, rel: rel}
 				}
 			}
 		} else {
@@ -116,7 +120,18 @@ func (a *App) syncWatches() {
 			a.watches = map[string]folderWatch{}
 		}
 		a.watches[id] = folderWatch{target.root, a.watchFiles(target.root, func(events []mygo.FileEvent) {
-			if target.sp.IsExternal() {
+			if target.shared {
+				if target.root != target.sp.SharedAttachments {
+					return
+				}
+				a.invalidateResolvedImages()
+				for _, d := range a.residentDocuments() {
+					if d.space == target.sp {
+						clear(d.imgCache)
+						d.ed.ClearImages()
+					}
+				}
+			} else if target.sp.IsExternal() {
 				a.externalChanged(target.sp, target.rel, target.root, events)
 			} else {
 				a.filesChanged(target.sp.ID, events)

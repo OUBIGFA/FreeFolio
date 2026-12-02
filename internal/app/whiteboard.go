@@ -167,7 +167,7 @@ func (a *App) insertWhiteboard(parent *document) {
 	}
 	// Publish the image before its Markdown reference. Failure keeps the
 	// existing document intact and cannot insert a broken reference.
-	url, err := a.writeAssetFor(parent, path.Dir(parent.rel), "未命名白板.excalidraw.svg", []byte(raw))
+	url, err := a.writeAssetFor(managedAttachmentTarget(parent), path.Dir(parent.rel), "未命名白板.excalidraw.svg", []byte(raw))
 	if err != nil {
 		a.notify("新建白板失败；%v", err)
 		return
@@ -423,8 +423,7 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 		o.AI = a.boardAI.boardAI(d)
 	}
 	o.ResolveFile = func(f *whiteboard.FileData) ([]byte, error) {
-		rel := path.Clean(path.Join(path.Dir(d.rel), f.Path))
-		full, err := vault.Resolve(d.space.Root, rel)
+		full, err := boardAttachmentPath(d, f.Path)
 		if err != nil {
 			return nil, err
 		}
@@ -432,6 +431,22 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	}
 	return o
 }
+
+// Board media may refer only to the board's space or a location selected in the app.
+func boardAttachmentPath(d *document, ref string) (string, error) {
+	root, rel, err := fileLocation(d.space, d.rel)
+	if err != nil {
+		return "", err
+	}
+	if strings.HasPrefix(ref, "file:") {
+		return selectedFileURL(d.space, ref)
+	}
+	if full, e := localImageFile(root, rel, ref); e == nil && knownAttachment(d.space, full) {
+		return full, nil
+	}
+	return vault.Resolve(root, path.Clean(path.Join(path.Dir(rel), unescapeImagePath(ref))))
+}
+
 func readBoardBytes(full string, limit int64) ([]byte, error) {
 	f, err := os.Open(full)
 	if err != nil {

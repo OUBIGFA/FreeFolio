@@ -127,6 +127,10 @@ func (a *App) importDroppedFiles(sp *space.Space, dir string, paths []string) {
 // where they were dropped, and documents without pictures are imported
 // into the document's folder.
 func (a *App) editorFileDrop(d *document, paths []string, at int) {
+	if a.prefs.Files.LinkOnDrop && acceptsAttachments(d) {
+		a.attachments.insertOriginalFiles(d, paths, at)
+		return
+	}
 	docs := false
 	for _, p := range paths {
 		if isImage(p) {

@@ -178,11 +178,17 @@ func (a *App) setAttachmentsFolder(sp *space.Space, dir string) {
 		}
 		dir = filepath.ToSlash(rel)
 	}
+	oldDir, oldShared, oldBeside := sp.AttachmentsDir, sp.SharedAttachments, sp.BesideNote
 	if !sp.SetAttachmentsDir(dir) {
 		a.notify("附件目录必须在空间文件夹内")
 		return
 	}
-	a.saveState()
+	if err := a.persistAttachmentLocations(sp); err != nil {
+		sp.AttachmentsDir, sp.SharedAttachments, sp.BesideNote = oldDir, oldShared, oldBeside
+		a.notify("设置附件位置失败，%v", err)
+		return
+	}
+	a.syncWatches()
 	a.invalidateResolvedImages()
 	delete(a.attachmentRelinks, sp.ID)
 	delete(a.pageTrees, sp.ID)

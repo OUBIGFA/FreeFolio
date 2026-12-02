@@ -93,6 +93,9 @@ func (a *App) moreMenu(c *ui.Context) {
 				a.mdzFiles.exportMDZ()
 			}
 		}).Disabled(noText || isMDZ)
+		if acceptsAttachments(a.doc) {
+			m.Submenu(i18n.T("附件"), func(sub *ui.Menu) { a.attachments.attachmentCommands(sub, a.doc) })
+		}
 		m.Submenu(i18n.T("页面缩放"), a.zoom.pageZoomMenu).Disabled(!a.zoom.canZoomPage(a.doc))
 		if m.Item(i18n.T("打印")).Disabled(noText || isMDZ || isDB).Chosen() {
 			a.pdfExports.printDoc()

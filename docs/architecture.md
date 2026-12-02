@@ -62,6 +62,7 @@ implements:
 | PDF pages (`pdfPages`) | `pdfPagesState`, `pdfPagesHost` | `pdfpages.go` |
 | PDF export (`pdfExports`) | `pdfExportFeature`, `pdfExportHost` | `pdfexport.go` |
 | Bookmarks (`bookmarks`) | `bookmarkFeature`, `bookmarksHost` | `bookmarks.go` |
+| Local attachments (`attachments`) | `attachmentFeature`, `attachmentHost` | `attachment_locations.go`, `localize_pictures.go` |
 | Sidebar copy and paste (`clipboard`) | `copyFeature`, `copyHost` | `copy.go` |
 | Markdown source mode (`sourceMode`) | `sourceFeature`, `sourceHost` | `source.go` |
 | Wiki links and tags (`links`) | `linkFeature`, `linksHost` | `links.go` |

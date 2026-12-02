@@ -86,6 +86,12 @@ type Space struct {
 	// slash-separated path relative to Root (version 14). Empty keeps the
 	// older arrangement: an assets folder beside each document.
 	AttachmentsDir string `json:"attachmentsDir,omitempty"`
+	// These locations belong to this machine's space registry, never to a note.
+	// Previously selected roots remain readable for cross-volume links after switching the save target.
+	AttachmentReadRoots []string `json:"attachmentReadRoots,omitempty"`
+	SharedAttachments   string   `json:"sharedAttachments,omitempty"`
+	BesideNote          bool     `json:"attachmentsBesideNote,omitempty"`
+	OriginalFiles       []string `json:"originalFiles,omitempty"`
 }
 
 // Sorts are the ways a folder may sort, as menus offer them: its own order
@@ -127,7 +133,7 @@ func (s *Space) SetAttachmentsDir(dir string) bool {
 	if !ok {
 		return false
 	}
-	s.AttachmentsDir = clean
+	s.AttachmentsDir, s.SharedAttachments, s.BesideNote = clean, "", false
 	return true
 }
 
@@ -468,7 +474,8 @@ type State struct {
 // Version 13 replaces the per-folder Sort with Space.SortBy, one sort for
 // the whole space; an older state keeps its root's sort.
 // Version 14 adds an optional per-space attachment directory.
-const CurrentVersion = 14
+// Version 15 adds optional local attachment locations. Absent fields retain version 14 behavior.
+const CurrentVersion = 15
 
 // ErrNotFound reports a space ID the state does not have.
 var ErrNotFound = errors.New("space: not found")

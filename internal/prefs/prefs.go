@@ -45,7 +45,8 @@ import (
 // unchanged.
 // Version 20 adds page zoom, sidebar density and source preview layout; zero preserves defaults.
 // Version 21 adds per-space note property types; an absent map keeps inference.
-const CurrentVersion = 21
+// Version 22 remembers explicitly linked loose files and optional drag behavior.
+const CurrentVersion = 22
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -68,21 +69,23 @@ var Appearances = []string{"", "light", "dark"}
 
 // Prefs are the preferences.
 type Prefs struct {
-	PropertyTypes        map[string]map[string]string `json:"propertyTypes,omitempty"`
-	PageZoom             float32                      `json:"pageZoom,omitempty"`
-	ResourceDir          string                       `json:"resourceDir,omitempty"`
-	ComfyUI              ComfyUIPrefs                 `json:"comfyUI,omitzero"`
-	BodyFont             string                       `json:"bodyFont,omitempty"`
-	InterfaceFont        string                       `json:"interfaceFont,omitempty"`
-	FavoriteFonts        []string                     `json:"favoriteFonts,omitempty"`
-	RecentBodyFonts      []string                     `json:"recentBodyFonts,omitempty"`
-	RecentInterfaceFonts []string                     `json:"recentInterfaceFonts,omitempty"`
-	QuickNoteEnabled     bool                         `json:"quickNoteEnabled,omitempty"`
-	QuickNoteShortcut    string                       `json:"quickNoteShortcut,omitempty"`
-	QuickNoteSpace       string                       `json:"quickNoteSpace,omitempty"`
-	QuickNoteFolder      string                       `json:"quickNoteFolder,omitempty"`
-	MindMapOpen          bool                         `json:"mindMapOpen,omitempty"`
-	MindMapBothSides     bool                         `json:"mindMapBothSides,omitempty"`
+	LooseAttachmentReadRoots []string                     `json:"looseAttachmentReadRoots,omitempty"`
+	LooseOriginalFiles       []string                     `json:"looseOriginalFiles,omitempty"`
+	PropertyTypes            map[string]map[string]string `json:"propertyTypes,omitempty"`
+	PageZoom                 float32                      `json:"pageZoom,omitempty"`
+	ResourceDir              string                       `json:"resourceDir,omitempty"`
+	ComfyUI                  ComfyUIPrefs                 `json:"comfyUI,omitzero"`
+	BodyFont                 string                       `json:"bodyFont,omitempty"`
+	InterfaceFont            string                       `json:"interfaceFont,omitempty"`
+	FavoriteFonts            []string                     `json:"favoriteFonts,omitempty"`
+	RecentBodyFonts          []string                     `json:"recentBodyFonts,omitempty"`
+	RecentInterfaceFonts     []string                     `json:"recentInterfaceFonts,omitempty"`
+	QuickNoteEnabled         bool                         `json:"quickNoteEnabled,omitempty"`
+	QuickNoteShortcut        string                       `json:"quickNoteShortcut,omitempty"`
+	QuickNoteSpace           string                       `json:"quickNoteSpace,omitempty"`
+	QuickNoteFolder          string                       `json:"quickNoteFolder,omitempty"`
+	MindMapOpen              bool                         `json:"mindMapOpen,omitempty"`
+	MindMapBothSides         bool                         `json:"mindMapBothSides,omitempty"`
 	// SidebarLeft opts out of the default right-hand workspace sidebar.
 	SidebarLeft bool `json:"sidebarLeft,omitempty"`
 	// GrayFolderIcons renders sidebar folder icons in a uniform light gray
@@ -173,6 +176,9 @@ type Prefs struct {
 // closes with its last tab, a double click closes a tab, and every tab
 // shows its close button.
 type Files struct {
+	LinkOnDrop        bool   `json:"linkOnDrop,omitempty"`
+	SharedAttachments string `json:"sharedAttachments,omitempty"`
+	BesideNote        bool   `json:"attachmentsBesideNote,omitempty"`
 	// KeepOpen leaves an empty browser when the last tab closes instead of
 	// closing the window.
 	KeepOpen bool `json:"keepOpen,omitempty"`

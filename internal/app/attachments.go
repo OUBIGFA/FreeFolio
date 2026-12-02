@@ -63,9 +63,20 @@ func (a *App) pickCover(done func(url string)) {
 			a.notify("封面只能是图片（%s）", strings.Join(imageExtensions, "、"))
 			return
 		}
-		var rel string
-		var err error
-		a.withDocument(d, func() { rel, _, err = a.copyAsset(path.Dir(d.rel), paths[0]) })
+		data, err := os.ReadFile(paths[0])
+		if err != nil {
+			a.notify("设置封面失败；%v", err)
+			return
+		}
+		target := managedAttachmentTarget(d)
+		rel, err := writeAssetForTarget(target, path.Dir(d.rel), filepath.Base(paths[0]), data, a.markSelfWrite)
+		if err == nil && !model.ValidCover(rel) {
+			if full, e := target.localImage(rel); e == nil {
+				if p, e := filepath.Rel(d.space.Root, full); e == nil {
+					rel = escapeImagePath(filepath.ToSlash(p))
+				}
+			}
+		}
 		if err != nil {
 			a.notify("设置封面失败；%v", err)
 			return
@@ -184,6 +195,13 @@ func (a *App) copyAsset(dir, src string) (string, []byte, error) {
 	return rel, data, err
 }
 
+// Editable embedded boards and document cover fields require workspace-contained paths.
+func managedAttachmentTarget(d *document) *document {
+	sp := *d.space
+	sp.SharedAttachments = ""
+	return &document{space: &sp, rel: d.rel}
+}
+
 // writeAsset writes data into the folder assets beside the documents of
 // dir as a new file named for name, numbered when the name is taken, and
 // returns its URL from them. It never replaces a file.
@@ -202,8 +220,7 @@ func writeAssetForTarget(d *document, dir, name string, data []byte, written fun
 	if err != nil {
 		return "", err
 	}
-	// Attachments go beside the document unless the space names a folder of
-	// its own; an external space always keeps them beside the open file.
+	// The default is a sibling assets folder; explicit local settings select another target.
 	// The URL is relative to the document, so the Markdown also shows the
 	// picture in GitHub, VS Code and the HTML export.
 	writeDir, urlDir := path.Join(dir, assetsDir), assetsDir
@@ -212,6 +229,16 @@ func writeAssetForTarget(d *document, dir, name string, data []byte, written fun
 		writeDir = path.Join(path.Dir(nameOnDisk), assetsDir)
 	} else if folder := attachmentFolder(d.space); folder != "" {
 		writeDir, urlDir, folderMode = folder, folder, true
+	}
+	// Refuse a disconnected shared folder instead of silently creating a substitute.
+	shared := d.space.SharedAttachments
+	if shared != "" {
+		if err := checkSharedDirectory(shared); err != nil {
+			return "", err
+		}
+		root, writeDir, urlDir, folderMode = shared, "", "", false
+	} else if d.space.BesideNote {
+		writeDir, urlDir, folderMode = path.Dir(nameOnDisk), "", false
 	}
 	base := assetName(name)
 	ext := path.Ext(base)
@@ -228,9 +255,13 @@ func writeAssetForTarget(d *document, dir, name string, data []byte, written fun
 		}
 		if _, err := os.Lstat(full); err == nil {
 			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		} else if !errors.Is(err, fs.ErrNotExist) {
 			return "", err
+		}
+		if shared == "" {
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				return "", err
+			}
 		}
 		if err := fsutil.CreateFileAtomic(full, data, 0o644); err != nil {
 			if errors.Is(err, fs.ErrExist) {
@@ -241,7 +272,13 @@ func writeAssetForTarget(d *document, dir, name string, data []byte, written fun
 		if written != nil {
 			written(full)
 		}
-		if folderMode {
+		if shared != "" {
+			docPath, err := resolveFile(d.space, d.rel)
+			if err != nil {
+				return "", err
+			}
+			rel = attachmentReference(docPath, full)
+		} else if folderMode {
 			rel = docRelativeURL(dir, path.Join(urlDir, name))
 		}
 		return rel, nil

@@ -2,6 +2,23 @@ package i18n
 
 // enApp translates the application shell: spaces, sidebar, settings, commands and dialogs.
 var enApp = map[string]string{
+	"设置附件位置失败，%v":           "Could not set the attachment location: %v",
+	"引用文件失败，%v":             "Could not link the file: %v",
+	"无法引用此文件：%s":            "Cannot link this file: %s",
+	"与笔记放在同一目录":             "Beside each note",
+	"选择共享附件目录":              "Choose a shared attachment folder",
+	"引用原位置的文件":              "Link files in their original location",
+	"拖入时引用原文件":              "Link dropped files in place",
+	"保存网络图片到本地":             "Save web images locally",
+	"目录速跳":                  "Jump to folder",
+	"跳转时收起其他目录":             "Collapse other folders on jump",
+	"图片超过大小限制":              "Image exceeds the size limit",
+	"无法识别图片格式":              "Unrecognized image format",
+	"没有需要保存的网络图片":           "No web images to save",
+	"文档状态已改变，已下载的图片保存在附件目录": "The document changed, downloaded images are in the attachment folder",
+	"已保存 %d 张图片，%d 张失败：%s":  "Saved %d images, %d failed: %s",
+	"已保存 %d 张网络图片":          "Saved %d web images",
+
 	"GitHub 同步": "GitHub Sync",
 	"选择设置页面":    "Choose settings page",
 	"首页":        "Home",

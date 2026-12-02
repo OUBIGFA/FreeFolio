@@ -1083,7 +1083,7 @@ func (mz *mdzFeature) exportMDZ() {
 	var addAssetFor func(string, bool, string) (string, string, bool)
 	addAssetFor = func(rawRef string, isInlineLink bool, ownerRel string) (string, string, bool) {
 		trimmed := strings.TrimSpace(rawRef)
-		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "data:") || strings.HasPrefix(trimmed, "gradient:") || hasSchemePrefix(trimmed) {
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "data:") || strings.HasPrefix(trimmed, "gradient:") || (hasSchemePrefix(trimmed) && !strings.HasPrefix(trimmed, "file:")) {
 			return rawRef, "", false
 		}
 		pathAndQuery, frag, hasFrag := strings.Cut(trimmed, "#")

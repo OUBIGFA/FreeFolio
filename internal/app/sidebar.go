@@ -282,6 +282,9 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 			}
 			scroll := &a.session(sp.ID).tree
 			tree := ui.Scroll(c.Key("tree")).Grow(1).MinHeight(0).TrackScroll(scroll)
+			if live {
+				a.session(sp.ID).treeTop = tree.Bounds().Y
+			}
 			var prev []rowFrame
 			restingPins := len(pins)
 			highlight := 0
@@ -606,6 +609,10 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 		f := &a.spaceForm
 		if live && f.open && f.id == sp.ID && f.edit == "name" {
 			a.spaceNameField(c, f)
+		} else if parent := a.visibleTreeParent(sp, live); parent != "" {
+			if ui.Button(c.Key("tree-parent"), parent).Grow(1).MinWidth(0).Height(24).Tooltip(parent).Clicked() {
+				a.jumpFolder(sp, parent, false)
+			}
 		} else {
 			name := ui.Box(c.Key("space-title")).Grow(1).MinWidth(0).Height(30).Justify(ui.Center).Margin(0, 0, 0, 8)
 			if live {
@@ -614,6 +621,11 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			name.Children(func() {
 				ui.Text(c, sp.Name).FontSize(15).FontWeight(600).TextColor(ink).SingleLine().MinWidth(0)
 			})
+		}
+		if live && !sp.IsExternal() {
+			if iconButton(c, "jump-folder", iconFolderOpen, i18n.T("目录速跳"), i18n.T("目录速跳"), false).Size(24, 24).Clicked() {
+				a.openFolderJump()
+			}
 		}
 		more := iconButton(c, "space-more", iconEllipsis, i18n.T("空间菜单"), i18n.T("空间菜单"), false).Size(24, 24).Shrink(0)
 		if !lit {
@@ -1468,15 +1480,24 @@ func (a *App) spaceEditMenu(m *ui.Menu, sp *space.Space) {
 	if m.Item(i18n.T("编辑主题颜色")).Chosen() {
 		a.editSpace(sp)
 	}
+	if m.Item(i18n.T("目录速跳")).Disabled(sp.IsExternal()).Chosen() {
+		a.openFolderJump()
+	}
 	folder := attachmentFolder(sp)
 	label := folder
+	if sp.SharedAttachments != "" {
+		label = sp.SharedAttachments
+	} else if sp.BesideNote {
+		label = i18n.T("与笔记放在同一目录")
+	}
 	if label == "" {
 		label = i18n.T("文档旁的 assets")
 	}
 	attachments := m.Submenu(i18n.T("附件目录"), func(sub *ui.Menu) {
-		if sub.Item(i18n.T("文档旁的 assets（默认）")).Radio(folder == "").Chosen() {
+		if sub.Item(i18n.T("文档旁的 assets（默认）")).Radio(folder == "" && sp.SharedAttachments == "" && !sp.BesideNote).Chosen() {
 			a.setAttachmentsFolder(sp, "")
 		}
+		a.attachments.attachmentLocationsMenu(sub, sp)
 		sub.Separator()
 		if sub.Item(i18n.T("选择文件夹")).Chosen() {
 			a.chooseAttachmentsFolder(sp)

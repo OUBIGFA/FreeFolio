@@ -23,12 +23,15 @@ const paletteIdleLimit = 9
 
 // palette is the command bar's state.
 type palette struct {
-	open      bool
-	query     string
-	lastQuery string
-	index     int
-	reveal    bool
-	pane      *splitPane // document picker for one split pane
+	folders        bool
+	collapseOthers bool
+	folderPaths    []string
+	open           bool
+	query          string
+	lastQuery      string
+	index          int
+	reveal         bool
+	pane           *splitPane // document picker for one split pane
 	// bookmarks lists the bookmarks instead (bookmarks.go); renaming is
 	// the one being named while renameOn, newLabel what is typed.
 	bookmarks     bool
@@ -303,6 +306,7 @@ func (a *App) actions() []action {
 		cmd(i18n.T("更改空间图标"), "", func() { a.editSpaceProperty(active, "icon") })
 		if !active.IsExternal() {
 			cmd(i18n.T("重命名空间"), "", func() { a.editSpaceProperty(active, "name") })
+			cmd(i18n.T("目录速跳"), "", a.openFolderJump)
 			cmd(i18n.T("选择附件目录"), "", func() { a.chooseAttachmentsFolder(active) })
 			cmd(i18n.T("恢复默认附件目录"), "", func() { a.setAttachmentsFolder(active, "") })
 		}
@@ -583,6 +587,9 @@ func (a *App) actions() []action {
 // documents whose text holds the query.
 func (a *App) results() []action {
 	q := a.palette.query
+	if a.palette.folders {
+		return a.folderJumpResults(q)
+	}
 	if a.palette.bookmarks {
 		return a.bookmarks.bookmarkResults(q)
 	}
@@ -775,6 +782,9 @@ func (a *App) paletteView(c *ui.Context) {
 		if p.pane != nil {
 			placeholder = i18n.T("选择分屏文档")
 		}
+		if p.folders {
+			placeholder = i18n.T("搜索文件夹")
+		}
 		if p.bookmarks {
 			placeholder = i18n.T("搜索书签")
 		}
@@ -785,6 +795,9 @@ func (a *App) paletteView(c *ui.Context) {
 				input = ui.TextInputBase(c.Key("query"), &p.query).Placeholder(placeholder).
 					AutoFocus().Label(i18n.T("命令栏")).FontSize(16).Height(36).Grow(1).MinWidth(0)
 			})
+			if p.folders {
+				ui.Checkbox(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
+			}
 			if input.Submitted() && len(res) > 0 {
 				run(res[p.index])
 				return
@@ -927,6 +940,8 @@ func (a *App) paletteView(c *ui.Context) {
 // paletteKindIcon is the glyph standing for a result's kind.
 func paletteKindIcon(kind string) *ui.SVG {
 	switch kind {
+	case i18n.T("文件夹"):
+		return iconFolder
 	case i18n.T("命令"):
 		return iconCommand
 	case i18n.T("空间"):
@@ -1081,6 +1096,10 @@ func (a *App) editorActions(cmd func(string, string, func())) {
 	cmd(i18n.T("增加缩进"), "", after(func() { ed.Engine.Indent(1) }))
 	cmd(i18n.T("减少缩进"), "", after(func() { ed.Engine.Indent(-1) }))
 	cmd(i18n.T("插入图片"), "", a.pickImages)
+	if d := a.doc; acceptsAttachments(d) {
+		cmd(i18n.T("引用原位置的文件"), "", func() { a.attachments.pickOriginalFiles(d) })
+		cmd(i18n.T("保存网络图片到本地"), "", func() { a.attachments.localizeRemotePictures(d) })
+	}
 	if b := ed.Engine.LeafAt(ed.Caret).Block; b.Kind == "code" && !editor.IsDiagramLanguage(b.Language) {
 		cmd(i18n.T("代码块：切换自动换行"), "", after(func() { ed.ToggleCodeWrap(b.ID) }))
 	}

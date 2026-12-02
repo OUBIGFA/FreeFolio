@@ -28,6 +28,7 @@ import (
 // wirePanels gives every feature panel its host. Every App constructor
 // calls it, so a panel never runs without one.
 func (a *App) wirePanels() {
+	a.attachments.host = a
 	a.versions.host = a
 	a.resources.host = a
 	a.gitSync.host = a
@@ -364,3 +365,33 @@ func (a *App) pageZoomButton(c *ui.Context, d *document) ui.Element {
 }
 
 func (a *App) showPageZoomButton(d *document) bool { return a.zoom.showPageZoomButton(d) }
+
+// Loose files use preferences since their temporary space does not enter spaces.json.
+func (a *App) persistAttachmentLocations(sp *space.Space) error {
+	if sp.IsExternal() {
+		if a.prefsBroken {
+			return fmt.Errorf("%s", i18n.T("偏好设置文件无法读取，修改不会保存"))
+		}
+		next := *a.prefs
+		next.LooseAttachmentReadRoots = sp.AttachmentReadRoots
+		next.LooseOriginalFiles, next.Files.SharedAttachments, next.Files.BesideNote = sp.OriginalFiles, sp.SharedAttachments, sp.BesideNote
+		if err := a.prefStore.Save(&next); err != nil {
+			return err
+		}
+		*a.prefs = next
+		return nil
+	}
+	return a.saveStateStrict()
+}
+
+func (a *App) attachmentLocationChanged(sp *space.Space) {
+	delete(a.pageTrees, sp.ID)
+	delete(a.attachmentRelinks, sp.ID)
+	a.invalidateResolvedImages()
+	a.syncWatches()
+	if sp == a.state.ActiveSpace() {
+		a.refreshTree()
+	}
+}
+
+func (a *App) webPictureBytes(raw string) ([]byte, string, error) { return a.remote.pictureBytes(raw) }

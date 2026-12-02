@@ -1,6 +1,7 @@
 package app
 
 import (
+	"os"
 	"path"
 	"strings"
 	"time"
@@ -915,6 +916,20 @@ func errText(err error) string {
 // or a web address in the browser.
 func (a *App) followLink(url string) {
 	if a.doc != nil {
+		if full, err := a.doc.localImage(url); err == nil && knownAttachment(a.doc.space, full) {
+			if info, err := os.Stat(full); err != nil || !info.Mode().IsRegular() {
+				a.notify("无法引用此文件：%s", full)
+				return
+			}
+			if vault.IsDocument(full) {
+				a.openSystemFile(full)
+			} else if a.revealFile != nil {
+				a.revealFile(full)
+			} else {
+				mygo.Shell.ShowItemInFolder(full)
+			}
+			return
+		}
 		if a.doc.space.IsExternal() {
 			file, _, _ := strings.Cut(url, "#")
 			if vault.IsDocument(file) {
@@ -927,6 +942,18 @@ func (a *App) followLink(url string) {
 		if rel, ok := a.doc.resolveLink(url); ok {
 			a.openIn(a.doc.space, rel)
 			return
+		}
+	}
+	if a.doc != nil && !strings.Contains(url, ":") && !strings.HasPrefix(url, "#") {
+		if file, err := a.doc.localImage(url); err == nil {
+			if st, err := os.Stat(file); err == nil && st.Mode().IsRegular() {
+				if a.revealFile != nil {
+					a.revealFile(file)
+				} else {
+					mygo.Shell.ShowItemInFolder(file)
+				}
+				return
+			}
 		}
 	}
 	if ui.SafeToOpen(url) {

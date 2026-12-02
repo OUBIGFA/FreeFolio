@@ -273,10 +273,7 @@ func (wa *whiteboardAIFeature) connectionSettings(c *prefs.AIConnection, model s
 
 // boardAI lends a board document OneBot's connections.
 func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
-	dir := path.Dir(d.rel)
-	full := func(rel string) (string, error) {
-		return vault.Resolve(d.space.Root, path.Clean(path.Join(dir, unescapeImagePath(rel))))
-	}
+	full := func(ref string) (string, error) { return boardAttachmentPath(d, ref) }
 	read := func(rel string) ([]byte, error) {
 		f, err := full(rel)
 		if err != nil {
@@ -304,7 +301,11 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 	ai.Prepare = func() (*editor.BoardAIRunner, error) { return wa.boardAIRunner(d) }
 	ai.OpenFile = func(rel string) {
 		if f, err := full(rel); err == nil {
-			mygo.Shell.OpenPath(f)
+			if knownAttachment(d.space, f) && !isImage(f) && !isVideoFile(f) {
+				mygo.Shell.ShowItemInFolder(f)
+			} else {
+				mygo.Shell.OpenPath(f)
+			}
 		}
 	}
 	ai.OpenVideo = func(rel string) (*ui.VideoPlayer, error) {

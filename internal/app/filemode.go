@@ -54,7 +54,7 @@ func (a *App) openLooseFile(full string) bool {
 	}
 	f := a.files
 	if f == nil {
-		f = &fileSession{locations: &space.Space{ID: space.ExternalID, Name: i18n.T("文件浏览")}, previous: a.doc, split: a.split, readOnly: map[string]bool{}}
+		f = &fileSession{locations: &space.Space{ID: space.ExternalID, Name: i18n.T("文件浏览"), AttachmentReadRoots: a.prefs.LooseAttachmentReadRoots, OriginalFiles: a.prefs.LooseOriginalFiles, SharedAttachments: a.prefs.Files.SharedAttachments, BesideNote: a.prefs.Files.BesideNote}, previous: a.doc, split: a.split, readOnly: map[string]bool{}}
 	}
 	if a.files != nil && a.split != nil {
 		for i, pane := range a.split.panes {
@@ -692,6 +692,15 @@ func (a *App) fileMenu(c *ui.Context, f *fileSession) {
 		d := a.doc
 		noDoc := d == nil || d.loadErr != nil
 		noText := noDoc || d.isPDF() || d.isMDZ() || d.isDatabase()
+		if acceptsAttachments(d) {
+			m.Submenu(i18n.T("附件"), func(sub *ui.Menu) { a.attachments.attachmentCommands(sub, d) })
+			m.Submenu(i18n.T("附件目录"), func(sub *ui.Menu) {
+				if sub.Item(i18n.T("文档旁的 assets（默认）")).Radio(!d.space.BesideNote && d.space.SharedAttachments == "").Chosen() {
+					a.attachments.setAttachmentLocation(d.space, "", false)
+				}
+				a.attachments.attachmentLocationsMenu(sub, d.space)
+			})
+		}
 		if !noDoc && !d.isPDF() && !d.isMDZ() && !d.isDatabase() {
 			m.Submenu(i18n.T("更多格式"), d.ed.FormattingMenu).Disabled(d.ed.ReadOnly || d.source)
 			if m.Item(i18n.T("锁定文档（只读）")).Checked(d.ed.ReadOnly).Disabled(d.ed.Locked).Chosen() {
