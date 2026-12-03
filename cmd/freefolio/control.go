@@ -13,6 +13,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agentmcp"
 	"github.com/OUBIGFA/FreeFolio/internal/app"
+	"github.com/OUBIGFA/FreeFolio/internal/clipper"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
 
@@ -30,10 +31,15 @@ const cliUsage = `Usage:
 `
 
 func dispatchCLI(args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
+	if clipper.IsNativeMessagingInvocation(args) {
+		return runNativeHost(cfg, stdin, stdout, stderr), true
+	}
 	if len(args) == 0 {
 		return 0, false
 	}
 	switch args[0] {
+	case "clipper":
+		return runClipperCLI(args[1:], cfg, stdout, stderr), true
 	case "ask":
 		return ask(args[1:], cfg, stdout, stderr), true
 	case "-h", "--help", "help":

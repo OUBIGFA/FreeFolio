@@ -151,7 +151,8 @@ type document struct {
 	saving   bool
 	saveDone chan asyncSaveResult
 	// Async image decode cache keyed by document-relative URL.
-	imgCache map[string]cachedImage
+	imgCache  map[string]cachedImage
+	imgProbes map[string]editor.ImageResource
 	// plain is the text search sees, for plainRev (search.go).
 	plain      string
 	plainRev   uint64
@@ -691,45 +692,7 @@ func abs32Doc(v float32) float32 {
 }
 
 func markdownBlockRuneOffset(doc *model.Document, md, blockID string) int {
-	if blockID == "" || md == "" || doc == nil {
-		return 0
-	}
-	parts := editor.ExportMarkdownParts(doc)
-	if len(parts) == 0 {
-		return 0
-	}
-	partByID := make(map[string]int, len(parts))
-	for i, p := range parts {
-		partByID[p.Block] = i
-	}
-	targetPart := -1
-	if idx, ok := partByID[blockID]; ok {
-		targetPart = idx
-	} else {
-		for _, b := range doc.Blocks {
-			if idx, ok := partByID[b.ID]; ok {
-				targetPart = idx
-			}
-			if b.ID == blockID {
-				break
-			}
-		}
-	}
-	if targetPart <= 0 {
-		return 0
-	}
-	byteAt := 0
-	for i := 0; i <= targetPart && i < len(parts); i++ {
-		pos := strings.Index(md[byteAt:], parts[i].Text)
-		if pos < 0 {
-			continue
-		}
-		if i == targetPart {
-			return utf8.RuneCountInString(md[:byteAt+pos])
-		}
-		byteAt += pos + len(parts[i].Text)
-	}
-	return 0
+	return editor.MarkdownBlockSourceOffset(doc, md, blockID)
 }
 
 func markdownBlockAtFraction(doc *model.Document, md string, frac float32) string {
@@ -742,34 +705,8 @@ func markdownBlockAtRuneOffset(doc *model.Document, md string, targetRune int) s
 	return id
 }
 
-func markdownBlockAtRuneOffsetWithFirst(doc *model.Document, md string, targetRune int) (blockID string, atOrBeforeFirst bool) {
-	if doc == nil || len(doc.Blocks) == 0 {
-		return "", true
-	}
-	parts := editor.ExportMarkdownParts(doc)
-	if len(parts) == 0 {
-		return "", true
-	}
-	byteAt := 0
-	chosen := parts[0].Block
-	beforeFirst := true
-	for i, p := range parts {
-		pos := strings.Index(md[byteAt:], p.Text)
-		if pos < 0 {
-			continue
-		}
-		startRune := utf8.RuneCountInString(md[:byteAt+pos])
-		if i == 0 && targetRune >= startRune {
-			beforeFirst = false
-		}
-		if startRune <= targetRune {
-			chosen = p.Block
-		} else {
-			break
-		}
-		byteAt += pos + len(p.Text)
-	}
-	return chosen, beforeFirst
+func markdownBlockAtRuneOffsetWithFirst(doc *model.Document, md string, targetRune int) (string, bool) {
+	return editor.MarkdownBlockAtRuneOffset(doc, md, targetRune)
 }
 
 func (d *document) pollAsyncSave() {
@@ -1787,6 +1724,7 @@ func (d *document) close() {
 	}
 	clear(d.imgCache)
 	d.imgCache = nil
+	d.imgProbes = nil
 	if d.ed != nil {
 		d.ed.ClearImages()
 	}
@@ -1895,7 +1833,7 @@ func (d *document) imageResourceFrom(full, url string, post func(func())) editor
 			<-imageDecodeSem
 			return
 		}
-		decoded := decodeLocalImageSync(full)
+		decoded := decodeLocalImageDisplay(full)
 		<-imageDecodeSem
 		imageDecodesDone.Add(1)
 		if d.closed.Load() {

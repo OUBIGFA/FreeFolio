@@ -1991,6 +1991,15 @@ func (df *databaseFeature) documentForExport(d *document) *model.Document {
 	if d == nil || d.ed == nil {
 		return nil
 	}
+	if d.isDatabase() {
+		store := d.dbView.Store
+		view := ""
+		if current := d.dbView.ActiveView(); current != nil {
+			view = current.ID
+		}
+		snapshot := store.Query(view, database.QueryOptions{Now: time.Now()})
+		return editor.ImportMarkdown("# " + store.Database().Title + "\n\n" + database.RenderGFMSnapshot(path.Dir(d.rel), store.Database(), snapshot))
+	}
 	doc := d.committedForRead()
 	if doc == nil {
 		return nil

@@ -51,7 +51,7 @@ func ImportMarkdown(source string) *document.Document {
 // indexing without allocating unique block IDs, source chunks, or keeping ImportSource.
 func ExtractMarkdownText(source string) (text, icon string) {
 	doc := parseMarkdownSourceMode(source, true).doc
-	if strings.Contains(source, "excalidraw") || strings.Contains(source, "whiteboard") {
+	if strings.Contains(source, "excalidraw") || strings.Contains(source, "whiteboard") || strings.Contains(source, "![[") {
 		return SemanticDocumentText(doc), doc.Icon
 	}
 	return doc.PlainText(), doc.Icon
@@ -119,6 +119,20 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 			b := &document.Block{ID: nextID(), Kind: "paragraph", Indent: indent}
 			switch node.Kind {
 			case parser.Paragraph, parser.Heading:
+				if node.Kind == parser.Paragraph && indent == 0 {
+					raw := strings.TrimSpace(parsed.Lines(index))
+					embeds := wiki.Embeds(raw)
+					if len(embeds) == 1 && embeds[0].Start == 0 && embeds[0].End == len(raw) {
+						b.Kind = "image"
+						b.URL = embeds[0].Target + "#" + embeds[0].Heading
+						b.Runs = []document.Run{{Text: embeds[0].Label}}
+						out = append(out, b)
+						if !forSearch && parent == 0 {
+							topSpans = append(topSpans, rawSpan{b, node.Start, node.End})
+						}
+						continue
+					}
+				}
 				in := parsed.Inlines(index)
 				if node.Kind == parser.Paragraph && context == "" {
 					if img, ok := tryImportInlineImageBlock(in); ok && indent == 0 {
@@ -145,7 +159,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 						continue
 					}
 				}
-				b.Runs, b.Comments = importBlockInlines(parsed, index, document.Style{}, "\u2028")
+				b.Runs, b.Comments = importResolvedBlockInlines(parsed, index, in, document.Style{}, "\u2028")
 				// A paragraph of tags alone, as an anchor <a id="x"></a>, says
 				// nothing to read: it stays the HTML it is, shown as Obsidian
 				// shows it, rather than an empty paragraph, which reads as a
@@ -214,6 +228,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 				if node.Ordered {
 					kind = "numbered"
 				}
+				firstListItem := true
 				for item := range parsed.Children(index) {
 					it := parsed.Block(item)
 					itemKind := kind
@@ -228,6 +243,10 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 					// The last source item can be empty and therefore absent from out.
 					tailItem = document.ListPlacement{Depth: d, Item: it.Next == item+1}
 					children := blocks(item, itemKind, d)
+					if firstListItem && itemKind == "numbered" && len(children) > 0 && children[0].Kind == "numbered" && node.Number > 1 {
+						children[0].Start = node.Number
+					}
+					firstListItem = false
 					if !forSearch && len(children) > 0 {
 						if !isList(children[0].Kind) && children[0].Indent == d && children[0].MapList == nil {
 							children[0].MapList = &document.ListPlacement{Depth: d, Item: true}
@@ -319,7 +338,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 				b.Kind = "math"
 				b.Runs = []document.Run{{Text: strings.TrimSpace(parsed.Lines(index))}}
 			default:
-				raw := text[node.Start:node.End]
+				raw := NormalizeLineEndings(text[node.Start:node.End], LineEndingLF)
 				if hbs, ok := tryImportHTMLBlocks(raw, indent, explicitLeft); ok && len(hbs) > 0 {
 					if context != "" && len(hbs) == 1 && hbs[0].Kind == "paragraph" && strings.HasPrefix(strings.TrimSpace(raw), "<!--") {
 						hbs[0].Kind = context
@@ -1013,7 +1032,7 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 			return nil, false
 		}
 		align := parseBlockAlign(el)
-		if align == "" {
+		if align == "" && parseBlockBackground(el) == "" {
 			return nil, false
 		}
 		return importAlignedHTMLContainer(el, align, baseIndent, explicitLeft)
@@ -1031,7 +1050,7 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 				return []*document.Block{b}, true
 			}
 		}
-		if !explicit && !hasInd {
+		if !explicit && !hasInd && parseBlockBackground(el) == "" {
 			return nil, false
 		}
 		if hasBlockElementChild(el) || hasUnsupportedInlineMedia(el) {
@@ -1045,6 +1064,7 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 		b := document.NewBlock(kind, "")
 		b.Level = level
 		b.Align = align
+		b.Background = parseBlockBackground(el)
 		b.Indent = min(12, baseIndent+ind)
 		b.Runs, b.Comments = parseInlineHTMLNodesWithBreak(el, document.Style{}, "\u2028")
 		if len(b.Runs) == 0 {
@@ -1058,7 +1078,17 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 	return nil, false
 }
 
-func importAlignedHTMLContainer(el *xhtml.Node, align string, baseIndent int, explicitLeft map[*document.Block]bool) ([]*document.Block, bool) {
+func importAlignedHTMLContainer(el *xhtml.Node, align string, baseIndent int, explicitLeft map[*document.Block]bool) (result []*document.Block, valid bool) {
+	defer func() {
+		if valid {
+			bg := parseBlockBackground(el)
+			for _, b := range result {
+				if bg != "" && document.AllowsBlockBackground(b.Kind) && b.Background == "" {
+					b.Background = bg
+				}
+			}
+		}
+	}()
 	if img := singleChildImg(el); img != nil {
 		if b, ok := imgNodeToBlock(img, align); ok {
 			b.Indent = baseIndent
@@ -1353,7 +1383,11 @@ func blockInlineSource(parsed *parser.Document, index int) string {
 // math with ArcMD's inlineTokens rules so digit-starting formulas (such as
 // $1$, $0$, $1 \le i \le n$) do not fail or mis-pair with following formulas.
 func importBlockInlines(parsed *parser.Document, index int, base document.Style, hardBreak string) ([]document.Run, []document.InlineComment) {
-	in := parsed.Inlines(index)
+	return importResolvedBlockInlines(parsed, index, parsed.Inlines(index), base, hardBreak)
+}
+
+// importResolvedBlockInlines reuses the AST already inspected for image blocks.
+func importResolvedBlockInlines(parsed *parser.Document, index int, in []parser.Inline, base document.Style, hardBreak string) ([]document.Run, []document.InlineComment) {
 	if !needsDollarMathRescue(in) {
 		return importRunsAndCommentsWithBreak(in, base, hardBreak)
 	}
@@ -1902,14 +1936,34 @@ func buildChunkBuckets(orig parsedMarkdown) map[uint64][]int {
 // custom FreeFolio features via GFM extensions, YAML frontmatter and semantic HTML,
 // while keeping unedited blocks from ImportSource byte-for-byte intact.
 func ExportMarkdown(doc *document.Document) string {
+	return ExportMarkdownWithLineEnding(doc, LineEndingAuto)
+}
+
+// ExportMarkdownWithLineEnding preserves the author source on an unchanged
+// document. Edited output uses one selected line ending for old and new chunks.
+func ExportMarkdownWithLineEnding(doc *document.Document, pref LineEnding) string {
+	target := ResolveLineEnding(pref, doc.ImportSource)
+	var out string
 	if doc.ImportSource != "" {
 		orig, buckets := parseMarkdownForExport(doc.ImportSource)
 		if sameDocumentSemantics(doc, orig.doc) {
-			return ensureTrailingNewline(doc.ImportSource)
+			if pref == LineEndingAuto {
+				if strings.HasSuffix(doc.ImportSource, "\n") {
+					return doc.ImportSource
+				}
+				if target == LineEndingCRLF {
+					return doc.ImportSource + "\r\n"
+				}
+				return ensureTrailingNewline(doc.ImportSource)
+			}
+			out = ensureTrailingNewline(doc.ImportSource)
+		} else {
+			out = exportWithSourceChunks(doc, orig, buckets)
 		}
-		return exportWithSourceChunks(doc, orig, buckets)
+	} else {
+		out = exportFreshMarkdown(doc)
 	}
-	return exportFreshMarkdown(doc)
+	return NormalizeLineEndings(out, target)
 }
 
 func ensureTrailingNewline(s string) string {
@@ -2143,6 +2197,9 @@ func advanceListState(b *document.Block, numberedSeq, listCols map[int]int) (pad
 	}
 	markerW := 2
 	if b.Kind == "numbered" {
+		if b.Start > 0 {
+			numberedSeq[b.Indent] = b.Start - 1
+		}
 		numberedSeq[b.Indent]++
 		num = numberedSeq[b.Indent]
 		markerW = len(fmt.Sprintf("%d. ", num))
@@ -2259,6 +2316,13 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 		}
 		text = fence + b.Language + "\n" + b.Text() + "\n" + fence
 	case "image":
+		if isNoteSectionEmbed(b) {
+			text = "![[" + b.URL + "]]"
+			if b.Text() != "" && b.Text() != b.URL {
+				text = "![[" + b.URL + "|" + b.Text() + "]]"
+			}
+			break
+		}
 		text = exportImageMarkdown(b, align)
 	case "rule":
 		text = "---"
@@ -2295,6 +2359,11 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 	default:
 		text = inline
 	}
+	if document.AllowsBlockBackground(b.Kind) && b.Background != "" && cellFillHex[b.Background] != "" {
+		text = `<div data-bg="` + b.Background + `" style="background-color:` + cellFillHex[b.Background] + `">` + "\n\n" + text + "\n\n</div>"
+		isList = false
+	}
+
 	return text, consumed, isList
 }
 
@@ -3109,7 +3178,7 @@ func parseAlignedWrapperOpen(raw string) (align, closeTag string, ok bool) {
 		return "center", "center", true
 	}
 	if node, isDiv := isHTMLOpenTag(trimmed, atom.Div); isDiv && attr(node, "class") == "" {
-		if a := parseBlockAlign(node); a != "" {
+		if a := parseBlockAlign(node); a != "" || parseBlockBackground(node) != "" {
 			return a, "div", true
 		}
 	}
@@ -3122,6 +3191,10 @@ func importAlignedWrappers(blocks []*document.Block, spanStart, spanEnd map[*doc
 		b := blocks[i]
 		if b.Kind == "raw" {
 			if align, closeTag, ok := parseAlignedWrapperOpen(b.Text()); ok {
+				bg := ""
+				if node, ok := isHTMLOpenTag(b.Text(), atom.Div); ok {
+					bg = parseBlockBackground(node)
+				}
 				closeIdx := -1
 				depth := 1
 				for j := i + 1; j < len(blocks); j++ {
@@ -3157,6 +3230,9 @@ func importAlignedWrappers(blocks []*document.Block, spanStart, spanEnd map[*doc
 					}
 					if valid {
 						for _, child := range inner {
+							if bg != "" && document.AllowsBlockBackground(child.Kind) && child.Background == "" {
+								child.Background = bg
+							}
 							if child.Align == "" && !explicitLeft[child] && child.Kind != "table" && child.Kind != "columns" && child.Kind != "raw" && child.Kind != "code" && child.Kind != "math" && child.Kind != "rule" {
 								child.Align = align
 							}
@@ -3787,4 +3863,17 @@ func normalizeRunsForCompare(rs []document.Run) []document.Run {
 		emit(r.Text[pos:], plain)
 	}
 	return out
+}
+
+// parseBlockBackground accepts only the document's established semantic palette.
+func parseBlockBackground(el *xhtml.Node) string {
+	if name := attr(el, "data-bg"); cellFillHex[name] != "" {
+		return name
+	}
+	props := parseCSSProps(attr(el, "style"))
+	raw := props["background-color"]
+	if raw == "" {
+		raw = props["background"]
+	}
+	return matchBackgroundCSS(raw)
 }

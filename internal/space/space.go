@@ -91,6 +91,7 @@ type Space struct {
 	AttachmentReadRoots []string `json:"attachmentReadRoots,omitempty"`
 	SharedAttachments   string   `json:"sharedAttachments,omitempty"`
 	BesideNote          bool     `json:"attachmentsBesideNote,omitempty"`
+	PerDocAssets        bool     `json:"perDocAssets,omitempty"`
 	OriginalFiles       []string `json:"originalFiles,omitempty"`
 }
 
@@ -134,6 +135,7 @@ func (s *Space) SetAttachmentsDir(dir string) bool {
 		return false
 	}
 	s.AttachmentsDir, s.SharedAttachments, s.BesideNote = clean, "", false
+	s.PerDocAssets = false
 	return true
 }
 
@@ -475,7 +477,8 @@ type State struct {
 // the whole space; an older state keeps its root's sort.
 // Version 14 adds an optional per-space attachment directory.
 // Version 15 adds optional local attachment locations. Absent fields retain version 14 behavior.
-const CurrentVersion = 15
+// Version 16 adds optional per-note assets; existing spaces retain their location.
+const CurrentVersion = 16
 
 // ErrNotFound reports a space ID the state does not have.
 var ErrNotFound = errors.New("space: not found")

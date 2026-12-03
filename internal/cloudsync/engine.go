@@ -192,6 +192,14 @@ func Sync(ctx context.Context, c Config, sp Space, stateDir string, h Hooks) (re
 	if sp.ID == "" || !safeRelative(sp.Remote) {
 		return result, errors.New("请选择同步空间和远端目录")
 	}
+	confirmed := map[string]string{}
+	defer func() {
+		r := Receipt{Version: 1, Checked: time.Now(), Files: confirmed, Conflicts: result.Conflicts, Skipped: result.Skipped}
+		if err != nil {
+			r.Error = err.Error()
+		}
+		err = errors.Join(err, writeReceipt(c, sp, stateDir, r))
+	}()
 	s, err := openStore(ctx, c)
 	if err != nil {
 		return result, err
@@ -362,6 +370,7 @@ func Sync(ctx context.Context, c Config, sp Space, stateDir string, h Hooks) (re
 		}
 		if lh == rh && !needEncrypt {
 			if lexists {
+				confirmed[rel] = lh
 				if err = remember(rel, l); err != nil {
 					return result, err
 				}
@@ -642,6 +651,9 @@ func Sync(ctx context.Context, c Config, sp Space, stateDir string, h Hooks) (re
 			}
 		}
 		checked++
+		if row, ok := b.Files[rel]; ok && !slices.Contains(result.Conflicts, rel) && !slices.Contains(result.Skipped, rel) {
+			confirmed[rel] = row.Hash
+		}
 		if err = checkpoint(); err != nil {
 			return result, err
 		}

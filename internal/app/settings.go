@@ -92,9 +92,15 @@ func (a *App) moreMenu(c *ui.Context) {
 			if sub.Item(i18n.T("导出 MDZip (.mdz)")).Disabled(noText || isMDZ || isDB).Chosen() {
 				a.mdzFiles.exportMDZ()
 			}
+			a.exports.menu(c, sub, a.doc)
 		}).Disabled(noText || isMDZ)
 		if acceptsAttachments(a.doc) {
-			m.Submenu(i18n.T("附件"), func(sub *ui.Menu) { a.attachments.attachmentCommands(sub, a.doc) })
+			m.Submenu(i18n.T("附件"), func(sub *ui.Menu) {
+				if sub.Item(i18n.T("附件素材库")).Chosen() {
+					a.assetBrowser.show()
+				}
+				a.attachments.attachmentCommands(sub, a.doc)
+			})
 		}
 		m.Submenu(i18n.T("页面缩放"), a.zoom.pageZoomMenu).Disabled(!a.zoom.canZoomPage(a.doc))
 		if m.Item(i18n.T("打印")).Disabled(noText || isMDZ || isDB).Chosen() {
@@ -122,6 +128,7 @@ func (a *App) moreMenu(c *ui.Context) {
 		if m.Item(i18n.T("GitHub 同步")).Chosen() {
 			a.openSettings(tabGit)
 		}
+		m.Submenu(i18n.T("常用入口"), a.workflows.menu)
 	})
 }
 
@@ -475,11 +482,28 @@ func (a *App) settingsGeneral(c *ui.Context) {
 		})
 	})
 	a.settingsQuickNote(c)
+	settingsGroup(c, "space-defaults", func() { a.writing.spaceDefaults(c) })
 }
 
 func (a *App) settingsWriting(c *ui.Context) {
 	settingsHeading(c, i18n.T("写作"))
+	settingsGroup(c, "writing-tools", func() {
+		settingRow(c, "workflows", i18n.T("自定义常用入口"), "", func() {
+			if ui.Button(c, i18n.T("编辑")).Clicked() {
+				a.workflows.open = true
+			}
+		})
+		settingRow(c, "toolbar", i18n.T("自定义写作工具栏"), "", func() {
+			if ui.Button(c, i18n.T("编辑")).Clicked() {
+				a.writing.open = true
+			}
+		})
+		toggleRow(c, "plain-copy", i18n.T("默认复制纯文本"), "", &a.prefs.CopyPlainText, a.savePrefs)
+		toggleRow(c, "plain-new", i18n.T("新笔记直接从正文开始"), "", &a.prefs.NoDefaultTitle, a.savePrefs)
+	})
 	settingsSection(c, i18n.T("编辑"))
+	a.writing.navigationSettings(c)
+	a.clips.settings(c)
 	settingsGroup(c, "writing", func() {
 		toggleRow(c, "typewriter", i18n.T("打字机滚动"), i18n.T("正在写的一行始终停在页面中间"), &a.prefs.Typewriter, a.savePrefs)
 		settingsSeparator(c)
@@ -632,6 +656,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 	})
 	settingsSection(c, i18n.T("文档"))
 	settingsGroup(c, "appearance", func() {
+		a.writing.readingSettings(c)
 		choice := func(key, label, note string, values []string, names []string, current *string, set func(string)) {
 			at := 0
 			for i, v := range values {

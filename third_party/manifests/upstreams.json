@@ -638,6 +638,21 @@
           "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
         }
       ]
+    },
+    {
+      "name": "arcmd-clipper",
+      "purpose": "Companion browser clipper adapted with FreeFolio identifiers, explicit image transfer, native host and preview workflow",
+      "sourceUrl": "https://github.com/Ciao1019/arcmd-clipper",
+      "revision": "0649b830b65470c0016ed06299eb394524f65f31",
+      "spdxLicenseId": "MIT",
+      "licensePath": "extensions/web-clipper/LICENSE",
+      "trackedEvidence": [
+        {
+          "path": "extensions/web-clipper/LICENSE",
+          "bytes": 1065,
+          "sha256": "f031a2346a83164ab0abfe153b19e90f7c0773cc73ebd0b9004596e1dafba663"
+        }
+      ]
     }
   ],
   "adoptedUpdates": [
@@ -686,6 +701,12 @@
       "sourceUrl": "https://github.com/caelyreth/incipit",
       "revision": "6a4fa59e01905bdefa946c9fdc600b1d54da5d50",
       "scope": "Independent MIT implementations of the selected design improvements: Unicode/CJK word boundaries (data obtained separately from ICU), isolated input rules, checked transactions and previews, opt-in committed-change replay, shared private history snapshots with byte accounting, and visible semantic accessibility. No Incipit AGPL source/tests/assets, SQLite persistence, Evil MyGo fork, or renderer copied. Existing Markdown fidelity and AI task rollback preserved. See docs/editor-upgrade.md for exact scope and limitations."
+    },
+    {
+      "name": "ArcMD",
+      "sourceUrl": "https://github.com/Ciao1019/ArcMD",
+      "revision": "ebc4d5bb5b19a6b6547c72d3ee7e8805bddfe5bb",
+      "scope": "Selected F1-F9 repairs and performance; customizable writing actions, outline and minimap, source block mapping, TeX and OMML, DOCX and long images, Markdown section references, native browser clipper and OpenCode session headers. Adapted to FreeFolio panel/host architecture, live edits and data protections. Does not adopt EPUB/WebView, upstream visual style, bidirectional source preview editing or upstream external-space behavior."
     }
   ],
   "maintainerCodeReuse": [

@@ -128,6 +128,7 @@ func (a *App) syncWatches() {
 				for _, d := range a.residentDocuments() {
 					if d.space == target.sp {
 						clear(d.imgCache)
+						clear(d.imgProbes)
 						d.ed.ClearImages()
 					}
 				}
@@ -167,6 +168,9 @@ func (a *App) externalChanged(sp *space.Space, rel, full string, events []mygo.F
 // open document's file reloads or guards it (checkDisk). Writes alone keep
 // the tree, as autosave writes the open document often.
 func (a *App) filesChanged(id string, events []mygo.FileEvent) {
+	if len(events) > 0 {
+		a.sections.clear()
+	}
 	// A Git transaction refreshes the whole space after all files are applied,
 	// so a watcher cannot replace a protected editor midway through the batch.
 	if a.gitSync.applyingSpace == id {

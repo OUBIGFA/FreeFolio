@@ -132,6 +132,7 @@ func (e *Editor) FormattingMenu(m *ui.Menu) {
 		return
 	}
 	leaf := e.Engine.LeafAt(e.Caret)
+	e.blockBackgroundMenu(m)
 
 	style := e.Engine.CurrentStyle()
 	m.Submenu(i18n.T("文字"), func(sub *ui.Menu) {

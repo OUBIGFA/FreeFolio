@@ -660,6 +660,15 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 				e = inspectErr
 			}
 		}
+		if action == "push" || action == "pull" || action == "sync" || action == "finish" {
+			var confirmed map[string]string
+			if e == nil && g != nil {
+				confirmed, e = g.ConfirmedFiles(ctx, root, cfg.Binding)
+			}
+			if receiptErr := gitsync.SaveReceipt(filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state"), root, cfg.Binding, confirmed, e); receiptErr != nil {
+				e = errors.Join(e, receiptErr)
+			}
+		}
 		return func() {
 			if repo.Root != "" {
 				gs.applyGitRepo(id, repo)

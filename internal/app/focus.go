@@ -2,6 +2,7 @@ package app
 
 import (
 	"image"
+	"strings"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
@@ -257,6 +258,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		NoAutoPair:       a.prefs.NoAutoPair,
 		AutoSpace:        a.prefs.AutoSpace,
 		CodeNoWrap:       a.prefs.CodeNoWrap,
+		CopyPlainText:    a.prefs.CopyPlainText,
 		NoWideTables:     a.prefs.NoWideTables,
 		EmojiSuggest:     suggestEmoji,
 		Resizing:         a.splitResizing || a.qa.resizing,
@@ -267,6 +269,9 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		DropFiles:        func(paths []string, at int) { run(func() { a.editorFileDrop(d, paths, at) }) },
 		PasteImage:       func(data []byte) { run(func() { a.pasteImage(data) }) },
 		LoadImage:        func(url string) editor.ImageResource { return a.imageResourceFor(d, url) },
+		ProbeImage:       func(url string) editor.ImageResource { return d.probeImage(url, a.asyncPost()) },
+		LoadNoteSection:  func(ref string) (editor.NoteSection, error) { return a.sections.load(d, ref) },
+		OpenNoteSection:  func(ref string) { a.sections.open(d, ref) },
 		OpenVideo:        openVideo,
 		ReplaceImage:     func(id, url string) { a.pickReplacementImage(d, id, url) },
 		RevealImage:      func(url string) { a.revealImage(d, url) },
@@ -275,19 +280,28 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		OpenWiki:         func(name string) { a.navigateInPane(d, func() { a.links.openWiki(name) }) },
 		OpenTag:          func(tag string) { run(func() { a.links.openTag(tag) }) },
 		PreviewWiki:      func(name string) editor.WikiPreview { return a.links.previewWikiFor(d, name) },
-		WikiSuggest:      func(typed string) []editor.WikiItem { return a.links.wikiSuggestFor(d, typed) },
-		PropertyTypes:    a.prefs.PropertyTypes[d.space.ID],
-		SetPropertyType:  func(name, kind string) error { return a.links.setPropertyTypeFor(d, name, kind) },
-		PropertyTags:     func() []string { return a.links.propertyTagsFor(d) },
-		Footer:           func(c *ui.Context) { a.links.pageFooterFor(c, d) },
-		Typewriter:       a.prefs.Typewriter,
-		DrawAnnotations:  a.prefs.DrawAnnotations,
-		Dim:              focus && !a.prefs.NoDim,
-		PickCover:        func(done func(string)) { run(func() { a.pickCover(done) }) },
-		Bindings:         a.editorBindings(),
-		Outline:          !a.prefs.OutlineClosed,
-		SetOutline:       a.setOutline,
-		Bookmarks:        a.bookmarks.marksOf(d),
+		WikiSuggest: func(typed string) []editor.WikiItem {
+			if target, q, ok := strings.Cut(typed, "#"); ok {
+				return a.sections.headings(d, target, q)
+			}
+			return a.links.wikiSuggestFor(d, typed)
+		},
+		PropertyTypes:   a.prefs.PropertyTypes[d.space.ID],
+		SetPropertyType: func(name, kind string) error { return a.links.setPropertyTypeFor(d, name, kind) },
+		PropertyTags:    func() []string { return a.links.propertyTagsFor(d) },
+		Footer:          func(c *ui.Context) { a.links.pageFooterFor(c, d) },
+		Typewriter:      a.prefs.Typewriter,
+		DrawAnnotations: a.prefs.DrawAnnotations,
+		Dim:             focus && !a.prefs.NoDim,
+		PickCover:       func(done func(string)) { run(func() { a.pickCover(done) }) },
+		Bindings:        a.editorBindings(),
+		Outline:         !a.prefs.OutlineClosed,
+		OutlineLeft:     a.prefs.OutlineLeft,
+		OutlineWidth:    a.prefs.OutlineWidth,
+		OutlineDensity:  a.prefs.OutlineDensity,
+		Minimap:         a.prefs.Minimap,
+		SetOutline:      a.setOutline,
+		Bookmarks:       a.bookmarks.marksOf(d),
 		ToggleBookmark: func(id string) {
 			a.bookmarks.toggleBookmark(d, id)
 		},

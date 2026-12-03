@@ -1,6 +1,9 @@
 package document
 
-import "strings"
+import (
+	"github.com/OUBIGFA/FreeFolio/internal/wiki"
+	"strings"
+)
 
 // SetPageIcon gives the page an icon, an emoji, or none, as one step of the
 // history.
@@ -62,6 +65,18 @@ func (e *Engine) MapText(change func(string) string) bool {
 		var walk func([]*Block)
 		walk = func(blocks []*Block) {
 			for _, b := range blocks {
+				// Section references are text-bearing links stored in an image
+				// block; apply text edits to their serialized reference as well.
+				if b.Kind == "image" {
+					if _, _, ok := wiki.ParseSectionRef(b.URL); ok {
+						raw := "![[" + b.URL + "|" + b.Text() + "]]"
+						updated := change(raw)
+						if refs := wiki.Embeds(updated); updated != raw && len(refs) == 1 {
+							b.URL = refs[0].Target + "#" + refs[0].Heading
+							b.Runs = []Run{{Text: refs[0].Label}}
+						}
+					}
+				}
 				MapBlockRunText(b, nil, change)
 				walk(b.Children)
 			}

@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
@@ -404,6 +405,9 @@ func (e *Editor) exportVectorRows(
 		if r.leaf.Block != nil && r.leaf.Block.Kind == "raw" && isHTMLCommentBlock(r.leaf.Block.Text()) {
 			continue
 		}
+		if b := r.leaf.Block; b != nil && document.AllowsBlockBackground(b.Kind) && b.Background != "" {
+			vp.FillRect(px(r.rect.X), py(r.rect.Y), pw(r.rect.W), ph(r.rect.H), 4*sc, pdfRGBA(pg.CellFills[b.Background]))
+		}
 		if r.board != nil && r.board.board != nil {
 			if err := ExportBoardVector(vp, r.board.board.Scene, whiteboard.Box{X: px(r.rect.X), Y: py(r.rect.Y + 8), W: pw(r.rect.W), H: ph(r.rect.H - 24)}, o.BoardOptions); err != nil {
 				e.exportErr = err
@@ -560,6 +564,9 @@ func (e *Editor) exportVectorFormula(
 	sc := min(sx, sy) * float64(scale)
 	px := func(x float32) float64 { return float64(docX+x*scale) * sx }
 	py := func(y float32) float64 { return float64(docY+(box.Ascent+y)*scale-top+paperMargin) * sy }
+	drawRule := func(x, y, w, h float32) {
+		vp.FillRect(px(x), py(y), float64(w*scale)*sx, float64(h*scale)*sy, 0, pdfRGBA(t.Text))
+	}
 	for _, op := range box.Ops {
 		switch op.Kind {
 		case "text":
@@ -568,12 +575,46 @@ func (e *Editor) exportVectorFormula(
 				col = t.Danger
 			}
 			st := pdf.TextStyle{Family: pdf.FontMath, Bold: op.Bold, Italic: op.Italic}
-			if op.Italic {
+			if op.Face == tex.FaceAMS {
+				st.Family = pdf.FontMathAMS
+			} else if op.Italic {
 				st.Family = pdf.FontMathItalic
 			}
-			vp.DrawText(op.Text, px(op.X), py(op.Y), 0, float64(op.Size*scale)*sy, st, pdfRGBA(col))
+			if op.Unicode != 0 {
+				glyph, _ := utf8.DecodeRuneInString(op.Text)
+				vp.DrawMappedGlyph(glyph, op.Unicode, px(op.X), py(op.Y), float64(op.Size*scale)*sy, st, pdfRGBA(col))
+			} else {
+				vp.DrawText(op.Text, px(op.X), py(op.Y), 0, float64(op.Size*scale)*sy, st, pdfRGBA(col))
+			}
 		case "rule":
-			vp.FillRect(px(op.X), py(op.Y), float64(op.W*scale)*sx, float64(op.H*scale)*sy, 0, pdfRGBA(t.Text))
+			drawRule(op.X, op.Y, op.W, op.H)
+		case "dash-h", "dash-v":
+			op.DashRects(drawRule)
+		case "frame":
+			w := float64(op.W*scale) * sx
+			h := float64(op.H*scale) * sy
+			if w <= 0 || h <= 0 {
+				continue
+			}
+			stroke := min(max(0.5, float64(op.Width)*sc), min(w, h)/2)
+			vp.StrokeRect(px(op.X)+stroke/2, py(op.Y)+stroke/2, max(0, w-stroke), max(0, h-stroke), 0, stroke, pdfRGBA(t.Text), false)
+		case "outline":
+			segs := make([]pdf.PathSegment, 0, len(op.Outline))
+			for _, step := range op.Outline {
+				x, y := px(op.X+step.P[0]), py(op.Y+step.P[1])
+				switch step.Verb {
+				case tex.PathMove:
+					segs = append(segs, pdf.PathSegment{Op: 0, X0: x, Y0: y})
+				case tex.PathLine:
+					segs = append(segs, pdf.PathSegment{Op: 1, X0: x, Y0: y})
+				case tex.PathCurve:
+					segs = append(segs, pdf.PathSegment{Op: 3, X0: px(op.X + step.C1[0]), Y0: py(op.Y + step.C1[1]),
+						X1: px(op.X + step.C2[0]), Y1: py(op.Y + step.C2[1]), X2: x, Y2: y})
+				case tex.PathClose:
+					segs = append(segs, pdf.PathSegment{Op: 4})
+				}
+			}
+			vp.DrawPath(segs, pdfRGBA(t.Text), [4]uint8{}, 0, false)
 		case "path":
 			if len(op.Points) < 2 {
 				continue

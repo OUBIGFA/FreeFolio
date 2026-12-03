@@ -64,6 +64,9 @@ func (s Settings) Signature() string {
 // NewProvider selects an actual wire adapter, not merely a different URL.
 // Several API keys share one connection through a key pool.
 func (s Settings) NewProvider() Provider {
+	if s.Protocol == Responses || s.Protocol == Chat || s.Protocol == "" {
+		s.Session = openCodeSession(s.BaseURL, s.Session)
+	}
 	if s.Protocol != ChatGPT && len(s.APIKeys) > 1 {
 		return &keyPool{settings: s, keys: s.keyOrder()}
 	}

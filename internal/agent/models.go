@@ -193,6 +193,9 @@ func (s Settings) request(ctx context.Context, method, endpoint string, body any
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if method == http.MethodPost && s.Protocol == Responses {
+		applyOpenCodeHeaders(req, s.Session)
+	}
 	switch s.Protocol {
 	case Anthropic:
 		req.Header.Set("x-api-key", s.APIKey)
@@ -204,7 +207,7 @@ func (s Settings) request(ctx context.Context, method, endpoint string, body any
 			req.Header.Set("Authorization", "Bearer "+s.APIKey)
 		}
 	}
-	client := *s.httpClient()
+	client := *sessionHTTPClient(s.httpClient())
 	if s.Protocol == ChatGPT {
 		// An OAuth grant is restricted to the official resource. Never forward
 		// its bearer token to a redirected endpoint, including the same host.

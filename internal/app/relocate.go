@@ -32,6 +32,10 @@ type movingDocument struct {
 // are rolled back if a resource cannot be published; originals on another disk
 // remain untouched until the caller trashes them after this function succeeds.
 func (a *App) moveWithResources(src *space.Space, rel string, dst *space.Space, dir string) (to string, copied bool, err error) {
+	return a.relocateWithResources(src, rel, dst, dir, "")
+}
+
+func (a *App) relocateWithResources(src *space.Space, rel string, dst *space.Space, dir, rename string) (to string, copied bool, err error) {
 	if dst.IsExternal() {
 		return "", false, errors.New(i18n.T("外部空间只记录文件，不能作为移动目标"))
 	}
@@ -54,7 +58,9 @@ func (a *App) moveWithResources(src *space.Space, rel string, dst *space.Space, 
 			a.reopenResidentPDFs(dst, to)
 		}
 	}()
-	if src.ID == dst.ID {
+	if rename != "" {
+		to, err = renameFile(src, rel, rename)
+	} else if src.ID == dst.ID {
 		to, err = vault.Move(sourceRoot, sourcePath, dir)
 	} else {
 		to, copied, err = vault.MoveTo(sourceRoot, sourcePath, dst.Root, dir)
@@ -165,6 +171,11 @@ func (a *App) moveWithResources(src *space.Space, rel string, dst *space.Space, 
 					case strings.HasPrefix(clean, assetsDir+"/"):
 						orig = strings.TrimPrefix(clean, assetsDir+"/")
 					}
+				}
+				if dst.PerDocAssets && dst.SharedAttachments == "" && !dst.BesideNote {
+					destDir = path.Join(targetDir, strings.TrimSuffix(path.Base(target), path.Ext(target))+".assets")
+					useFolder = true
+					orig = path.Base(unescapeImagePath(old))
 				}
 				if original {
 					orig = assetName(filepath.Base(file))

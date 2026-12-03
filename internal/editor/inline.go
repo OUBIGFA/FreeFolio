@@ -375,7 +375,7 @@ func (e *Editor) buildEditingInlineMath(b *document.Block, text string, font ui.
 	if shape.Width > 0 {
 		availW = max(1, shape.Width-30)
 	}
-	box, err := tex.LayoutInlineWidth(src, font.Size*1.1, availW, e.measureMath)
+	box, err := tex.LayoutInlineWidth(src, font.Size*1.1, availW, e.mathMeasurer())
 	if err == nil {
 		obj.box = &box
 		if availW > 0 {
@@ -436,7 +436,7 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 			if shape.Width > 0 {
 				availW = max(1, shape.Width-4)
 			}
-			box, err := tex.LayoutInlineWidth(token.source, font.Size*1.1, availW, e.measureMath)
+			box, err := tex.LayoutInlineWidth(token.source, font.Size*1.1, availW, e.mathMeasurer())
 			if err != nil {
 				continue
 			}

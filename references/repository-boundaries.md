@@ -14,7 +14,7 @@
 
 | 路径或类别 | 处理方式 | 公开理由或风险 | 验证方式 |
 | --- | --- | --- | --- |
-| 应用源码、测试、`cmd/`、`internal/`、`tools/` | Git 跟踪 | 可审查、可构建的核心输入 | `tools/check_repo.py` 与 Go 测试 |
+| 应用源码、测试、`cmd/`、`internal/`、`tools/`、`extensions/web-clipper/` 的源文件及依赖锁 | Git 跟踪 | 可审查、可构建的核心输入 | `tools/check_repo.py` 与 Go 测试 |
 | `go.mod`、`go.sum`、`mygo.json`、`LICENSE`、`CHANGELOG.md` | Git 跟踪 | 依赖锁定、打包元数据与许可依据 | `tools/check_repo.py` 校验 `go-mod.json` |
 | `assets/FreeFolio-logo.png` | Git 跟踪并精确登记 | 维护者自供 FreeFolio 品牌图，从 `dist/` 复制至受跟踪路径 | `references/repository-exceptions.json` SHA-256 |
 | `resources/icon.*`、`internal/app/assets/ghost/*.png`、`internal/app/testdata/qabot/*.png`、`internal/editor/fonts/*.ttf` | Git 跟踪并精确登记 | 打包图标、原生幽灵动画素材、测试夹具与嵌入式 KaTeX 字体 | `references/repository-exceptions.json` SHA-256 |
@@ -59,3 +59,5 @@ python -X utf8 -m unittest discover -s tests/repository -v
 单个跟踪文件默认不超过 10 MiB。确实无法拆分的已登记二进制（如中文手绘字体）须在[例外清单](repository-exceptions.json)中设置 `"allowOversize": true`，硬上限为 20 MiB。
 
 仓库卫生检查仅验证 Git 暂存索引边界、忽略规则、编码/JSON、秘钥与本机路径模式、二进制登记及上游/依赖清单一致性；应用编译、全量 Go 测试与桌面界面验收须单独运行并如实报告覆盖范围。
+
+浏览器剪藏扩展的 `node_modules/`、`dist/` 与 `release/` 由扩展目录内 `.gitignore` 排除；扩展来源许可与打包许可文本入库。安装包仍只包含原生桌面程序，浏览器扩展单独提供本地测试包。

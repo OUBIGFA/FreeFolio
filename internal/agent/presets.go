@@ -58,6 +58,7 @@ func PresetOf(id string) Preset {
 
 // Settings are what is needed to ask a model.
 type Settings struct {
+	Session                string
 	BaseURL, Model, APIKey string
 	// APIKeys are all of the connection's keys, APIKey being the first; with
 	// more than one, KeyStrategy picks the key of each request.
@@ -141,5 +142,5 @@ func (s Settings) CheckService() error {
 func (s Settings) Provider() *ChatCompletions {
 	u, _ := url.Parse(strings.TrimSpace(s.BaseURL))
 	replay := u != nil && (u.Hostname() == "api.deepseek.com" || strings.HasSuffix(u.Hostname(), ".deepseek.com"))
-	return &ChatCompletions{BaseURL: strings.TrimSpace(s.BaseURL), Model: strings.TrimSpace(s.Model), APIKey: strings.TrimSpace(s.APIKey), ReplayReasoning: replay, Client: s.Client, Parameters: s.Parameters, Capabilities: s.Capabilities, Vendor: s.Vendor}
+	return &ChatCompletions{Session: openCodeSession(s.BaseURL, s.Session), BaseURL: strings.TrimSpace(s.BaseURL), Model: strings.TrimSpace(s.Model), APIKey: strings.TrimSpace(s.APIKey), ReplayReasoning: replay, Client: s.Client, Parameters: s.Parameters, Capabilities: s.Capabilities, Vendor: s.Vendor}
 }

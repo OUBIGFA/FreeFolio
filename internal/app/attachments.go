@@ -239,6 +239,9 @@ func writeAssetForTarget(d *document, dir, name string, data []byte, written fun
 		root, writeDir, urlDir, folderMode = shared, "", "", false
 	} else if d.space.BesideNote {
 		writeDir, urlDir, folderMode = path.Dir(nameOnDisk), "", false
+	} else if d.space.PerDocAssets {
+		urlDir = strings.TrimSuffix(path.Base(nameOnDisk), path.Ext(nameOnDisk)) + ".assets"
+		writeDir, folderMode = path.Join(path.Dir(nameOnDisk), urlDir), false
 	}
 	base := assetName(name)
 	ext := path.Ext(base)

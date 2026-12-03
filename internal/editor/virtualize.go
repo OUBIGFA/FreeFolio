@@ -261,7 +261,7 @@ func (e *Editor) cachedTableNaturalWidths(b *document.Block, padX float32) cache
 				lineW += estimateSegmentAdvance(txt[cur:tk.start], fontSize)
 				a, z := document.Len(txt[:tk.start]), document.Len(txt[:tk.end])
 				if tk.note == "" && tokenAllowed(cell, a, z) {
-					if box, err := tex.LayoutInline(tk.source, fontSize*1.1, e.measureMath); err == nil {
+					if box, err := tex.LayoutInline(tk.source, fontSize*1.1, e.mathMeasurer()); err == nil {
 						mw := box.W + 8
 						lineW += mw
 						lineMathW += mw
@@ -515,6 +515,9 @@ func (e *Editor) tableSpanWidths(b *document.Block, pageW, bodyW float32, widths
 }
 
 func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, winTop, winBottom float32, leafOf func(string) document.Leaf, cellTop *float32, header *bool, blockLayout func(*document.Block, float32, float32, float32) float32) float32 {
+	if len(b.Children) == 0 || b.Children[0] == nil || len(b.Children[0].Children) == 0 {
+		return 0
+	}
 	z := e.zoomFactor()
 	padX, padY, minRow, extra := float32(14)*z, float32(7)*z, float32(42)*z, float32(4)*z
 	if e.mapTablePreview {
@@ -576,7 +579,11 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 			var cells []decoration
 			for ri, tr := range b.Children {
 				for ci, cell := range tr.Children {
-					if covered[cell] {
+					if ci >= cols || covered[cell] {
+						continue
+					}
+					leaf := leafOf(cell.ID)
+					if leaf.Block == nil {
 						continue
 					}
 					spanCols, spanRows := document.Span(cell)
@@ -584,7 +591,7 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 					rect := ui.Rect{X: colEdges[ci], Y: rowEdges[ri], W: colEdges[ci+spanCols] - colEdges[ci], H: rowEdges[ri+spanRows] - rowEdges[ri]}
 					e.rows = append(e.rows, row{
 						leafRevision: e.Revision(),
-						leaf:         leafOf(cell.ID),
+						leaf:         leaf,
 						rect:         rect,
 						x:            colEdges[ci] + padX,
 						y:            rect.Y + padY,
@@ -619,7 +626,7 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 		*header = ri == 0
 		*cellTop = rowTop
 		for ci, cell := range tr.Children {
-			if covered[cell] {
+			if ci >= cols || covered[cell] {
 				continue
 			}
 			spanCols, spanRows := document.Span(cell)
@@ -627,6 +634,9 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 			cw := colEdges[ci+spanCols] - colEdges[ci]
 			index := len(e.rows)
 			h := blockLayout(cell, colEdges[ci]+padX, 0, max(24, cw-2*padX)) + extra
+			if len(e.rows) <= index {
+				continue
+			}
 			spots = append(spots, placed{index, ri, ci, spanRows, spanCols, h, cell})
 			if spanRows == 1 {
 				heights[ri] = max(heights[ri], h)
@@ -707,8 +717,8 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 		m.font.Weight = 500
 		m.top = []float32{26, 22, 20, 18, 18, 16}[level-1] * z
 		m.bottom = []float32{10, 8, 8, 8, 8, 8}[level-1] * z
-		if len(e.Doc.Blocks) > 0 && e.Doc.Blocks[0].ID == b.ID {
-			// The first heading is the page title: 34 on 55.25.
+		if b.Level == 1 && len(e.Doc.Blocks) > 0 && e.Doc.Blocks[0].ID == b.ID {
+			// Only a leading H1 is the page title; H2–H6 keep their normal metrics.
 			m.font.Size, m.font.Weight, m.font.LineHeight = 34*z, 500, 55.25/34
 			m.top, m.bottom = 0, 22*z
 		}
@@ -1126,7 +1136,11 @@ func (e *Editor) materializeTable(rowIndex int, owner string, o Options) bool {
 	}
 	leaves := make(map[string]document.Leaf, to-from)
 	for k := from; k < to; k++ {
-		leaf, ok := e.Engine.LeafByID(e.indexedRow(k).leaf.Block.ID)
+		rk := e.indexedRow(k)
+		if rk.leaf.Block == nil {
+			return false
+		}
+		leaf, ok := e.Engine.LeafByID(rk.leaf.Block.ID)
 		if !ok {
 			return false
 		}

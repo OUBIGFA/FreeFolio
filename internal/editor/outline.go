@@ -44,11 +44,13 @@ const (
 )
 
 type outlineState struct {
-	open     bool // the host's choice, for outlineBeside
-	set      func(bool)
-	mode     outlineMode
-	floating bool    // the floating outline is showing
-	width    float32 // panel width available inside this editor pane
+	left      bool
+	rowHeight float32
+	open      bool // the host's choice, for outlineBeside
+	set       func(bool)
+	mode      outlineMode
+	floating  bool    // the floating outline is showing
+	width     float32 // panel width available inside this editor pane
 	// buttonTop is where both the « and the ≡ buttons sit, so collapsing
 	// and opening keep the pointer on the button.
 	buttonTop float32
@@ -140,6 +142,19 @@ func (e *Editor) hasBookmarks() bool {
 func (e *Editor) fitOutline(o Options) {
 	s := &e.outlineState
 	s.open, s.set = o.Outline, o.SetOutline
+	s.left = o.OutlineLeft
+	s.rowHeight = 28
+	if o.OutlineDensity == "compact" {
+		s.rowHeight = 24
+	}
+	if o.OutlineDensity == "comfortable" {
+		s.rowHeight = 36
+	}
+	width := o.OutlineWidth
+	if width == 0 {
+		width = outlineWidth
+	}
+	width = min(400, max(160, width))
 	s.mode = outlineOff
 	if s.set == nil || !(e.hasHeadings() || e.hasBookmarks()) {
 		s.floating, s.panelHovered = false, false
@@ -150,18 +165,26 @@ func (e *Editor) fitOutline(o Options) {
 	// offscreen tables neither close the outline nor require a document scan.
 	for i := range e.visibleRows(0) {
 		r := e.indexedRow(i).rect
-		margin = min(margin, o.Width-r.X-r.W)
+		if s.left {
+			margin = min(margin, r.X)
+		} else {
+			margin = min(margin, o.Width-r.X-r.W)
+		}
 	}
 	for i := range e.visibleDecorations(0) {
 		r := e.indexedDecoration(i).rect
-		margin = min(margin, o.Width-r.X-r.W)
+		if s.left {
+			margin = min(margin, r.X)
+		} else {
+			margin = min(margin, o.Width-r.X-r.W)
+		}
 	}
 	available := margin - outlineGutter
 	s.mode = outlineFloating
-	s.width = min(outlineWidth, o.Width)
+	s.width = min(width, o.Width)
 	if available >= outlineMinWidth {
 		s.mode = outlineBeside
-		s.width = min(outlineWidth, available)
+		s.width = min(width, available)
 		s.floating, s.panelHovered = false, false
 	}
 	s.buttonTop = pageTop + 12
@@ -252,6 +275,9 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	if shown < 1 {
 		open := ui.ButtonBase(c.Key("outline-open")).Absolute().Right(barWidth+24).Top(s.buttonTop).Size(28, 28).Radius(8).Center().
 			Label(i18n.T("展开目录")).Tooltip(i18n.T("展开目录")).KeepFocus().Cursor(ui.CursorPointer).Opacity(1 - shown)
+		if s.left {
+			open.Left(barWidth + 24)
+		}
 		color := t.Text.Alpha(.55)
 		if open.Hovered() {
 			open.Background(t.Text.Alpha(.06))
@@ -273,6 +299,9 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	}
 	panel := ui.Column(c.Key("outline")).Absolute().Right(barWidth).Top(0).Width(s.width).Height(e.viewport).
 		Padding(s.buttonTop, 24, bottom, 20).Gap(12).Opacity(shown)
+	if s.left {
+		panel.Left(barWidth)
+	}
 	panel.Children(func() {
 		close := ui.ButtonBase(c.Key("outline-close")).Size(28, 28).Radius(8).Center().AlignSelf(ui.End).
 			Label(i18n.T("收起目录")).Tooltip(i18n.T("收起目录")).KeepFocus().Cursor(ui.CursorPointer)
@@ -320,6 +349,9 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 	rail := ui.ButtonBase(c.Key("outline-open")).Absolute().Right(right).Top(s.buttonTop).
 		Width(railWidth).Height(float32(count)*step + 12).
 		Label(i18n.T("展开目录")).KeepFocus().Cursor(ui.CursorPointer).Expanded(s.floating)
+	if s.left {
+		rail.Left(right)
+	}
 	railHovered := rail.Hovered()
 	rail.Draw(func(p *ui.Painter, r ui.Rect) {
 		for i := range count {
@@ -349,10 +381,13 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 	// As tall as its entries, within floatPanelMax of the view: the list
 	// scrolls past that.
 	panel := ui.Column(c.Key("outline")).Absolute().Right(right).Top(s.buttonTop-6).
-		Width(min(float32(outlineWidth), s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8).Radius(10).
+		Width(max(80, s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8).Radius(10).
 		Background(e.page.Popover).Border(1, t.Text.Alpha(.12)).KeepFocus().
 		Role(ui.RoleDialog).Label(i18n.T("目录")).Opacity(shown)
 	panel.Children(func() { e.outlineList(c) })
+	if s.left {
+		panel.Left(right)
+	}
 	s.panelHovered = panel.Hovered()
 	if s.floating && !railHovered && panel.PressedOutside() || s.floating && c.Shortcut(0, ui.KeyEscape) {
 		s.floating = false
@@ -444,8 +479,8 @@ func (e *Editor) outlineList(c *ui.Context) {
 		// Y may be set past the end (the container clamps it as it lays
 		// out); MaxY is how far the last frame let it go.
 		y := max(0, min(s.list.Y, s.list.MaxY))
-		from = min(len(e.outline), max(0, int(y/outlineRow)-outlineSpare))
-		to = min(len(e.outline), from+int(e.viewport/outlineRow)+2*outlineSpare)
+		from = min(len(e.outline), max(0, int(y/s.rowHeight)-outlineSpare))
+		to = min(len(e.outline), from+int(e.viewport/s.rowHeight)+2*outlineSpare)
 	}
 	dragAt := -1
 	if s.dragging != "" {
@@ -466,12 +501,12 @@ func (e *Editor) outlineList(c *ui.Context) {
 				return
 			}
 			if a > cursor {
-				ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(a-cursor) * outlineRow)
+				ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(a-cursor) * s.rowHeight)
 			}
 			for i := a; i < z; i++ {
 				item := *e.indexedOutline(i)
 				on := i == active
-				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(outlineRow).Radius(8).
+				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(s.rowHeight).Radius(8).
 					Padding(0, 12, 0, 8+float32(min(item.level-top, 4))*outlineIndent).
 					Label(i18n.T("跳到 ") + item.text).Tooltip(item.text).KeepFocus().Cursor(ui.CursorPointer)
 				if item.id != title {
@@ -505,7 +540,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 					}
 					ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
 						if om := e.outlineMathRow(item, weight); om != nil {
-							ui.Box(c.Key("outline-math:" + item.id)).Height(outlineRow).MinWidth(0).Shrink(1).Grow(1).
+							ui.Box(c.Key("outline-math:" + item.id)).Height(s.rowHeight).MinWidth(0).Shrink(1).Grow(1).
 								Draw(func(p *ui.Painter, r ui.Rect) { e.paintOutlineMath(p, r, om, color, weight, t) })
 						} else {
 							ui.Text(c, item.text).FontSize(14).FontWeight(weight).TextColor(color).SingleLine().MinWidth(0).Shrink(1)
@@ -526,7 +561,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 			rows(dragAt, dragAt+1)
 		}
 		if cursor < len(e.outline) {
-			ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(len(e.outline)-cursor) * outlineRow)
+			ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(len(e.outline)-cursor) * s.rowHeight)
 		}
 		// Below the last heading: the end of the document.
 		end := ui.Box(c.Key("outline-end")).Height(16)
@@ -596,7 +631,7 @@ func (e *Editor) outlineMathRow(item outlineItem, weight int) *outlineMathLayout
 	var objs []outlineMathObj
 	pos, visIdx := 0, 0
 	for _, tok := range tokens {
-		box, err := tex.LayoutInline(tok.source, mathFontSize, e.measureMath)
+		box, err := tex.LayoutInline(tok.source, mathFontSize, e.mathMeasurer())
 		if err != nil {
 			continue
 		}

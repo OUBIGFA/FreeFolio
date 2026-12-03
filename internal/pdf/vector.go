@@ -276,6 +276,16 @@ func (vp *VectorPage) DrawCircle(cx, cy, r float64, fill, stroke [4]uint8, lineW
 // from (x, baselineY). If targetW > 0, mild horizontal Tz scaling keeps long
 // or CJK lines cleanly inside their Native-UI measured box without clipping.
 func (vp *VectorPage) DrawText(text string, x, baselineY, targetW, size float64, style TextStyle, c [4]uint8) {
+	vp.drawText(text, 0, x, baselineY, targetW, size, style, c)
+}
+
+// DrawMappedGlyph preserves the semantic Unicode value when an embedded font
+// stores the desired outline under another code point.
+func (vp *VectorPage) DrawMappedGlyph(glyph, unicode rune, x, baselineY, size float64, style TextStyle, c [4]uint8) {
+	vp.drawText(string(unicode), glyph, x, baselineY, 0, size, style, c)
+}
+
+func (vp *VectorPage) drawText(text string, glyph rune, x, baselineY, targetW, size float64, style TextStyle, c [4]uint8) {
 	if text == "" || size <= 0 || c[3] == 0 {
 		return
 	}
@@ -293,7 +303,11 @@ func (vp *VectorPage) DrawText(text string, x, baselineY, targetW, size float64,
 		if r == '\u200b' || r == '\ufeff' || r == '\r' || r == '\n' {
 			continue
 		}
-		if ref, ok := vp.writer.fm.resolveRune(r, style, vp.writer.allocID); ok {
+		display := r
+		if glyph != 0 {
+			display = glyph
+		}
+		if ref, ok := vp.writer.fm.resolveRune(r, display, style, vp.writer.allocID); ok {
 			parts = append(parts, piece{
 				isType3: true,
 				alias:   ref.subset.alias,

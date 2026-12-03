@@ -35,6 +35,7 @@ type ImageResource struct {
 	Bitmap        *ui.Bitmap
 	Width, Height int
 	Loading       bool
+	Deferred      bool // dimensions are known; pixels wait until this image is visible
 	LoadedAt      time.Time
 	Problem       ImageProblem
 	Local         bool
@@ -220,7 +221,17 @@ func (e *Editor) imageResource(src string, o Options) ImageResource {
 
 func (e *Editor) layoutImage(r *row, o Options) float32 {
 	b := r.leaf.Block
-	f := &imageFigure{resource: e.imageResource(b.URL, o), name: imageName(b.URL)}
+	resource := ImageResource{}
+	if !e.printing && o.ProbeImage != nil {
+		if cached, ok := e.images[b.URL]; ok && !cached.Deferred {
+			resource = cached
+		} else {
+			resource = o.ProbeImage(b.URL)
+		}
+	} else {
+		resource = e.imageResource(b.URL, o)
+	}
+	f := &imageFigure{resource: resource, name: imageName(b.URL)}
 	r.picture = f
 	x, y, w := r.rect.X, r.rect.Y+16, r.rect.W
 	iw, ih := 0, 0
@@ -340,6 +351,30 @@ func (e *Editor) layoutImage(r *row, o Options) float32 {
 		r.rect.H = y + f.bounds.H - r.rect.Y + 18
 	}
 	return r.rect.H
+}
+
+// syncVisibleImages resolves pixels only after block geometry identifies the
+// visible region. Dimensions stay stable while asynchronous decoding finishes.
+func (e *Editor) syncVisibleImages(c *ui.Context, o Options) bool {
+	if o.ProbeImage == nil || o.LoadImage == nil || e.printing {
+		return false
+	}
+	changed := false
+	for i := range e.visibleRows(1) {
+		r := e.indexedRow(i)
+		if r.picture == nil || r.leaf.Block == nil || !r.picture.resource.Deferred {
+			continue
+		}
+		url := r.leaf.Block.URL
+		resource := o.LoadImage(url)
+		e.images[url] = resource
+		r.picture.resource = resource
+		// Errors also replace the loading placeholder with recovery actions.
+		e.ready = false
+		changed = true
+		c.After(0)
+	}
+	return changed
 }
 
 func (e *Editor) paintImage(p *ui.Painter, bounds ui.Rect, row row, t *ui.Theme) {
@@ -811,9 +846,15 @@ func (e *Editor) embedNotice(c *ui.Context, key string, row row, o Options) {
 }
 
 func (e *Editor) ClearImages() {
-	if e == nil || e.images == nil {
+	if e == nil {
 		return
 	}
+	for _, section := range e.noteSections {
+		if section.editor != nil {
+			section.editor.ClearImages()
+		}
+	}
+	e.noteSections = nil
 	clear(e.images)
 	clear(e.htmls)
 	clear(e.cache)

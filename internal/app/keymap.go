@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -87,6 +88,10 @@ var bindings = []binding{
 }
 
 func init() {
+	for i, label := range []string{"正文", "一级标题", "二级标题", "三级标题", "四级标题", "五级标题", "六级标题"} {
+		bindings = append(bindings, binding{id: fmt.Sprintf("heading-%d", i), label: label, editor: true})
+	}
+	bindings = append(bindings, binding{id: "copy-plain", label: "复制为纯文本", editor: true})
 	defaults := editor.DefaultBindings()
 	for i, b := range bindings {
 		if b.editor {
@@ -100,7 +105,6 @@ func init() {
 var fixedShortcuts = []struct{ keys, label string }{
 	{"⌃1…⌃9 / ⌘1…⌘9", "切换到第 N 个空间"},
 	{"⌃⇧1…⌃⇧4", "切换到第 N 个分屏"},
-	{"⌥⌘0…⌥⌘6", "正文 / 标题 1–6"},
 	{"⌘Z / ⇧⌘Z", "撤销 / 重做"},
 	{"⌘W", "关闭文档或标签页"},
 	{"⌘ 点击", "打开链接、[[双链]] 或 #标签"},
@@ -287,9 +291,7 @@ func reservedCombos() []editor.Combo {
 	for _, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6, ui.Key7, ui.Key8, ui.Key9} {
 		out = append(out, combo(ui.Cmd, k), combo(ui.Ctrl, k))
 	}
-	for _, k := range []ui.Key{ui.Key0, ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6} {
-		out = append(out, combo(ui.Cmd|ui.Alt, k))
-	}
+
 	for _, k := range []ui.Key{ui.Key1, ui.Key2, ui.Key3, ui.Key4} {
 		out = append(out, combo(ui.Ctrl|ui.Shift, k))
 	}

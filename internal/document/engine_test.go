@@ -1,6 +1,7 @@
 package document
 
 import (
+	"fmt"
 	"math/rand"
 	"reflect"
 	"strings"
@@ -103,7 +104,7 @@ func TestNestedTransactionsAndContainers(t *testing.T) {
 }
 
 func TestRejectUnsupportedOrCorruptFormat(t *testing.T) {
-	for _, text := range []string{`{"format":"arcmd","version":12,"blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":4,"icon":"🚀","blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":5,"cover":"../x.png","blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":5,"cover":"gradient:nope","blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":1,"blocks":[]}`, `{"format":"arcmd","version":1,"blocks":[{"id":"a","kind":"future"}]}`, `{"format":"arcmd","version":1,"blocks":[{"id":"a","kind":"paragraph","future":true}]}`, `{"format":"arcmd","version":1,"blocks":[{"id":"a","kind":"paragraph"},{"id":"a","kind":"paragraph"}]}`} {
+	for _, text := range []string{fmt.Sprintf(`{"format":"arcmd","version":%d,"blocks":[{"id":"a","kind":"paragraph"}]}`, CurrentVersion+1), `{"format":"arcmd","version":4,"icon":"🚀","blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":5,"cover":"../x.png","blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":5,"cover":"gradient:nope","blocks":[{"id":"a","kind":"paragraph"}]}`, `{"format":"arcmd","version":1,"blocks":[]}`, `{"format":"arcmd","version":1,"blocks":[{"id":"a","kind":"future"}]}`, `{"format":"arcmd","version":1,"blocks":[{"id":"a","kind":"paragraph","future":true}]}`, `{"format":"arcmd","version":1,"blocks":[{"id":"a","kind":"paragraph"},{"id":"a","kind":"paragraph"}]}`} {
 		if _, err := Decode(text); err == nil {
 			t.Fatal("accepted unsupported document", text)
 		}
@@ -783,7 +784,7 @@ func TestKbdMarkVersionAndExclusiveToggle(t *testing.T) {
 	if err != nil || !strings.Contains(s, `"kbd": true`) {
 		t.Fatal(s, err)
 	}
-	if _, err := Decode(strings.Replace(s, `"version": 11`, `"version": 10`, 1)); err == nil {
+	if _, err := Decode(strings.Replace(s, fmt.Sprintf(`"version": %d`, CurrentVersion), `"version": 10`, 1)); err == nil {
 		t.Fatal("accepted a key mark in v10")
 	}
 }

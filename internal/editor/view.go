@@ -52,6 +52,11 @@ const (
 )
 
 type Editor struct {
+	noteSections    map[string]*noteSectionCache
+	noteAncestors   map[string]bool
+	noteSectionRows []int
+	loadNoteSection func(string) (NoteSection, error)
+	openNoteSection func(string)
 	// Locked keeps the editor read-only for good: documents FreeFolio only
 	// shows through a converter, whose files it never writes. SetReadOnly
 	// cannot lift it and the lock button is disabled.
@@ -188,6 +193,7 @@ type Editor struct {
 	video                                        videoState
 	outline                                      []outlineItem
 	outlineState                                 outlineState
+	minimap                                      minimapState
 	pointer                                      ui.Point
 	pointerInside                                bool
 	copiedID                                     string
@@ -242,9 +248,11 @@ type Editor struct {
 	// source; the others show what the HTML says (htmlview.go).
 	htmlEditing, laidHTML string
 	// loadImage is the host's image loader, which images within text use.
-	loadImage   func(string) ImageResource
-	htmls       map[string]*htmlBox
-	laidFindKey string
+	copyPlainText bool
+	loadImage     func(string) ImageResource
+	probeImage    func(string) ImageResource
+	htmls         map[string]*htmlBox
+	laidFindKey   string
 	// laidProps is the propsKey the header was last laid out for.
 	laidProps string
 	// props are the frontmatter's properties as parsed from propsSource;
@@ -257,7 +265,7 @@ type Editor struct {
 	openWiki, openTag func(string)
 	maths             map[string]mathShape
 	tableWidths       map[string]cachedTableWidths
-	mathGlyphs        map[string]*ui.TextLayout
+	mathGlyphs        map[mathGlyphKey]mathGlyph
 	mermaids          map[string]mermaidShape
 	mermaidLayouts    map[string]*ui.TextLayout
 	codeLex           map[string]*codeLexCache
@@ -334,7 +342,9 @@ type Editor struct {
 }
 
 type row struct {
-	leafRevision uint64
+	noteSection    *noteSectionCache
+	noteSectionKey string
+	leafRevision   uint64
 	// foldH is the height a folded code block's text keeps, 0 unfolded.
 	foldH   float32
 	leaf    document.Leaf
@@ -594,6 +604,13 @@ type cachedShape struct {
 }
 
 type Options struct {
+	Minimap           bool
+	OutlineLeft       bool
+	OutlineWidth      float32
+	OutlineDensity    string
+	LoadNoteSection   func(string) (NoteSection, error)
+	OpenNoteSection   func(string)
+	RevealNoteSection func(string)
 	// HighlightBlocks is a view-only history overlay; it never changes content.
 	HighlightBlocks  map[string]bool
 	CreateWhiteboard func()
@@ -619,13 +636,15 @@ type Options struct {
 	FullWidth            bool
 	// Column is the text column's width, 0 for 820 and FullColumn for the
 	// page's. Code keeps its monospace.
-	FontFamily   string
-	DocTitle     string
-	Column       float32
-	Width        float32
-	Theme        *ui.Theme
-	LoadImage    func(string) ImageResource
-	LoadRawImage func(string) image.Image
+	FontFamily    string
+	DocTitle      string
+	Column        float32
+	Width         float32
+	Theme         *ui.Theme
+	LoadImage     func(string) ImageResource
+	ProbeImage    func(string) ImageResource
+	CopyPlainText bool
+	LoadRawImage  func(string) image.Image
 	// OpenVideo, when set, opens the video of a picture that is a video's
 	// poster (ImageResource.Video) to play in its place.
 	OpenVideo func(url string) (*ui.VideoPlayer, error)
@@ -819,7 +838,10 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	e.header.pickCover = o.PickCover
 	e.bookmarks.marks, e.bookmarks.toggle, e.bookmarks.label, e.bookmarks.key = o.Bookmarks, o.ToggleBookmark, o.LabelBookmark, o.BookmarkKey
 	e.reserved = o.Reserved
+	e.copyPlainText = o.CopyPlainText
+	e.loadNoteSection, e.openNoteSection = o.LoadNoteSection, o.OpenNoteSection
 	e.loadImage = o.LoadImage
+	e.probeImage = o.ProbeImage
 	e.openVideo = o.OpenVideo
 	e.sync()
 	if e.imageCaptionID != "" && e.Engine.LeafAt(e.Caret).Block.ID != e.imageCaptionID {
@@ -833,7 +855,17 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	e.watchInline()
 	pane := ui.Column(c).Grow(1).MinHeight(0).MinWidth(0)
 	e.reduceMotion = c.Preferences().ReduceMotion
+	if e.viewport <= 0 {
+		_, e.viewport = c.Size()
+	}
+	if e.noteSectionsStale() {
+		e.ready = false
+	}
 	e.layoutForView(c, o)
+	if e.syncVisibleImages(c, o) {
+		// Recovery controls depend on the resolved state as well as dimensions.
+		e.layout(o)
+	}
 	e.updateMotion(c.Now(), o)
 	e.pruneBlocks()
 	e.announceBlocks(c)
@@ -1023,6 +1055,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 				}
 				e.imageControls(c, o)
 				e.whiteboardControls(c, o)
+				e.noteSectionControls(c, o)
 				e.videoControls(c)
 				e.databaseControls(c, o)
 				e.bookmarkMarks(c)
@@ -1038,6 +1071,8 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		})
 		e.fitOutline(o)
 		e.outlineView(c, pane)
+		e.minimapReserve(o)
+		e.minimapView(c, pane, o.Theme, 0)
 		e.scrollEnds(c)
 		e.findBox(c)
 	})
@@ -1165,6 +1200,7 @@ func (e *Editor) layout(o Options) {
 	} else {
 		pageKey.page = e.laidPage.page
 	}
+	wasReady := e.ready
 	if !e.ready {
 		e.Engine.InvalidateIndex()
 	}
@@ -1199,13 +1235,33 @@ func (e *Editor) layout(o Options) {
 	e.handles = e.handles[:0]
 	e.resizers = e.resizers[:0]
 	hidden, foldable := inputs.hidden, inputs.foldable
-	blockLayout := e.blockLayouter(o, func(id string) document.Leaf { l, _ := e.Engine.LeafByID(id); return l }, hidden, false)
+	// A nested table can expose leaves after the previous layout's cached index.
+	// Refresh once on a miss before building row geometry from that index.
+	reindexed := !wasReady
+	leafOf := func(id string) document.Leaf {
+		if leaf, ok := e.Engine.LeafByID(id); ok {
+			return leaf
+		}
+		if !reindexed {
+			reindexed = true
+			e.Engine.InvalidateIndex()
+			if leaf, ok := e.Engine.LeafByID(id); ok {
+				return leaf
+			}
+		}
+		return document.Leaf{}
+	}
+	blockLayout := e.blockLayouter(o, leafOf, hidden, false)
 	y := e.layoutHeader(o)
 	anchorPlaced := false
 	e.outline = e.outline[:0]
 	e.foldButtons = e.foldButtons[:0]
 	e.handleEnds = e.handleEnds[:0]
 	wantLazyY := e.shouldVirtualize()
+	// Reserve geometry once when a long document first enters virtual layout.
+	if cap(e.rows) == 0 && wantLazyY && len(hidden) == 0 {
+		e.rows = make([]row, 0, e.Engine.LeafCount())
+	}
 	for i, b := range e.Doc.Blocks {
 		if hidden[b.ID] != "" {
 			continue
@@ -1299,8 +1355,12 @@ func (e *Editor) layout(o Options) {
 		e.rowIDs = make(map[string]int, len(e.rows))
 	}
 	clear(e.rowIDs)
+	e.noteSectionRows = nil
 	for i, r := range e.rows {
 		e.rowIDs[r.leaf.Block.ID] = i
+		if r.noteSection != nil {
+			e.noteSectionRows = append(e.noteSectionRows, i)
+		}
 	}
 	for id := range e.cache {
 		if _, ok := e.rowIDs[id]; !ok {
@@ -1346,14 +1406,17 @@ func (e *Editor) layout(o Options) {
 
 func (e *Editor) layoutOptions() Options {
 	return Options{
-		Theme:            &e.cacheTheme,
-		Page:             e.page,
-		Width:            e.width,
-		FontSize:         e.readingSize,
-		LineHeight:       e.readingLine,
-		FontFamily:       e.fontFamily,
-		Column:           e.laidPage.column,
-		CodeNoWrap:       e.codeNoWrap,
+		Theme:           &e.cacheTheme,
+		Page:            e.page,
+		Width:           e.width,
+		FontSize:        e.readingSize,
+		LineHeight:      e.readingLine,
+		FontFamily:      e.fontFamily,
+		Column:          e.laidPage.column,
+		CodeNoWrap:      e.codeNoWrap,
+		LoadImage:       e.loadImage,
+		ProbeImage:      e.probeImage,
+		LoadNoteSection: e.loadNoteSection, OpenNoteSection: e.openNoteSection,
 		Zoom:             e.pageZoom,
 		LoadDatabase:     e.loadDatabase,
 		DatabaseSnapshot: e.databaseSnapshot,
@@ -1408,6 +1471,9 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 			for len(counters) <= b.Indent {
 				counters = append(counters, 0)
 			}
+			if b.Start > 0 {
+				counters[b.Indent] = b.Start - 1
+			}
 			counters[b.Indent]++
 			number = counters[b.Indent]
 			if e.mapListNumber > 0 {
@@ -1417,6 +1483,9 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 			counters = nil
 		}
 		leaf := leafOf(b.ID)
+		if leaf.Block == nil {
+			return 0
+		}
 		if isWhiteboardBlock(b) {
 			return e.layoutWhiteboardBlock(b, leaf, x, y, w, o)
 		}
@@ -1513,6 +1582,8 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 		row := row{leafRevision: e.Revision(), leaf: leaf, layout: laid, rect: ui.Rect{X: x, Y: y, W: w, H: total}, x: x + left, y: y + top, number: number, size: font.Size, tableHeader: header, foldH: fit.foldH}
 		if isDatabaseBlock(b) {
 			total = e.layoutDatabaseBlock(&row, o, gap)
+		} else if isNoteSectionEmbed(b) {
+			total = e.layoutNoteSection(&row, o, gap)
 		} else if b.Kind == "image" {
 			total = e.layoutImage(&row, o)
 		}
@@ -1835,6 +1906,14 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 		}
 	}
 	paintDecorationPass(false)
+	for i := range e.visibleRows(40) {
+		r := e.indexedRow(i)
+		b := r.leaf.Block
+		if b != nil && document.AllowsBlockBackground(b.Kind) && b.Background != "" {
+			rect := offset(r.rect)
+			p.Fill(rect, e.page.CellFills[b.Background], 4)
+		}
+	}
 	if !e.printing && len(e.historyHighlights) > 0 {
 		for i := range e.visibleRows(1) {
 			r := e.ensureRow(i)
@@ -1876,6 +1955,9 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 				continue
 			}
 			dx, dy := e.visualOffset(r)
+			if e.paintNoteSection(p, bounds, r, t) {
+				continue
+			}
 			if r.board != nil {
 				e.paintWhiteboardBlock(p, bounds, r, t)
 				continue
@@ -2262,7 +2344,7 @@ func (e *Editor) paintHint(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) {
 	switch {
 	case b.Kind == "heading":
 		size = []float32{26, 22, 20, 18, 16, 16}[max(1, min(6, b.Level))-1]
-		if len(e.Doc.Blocks) > 0 && e.Doc.Blocks[0].ID == b.ID {
+		if b.Level == 1 && len(e.Doc.Blocks) > 0 && e.Doc.Blocks[0].ID == b.ID {
 			size, hint = 34, i18n.T("请输入标题")
 		} else {
 			hint = blockLabel(b)

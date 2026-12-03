@@ -33,6 +33,7 @@ type linksHost interface {
 	indexedIcon(spaceID, rel string) string
 	indexedLive(d *document) (liveStamp, bool)
 	liveIndex() *search.Index
+	liveSearchRevision() uint64
 	mapDocumentText(d *document, fn func(string) string) bool
 	navigateInPane(d *document, fn func())
 	notify(format string, args ...any)
@@ -54,16 +55,16 @@ type linksHost interface {
 // linkFeature resolves wiki links and tags, keeps them in step with renames,
 // and draws the page footer of backlinks.
 type linkFeature struct {
-	host      linksHost
-	tagIndex  *search.Index
-	tagSpaces map[string][]string
+	host        linksHost
+	tagRevision uint64
+	tagSpaces   map[string][]string
 }
 
 // propertyTagsFor reads the immutable search snapshot, never the filesystem.
 func (lk *linkFeature) propertyTagsFor(d *document) []string {
 	ix := lk.host.liveIndex()
-	if lk.tagIndex != ix || lk.tagSpaces == nil {
-		lk.tagIndex, lk.tagSpaces = ix, map[string][]string{}
+	if lk.tagRevision != lk.host.liveSearchRevision() || lk.tagSpaces == nil {
+		lk.tagRevision, lk.tagSpaces = lk.host.liveSearchRevision(), map[string][]string{}
 	}
 	if tags, ok := lk.tagSpaces[d.space.ID]; ok {
 		return tags
@@ -310,7 +311,7 @@ func (lk *linkFeature) tagResults(q string) []action {
 // Footer content follows document/index revisions, not redraws or pane widths.
 type pageFooterCache struct {
 	ready    bool
-	index    *search.Index
+	revision uint64
 	location place
 	tags     []string
 	hits     []search.Hit
@@ -362,12 +363,12 @@ func (lk *linkFeature) footerData(d *document) *pageFooterCache {
 	ix := lk.host.liveIndex()
 	location := place{d.space.ID, d.rel}
 	cache := &d.footer
-	if !cache.ready || cache.index != ix || cache.location != location {
+	if !cache.ready || cache.revision != lk.host.liveSearchRevision() || cache.location != location {
 		text, ok := ix.TextOf(location.space, location.rel)
 		if !ok || d.dirty() {
 			text = d.plainText()
 		}
-		*cache = pageFooterCache{ready: true, index: ix, location: location,
+		*cache = pageFooterCache{ready: true, revision: lk.host.liveSearchRevision(), location: location,
 			tags: wiki.TagNames(text),
 			hits: ix.Backlinks(d.title(), search.Live{Space: location.space, Path: location.rel}, nil)}
 	}

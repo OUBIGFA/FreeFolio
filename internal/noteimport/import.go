@@ -246,60 +246,7 @@ func ImportWith(src, destination string, canonicalize func(string) (string, erro
 		}
 		return fsutil.CreateFileAtomic(p, data, 0644)
 	}
-	sy := false
-	for _, file := range s.files {
-		if strings.HasSuffix(strings.ToLower(file), ".sy") {
-			sy = true
-			break
-		}
-	}
-	if sy {
-		writeConverted := write
-		if canonicalize != nil {
-			writeConverted = func(rel string, data []byte) error {
-				if strings.HasSuffix(rel, ".md") {
-					text, e := canonicalize(string(data))
-					if e != nil {
-						return e
-					}
-					data = []byte(text)
-				}
-				return write(rel, data)
-			}
-		}
-		err = importSiYuan(s, writeConverted, &report)
-	} else {
-		for _, file := range s.files {
-			hidden := false
-			for _, part := range strings.Split(file, "/") {
-				if strings.HasPrefix(part, ".") && part != ".assets" || part == "credentials" || part == "_temp" {
-					hidden = true
-					break
-				}
-			}
-			if hidden {
-				continue
-			}
-			ext := strings.ToLower(path.Ext(file))
-			if ext == ".exe" || ext == ".dll" || ext == ".app" {
-				report.issue(file, "skipped", "Executable is not a note attachment")
-				continue
-			}
-			data, e := s.read(file)
-			if e == nil {
-				e = write(file, data)
-			}
-			if e != nil {
-				report.issue(file, "failed", e.Error())
-				continue
-			}
-			if ext == ".md" {
-				report.Documents++
-			} else {
-				report.Attachments++
-			}
-		}
-	}
+	err = convertSource(s, write, canonicalize, &report)
 	if err != nil {
 		return report, err
 	}
@@ -416,4 +363,62 @@ func Discover(home, config string) []Found {
 	}
 	slices.SortFunc(out, func(a, b Found) int { return strings.Compare(a.App+a.Path, b.App+b.Path) })
 	return out
+}
+
+func convertSource(s *source, write func(string, []byte) error, canonicalize func(string) (string, error), report *Report) (err error) {
+	sy := false
+	for _, file := range s.files {
+		if strings.HasSuffix(strings.ToLower(file), ".sy") {
+			sy = true
+			break
+		}
+	}
+	if sy {
+		writeConverted := write
+		if canonicalize != nil {
+			writeConverted = func(rel string, data []byte) error {
+				if strings.HasSuffix(rel, ".md") {
+					text, e := canonicalize(string(data))
+					if e != nil {
+						return e
+					}
+					data = []byte(text)
+				}
+				return write(rel, data)
+			}
+		}
+		err = importSiYuan(s, writeConverted, report)
+	} else {
+		for _, file := range s.files {
+			hidden := false
+			for _, part := range strings.Split(file, "/") {
+				if strings.HasPrefix(part, ".") && part != ".assets" || part == "credentials" || part == "_temp" {
+					hidden = true
+					break
+				}
+			}
+			if hidden {
+				continue
+			}
+			ext := strings.ToLower(path.Ext(file))
+			if ext == ".exe" || ext == ".dll" || ext == ".app" {
+				report.issue(file, "skipped", "Executable is not a note attachment")
+				continue
+			}
+			data, e := s.read(file)
+			if e == nil {
+				e = write(file, data)
+			}
+			if e != nil {
+				report.issue(file, "failed", e.Error())
+				continue
+			}
+			if ext == ".md" {
+				report.Documents++
+			} else {
+				report.Attachments++
+			}
+		}
+	}
+	return err
 }

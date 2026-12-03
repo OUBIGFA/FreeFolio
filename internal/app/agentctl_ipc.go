@@ -143,9 +143,13 @@ func (a *App) startAgentIPC() error {
 			writeControlJSON(w, http.StatusBadRequest, ControlResponse{Error: decErr.Error()})
 			return
 		}
-		res, execErr := a.invokeOnMain(r.Context(), func() (any, error) {
-			return a.handleControl(req)
-		})
+		var res any
+		var execErr error
+		if req.Action == "clip.ai" {
+			res, execErr = a.clips.ai(r.Context(), req.Params)
+		} else {
+			res, execErr = a.invokeOnMain(r.Context(), func() (any, error) { return a.handleControl(req) })
+		}
 		if execErr != nil {
 			writeControlJSON(w, http.StatusOK, ControlResponse{OK: false, Live: true, Error: execErr.Error()})
 			return
@@ -297,7 +301,12 @@ func ExecuteControl(ctx context.Context, cfg Config, req ControlRequest) (result
 			d.close()
 		}
 	}()
-	out, err := h.handleControl(req)
+	var out any
+	if req.Action == "clip.ai" {
+		out, err = h.clips.ai(ctx, req.Params)
+	} else {
+		out, err = h.handleControl(req)
+	}
 	return out, false, err
 }
 

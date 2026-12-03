@@ -1,0 +1,44 @@
+package app
+
+import (
+	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/egoist/mygo/ui"
+)
+
+func (w *writingPanel) navigationSettings(c *ui.Context) {
+	settingsGroup(c, "document-navigation", func() {
+		toggleRow(c, "minimap", i18n.T("文档小地图"), "", &w.host.preferences().Minimap, w.host.savePrefs)
+		toggleRow(c, "outline-left", i18n.T("目录放在左侧"), "", &w.host.preferences().OutlineLeft, w.host.savePrefs)
+		settingRow(c, "outline-width", i18n.T("目录宽度"), "", func() {
+			width := w.host.preferences().OutlineWidth
+			if width == 0 {
+				width = 248
+			}
+			ui.Button(c, fmt.Sprintf("%g", width)).Menu(func(m *ui.Menu) {
+				for _, v := range []float32{160, 200, 248, 320, 400} {
+					if m.Item(fmt.Sprintf("%g", v)).Checked(v == width).Chosen() {
+						w.host.preferences().OutlineWidth = v
+						w.host.savePrefs()
+					}
+				}
+			})
+		})
+		settingRow(c, "outline-density", i18n.T("目录密度"), "", func() {
+			labels := []string{i18n.T("标准"), i18n.T("紧凑"), i18n.T("宽松")}
+			values := []string{"", "compact", "comfortable"}
+			index := 0
+			for i, v := range values {
+				if w.host.preferences().OutlineDensity == v {
+					index = i
+				}
+			}
+			before := index
+			segmentedChoice(c, &index, labels...)
+			if index != before {
+				w.host.preferences().OutlineDensity = values[index]
+				w.host.savePrefs()
+			}
+		})
+	})
+}

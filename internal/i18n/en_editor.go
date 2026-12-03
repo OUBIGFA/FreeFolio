@@ -2,6 +2,16 @@ package i18n
 
 // enEditor translates the document editors and viewers.
 var enEditor = map[string]string{
+	"文档小地图":   "Document minimap",
+	"文档小地图导航": "Document minimap navigation",
+
+	"打开引用章节":           "Open referenced section",
+	"打开源文档并定位章节":       "Open the source document at this section",
+	"正在读取引用章节":         "Loading referenced section",
+	"找不到引用标题":          "Referenced heading not found",
+	"章节引用循环或层数过深":      "Circular or too deeply nested section reference",
+	"无法读取引用章节":         "Could not read the referenced section",
+	"块背景":              "Block background",
 	"属性编辑":             "Edit property",
 	"请输入 true 或 false": "Enter true or false",
 	"更改属性类型":           "Change property type",

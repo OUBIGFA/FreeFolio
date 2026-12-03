@@ -12,6 +12,17 @@ import (
 
 const fragmentFormat transfer.Format = "application/vnd.freefolio.document+json"
 
+// CopyAsPlainText writes no rich clipboard flavors, so another editor cannot
+// prefer a hidden formatted fragment over the explicitly requested plain text.
+func (e *Editor) CopyAsPlainText() {
+	r := e.Selection().Range
+	if r.Start == r.End {
+		return
+	}
+	fragment := e.Engine.Fragment()
+	e.services.WriteClipboard(plainFragmentText(fragment))
+}
+
 func (e *Editor) copySelection(write func(string)) {
 	r := e.Selection().Range
 	if r.Start == r.End {
@@ -19,6 +30,10 @@ func (e *Editor) copySelection(write func(string)) {
 	}
 	text := strings.ReplaceAll(e.slice(r.Start, r.End), "\u2028", "\n")
 	fragment := e.Engine.Fragment()
+	if e.copyPlainText {
+		write(plainFragmentText(fragment))
+		return
+	}
 	fragment.ImportSource = ""
 	data, err := fragment.Encode()
 	if err != nil {
@@ -30,6 +45,9 @@ func (e *Editor) copySelection(write func(string)) {
 }
 
 func (e *Editor) clipboardPlainText(r ui.TextInputRange, fragment *document.Document, slice string) string {
+	if e.copyPlainText {
+		return plainFragmentText(fragment)
+	}
 	a, z := e.LeafAt(r.Start), e.LeafAt(r.End)
 	if literalBlock(a.Block.Kind) {
 		return slice
@@ -69,11 +87,30 @@ func inlineLiteralRuns(b *document.Block, from, to int) bool {
 }
 
 func plainFragmentText(doc *document.Document) string {
-	parts := make([]string, 0, len(doc.Blocks))
-	for _, b := range doc.Blocks {
-		parts = append(parts, strings.ReplaceAll(b.Text(), "\u2028", "\n"))
+	var blocks func([]*document.Block) string
+	blocks = func(list []*document.Block) string {
+		var parts []string
+		for _, b := range list {
+			if b.Kind == "table" {
+				parts = append(parts, exportCellRangePlainText(b, document.CellRange{Row0: 0, Row1: len(b.Children) - 1, Col0: 0, Col1: 1000000}))
+				continue
+			}
+			text := b.Text()
+			for _, token := range slices.Backward(inlineTokensInBlock(b, text)) {
+				if token.image != "" {
+					text = text[:token.start] + token.alt + text[token.end:]
+				}
+			}
+			if text != "" {
+				parts = append(parts, strings.ReplaceAll(text, "\u2028", "\n"))
+			}
+			if len(b.Children) > 0 {
+				parts = append(parts, blocks(b.Children))
+			}
+		}
+		return strings.Join(parts, "\n\n")
 	}
-	return strings.Join(parts, "\n\n")
+	return blocks(doc.Blocks)
 }
 
 func exportCellRangePlainText(table *document.Block, cr document.CellRange) string {

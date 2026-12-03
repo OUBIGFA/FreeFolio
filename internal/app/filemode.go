@@ -54,7 +54,7 @@ func (a *App) openLooseFile(full string) bool {
 	}
 	f := a.files
 	if f == nil {
-		f = &fileSession{locations: &space.Space{ID: space.ExternalID, Name: i18n.T("文件浏览"), AttachmentReadRoots: a.prefs.LooseAttachmentReadRoots, OriginalFiles: a.prefs.LooseOriginalFiles, SharedAttachments: a.prefs.Files.SharedAttachments, BesideNote: a.prefs.Files.BesideNote}, previous: a.doc, split: a.split, readOnly: map[string]bool{}}
+		f = &fileSession{locations: &space.Space{ID: space.ExternalID, Name: i18n.T("文件浏览"), AttachmentReadRoots: a.prefs.LooseAttachmentReadRoots, OriginalFiles: a.prefs.LooseOriginalFiles, SharedAttachments: a.prefs.Files.SharedAttachments, BesideNote: a.prefs.Files.BesideNote, PerDocAssets: a.prefs.Files.PerDocAssets}, previous: a.doc, split: a.split, readOnly: map[string]bool{}}
 	}
 	if a.files != nil && a.split != nil {
 		for i, pane := range a.split.panes {
@@ -700,7 +700,7 @@ func (a *App) fileMenu(c *ui.Context, f *fileSession) {
 		if acceptsAttachments(d) {
 			m.Submenu(i18n.T("附件"), func(sub *ui.Menu) { a.attachments.attachmentCommands(sub, d) })
 			m.Submenu(i18n.T("附件目录"), func(sub *ui.Menu) {
-				if sub.Item(i18n.T("文档旁的 assets（默认）")).Radio(!d.space.BesideNote && d.space.SharedAttachments == "").Chosen() {
+				if sub.Item(i18n.T("文档旁的 assets（默认）")).Radio(!d.space.BesideNote && !d.space.PerDocAssets && d.space.SharedAttachments == "").Chosen() {
 					a.attachments.setAttachmentLocation(d.space, "", false)
 				}
 				a.attachments.attachmentLocationsMenu(sub, d.space)
@@ -732,6 +732,7 @@ func (a *App) fileMenu(c *ui.Context, f *fileSession) {
 		if m.Item(i18n.T("导出 PDF")).Disabled(noText).Chosen() {
 			a.pdfExports.exportPDF()
 		}
+		a.exports.menu(c, m, d)
 		m.Separator()
 		if m.Item(i18n.T("复制文件路径")).Disabled(d == nil).Chosen() {
 			c.WriteClipboard(d.fullPath())

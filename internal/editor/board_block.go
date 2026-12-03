@@ -22,6 +22,10 @@ func SemanticDocumentText(doc *document.Document) string {
 	var out []string
 	for _, leaf := range doc.Leaves() {
 		b := leaf.Block
+		if isNoteSectionEmbed(b) {
+			out = append(out, "![["+b.URL+"]]", b.Text())
+			continue
+		}
 		if isWhiteboardBlock(b) {
 			if s, err := whiteboard.Decode(b.Text()); err == nil {
 				out = append(out, s.PlainText())
@@ -31,6 +35,17 @@ func SemanticDocumentText(doc *document.Document) string {
 		out = append(out, b.Text())
 	}
 	return strings.Join(out, "\n")
+}
+
+// HasSectionEmbeds identifies semantic links whose text differs from the
+// editor's positional buffer, without changing caret/IME offsets.
+func HasSectionEmbeds(doc *document.Document) bool {
+	for _, leaf := range doc.Leaves() {
+		if isNoteSectionEmbed(leaf.Block) {
+			return true
+		}
+	}
+	return false
 }
 func HasInlineWhiteboards(doc *document.Document) bool {
 	for _, leaf := range doc.Leaves() {
@@ -58,7 +73,7 @@ func isWhiteboardEmbed(b *document.Block) bool {
 // text: an inline or embedded whiteboard. Copy, cut and delete take it whole
 // (ArcMD 14e92c1).
 func isAtomicVisualBlock(b *document.Block) bool {
-	return isWhiteboardEmbed(b) || isWhiteboardBlock(b) || isDatabaseBlock(b)
+	return isWhiteboardEmbed(b) || isWhiteboardBlock(b) || isDatabaseBlock(b) || isNoteSectionEmbed(b)
 }
 
 // isAtomicOrHiddenImage adds pictures whose description is hidden, which

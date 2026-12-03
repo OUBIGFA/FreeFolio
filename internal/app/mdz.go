@@ -36,6 +36,8 @@ const (
 
 // mdzHost is what MDZip reading, export and unpacking need from the window.
 type mdzHost interface {
+	sectionExportSnapshot(*document, *model.Document) func() (*model.Document, map[string]string, error)
+	backgroundResult(func() func())
 	activeDocument() *document
 	documentForExport(d *document) *model.Document
 	editorOptionsFor(c *ui.Context, width float32, focus bool, d *document) editor.Options
@@ -83,7 +85,8 @@ type mdzState struct {
 	requestFocus   bool
 	pendingOutline bool
 
-	previewCover *ui.Bitmap
+	previewCover  *ui.Bitmap
+	warningsShown bool
 }
 
 func (d *document) isMDZ() bool {
@@ -375,6 +378,7 @@ func (mz *mdzFeature) mdzLoadImageFrom(d *document, basePage, rawURL string, all
 		return editor.ImageResource{Problem: editor.ImageMissing, Local: true}
 	}
 	m := d.mdz
+
 	trimmed := strings.TrimSpace(rawURL)
 	if trimmed == "" {
 		return editor.ImageResource{Problem: editor.ImageInvalid}
@@ -716,6 +720,12 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 		return
 	}
 	m := d.mdz
+	if !m.warningsShown && m.archive != nil {
+		m.warningsShown = true
+		if warnings := m.archive.Warnings(); len(warnings) > 0 {
+			mz.host.notify("文档包提示：%s", strings.Join(warnings, "\n"))
+		}
+	}
 	if m.mediaBoard != nil || m.mediaPDF != nil {
 		ui.Column(c.Key("mdz-media")).Grow(1).MinHeight(0).Children(func() {
 			if ui.Button(c, i18n.T("返回文档")).Clicked() {
@@ -994,6 +1004,28 @@ func (mz *mdzFeature) exportMDZ() {
 		return
 	}
 	d.ed.UnmarkText()
+	srcDoc := mz.host.documentForExport(d)
+	if srcDoc == nil {
+		return
+	}
+	if editor.HasSectionEmbeds(srcDoc) {
+		expand := mz.host.sectionExportSnapshot(d, srcDoc)
+		mz.host.backgroundResult(func() func() {
+			doc, assets, err := expand()
+			return func() {
+				if err != nil {
+					mz.host.notify("导出失败，%v", err)
+					return
+				}
+				mz.exportDocument(d, doc, assets)
+			}
+		})
+		return
+	}
+	mz.exportDocument(d, srcDoc, nil)
+}
+
+func (mz *mdzFeature) exportDocument(d *document, srcDoc *model.Document, sectionAssets map[string]string) {
 	root, nameOnDisk, err := fileLocation(d.space, d.rel)
 	if err != nil {
 		mz.host.notify("导出失败，%v", err)
@@ -1006,10 +1038,6 @@ func (mz *mdzFeature) exportMDZ() {
 	}
 	canonDocDir := canonicalPath(filepath.Dir(docFull))
 
-	srcDoc := mz.host.documentForExport(d)
-	if srcDoc == nil {
-		return
-	}
 	cloned := srcDoc.Clone()
 
 	byDisk := make(map[string]string)
@@ -1099,6 +1127,9 @@ func (mz *mdzFeature) exportMDZ() {
 			}
 		}
 		full, rErr := resolveSpaceImage(d.space, ownerRel, cleanBase)
+		if sectionFull := sectionAssets[cleanBase]; sectionFull != "" {
+			full, rErr = sectionFull, nil
+		}
 		if rErr != nil {
 			if !isInlineLink {
 				missing++

@@ -18,6 +18,7 @@ import (
 // Ollama…): POST {BaseURL}/chat/completions, the reply streamed as
 // server-sent events.
 type ChatCompletions struct {
+	Session string
 	// BaseURL is the service's API root, as "https://api.openai.com/v1".
 	BaseURL string
 	Model   string
@@ -233,6 +234,7 @@ func (c *ChatCompletions) Complete(ctx context.Context, req Request, onDelta fun
 	}
 	hr.Header.Set("Content-Type", "application/json")
 	hr.Header.Set("Accept", "text/event-stream")
+	applyOpenCodeHeaders(hr, c.Session)
 	if c.APIKey != "" {
 		hr.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
@@ -240,7 +242,7 @@ func (c *ChatCompletions) Complete(ctx context.Context, req Request, onDelta fun
 	if client == nil {
 		client = http.DefaultClient
 	}
-	res, err := client.Do(hr)
+	res, err := sessionHTTPClient(client).Do(hr)
 	if err != nil {
 		if ctx.Err() != nil {
 			return Response{}, ctx.Err()

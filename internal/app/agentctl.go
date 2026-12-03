@@ -74,6 +74,18 @@ func (a *App) handleControl(req ControlRequest) (any, error) {
 	a.controlRead = make(map[place]string)
 	defer func() { a.controlRead = nil }()
 	switch strings.TrimSpace(req.Action) {
+	case "task.update":
+		return a.tasks.update(req.Params)
+	case "clip.ping":
+		return a.clips.ping()
+	case "clip.context":
+		return a.clips.context()
+	case "clip.checkUrl":
+		return a.clips.checkURL(req.Params)
+	case "clip.save":
+		return a.clips.save(req.Params)
+	case "clip.uploadAsset":
+		return a.clips.uploadAsset(req.Params)
 	case "status":
 		return a.ctlStatus()
 	case "format_guide":

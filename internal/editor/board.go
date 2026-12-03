@@ -353,6 +353,18 @@ func (b *Board) InsertImage(data []byte, at whiteboard.Point) error {
 // User image insertion creates an input node in the same undo transaction.
 // Explicit ordinary output and annotation insertion keep their image form.
 func (b *Board) insertImage(data []byte, at whiteboard.Point, node bool) error {
+	return b.insertImageResource(data, at, node, "")
+}
+
+// InsertImageReference reuses an explicitly authorized existing attachment.
+// The source path and insertion belong to the same undo transaction.
+func (b *Board) InsertImageReference(data []byte, ref string, at whiteboard.Point) error {
+	if ref == "" {
+		return fmt.Errorf("image reference is empty")
+	}
+	return b.insertImageResource(data, at, true, ref)
+}
+func (b *Board) insertImageResource(data []byte, at whiteboard.Point, node bool, ref string) error {
 	if b.ReadOnly {
 		return fmt.Errorf("whiteboard is read-only")
 	}
@@ -387,6 +399,10 @@ func (b *Board) insertImage(data []byte, at whiteboard.Point, node bool) error {
 			b.makeImageNode(e)
 		}
 		b.Scene.Files[id] = &whiteboard.FileData{ID: id, MIMEType: mime, DataURL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)}
+		if ref != "" {
+			b.Scene.Files[id].Path = ref
+			b.Scene.Files[id].DataURL = ""
+		}
 		b.Scene.Elements = append(b.Scene.Elements, e)
 		b.selectIDs([]string{e.ID})
 	})

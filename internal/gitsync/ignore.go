@@ -31,6 +31,12 @@ type ExclusionState struct {
 	Fingerprint string
 }
 
+// ManagedExcluded reports the explicit exclusions selected in FreeFolio.
+func ManagedExcluded(root, rel string) (bool, error) {
+	_, rules, _, _, err := readExclusions(root)
+	return exclusionMatches(rel, rules), err
+}
+
 func exclusionMatches(path string, rules []string) bool {
 	for _, rule := range rules {
 		if path == strings.TrimSuffix(rule, "/") || strings.HasSuffix(rule, "/") && strings.HasPrefix(path, rule) {

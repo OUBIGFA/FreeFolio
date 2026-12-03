@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -14,6 +16,12 @@ import (
 )
 
 type noteImportState struct {
+	rescan                         bool
+	resultSpace                    string
+	preview                        *noteimport.Preview
+	previewSource, previewSpace    string
+	cancel                         context.CancelFunc
+	done                           atomic.Int64
 	open, busy, discovering, offer bool
 	found                          []noteimport.Found
 	source, spaceID, err           string
@@ -84,14 +92,54 @@ func (a *App) runNoteImport() {
 		return
 	}
 	root := sp.Root
+	if s.rescan || s.preview == nil || s.previewSource != src || s.previewSpace != s.spaceID {
+		prior := s.preview
+		if s.previewSource != src || s.previewSpace != s.spaceID {
+			prior = nil
+		}
+		s.rescan = false
+		s.busy, s.err = true, ""
+		ctx, cancel := context.WithCancel(context.Background())
+		s.cancel = cancel
+		a.backgroundResult(func() func() {
+			var preview *noteimport.Preview
+			var err error
+			if prior != nil {
+				preview, err = prior.Refresh(ctx)
+			} else {
+				preview, err = noteimport.Prepare(ctx, src, root, editor.CanonicalizeImportedNote)
+			}
+			return func() {
+				cancel()
+				s.busy = false
+				s.cancel = nil
+				if err != nil {
+					s.err = err.Error()
+					return
+				}
+				s.preview = preview
+				s.previewSource = src
+				s.previewSpace = sp.ID
+				s.result = nil
+			}
+		})
+		return
+	}
+	plan := s.preview
+	ctx, cancel := context.WithCancel(context.Background())
+	s.cancel = cancel
+	s.done.Store(0)
 	s.busy = true
 	s.err = ""
 	s.result = nil
 	a.backgroundResult(func() func() {
-		r, e := noteimport.ImportWith(src, root, editor.CanonicalizeImportedNote)
+		r, e := plan.Run(ctx, func(done, total int) { s.done.Store(int64(done)) })
 		return func() {
+			cancel()
+			s.cancel = nil
 			s.busy = false
 			s.result = &r
+			s.resultSpace = sp.ID
 			if e != nil {
 				s.err = e.Error()
 			}
@@ -216,6 +264,31 @@ func (a *App) importGuideView(c *ui.Context) {
 						ui.Text(c, i18n.T("正在复制和转换笔记")).FontSize(13).FontWeight(500)
 					})
 					c.After(100 * time.Millisecond)
+					if s.preview != nil {
+						ui.Text(c, fmt.Sprintf("%d / %d", s.done.Load(), len(s.preview.Items)))
+					}
+					if ui.Button(c, i18n.T("取消")).Clicked() && s.cancel != nil {
+						s.cancel()
+					}
+				}
+				if s.preview != nil && s.previewSource == s.source && s.previewSpace == s.spaceID {
+					ui.Text(c, i18n.T("导入预演")).FontWeight(600)
+					ui.Scroll(c.Key("import-preview")).MaxHeight(220).Gap(8).Children(func() {
+						for i := range s.preview.Items {
+							item := &s.preview.Items[i]
+							selected := !item.Skip
+							label := item.Path
+							if item.Duplicate != "" {
+								label += " · " + i18n.T("已有相同内容，将创建副本")
+							}
+							if ui.Checkbox(c.Key(item.Path), &selected, label).Disabled(s.busy || s.preview.Folder != "").Changed() {
+								item.Skip = !selected
+							}
+						}
+						for i, issue := range s.preview.Issues {
+							ui.Text(c.Key(i), issue.File+" · "+issue.Detail).TextColor(t.TextMuted)
+						}
+					})
 				}
 				if s.err != "" {
 					ui.Row(c.Key("import-error")).Padding(16, 20).Gap(12).AlignItems(ui.Center).
@@ -256,19 +329,30 @@ func (a *App) importGuideView(c *ui.Context) {
 				}
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+				if s.preview != nil && ui.Button(c, i18n.T("重新扫描")).Disabled(s.busy).Clicked() {
+					s.rescan = true
+					a.runNoteImport()
+				}
 				if ui.Button(c.Key("import-close"), i18n.T("关闭")).Disabled(s.busy).Clicked() {
 					s.open = false
 				}
 				if s.result != nil && s.result.Folder != "" {
 					if ui.Button(c.Key("import-open"), i18n.T("打开导入报告")).Clicked() {
-						if sp := a.state.Get(s.spaceID); sp != nil {
+						if sp := a.state.Get(s.resultSpace); sp != nil {
 							a.settingsOpen = false
 							s.open = false
 							a.openIn(sp, s.result.ReportPath)
 						}
 					}
 				}
-				if ui.PrimaryButton(c.Key("import-confirm"), i18n.T("复制并导入")).Disabled(s.busy || strings.TrimSpace(s.source) == "" || s.spaceID == "").Clicked() {
+				label := i18n.T("扫描并预览")
+				if s.preview != nil && s.previewSource == s.source && s.previewSpace == s.spaceID {
+					label = i18n.T("复制并导入")
+					if s.preview.Folder != "" {
+						label = i18n.T("继续未完成项")
+					}
+				}
+				if ui.PrimaryButton(c.Key("import-confirm"), label).Disabled(s.busy || strings.TrimSpace(s.source) == "" || s.spaceID == "").Clicked() {
 					a.runNoteImport()
 				}
 			})

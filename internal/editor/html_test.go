@@ -24,12 +24,15 @@ func TestImportHTML(t *testing.T) {
 	want := []string{
 		"heading:Title", "paragraph:Some bold, italic and a link.", "paragraph:Second line",
 		"bullet:one", "bullet:nested", "task:done", "numbered:first", "quote:quoted",
-		`code:fmt.Println("hi")`, "rule:", "table:", "paragraph:pic",
+		`code:fmt.Println("hi")`, "rule:", "table:", "image:pic",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("blocks\n got %q\nwant %q", got, want)
 	}
 	b := doc.Blocks
+	if b[11].URL != "https://x/y.png" {
+		t.Fatal("remote HTML image must retain its source without downloading")
+	}
 	if b[0].Level != 1 || b[4].Indent != 1 || !b[5].Checked || b[8].Language != "go" {
 		t.Errorf("attributes: level %d indent %d checked %v lang %q", b[0].Level, b[4].Indent, b[5].Checked, b[8].Language)
 	}

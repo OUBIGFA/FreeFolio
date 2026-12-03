@@ -33,9 +33,25 @@ func (a *App) Content() *ui.Content { return ui.View(a.View) }
 
 // View builds the window from the state, every frame.
 func (a *App) View(c *ui.Context) {
+	defer a.writing.view(c)
+	defer a.exports.view(c)
+	defer a.docSync.view(c)
+	defer a.assetBrowser.view(c)
+	defer a.tasks.view(c)
+	defer a.chatArchive.view(c)
+	defer a.transcription.view(c)
+	defer a.workflows.view(c)
+	a.tasks.tick(c)
+	defer func() {
+		if failure := recover(); failure != nil {
+			panic(failure)
+		}
+		a.recovery.frameComplete(c)
+	}()
 	defer a.gitSync.gitApplyingView(c)
 	defer a.importGuideView(c)
 	c.Root().Font(a.fonts.interfaceFont())
+	defer a.recovery.view(c)
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
 	a.databases.applyPendingDatabasePeekMode()
 	a.frame++
@@ -859,6 +875,7 @@ func (a *App) address(c *ui.Context) {
 			status, color, pill = i18n.T("已修改"), t.TextMuted, t.Text.Alpha(0.06)
 		}
 		saveStatus := func() {
+			a.docSync.button(c, a.doc)
 			if status != "" {
 				ui.Text(c, status).FontSize(11).FontWeight(500).TextColor(color).
 					Background(pill).Radius(8).Padding(4, 8).NoWrap().Tooltip(errText(a.doc.saveErr))

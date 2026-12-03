@@ -391,7 +391,21 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		}
 		return false
 	}
-	switch e.boundCommand(mods, key) {
+	cmd := e.boundCommand(mods, key)
+	if cmd == "copy-plain" {
+		e.CopyAsPlainText()
+		return true
+	}
+	if strings.HasPrefix(cmd, "heading-") {
+		level := int(cmd[len(cmd)-1] - '0')
+		kind := "heading"
+		if level == 0 {
+			kind = "paragraph"
+		}
+		e.SetBlockKind(kind, level)
+		return true
+	}
+	switch cmd {
 	case "bold":
 		return e.command("bold", read, write)
 	case "italic":
@@ -425,19 +439,7 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 				return e.command(name, read, write)
 			}
 		}
-		if mods == ui.Cmd|ui.Alt {
-			for i, k := range []ui.Key{ui.Key0, ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6} {
-				if key == k {
-					prefix := ""
-					if i > 0 {
-						prefix = strings.Repeat("#", i) + " "
-					}
-					e.Prefix(prefix)
-					e.reveal = true
-					return true
-				}
-			}
-		}
+
 	}
 	shift := mods&ui.Shift != 0
 	word := mods&ui.Alt != 0
@@ -529,6 +531,9 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		e.reveal, e.vertical = true, false
 		return true
 	case ui.KeyEnter:
+		if mods == 0 && e.promoteSection() {
+			return true
+		}
 		e.UnmarkText()
 		e.refused = e.refused || e.ReadOnly
 		if !shift && mods == 0 && !e.ReadOnly {

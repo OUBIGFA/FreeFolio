@@ -23,10 +23,17 @@ var imageDecodesDone atomic.Uint64
 // them as its own. Main thread only, but for running, which free's
 // goroutine clears.
 type memTrim struct {
-	decodes uint64
-	at      time.Time
-	hidden  bool
-	running atomic.Bool
+	host interface {
+		residentDocuments() []*document
+		visibleDocuments() []*document
+		inWindow(*document) bool
+	}
+	dormant   map[*document]time.Time
+	inspectAt time.Time
+	decodes   uint64
+	at        time.Time
+	hidden    bool
+	running   atomic.Bool
 	// free returns the memory; nil is debug.FreeOSMemory (tests replace it).
 	free func()
 }
@@ -35,6 +42,13 @@ type memTrim struct {
 // as a full collection is no work for a frame.
 func (m *memTrim) tick(c *ui.Context) {
 	now := c.Now()
+	if m.host != nil && !now.Before(m.inspectAt) {
+		m.inspectAt = now.Add(15 * time.Second)
+		m.releaseDormant(now)
+	}
+	if len(m.dormant) > 0 {
+		c.After(max(0, m.inspectAt.Sub(now)))
+	}
 	hidden := c.WindowHidden()
 	trim := hidden && !m.hidden
 	m.hidden = hidden
@@ -66,4 +80,47 @@ func (m *memTrim) tick(c *ui.Context) {
 		defer m.running.Store(false)
 		free()
 	}()
+}
+
+func (m *memTrim) releaseDormant(now time.Time) {
+	if m.dormant == nil {
+		m.dormant = map[*document]time.Time{}
+	}
+	visible := map[*document]bool{}
+	for _, d := range m.host.visibleDocuments() {
+		visible[d] = true
+	}
+	resident := map[*document]bool{}
+	for _, d := range m.host.residentDocuments() {
+		resident[d] = true
+		if visible[d] || m.host.inWindow(d) {
+			delete(m.dormant, d)
+			continue
+		}
+		at, ok := m.dormant[d]
+		if !ok {
+			m.dormant[d] = now
+			continue
+		}
+		if now.Sub(at) < time.Minute {
+			continue
+		}
+		loading := false
+		for _, cached := range d.imgCache {
+			loading = loading || cached.loading
+		}
+		if loading {
+			continue
+		}
+		clear(d.imgCache)
+		clear(d.imgProbes)
+		if d.ed != nil {
+			d.ed.ClearImages()
+		}
+	}
+	for d := range m.dormant {
+		if !resident[d] {
+			delete(m.dormant, d)
+		}
+	}
 }

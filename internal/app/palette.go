@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fuzzy"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/update"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -23,15 +24,17 @@ const paletteIdleLimit = 9
 
 // palette is the command bar's state.
 type palette struct {
-	folders        bool
-	collapseOthers bool
-	folderPaths    []string
-	open           bool
-	query          string
-	lastQuery      string
-	index          int
-	reveal         bool
-	pane           *splitPane // document picker for one split pane
+	matchField, scopeSpace, scopeDir string
+	recentFirst, includeExcluded     bool
+	folders                          bool
+	collapseOthers                   bool
+	folderPaths                      []string
+	open                             bool
+	query                            string
+	lastQuery                        string
+	index                            int
+	reveal                           bool
+	pane                             *splitPane // document picker for one split pane
 	// bookmarks lists the bookmarks instead (bookmarks.go); renaming is
 	// the one being named while renameOn, newLabel what is typed.
 	bookmarks     bool
@@ -215,6 +218,9 @@ func (a *App) actions() []action {
 	}
 	cmd := func(title, hint string, run func()) {
 		out = append(out, action{kind: i18n.T("命令"), title: title, hint: hint, run: run})
+	}
+	if a.recovery.available {
+		cmd(i18n.T("重新恢复"), "", a.recovery.retry)
 	}
 	danger := func(title, hint string, run func()) {
 		out = append(out, action{kind: i18n.T("命令"), title: title, hint: hint, run: run, danger: true})
@@ -578,6 +584,16 @@ func (a *App) actions() []action {
 			}})
 		}
 	}
+	cmd(i18n.T("自定义写作工具栏"), "", func() { a.palette.open = false; a.writing.open = true })
+	cmd(i18n.T("附件素材库"), "", func() { a.palette.open = false; a.assetBrowser.show() })
+	cmd(i18n.T("全部任务"), "", func() { a.palette.open = false; a.tasks.show(false) })
+	cmd(i18n.T("每日回顾"), "", func() { a.palette.open = false; a.tasks.show(true) })
+	cmd(i18n.T("导入 AI 对话"), "", func() { a.palette.open = false; a.chatArchive.show() })
+	cmd(i18n.T("音频转写"), "", func() { a.palette.open = false; a.transcription.open = true })
+	if a.exports.eligible(a.doc) {
+		cmd(i18n.T("导出 Word 文档"), "", func() { a.exports.start(a.doc, "docx") })
+		cmd(i18n.T("导出长图片"), "", func() { a.exports.start(a.doc, "png") })
+	}
 	return out
 }
 
@@ -597,7 +613,7 @@ func (a *App) results() []action {
 		return a.idleResults()
 	}
 	if strings.HasPrefix(strings.TrimSpace(q), "#") {
-		return groupSearchResults(a.links.tagResults(q))
+		return a.filterSearchResults(a.links.tagResults(q))
 	}
 	type scored struct {
 		action
@@ -605,6 +621,9 @@ func (a *App) results() []action {
 	}
 	var ms []scored
 	for _, act := range a.actions() {
+		if a.palette.matchField == "body" {
+			continue
+		}
 		var s int
 		var ok bool
 		if act.kind == i18n.T("文档") {
@@ -621,7 +640,10 @@ func (a *App) results() []action {
 		ms = append(ms, scored{act, s})
 	}
 	slices.SortStableFunc(ms, func(x, y scored) int { return y.score - x.score })
-	hits := a.textHits(q)
+	var hits []search.Hit
+	if a.palette.matchField != "title" {
+		hits = a.textHits(q)
+	}
 	out := make([]action, 0, len(ms)+len(hits))
 	named := map[place]bool{}
 	for _, m := range ms {
@@ -644,7 +666,7 @@ func (a *App) results() []action {
 		out = append(out, action{kind: i18n.T("内容"), title: vault.Title(rel), hint: hint, doc: p,
 			snippet: h.Snippet, match: h.Match, findTerm: term, run: func() { a.openAtTextTerm(id, rel, query, term) }})
 	}
-	return groupSearchResults(out)
+	return a.filterSearchResults(out)
 }
 
 // groupSearchResults keeps the best match's group first and preserves ranking
@@ -795,6 +817,9 @@ func (a *App) paletteView(c *ui.Context) {
 				input = ui.TextInputBase(c.Key("query"), &p.query).Placeholder(placeholder).
 					AutoFocus().Label(i18n.T("命令栏")).FontSize(16).Height(36).Grow(1).MinWidth(0)
 			})
+			if !p.folders && !p.bookmarks && p.pane == nil {
+				a.searchFiltersView(c)
+			}
 			if p.folders {
 				ui.Checkbox(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
 			}

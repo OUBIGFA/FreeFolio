@@ -1,0 +1,27 @@
+{
+  "name": "freefolio-clipper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web clipper browser extension for FreeFolio \u2014 save web pages, highlights, and localized images to your local FreeFolio spaces and databases as clean Markdown.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/build.mjs --watch",
+    "build": "node scripts/build.mjs",
+    "zip": "node scripts/build.mjs --zip",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "turndown": "7.2.5"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.0.320",
+    "@types/turndown": "5.0.6",
+    "esbuild": "0.25.12",
+    "jsdom": "26.1.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.6",
+    "vitest": "3.2.7"
+  }
+}

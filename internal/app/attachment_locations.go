@@ -144,6 +144,8 @@ func (a *attachmentFeature) setSharedAttachmentDirectory(sp *space.Space, dir st
 }
 
 func (a *attachmentFeature) setAttachmentLocation(sp *space.Space, shared string, beside bool) {
+	oldPerDoc := sp.PerDocAssets
+	sp.PerDocAssets = false
 	old, oldShared, oldBeside := sp.AttachmentsDir, sp.SharedAttachments, sp.BesideNote
 	oldRoots := sp.AttachmentReadRoots
 	if shared != "" && !slices.Contains(oldRoots, shared) {
@@ -151,6 +153,7 @@ func (a *attachmentFeature) setAttachmentLocation(sp *space.Space, shared string
 	}
 	sp.AttachmentsDir, sp.SharedAttachments, sp.BesideNote = "", shared, beside
 	if err := a.host.persistAttachmentLocations(sp); err != nil {
+		sp.PerDocAssets = oldPerDoc
 		sp.AttachmentsDir, sp.SharedAttachments, sp.BesideNote = old, oldShared, oldBeside
 		sp.AttachmentReadRoots = oldRoots
 		a.host.notify("设置附件位置失败，%v", err)
@@ -264,6 +267,19 @@ func (a *attachmentFeature) attachmentCommands(m *ui.Menu, d *document) {
 }
 
 func (a *attachmentFeature) attachmentLocationsMenu(sub *ui.Menu, sp *space.Space) {
+	if sub.Item(i18n.T("使用笔记同名附件目录")).Radio(sp.PerDocAssets).Chosen() {
+		old := *sp
+		sp.PerDocAssets = true
+		sp.BesideNote = false
+		sp.SharedAttachments = ""
+		sp.AttachmentsDir = ""
+		if err := a.host.persistAttachmentLocations(sp); err != nil {
+			*sp = old
+			a.host.notify("设置附件位置失败，%v", err)
+		} else {
+			a.host.attachmentLocationChanged(sp)
+		}
+	}
 	if sub.Item(i18n.T("与笔记放在同一目录")).Radio(sp.BesideNote).Chosen() {
 		a.setAttachmentLocation(sp, "", true)
 	}

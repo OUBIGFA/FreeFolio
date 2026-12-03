@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"html"
 	"io/fs"
 	"os"
@@ -140,6 +141,24 @@ func (a *App) exportHTML() {
 	}
 	d.ed.UnmarkText()
 	doc := a.databases.documentForExport(d)
+	if editor.HasSectionEmbeds(doc) {
+		expand := a.sections.exportSnapshot(d, doc)
+		a.backgroundResult(func() func() {
+			doc, _, err := expand()
+			return func() {
+				if err != nil {
+					a.notify("导出失败；%v", err)
+					return
+				}
+				a.exportHTMLDocument(d, doc)
+			}
+		})
+		return
+	}
+	a.exportHTMLDocument(d, doc)
+}
+
+func (a *App) exportHTMLDocument(d *document, doc *model.Document) {
 	page := htmlPage(docName(d.title()), editor.ExportHTMLPage(doc, editor.HTMLTheme{
 		Light: editor.HTMLStyle{Theme: documentTheme(false), Page: pageStyle(false)},
 		Dark:  editor.HTMLStyle{Theme: documentTheme(true), Page: pageStyle(true)},

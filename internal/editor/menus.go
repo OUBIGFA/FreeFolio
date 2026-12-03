@@ -821,6 +821,7 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 func (e *Editor) selectionMoreItems(m *ui.Menu, style document.Style) {
 	if e.services != (ui.Services{}) {
 		menuAction(m, i18n.T("复制"), func() { e.copySelection(e.services.WriteClipboard) })
+		menuAction(m, i18n.T("复制为纯文本"), e.CopyAsPlainText)
 	}
 	if m.Item(i18n.T("查找选中文字")).Shortcut(e.binding("find").Mods, e.binding("find").Key).Chosen() {
 		e.OpenFind(false)

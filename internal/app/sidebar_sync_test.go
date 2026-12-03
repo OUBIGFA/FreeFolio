@@ -177,10 +177,15 @@ func TestSidebarSyncGitTransport(t *testing.T) {
 	if remote == "" {
 		return
 	}
-	if os.Args[len(os.Args)-1] != "git-receive-pack 'example/notes.git'" {
+	command := os.Args[len(os.Args)-1]
+	if command != "git-receive-pack 'example/notes.git'" && command != "git-upload-pack 'example/notes.git'" {
 		os.Exit(2)
 	}
-	cmd := exec.Command("git", "receive-pack", remote)
+	operation := "receive-pack"
+	if strings.HasPrefix(command, "git-upload-pack") {
+		operation = "upload-pack"
+	}
+	cmd := exec.Command("git", operation, remote)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		os.Exit(1)

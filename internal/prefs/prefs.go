@@ -46,7 +46,12 @@ import (
 // Version 20 adds page zoom, sidebar density and source preview layout; zero preserves defaults.
 // Version 21 adds per-space note property types; an absent map keeps inference.
 // Version 22 remembers explicitly linked loose files and optional drag behavior.
-const CurrentVersion = 22
+// Version 23 adds per-space search exclusions; absent entries exclude nothing.
+// Version 24 adds ordered optional writing toolbar items.
+// Version 25 adds plain-copy and no-default-heading preferences.
+// Versions 26-30 add outline/minimap, per-note assets, common actions, new-space location and opt-in in-app reminders.
+// Absent fields preserve earlier defaults.
+const CurrentVersion = 30
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -69,6 +74,14 @@ var Appearances = []string{"", "light", "dark"}
 
 // Prefs are the preferences.
 type Prefs struct {
+	TaskReminders            bool                         `json:"taskReminders,omitempty"`
+	NewSpaceParent           string                       `json:"newSpaceParent,omitempty"`
+	WorkflowEntries          []string                     `json:"workflowEntries,omitempty"`
+	WorkflowEntriesSet       bool                         `json:"workflowEntriesSet,omitempty"`
+	CopyPlainText            bool                         `json:"copyPlainText,omitempty"`
+	NoDefaultTitle           bool                         `json:"noDefaultTitle,omitempty"`
+	ToolbarItems             []string                     `json:"toolbarItems,omitempty"`
+	SearchExcluded           map[string][]string          `json:"searchExcluded,omitempty"`
 	LooseAttachmentReadRoots []string                     `json:"looseAttachmentReadRoots,omitempty"`
 	LooseOriginalFiles       []string                     `json:"looseOriginalFiles,omitempty"`
 	PropertyTypes            map[string]map[string]string `json:"propertyTypes,omitempty"`
@@ -149,8 +162,12 @@ type Prefs struct {
 	NoDim bool `json:"noDim,omitempty"`
 	// OutlineClosed collapses the outline right of the page, which is open
 	// by default.
-	OutlineClosed      bool `json:"outlineClosed,omitempty"`
-	SourceSplitSwapped bool `json:"sourceSplitSwapped,omitempty"`
+	OutlineClosed      bool    `json:"outlineClosed,omitempty"`
+	OutlineLeft        bool    `json:"outlineLeft,omitempty"`
+	OutlineWidth       float32 `json:"outlineWidth,omitempty"`
+	OutlineDensity     string  `json:"outlineDensity,omitempty"`
+	Minimap            bool    `json:"minimap,omitempty"`
+	SourceSplitSwapped bool    `json:"sourceSplitSwapped,omitempty"`
 	// Keys rebind commands, by their IDs, to shortcuts written as
 	// "Cmd+Shift+K"; a command left out keeps its default.
 	Keys map[string]string `json:"keys,omitempty"`
@@ -179,6 +196,7 @@ type Files struct {
 	LinkOnDrop        bool   `json:"linkOnDrop,omitempty"`
 	SharedAttachments string `json:"sharedAttachments,omitempty"`
 	BesideNote        bool   `json:"attachmentsBesideNote,omitempty"`
+	PerDocAssets      bool   `json:"perDocAssets,omitempty"`
 	// KeepOpen leaves an empty browser when the last tab closes instead of
 	// closing the window.
 	KeepOpen bool `json:"keepOpen,omitempty"`
@@ -385,6 +403,12 @@ func (p *Prefs) normalizeReading() {
 	}
 	if p.SidebarDensity != "compact" && p.SidebarDensity != "comfortable" {
 		p.SidebarDensity = ""
+	}
+	if p.OutlineDensity != "compact" && p.OutlineDensity != "comfortable" {
+		p.OutlineDensity = ""
+	}
+	if p.OutlineWidth != 0 && !(p.OutlineWidth >= 160 && p.OutlineWidth <= 400) {
+		p.OutlineWidth = 0
 	}
 	if !(p.FontSize >= 12 && p.FontSize <= 28) {
 		p.FontSize = 0

@@ -30,7 +30,8 @@ import (
 // documents are read and migrated in memory, and written back as the
 // current version only when edited. Version 10 adds preserved inline HTML comments,
 // version 11 keyboard key marks (<kbd>, Style.Kbd).
-const CurrentVersion = 11
+// Version 12 adds text block fills and explicit ordered-list starts.
+const CurrentVersion = 12
 
 // CoverGradients are the covers drawn rather than pictured, as
 // "gradient:name" in Document.Cover.
@@ -117,6 +118,7 @@ type InlineComment struct {
 }
 
 type Block struct {
+	Start      int             `json:"start,omitempty"`
 	MapList    *ListPlacement  `json:"-"`
 	ImageWidth float32         `json:"imageWidth,omitempty"` // Preferred DIP width; zero is natural.
 	NoteLabel  string          `json:"noteLabel,omitempty"`  // Footnote definition label (version 6).
@@ -431,6 +433,20 @@ func (d *Document) migrate() error {
 	if d.Version < 11 && v11(d.Blocks) {
 		return errors.New("document: keyboard keys require version 11")
 	}
+	if d.Version < 12 {
+		var hasNew func([]*Block) bool
+		hasNew = func(blocks []*Block) bool {
+			for _, b := range blocks {
+				if b != nil && (b.Start != 0 || b.Background != "" && b.Kind != "cell" || hasNew(b.Children)) {
+					return true
+				}
+			}
+			return false
+		}
+		if hasNew(d.Blocks) {
+			return errors.New("document: block backgrounds and ordered starts require version 12")
+		}
+	}
 	d.Version = CurrentVersion
 	return nil
 }
@@ -599,6 +615,7 @@ func (dh *docHasher) block(b *Block, includeLeafRuns bool, leafOverrides map[str
 	}
 	dh.uint64(uint64(b.Level))
 	dh.uint64(uint64(b.Indent))
+	dh.uint64(uint64(b.Start))
 	dh.bool(b.Checked)
 	dh.str(b.Language)
 	dh.str(b.URL)
@@ -721,7 +738,7 @@ func SameBlock(a, b *Block) bool {
 	}
 	if a.ImageWidth != b.ImageWidth || a.NoteLabel != b.NoteLabel ||
 		a.ID != b.ID || a.Kind != b.Kind ||
-		a.Level != b.Level || a.Indent != b.Indent ||
+		a.Level != b.Level || a.Indent != b.Indent || a.Start != b.Start ||
 		a.Checked != b.Checked || a.Language != b.Language ||
 		a.URL != b.URL || a.Align != b.Align ||
 		a.Color != b.Color || a.Folded != b.Folded ||
@@ -807,10 +824,13 @@ func (d *Document) validateWithLeafRuns(leafOverrides map[string][]Run) error {
 		if b.Folded && b.Kind != "heading" && b.Kind != "bullet" && b.Kind != "numbered" && b.Kind != "task" && b.Kind != "toggle" {
 			return errors.New("document: only headings and list items fold")
 		}
-		if (b.Background != "" || b.ColSpan != 0 || b.RowSpan != 0) && b.Kind != "cell" {
+		if (b.ColSpan != 0 || b.RowSpan != 0) && b.Kind != "cell" {
 			return errors.New("document: cell attributes outside a cell")
 		}
-		if b.Background != "" && !oneOf(b.Background, TextHighlights) {
+		if b.Start < 0 || b.Start > 999999999 || (b.Start != 0 && b.Kind != "numbered") {
+			return errors.New("document: invalid ordered list start")
+		}
+		if b.Background != "" && (!AllowsBackground(b.Kind) || !oneOf(b.Background, TextHighlights)) {
 			return errors.New("document: invalid cell background")
 		}
 		if b.ColSpan < 0 || b.RowSpan < 0 || b.ColSpan > 64 || b.RowSpan > 64 {

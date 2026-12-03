@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
+	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -23,6 +24,8 @@ import (
 
 // pdfExportHost is what PDF export and printing need from the window.
 type pdfExportHost interface {
+	sectionExportSnapshot(*document, *model.Document) func() (*model.Document, map[string]string, error)
+	backgroundResult(func() func())
 	activeDocument() *document
 	cachedImageFor(d *document) func(string) editor.ImageResource
 	clock() time.Time
@@ -42,6 +45,7 @@ type pdfExportFeature struct {
 }
 
 type pdfExport struct {
+	assets                          map[string]string
 	buildErr                        error
 	board                           *whiteboard.Scene
 	source                          *document
@@ -85,12 +89,8 @@ func (pe *pdfExportFeature) startPDF(printing bool) {
 		return
 	}
 	w := pdf.NewWriter(file, d.title())
-	if reg, bold, it, boldIt := editor.MathFontData(); len(reg) > 0 {
-		w.RegisterFontData(pdf.FontMath, false, false, reg)
-		w.RegisterFontData(pdf.FontMath, true, false, bold)
-		w.RegisterFontData(pdf.FontMathItalic, false, true, it)
-		w.RegisterFontData(pdf.FontMathItalic, true, true, boldIt)
-	}
+	editor.RegisterMathPDFFonts(w)
+
 	pe.job = &pdfExport{source: source, title: d.title(), ed: editor.FromDocument(d.committedForRead()), file: file,
 		writer: w, open: true, printing: printing, next: pe.host.clock().Add(time.Millisecond)}
 	if d.board != nil {
@@ -104,6 +104,27 @@ func (pe *pdfExportFeature) startPDF(printing bool) {
 				}
 			}
 		}
+	}
+	if editor.HasSectionEmbeds(d.committedForRead()) {
+		job := pe.job
+		job.busy = true
+		expand := pe.host.sectionExportSnapshot(d, d.committedForRead())
+		pe.host.backgroundResult(func() func() {
+			doc, assets, err := expand()
+			return func() {
+				job.busy = false
+				if job.cancelled {
+					pe.discardPDF(job)
+					return
+				}
+				if err != nil {
+					pe.discardPDF(job)
+					pe.host.notify("导出 PDF 失败；%v", err)
+					return
+				}
+				job.ed, job.assets = editor.FromOwnedDocument(doc), assets
+			}
+		})
 	}
 }
 
@@ -167,10 +188,19 @@ func (pe *pdfExportFeature) pdfExportView(c *ui.Context) {
 			return
 		}
 		job.opts = editor.Options{
-			Width:     paperWidth,
-			Theme:     documentTheme(false),
-			Page:      pageStyle(false),
-			LoadImage: pe.host.cachedImageFor(job.source),
+			Width: paperWidth,
+			Theme: documentTheme(false),
+			Page:  pageStyle(false),
+			LoadImage: func(url string) editor.ImageResource {
+				if full := job.assets[url]; full != "" {
+					data, err := os.ReadFile(full)
+					if err != nil {
+						return editor.ImageResource{Problem: editor.ImageMissing}
+					}
+					return decodeImageData(data, true)
+				}
+				return pe.host.cachedImageFor(job.source)(url)
+			},
 			LoadRawImage: func(url string) image.Image {
 				if isRemoteImage(url) {
 					return pe.host.remoteImage(url)

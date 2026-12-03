@@ -16,31 +16,62 @@ import (
 	"unicode/utf8"
 )
 
-// Measure returns the advance width of text at size, and how far its
-// glyphs reach above and below the baseline. Italic is a variable's style;
-// Upright text (numbers, names, \text) is not. Bold selects the matching
-// bold face for both measurement and drawing.
-type Measure func(text string, size float32, italic, bold bool) (w, ascent, descent float32)
+// Measure supplies advance and line metrics, plus optional vertical ink bounds.
+// Ink may report equal bounds with ok=true for text with no visible ink.
+type Measure struct {
+	Text func(face Face, text string, size float32, italic, bold bool) (w, ascent, descent float32)
+	Ink  func(face Face, text string, size float32, italic, bold bool) (top, bottom float32, ok bool)
+}
+
+// Face selects a specific family instead of the default math font cascade.
+type Face uint8
+
+const (
+	FaceDefault Face = iota
+	FaceAMS
+)
 
 // Op is one thing a formula draws, in DIPs from the origin of its box, the
 // left end of its baseline, y growing downwards.
 type Op struct {
-	// Kind is "text", "rule" (a filled rectangle) or "path" (a polyline).
+	// Kind is "text", "rule", "dash-h", "dash-v", "frame", "path" (a stroked polyline), or "outline" (a filled contour).
 	Kind string
-	// X and Y place text by its baseline's left end, and a rule by its top
-	// left corner.
-	X, Y   float32
-	Text   string
-	Size   float32
-	Italic bool
-	Bold   bool
+	// X and Y place text by its baseline's left end, and a rule (solid or
+	// dashed), frame or outline by its top left corner.
+	X, Y float32
+	Text string
+	// Unicode overrides a glyph's extracted text when the visible symbol is composed.
+	Unicode rune
+	Face    Face
+	Size    float32
+	Italic  bool
+	Bold    bool
 	// Error marks text TeX did not understand, drawn as a warning.
 	Error bool
-	// W and H are a rule's size.
+	// W and H are a rule's, frame's or outline's size.
 	W, H float32
-	// Points are a path's, Width its stroke.
+	// Points are a path's; Width is the stroke width of a path or frame.
 	Points [][2]float32
 	Width  float32
+	// Outline is a filled path in local coordinates relative to X, Y.
+	Outline []PathStep
+}
+
+// PathVerb is a command in a filled outline.
+type PathVerb uint8
+
+const (
+	PathMove PathVerb = iota
+	PathLine
+	PathCurve
+	PathClose
+)
+
+// PathStep uses P for the end point of a move, line or cubic Bézier.
+// C1 and C2 are the cubic's control points.
+type PathStep struct {
+	Verb      PathVerb
+	P, C1, C2 [2]float32
 }
 
 // Box is a laid out formula: its width, how far it reaches above and below
@@ -99,8 +130,8 @@ type node struct {
 	text string
 	// italic is a variable's style.
 	italic bool
-	// args are a fraction's numerator and denominator, a root's radicand
-	// and index, an accent's base, a group's or delimited list's content.
+	face   Face
+	// args holds the math lists in a command's arguments or a substack's rows.
 	args [][]*node
 	sup  []*node
 	sub  []*node
@@ -108,11 +139,12 @@ type node struct {
 	hasSup, hasSub bool
 	// limits puts a big operator's scripts above and below it.
 	limits bool
-	// rows are a matrix's cells; rowGaps is extra spacing (in em) after each row;
-	// env its environment.
+	// rows are a matrix's cells and env its environment. rowGaps is extra
+	// spacing (in em) after each row of a matrix or substack.
 	rows    [][][]*node
 	rowGaps []float32
 	env     string
+	array   *arrayFormat
 	// open and close are a delimited list's delimiters; space a space's
 	// width in em.
 	open, close string
@@ -124,10 +156,21 @@ type parsedLine struct {
 	gapAfter float32
 }
 
+const maxNestingDepth = 64
+
 type parser struct {
 	src       string
 	pos       int
+	depth     int
 	lastBreak float32
+}
+
+func (p *parser) enter() error {
+	if p.depth >= maxNestingDepth {
+		return errors.New("tex: expression nested too deeply")
+	}
+	p.depth++
+	return nil
 }
 
 func (p *parser) peek() byte {
@@ -338,8 +381,12 @@ func (p *parser) list() ([]*node, string, error) {
 			}
 			out = append(out, n)
 		case '{':
+			if err := p.enter(); err != nil {
+				return nil, "", err
+			}
 			p.pos++
 			inner, end, err := p.list()
+			p.depth--
 			if err != nil {
 				return nil, "", err
 			}
@@ -361,6 +408,10 @@ func (p *parser) argument() ([]*node, error) {
 	if p.pos >= len(p.src) {
 		return nil, errors.New("tex: missing argument")
 	}
+	if err := p.enter(); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
 	switch c := p.peek(); c {
 	case '{':
 		p.pos++
@@ -436,17 +487,27 @@ func (p *parser) delimiter() (string, error) {
 	if r == '.' {
 		return "", nil
 	}
-	return string(r), nil
+	return mathChar(r), nil
 }
 
 var delimiters = map[string]string{
-	"{": "{", "}": "}", "|": "‖", "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋",
-	"lceil": "⌈", "rceil": "⌉", "vert": "|", "Vert": "‖", "lbrace": "{", "rbrace": "}",
-	"lvert": "|", "rvert": "|", "lVert": "‖", "rVert": "‖",
+	"{": "{", "}": "}", "|": "∥", "langle": "⟨", "rangle": "⟩", "lfloor": "⌊", "rfloor": "⌋",
+	"lceil": "⌈", "rceil": "⌉", "vert": "∣", "Vert": "∥", "lbrace": "{", "rbrace": "}",
+	"lvert": "∣", "rvert": "∣", "lVert": "∥", "rVert": "∥",
+}
+
+func mathChar(r rune) string {
+	switch r {
+	case '|':
+		return "∣"
+	case '‖':
+		return "∥"
+	}
+	return string(r)
 }
 
 func charNode(r rune) *node {
-	s := string(r)
+	s := mathChar(r)
 	switch {
 	case unicode.IsLetter(r) && r < 0x2000:
 		return &node{kind: "ord", text: s, italic: r < 0x370 || r >= 0x3b1 && r <= 0x3c9}
@@ -458,7 +519,7 @@ func charNode(r rune) *node {
 			s = "∗"
 		}
 		return &node{kind: "bin", text: s}
-	case strings.ContainsRune("=<>≤≥≠≈≡∼:", r):
+	case strings.ContainsRune("=<>≤≥⩽⩾≠≈≡∼∈∉:", r):
 		return &node{kind: "rel", text: s}
 	case strings.ContainsRune("([", r):
 		return &node{kind: "open", text: s}
@@ -508,6 +569,32 @@ func (p *parser) commandNode(name string) (*node, error) {
 		return n, nil
 	case "tag":
 		return p.tagNode()
+	case "boxed", "pmod", "pod":
+		body, err := p.argument()
+		if err != nil {
+			return nil, err
+		}
+		return &node{kind: name, args: [][]*node{body}}, nil
+	case "mod", "bmod":
+		return &node{kind: name}, nil
+	case "overbrace", "underbrace", "overbracket", "underbracket":
+		body, err := p.argument()
+		if err != nil {
+			return nil, err
+		}
+		return &node{kind: "hbrace", text: name, args: [][]*node{body}}, nil
+	case "overset", "underset", "stackrel":
+		label, err := p.argument()
+		if err != nil {
+			return nil, err
+		}
+		body, err := p.argument()
+		if err != nil {
+			return nil, err
+		}
+		return &node{kind: "stacklabel", text: name, args: [][]*node{body, label}}, nil
+	case "substack":
+		return p.substack()
 	case "frac", "dfrac", "tfrac", "binom", "cfrac":
 		num, err := p.argument()
 		if err != nil {
@@ -526,12 +613,15 @@ func (p *parser) commandNode(name string) (*node, error) {
 		var index []*node
 		p.skipSpace()
 		if p.peek() == '[' {
+			if p.depth >= maxNestingDepth {
+				return nil, errors.New("tex: expression nested too deeply")
+			}
 			p.pos++
 			end := strings.IndexByte(p.src[p.pos:], ']')
 			if end < 0 {
 				return nil, errors.New("tex: unclosed [")
 			}
-			sub := &parser{src: p.src[p.pos : p.pos+end]}
+			sub := &parser{src: p.src[p.pos : p.pos+end], depth: p.depth + 1}
 			var err error
 			if index, _, err = sub.list(); err != nil {
 				return nil, err
@@ -543,6 +633,8 @@ func (p *parser) commandNode(name string) (*node, error) {
 			return nil, err
 		}
 		return &node{kind: "sqrt", args: [][]*node{radicand, index}}, nil
+	case "emptyset", "varnothing":
+		return &node{kind: "ord", text: "∅", face: FaceAMS}, nil
 	case "text", "textrm", "mathrm", "operatorname", "textit", "mbox", "mathbf", "textbf", "mathit", "mathsf", "mathtt", "mathcal", "mathbb":
 		raw, err := p.rawArgument()
 		if err != nil {
@@ -561,6 +653,10 @@ func (p *parser) commandNode(name string) (*node, error) {
 		}
 		return n, nil
 	case "left":
+		if err := p.enter(); err != nil {
+			return nil, err
+		}
+		defer func() { p.depth-- }()
 		open, err := p.delimiter()
 		if err != nil {
 			return nil, err
@@ -614,19 +710,34 @@ func (p *parser) commandNode(name string) (*node, error) {
 		}
 		return &node{kind: "ord", text: d}, nil
 	case "begin":
+		if err := p.enter(); err != nil {
+			return nil, err
+		}
+		defer func() { p.depth-- }()
 		env, err := p.rawArgument()
 		if err != nil {
 			return nil, err
 		}
+		var array *arrayFormat
 		if env == "array" {
-			if _, err := p.rawArgument(); err != nil {
+			spec, err := p.rawArgument()
+			if err != nil {
 				return nil, err
 			}
+			array = parseArrayFormat(spec)
 		}
 		var rows [][][]*node
 		var rowGaps []float32
 		var row [][]*node
 		for {
+			if array != nil && len(row) == 0 {
+				if rules := p.arrayRowRules(); rules != "" {
+					for len(array.horizontal) <= len(rows) {
+						array.horizontal = append(array.horizontal, "")
+					}
+					array.horizontal[len(rows)] = rules
+				}
+			}
 			cell, end, err := p.list()
 			if err != nil {
 				return nil, err
@@ -656,9 +767,43 @@ func (p *parser) commandNode(name string) (*node, error) {
 			rows = rows[:len(rows)-1]
 			rowGaps = rowGaps[:len(rows)]
 		}
-		return &node{kind: "matrix", env: env, rows: rows, rowGaps: rowGaps}, nil
+		if array != nil && len(array.align) == 0 && len(array.horizontal) == 0 {
+			array = nil
+		}
+		return &node{kind: "matrix", env: env, rows: rows, rowGaps: rowGaps, array: array}, nil
 	}
 	return &node{kind: "error", text: `\` + name}, nil
+}
+
+func (p *parser) substack() (*node, error) {
+	p.skipSpace()
+	out := &node{kind: "substack"}
+	if p.peek() != '{' {
+		body, err := p.argument()
+		out.args = [][]*node{body}
+		return out, err
+	}
+	if err := p.enter(); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
+	p.pos++
+	var stop string
+	lines, err := p.lines(&stop)
+	if err != nil {
+		return nil, err
+	}
+	if stop != "}" {
+		return nil, errors.New(`tex: expected } after \substack rows`)
+	}
+	if len(lines) > 1 && len(lines[len(lines)-1].nodes) == 0 {
+		lines = lines[:len(lines)-1]
+	}
+	for _, line := range lines {
+		out.args = append(out.args, line.nodes)
+		out.rowGaps = append(out.rowGaps, line.gapAfter)
+	}
+	return out, nil
 }
 
 func (p *parser) optionalBracketArg() ([]*node, bool, error) {
@@ -693,9 +838,12 @@ func (p *parser) optionalBracketArg() ([]*node, bool, error) {
 		case ']':
 			if brace == 0 {
 				if depth == 0 {
+					if p.depth >= maxNestingDepth {
+						return nil, false, errors.New("tex: expression nested too deeply")
+					}
 					inner := p.src[start:p.pos]
 					p.pos++
-					sub := &parser{src: inner}
+					sub := &parser{src: inner, depth: p.depth + 1}
 					nodes, end, err := sub.list()
 					if err != nil {
 						return nil, false, err
@@ -758,6 +906,10 @@ func (p *parser) tagNode() (*node, error) {
 }
 
 func (p *parser) textArgument() ([]*node, error) {
+	if err := p.enter(); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
 	p.skipSpace()
 	if p.pos >= len(p.src) {
 		return nil, errors.New("tex: missing argument")
@@ -778,6 +930,10 @@ func (p *parser) textArgument() ([]*node, error) {
 }
 
 func (p *parser) textGroup() ([]*node, error) {
+	if err := p.enter(); err != nil {
+		return nil, err
+	}
+	defer func() { p.depth-- }()
 	var out []*node
 	var buf strings.Builder
 	flush := func() {
@@ -824,7 +980,7 @@ func (p *parser) textGroup() ([]*node, error) {
 			}
 			mathSrc := p.src[start:p.pos]
 			p.pos++ // closing $
-			sub := &parser{src: mathSrc}
+			sub := &parser{src: mathSrc, depth: p.depth}
 			mathNodes, end, err := sub.list()
 			if err != nil {
 				return nil, err

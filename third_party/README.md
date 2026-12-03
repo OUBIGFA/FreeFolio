@@ -73,7 +73,8 @@ displacement of the flattened strokes, drawn natively. The MIT notice is in
 Formula presentation was checked against Textus commit
 `21dc743b84c5c8f518cfdc95c9654fe31b61507e` (its math preview plugin and editor CSS).
 The native renderer embeds the unmodified `KaTeX_Main-Regular.ttf`,
-`KaTeX_Math-Italic.ttf`, `KaTeX_Main-Bold.ttf` and `KaTeX_Math-BoldItalic.ttf`
+`KaTeX_Math-Italic.ttf`, `KaTeX_Main-Bold.ttf`, `KaTeX_Math-BoldItalic.ttf`,
+`KaTeX_AMS-Regular.ttf` and `KaTeX_Size1-Regular.ttf`
 faces from KaTeX commit
 `9b2280dee4acb4da7d866dbaccad120b00949c27` in `internal/editor/fonts/`.
 These fonts are under the SIL Open Font License 1.1, with copyright and reserved
@@ -217,3 +218,19 @@ Pinned model/encoder/VAE downloads, hashes and protocol workflow references
 are recorded in [design-models.json](manifests/design-models.json).
 
 MOSS-TTS-Nano optional CPU speech uses [OpenMOSS ONNX inference](moss-tts/README.md) and a [SentencePiece-compatible text frontend](sentencepiece/README.md), under Apache-2.0. Unlimited-SVG uses an [optional MIT ComfyUI component](unlimited-svg/README.md) with strict incomplete-output rejection. Pinned resource records are in [moss-svg.json](manifests/moss-svg.json).
+
+## Browser clipper and December editor updates
+
+The browser companion in `extensions/web-clipper` is adapted from
+[Ciao1019/arcmd-clipper](https://github.com/Ciao1019/arcmd-clipper)
+commit `0649b830b65470c0016ed06299eb394524f65f31`, MIT, copyright Ciao1019.
+Its original notice is retained in `extensions/web-clipper/LICENSE`.
+Readability (Apache-2.0), Turndown (MIT), and Domino (BSD-2-Clause) notices
+are retained in that extension's `licenses/` and included in its built package.
+Locked dependency versions and integrity hashes are in its package lock.
+
+ArcMD `ebc4d5bb5b19a6b6547c72d3ee7e8805bddfe5bb` supplies selected
+editor/search/TeX/export/clipper behavior and code, adapted under the existing
+MIT notice. The added AMS and Size1 font files are the unmodified upstream
+copies with their original KaTeX names; the OFL notice remains applicable.
+Nowen is a behavior reference only: no Nowen GPL source or tests are included.

@@ -220,6 +220,7 @@ func (a *App) documentCorner(c *ui.Context, d *document) {
 	if a.zoom.showPageZoomButton(d) {
 		a.zoom.pageZoomButton(c, d)
 	}
+	a.writing.toolbar(c, d)
 	// Left of the mind map: rich text and Markdown source, either way. The
 	// eye shows the page rendered; struck through, its source.
 	icon := iconEye

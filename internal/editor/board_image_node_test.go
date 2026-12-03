@@ -43,6 +43,25 @@ func TestInsertedImageIsNodeAtViewportCenterAndReversible(t *testing.T) {
 	}
 }
 
+func TestLibraryImageReferenceIsOneUndoableInsertion(t *testing.T) {
+	b := NewBoard(nil)
+	if err := b.InsertImageReference(testPNG(t), "assets/existing.png", whiteboard.Point{100, 100}); err != nil {
+		t.Fatal(err)
+	}
+	id := b.SelectedIDs()[0]
+	element := b.Scene.ElementByID(id)
+	file := b.Scene.Files[element.FileID]
+	if file.Path != "assets/existing.png" || file.DataURL != "" {
+		t.Fatal(file)
+	}
+	if !b.Undo() {
+		t.Fatal("insert cannot undo")
+	}
+	if e := b.Scene.ElementByID(id); e != nil && !e.IsDeleted {
+		t.Fatal("element survived undo")
+	}
+}
+
 func TestImageNodeConversionProtectsLockedAndReadOnly(t *testing.T) {
 	b := NewBoard(nil)
 	o := (&fakeAI{}).options(t)

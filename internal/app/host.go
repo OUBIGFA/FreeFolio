@@ -28,6 +28,18 @@ import (
 // wirePanels gives every feature panel its host. Every App constructor
 // calls it, so a panel never runs without one.
 func (a *App) wirePanels() {
+	a.recovery.host = a
+	a.writing.host = a
+	a.exports.host = a
+	a.sections.host = a
+	a.clips.host = a
+	a.docSync.host = a
+	a.assetBrowser.host = a
+	a.tasks.host = a
+	a.chatArchive.host = a
+	a.transcription.host = a
+	a.workflows.host = a
+	a.memTrim.host = a
 	a.attachments.host = a
 	a.versions.host = a
 	a.resources.host = a
@@ -49,6 +61,12 @@ func (a *App) wirePanels() {
 	a.sourceMode.host = a
 	a.links.host = a
 	a.zoom.host = a
+}
+
+// retryStartupLayout is only called by the explicit recovery action.
+func (a *App) retryStartupLayout() {
+	a.restoreSplits()
+	a.resumeSpace()
 }
 
 // recordPeekOpen reports whether a database record shows beside its database.
@@ -288,6 +306,8 @@ func (a *App) gitBusy() bool { return a.gitSync.busy }
 // sidebarGitSyncItem lets Git own its eligibility and action in the shared menu.
 func (a *App) sidebarGitSyncItem(m *ui.Menu) bool { return a.gitSync.sidebarGitSyncItem(m) }
 
+func (a *App) sidebarSyncMenu(m *ui.Menu) { a.cloud.sidebarSyncMenu(m) }
+
 // trashBinDir is where deleted files keep their recovery copies.
 func (a *App) trashBinDir() string { return a.bin.Dir }
 
@@ -349,6 +369,10 @@ func (a *App) openRecordPeek(dbDoc *document, store *database.Store, sp *space.S
 // documentForExport is d's content to export, a database as its snapshot.
 func (a *App) documentForExport(d *document) *model.Document { return a.databases.documentForExport(d) }
 
+func (a *App) sectionExportSnapshot(d *document, doc *model.Document) func() (*model.Document, map[string]string, error) {
+	return a.sections.exportSnapshot(d, doc)
+}
+
 // The sidebar clipboard follows moves and deletions made elsewhere.
 
 func (a *App) followCopied(fromSpace, fromRel, toSpace, toRel string) {
@@ -375,6 +399,7 @@ func (a *App) persistAttachmentLocations(sp *space.Space) error {
 		next := *a.prefs
 		next.LooseAttachmentReadRoots = sp.AttachmentReadRoots
 		next.LooseOriginalFiles, next.Files.SharedAttachments, next.Files.BesideNote = sp.OriginalFiles, sp.SharedAttachments, sp.BesideNote
+		next.Files.PerDocAssets = sp.PerDocAssets
 		if err := a.prefStore.Save(&next); err != nil {
 			return err
 		}
@@ -395,3 +420,47 @@ func (a *App) attachmentLocationChanged(sp *space.Space) {
 }
 
 func (a *App) webPictureBytes(raw string) ([]byte, string, error) { return a.remote.pictureBytes(raw) }
+
+// liveSearchRevision identifies the current snapshot without retaining it.
+func (a *App) liveSearchRevision() uint64 { return a.search.liveRevision }
+
+func (a *App) cachedRemoteImagePath(url string) string { return a.remote.cachePath(url) }
+
+func (a *App) qaFeature() *qaState { return &a.qa }
+
+func (a *App) runWorkflowEntry(id string) {
+	switch id {
+	case "tasks":
+		a.tasks.show(false)
+	case "daily":
+		a.tasks.show(true)
+	case "assets":
+		a.assetBrowser.show()
+	case "import":
+		a.openImportGuide()
+	case "archive":
+		a.chatArchive.show()
+	case "audio":
+		a.transcription.open = true
+	case "clipper":
+		a.openSettings(tabWriting)
+	}
+}
+
+func (a *App) insertLibraryAsset(d *document, file string) {
+	if d != nil && d.board != nil {
+		a.assetBrowser.insertBoard(d, file)
+		return
+	}
+	a.withDocument(d, func() { a.attachments.insertOriginalFiles(d, []string{file}, -1) })
+}
+
+func (a *App) knownNotePath(spaceID, rel string) bool {
+	if a.residentDocument(spaceID, rel) != nil {
+		return true
+	}
+	if sp := a.state.ActiveSpace(); sp != nil && sp.ID == spaceID && a.docPaths[rel] {
+		return true
+	}
+	return a.search.index.Has(spaceID, rel)
+}

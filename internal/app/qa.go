@@ -739,6 +739,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		ob.saveOneBotConversation(spaceID, s)
 		return
 	}
+	settings.Session = "ses_" + s.id
 	var provider agent.Provider = settings.NewProvider()
 	if ob.provider != nil {
 		provider = ob.provider(settings)

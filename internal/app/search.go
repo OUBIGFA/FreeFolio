@@ -27,9 +27,10 @@ type searchState struct {
 	index       *search.Index
 	cacheLoaded bool
 	// A pointer move or viewport resize does not change searchable text.
-	liveBase, overlay *search.Index
-	liveDocs          map[*document]liveStamp
-	overlayReady      bool
+	overlay      *search.Index
+	liveRevision uint64
+	liveDocs     map[*document]liveStamp
+	overlayReady bool
 	// busy is set while a refresh runs, again when another was asked for
 	// meanwhile.
 	busy, again bool
@@ -66,9 +67,8 @@ type liveStamp struct {
 }
 
 type hitsKey struct {
-	query string
-	index *search.Index
-	doc   *document
+	query    string
+	revision uint64
 }
 
 // extractText is the plain text a document file is searched by: its
@@ -259,6 +259,8 @@ func (a *App) refreshSearch() {
 	s.busy = true
 	done := func(ix *search.Index) {
 		s.index, s.cacheLoaded, s.busy = ix, true, false
+		s.overlayReady = false
+		s.overlay = nil
 		if s.again {
 			s.again = false
 			a.refreshSearch()
@@ -274,10 +276,7 @@ func (a *App) refreshSearch() {
 				prev = cached
 			}
 		}
-		ix, changed := search.RefreshChanged(prev, roots, extractText)
-		if changed && cachePath != "" {
-			_ = search.SaveCache(cachePath, ix)
-		}
+		ix, _ := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
 		done(ix)
 		return
 	}
@@ -287,10 +286,7 @@ func (a *App) refreshSearch() {
 				prev = cached
 			}
 		}
-		ix, changed := search.RefreshChanged(prev, roots, extractText)
-		if changed && cachePath != "" {
-			_ = search.SaveCache(cachePath, ix)
-		}
+		ix, _ := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
 		post(func() { done(ix) })
 	}()
 }
@@ -299,11 +295,12 @@ func (a *App) refreshSearch() {
 // it is now, edits included.
 func (a *App) textHits(query string) []search.Hit {
 	s := &a.search
-	k := hitsKey{query: query, index: a.liveIndex()}
+	ix := a.liveIndex()
+	k := hitsKey{query: query, revision: s.liveRevision}
 	if k != s.hitsKey {
 		// The palette scrolls through every matching document, including live
 		// documents already merged into this index.
-		s.hits, s.hitsKey = k.index.SearchMulti(query, nil, k.index.Len()), k
+		s.hits, s.hitsKey = ix.SearchMulti(query, nil, ix.Len()), k
 	}
 	return s.hits
 }
@@ -342,7 +339,7 @@ func (d *document) plainText() string {
 	}
 	if rev := d.ed.Revision(); !d.plainKnown || rev != d.plainRev {
 		d.plain, d.plainRev, d.plainKnown = d.ed.Text(), rev, true
-		if editor.HasInlineWhiteboards(d.ed.Committed()) {
+		if editor.HasInlineWhiteboards(d.ed.Committed()) || editor.HasSectionEmbeds(d.ed.Committed()) {
 			d.plain = editor.SemanticDocumentText(d.ed.Committed())
 		}
 		d.plain = withPropertySearchText(d.plain, d.ed.Committed().Frontmatter)
@@ -506,12 +503,12 @@ func (a *App) liveIndex() *search.Index {
 		visible[d] = true
 	}
 	var docs []*document
-	unchanged := s.overlayReady && s.liveBase == s.index
+	unchanged := s.overlayReady
 	for _, d := range a.residentDocuments() {
 		if d.loadErr != nil {
 			continue
 		}
-		_, indexed := s.index.TextOf(d.space.ID, d.rel)
+		indexed := s.index.Has(d.space.ID, d.rel)
 		// Saving does not refresh the background disk index. Keep a resident
 		// document's live text once indexed, so autosave cannot restore stale
 		// tags, backlinks or search results while that document stays open.
@@ -544,7 +541,8 @@ func (a *App) liveIndex() *search.Index {
 		}
 		live = append(live, search.Live{Space: d.space.ID, Path: d.rel, Text: d.plainText(), PropertyTags: tags})
 	}
-	s.overlay, s.liveBase, s.overlayReady = s.index.WithLive(live), s.index, true
+	s.overlay, s.overlayReady = s.index.WithLive(live), true
+	s.liveRevision++
 	return s.overlay
 }
 

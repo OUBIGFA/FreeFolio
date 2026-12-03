@@ -845,7 +845,10 @@ func (h *htmlImporter) walk(n *html.Node, style document.Style) {
 	case atom.Img:
 		h.flush()
 		src := strings.TrimSpace(attr(n, "src"))
-		if h.embedImages {
+		// HTML identifies an image by its element, not by a filename extension.
+		// Keep remote images as references; importing never downloads them.
+		remoteImage := strings.HasPrefix(strings.ToLower(src), "https://") || strings.HasPrefix(strings.ToLower(src), "http://")
+		if h.embedImages || remoteImage {
 			if isTinyTrackingPixel(n) {
 				return
 			}

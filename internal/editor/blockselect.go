@@ -8,6 +8,7 @@ package editor
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -227,16 +228,14 @@ func (e *Editor) blockKeys(ev ui.InputEvent, write func(string)) bool {
 			e.markPop.open = false
 			e.drawIn = annotationReveal{}
 		})
-	case mods == ui.Cmd|ui.Alt:
-		for i, k := range []ui.Key{ui.Key0, ui.Key1, ui.Key2, ui.Key3, ui.Key4, ui.Key5, ui.Key6} {
-			if key == k {
-				kind := "heading"
-				if i == 0 {
-					kind = "paragraph"
-				}
-				return edit(func() { e.Engine.SetBlocksKind(ids, kind, i) })
-			}
+	case strings.HasPrefix(e.boundCommand(mods, key), "heading-"):
+		cmd := e.boundCommand(mods, key)
+		level := int(cmd[len(cmd)-1] - '0')
+		kind := "heading"
+		if level == 0 {
+			kind = "paragraph"
 		}
+		return edit(func() { e.Engine.SetBlocksKind(ids, kind, level) })
 	}
 	if key == ui.KeyUnknown {
 		return true

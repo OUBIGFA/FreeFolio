@@ -51,6 +51,8 @@ type Config struct {
 	// DeferStartup postpones non-essential startup I/O until after the
 	// first window frame so cold starts paint immediately.
 	DeferStartup bool
+	// StartupGuard skips automatic restoration after an interrupted launch.
+	StartupGuard bool
 	// InstanceLocked reports that the caller already claimed MyGo's
 	// single-instance lock before calling New.
 	InstanceLocked bool
@@ -316,7 +318,20 @@ type App struct {
 	tagRename tagRename
 	// systemLanguage is the language the system prefers of those the
 	// interface is written in.
-	systemLanguage string
+	systemLanguage  string
+	systemLanguages []string
+	setLocale       func(string)
+	recovery        startupRecovery
+	writing         writingPanel
+	exports         documentExports
+	sections        sectionPanel
+	clips           clipperFeature
+	docSync         documentSyncPanel
+	assetBrowser    assetLibrary
+	tasks           noteTasksPanel
+	chatArchive     chatArchivePanel
+	transcription   transcriptionPanel
+	workflows       workflowPanel
 	// windows are the documents shown in windows of their own
 	// (windows.go); newWindow, when set, makes them in tests.
 	windows   []*docWindow
@@ -476,8 +491,9 @@ func New(cfg Config) (*App, error) {
 			a.search.cacheLoaded = true
 		}
 	}
+	a.recovery.prepare()
 	var prefetchCh chan startupDocPrefetch
-	if sp := a.state.ActiveSpace(); sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) && (sp.Split == nil || !sp.Split.Shown) {
+	if sp := a.state.ActiveSpace(); !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) && (sp.Split == nil || !sp.Split.Shown) {
 		lastRel := sp.LastOpen
 		spCopy := *sp
 		prefetchCh = make(chan startupDocPrefetch, 1)
@@ -487,7 +503,9 @@ func New(cfg Config) (*App, error) {
 		}()
 	}
 	a.syncTree()
-	a.restoreSplits()
+	if !a.recovery.blocked {
+		a.restoreSplits()
+	}
 	if prefetchCh != nil {
 		p := <-prefetchCh
 		a.startupPrefetch = &p
@@ -495,7 +513,7 @@ func New(cfg Config) (*App, error) {
 	// A launch picks up reading where it stopped: the active space's last
 	// document, scrolled to where it was read to, unless the preference
 	// starts at the space's home page. The first run opens its welcome page.
-	if sp := a.state.ActiveSpace(); sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) {
+	if sp := a.state.ActiveSpace(); !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) {
 		at := sp.LastAt
 		if a.resumeSpace(); a.split == nil && a.doc != nil && a.doc.space == sp && a.doc.rel == sp.LastOpen {
 			a.doc.ed.ScrollToReadingBlock(at)
@@ -637,9 +655,14 @@ func (a *App) Run() error {
 		}
 	})
 	mygo.App.SetLanguages(i18n.Languages...)
-	a.systemLanguage = i18n.Pick(mygo.App.PreferredLanguages())
+	a.systemLanguages = mygo.App.PreferredLanguages()
+	a.systemLanguage = i18n.Pick(a.systemLanguages)
 	a.applyLanguage()
 	mygo.App.WhenReady(func() {
+		a.setLocale = mygo.App.SetLocale
+		a.systemLanguages = mygo.App.PreferredLanguages()
+		a.systemLanguage = i18n.Pick(a.systemLanguages)
+		a.applyLanguage()
 		mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 			a.appMenu(),
 			{Role: mygo.RoleFileMenu},
@@ -1472,6 +1495,9 @@ func (a *App) newDoc(dir string) {
 	title := model.NewBlock("heading", "")
 	title.Level = 1
 	doc.Blocks = []*model.Block{title, model.NewBlock("paragraph", "")}
+	if a.prefs.NoDefaultTitle {
+		doc.Blocks = []*model.Block{model.NewBlock("paragraph", "")}
+	}
 	content := editor.ExportMarkdown(doc)
 	rel, err := vault.CreateFile(sp.Root, dir, untitled, ".md", content)
 	if err != nil {
@@ -1660,7 +1686,13 @@ func (a *App) finishRename(openDuplicate bool) {
 	}
 	sources := a.links.renameSources(sp, rel)
 	a.releasePDFHandles(sp, rel)
-	to, err := renameFile(sp, rel, name)
+	var to string
+	var err error
+	if sp.PerDocAssets && !sp.IsExternal() && vault.IsDocument(rel) {
+		to, _, err = a.relocateWithResources(sp, rel, sp, path.Dir(rel), name)
+	} else {
+		to, err = renameFile(sp, rel, name)
+	}
 	if err != nil {
 		a.reopenResidentPDFs(sp, rel)
 		a.notify("重命名 %s 失败；%v", path.Base(rel), err)
@@ -1973,7 +2005,11 @@ func (a *App) defaultRoot(name string) string {
 	if name == "" {
 		name = i18n.T("空间")
 	}
-	return filepath.Join(a.cfg.DocumentsDir, name)
+	parent := a.cfg.DocumentsDir
+	if a.prefs != nil && a.prefs.NewSpaceParent != "" {
+		parent = a.prefs.NewSpaceParent
+	}
+	return filepath.Join(parent, name)
 }
 
 const welcome = `# Welcome to FreeFolio
@@ -2041,8 +2077,11 @@ func (a *App) applyLanguage() {
 	if a.files != nil {
 		a.files.locations.Name = i18n.T("文件浏览")
 	}
-	if a.win != nil {
-		mygo.App.SetLocale(i18n.Language())
+	locale := mygoLocaleTag(a.prefs.Language, a.systemLanguages, i18n.Language())
+	if a.setLocale != nil {
+		a.setLocale(locale)
+	} else if a.win != nil {
+		mygo.App.SetLocale(locale)
 	}
 }
 
@@ -2079,11 +2118,17 @@ func (a *App) retireClosedDocuments(candidates ...*document) {
 	}
 	for _, d := range candidates {
 		if d != nil && !resident[d] {
+			a.sections.clear()
 			if child := d.boardOverlay; child != nil && !resident[child] {
 				child.close()
 				d.boardOverlay = nil
 			}
 			d.close()
+		}
+	}
+	for _, source := range a.sections.sources {
+		if source.doc != nil {
+			resident[source.doc] = true
 		}
 	}
 	if len(a.imgResolved) > 0 {
@@ -2106,10 +2151,6 @@ func (a *App) retireClosedDocuments(candidates ...*document) {
 			}
 			a.imgResolved = compact
 		}
-	}
-	if a.search.hitsKey.doc != nil && !resident[a.search.hitsKey.doc] {
-		a.search.hitsKey = hitsKey{}
-		a.search.hits = nil
 	}
 	if len(a.search.liveDocs) > 0 {
 		for d := range a.search.liveDocs {

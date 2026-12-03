@@ -1,0 +1,288 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/assetlibrary"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/space"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	"golang.org/x/image/draw"
+	"image"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+type assetLibraryHost interface {
+	boardChanged(*document)
+	persistAttachmentLocations(*space.Space) error
+	spaces() *space.State
+	activeDocument() *document
+	residentDocuments() []*document
+	backgroundResult(func() func())
+	insertLibraryAsset(*document, string)
+	openSystemFile(string) bool
+}
+
+func libraryCanInsert(d *document) bool {
+	return acceptsAttachments(d) || d != nil && d.board != nil && d.loadErr == nil && !d.ed.ReadOnly && !d.board.ReadOnly
+}
+
+func (a *assetLibrary) insertBoard(d *document, file string) {
+	if !libraryCanInsert(d) {
+		return
+	}
+	a.host.backgroundResult(func() func() {
+		data, err := readBoardBytes(file, 32<<20)
+		return func() {
+			if err != nil {
+				a.err = err.Error()
+				a.open = true
+				return
+			}
+			if d.closed.Load() || !libraryCanInsert(d) {
+				return
+			}
+			old := d.space.OriginalFiles
+			if !slices.Contains(old, file) {
+				d.space.OriginalFiles = append(slices.Clone(old), file)
+				if err := a.host.persistAttachmentLocations(d.space); err != nil {
+					d.space.OriginalFiles = old
+					a.err = err.Error()
+					a.open = true
+					return
+				}
+			}
+			if err := d.board.InsertImageReference(data, attachmentReference(d.fullPath(), file), d.board.ViewCenter()); err != nil {
+				a.err = err.Error()
+				a.open = true
+				return
+			}
+			a.host.boardChanged(d)
+		}
+	})
+}
+
+type assetLibrary struct {
+	host               assetLibraryHost
+	open, busy         bool
+	query, kind, err   string
+	recent, duplicates bool
+	items              []assetlibrary.Item
+	thumbs             map[string]*ui.Bitmap
+	pending            map[string]bool
+	scroll             ui.ScrollState
+	generation         uint64
+	cancel             context.CancelFunc
+}
+
+func (a *assetLibrary) show() {
+	a.open = true
+	if a.busy {
+		return
+	}
+	sp := a.host.spaces().ActiveSpace()
+	if sp == nil || sp.IsExternal() {
+		return
+	}
+	req := assetlibrary.Request{Root: sp.Root, Shared: slices.Clone(sp.AttachmentReadRoots), Files: slices.Clone(sp.OriginalFiles), Live: map[string]string{}}
+	if sp.SharedAttachments != "" && !slices.Contains(req.Shared, sp.SharedAttachments) {
+		req.Shared = append(req.Shared, sp.SharedAttachments)
+	}
+	for _, d := range a.host.residentDocuments() {
+		if d.space.ID == sp.ID && d.loadErr == nil {
+			if d.board != nil {
+				text, err := d.board.Scene.Encode()
+				if err == nil {
+					req.Live[d.fullPath()] = text
+				}
+			} else {
+				req.Live[d.fullPath()] = editor.ExportMarkdown(d.committedForRead())
+			}
+		}
+	}
+	a.busy, a.err = true, ""
+	a.generation++
+	generation := a.generation
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancel = cancel
+	a.host.backgroundResult(func() func() {
+		items, err := assetlibrary.Scan(ctx, req)
+		return func() {
+			cancel()
+			if generation != a.generation {
+				return
+			}
+			a.busy = false
+			a.items = items
+			a.thumbs = map[string]*ui.Bitmap{}
+			a.pending = map[string]bool{}
+			if err != nil {
+				a.err = err.Error()
+			}
+		}
+	})
+}
+
+func (a *assetLibrary) thumbnail(item assetlibrary.Item) *ui.Bitmap {
+	if item.Kind != "image" {
+		return nil
+	}
+	if bmp, ok := a.thumbs[item.Path]; ok {
+		return bmp
+	}
+	if a.pending[item.Path] {
+		return nil
+	}
+	if a.pending == nil {
+		a.pending = map[string]bool{}
+	}
+	a.pending[item.Path] = true
+	generation := a.generation
+	a.host.backgroundResult(func() func() {
+		var bmp *ui.Bitmap
+		f, err := os.Open(item.Path)
+		if err == nil {
+			cfg, _, err := image.DecodeConfig(f)
+			if err == nil && int64(cfg.Width)*int64(cfg.Height) <= 80_000_000 {
+				_, err = f.Seek(0, 0)
+				if err == nil {
+					if im, _, e := image.Decode(f); e == nil {
+						w, h := cfg.Width, cfg.Height
+						if max(w, h) > 224 {
+							scale := 224.0 / float64(max(w, h))
+							w = max(1, int(float64(w)*scale))
+							h = max(1, int(float64(h)*scale))
+						}
+						thumb := image.NewRGBA(image.Rect(0, 0, w, h))
+						draw.ApproxBiLinear.Scale(thumb, thumb.Bounds(), im, im.Bounds(), draw.Over, nil)
+						bmp = ui.NewBitmap(thumb)
+					}
+				}
+			}
+			f.Close()
+		}
+		return func() {
+			if generation == a.generation {
+				if a.thumbs == nil {
+					a.thumbs = map[string]*ui.Bitmap{}
+				}
+				a.thumbs[item.Path] = bmp
+				delete(a.pending, item.Path)
+			}
+		}
+	})
+	return nil
+}
+
+func (a *assetLibrary) view(c *ui.Context) {
+	if !a.open {
+		return
+	}
+	w, h := c.Size()
+	ui.Modal(c.Key("asset-library"), &a.open, func() {
+		ui.Column(c).Width(min(900, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
+			ui.Text(c, i18n.T("附件素材库")).FontSize(17).FontWeight(600)
+			ui.Row(c).Gap(12).Children(func() {
+				ui.TextInput(c, &a.query).Placeholder(i18n.T("按名称或标签筛选")).Grow(1)
+				ui.Button(c, i18n.T("类型")).Menu(func(m *ui.Menu) {
+					for _, v := range []struct{ id, label string }{{"", "全部"}, {"image", "图片"}, {"audio", "音频"}, {"video", "视频"}, {"pdf", "PDF"}, {"file", "文件"}} {
+						if m.Item(i18n.T(v.label)).Checked(a.kind == v.id).Chosen() {
+							a.kind = v.id
+						}
+					}
+				})
+				if ui.Button(c, i18n.T("刷新")).Disabled(a.busy).Clicked() {
+					a.show()
+				}
+			})
+			ui.Row(c).Gap(16).Children(func() {
+				ui.Checkbox(c, &a.recent, i18n.T("最近 30 天"))
+				ui.Checkbox(c, &a.duplicates, i18n.T("仅显示相同文件"))
+			})
+			if a.err != "" {
+				ui.Text(c, a.err).TextColor(c.Theme().Danger)
+			}
+			if a.busy {
+				ui.Spinner(c)
+			}
+			var filtered []assetlibrary.Item
+			for _, item := range a.items {
+				if a.kind != "" && a.kind != item.Kind || a.recent && time.Since(item.Modified) > 30*24*time.Hour || a.duplicates && item.Duplicates < 2 {
+					continue
+				}
+				if q := strings.ToLower(strings.TrimSpace(a.query)); q != "" && !strings.Contains(strings.ToLower(filepath.Base(item.Path)+" "+strings.Join(item.Tags, " ")), q) {
+					continue
+				}
+				filtered = append(filtered, item)
+			}
+			columns := max(1, int((min(900, w-48)-48)/204))
+			rows := (len(filtered) + columns - 1) / columns
+			ui.Scroll(c.Key("asset-grid")).Height(min(480, h-260)).TrackScroll(&a.scroll).Children(func() {
+				first := min(max(0, rows-1), max(0, int(a.scroll.Y/224)-1))
+				last := min(rows, first+int(h/224)+3)
+				ui.Box(c).Height(float32(first * 224))
+				for r := first; r < last; r++ {
+					ui.Row(c.Key(r)).Height(224).Gap(16).Children(func() {
+						for col := 0; col < columns; col++ {
+							index := r*columns + col
+							if index >= len(filtered) {
+								break
+							}
+							item := filtered[index]
+							ui.Column(c.Key(item.Path)).Width(188).Gap(8).Children(func() {
+								ui.Box(c).Height(108).Center().Children(func() {
+									if bmp := a.thumbnail(item); bmp != nil {
+										ui.Image(c, bmp).MaxWidth(180).MaxHeight(108)
+									} else {
+										ui.Text(c, strings.ToUpper(filepath.Ext(item.Path))).TextColor(c.Theme().TextMuted)
+									}
+								})
+								ui.Text(c, filepath.Base(item.Path)).SingleLine().Tooltip(item.Path)
+								if item.Duplicates > 1 {
+									ui.Text(c, fmt.Sprintf(i18n.T("相同文件 %d 个"), item.Duplicates)).FontSize(12).TextColor(c.Theme().TextMuted)
+								}
+								ui.Row(c).Gap(8).Children(func() {
+									if ui.Button(c, i18n.T("插入")).Disabled(!libraryCanInsert(a.host.activeDocument())).Clicked() {
+										a.host.insertLibraryAsset(a.host.activeDocument(), item.Path)
+										a.open = false
+									}
+									ui.Button(c, i18n.T("引用位置")).Menu(func(m *ui.Menu) {
+										if len(item.References) == 0 {
+											m.Item(i18n.T("没有引用")).Disabled(true)
+										}
+										for _, ref := range item.References {
+											if m.Item(filepath.Base(ref)).Subtitle(ref).Chosen() {
+												a.open = false
+												a.host.openSystemFile(ref)
+											}
+										}
+										m.Separator()
+										if m.Item(i18n.T("在文件夹中显示")).Chosen() {
+											mygo.Shell.ShowItemInFolder(item.Path)
+										}
+									})
+								})
+							})
+						}
+					})
+				}
+				ui.Box(c).Height(float32(max(0, rows-last) * 224))
+			})
+			if len(filtered) == 0 && !a.busy {
+				ui.Text(c, i18n.T("没有符合条件的附件"))
+			}
+			if ui.Button(c, i18n.T("关闭")).Clicked() {
+				a.open = false
+			}
+		})
+	})
+	if !a.open && a.cancel != nil {
+		a.cancel()
+	}
+}

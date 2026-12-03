@@ -165,7 +165,7 @@ func (e *Editor) watchWiki(suggest func(string) []WikiItem) {
 	}
 	text := leaf.Block.Text()
 	before := text[:document.ByteOffset(text, e.Caret-leaf.Start)]
-	at, typed, ok := wiki.Open(before)
+	at, typed, embed, ok := wiki.OpenWithEmbed(before)
 	if !ok {
 		return
 	}
@@ -175,7 +175,7 @@ func (e *Editor) watchWiki(suggest func(string) []WikiItem) {
 	}
 	if typed != w.typed || start != w.start || w.items == nil {
 		w.items = suggest(typed)
-		if t := strings.TrimSpace(typed); t != "" {
+		if t := strings.TrimSpace(typed); t != "" && !embed {
 			exact := false
 			for _, it := range w.items {
 				exact = exact || wiki.Same(it.Name, t)
@@ -210,6 +210,7 @@ func (e *Editor) completeWiki(it WikiItem) {
 	e.ReplaceText(&ui.TextInputRange{Start: from, End: end}, insert)
 	w.open, w.items, w.typed = false, nil, ""
 	w.dismissed = w.start
+	e.promoteSection()
 }
 
 // wikiKeys moves through the completion list: the arrows step, Enter and

@@ -83,9 +83,11 @@ func Links(text string) []Link {
 			continue
 		}
 		if start > 0 && text[start-1] == '!' {
-			// Obsidian embeds ("![[...]]") attach files or blocks rather than linking notes.
-			i = start + 2 + end + 2
-			continue
+			// Section embeds are note references; binary embeds are not backlinks.
+			if _, _, ok := ParseSectionRef(inner); !ok {
+				i = start + 2 + end + 2
+				continue
+			}
 		}
 		target, label := Parse(inner)
 		if target != "" {

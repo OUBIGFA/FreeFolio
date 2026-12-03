@@ -117,6 +117,12 @@ func (e *Engine) EditGrouped(key string, change func()) {
 // callout turned into another kind, so every edit leaves a valid document.
 func dropStrayColors(blocks []*Block) {
 	for _, b := range blocks {
+		if b.Kind != "numbered" {
+			b.Start = 0
+		}
+		if !AllowsBackground(b.Kind) {
+			b.Background = ""
+		}
 		if b.Kind != "image" {
 			b.ImageWidth = 0
 		}

@@ -69,7 +69,11 @@ func main() {
 		return
 	}
 	cfg.DeferStartup = true
+	cfg.StartupGuard = true
 	cfg.InstanceLocked = true
+	if err := installCrashLog(cfg.ConfigDir); err != nil {
+		log.Printf("could not enable crash logging: %v", err)
+	}
 	a, err := app.New(cfg)
 	if err != nil {
 		log.Fatal(err)

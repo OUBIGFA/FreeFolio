@@ -20,11 +20,11 @@ func init() {
 	for name, s := range map[string]string{
 		"Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Xi": "Ξ", "Pi": "Π", "Sigma": "Σ",
 		"Upsilon": "Υ", "Phi": "Φ", "Psi": "Ψ", "Omega": "Ω",
-		"infty": "∞", "partial": "∂", "nabla": "∇", "emptyset": "∅", "varnothing": "∅", "forall": "∀", "exists": "∃",
+		"infty": "∞", "partial": "∂", "nabla": "∇", "forall": "∀", "exists": "∃",
 		"nexists": "∄", "neg": "¬", "lnot": "¬", "ldots": "…", "cdots": "⋯", "vdots": "⋮", "ddots": "⋱", "dots": "…",
 		"prime": "′", "angle": "∠", "degree": "°", "hbar": "ℏ", "ell": "ℓ", "Re": "ℜ", "Im": "ℑ", "aleph": "ℵ",
 		"top": "⊤", "bot": "⊥", "triangle": "△", "square": "□", "checkmark": "✓", "star": "⋆", "dagger": "†",
-		"#": "#", "$": "$", "%": "%", "_": "_", "&": "&", "|": "‖", "vert": "|", "Vert": "‖",
+		"#": "#", "$": "$", "%": "%", "_": "_", "&": "&", "|": "∥", "vert": "∣", "Vert": "∥",
 	} {
 		symbols[name] = symbol{"ord", s, false}
 	}
@@ -36,7 +36,8 @@ func init() {
 		symbols[name] = symbol{"bin", s, false}
 	}
 	for name, s := range map[string]string{
-		"leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "neq": "≠", "ne": "≠", "approx": "≈", "equiv": "≡", "sim": "∼",
+		"leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "leqslant": "⩽", "geqslant": "⩾",
+		"neq": "≠", "ne": "≠", "approx": "≈", "equiv": "≡", "sim": "∼",
 		"simeq": "≃", "cong": "≅", "propto": "∝", "ll": "≪", "gg": "≫", "to": "→", "rightarrow": "→", "leftarrow": "←",
 		"gets": "←", "Rightarrow": "⇒", "Leftarrow": "⇐", "leftrightarrow": "↔", "Leftrightarrow": "⇔", "iff": "⟺",
 		"implies": "⟹", "impliedby": "⟸", "mapsto": "↦", "longrightarrow": "⟶", "longleftarrow": "⟵",
@@ -54,10 +55,10 @@ func init() {
 	} {
 		symbols[name] = symbol{"rel", s, false}
 	}
-	for name, s := range map[string]string{"{": "{", "lbrace": "{", "langle": "⟨", "lfloor": "⌊", "lceil": "⌈", "lvert": "|", "lVert": "‖"} {
+	for name, s := range map[string]string{"{": "{", "lbrace": "{", "langle": "⟨", "lfloor": "⌊", "lceil": "⌈", "lvert": "∣", "lVert": "∥"} {
 		symbols[name] = symbol{"open", s, false}
 	}
-	for name, s := range map[string]string{"}": "}", "rbrace": "}", "rangle": "⟩", "rfloor": "⌋", "rceil": "⌉", "rvert": "|", "rVert": "‖"} {
+	for name, s := range map[string]string{"}": "}", "rbrace": "}", "rangle": "⟩", "rfloor": "⌋", "rceil": "⌉", "rvert": "∣", "rVert": "∥"} {
 		symbols[name] = symbol{"close", s, false}
 	}
 }
@@ -82,7 +83,7 @@ var functions = map[string]bool{
 	"sin": true, "cos": true, "tan": true, "cot": true, "sec": true, "csc": true, "arcsin": true, "arccos": true,
 	"arctan": true, "sinh": true, "cosh": true, "tanh": true, "log": true, "ln": true, "lg": true, "exp": true,
 	"lim": true, "limsup": true, "liminf": true, "max": true, "min": true, "sup": true, "inf": true, "det": true,
-	"dim": true, "ker": true, "deg": true, "gcd": true, "arg": true, "Pr": true, "mod": true, "bmod": true,
+	"dim": true, "ker": true, "deg": true, "gcd": true, "arg": true, "Pr": true,
 }
 
 var limitFunctions = map[string]bool{
@@ -100,7 +101,9 @@ var spaces = map[string]float32{
 var accents = map[string]string{
 	"hat": "ˆ", "widehat": "ˆ", "bar": "line", "overline": "line", "vec": "arrow", "overrightarrow": "arrow",
 	"dot": "˙", "ddot": "¨", "tilde": "˜", "widetilde": "˜", "acute": "´", "grave": "`", "check": "ˇ", "breve": "˘",
-	"underline": "under",
+	"underline":     "under",
+	"overleftarrow": "overleftarrow", "overleftrightarrow": "overleftrightarrow",
+	"underleftarrow": "underleftarrow", "underrightarrow": "underrightarrow", "underleftrightarrow": "underleftrightarrow",
 }
 
 var blackboard = map[rune]rune{

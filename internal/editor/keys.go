@@ -29,6 +29,14 @@ func DefaultBindings() map[string]Combo {
 		"find":         {ui.Cmd, ui.KeyF},
 		"replace":      {ui.Cmd | ui.Shift, ui.KeyH},
 		"newline":      {ui.Cmd, ui.KeyEnter},
+		"heading-0":    {ui.Cmd | ui.Alt, ui.Key0},
+		"heading-1":    {ui.Cmd | ui.Alt, ui.Key1},
+		"heading-2":    {ui.Cmd | ui.Alt, ui.Key2},
+		"heading-3":    {ui.Cmd | ui.Alt, ui.Key3},
+		"heading-4":    {ui.Cmd | ui.Alt, ui.Key4},
+		"heading-5":    {ui.Cmd | ui.Alt, ui.Key5},
+		"heading-6":    {ui.Cmd | ui.Alt, ui.Key6},
+		"copy-plain":   {ui.Cmd | ui.Shift, ui.KeyC},
 	}
 }
 

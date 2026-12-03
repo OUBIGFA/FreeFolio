@@ -96,10 +96,18 @@ func exportHTML(doc *document.Document, theme *HTMLTheme) string {
 					if kind == "numbered" {
 						listTag = "ol"
 					}
-					out.WriteString("<" + listTag + ">")
+					if kind == "numbered" && bs[i].Start > 0 {
+						fmt.Fprintf(&out, `<ol start="%d">`, bs[i].Start)
+					} else {
+						out.WriteString("<" + listTag + ">")
+					}
 					for i < len(bs) && bs[i].Indent == depth && bs[i].Kind == kind {
 						item := bs[i]
-						out.WriteString("<li>")
+						if fill := cellFillHex[item.Background]; fill != "" {
+							fmt.Fprintf(&out, `<li style="background-color:%s" data-bg="%s">`, fill, item.Background)
+						} else {
+							out.WriteString("<li>")
+						}
 						if item.Kind == "task" {
 							if item.Checked {
 								out.WriteString("☑ ")
@@ -228,6 +236,14 @@ func exportHTML(doc *document.Document, theme *HTMLTheme) string {
 			attrs := ""
 			if (b.Align == "center" || b.Align == "right") && tag != "pre" {
 				attrs = ` style="text-align:` + b.Align + `"`
+			}
+			if fill := cellFillHex[b.Background]; fill != "" && document.AllowsBlockBackground(b.Kind) {
+				if attrs == "" {
+					attrs = ` style="background-color:` + fill + `"`
+				} else {
+					attrs = strings.TrimSuffix(attrs, `"`) + `;background-color:` + fill + `"`
+				}
+				attrs += ` data-bg="` + b.Background + `"`
 			}
 			nest := 1
 			if b.Kind == "quote" {
