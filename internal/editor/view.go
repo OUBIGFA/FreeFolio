@@ -24,6 +24,7 @@ type layoutPageKey struct {
 	page                         Page
 	fontSize, lineHeight, column float32
 	fontFamily                   string
+	fontWeight                   int
 	noteKey                      string
 	codeNoWrap                   bool
 	noWideTables                 bool
@@ -36,6 +37,7 @@ func sameLayoutPageKey(a, b layoutPageKey) bool {
 		a.fontSize == b.fontSize &&
 		a.lineHeight == b.lineHeight &&
 		a.fontFamily == b.fontFamily &&
+		a.fontWeight == b.fontWeight &&
 		a.column == b.column &&
 		a.zoom == b.zoom &&
 		a.fullWidth == b.fullWidth &&
@@ -187,6 +189,7 @@ type Editor struct {
 	onZoom                    func(float32)
 	zoomWheelAccum            float32
 	fontFamily                string
+	fontWeight                int
 	openLink                  func(string)
 	// openVideo is the host's, and video the one playing (video.go).
 	openVideo                                    func(string) (*ui.VideoPlayer, error)
@@ -194,6 +197,7 @@ type Editor struct {
 	outline                                      []outlineItem
 	outlineState                                 outlineState
 	minimap                                      minimapState
+	minimapVirtual                               bool
 	pointer                                      ui.Point
 	pointerInside                                bool
 	copiedID                                     string
@@ -637,6 +641,7 @@ type Options struct {
 	// Column is the text column's width, 0 for 820 and FullColumn for the
 	// page's. Code keeps its monospace.
 	FontFamily    string
+	FontWeight    int
 	DocTitle      string
 	Column        float32
 	Width         float32
@@ -1148,6 +1153,7 @@ func (e *Editor) layout(o Options) {
 	e.collectNotes()
 	e.historyHighlights = o.HighlightBlocks
 	e.readingSize, e.readingLine, e.fontFamily = o.FontSize, o.LineHeight, o.FontFamily
+	e.fontWeight = o.FontWeight
 	e.pageZoom = clampPageZoom(o.Zoom)
 	z := e.zoomFactor()
 	defer func() { e.laidInline = e.inlineEditing }()
@@ -1159,6 +1165,7 @@ func (e *Editor) layout(o Options) {
 		fontSize:     o.FontSize,
 		lineHeight:   o.LineHeight,
 		fontFamily:   o.FontFamily,
+		fontWeight:   o.FontWeight,
 		column:       o.Column,
 		noteKey:      e.noteKey(),
 		codeNoWrap:   e.codeNoWrap,
@@ -1412,6 +1419,7 @@ func (e *Editor) layoutOptions() Options {
 		FontSize:        e.readingSize,
 		LineHeight:      e.readingLine,
 		FontFamily:      e.fontFamily,
+		FontWeight:      e.fontWeight,
 		Column:          e.laidPage.column,
 		CodeNoWrap:      e.codeNoWrap,
 		LoadImage:       e.loadImage,

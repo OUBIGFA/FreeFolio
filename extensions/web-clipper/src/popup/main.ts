@@ -1,5 +1,6 @@
 import { computeClipDocDir, saveModeSupportsCover, selectClipAssetUrls } from '../shared/clip-assets';
 import { setLocale, t } from '../shared/i18n';
+import type { NativeResponse } from '../shared/types';
 import { htmlToArcMarkdown } from '../shared/markdown';
 import { formatHighlightShortcut, formatSaveShortcut, isMacPlatform } from '../shared/platform';
 import { defaultSettings, loadSettings } from '../shared/storage';
@@ -881,6 +882,30 @@ async function handleSave(): Promise<void> {
         parts.push(`${resp.imagesFailed} ${t('张图片回退外链')}`);
       }
       banner.textContent = parts.join(' · ');
+      if (state.saveMode === 'create') {
+        const saved = resp.result;
+        const form = document.createElement('div');
+        form.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px';
+        const folder = document.createElement('select');
+        folder.setAttribute('aria-label',t('保存后的文件夹'));
+        for (const value of ['',...sp.folders]) {
+          const option=document.createElement('option');option.value=value;option.textContent=value || t('根目录');folder.appendChild(option);
+        }
+        folder.value=state.dir;
+        const tags=document.createElement('input');tags.placeholder=t('标签，用逗号分隔');tags.setAttribute('aria-label',t('标签，用逗号分隔'));
+        const existing=saveParams.frontmatter?.tags;tags.value=Array.isArray(existing)?existing.join(', '):typeof existing==='string'?existing:'';
+        const apply=document.createElement('button');apply.textContent=t('更新分类');
+        const feedback=document.createElement('span');
+        apply.addEventListener('click',async()=>{
+          apply.disabled=true;
+          try {
+            const response=await sendBg<NativeResponse<{path:string}>>({type:'native.call',action:'clip.organize',params:{space:saved.spaceId,path:saved.path,dir:folder.value,tags:tags.value.split(/[,，]/).map(v=>v.trim()).filter(Boolean)}});
+            if (!response.ok || !response.result) throw new Error(response.error || t('更新失败'));
+            saved.path=response.result.path;feedback.textContent=`${t('已更新')}：${saved.path}`;
+          } catch(error) {feedback.textContent=String(error)} finally {apply.disabled=false}
+        });
+        form.append(folder,tags,apply,feedback);banner.appendChild(form);
+      }
     } else {
       banner.classList.add('err');
       banner.textContent = resp.error || '保存失败';

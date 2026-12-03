@@ -29,6 +29,30 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestNavigationFontsAndBackupsMigrateWithoutEnablingJobs(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	os.WriteFile(store.Path, []byte(`{"version":30,"bodyFont":"OPPOSans","sidebarWidth":470,"outlineLeft":true}`), 0600)
+	p, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.BodyFont != "OPPOSans" || p.SidebarWidth != 470 || !p.OutlineLeft || p.BackupDays != 0 || p.BodyFontWeight != 0 {
+		t.Fatal(p)
+	}
+	p.BodyFontWeight = 700
+	p.InterfaceFontWeight = 300
+	p.NoteListWidth = 400
+	p.BackupDays = 7
+	p.BackupKeep = 10
+	if err = store.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	q, err := store.Load()
+	if err != nil || q.BodyFontWeight != 700 || q.InterfaceFontWeight != 300 || q.NoteListWidth != 400 || q.BackupDays != 7 {
+		t.Fatal(q, err)
+	}
+}
+
 func TestGrayFolderIconsMigrateAndRoundTrip(t *testing.T) {
 	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
 	if err := os.WriteFile(store.Path, []byte(`{"version":8,"sidebarLeft":true}`), 0o600); err != nil {

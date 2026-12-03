@@ -19,7 +19,7 @@ func runNativeHost(cfg app.Config, stdin io.Reader, stdout, stderr io.Writer) in
 	defer stop()
 	err := clipper.Serve(ctx, stdin, stdout, func(callCtx context.Context, action string, params json.RawMessage) (any, bool, error) {
 		switch action {
-		case "clip.ping", "clip.context", "clip.checkUrl", "clip.uploadAsset", "clip.save", "clip.ai":
+		case "clip.ping", "clip.context", "clip.checkUrl", "clip.uploadAsset", "clip.save", "clip.ai", "clip.organize":
 		default:
 			return nil, false, fmt.Errorf("unsupported clipper action %q", action)
 		}

@@ -63,7 +63,7 @@ func TestDocumentLockKeepsPointerShapes(t *testing.T) {
 	for _, mode := range []string{"space", "files"} {
 		t.Run(mode, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			tt.SetSize(1400, 850)
+			tt.SetSize(1700, 850) // preserve reading margins beside the note list
 			const text = "# Pointer\n\nPlain text for selecting.\n\n[Link](https://example.com)"
 			if mode == "files" {
 				a.prefs.Files.ReadOnly = false

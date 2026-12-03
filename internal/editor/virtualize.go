@@ -11,8 +11,6 @@ import (
 )
 
 const (
-	// Virtualization activates only on large documents so ordinary notes and
-	// resize tests continue to use the exact eager layout path.
 	virtualizeLeafThreshold = 800
 	virtualizeTextThreshold = 120_000
 	maxCachedShapes         = 768
@@ -85,7 +83,7 @@ func (e *Editor) shouldVirtualize() bool {
 	if e.printing {
 		return false
 	}
-	return e.Engine.LeafCount() > virtualizeLeafThreshold || e.Engine.TextLength() > virtualizeTextThreshold
+	return e.minimapVirtual || e.Engine.LeafCount() > virtualizeLeafThreshold || e.Engine.TextLength() > virtualizeTextThreshold
 }
 
 func (e *Editor) virtualWindow() (top, bottom float32) {
@@ -694,7 +692,7 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 		baseSize = e.readingSize
 	}
 	m := blockMetric{
-		font:   ui.Font{Family: bodyFamily(e.fontFamily), Size: baseSize * z, LineHeight: 26.0 / 16},
+		font:   ui.Font{Family: bodyFamily(e.fontFamily), Size: baseSize * z, Weight: e.fontWeight, LineHeight: 26.0 / 16},
 		bottom: 8 * z,
 		gap:    8 * z,
 	}
@@ -723,6 +721,7 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 			m.top, m.bottom = 0, 22*z
 		}
 	case "code", "raw", "math":
+		m.font.Weight = 0
 		m.font.Family, m.font.Size, m.font.LineHeight = "monospace", 14*z, 22.0/14
 		m.gap = 8 * z
 		m.left, m.right, m.top, m.bottom = 20*z, 20*z, 16*z, 16*z+m.gap

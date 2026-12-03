@@ -108,6 +108,7 @@ func (a *App) runDeferredStartup() {
 	}
 	if a.prefs.BodyFont != "" || a.prefs.InterfaceFont != "" {
 		a.fonts.loadFonts()
+		a.fonts.loadFontWeights()
 	}
 	if a.launch.savePrefs {
 		a.launch.savePrefs = false

@@ -84,6 +84,8 @@ func (a *App) handleControl(req ControlRequest) (any, error) {
 		return a.clips.checkURL(req.Params)
 	case "clip.save":
 		return a.clips.save(req.Params)
+	case "clip.organize":
+		return a.clips.organize(req.Params)
 	case "clip.uploadAsset":
 		return a.clips.uploadAsset(req.Params)
 	case "status":

@@ -41,6 +41,63 @@ func TestFontPreviewCancelAndCommit(t *testing.T) {
 	a.fonts.closeFontPicker()
 }
 
+func TestFontWeightPreviewCancelAndCommit(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.fonts.loaded = true
+	a.fonts.weights = map[string][]int{"opposans": {300, 400, 500, 700, 900}}
+	a.prefs.BodyFont = "OPPOSans"
+	a.prefs.BodyFontWeight = 400
+	a.fonts.openFontPicker(false)
+	a.fonts.previewFont("OPPOSans")
+	a.fonts.previewWeight = 300
+	if a.fonts.bodyWeight() != 300 || a.prefs.BodyFontWeight != 400 {
+		t.Fatal("weight preview persisted")
+	}
+	a.fonts.closeFontPicker()
+	if a.fonts.bodyWeight() != 400 {
+		t.Fatal("cancel did not restore weight")
+	}
+	a.fonts.openFontPicker(false)
+	a.fonts.previewFont("OPPOSans")
+	a.fonts.previewWeight = 700
+	a.fonts.chooseFont("OPPOSans")
+	if a.prefs.BodyFontWeight != 700 {
+		t.Fatal("weight was not saved")
+	}
+	stored, err := a.prefStore.Load()
+	if err != nil || stored.BodyFontWeight != 700 {
+		t.Fatal(stored, err)
+	}
+}
+
+func TestFontFamilyClickKeepsWeightPickerOpen(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.openSettings(tabAppearance)
+	a.fonts.loaded = true
+	a.fonts.weights = map[string][]int{"opposans": {300, 400, 500, 700, 900}}
+	a.fonts.families = []ui.FontFamily{{Name: "OPPOSans"}}
+	a.fonts.openFontPicker(false)
+	settle(tt)
+	if err := tt.Click("OPPOSans"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.fonts.open || a.prefs.BodyFont != "" {
+		t.Fatal("family selection committed before choosing a weight")
+	}
+	if err := tt.Click("Regular · 400"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ChooseMenuItem("Bold · 700"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("应用字体"); err != nil {
+		t.Fatal(err)
+	}
+	if a.prefs.BodyFont != "OPPOSans" || a.prefs.BodyFontWeight != 700 {
+		t.Fatal("selected face not saved")
+	}
+}
+
 func TestFontKeyboardSelectionStaysVisibleAndCancelDoesNotPersist(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.openSettings(tabAppearance)

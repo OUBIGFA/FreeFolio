@@ -254,6 +254,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		FontSize:         a.prefs.ReadingSize(),
 		LineHeight:       a.prefs.ReadingLine(),
 		FontFamily:       a.fonts.bodyFont(),
+		FontWeight:       a.fonts.bodyRenderWeight(),
 		Column:           a.prefs.Column(),
 		NoAutoPair:       a.prefs.NoAutoPair,
 		AutoSpace:        a.prefs.AutoSpace,

@@ -53,7 +53,7 @@ func coverApp(t *testing.T, w, h int) (*App, *ui.Tester) {
 	a.refreshTree()
 	a.open("Cover.arcmd")
 	a.doc.ed.RequestFocus = true
-	tt.SetSize(1240, 800)
+	tt.SetSize(1540, 800) // preserve the cover's viewport beside the note list
 	tt.Frame()
 	tt.Frame()
 	return a, tt

@@ -20,7 +20,7 @@ const (
 	// sidebarMax.
 	sidebarWidth  = 260
 	sidebarMin    = 220
-	sidebarMax    = 480
+	sidebarMax    = 800
 	mainBarHeight = 52
 	// slide is how long the sidebar takes to fold and unfold.
 	slide = 240 * time.Millisecond
@@ -41,6 +41,11 @@ func (a *App) View(c *ui.Context) {
 	defer a.chatArchive.view(c)
 	defer a.transcription.view(c)
 	defer a.workflows.view(c)
+	defer a.merging.view(c)
+	defer a.backups.view(c)
+	defer a.publishing.view(c)
+	defer a.navigation.dialogs(c)
+	a.backups.tick(c)
 	a.tasks.tick(c)
 	defer func() {
 		if failure := recover(); failure != nil {
@@ -50,7 +55,7 @@ func (a *App) View(c *ui.Context) {
 	}()
 	defer a.gitSync.gitApplyingView(c)
 	defer a.importGuideView(c)
-	c.Root().Font(a.fonts.interfaceFont())
+	c.Root().Font(a.fonts.interfaceFont()).FontWeight(a.fonts.interfaceRenderWeight())
 	defer a.recovery.view(c)
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
 	a.databases.applyPendingDatabasePeekMode()
@@ -171,6 +176,14 @@ func (a *App) View(c *ui.Context) {
 	}
 	defer a.fileDropOverlay(c)
 	var docked float32
+	reserved := float32(0)
+	if a.qa.open {
+		reserved = a.qa.oneBotWidth(a.sidebarW())
+	}
+	if a.split != nil {
+		reserved += 400
+	}
+	a.navigation.layout(winW, a.sidebarW(), reserved, a.folded())
 	frame.Children(func() {
 		if a.focus {
 			a.focusView(c)
@@ -181,7 +194,7 @@ func (a *App) View(c *ui.Context) {
 		dock := ui.Column(c.Key("dock")).Shrink(0).Clip()
 		target := a.sidebarW()
 		if a.folded() {
-			target = 0
+			target = navigationRailWidth
 		}
 		inner := a.sidebarW()
 		if a.library.open {
@@ -197,6 +210,10 @@ func (a *App) View(c *ui.Context) {
 		}
 		docked = dock.Animate("width", target, motion)
 		dock.Width(docked).Hidden(docked < 0.5).Children(func() {
+			if a.folded() && !a.library.open {
+				a.navigation.rail(c)
+				return
+			}
 			if docked < 0.5 {
 				return
 			}
@@ -225,9 +242,14 @@ func (a *App) View(c *ui.Context) {
 			side.Children(func() { a.sidebar(c, false) })
 			a.sidebarResizer(c, docked)
 		})
+		if a.navigation.three && !a.library.open && !a.settingsOpen {
+			ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
+			a.splitResizing = a.splitResizing || a.navigation.dragging
+			docked += a.navigation.width
+		}
 		a.main(c, docked)
 	})
-	if a.folded() && docked < 0.5 && !a.library.open && !a.focus {
+	if a.folded() && docked <= navigationRailWidth+0.5 && !a.library.open && !a.focus {
 		a.peekSidebar(c)
 	} else {
 		a.peek = false
@@ -739,7 +761,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		}
 	}
 	leading := func() {
-		if (!a.prefs.SidebarLeft || docked < 0.5) && !(a.folded() && !a.prefs.SidebarLeft && toolbar.LayoutBounds().W < 680) {
+		if (!a.prefs.SidebarLeft || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		}
 		if a.prefs.SidebarLeft {
@@ -750,7 +772,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		// A pane too narrow for them (beside OneBot in a small window) drops
 		// them first: back/forward keep their shortcuts, while the OneBot and
 		// more buttons have no other place.
-		if docked < 0.5 && toolbar.LayoutBounds().W >= 440 {
+		if a.folded() && toolbar.LayoutBounds().W >= 440 {
 			a.historyButtons(c)
 		}
 	}
@@ -765,7 +787,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		// A narrow pane, as beside the library, keeps its room for the path.
 		if a.doc != nil && a.doc.loadErr == nil && !a.library.open && toolbar.LayoutBounds().W >= 560 {
 			a.documentCorner(c, a.doc)
-			if toolbar.LayoutBounds().W >= 900 {
+			if toolbar.LayoutBounds().W >= 900 || a.navigation.three && toolbar.LayoutBounds().W >= 720 {
 				a.docSync.button(c, a.doc)
 			}
 			ui.Box(c).Width(8).Shrink(0)

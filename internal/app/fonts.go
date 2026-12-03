@@ -34,6 +34,13 @@ type fontState struct {
 	previewing                                 bool
 	list                                       ui.ListState
 	families                                   []ui.FontFamily
+	weights                                    map[string][]int
+	namedFaces                                 map[string]map[int]fontlibrary.NamedFace
+	faceLoaded                                 map[string]bool
+	faceLoading                                map[string]bool
+	weightsLoading                             bool
+	previewWeight                              int
+	selectionInitialized                       bool
 	loaded, loading, open, targetUI            bool
 	query, lastQuery, category, preview, hover string
 	hoverAt                                    time.Time
@@ -49,17 +56,150 @@ type fontState struct {
 
 func (fs *fontState) bodyFont() string {
 	if fs.open && !fs.targetUI && fs.previewing {
-		return fs.preview
+		return fs.resolveFace(fs.preview, fs.bodyWeight())
 	}
-	return fs.host.preferences().BodyFamily()
+	return fs.resolveFace(fs.host.preferences().BodyFamily(), fs.bodyWeight())
 }
 func (fs *fontState) interfaceFont() string {
 	if fs.open && fs.targetUI && fs.previewing {
-		return fs.preview
+		return fs.resolveFace(fs.preview, fs.interfaceWeight())
 	}
-	return fs.host.preferences().InterfaceFont
+	return fs.resolveFace(fs.host.preferences().InterfaceFont, fs.interfaceWeight())
 }
-func (fs *fontState) previewFont(name string) { fs.preview = name; fs.previewing = true }
+func (fs *fontState) bodyWeight() int {
+	if fs.open && !fs.targetUI && fs.previewing {
+		return normalizedFontWeight(fs.previewWeight)
+	}
+	return normalizedFontWeight(fs.host.preferences().BodyFontWeight)
+}
+func (fs *fontState) interfaceWeight() int {
+	if fs.open && fs.targetUI && fs.previewing {
+		return normalizedFontWeight(fs.previewWeight)
+	}
+	return normalizedFontWeight(fs.host.preferences().InterfaceFontWeight)
+}
+
+// Legacy named faces already contain the selected weight while declaring
+// Regular. Request their declared weight to avoid synthetic double-bolding.
+func (fs *fontState) bodyRenderWeight() int {
+	family := fs.host.preferences().BodyFamily()
+	if fs.open && !fs.targetUI && fs.previewing {
+		family = fs.preview
+	}
+	if fs.resolveFace(family, fs.bodyWeight()) != family {
+		return 400
+	}
+	return fs.bodyWeight()
+}
+func (fs *fontState) interfaceRenderWeight() int {
+	family := fs.host.preferences().InterfaceFont
+	if fs.open && fs.targetUI && fs.previewing {
+		family = fs.preview
+	}
+	if fs.resolveFace(family, fs.interfaceWeight()) != family {
+		return 400
+	}
+	return fs.interfaceWeight()
+}
+func normalizedFontWeight(weight int) int {
+	if weight < 1 || weight > 1000 {
+		return 400
+	}
+	return weight
+}
+
+func fontWeightLabel(weight int) string {
+	labels := map[int]string{100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "Medium", 600: "Semi Bold", 700: "Bold", 800: "Extra Bold", 900: "Black"}
+	if label := labels[weight]; label != "" {
+		return fmt.Sprintf("%s · %d", label, weight)
+	}
+	return fmt.Sprint(weight)
+}
+func (fs *fontState) previewFont(name string) {
+	if fs.preview != name || !fs.previewing {
+		fs.previewWeight = 400
+		if fs.targetUI && name == fs.host.preferences().InterfaceFont {
+			fs.previewWeight = normalizedFontWeight(fs.host.preferences().InterfaceFontWeight)
+		}
+		if !fs.targetUI && name == fs.host.preferences().BodyFamily() {
+			fs.previewWeight = normalizedFontWeight(fs.host.preferences().BodyFontWeight)
+		}
+	}
+	fs.preview = name
+	fs.previewing = true
+	fs.ensureFace(name, fs.previewWeight)
+}
+
+func (fs *fontState) resolveFace(family string, weight int) string {
+	if face, ok := fs.namedFaces[fontlibrary.FamilyKey(family)][weight]; ok && fs.faceLoaded[face.Name] {
+		return face.Name
+	}
+	return family
+}
+
+func (fs *fontState) ensureFace(family string, weight int) {
+	face, ok := fs.namedFaces[fontlibrary.FamilyKey(family)][weight]
+	if !ok || fs.faceLoaded[face.Name] || fs.faceLoading[face.Name] {
+		return
+	}
+	if fs.faceLoading == nil {
+		fs.faceLoading = map[string]bool{}
+	}
+	fs.faceLoading[face.Name] = true
+	fs.host.backgroundResult(func() func() {
+		data, err := os.ReadFile(face.File)
+		if err == nil {
+			err = ui.RegisterFont(data, face.Name)
+		}
+		return func() {
+			delete(fs.faceLoading, face.Name)
+			if err != nil {
+				fs.err = err.Error()
+			} else {
+				if fs.faceLoaded == nil {
+					fs.faceLoaded = map[string]bool{}
+				}
+				fs.faceLoaded[face.Name] = true
+			}
+		}
+	})
+}
+
+func (fs *fontState) loadFontWeights() {
+	if fs.weights != nil || fs.weightsLoading {
+		return
+	}
+	fs.weightsLoading = true
+	cache := filepath.Join(fs.host.appConfig().ConfigDir, "fonts", "metadata")
+	fs.host.backgroundResult(func() func() {
+		weights, err := fontlibrary.InstalledWeights(cache)
+		faces, faceErr := fontlibrary.InstalledNamedFaces(cache)
+		if err == nil {
+			err = faceErr
+		}
+		return func() {
+			fs.weightsLoading = false
+			if err != nil {
+				fs.err = err.Error()
+			} else {
+				fs.weights = weights
+				fs.namedFaces = map[string]map[int]fontlibrary.NamedFace{}
+				for _, face := range faces {
+					if fs.namedFaces[face.Family] == nil {
+						fs.namedFaces[face.Family] = map[int]fontlibrary.NamedFace{}
+					}
+					fs.namedFaces[face.Family][face.Weight] = face
+					if !slices.Contains(fs.weights[face.Family], face.Weight) {
+						fs.weights[face.Family] = append(fs.weights[face.Family], face.Weight)
+						slices.Sort(fs.weights[face.Family])
+					}
+				}
+				fs.ensureFace(fs.host.preferences().BodyFamily(), fs.bodyWeight())
+				fs.ensureFace(fs.host.preferences().InterfaceFont, fs.interfaceWeight())
+			}
+		}
+	})
+}
 func (fs *fontState) closeFontPicker() {
 	fs.open = false
 	fs.preview = ""
@@ -112,6 +252,7 @@ func (fs *fontState) loadFonts() {
 }
 
 func (fs *fontState) openFontPicker(forUI bool) {
+	fs.selectionInitialized = false
 	fs.open = true
 	fs.targetUI = forUI
 	fs.query = ""
@@ -128,6 +269,7 @@ func (fs *fontState) openFontPicker(forUI bool) {
 	}
 	fs.sample.ReadOnly = true
 	fs.loadFonts()
+	fs.loadFontWeights()
 }
 func recentFont(list []string, name string) []string {
 	list = slices.DeleteFunc(slices.Clone(list), func(s string) bool { return s == name })
@@ -137,11 +279,17 @@ func recentFont(list []string, name string) []string {
 	return list[:min(5, len(list))]
 }
 func (fs *fontState) chooseFont(name string) {
+	weight := 400
+	if fs.previewing && fs.preview == name {
+		weight = normalizedFontWeight(fs.previewWeight)
+	}
 	if fs.targetUI {
 		fs.host.preferences().InterfaceFont = name
+		fs.host.preferences().InterfaceFontWeight = weight
 		fs.host.preferences().RecentInterfaceFonts = recentFont(fs.host.preferences().RecentInterfaceFonts, name)
 	} else {
 		fs.host.preferences().BodyFont = name
+		fs.host.preferences().BodyFontWeight = weight
 		if name == "" {
 			fs.host.preferences().Font = ""
 		}
@@ -360,6 +508,16 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 	}
 	ui.Modal(c.Key("font-picker"), &f.open, func() {
 		rows := fs.fontChoices()
+		if !f.selectionInitialized && f.loaded {
+			f.selectionInitialized = true
+			for i, row := range rows {
+				if row.name == activeFont {
+					f.index = i
+					break
+				}
+			}
+			f.reveal = true
+		}
 		if f.query != f.lastQuery {
 			f.index = 0
 			f.lastQuery = f.query
@@ -550,7 +708,8 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 							}
 						}
 						if b.Clicked() {
-							choose(row)
+							f.index = i
+							preview(row)
 						}
 						if row.name != "" {
 							starred := slices.Contains(fs.host.preferences().FavoriteFonts, row.name)
@@ -610,11 +769,35 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 						})
 					}
 				})
+				family := fs.host.preferences().BodyFamily()
+				weight := fs.bodyWeight()
+				if f.targetUI {
+					family, weight = fs.host.preferences().InterfaceFont, fs.interfaceWeight()
+				}
+				if fs.previewing {
+					family = fs.preview
+				}
+				weights := fs.weights[fontlibrary.FamilyKey(family)]
+				ui.Row(c.Key("font-weight-row")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, i18n.T("字体粗细")).FontSize(13)
+					ui.Button(c.Key("font-weight"), fontWeightLabel(weight)).Disabled(len(weights) == 0).Menu(func(m *ui.Menu) {
+						for _, value := range weights {
+							if m.Item(fontWeightLabel(value)).Checked(value == weight).Chosen() {
+								fs.previewFont(family)
+								fs.previewWeight = value
+								fs.ensureFace(family, value)
+							}
+						}
+					})
+					if fs.weightsLoading {
+						ui.Spinner(c).Size(16, 16)
+					}
+				})
 				if f.targetUI {
 					// Fixed-height slots and fixed-width buttons keep every preview control
 					// at stable coordinates regardless of the previewed font's line metrics.
 					ui.Column(c.Key("font-ui-preview")).Grow(1).MinHeight(0).Padding(20).Background(t.Background).
-						Border(1, t.Border).Radius(8).Font(previewUIFont).Clip().Children(func() {
+						Border(1, t.Border).Radius(8).Font(previewUIFont).FontWeight(fs.interfaceRenderWeight()).Clip().Children(func() {
 						ui.Row(c).Height(28).Shrink(0).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("界面字体")).FontSize(16).FontWeight(600).SingleLine()
 						})
@@ -643,7 +826,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 					}
 					ui.Themed(c.Key("font-page-preview"), paper).Grow(1).MinHeight(0).Background(paper.Background).
 						Border(1, paper.Border).Radius(8).Clip().Children(func() {
-						editor.View(c.Key("font-sample"), f.sample, editor.Options{Width: previewW, Theme: paper, Page: pageStyle(fs.host.paperIsDark()), FontFamily: fs.bodyFont(), FontSize: fs.host.preferences().ReadingSize(), LineHeight: fs.host.preferences().ReadingLine(), Column: -1})
+						editor.View(c.Key("font-sample"), f.sample, editor.Options{Width: previewW, Theme: paper, Page: pageStyle(fs.host.paperIsDark()), FontFamily: fs.bodyFont(), FontWeight: fs.bodyRenderWeight(), FontSize: fs.host.preferences().ReadingSize(), LineHeight: fs.host.preferences().ReadingLine(), Column: -1})
 					})
 				}
 				ui.Row(c.Key("font-preview-footer")).Height(34).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {

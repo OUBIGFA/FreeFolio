@@ -34,6 +34,7 @@ type clipHost interface {
 	readMarkdownForControl(*space.Space, string) (string, bool, error)
 	commitMarkdownForControl(*space.Space, string, string) error
 	ctlDocCreate([]byte) (any, error)
+	ctlDocOrganize([]byte) (any, error)
 	ctlDatabaseRecords([]byte) (any, error)
 	finishDocPostActions(*space.Space, string, bool, bool, bool)
 	writeAssetFor(*document, string, string, []byte) (string, error)
@@ -43,6 +44,57 @@ type clipperFeature struct {
 	host   clipHost
 	busy   bool
 	status string
+}
+
+// organize edits only the saved note's tags and destination. It uses the same
+// protected control operations as normal document editing and moving.
+func (cf *clipperFeature) organize(raw []byte) (any, error) {
+	var p struct {
+		Space, Path string
+		Dir         *string
+		Tags        *[]string
+	}
+	if err := decodeParams(raw, &p); err != nil {
+		return nil, err
+	}
+	sp, err := cf.host.resolveTargetSpace(p.Space)
+	if err != nil {
+		return nil, err
+	}
+	if !vault.IsMarkdown(p.Path) {
+		return nil, errors.New("organizing a clip requires a Markdown note")
+	}
+	text, _, err := cf.host.readMarkdownForControl(sp, p.Path)
+	if err != nil {
+		return nil, err
+	}
+	if p.Dir != nil {
+		if _, err = vault.Resolve(sp.Root, *p.Dir); err != nil {
+			return nil, err
+		}
+	}
+	if p.Tags != nil {
+		next := database.ApplyFrontmatter(text, func(fm *database.FrontmatterDoc) {
+			fm.Set("tags", database.FMValue{Kind: database.FMList, List: *p.Tags})
+		})
+		if err = cf.host.commitMarkdownForControl(sp, p.Path, next); err != nil {
+			return nil, err
+		}
+	}
+	rel := p.Path
+	if p.Dir != nil && path.Dir(rel) != strings.TrimSuffix(*p.Dir, "/") && !(path.Dir(rel) == "." && *p.Dir == "") {
+		data, _ := json.Marshal(map[string]any{"space": sp.ID, "path": rel, "op": "move", "toDir": *p.Dir})
+		result, e := cf.host.ctlDocOrganize(data)
+		if e != nil {
+			return nil, fmt.Errorf("tags saved but move failed: %w", e)
+		}
+		if m, ok := result.(map[string]any); ok {
+			if target, ok := m["to"].(string); ok {
+				rel = target
+			}
+		}
+	}
+	return map[string]any{"space": sp.Name, "spaceId": sp.ID, "path": rel}, nil
 }
 
 func (cf *clipperFeature) ping() (any, error) {

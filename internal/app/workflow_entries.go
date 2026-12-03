@@ -17,7 +17,7 @@ type workflowPanel struct {
 	open bool
 }
 
-var workflowActions = []struct{ id, label string }{{"tasks", "全部任务"}, {"daily", "每日回顾"}, {"assets", "附件素材库"}, {"import", "导入已有笔记"}, {"archive", "导入 AI 对话"}, {"audio", "音频转写"}, {"clipper", "浏览器剪藏"}}
+var workflowActions = []struct{ id, label string }{{"tasks", "全部任务"}, {"daily", "每日回顾"}, {"assets", "附件素材库"}, {"import", "导入已有笔记"}, {"archive", "导入 AI 对话"}, {"audio", "音频转写"}, {"clipper", "浏览器剪藏"}, {"backup", "空间备份与恢复"}}
 
 func workflowLabel(id string) string {
 	for _, item := range workflowActions {
@@ -29,7 +29,7 @@ func workflowLabel(id string) string {
 }
 func (p *workflowPanel) items() []string {
 	if !p.host.preferences().WorkflowEntriesSet {
-		return []string{"tasks", "daily", "assets", "import", "archive", "audio", "clipper"}
+		return []string{"tasks", "daily", "assets", "import", "archive", "audio", "clipper", "backup"}
 	}
 	var items []string
 	for _, id := range p.host.preferences().WorkflowEntries {

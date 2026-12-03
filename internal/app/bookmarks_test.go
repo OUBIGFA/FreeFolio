@@ -41,7 +41,7 @@ func caretOn(a *App, id string) {
 
 func TestBookmarkToggleAndMark(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1700, 760) // room for the outline beside the page
+	tt.SetSize(2000, 760) // room for the outline beside the page
 	tt.Frame()
 	ids := bookmarkDoc(t, a, tt, "Long.arcmd", "# Long\n\nFirst part\n\nSecond part\n\nThird part")
 	focusDocument(a, tt)
@@ -204,7 +204,7 @@ func TestBookmarkMarkdownFindsBlockByExcerpt(t *testing.T) {
 
 func TestBookmarkRenameInOutline(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1700, 760) // room for the outline beside the page
+	tt.SetSize(2000, 760) // room for the outline beside the page
 	tt.Frame()
 	ids := bookmarkDoc(t, a, tt, "Named.arcmd", "# Named\n\n## Part\n\nThe figure below")
 	focusDocument(a, tt)
@@ -242,7 +242,7 @@ func TestFormulaBookmarkInOutline(t *testing.T) {
 	for _, mode := range []string{"light", "dark", "narrow"} {
 		t.Run(mode, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			tt.SetSize(1700, 760) // room for the outline beside the page
+			tt.SetSize(2000, 760) // room for the outline beside the page
 			if mode == "dark" {
 				tt.SetDark(true)
 			}
@@ -315,7 +315,7 @@ func TestFormulaBookmarkUpdatesAndFallbacks(t *testing.T) {
 	for _, source := range []string{bookmarkIntegral, strings.Repeat("x+", 60) + `\frac{a}{b}`, `\frac{a}`, ""} {
 		t.Run(source, func(t *testing.T) {
 			a, tt := newTestApp(t)
-			tt.SetSize(1700, 760) // room for the outline beside the page
+			tt.SetSize(2000, 760) // room for the outline beside the page
 			tt.Frame()
 			ids := bookmarkDoc(t, a, tt, "Math.arcmd", "# Math\n\n$$\n"+source+"\n$$")
 			focusDocument(a, tt)

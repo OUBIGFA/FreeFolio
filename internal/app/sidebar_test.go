@@ -240,6 +240,8 @@ func TestSpaceBarOverflowAndKeyboard(t *testing.T) {
 		a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
 	}
 	tt.SetSize(640, 420)
+	a.narrowShown = true
+	settle(tt)
 	for _, label := range []string{"新建空间", "资料库"} {
 		r, ok := tt.Find(label)
 		if !ok || r.X < 640-sidebarWidth || r.X+r.W > 640 {
@@ -270,6 +272,8 @@ func TestSpaceBarAllSpacesMenuOnOverflow(t *testing.T) {
 		a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
 	}
 	tt.SetSize(640, 420)
+	a.narrowShown = true
+	settle(tt)
 	r, ok := tt.Find("全部空间")
 	if !ok || r.X < 640-sidebarWidth || r.X+r.W > 640 {
 		t.Fatalf("all-spaces picker missing or overflowed: found=%v rect=%+v", ok, r)
@@ -442,6 +446,24 @@ func TestSidebarResizesByDraggingItsEdge(t *testing.T) {
 	a.prefs.SidebarWidth = 0
 	if a.sidebarW() != sidebarWidth {
 		t.Fatal("standard")
+	}
+}
+
+func TestSidebarSupportsWideNavigation(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 900)
+	settle(tt)
+	a.prefs.SidebarWidth = 700
+	if got := a.sidebarW(); got != 700 {
+		t.Fatalf("wide sidebar = %g, want 700", got)
+	}
+	tt.SetSize(800, 600)
+	settle(tt)
+	if got := a.sidebarW(); got > 400 {
+		t.Fatalf("narrow window loses document room: %g", got)
+	}
+	if a.prefs.SidebarWidth != 700 {
+		t.Fatal("temporary window clamp overwrote preferred width")
 	}
 }
 

@@ -165,12 +165,12 @@ func TestAppearancePreviewTitleCentersOverPage(t *testing.T) {
 
 func TestAppearanceFontAndPageWidth(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1500, 860)
+	tt.SetSize(1800, 860)
 	tt.Frame()
 	standard := a.doc.ed.Padding()
 	a.openSettings(tabAppearance)
 	tt.Frame()
-	scrollIntoView(tt, "宽", 1500, 860)
+	scrollIntoView(tt, "宽", 1800, 860)
 	if err := tt.Click("宽"); err != nil {
 		t.Fatal(err)
 	}
@@ -179,6 +179,9 @@ func TestAppearanceFontAndPageWidth(t *testing.T) {
 	a.fonts.openFontPicker(false)
 	tt.Frame()
 	if err := tt.Click("Georgia"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("应用字体"); err != nil {
 		t.Fatal(err)
 	}
 	if a.prefs.Page != "wide" || a.prefs.BodyFont != "Georgia" {
@@ -196,7 +199,7 @@ func TestAppearanceFontAndPageWidth(t *testing.T) {
 	a.openSettings(tabAppearance)
 	tt.Frame()
 	// The reset is below the sample: scroll to it.
-	scrollIntoView(tt, "恢复默认外观", 1500, 860)
+	scrollIntoView(tt, "恢复默认外观", 1800, 860)
 	if err := tt.Click("恢复默认外观"); err != nil {
 		t.Fatal(err)
 	}

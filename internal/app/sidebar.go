@@ -180,7 +180,12 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			ui.Text(c, i18n.T("收藏文档")).PaddingStart(20).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
 		}
 		a.favorites(c)
-		a.pagerView(c)
+		a.navigation.tools(c)
+		if !a.navigation.three && a.navigation.listMode {
+			a.navigation.view(c)
+		} else {
+			a.pagerView(c)
+		}
 		a.updates.updateBanner(c)
 		// The spaces sit at the foot, over the settings, as Arc's.
 		ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() { a.spaceBar(c) })
@@ -698,6 +703,9 @@ func (a *App) dropZone(e ui.Element, dir string) bool {
 func (a *App) nodes(c *ui.Context, sp *space.Space, nodes []*vault.Node, depth int, parent string, live bool, prev []rowFrame) {
 	slotHere := live && a.slot.active && a.slot.parent == parent
 	for i, n := range nodes {
+		if a.navigation.three && !n.Dir && !vault.IsDatabase(n.Path) {
+			continue
+		}
 		if a.hidden(sp, n) {
 			continue
 		}
@@ -858,6 +866,9 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	_ = iconSize
 	chosen := !n.Dir && a.doc != nil && a.doc.space == sp && a.doc.rel == n.Path
 	highlighted := a.rowHighlighted(sp, n.Path, chosen)
+	if a.navigation.three && n.Dir && a.navigation.folder == n.Path {
+		highlighted = true
+	}
 	open := n.Dir && sp.IsExpanded(n.Path)
 	renaming := live && a.renameSpace == sp.ID && a.renaming == n.Path
 	pinned := !n.Dir && inPins(sp, n.Path)
@@ -1259,6 +1270,10 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 		} else {
 			a.clearPicks(n.Path)
 			if n.Dir {
+				if a.navigation.three {
+					a.navigation.folder = n.Path
+					a.navigation.tagsMode = false
+				}
 				a.toggleFolder(n.Path)
 			} else {
 				a.open(n.Path)

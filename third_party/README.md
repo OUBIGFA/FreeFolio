@@ -234,3 +234,7 @@ editor/search/TeX/export/clipper behavior and code, adapted under the existing
 MIT notice. The added AMS and Size1 font files are the unmodified upstream
 copies with their original KaTeX names; the OFL notice remains applicable.
 Nowen is a behavior reference only: no Nowen GPL source or tests are included.
+
+[EdgeEver](edgeever/README.md) is also a behavior reference only. Navigation,
+publishing copies, import adapters and workspace backup workflows are independent
+FreeFolio implementations; no EdgeEver AGPL code, tests or assets are included.

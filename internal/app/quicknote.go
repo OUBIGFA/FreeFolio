@@ -89,7 +89,7 @@ func (a *App) openQuickNote() {
 			a.quick.window = w
 			a.windows = append(a.windows, w)
 			view := func(c *ui.Context) {
-				c.Root().Font(a.fonts.interfaceFont())
+				c.Root().Font(a.fonts.interfaceFont()).FontWeight(a.fonts.interfaceRenderWeight())
 				if a.autosaveEnabled() {
 					d.autosaveWith(c, a.asyncPost())
 				}

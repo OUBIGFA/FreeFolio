@@ -51,7 +51,9 @@ import (
 // Version 25 adds plain-copy and no-default-heading preferences.
 // Versions 26-30 add outline/minimap, per-note assets, common actions, new-space location and opt-in in-app reminders.
 // Absent fields preserve earlier defaults.
-const CurrentVersion = 30
+// Version 31 adds font weights, list navigation and optional local backup plans.
+// Absent weights use Regular; backups remain disabled until explicitly enabled.
+const CurrentVersion = 31
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -90,6 +92,8 @@ type Prefs struct {
 	ComfyUI                  ComfyUIPrefs                 `json:"comfyUI,omitzero"`
 	BodyFont                 string                       `json:"bodyFont,omitempty"`
 	InterfaceFont            string                       `json:"interfaceFont,omitempty"`
+	BodyFontWeight           int                          `json:"bodyFontWeight,omitempty"`
+	InterfaceFontWeight      int                          `json:"interfaceFontWeight,omitempty"`
 	FavoriteFonts            []string                     `json:"favoriteFonts,omitempty"`
 	RecentBodyFonts          []string                     `json:"recentBodyFonts,omitempty"`
 	RecentInterfaceFonts     []string                     `json:"recentInterfaceFonts,omitempty"`
@@ -106,7 +110,15 @@ type Prefs struct {
 	GrayFolderIcons bool `json:"grayFolderIcons,omitempty"`
 	// SidebarWidth is the docked sidebar's width as dragged; 0 is the
 	// standard width.
-	SidebarWidth float32 `json:"sidebarWidth,omitempty"`
+	SidebarWidth    float32 `json:"sidebarWidth,omitempty"`
+	NoteListWidth   float32 `json:"noteListWidth,omitempty"`
+	NoteListCompact bool    `json:"noteListCompact,omitempty"`
+	BackupDirectory string  `json:"backupDirectory,omitempty"`
+	BackupSpace     string  `json:"backupSpace,omitempty"`
+	BackupDays      int     `json:"backupDays,omitempty"`
+	BackupKeep      int     `json:"backupKeep,omitempty"`
+	BackupEncrypted bool    `json:"backupEncrypted,omitempty"`
+	BackupNext      string  `json:"backupNext,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size
 	// limits are applied by the view without overwriting this preference.
 	OneBotWidth float32 `json:"oneBotWidth,omitempty"`
@@ -392,6 +404,18 @@ func (p *Prefs) SidebarRowHeight() float32 {
 }
 
 func (p *Prefs) normalizeReading() {
+	if p.BodyFontWeight < 0 || p.BodyFontWeight > 1000 {
+		p.BodyFontWeight = 0
+	}
+	if p.InterfaceFontWeight < 0 || p.InterfaceFontWeight > 1000 {
+		p.InterfaceFontWeight = 0
+	}
+	if p.BackupDays != 0 && p.BackupDays != 1 && p.BackupDays != 7 && p.BackupDays != 30 {
+		p.BackupDays = 0
+	}
+	if p.BackupKeep < 0 || p.BackupKeep > 100 {
+		p.BackupKeep = 10
+	}
 	if p.Language != "zh-Hans" && p.Language != "en" {
 		p.Language = ""
 	}

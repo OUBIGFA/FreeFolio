@@ -35,6 +35,7 @@ func (r *Report) issue(file, kind, detail string) {
 }
 
 type source struct {
+	memory  map[string][]byte
 	root    string
 	files   []string
 	archive map[string]*zip.File
@@ -55,6 +56,35 @@ func openSource(name string) (*source, error) {
 		return nil, errors.New("import source is a symbolic link")
 	}
 	s := &source{root: name}
+	if !info.IsDir() && strings.EqualFold(filepath.Ext(name), ".jex") {
+		return openJEX(name, info.Size())
+	}
+	if !info.IsDir() && (strings.EqualFold(filepath.Ext(name), ".enex") || strings.EqualFold(filepath.Ext(name), ".html")) {
+		s.root = filepath.Dir(name)
+		s.files = []string{filepath.Base(name)}
+		if strings.EqualFold(filepath.Ext(name), ".html") {
+			raw, err := os.ReadFile(name)
+			if err != nil {
+				return nil, err
+			}
+			seen := map[string]bool{s.files[0]: true}
+			for _, match := range markdownResources.FindAllStringSubmatch(string(raw), -1) {
+				for _, candidate := range match[1:] {
+					if candidate == "" {
+						continue
+					}
+					if decoded, e := url.PathUnescape(candidate); e == nil {
+						candidate = decoded
+					}
+					if safeName(candidate) && !seen[candidate] {
+						seen[candidate] = true
+						s.files = append(s.files, candidate)
+					}
+				}
+			}
+		}
+		return s, nil
+	}
 	if info.IsDir() {
 		e = filepath.WalkDir(name, func(p string, d fs.DirEntry, e error) error {
 			if e != nil {
@@ -150,6 +180,13 @@ func openSource(name string) (*source, error) {
 func (s *source) read(name string) ([]byte, error) {
 	if !safeName(name) {
 		return nil, errors.New("invalid source path")
+	}
+	if s.memory != nil {
+		data, ok := s.memory[name]
+		if !ok {
+			return nil, os.ErrNotExist
+		}
+		return data, nil
 	}
 	if s.archive != nil {
 		f := s.archive[name]
@@ -366,6 +403,9 @@ func Discover(home, config string) []Found {
 }
 
 func convertSource(s *source, write func(string, []byte) error, canonicalize func(string) (string, error), report *Report) (err error) {
+	if handled, e := convertKnownFormats(s, write, report); handled || e != nil {
+		return e
+	}
 	sy := false
 	for _, file := range s.files {
 		if strings.HasSuffix(strings.ToLower(file), ".sy") {

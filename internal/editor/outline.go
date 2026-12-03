@@ -252,6 +252,20 @@ func (e *Editor) stepJump(c *ui.Context) {
 	c.After(0)
 }
 
+// The icon depicts the dock edge and the direction of the next action.
+func (e *Editor) outlineToggleIcon(open bool) *ui.SVG {
+	if e.outlineState.left {
+		if open {
+			return iconPanelLeftOpen
+		}
+		return iconPanelLeftClose
+	}
+	if open {
+		return iconPanelRightOpen
+	}
+	return iconPanelRightClose
+}
+
 // The outline is anchored to the pane, independently of document scrolling.
 func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	s := &e.outlineState
@@ -283,7 +297,7 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 			open.Background(t.Text.Alpha(.06))
 			color = t.Text.Alpha(.85)
 		}
-		open.Children(func() { ui.Icon(c, iconOutline).FontSize(18).TextColor(color) })
+		open.Children(func() { ui.Icon(c, e.outlineToggleIcon(true)).FontSize(18).TextColor(color) })
 		if open.Clicked() {
 			e.ToggleOutline()
 		}
@@ -310,7 +324,7 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 			close.Background(t.Text.Alpha(.06))
 			color = t.Accent
 		}
-		close.Children(func() { ui.Icon(c, iconChevronsRight).FontSize(18).TextColor(color) })
+		close.Children(func() { ui.Icon(c, e.outlineToggleIcon(false)).FontSize(18).TextColor(color) })
 		if close.Clicked() {
 			e.ToggleOutline()
 		}

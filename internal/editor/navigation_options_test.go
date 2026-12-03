@@ -23,6 +23,18 @@ func TestOutlineLeftWidthAndDensity(t *testing.T) {
 	}
 }
 
+func TestOutlineControlsFollowDockSide(t *testing.T) {
+	e := New("# Title\n\n## Topic\n")
+	e.outlineState.left = true
+	if e.outlineToggleIcon(false) != iconPanelLeftClose || e.outlineToggleIcon(true) != iconPanelLeftOpen {
+		t.Fatal("left outline arrows must follow close/open direction")
+	}
+	e.outlineState.left = false
+	if e.outlineToggleIcon(false) != iconPanelRightClose || e.outlineToggleIcon(true) != iconPanelRightOpen {
+		t.Fatal("right outline arrows must follow close/open direction")
+	}
+}
+
 func TestMinimapShowsOnlyInFreeMarginAndNavigates(t *testing.T) {
 	e := New("# Title\n\n" + strings.Repeat("Paragraph\n\n", 140))
 	width := float32(1400)
@@ -39,6 +51,28 @@ func TestMinimapShowsOnlyInFreeMarginAndNavigates(t *testing.T) {
 	tt.Frame()
 	if e.minimap.room != 0 {
 		t.Fatal("minimap covered narrow content")
+	}
+}
+
+func TestMinimapOpeningDefersOffscreenParagraphs(t *testing.T) {
+	e := New(strings.Repeat("## Topic\n\nA paragraph with 中文 and links\n\n", 104))
+	tt := ui.NewTester(func(c *ui.Context) { View(c, e, Options{Width: 1400, Column: 700, Theme: c.Theme(), Minimap: true}) }, 1400, 700)
+	tt.Frame()
+	if e.rows[len(e.rows)-1].layout != nil {
+		t.Fatal("minimap opening eagerly shaped the document tail")
+	}
+	if len(e.minimapProfile().items) == 0 {
+		t.Fatal("deferred paragraphs disappeared from the overview")
+	}
+	builds := e.minimap.builds
+	tt.Frame()
+	if e.minimap.builds != builds {
+		t.Fatal("unchanged frame rebuilt minimap")
+	}
+	e.Scroll.Y = e.indexedRow(len(e.rows) - 1).rect.Y
+	tt.Frame()
+	if e.rows[len(e.rows)-1].layout == nil {
+		t.Fatal("jump did not shape destination")
 	}
 }
 

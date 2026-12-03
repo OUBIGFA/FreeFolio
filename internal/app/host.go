@@ -28,6 +28,10 @@ import (
 // wirePanels gives every feature panel its host. Every App constructor
 // calls it, so a panel never runs without one.
 func (a *App) wirePanels() {
+	a.navigation.host = a
+	a.merging.host = a
+	a.backups.host = a
+	a.publishing.host = a
 	a.recovery.host = a
 	a.writing.host = a
 	a.exports.host = a
@@ -61,6 +65,189 @@ func (a *App) wirePanels() {
 	a.sourceMode.host = a
 	a.links.host = a
 	a.zoom.host = a
+}
+
+func (a *App) navigationSpace() *space.Space  { return a.state.ActiveSpace() }
+func (a *App) navigationNodes() []*vault.Node { return a.docs }
+func (a *App) navigationCurrent() string {
+	if a.doc != nil {
+		return a.doc.rel
+	}
+	return ""
+}
+func (a *App) navigationOpen(rel string) {
+	a.open(rel)
+	// List navigation keeps keyboard focus until the document is clicked.
+	if a.doc != nil {
+		if a.doc.ed != nil {
+			a.doc.ed.RequestFocus = false
+		}
+		if a.doc.dbView != nil {
+			a.doc.dbView.RequestFocus = false
+		}
+	}
+}
+
+func (a *App) navigationTitleBar(c *ui.Context) ui.TitleBar { return a.titleBar(c) }
+
+func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.currentDir()) }
+
+func (a *App) navigationChangeTag(from, to string) error {
+	sp := a.state.ActiveSpace()
+	if sp == nil {
+		return fmt.Errorf("no active space")
+	}
+	var files []replacedFile
+	var edited []*document
+	items := a.liveIndex().Summaries(sp.ID)
+	for _, item := range items {
+		for _, tag := range item.Tags {
+			if strings.EqualFold(tag, from) {
+				if err := a.checkControlWrite(sp, item.Path); err != nil {
+					return err
+				}
+				break
+			}
+		}
+	}
+	// Even a later file failure keeps an undo entry for completed changes.
+	defer func() {
+		if len(files)+len(edited) > 0 {
+			a.refreshSearch()
+			a.offerUndo(i18n.T("已更新属性标签"), from, func() { a.undoReplace(files, edited) })
+		}
+	}()
+	for _, item := range items {
+		matched := false
+		for _, tag := range item.Tags {
+			if strings.EqualFold(tag, from) {
+				matched = true
+			}
+		}
+		if !matched || !vault.IsMarkdown(item.Path) {
+			continue
+		}
+		if d := a.residentDocument(sp.ID, item.Path); d != nil {
+			if d.ed.ReadOnly || d.sourceHasPendingEdits() {
+				return fmt.Errorf("note is locked or has pending source edits: %s", item.Path)
+			}
+			if d.ed.ChangePropertyTag(from, to) {
+				edited = append(edited, d)
+			}
+			continue
+		}
+		before, err := readFile(sp, item.Path)
+		if err != nil {
+			return err
+		}
+		d := openDocument(sp, item.Path, before, false)
+		if d.loadErr != nil {
+			return d.loadErr
+		}
+		if !d.ed.ChangePropertyTag(from, to) {
+			continue
+		}
+		if err = d.save(); err != nil {
+			return err
+		}
+		after, err := readFile(sp, item.Path)
+		if err != nil {
+			return err
+		}
+		files = append(files, replacedFile{sp.ID, item.Path, before, after})
+	}
+	return nil
+}
+
+func (a *App) mainWindow() *mygo.Window { return a.win }
+
+func (a *App) showPublishing(d *document, mode string) { a.publishing.show(d, mode) }
+
+func (a *App) mergeSource(rel string) (string, error) {
+	sp := a.state.ActiveSpace()
+	if sp == nil {
+		return "", fmt.Errorf("no active space")
+	}
+	if d := a.residentDocument(sp.ID, rel); d != nil {
+		if d.loadErr != nil {
+			return "", d.loadErr
+		}
+		if d.sourceHasPendingEdits() {
+			return d.preview, nil
+		}
+		if d.ed != nil {
+			return editor.ExportMarkdown(d.ed.Committed()), nil
+		}
+	}
+	return readFile(sp, rel)
+}
+func (a *App) navigationAction(id string) {
+	switch id {
+	case "expand", "notes", "tags":
+		a.sidebarHidden, a.narrowShown = false, true
+	case "new-space":
+		a.newSpaceForm()
+	case "library":
+		a.library.toggleLibrary()
+	case "new":
+		a.newDoc("")
+	case "templates":
+		a.openTemplatesFolder()
+	case "trash":
+		a.library.openTrash()
+	case "settings":
+		a.openSettings(tabGeneral)
+	default:
+		a.runWorkflowEntry(id)
+	}
+}
+func (a *App) navigationMenu(m *ui.Menu, rel string) {
+	if sp := a.state.ActiveSpace(); sp != nil {
+		if n := a.treeNodes[rel]; n != nil {
+			a.nodeMenu(m, sp, n)
+		}
+	}
+}
+func (a *App) navigationBatch(m *ui.Menu, paths []string) {
+	if m.Item(i18n.T("导出选中笔记包")).Chosen() {
+		if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() {
+			copySpace := *sp
+			live := a.navigationLiveSources(paths)
+			paths = append([]string(nil), paths...)
+			a.backgroundResult(func() func() {
+				file, err := exportNoteCollection(&copySpace, paths, live)
+				return func() {
+					if err != nil {
+						a.notify("导出失败，%v", err)
+					} else {
+						a.notify("已导出 %s", file)
+						a.refreshTree()
+					}
+				}
+			})
+		}
+	}
+	if sp := a.state.ActiveSpace(); sp != nil && len(paths) > 0 {
+		a.pickedMenu(m, sp, paths)
+	}
+}
+
+func (a *App) navigationLiveSources(paths []string) map[string]string {
+	live := map[string]string{}
+	sp := a.state.ActiveSpace()
+	if sp == nil {
+		return live
+	}
+	for _, rel := range paths {
+		if d := a.residentDocument(sp.ID, rel); d != nil && d.loadErr == nil {
+			if d.sourceHasPendingEdits() {
+				live[rel] = d.preview
+			} else if d.ed != nil {
+				live[rel] = editor.ExportMarkdown(d.ed.Committed())
+			}
+		}
+	}
+	return live
 }
 
 // retryStartupLayout is only called by the explicit recovery action.
@@ -430,6 +617,8 @@ func (a *App) qaFeature() *qaState { return &a.qa }
 
 func (a *App) runWorkflowEntry(id string) {
 	switch id {
+	case "backup":
+		a.backups.show()
 	case "tasks":
 		a.tasks.show(false)
 	case "daily":

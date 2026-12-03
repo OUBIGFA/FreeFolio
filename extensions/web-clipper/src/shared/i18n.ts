@@ -1,6 +1,11 @@
 export type Locale = 'zh-CN' | 'en';
 
 const EN: Record<string, string> = {
+  '保存后的文件夹':'Folder after saving',
+  '标签，用逗号分隔':'Tags, separated by commas',
+  '更新分类':'Update organization',
+  '更新失败':'Update failed',
+  '已更新':'Updated',
   'FreeFolio Clipper': 'FreeFolio Clipper',
   '已连接 FreeFolio': 'Connected',
   '离线直写模式': 'Headless Ready',

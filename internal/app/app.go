@@ -332,6 +332,10 @@ type App struct {
 	chatArchive     chatArchivePanel
 	transcription   transcriptionPanel
 	workflows       workflowPanel
+	navigation      navigationPanel
+	merging         mergePanel
+	backups         backupPanel
+	publishing      publishingPanel
 	// windows are the documents shown in windows of their own
 	// (windows.go); newWindow, when set, makes them in tests.
 	windows   []*docWindow

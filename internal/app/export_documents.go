@@ -26,6 +26,7 @@ import (
 )
 
 type documentExportHost interface {
+	showPublishing(*document, string)
 	documentForExport(*document) *model.Document
 	sectionExportSnapshot(*document, *model.Document) func() (*model.Document, map[string]string, error)
 	paperIsDark() bool
@@ -333,6 +334,12 @@ func (x *documentExports) start(d *document, kind string) {
 func (x *documentExports) menu(c *ui.Context, m *ui.Menu, d *document) {
 	if !x.eligible(d) {
 		return
+	}
+	if m.Item(i18n.T("带排版复制")).Chosen() {
+		x.host.showPublishing(d, "publish")
+	}
+	if m.Item(i18n.T("分享图片与海报")).Chosen() {
+		x.host.showPublishing(d, "image")
 	}
 	if m.Item(i18n.T("导出 Word 文档")).Disabled(x.busy).Chosen() {
 		x.start(d, "docx")

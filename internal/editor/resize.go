@@ -22,6 +22,13 @@ type windowResize struct {
 }
 
 func (e *Editor) layoutForView(c *ui.Context, o Options) {
+	// The overview can use estimated offscreen geometry while opening a medium
+	// note. Native resize retains its exact, bounded completion contract.
+	virtual := o.Minimap && e.Engine.LeafCount() > 160 && !o.Resizing && !e.windowResize.pending
+	if virtual != e.minimapVirtual {
+		e.minimapVirtual = virtual
+		e.ready = false
+	}
 	// A new viewport invalidates an edge drag's starting geometry. Cancel
 	// its preview before layout, without persisting a stale width on release.
 	if e.tableWidthDrag.id != "" && (e.width != o.Width || e.noWideTables || e.ReadOnly) {

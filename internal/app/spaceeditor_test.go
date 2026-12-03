@@ -70,6 +70,7 @@ func TestNewSpaceInSidebar(t *testing.T) {
 	a, tt := newTestApp(t)
 	before := len(a.state.Spaces)
 	a.sidebarHidden = true
+	settle(tt)
 	if err := tt.Click("新建空间"); err != nil {
 		t.Fatal(err)
 	}

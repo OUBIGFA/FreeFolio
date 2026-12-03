@@ -92,7 +92,7 @@ func TestWindowsTitleBarFullscreen(t *testing.T) {
 	tt.CloseMenu()
 	tt.SetTitleBar(ui.TitleBar{})
 	after, ok := tt.Find("更多")
-	if !ok || after.X-before.X < windowsTitleBar.Right-1 {
+	if !ok || after.X-before.X < windowsTitleBar.Right-navigationRailWidth-1 {
 		t.Fatalf("fullscreen did not reclaim caption space: before %+v, after %+v", before, after)
 	}
 	tt.SetTitleBar(windowsTitleBar)
@@ -291,7 +291,11 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 						a.sidebarHidden = folded
 						settle(tt)
 						logo, ok := tt.Find("FreeFolio")
-						if !ok || logo.X < profile.bar.Left || logo.X > profile.bar.Left+64 || logo.Y < 0 || logo.Y+logo.H > 52 {
+						startExtra := float32(0)
+						if folded && left {
+							startExtra = navigationRailWidth
+						}
+						if !ok || logo.X < profile.bar.Left || logo.X > profile.bar.Left+64+startExtra || logo.Y < 0 || logo.Y+logo.H > 52 {
 							t.Errorf("left=%v mode=%s: brand is not at the window start: %+v", left, mode, logo)
 						}
 						count := 0
@@ -331,8 +335,8 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 		bar    ui.TitleBar
 		widths []int
 	}{
-		{"windows", windowsTitleBar, []int{1340, 1440}},
-		{"macos", ui.TitleBar{Height: 46, Left: 78}, []int{980, 1240}},
+		{"windows", windowsTitleBar, []int{1740, 1840}},
+		{"macos", ui.TitleBar{Height: 46, Left: 78}, []int{1380, 1640}},
 	} {
 		for _, width := range profile.widths {
 			t.Run(fmt.Sprintf("%s/%d", profile.name, width), func(t *testing.T) {
@@ -343,6 +347,9 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 					settle(tt)
 					title, found := tt.Find("Welcome.md")
 					center := (sidebarWidth + float32(width) - 8) / 2
+					if a.navigation.three {
+						center += a.navigation.width / 2
+					}
 					if !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: title %+v is not centered over the page at %g", sidebarWidth, title, center)
 					}

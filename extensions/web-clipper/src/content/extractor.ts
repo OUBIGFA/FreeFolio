@@ -1,4 +1,5 @@
 import { Readability } from '@mozilla/readability';
+import { capturePlatform } from './platform-capture';
 import type { ExtractedImage, ExtractedPage, WebHighlight } from '../shared/types';
 import { normalizeUrl, resolveUrl } from '../shared/urlnorm';
 
@@ -277,7 +278,8 @@ export function extractFromDocument(
 
   const ld = readJsonLd(doc);
   const clone = doc.cloneNode(true) as Document;
-  const siteHints = preprocessSiteClone(clone, domain, url);
+  const platform = capturePlatform(clone, url);
+  const siteHints = platform?.forcedContentHtml ? platform : preprocessSiteClone(clone, domain, url);
 
   let readable: ReturnType<Readability['parse']> = null;
   if (!siteHints.forcedContentHtml) {
@@ -359,7 +361,7 @@ export function extractFromDocument(
 
   return {
     url,
-	 extractionWarning: !siteHints.forcedContentHtml && !readable?.content ? '未识别正文，当前为整页候选，请检查预览或改用选区' : undefined,
+	 extractionWarning: platform?.warning || (!siteHints.forcedContentHtml && !readable?.content ? '未识别正文，当前为整页候选，请检查预览或改用选区' : undefined),
     normalizedUrl: normalizeUrl(url),
     domain,
     title,

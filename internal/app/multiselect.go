@@ -846,6 +846,9 @@ func (a *App) pickedMenu(m *ui.Menu, sp *space.Space, rawGroup []string) {
 	}
 
 	if !anyDir && len(docPaths) >= 2 {
+		if m.Item(i18n.T("合并笔记")).Chosen() {
+			a.merging.prepare(docPaths)
+		}
 		if m.Item(i18n.T("在分屏中打开")).Disabled(len(docPaths) > splitLimit).Chosen() {
 			a.openPickedInSplit(sp, docPaths)
 		}

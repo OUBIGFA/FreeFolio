@@ -52,8 +52,14 @@ func Prepare(ctx context.Context, src, dst string, canonicalize func(string) (st
 		}
 	}
 	var total int
+	outputPaths := map[string]bool{}
 	var report Report
 	err = convertSource(s, func(rel string, data []byte) error {
+		key := strings.ToLower(rel)
+		if !safeName(rel) || outputPaths[key] {
+			return fmt.Errorf("unsafe or duplicate converted path: %s", rel)
+		}
+		outputPaths[key] = true
 		if err := ctx.Err(); err != nil {
 			return err
 		}

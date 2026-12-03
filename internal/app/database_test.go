@@ -514,7 +514,7 @@ func TestDatabasePhase3CalendarTimelinePersistence(t *testing.T) {
 
 func TestDatabasePhase4ChartFeedFormPersistence(t *testing.T) {
 	a, tt := newTestApp(t)
-	tt.SetSize(1240, 860)
+	tt.SetSize(1540, 860) // retain editor width beside the new note list
 	sp := a.state.ActiveSpace()
 
 	db := database.NewDefault("Feedback", database.SourceConfig{Type: database.SourceFolder})
@@ -574,7 +574,7 @@ func TestDatabasePhase4ChartFeedFormPersistence(t *testing.T) {
 
 	a.refreshTree()
 	a.open("Feedback.db.md")
-	tt.Frame()
+	settle(tt)
 
 	// Switch to Chart and verify grand total.
 	if err := tt.Click("图表"); err != nil {

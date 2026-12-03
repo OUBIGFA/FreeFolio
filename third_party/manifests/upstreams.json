@@ -707,6 +707,12 @@
       "sourceUrl": "https://github.com/Ciao1019/ArcMD",
       "revision": "ebc4d5bb5b19a6b6547c72d3ee7e8805bddfe5bb",
       "scope": "Selected F1-F9 repairs and performance; customizable writing actions, outline and minimap, source block mapping, TeX and OMML, DOCX and long images, Markdown section references, native browser clipper and OpenCode session headers. Adapted to FreeFolio panel/host architecture, live edits and data protections. Does not adopt EPUB/WebView, upstream visual style, bidirectional source preview editing or upstream external-space behavior."
+    },
+    {
+      "name": "EdgeEver behavior reference",
+      "sourceUrl": "https://github.com/tianma-if/edgeever",
+      "revision": "83849d7f44b25d43812a432300a2a94484b1489b",
+      "scope": "Independent native implementations of responsive navigation and note lists, bulk organization, specialized clipping, publishing copies and share cards, import adapters, and workspace backup/restore. No AGPL source, tests, assets, runtime or build files copied. Hosted publishing, forms, mobile apps and ACP are excluded. See third_party/edgeever/README.md and docs/navigation-and-workflows.md."
     }
   ],
   "maintainerCodeReuse": [

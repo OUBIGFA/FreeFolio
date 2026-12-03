@@ -689,6 +689,11 @@ func (a *App) settingsAppearance(c *ui.Context) {
 					value = a.prefs.Font
 				}
 			}
+			weight := a.prefs.BodyFontWeight
+			if forUI {
+				weight = a.prefs.InterfaceFontWeight
+			}
+			value += " · " + fontWeightLabel(normalizedFontWeight(weight))
 			settingRow(c, label, label, "", func() {
 				if ui.Button(c.Key("choose-font"), value).MaxWidth(300).Clicked() {
 					a.fonts.openFontPicker(forUI)
@@ -734,6 +739,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 	if ui.Button(c.Key("appearance-reset"), i18n.T("恢复默认外观")).AlignSelf(ui.Start).Clicked() {
 		a.prefs.FontSize, a.prefs.LineHeight, a.prefs.Font, a.prefs.Page = 0, 0, "", ""
 		a.prefs.BodyFont, a.prefs.InterfaceFont = "", ""
+		a.prefs.BodyFontWeight, a.prefs.InterfaceFontWeight = 0, 0
 		a.prefs.SidebarLeft = false
 		a.prefs.GrayFolderIcons = false
 		a.savePrefs()

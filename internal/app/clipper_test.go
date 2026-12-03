@@ -31,3 +31,17 @@ func TestClipperCreateAppendDailyAndDuplicateURL(t *testing.T) {
 		t.Fatal("outside path accepted")
 	}
 }
+
+func TestClipperOrganizeSavedNote(t *testing.T) {
+	cfg := testControlConfig(t)
+	first, _ := mustControl(t, cfg, "clip.save", map[string]any{"title": "Clip", "content": "Body"})
+	result, _ := mustControl(t, cfg, "clip.organize", map[string]any{"path": first["path"], "tags": []string{"work", "web"}})
+	if result["path"] != first["path"] {
+		t.Fatal(result)
+	}
+	read, _ := mustControl(t, cfg, "doc.read", map[string]any{"path": first["path"]})
+	raw, _ := json.Marshal(read)
+	if !strings.Contains(string(raw), "work") {
+		t.Fatal(string(raw))
+	}
+}

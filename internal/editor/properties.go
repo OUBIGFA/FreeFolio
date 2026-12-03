@@ -303,6 +303,42 @@ func (e *Editor) RenameTag(from, to string) bool {
 	return e.Revision() != before
 }
 
+// ChangePropertyTag changes only assigned note tags; prose hashtags are content.
+// Empty replacement removes the assignment, and duplicate tags are merged.
+func (e *Editor) ChangePropertyTag(from, to string) bool {
+	if e.ReadOnly {
+		return false
+	}
+	fm := e.Doc.Frontmatter
+	props := parseProperties(fm)
+	changed := false
+	for i := len(props) - 1; i >= 0; i-- {
+		p := props[i]
+		if p.fixed || (p.key != "tags" && p.key != "tag") {
+			continue
+		}
+		var values []string
+		local := false
+		for _, value := range p.values {
+			if strings.EqualFold(strings.TrimPrefix(value, "#"), from) {
+				value = to
+				local = true
+			}
+			if value != "" && !slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(v, value) }) {
+				values = append(values, value)
+			}
+		}
+		if local {
+			fm = spliceLines(fm, p.start, p.end, formatProperty(p.key, values, true))
+			changed = true
+		}
+	}
+	if changed {
+		e.setProperties(fm)
+	}
+	return changed
+}
+
 // setProperty writes property i with values, as a list or one value.
 func (e *Editor) setProperty(i int, values []string, list bool) {
 	if e.ReadOnly || i < 0 || i >= len(e.props) || e.props[i].fixed {
