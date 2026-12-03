@@ -765,6 +765,9 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		// A narrow pane, as beside the library, keeps its room for the path.
 		if a.doc != nil && a.doc.loadErr == nil && !a.library.open && toolbar.LayoutBounds().W >= 560 {
 			a.documentCorner(c, a.doc)
+			if toolbar.LayoutBounds().W >= 900 {
+				a.docSync.button(c, a.doc)
+			}
 			ui.Box(c).Width(8).Shrink(0)
 		}
 		ask := iconButton(c, "ask", iconAsk, i18n.T("OneBot"), a.withKey(i18n.T("向当前空间提问"), "ask"), a.state.ActiveSpace() == nil).Shrink(0)
@@ -875,7 +878,6 @@ func (a *App) address(c *ui.Context) {
 			status, color, pill = i18n.T("已修改"), t.TextMuted, t.Text.Alpha(0.06)
 		}
 		saveStatus := func() {
-			a.docSync.button(c, a.doc)
 			if status != "" {
 				ui.Text(c, status).FontSize(11).FontWeight(500).TextColor(color).
 					Background(pill).Radius(8).Padding(4, 8).NoWrap().Tooltip(errText(a.doc.saveErr))

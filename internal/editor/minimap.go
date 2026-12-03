@@ -3,46 +3,52 @@ package editor
 import (
 	"math"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
 
-// The minimap is a narrow overview of the whole document at the editor's
-// right edge, as CodeGlance draws one in an IDE. It is built from the block
-// geometry the layout already keeps, so it costs nothing to shape; a fixed
-// row profile keeps painting independent of the document's length.
+// The minimap is a quiet, frameless overview of the document at the editor's
+// right margin. It is built from the block geometry the layout already keeps,
+// so it costs nothing to shape; a capped block profile keeps painting fast on
+// long documents.
 const (
-	minimapWidth     = 64
-	minimapMinPage   = 560 // narrowest page left after the strip takes its room
-	minimapPadX      = 10
-	minimapPadY      = 12
+	minimapWidth     = 72
+	minimapPadX      = 12
+	minimapPadY      = 16
 	minimapStripPadY = 4
-	minimapRows      = 600
-	minimapMinThumb  = 24
+	minimapMinThumb  = 28
+	minimapMaxItems  = 240
 )
 
-// minimapTone is what a profile row looks like: text lines, a filled block
-// (code, table, image), a heading, or a rule. The order is the priority used
-// when several blocks share a row.
-type minimapTone uint8
+// minimapKind orders block classes by visual priority when very dense
+// documents collapse multiple short blocks into one slot.
+type minimapKind uint8
 
 const (
-	minimapToneNone minimapTone = iota
-	minimapToneRule
-	minimapToneText
-	minimapToneFill
-	minimapToneHeading
+	minimapKindNone minimapKind = iota
+	minimapKindRule
+	minimapKindText
+	minimapKindList
+	minimapKindQuote
+	minimapKindCard
+	minimapKindHeading3
+	minimapKindHeading2
+	minimapKindHeading1
 )
 
-type minimapRow struct {
-	tone   minimapTone
-	x0, x1 float32 // fractions of the track's width
+type minimapItem struct {
+	kind   minimapKind
+	y0, y1 float32 // normalized [0, 1] vertical span of totalH
+	width  float32 // natural width fraction [0.32, 0.96]
+	seed   uint32
 }
 
 type minimapProfile struct {
-	rows [minimapRows]minimapRow
+	items []minimapItem
 }
 
 // minimapKey identifies the geometry a profile was built from. Document
@@ -81,68 +87,73 @@ func minimapTextBlockEmpty(b *document.Block) bool {
 	return true
 }
 
-// minimapStyle maps a top-level block to its bar shape and tone. Unknown
-// kinds are filled blocks: new embeds read as structure rather than text.
-func minimapStyle(b *document.Block) (x0, x1 float32, tone minimapTone) {
+func minimapBlockRunes(b *document.Block) int {
 	if b == nil {
-		return 0, 1, minimapToneText
+		return 0
+	}
+	n := 0
+	for _, r := range b.Runs {
+		n += utf8.RuneCountInString(strings.TrimSpace(r.Text))
+	}
+	return n
+}
+
+func minimapBlockKind(b *document.Block) minimapKind {
+	if b == nil {
+		return minimapKindText
 	}
 	switch b.Kind {
 	case "heading":
 		if minimapTextBlockEmpty(b) {
-			return 0, 0, minimapToneNone
+			return minimapKindNone
 		}
-		return 0, .92, minimapToneHeading
+		if b.Level <= 1 {
+			return minimapKindHeading1
+		}
+		if b.Level == 2 {
+			return minimapKindHeading2
+		}
+		return minimapKindHeading3
 	case "paragraph", "toggle":
 		if minimapTextBlockEmpty(b) {
-			return 0, 0, minimapToneNone
+			return minimapKindNone
 		}
-		return 0, 1, minimapToneText
+		return minimapKindText
 	case "bullet", "numbered", "task":
 		if minimapTextBlockEmpty(b) {
-			return 0, 0, minimapToneNone
+			return minimapKindNone
 		}
-		return .08, 1, minimapToneText
+		return minimapKindList
 	case "quote":
 		if minimapTextBlockEmpty(b) {
-			return 0, 0, minimapToneNone
+			return minimapKindNone
 		}
-		return .04, .96, minimapToneText
+		return minimapKindQuote
 	case "callout":
-		return .04, .96, minimapToneText
+		return minimapKindQuote
 	case "rule":
-		return 0, 1, minimapToneRule
+		return minimapKindRule
 	default:
-		return 0, 1, minimapToneFill
+		return minimapKindCard
 	}
 }
 
-func (t minimapTone) alpha() float32 {
-	switch t {
-	case minimapToneHeading:
-		return .55
-	case minimapToneFill:
-		return .20
-	case minimapToneText:
-		return .13
-	case minimapToneRule:
-		return .30
+func minimapBlockWidth(b *document.Block, kind minimapKind) float32 {
+	runes := minimapBlockRunes(b)
+	if runes == 0 {
+		if kind == minimapKindHeading1 {
+			return 0.72
+		}
+		return 0.68
 	}
-	return 0
-}
-
-func (t minimapTone) height() float32 {
-	switch t {
-	case minimapToneHeading:
-		return 1
-	case minimapToneFill:
-		return .8
-	case minimapToneText:
-		return .55
-	case minimapToneRule:
-		return .35
+	if kind == minimapKindHeading1 || kind == minimapKindHeading2 || kind == minimapKindHeading3 {
+		return min(float32(0.92), max(float32(0.32), 0.28+float32(runes)*0.028))
 	}
-	return 0
+	rem := runes % 48
+	if rem == 0 {
+		rem = 48
+	}
+	return min(float32(0.96), max(float32(0.32), 0.34+0.60*float32(rem)/48))
 }
 
 // minimapReserve returns the room the strip takes, 0 when it is off or the
@@ -158,7 +169,11 @@ func (e *Editor) minimapReserve(o Options) float32 {
 		r := e.indexedDecoration(i).rect
 		margin = min(margin, o.Width-r.X-r.W)
 	}
-	want = want && margin >= minimapWidth+40
+	extra := float32(0)
+	if !e.outlineState.left && e.outlineState.mode == outlineFloating {
+		extra = railWidth
+	}
+	want = want && margin >= minimapWidth+extra+40
 	if !e.outlineState.left && (e.OutlineOpen() || e.outlineState.panelHovered) {
 		want = false
 	}
@@ -178,7 +193,7 @@ func (e *Editor) minimapTotalHeight() float32 {
 	return max(float32(1), max(e.contentEnd, e.outlineState.scrollMax+e.viewport))
 }
 
-// minimapProfile builds or reuses the normalized row profile from block
+// minimapProfile builds or reuses the normalized block profile from block
 // geometry. It reads through indexedHandle so lazy Y offsets apply.
 func (e *Editor) minimapProfile() *minimapProfile {
 	s := &e.minimap
@@ -203,13 +218,16 @@ func (e *Editor) minimapProfile() *minimapProfile {
 		return &s.profile
 	}
 	docH := totalH
+	items := make([]minimapItem, 0, min(len(e.handles), minimapMaxItems))
+	minSlot := float32(1) / float32(minimapMaxItems)
 	for i := range e.handles {
 		h := e.indexedHandle(i)
 		if h.index < 0 || h.index >= len(e.Doc.Blocks) {
 			continue
 		}
-		x0, x1, tone := minimapStyle(e.Doc.Blocks[h.index])
-		if tone == minimapToneNone {
+		blk := e.Doc.Blocks[h.index]
+		kind := minimapBlockKind(blk)
+		if kind == minimapKindNone {
 			continue
 		}
 		top := h.top
@@ -220,14 +238,33 @@ func (e *Editor) minimapProfile() *minimapProfile {
 		if bottom <= top {
 			bottom = top + 1
 		}
-		a := min(max(int(float64(top)/float64(docH)*minimapRows), 0), minimapRows-1)
-		b := min(max(int(math.Ceil(float64(bottom)/float64(docH)*minimapRows)), a+1), minimapRows)
-		for j := a; j < b; j++ {
-			if tone >= s.profile.rows[j].tone {
-				s.profile.rows[j] = minimapRow{tone: tone, x0: x0, x1: x1}
+		y0 := min(max(top/docH, 0), 1)
+		y1 := min(max(bottom/docH, y0), 1)
+		width := minimapBlockWidth(blk, kind)
+		seed := uint32(i)*2654435761 + uint32(h.index)*37
+		if len(items) > 0 {
+			prev := &items[len(items)-1]
+			if len(items) >= minimapMaxItems || y0-prev.y0 < minSlot {
+				if y1 > prev.y1 {
+					prev.y1 = y1
+				}
+				if kind >= prev.kind {
+					prev.kind = kind
+					prev.width = width
+					prev.seed = seed
+				}
+				continue
 			}
 		}
+		items = append(items, minimapItem{
+			kind:  kind,
+			y0:    y0,
+			y1:    y1,
+			width: width,
+			seed:  seed,
+		})
 	}
+	s.profile.items = items
 	return &s.profile
 }
 
@@ -236,7 +273,7 @@ func (e *Editor) minimapProfile() *minimapProfile {
 func (e *Editor) minimapTop() float32 {
 	top := float32(minimapPadY)
 	s := &e.outlineState
-	if !s.left && ((s.mode == outlineBeside && !s.open) || (s.mode == outlineFloating && !s.floating)) {
+	if !s.left && s.mode == outlineBeside && !s.open {
 		top = max(top, s.buttonTop+36)
 	}
 	return top
@@ -246,11 +283,15 @@ func (e *Editor) minimapTop() float32 {
 // coordinates.
 func (e *Editor) minimapGeometry() (track, thumb ui.Rect) {
 	top := e.minimapTop()
+	bottom := float32(minimapPadY)
+	if e.scrollEndsShown() {
+		bottom = max(bottom, float32(16+scrollEndsH+16))
+	}
 	track = ui.Rect{
 		X: minimapPadX,
 		Y: minimapStripPadY,
 		W: e.minimap.room - 2*minimapPadX,
-		H: e.viewport - top - minimapPadY,
+		H: e.viewport - top - bottom,
 	}
 	if track.W <= 0 || track.H <= 0 {
 		return ui.Rect{}, ui.Rect{}
@@ -321,11 +362,14 @@ func (e *Editor) minimapView(c *ui.Context, pane ui.Element, theme *ui.Theme, ri
 	strip := ui.Box(c.Key("minimap")).Absolute().Top(stripTop).Width(e.minimap.room).Height(stripH).
 		KeepFocus().FocusRing(false).Cursor(ui.CursorPointer).Role(ui.RoleScroll).
 		Label(i18n.T("文档小地图导航")).Tooltip(i18n.T("文档小地图"))
-	if rightInset > 0 {
-		strip.Right(rightInset)
-	} else {
-		strip.Right((ui.ScrollbarStyle{}).Resolve(theme).TrackWidth)
+	if rightInset <= 0 {
+		barWidth := (ui.ScrollbarStyle{}).Resolve(theme).TrackWidth
+		rightInset = barWidth
+		if !e.outlineState.left && e.outlineState.mode == outlineFloating && !e.outlineState.floating {
+			rightInset = max(float32(6), barWidth) + railWidth
+		}
 	}
+	strip.Right(rightInset)
 	strip.HandleInput(func(ev ui.InputEvent) bool {
 		if ev.Kind != ui.InputScroll || ev.Mods&(ui.Shift|ui.Cmd|ui.Ctrl) != 0 {
 			return false
@@ -360,13 +404,20 @@ func (e *Editor) minimapView(c *ui.Context, pane ui.Element, theme *ui.Theme, ri
 		e.minimap.dragging = false
 	}
 	hovered := strip.Hovered()
+	dragging := e.minimap.dragging
+	hoverTarget := float32(0)
+	if hovered || dragging {
+		hoverTarget = 1
+	}
+	hover := strip.Animate("minimap-hover", hoverTarget, 160*time.Millisecond)
+	_, ptrY, ptrOK := strip.PointerPosition()
 	profile := e.minimapProfile()
 	strip.Draw(func(p *ui.Painter, r ui.Rect) {
-		e.paintMinimap(p, r, theme, hovered, profile)
+		e.paintMinimap(p, r, theme, hover, dragging, ptrY, ptrOK, profile)
 	})
 }
 
-func (e *Editor) paintMinimap(p *ui.Painter, r ui.Rect, t *ui.Theme, hovered bool, profile *minimapProfile) {
+func (e *Editor) paintMinimap(p *ui.Painter, r ui.Rect, t *ui.Theme, hover float32, dragging bool, ptrY float32, ptrOK bool, profile *minimapProfile) {
 	track, thumb := e.minimapGeometry()
 	if track.W <= 0 || track.H <= 0 {
 		return
@@ -375,33 +426,88 @@ func (e *Editor) paintMinimap(p *ui.Painter, r ui.Rect, t *ui.Theme, hovered boo
 	track.Y += r.Y
 	thumb.X += r.X
 	thumb.Y += r.Y
-	if hovered || e.minimap.dragging {
-		p.Fill(r, t.Text.Alpha(.03), 8)
-	}
-	p.Fill(track, t.Text.Alpha(.025), 4)
-	rowH := track.H / minimapRows
+	ptrY += r.Y
+
 	ink := t.Text
-	for i := range profile.rows {
-		row := &profile.rows[i]
-		if row.tone == minimapToneNone || row.x1 <= row.x0 {
-			continue
+	boost := 1 + 0.55*hover
+	trackEnd := track.Y + track.H
+
+	paintLines := func(xStart, y0, y1, maxW, lastW, alpha float32, seed uint32) {
+		const (
+			pitch = float32(4)
+			lineH = float32(1.5)
+		)
+		y := y0
+		lineIdx := 0
+		for {
+			isLast := y+pitch+lineH > y1
+			w := lastW
+			if !isLast {
+				frac := 0.86 + 0.12*float32((seed+uint32(lineIdx)*17)%7)/6
+				w = maxW * frac
+			}
+			p.Fill(ui.Rect{X: xStart, Y: y, W: max(float32(4), w), H: lineH}, ink.Alpha(alpha), 0.75)
+			y += pitch
+			lineIdx++
+			if y+lineH > y1 {
+				break
+			}
 		}
-		y := track.Y + float32(i)*rowH
-		if y >= track.Y+track.H {
+	}
+
+	for i := range profile.items {
+		item := &profile.items[i]
+		y0 := track.Y + item.y0*track.H
+		if y0 >= trackEnd {
 			break
 		}
-		h := min(max(float32(1), rowH*row.tone.height()), track.Y+track.H-y)
-		p.Fill(ui.Rect{
-			X: track.X + row.x0*track.W,
-			Y: y,
-			W: (row.x1 - row.x0) * track.W,
-			H: h,
-		}, ink.Alpha(row.tone.alpha()), 0)
+		y1 := min(track.Y+item.y1*track.H, trackEnd)
+		switch item.kind {
+		case minimapKindHeading1:
+			p.Fill(ui.Rect{X: track.X, Y: y0, W: max(float32(8), item.width*track.W), H: min(float32(3), trackEnd-y0)}, ink.Alpha(0.36*boost), 1.5)
+		case minimapKindHeading2:
+			p.Fill(ui.Rect{X: track.X, Y: y0, W: max(float32(6), item.width*track.W), H: min(float32(2.5), trackEnd-y0)}, ink.Alpha(0.28*boost), 1.25)
+		case minimapKindHeading3:
+			p.Fill(ui.Rect{X: track.X, Y: y0, W: max(float32(5), item.width*track.W), H: min(float32(2), trackEnd-y0)}, ink.Alpha(0.22*boost), 1)
+		case minimapKindText:
+			paintLines(track.X, y0, y1, track.W, item.width*track.W, 0.11*boost, item.seed)
+		case minimapKindList:
+			p.Fill(ui.Rect{X: track.X + 1, Y: y0, W: 2, H: min(float32(2), trackEnd-y0)}, ink.Alpha(0.22*boost), 1)
+			innerW := max(float32(4), track.W-6)
+			paintLines(track.X+6, y0, y1, innerW, item.width*innerW, 0.12*boost, item.seed)
+		case minimapKindQuote:
+			barH := min(max(float32(3), y1-y0-1), trackEnd-y0)
+			p.Fill(ui.Rect{X: track.X + 1, Y: y0, W: 1.5, H: barH}, ink.Alpha(0.22*boost), 0.75)
+			innerW := max(float32(4), track.W-6)
+			paintLines(track.X+6, y0, y1, innerW, item.width*innerW, 0.10*boost, item.seed)
+		case minimapKindCard:
+			cardTop := y0 + 1
+			if cardTop < trackEnd {
+				cardH := min(max(float32(3), y1-y0-2), trackEnd-cardTop)
+				p.Fill(ui.Rect{X: track.X, Y: cardTop, W: track.W, H: cardH}, ink.Alpha(0.065*boost), 2)
+				if cardH >= 8 {
+					p.Fill(ui.Rect{X: track.X + 2, Y: cardTop + 2, W: max(float32(4), track.W-4), H: 1.5}, ink.Alpha(0.11*boost), 0.75)
+				}
+			}
+		case minimapKindRule:
+			ruleY := y0 + max(float32(0), (y1-y0-1)/2)
+			if ruleY < trackEnd {
+				p.Fill(ui.Rect{X: track.X + 0.06*track.W, Y: ruleY, W: 0.88 * track.W, H: 1}, ink.Alpha(0.16*boost), 0.5)
+			}
+		}
 	}
-	fill, rim := t.Accent.Alpha(.14), t.Accent.Alpha(.55)
-	if hovered || e.minimap.dragging {
-		fill, rim = t.Accent.Alpha(.20), t.Accent.Alpha(.75)
+
+	if !dragging && hover > 0.05 && ptrOK && ptrY >= track.Y && ptrY <= trackEnd && (ptrY < thumb.Y || ptrY > thumb.Y+thumb.H) {
+		p.Fill(ui.Rect{X: track.X, Y: ptrY, W: track.W, H: 1}, ink.Alpha(0.14*hover), 0.5)
 	}
-	p.Fill(thumb, fill, 3)
-	p.Stroke(thumb, rim, 3, 1)
+
+	lens := ui.Rect{X: track.X - 4, Y: thumb.Y, W: track.W + 8, H: thumb.H}
+	alpha := 0.055 + 0.045*hover
+	if dragging {
+		alpha += 0.03
+	}
+	p.Fill(lens, ink.Alpha(alpha), 6)
+	inset := min(float32(4), max(float32(0), lens.H/4))
+	barH := max(float32(4), lens.H-2*inset)
+	p.Fill(ui.Rect{X: lens.X, Y: lens.Y + inset, W: 2, H: barH}, t.Accent.Alpha(0.55+0.35*hover), 1)
 }

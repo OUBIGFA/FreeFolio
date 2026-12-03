@@ -109,6 +109,9 @@ func (a *App) moreMenu(c *ui.Context) {
 		if m.Item(i18n.T("在文件管理器中显示文档")).Disabled(noDoc).Chosen() {
 			a.revealIn(a.doc.space, a.doc.rel)
 		}
+		if m.Item(i18n.T("同步状态")).Disabled(noDoc || a.doc.space.IsExternal()).Chosen() {
+			a.docSync.show(a.doc)
+		}
 		m.Separator()
 		if m.Item(i18n.T("关闭文档")).Shortcut(ui.Cmd, ui.KeyW).Disabled(a.doc == nil).Chosen() {
 			a.closeShownDoc()
