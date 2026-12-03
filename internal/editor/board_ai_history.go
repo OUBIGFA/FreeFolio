@@ -137,7 +137,7 @@ func (b *Board) aiPreviewPaths(e *whiteboard.Element, n *whiteboard.AINode) []st
 		}
 		return paths
 	}
-	if out := n.Output(); out != nil && out.Kind == "image" && out.Path != "" {
+	if out := n.Output(); out != nil && (out.Kind == "image" || out.Kind == "svg") && out.Path != "" {
 		return []string{out.Path}
 	}
 	return nil

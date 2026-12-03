@@ -271,6 +271,13 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 			if pack.ID == "z-image-gguf-q8" {
 				installed[pack.ID] = installed[pack.ID] && localresource.GGUFPluginInstalled(root, engineDir)
 			}
+			if pack.Kind == "svg" {
+				installed[pack.ID] = installed[pack.ID] && localresource.SVGPluginInstalled(root, engineDir)
+			}
+			if pack.Kind == "audio-moss" {
+				runtime, ok := localresource.Runtime()
+				installed[pack.ID] = installed[pack.ID] && ok && installed[runtime.ID]
+			}
 			if pack.Kind == "audio-tts" {
 				installed[pack.ID] = installed[pack.ID] && localresource.VoicePluginInstalled(root, engineDir)
 			}
@@ -358,7 +365,7 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 
 	root := rs.resourceDirectory()
 	engineDir := rs.host.preferences().ComfyUI.Dir
-	if !remove && (pack.Kind == "audio-tts" || pack.ID == "z-image-gguf-q8") {
+	if !remove && (pack.Kind == "audio-tts" || pack.Kind == "svg" || pack.ID == "z-image-gguf-q8") {
 		if strings.TrimSpace(rs.host.preferences().ComfyUI.URL) != "" {
 			s.err = errors.New(i18n.T("自动安装模型组件需由 FreeFolio 启动引擎，请清空服务地址后下载"))
 			return
@@ -401,7 +408,9 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 		defer cancel()
 		var err error
 		if remove {
-			if pack.Kind == "audio-tts" {
+			if pack.Kind == "svg" {
+				err = localresource.RemoveSVGPlugin(root, rs.host.trashItem)
+			} else if pack.Kind == "audio-tts" {
 				err = localresource.RemoveVoicePlugin(root, rs.host.trashItem)
 			} else if pack.ID == "z-image-gguf-q8" {
 				err = localresource.RemoveGGUFPlugin(root, rs.host.trashItem)
@@ -410,14 +419,19 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 				err = localresource.RemovePack(root, pack, rs.host.trashItem)
 			}
 		} else {
-			err = localresource.InstallPack(ctx, root, download, func(done, _ int64) {
-				s.received.Store(done)
-			})
-			if err == nil && (pack.Kind == "audio-tts" || pack.ID == "z-image-gguf-q8") {
+
+			if err == nil {
+				err = localresource.InstallPack(ctx, root, download, func(done, _ int64) {
+					s.received.Store(done)
+				})
+			}
+			if err == nil && (pack.Kind == "audio-tts" || pack.Kind == "svg" || pack.ID == "z-image-gguf-q8") {
 				if rs.host.window() != nil {
 					rs.host.window().Update(func() { s.installing = true })
 				}
-				if pack.ID == "z-image-gguf-q8" {
+				if pack.Kind == "svg" {
+					err = localresource.InstallSVGPlugin(ctx, root, engineDir)
+				} else if pack.ID == "z-image-gguf-q8" {
 					err = localresource.InstallGGUFPlugin(ctx, root, engineDir)
 				} else {
 					err = localresource.InstallVoicePlugin(ctx, root, engineDir)
@@ -426,15 +440,17 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 					mgr.Stop()
 				}
 			}
-			if err == nil {
+			if err == nil && pack.Kind != "audio-moss" {
 				_, err = localresource.WriteComfyExtraModelPaths(root)
 			}
 		}
-		if mgr != nil {
+		if mgr != nil && pack.Kind != "audio-moss" {
 			mgr.InvalidateCaps()
 		}
 		return func() {
-			state.comfyCaps = nil
+			if pack.Kind != "audio-moss" {
+				state.comfyCaps = nil
+			}
 			rs.finishResourceDownload(s, err)
 			if remove {
 				state.busy = ""
@@ -631,6 +647,10 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 		purpose = i18n.T("音乐与歌曲，可填歌词，默认 30 秒")
 	case "audio-sfx":
 		purpose = i18n.T("音效与环境声，默认 10 秒")
+	case "audio-moss":
+		purpose = i18n.T("CPU 多语言朗读与音色克隆，无需 ComfyUI")
+	case "svg":
+		purpose = i18n.T("图片转 SVG，保留矢量文件，自动安装组件")
 	case "audio-tts":
 		purpose = i18n.T("多语言朗读，自动安装语音插件")
 	case "video-wan":
@@ -642,6 +662,14 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 		badge = fmt.Sprintf(i18n.T("建议 %d GB+ 显存"), pack.MinVRAMGiB)
 	}
 	detail = fmt.Sprintf("%s · %s · %s", purpose, sizeText, license)
+	if pack.Kind == "svg" {
+		detail += "\n" + i18n.T("需 ComfyUI 0.46.0 或兼容版本，生成时间与显存随图片复杂度变化")
+	}
+	if pack.Kind == "audio-moss" {
+		if rt, ok := localresource.Runtime(); ok {
+			detail += "\n" + fmt.Sprintf(i18n.T("另需共用运行库：%s"), formatResourceBytes(rt.Size))
+		}
+	}
 	if pack.Kind == "ming-design" || pack.Kind == "ming-layer" || pack.Kind == "qwen-layer" {
 		var size int64
 		for _, f := range pack.Dependencies {

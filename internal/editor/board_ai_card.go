@@ -345,7 +345,7 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		switch n.Role {
 		case whiteboard.AIImage:
 			hint = i18n.T("运行后显示图像")
-		case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers:
+		case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG:
 			hint = i18n.T("请连接一张输入图片")
 		case whiteboard.AIAudio:
 			hint = i18n.T("运行后生成音频")
@@ -371,7 +371,7 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		drawBox()
 		text(e.ID+"#out-text", out.Text, pal.ink)
 		drawBorder()
-	case "image":
+	case "image", "svg":
 		drawBox()
 		bm := s.media[out.Path]
 		if bm == nil {
@@ -645,6 +645,13 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 // the node's full settings.
 func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	n = b.Scene.AIInputNode(n)
+	if n.Connection == "local-moss" {
+		b.aiMossFields(c, o, id, n, true, disabled)
+		return
+	}
+	if n.Connection == "comfyui-svg" {
+		return
+	}
 	if n.Connection == "comfyui-media" {
 		b.aiLocalMediaParams(c, o, id, n, true, disabled)
 		return

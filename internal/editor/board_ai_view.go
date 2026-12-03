@@ -14,7 +14,7 @@ import (
 
 var (
 	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
-	aiRoleIcons   = map[whiteboard.AIRole]string{whiteboard.AIPrompt: "text", whiteboard.AIImageInput: "image", whiteboard.AIText: "text", whiteboard.AIImage: "image", whiteboard.AIEnhance: "image", whiteboard.AILayers: "image", whiteboard.AIModel: "image", whiteboard.AILoRA: "sparkles", whiteboard.AIVideo: "player-play", whiteboard.AIAudio: "player-play", whiteboard.AIConcat: "group", whiteboard.AINote: "sticky-note", whiteboard.AICutout: "image", whiteboard.AIUpscale: "image", whiteboard.AICompare: "image"}
+	aiRoleIcons   = map[whiteboard.AIRole]string{whiteboard.AISVG: "image", whiteboard.AIPrompt: "text", whiteboard.AIImageInput: "image", whiteboard.AIText: "text", whiteboard.AIImage: "image", whiteboard.AIEnhance: "image", whiteboard.AILayers: "image", whiteboard.AIModel: "image", whiteboard.AILoRA: "sparkles", whiteboard.AIVideo: "player-play", whiteboard.AIAudio: "player-play", whiteboard.AIConcat: "group", whiteboard.AINote: "sticky-note", whiteboard.AICutout: "image", whiteboard.AIUpscale: "image", whiteboard.AICompare: "image"}
 )
 
 // aiStatus is the card's status line and whether it reports a failure.
@@ -305,6 +305,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 		{"ai-image", "生成图像", "图像", "image", "image", add(whiteboard.AIImage, "")},
 		{"ai-cutout", "本地抠图", "图像", "image", "image", add(whiteboard.AICutout, "")},
 		{"ai-upscale", "图片放大", "图像", "image", "image", add(whiteboard.AIUpscale, "")},
+		{"ai-svg", "图片转 SVG", "图像", "image", "image", add(whiteboard.AISVG, "")},
 		{"ai-layers", "图层拆分", "图像", "image", "image", add(whiteboard.AILayers, "")},
 		{"ai-enhance", "图片增强", "图像", "image", "image", add(whiteboard.AIEnhance, "")},
 		{"ai-compare", "图片对比", "图像", "image", "image", add(whiteboard.AICompare, "")},
@@ -313,7 +314,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-text": whiteboard.AIText, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -549,6 +550,8 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	s := b.aiState()
 	edit := func(fn func(*whiteboard.AINode)) { b.editAINode(o, id, fn) }
 	switch n.Role {
+	case whiteboard.AISVG:
+		ui.Text(c, i18n.T("连接一张图片，生成完整 SVG 附件")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIPrompt:
 		aiPropSection(c, o, "文字内容")
 		area := ui.TextArea(c.Key("board-ai-instruction"), &b.ai.buf.instruction).Placeholder(i18n.T("输入提示词或文本")).WidthPercent(100).Height(aiSettingsTextHeight(c, 140)).Label(i18n.T("文字内容"))
@@ -650,6 +653,14 @@ func (b *Board) aiParamsFields(c *ui.Context, o BoardOptions, id string, n *whit
 
 func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
 	n = b.Scene.AIInputNode(n)
+	if n.Connection == "local-moss" {
+		b.aiMossFields(c, o, id, n, false, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		return
+	}
+	if n.Connection == "comfyui-svg" {
+		b.aiSVGFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		return
+	}
 	if n.Connection == "comfyui-media" {
 		aiPropSection(c, o, "生成参数")
 		b.aiLocalMediaFields(c, o, id, n, false, b.ReadOnly || b.Scene.ElementByID(id).Locked)
@@ -859,6 +870,20 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 		if out.Kind == "image" {
 			b.aiImageButtons(c, o, id, false)
 		}
+		if out.Kind == "svg" {
+			if o.AI.CopySVG != nil && ui.Button(c.Key("copy-svg-code"), i18n.T("复制 SVG 代码")).Clicked() {
+				o.AI.CopySVG(out.Path, func(text string, err error) {
+					if err != nil {
+						b.err = err
+					} else {
+						b.services.WriteClipboard(text)
+					}
+				})
+			}
+			if o.AI.SaveImage != nil && ui.Button(c.Key("save-svg"), i18n.T("导出 SVG")).Clicked() {
+				o.AI.SaveImage(out.Path)
+			}
+		}
 		if out.Kind == "text" && ui.Button(c.Key("copy"), i18n.T("复制文字")).Clicked() {
 			b.services.WriteClipboard(out.Text)
 		}
@@ -892,6 +917,9 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 			node.Params.Size = ""
 		}
 		if node.Connection != model.Connection || node.Model != model.Model {
+			if node.Role == whiteboard.AIAudio {
+				node.Params.Speaker = ""
+			}
 			node.Params.Native = nil
 			node.Params.LayerResolution = 0
 			node.Params.LoRAAutoTrigger = nil

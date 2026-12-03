@@ -26,6 +26,12 @@ type NativeControl struct {
 // Enabled mirrors conditional inputs in the native implementation. Inactive
 // values stay saved, but their controls explain that they do not affect this run.
 func (c NativeControl) Enabled(values map[string]any) bool {
+	if strings.HasPrefix(c.Key, "moss.text_") || strings.HasPrefix(c.Key, "moss.audio_") {
+		return values["moss.mode"] == "full"
+	}
+	if c.Key == "moss.repetition_penalty" {
+		return values["moss.mode"] == "full" || values["moss.mode"] == "greedy"
+	}
 	if c.Key == "cfg_norm.pre_cfg" {
 		strength, _ := values["cfg_norm.strength"].(float64)
 		return strength > 0
@@ -51,6 +57,15 @@ type nativeNode struct{ id, kind string }
 // The engine's schema extends the known controls without exposing arbitrary
 // node classes, file names, output destinations or graph wiring.
 func NativeControls(connection, model string, specs ComfyInputSpecs) []NativeControl {
+	if connection == "local-moss" {
+		return mossControls()
+	}
+	if connection == "comfyui-svg" {
+		return []NativeControl{
+			{Key: "svg.max_length", Label: "SVG 最大生成长度", Kind: "INT", Default: 30000, Min: 1, Max: 32768, Step: 1},
+			{Key: "svg.temperature", Label: "SVG 采样温度", Kind: "FLOAT", Default: 0.0, Min: 0, Max: 2, Step: .05},
+		}
+	}
 	if p, ok := ComfyPackByModel(model); ok && p.BaseModel != "" {
 		model = p.BaseModel
 	}

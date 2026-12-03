@@ -128,7 +128,7 @@ func TestComfyPackCatalogIntegrity(t *testing.T) {
 			t.Fatalf("incomplete pack metadata: %+v", pack)
 		}
 		for _, pf := range pack.Files {
-			if !strings.HasPrefix(pf.URL, "https://") || pf.Size <= 0 || !strings.HasPrefix(pf.RelPath, "comfyui/") {
+			if !strings.HasPrefix(pf.URL, "https://") || pf.Size <= 0 || !(strings.HasPrefix(pf.RelPath, "comfyui/") || pack.ID == "moss-tts-nano" && strings.HasPrefix(pf.RelPath, "moss/")) {
 				t.Fatalf("invalid pack file in %s: %+v", pack.ID, pf)
 			}
 			if strings.HasSuffix(pf.RelPath, ".safetensors") && len(pf.SHA) != 64 {

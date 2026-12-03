@@ -72,7 +72,7 @@ func CollectMigratableFiles(root string) ([]MigrationItem, int64, bool) {
 	}
 	for _, pack := range ComfyPacks {
 		for _, pf := range pack.ResourceFiles() {
-			addCandidate(pf.RelPath, pf.Size, pf.SHA, true)
+			addCandidate(pf.RelPath, pf.Size, pf.SHA, strings.HasPrefix(pf.RelPath, "comfyui/"))
 		}
 	}
 
@@ -175,6 +175,9 @@ func migrateItems(ctx context.Context, fromDir, toDir string, items []MigrationI
 
 	if hasComfy {
 		if err := restoreMigratedVoicePlugin(fromDir, toDir); err != nil {
+			return err
+		}
+		if err := restoreMigratedSVGPlugin(fromDir, toDir); err != nil {
 			return err
 		}
 		if err := restoreMigratedGGUFPlugin(fromDir, toDir); err != nil {

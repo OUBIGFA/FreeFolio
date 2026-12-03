@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"image"
 	"image/png"
+	"maps"
 	"math"
 	"net/http"
 	"slices"
@@ -40,8 +41,10 @@ type BoardAI struct {
 	// OpenHistoryImage views a specific result without changing downstream input.
 	OpenHistoryImage func(nodeID string, index int)
 	// ReplaceImage picks a new picture for an editable image-input node.
-	ReplaceImage func(nodeID string)
-	SaveImage    func(rel string)
+	ReplaceImage       func(nodeID string)
+	SaveImage          func(rel string)
+	PickReferenceAudio func(nodeID string)
+	CopySVG            func(rel string, done func(string, error))
 	// Models are the models that can run a node of the role.
 	Models func(role whiteboard.AIRole) []BoardAIModel
 	// Unavailable explains why a model-backed sidebar node cannot be inserted.
@@ -93,7 +96,7 @@ type BoardAIPreset struct {
 func (m BoardAIModel) label() string {
 	source := i18n.T("供应商模型")
 	switch m.Connection {
-	case "local", "local-ncnn", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
+	case "local", "local-ncnn", "local-moss", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
 		source = i18n.T("本地模型")
 	}
 	if m.Local {
@@ -130,6 +133,7 @@ type BoardAIJob struct {
 	Node      whiteboard.AINode
 	Prompt    string
 	Images    []BoardAIImage
+	Audio     []byte
 	Mask      *BoardAIImage
 	ModelFlow *whiteboard.AIModelConfig
 }
@@ -221,7 +225,7 @@ type boardAICardText struct {
 }
 
 // aiRoleNames are the roles' names in the interface.
-var aiRoleNames = map[whiteboard.AIRole]string{whiteboard.AIPrompt: "文字节点", whiteboard.AIImageInput: "图片输入", whiteboard.AIText: "文本生成", whiteboard.AIImage: "图像生成", whiteboard.AIEnhance: "图片增强", whiteboard.AILayers: "图层拆分", whiteboard.AIModel: "加载底模", whiteboard.AILoRA: "加载 LoRA", whiteboard.AIVideo: "视频生成", whiteboard.AIAudio: "音频生成", whiteboard.AIConcat: "提示词拼接", whiteboard.AINote: "笔记引用", whiteboard.AICutout: "本地抠图", whiteboard.AIUpscale: "图片放大", whiteboard.AICompare: "图片对比"}
+var aiRoleNames = map[whiteboard.AIRole]string{whiteboard.AISVG: "图片转 SVG", whiteboard.AIPrompt: "文字节点", whiteboard.AIImageInput: "图片输入", whiteboard.AIText: "文本生成", whiteboard.AIImage: "图像生成", whiteboard.AIEnhance: "图片增强", whiteboard.AILayers: "图层拆分", whiteboard.AIModel: "加载底模", whiteboard.AILoRA: "加载 LoRA", whiteboard.AIVideo: "视频生成", whiteboard.AIAudio: "音频生成", whiteboard.AIConcat: "提示词拼接", whiteboard.AINote: "笔记引用", whiteboard.AICutout: "本地抠图", whiteboard.AIUpscale: "图片放大", whiteboard.AICompare: "图片对比"}
 
 // aiTextPresets are the text node's common instructions.
 var aiTextPresets = []struct{ label, instruction string }{
@@ -288,6 +292,9 @@ func (b *Board) updateAINode(o BoardOptions, id string, fn func(*whiteboard.AINo
 	}
 	next := *n
 	next.Outputs = slices.Clone(n.Outputs)
+	// Cached nodes must remain immutable: undo can restore their revision and
+	// reuse them without reparsing. Scalar model controls edit a detached map.
+	next.Params.Native = maps.Clone(n.Params.Native)
 	b.edit(o, func() {
 		fn(&next)
 		growAIImageGallery(e, &next)
@@ -316,7 +323,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AIText || role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -705,6 +712,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 
 	}
 	var images []BoardAIImage
+	var audio []byte
 	var mask *BoardAIImage
 	annotated := false
 	// A linked prompt slot replaces the node's instruction, as a widget
@@ -784,6 +792,11 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 					addText("", r.text)
 				}
 				for _, m := range r.media {
+					if group == "reference" && m.Output.Kind == "audio" {
+						audio = m.Data
+						hashes = append(hashes, "a:"+digest(audio))
+						break
+					}
 					if strings.HasPrefix(m.Output.MIME, "image/") {
 						if err := addImage("", m.Data, in.Mask); err != nil {
 							return nil, err
@@ -808,6 +821,15 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 				return nil, errors.New(i18n.T("上游节点还没有结果"))
 			}
 			switch out.Kind {
+			case "audio":
+				if group == "reference" && o.AI.ReadFile != nil {
+					var err error
+					audio, err = o.AI.ReadFile(out.Path)
+					if err != nil {
+						return nil, err
+					}
+					hashes = append(hashes, "a:"+digest(audio))
+				}
 			case "text":
 				addText("", out.Text)
 			case "image":
@@ -824,26 +846,40 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 			}
 		}
 	}
+	if n.Connection == "local-moss" && n.LinkAt("reference") != "" && len(audio) == 0 {
+		return nil, errors.New(i18n.T("无法读取参考音频"))
+	}
+	if n.Connection == "local-moss" && len(audio) == 0 && n.Params.ReferenceAudio != "" {
+		if o.AI.ReadFile == nil {
+			return nil, errors.New(i18n.T("无法读取参考音频"))
+		}
+		var err error
+		audio, err = o.AI.ReadFile(n.Params.ReferenceAudio)
+		if err != nil {
+			return nil, err
+		}
+		hashes = append(hashes, "a:"+digest(audio))
+	}
 	res := &boardAIResult{hash: whiteboard.AIHash(n, hashes)}
 	if !force && res.hash == n.InputHash && n.Output() != nil && n.Error == "" {
 		res.cached = true
 		if out := n.Output(); out.Kind == "text" {
 			res.text = out.Text
-		} else if out.Kind == "image" && o.AI.ReadFile != nil {
+		} else if (out.Kind == "image" || out.Kind == "audio" || out.Kind == "svg") && o.AI.ReadFile != nil {
 			if data, err := o.AI.ReadFile(out.Path); err == nil {
 				res.media = []BoardAIMedia{{Output: *out, Data: data}}
 			}
 		}
 		return res, nil
 	}
-	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Mask: mask, ModelFlow: modelFlow}
+	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Audio: audio, Mask: mask, ModelFlow: modelFlow}
 	if modelFlow != nil {
 		job.Node.Connection, job.Node.Model = modelFlow.Connection, modelFlow.Model
 	}
 	job.Node.Instruction = instruction
 	job.Node.Params.Lyrics = lyrics
 	switch n.Role {
-	case whiteboard.AIEnhance, whiteboard.AILayers:
+	case whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG:
 		if len(images) != 1 {
 			return nil, errors.New(i18n.T("请连接一张输入图片"))
 		}

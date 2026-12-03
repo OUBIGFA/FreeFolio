@@ -187,5 +187,5 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 }
 
 func (b *Board) hasNativeControls(o BoardOptions, n *whiteboard.AINode) bool {
-	return (n.Role == whiteboard.AIText || strings.HasPrefix(b.Scene.AIInputNode(n).Connection, "comfyui") || n.Connection == "local-ncnn") && len(b.nativeControls(o, n)) > 0
+	return (n.Role == whiteboard.AIText || strings.HasPrefix(b.Scene.AIInputNode(n).Connection, "comfyui") || n.Connection == "local-ncnn" || n.Connection == "local-moss") && len(b.nativeControls(o, n)) > 0
 }

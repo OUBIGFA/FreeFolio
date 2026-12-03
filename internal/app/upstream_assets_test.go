@@ -20,6 +20,7 @@ func TestMDZipIncludesWhiteboardMediaAndHistory(t *testing.T) {
 	node := whiteboard.NewAINode(whiteboard.AIImage, 0, 0)
 	data := whiteboard.AINodeOf(node)
 	data.Outputs = []whiteboard.AIOutput{{Kind: "image", Path: "shared/result.png"}}
+	data.Params.ReferenceAudio = "shared/result.png"
 	if err := whiteboard.SetAINode(node, data); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +51,7 @@ func TestMDZipIncludesWhiteboardMediaAndHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ref := range []string{loaded.Files["image"].Path, whiteboard.AINodeOf(loaded.Elements[0]).Outputs[0].Path} {
+	for _, ref := range []string{loaded.Files["image"].Path, whiteboard.AINodeOf(loaded.Elements[0]).Outputs[0].Path, whiteboard.AINodeOf(loaded.Elements[0]).Params.ReferenceAudio} {
 		resolved := archive.ResolveLink("boards/Diagram.excalidraw.svg", ref)
 		if !resolved.Found {
 			t.Fatalf("board media not bundled: %q", ref)

@@ -1162,6 +1162,9 @@ func (mz *mdzFeature) exportMDZ() {
 					}
 					for _, element := range scene.Elements {
 						if node := whiteboard.AINodeOf(element); node != nil {
+							if node.Params.ReferenceAudio != "" {
+								node.Params.ReferenceAudio = remap(node.Params.ReferenceAudio)
+							}
 							for i := range node.Outputs {
 								if node.Outputs[i].Path != "" {
 									node.Outputs[i].Path = remap(node.Outputs[i].Path)

@@ -2,10 +2,14 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/mosstts"
+	"github.com/OUBIGFA/FreeFolio/internal/svgasset"
 	"path"
 	"slices"
 	"strings"
@@ -26,6 +30,8 @@ import (
 // whiteboardAIHost is what whiteboard AI nodes need from the window: model
 // services, local resources, image windows and attachments.
 type whiteboardAIHost interface {
+	backgroundResult(func() func())
+	boardChanged(*document)
 	chatGPT() *chatGPTState
 	findNamedFrom(id, name string) (*space.Space, string, bool)
 	imageWindows() *boardImageFeature
@@ -288,6 +294,8 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 		}
 		return nil
 	}, Models: wa.boardAIModels, Unavailable: wa.boardRoleUnavailable, Presets: wa.boardEnhancementPresets, Default: wa.boardAIDefault, Remember: wa.rememberBoardAIModel, ReadFile: read}
+	ai.PickReferenceAudio = func(nodeID string) { wa.pickReferenceAudio(d, nodeID) }
+	ai.CopySVG = func(rel string, done func(string, error)) { wa.copySVG(d, rel, read, done) }
 	ai.ReplaceImage = func(nodeID string) { wa.host.pickBoardNodeImage(d, nodeID) }
 	ai.OpenImage = func(id string, edit bool) { wa.host.imageWindows().openBoardImage(d, id, edit) }
 	ai.OpenHistoryImage = func(id string, index int) { wa.host.imageWindows().openBoardImageAt(d, id, false, index) }
@@ -397,6 +405,61 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	comfyMgr := wa.host.optionalResources().comfyManager()
 	comfyCfg := wa.host.optionalResources().comfyConfig()
 	r.Media = func(ctx context.Context, job editor.BoardAIJob, progress func(string)) ([]editor.BoardAIMedia, error) {
+		if job.Node.Connection == "local-moss" {
+			options, err := localresource.MossNativeOptions(job.Node.Params.Native)
+			if err != nil {
+				return nil, err
+			}
+			var seedBytes [8]byte
+			_, _ = rand.Read(seedBytes[:])
+			seed := binary.LittleEndian.Uint64(seedBytes[:])
+			if job.Node.Params.Seed != nil {
+				seed = uint64(*job.Node.Params.Seed)
+			}
+			if progress != nil {
+				progress(i18n.T("正在本机生成"))
+			}
+			reference := job.Audio
+			if len(reference) > 0 {
+				reference, err = speechReferenceWAV(reference)
+				if err != nil {
+					return nil, err
+				}
+			}
+			data, err := localresource.GenerateSpeech(ctx, resourceDir, mosstts.Request{Text: job.Prompt, Voice: job.Node.Params.Speaker, Reference: reference, Seed: seed, Options: options})
+			if err != nil {
+				return nil, err
+			}
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			asset, err := wa.host.writeAssetFor(d, path.Dir(rel), "generated-speech.wav", data)
+			if err != nil {
+				return nil, err
+			}
+			return []editor.BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "audio", Path: asset, MIME: "audio/wav"}, Data: data}}, nil
+		}
+		if job.Node.Role == whiteboard.AISVG {
+			if job.Node.Connection != "comfyui-svg" || len(job.Images) != 1 {
+				return nil, errors.New(i18n.T("请连接一张输入图片"))
+			}
+			data, err := comfyMgr.GenerateSVG(ctx, comfyCfg, job.Images[0].Data, boardComfyOptions(job.Node.Params))
+			if err != nil {
+				return nil, err
+			}
+			if err = svgasset.Validate(data); err != nil {
+				return nil, err
+			}
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			asset, err := wa.host.writeAssetFor(d, path.Dir(rel), "generated-vector.svg", data)
+			if err != nil {
+				return nil, err
+			}
+			return []editor.BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "svg", Path: asset, MIME: "image/svg+xml"}, Data: data}}, nil
+		}
+
 		if job.Node.Connection == "comfyui-media" {
 			if comfyCfg.Dir == "" && comfyCfg.URL == "" {
 				return nil, errors.New(i18n.T("请先在设置的可选资源中配置 ComfyUI 目录或服务地址"))

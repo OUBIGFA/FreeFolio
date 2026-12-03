@@ -267,7 +267,7 @@ var ComfyPacks = append([]ResourcePack{
 			},
 		},
 	},
-}, append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(zImagePacks, designPacks...)...)...)
+}, append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(append(zImagePacks, designPacks...), mossPack, svgPack)...)...)
 
 // ComfyPack returns the resource pack matching id.
 func ComfyPack(id string) (ResourcePack, bool) {
@@ -292,6 +292,13 @@ func ComfyPackByModel(modelID string) (ResourcePack, bool) {
 // PackDownload includes a LoRA's base without making removal delete that base.
 // Each catalog LoRA has one complete base pack; installed files are reused.
 func PackDownload(pack ResourcePack) (ResourcePack, error) {
+	if pack.Kind == "audio-moss" {
+		r, ok := Runtime()
+		if !ok {
+			return ResourcePack{}, errors.New("MOSS runtime is unavailable on this platform")
+		}
+		pack.Dependencies = append(pack.Dependencies, PackFile{RelPath: r.File, URL: r.URL, Size: r.Size, SHA: r.SHA})
+	}
 	if pack.BaseModel == "" {
 		pack.Files = append(append([]PackFile(nil), pack.Dependencies...), pack.Files...)
 		pack.Dependencies = nil

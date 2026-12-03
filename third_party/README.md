@@ -215,3 +215,5 @@ Qwen-Image-Layered (Apache-2.0), are optional local design resources.
 Weights remain external; no ComfyUI implementation code is bundled.
 Pinned model/encoder/VAE downloads, hashes and protocol workflow references
 are recorded in [design-models.json](manifests/design-models.json).
+
+MOSS-TTS-Nano optional CPU speech uses [OpenMOSS ONNX inference](moss-tts/README.md) and a [SentencePiece-compatible text frontend](sentencepiece/README.md), under Apache-2.0. Unlimited-SVG uses an [optional MIT ComfyUI component](unlimited-svg/README.md) with strict incomplete-output rejection. Pinned resource records are in [moss-svg.json](manifests/moss-svg.json).

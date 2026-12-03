@@ -3,6 +3,7 @@ package editor
 import (
 	"bytes"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/svgasset"
 	"image"
 	"math"
 
@@ -101,6 +102,26 @@ func widerSide(a, b int) int {
 // decodeBoardBitmap decodes data no longer on either side than side, or
 // whole for 0. The bitmap keeps neither data nor the full pixels.
 func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
+	if bytes.Contains(bytes.ToLower(data[:min(len(data), 1024)]), []byte("<svg")) {
+		if err := svgasset.Validate(data); err != nil {
+			return nil, err
+		}
+		s, err := ui.ParseSVG(data)
+		if err != nil {
+			return nil, err
+		}
+		w, h := s.Size()
+		if w <= 0 || h <= 0 || math.IsNaN(float64(w)) || math.IsNaN(float64(h)) || w > 1e6 || h > 1e6 {
+			return nil, fmt.Errorf("invalid SVG size")
+		}
+		limit := side
+		if limit == 0 {
+			limit = 2048
+		}
+		scale := min(1, float32(limit)/max(w, h))
+		image := s.Image(max(1, int(w*scale)), max(1, int(h*scale)), nil)
+		return &boardBitmap{bm: ui.NewBitmap(image), w: max(1, int(w)), h: max(1, int(h)), side: side}, nil
+	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err

@@ -36,11 +36,11 @@ func TestMediaResourcesTabsAndPresets(t *testing.T) {
 			t.Fatalf("wrong media tab: %s", tc.label)
 		}
 	}
-	if len(a.boardAI.boardAIModels(whiteboard.AIAudio)) != 3 {
+	if len(a.boardAI.boardAIModels(whiteboard.AIAudio)) != 4 {
 		t.Fatal("music, sound and speech models missing")
 	}
 	for _, m := range a.boardAI.boardAIModels(whiteboard.AIAudio) {
-		if m.Connection != "comfyui-media" || !m.NeedsDownload {
+		if (m.Connection != "comfyui-media" && m.Connection != "local-moss") || !m.NeedsDownload {
 			t.Fatal("media source or download state incorrect")
 		}
 	}

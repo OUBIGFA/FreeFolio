@@ -593,6 +593,51 @@
       ],
       "sourceFile": "icu4c/source/data/brkitr/dictionaries/cjdict.txt",
       "sourceFileSha256": "e73fd72048981d0cc13e9dc436a7eaba07ffb6eff58c8a59dc75c1df746663a0"
+    },
+    {
+      "name": "OpenMOSS/MOSS-TTS-Nano",
+      "purpose": "CPU speech inference adapted to Go from the official ONNX runtime",
+      "sourceUrl": "https://github.com/OpenMOSS/MOSS-TTS-Nano",
+      "revision": "dc75ef90620157bc73cd2950614c79b4eba3ee01",
+      "spdxLicenseId": "Apache-2.0",
+      "licensePath": "third_party/moss-tts/LICENSE",
+      "trackedEvidence": [
+        {
+          "path": "third_party/moss-tts/LICENSE",
+          "bytes": 11374,
+          "sha256": "1dc6904a1959e039b44569c6a726a611f75287051284de1b6cc0dc7712b14d11"
+        }
+      ]
+    },
+    {
+      "name": "jtydhr88/ComfyUI-UnlimitedSVG",
+      "purpose": "Optional ComfyUI SVG integration with strict truncation detection",
+      "sourceUrl": "https://github.com/jtydhr88/ComfyUI-UnlimitedSVG",
+      "revision": "57784b1a1717bb9ed30959dd6fbf716a60faa065",
+      "spdxLicenseId": "MIT",
+      "licensePath": "third_party/unlimited-svg/LICENSE",
+      "trackedEvidence": [
+        {
+          "path": "third_party/unlimited-svg/LICENSE",
+          "bytes": 1090,
+          "sha256": "e04edca546f41fc5e19140fdebcae0272b8d29b6f7016a1d8e8b90d61bfa5c15"
+        }
+      ]
+    },
+    {
+      "name": "google/sentencepiece",
+      "purpose": "BPE and precompiled normalization algorithm reference for the MOSS text tokenizer",
+      "sourceUrl": "https://github.com/google/sentencepiece",
+      "revision": "0a7d1d6a8756e18ba1d01b0b9b2d02560afe639c",
+      "spdxLicenseId": "Apache-2.0",
+      "licensePath": "third_party/sentencepiece/LICENSE",
+      "trackedEvidence": [
+        {
+          "path": "third_party/sentencepiece/LICENSE",
+          "bytes": 11358,
+          "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+        }
+      ]
     }
   ],
   "adoptedUpdates": [

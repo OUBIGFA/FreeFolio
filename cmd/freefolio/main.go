@@ -28,6 +28,15 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "moss-worker" {
+		if len(os.Args) != 4 {
+			log.Fatal("invalid speech arguments")
+		}
+		if err := localresource.SpeechWorker(os.Args[2], os.Args[3], os.Stdin, os.Stdout); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "cutout-worker" {
 		if len(os.Args) != 5 {
 			log.Fatal("invalid cutout arguments")

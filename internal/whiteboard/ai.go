@@ -46,6 +46,8 @@ const (
 	AILoRA  AIRole = "lora"
 	// AIVideo generates a video, from a first frame when given a picture.
 	AIVideo AIRole = "video"
+	// AISVG redraws an input image as a standalone vector attachment.
+	AISVG AIRole = "svg"
 	// AIAudio generates music, sound effects or speech.
 	AIAudio AIRole = "audio"
 	// AIConcat joins its text inputs through a template, without a model.
@@ -55,7 +57,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIImage, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIImage, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -64,6 +66,7 @@ const MaxAIOutputs = 30
 // AIParams are a node's generation options. Zero values are the service's
 // defaults.
 type AIParams struct {
+	ReferenceAudio string `json:"referenceAudio,omitempty"`
 	// Layers and LayerResolution control decomposition independently of image batches.
 	Layers          int `json:"layers,omitempty"`
 	LayerResolution int `json:"layerResolution,omitempty"`
@@ -163,6 +166,8 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
+	case AISVG:
+		return "svg"
 	case AIAudio:
 		return "audio"
 	}
@@ -268,7 +273,7 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 340, 360
 	case AICompare:
 		return 420, 380
-	case AIImage, AIEnhance, AILayers:
+	case AIImage, AIEnhance, AILayers, AISVG:
 		return 380, 528
 	case AIVideo, AIAudio:
 		return 380, 480

@@ -416,6 +416,7 @@ func TestComfyWorkflowExecutionErrorDetail(t *testing.T) {
 
 func TestComfyManagerProbeUpscaleCutoutAndCancel(t *testing.T) {
 	var interrupted atomic.Bool
+	waitingForResult := make(chan struct{}, 1)
 	var captured map[string]struct {
 		Inputs map[string]any `json:"inputs"`
 	}
@@ -458,6 +459,10 @@ func TestComfyManagerProbeUpscaleCutoutAndCancel(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"prompt_id": "job-1"})
 		case r.URL.Path == "/history/job-1":
 			if blockHistory.Load() {
+				select {
+				case waitingForResult <- struct{}{}:
+				default:
+				}
 				_ = json.NewEncoder(w).Encode(map[string]any{})
 				return
 			}
@@ -524,10 +529,28 @@ func TestComfyManagerProbeUpscaleCutoutAndCancel(t *testing.T) {
 		t.Fatal("generic matting parameters ignored")
 	}
 	blockHistory.Store(true)
-	cancelCtx, cancel := context.WithTimeout(context.Background(), 450*time.Millisecond)
+	cancelCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	if _, err := mgr.Cutout(cancelCtx, cfg, "RMBG-3.0", in); err == nil {
-		t.Fatal("expected canceled cutout error")
+	done := make(chan error, 1)
+	go func() {
+		_, err := mgr.Cutout(cancelCtx, cfg, "RMBG-3.0", in)
+		done <- err
+	}()
+	// Cancel an acknowledged job, not a request that may still be uploading
+	// while other package tests compete for CPU and filesystem resources.
+	select {
+	case <-waitingForResult:
+		cancel()
+	case <-time.After(5 * time.Second):
+		t.Fatal("ComfyUI workflow never started waiting for its result")
+	}
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("expected canceled cutout error")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("ComfyUI cancellation did not finish")
 	}
 	if !interrupted.Load() {
 		t.Fatal("canceled ComfyUI workflow did not call /interrupt")

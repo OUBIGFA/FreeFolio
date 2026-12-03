@@ -168,3 +168,7 @@ GGUF 组件只在点击该资源「下载」时安装，放在 FreeFolio 的资�
 每次拆层保留全部透明 PNG，去掉模型附带的整图重建预览。历史按「第几层 · 第几次」列出，可查看、另存、选为下游输入或逐层「放到白板」，并可撤销。输出是像素图层，不是可编辑文字或矢量对象。
 
 Ming 采用 MIT，Qwen Layered 采用 Apache-2.0；固定来源、各文件哈希、工作流版本和许可依据见[设计模型清单](../third_party/manifests/design-models.json)。执行使用 ComfyUI v0.46.0 原生节点，运行前检查节点与确切文件名，缺少资源时显示错误，不替换为其他模型。
+
+## MOSS 语音与 Unlimited-SVG
+
+MOSS-TTS-Nano 在「音频模型」中按需下载，使用 CPU，不依赖 ComfyUI；支持预设音色与参考音频克隆。Unlimited-SVG 在「ComfyUI 模型」中下载，需 ComfyUI 0.46.0 或兼容版本；生成完整 SVG，可预览、导出和复制代码。使用方法、参数、限制及验证范围见[本地语音与图片转 SVG](moss-svg-integration.md)。

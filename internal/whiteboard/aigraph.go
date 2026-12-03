@@ -59,6 +59,7 @@ type aiSlotSpec struct {
 // aiSlotSpecs are the input slots of each role, in drawing order. Labels
 // are interface text, translated where they are shown.
 var aiSlotSpecs = map[AIRole][]aiSlotSpec{
+	AISVG:     {{"image", "输入图片", AITypeImage, false, false}},
 	AILoRA:    {{"model", "模型", AITypeModel, false, false}},
 	AICutout:  {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "抠图说明", AITypeString, false, true}},
 	AIUpscale: {{"image", "输入图片", AITypeImage, false, false}},
@@ -67,7 +68,7 @@ var aiSlotSpecs = map[AIRole][]aiSlotSpec{
 	AICompare: {{"a", "图片 A", AITypeImage, false, false}, {"b", "图片 B", AITypeImage, false, false}},
 	AIText:    {{"prompt", "指令", AITypeString, false, true}, {"text", "文本", AITypeString, true, false}, {"image", "图片", AITypeImage, true, false}},
 	AIImage:   {{"prompt", "提示词", AITypeString, false, true}, {"image", "参考图", AITypeImage, true, false}, {"mask", "遮罩", AITypeImage, false, false}, {"model", "模型", AITypeModel, false, false}},
-	AIAudio:   {{"prompt", "提示词", AITypeString, false, true}, {"lyrics", "歌词", AITypeString, false, false}},
+	AIAudio:   {{"prompt", "提示词", AITypeString, false, true}, {"lyrics", "歌词", AITypeString, false, false}, {"reference", "参考音频", AITypeAudio, false, false}},
 	AIVideo:   {{"prompt", "提示词", AITypeString, false, true}, {"image", "首帧", AITypeImage, false, false}},
 	AIConcat:  {{"text", "文本", AITypeString, true, false}},
 }
@@ -94,7 +95,7 @@ func AIOutputType(role AIRole) string {
 		return AITypeImage
 	case AIAudio:
 		return AITypeAudio
-	case AIVideo, AICompare:
+	case AIVideo, AICompare, AISVG:
 		return ""
 	}
 	return AITypeString
@@ -118,7 +119,7 @@ func AISlots(n *AINode) []AISlot {
 		if sp.typ == AITypeModel && n.Role != AILoRA && n.Connection != "" && n.Connection != "comfyui-zimage" && n.Connection != "comfyui-qwen-image" && n.LinkAt("model") == "" {
 			continue
 		}
-		disabled := n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && sp.typ == AITypeImage || n.Connection == "comfyui-ming" && sp.group == "mask")
+		disabled := n.Role == AIAudio && sp.group == "reference" && n.Connection != "local-moss" || n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && sp.typ == AITypeImage || n.Connection == "comfyui-ming" && sp.group == "mask")
 		if !sp.list {
 			out = append(out, AISlot{Name: sp.group, Group: sp.group, Label: sp.label, Type: sp.typ, Widget: sp.widget, Disabled: disabled})
 			continue
