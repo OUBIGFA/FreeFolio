@@ -990,69 +990,80 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 	t := c.Theme()
 	sp := a.state.ActiveSpace()
 	ui.Column(c).Grow(1).MinHeight(0).Center().Padding(20).Children(func() {
-		ui.Scroll(c.Key("space-home")).WidthPercent(100).MaxWidth(440).MinHeight(0).Shrink(1).Padding(12).Gap(20).AlignItems(ui.Center).Children(func() {
-			if sp != nil {
-				ui.Row(c).WidthPercent(100).Justify(ui.Center).AlignItems(ui.Center).Gap(20).Children(func() {
-					a.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 34, t.Accent)
-					ui.Text(c, sp.Name).FontSize(24).FontWeight(600).SingleLine().MinWidth(0)
+		ui.Scroll(c.Key("space-home")).WidthPercent(100).MaxWidth(440).MinHeight(0).Shrink(1).Padding(12).Gap(48).AlignItems(ui.Center).Children(func() {
+			ui.Column(c.Key("space-home-hero")).WidthPercent(100).Gap(20).AlignItems(ui.Center).Children(func() {
+				if sp != nil {
+					ui.Row(c).WidthPercent(100).Justify(ui.Center).AlignItems(ui.Center).Gap(20).Children(func() {
+						a.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 34, t.Accent)
+						ui.Text(c, sp.Name).FontSize(24).FontWeight(600).SingleLine().MinWidth(0)
+					})
+				}
+				switch {
+				case a.treeErr != nil:
+					ui.Text(c, i18n.T("读取空间文件夹失败")+" "+a.treeErr.Error()).TextColor(t.Danger).MaxWidth(420).TextAlign(ui.Center)
+				case a.treeLoading && len(a.docs) == 0:
+					ui.Text(c, i18n.T("正在读取空间文件夹")).TextColor(t.TextMuted).TextAlign(ui.Center)
+				case len(a.docs) == 0 && !sp.IsExternal():
+					ui.Text(c, i18n.T("此空间暂无文档")).TextColor(t.TextMuted).TextAlign(ui.Center)
+				}
+				ui.Row(c).WidthPercent(100).Justify(ui.Center).Gap(12).Wrap().Children(func() {
+					if sp.IsExternal() {
+						if ui.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Clicked() {
+							activate()
+							a.chooseExternalFiles()
+						}
+					} else {
+						if ui.PrimaryButton(c.Key("empty-new"), i18n.T("新建文档")).Tooltip(a.withKey(i18n.T("新建文档"), "new-doc")).Clicked() {
+							activate()
+							a.newDoc("")
+						}
+						// A whiteboard is the other kind of page a space starts with.
+						if ui.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.keyLabel("new-board")).Clicked() {
+							activate()
+							a.newWhiteboard("")
+						}
+					}
+					if ui.Button(c.Key("empty-palette"), i18n.T("命令栏")).Tooltip(a.withKey(i18n.T("命令栏"), "palette")).Clicked() {
+						activate()
+						a.openPalette()
+						if a.split != nil {
+							a.palette.pane = a.split.panes[a.split.active]
+						}
+					}
 				})
-			}
-			switch {
-			case a.treeErr != nil:
-				ui.Text(c, i18n.T("读取空间文件夹失败")+" "+a.treeErr.Error()).TextColor(t.Danger).MaxWidth(420).TextAlign(ui.Center)
-			case a.treeLoading && len(a.docs) == 0:
-				ui.Text(c, i18n.T("正在读取空间文件夹")).TextColor(t.TextMuted).TextAlign(ui.Center)
-			case len(a.docs) == 0 && !sp.IsExternal():
-				ui.Text(c, i18n.T("此空间暂无文档")).TextColor(t.TextMuted).TextAlign(ui.Center)
-			}
-			ui.Row(c).WidthPercent(100).Justify(ui.Center).Gap(12).Wrap().Children(func() {
-				if sp.IsExternal() {
-					if ui.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Clicked() {
-						activate()
-						a.chooseExternalFiles()
-					}
-				} else {
-					if ui.PrimaryButton(c.Key("empty-new"), i18n.T("新建文档")).Tooltip(a.withKey(i18n.T("新建文档"), "new-doc")).Clicked() {
-						activate()
-						a.newDoc("")
-					}
-					// A whiteboard is the other kind of page a space starts with.
-					if ui.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.keyLabel("new-board")).Clicked() {
-						activate()
-						a.newWhiteboard("")
-					}
-				}
-				if ui.Button(c.Key("empty-palette"), i18n.T("命令栏")).Tooltip(a.withKey(i18n.T("命令栏"), "palette")).Clicked() {
-					activate()
-					a.openPalette()
-					if a.split != nil {
-						a.palette.pane = a.split.panes[a.split.active]
-					}
-				}
 			})
 			if sp == nil || a.treeErr != nil || a.treeLoading {
 				return
 			}
 			if recent := a.recentPlaces(3, sp.ID); len(recent) > 0 {
-				ui.Text(c, i18n.T("最近打开")).WidthPercent(100).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
-				ui.Column(c).WidthPercent(100).Gap(4).Children(func() {
-					for _, entry := range recent {
-						button := ui.ButtonBase(c.Key(entry.rel)).Height(34).PaddingX(12).Gap(16).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel).Tooltip(entry.rel)
-						if button.Hovered() {
-							button.Background(hoverFill(t))
-						}
-						button.Children(func() {
-							ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted)
-							ui.Text(c, vault.Title(entry.rel)).Grow(1).MinWidth(0).SingleLine()
-							if dir := path.Dir(entry.rel); dir != "." {
-								ui.Text(c, dir).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
+					ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Padding(0, 0, 0, 4)
+					ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(4).Clip().Children(func() {
+						for i, entry := range recent {
+							if i > 0 {
+								ui.Box(c).PaddingX(12).Children(func() { settingsSeparator(c) })
 							}
-						})
-						if button.Clicked() {
-							activate()
-							a.openIn(sp, entry.rel)
+							button := ui.ButtonBase(c.Key(entry.rel)).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel).Tooltip(entry.rel)
+							if button.Pressed() {
+								button.Background(t.SurfacePressed)
+							} else if button.Hovered() {
+								button.Background(t.SurfaceHover)
+							}
+							button.Children(func() {
+								ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
+									ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted)
+								})
+								ui.Text(c, vault.Title(entry.rel)).FontSize(14).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+								if dir := path.Dir(entry.rel); dir != "." {
+									ui.Text(c, strings.ReplaceAll(dir, "/", " / ")).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+								}
+							})
+							if button.Clicked() {
+								activate()
+								a.openIn(sp, entry.rel)
+							}
 						}
-					}
+					})
 				})
 			}
 		})

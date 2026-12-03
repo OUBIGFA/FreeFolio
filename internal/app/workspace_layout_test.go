@@ -2,10 +2,12 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -174,6 +176,84 @@ func TestWorkspaceHomeResumesOnlyItsOwnDocuments(t *testing.T) {
 	}
 	if app.doc == nil || app.doc.rel != "Journal/Ideas.md" {
 		t.Fatal("recent document was not opened")
+	}
+}
+
+func TestWorkspaceHomeRecentHierarchyAndAlignment(t *testing.T) {
+	app, tester := newTestApp(t)
+	app.open("Journal/Ideas.md")
+	app.open("Welcome.md")
+	app.closeShownDoc()
+	settle(tester)
+
+	newDocBtn, ok := tester.Find("新建文档")
+	if !ok {
+		t.Fatal("missing primary home button")
+	}
+	paletteBtn, ok := tester.Find("命令栏")
+	if !ok {
+		t.Fatal("missing palette home button")
+	}
+	heading, ok := tester.Find("最近打开")
+	if !ok {
+		t.Fatal("missing recent heading")
+	}
+	firstRow, ok := tester.Find("继续打开：Welcome.md")
+	if !ok {
+		t.Fatal("missing first recent row")
+	}
+
+	btnCenter := (newDocBtn.X + paletteBtn.X + paletteBtn.W) / 2
+	rowCenter := firstRow.X + firstRow.W/2
+	if diff := btnCenter - rowCenter; diff < -2 || diff > 2 {
+		t.Errorf("hero buttons are not centered over the recent list: heroCenter=%.1f rowCenter=%.1f", btnCenter, rowCenter)
+	}
+	if offset := (heading.X + 4) - firstRow.X; offset < -2 || offset > 2 {
+		t.Errorf("recent heading is not left-aligned with rows: headingX=%.1f rowX=%.1f", heading.X, firstRow.X)
+	}
+	heroToRecent := heading.Y - (newDocBtn.Y + newDocBtn.H)
+	headingToRow := firstRow.Y - (heading.Y + heading.H)
+	if heroToRecent < 40 {
+		t.Errorf("hero and recent section are too close: gap=%.1f", heroToRecent)
+	}
+	if headingToRow < 8 || headingToRow > 20 {
+		t.Errorf("heading and recent list gap out of range: gap=%.1f", headingToRow)
+	}
+	if heroToRecent < headingToRow*2.5 {
+		t.Errorf("recent heading is not visually grouped with its list: heroToRecent=%.1f headingToRow=%.1f", heroToRecent, headingToRow)
+	}
+}
+
+func TestWorkspaceHomeSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render space home")
+	for _, tc := range []struct {
+		name  string
+		dark  bool
+		width int
+		h     int
+	}{
+		{name: "home-light", width: 1200, h: 760},
+		{name: "home-dark", dark: true, width: 1200, h: 760},
+		{name: "home-narrow", width: 640, h: 420},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, tester := newTestApp(t)
+			if err := vault.Write(root(app), "Notes/Weekly/Design Review.md", "# Design Review\n"); err != nil {
+				t.Fatal(err)
+			}
+			app.refreshTree()
+			app.open("Notes/Weekly/Design Review.md")
+			app.open("Journal/Ideas.md")
+			app.open("Welcome.md")
+			app.closeShownDoc()
+			if tc.dark {
+				tester.SetDark(true)
+			}
+			tester.SetSize(tc.width, tc.h)
+			settle(tester)
+			tester.Frame()
+			savePNG(t, filepath.Join(dir, tc.name+".png"), tester)
+		})
 	}
 }
 
