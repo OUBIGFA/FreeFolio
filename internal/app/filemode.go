@@ -20,8 +20,8 @@ import (
 // The file registry lives only as long as this session. Its resolver accepts
 // individual user-selected paths and never walks their parent directories.
 //
-// The browser comes when a loose file opens and goes with its last tab: only
-// "返回空间" leads back to the spaces, which stay suspended meanwhile.
+// The browser comes when a loose file opens and goes with its last tab.
+// Opening a space document or "返回空间" restores the suspended workspace.
 type fileSession struct {
 	marks     space.State
 	locations *space.Space
@@ -328,7 +328,12 @@ func (a *App) saveAs(dest string) bool {
 		}
 	}
 	f, from := a.files, d.rel
-	if !a.openSystemFile(dest) {
+	// Save As replaces this tab; a separate open follows folder ownership.
+	if f != nil {
+		if !a.flushForTask() || !a.openLooseFile(dest) {
+			return false
+		}
+	} else if !a.openSystemFile(dest) {
 		return false
 	}
 	if f != nil && a.files == f && d.space == f.locations && a.doc.rel != from {
@@ -350,7 +355,7 @@ func (a *App) saveAs(dest string) bool {
 const fileBarHeight = 44
 
 // fileView is the file browser: one bar of tabs over the page. It shows no
-// paths, and "返回空间" is its only way back to the spaces.
+// paths; "返回空间" restores the suspended workspace.
 func (a *App) fileView(c *ui.Context) {
 	f := a.files
 	w, _ := c.Size()

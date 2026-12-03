@@ -18,9 +18,8 @@ func TestMovedImportKeepsParentImages(t *testing.T) {
 				// Folder operations require explicitly adding a folder space;
 				// opening one external article no longer imports its parent.
 				a.state.Add("Articles", filepath.Dir(source))
-				// The browser keeps files of spaces too; the space opens
-				// the file once the user has gone back to it.
-				if !a.leaveFileMode() || !a.openSystemFile(source) {
+				// Registering the folder makes a later open return to its space.
+				if !a.openSystemFile(source) {
 					t.Fatal("open folder space")
 				}
 			}

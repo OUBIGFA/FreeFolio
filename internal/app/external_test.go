@@ -328,24 +328,27 @@ func TestFileTabsCenterAsAGroup(t *testing.T) {
 	}
 }
 
-// A file of a space opened in the browser stays in it, and new tabs follow
-// the chosen position.
-func TestFileBrowserKeepsSpaceFilesAndPlacesTabs(t *testing.T) {
+// Loose files follow the chosen tab position; space files return to their owner.
+func TestFileBrowserPlacesTabsAndReturnsToSpace(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.prefs.Files.TabAfterCurrent = true
 	first, last := externalFile(t, "First.md", "# First"), externalFile(t, "Last.md", "# Last")
 	a.openSystemFile(first)
 	a.openSystemFile(last)
 	a.showFileTab(a.files.order[0])
+	inserted := externalFile(t, "Inserted.md", "# Inserted")
+	if !a.openSystemFile(inserted) {
+		t.Fatal("open inserted tab")
+	}
+	if names := a.files.order; len(names) != 3 || names[1] != a.doc.rel {
+		t.Fatal("the new tab is not right of the current one", names)
+	}
 	inSpace := filepath.Join(root(a), "Inside.md")
 	if err := os.WriteFile(inSpace, []byte("# Inside"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if !a.openSystemFile(inSpace) || a.files == nil || a.doc.fullPath() != inSpace {
-		t.Fatal("a file of a space left the browser")
-	}
-	if names := a.files.order; len(names) != 3 || names[1] != a.doc.rel {
-		t.Fatal("the new tab is not right of the current one", names)
+	if !a.openSystemFile(inSpace) || a.files != nil || a.doc.fullPath() != inSpace || a.doc.space != a.state.ActiveSpace() {
+		t.Fatal("a file of a space stayed in the browser")
 	}
 	tt.Frame()
 }

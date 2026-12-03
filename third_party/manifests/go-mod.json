@@ -1,6 +1,6 @@
 {
-  "goModSha256": "1295c55e42d96b80965fb6184fe86d73437cbae6d255dcb28d41f6d7daadb15f",
-  "goSumSha256": "af12455e58c30ad3e2b730f75d8433a444c3a03f26062a48771f78d4bd779c16",
+  "goModSha256": "36afddedca5a7781a6c0bcc52f3be097131d368a351440e5b87b7a9551a11358",
+  "goSumSha256": "9a3122a671467c1a164b123a34fe0a925d450d7fd19f382b7f6dc73b2e7f393c",
   "modules": [
     {
       "module": "github.com/clipperhouse/uax29/v2",
@@ -35,10 +35,20 @@
     {
       "module": "github.com/egoist/mygo",
       "version": "v0.10.0",
-      "relation": "direct",
+      "relation": "transitive",
       "sourceUrl": "https://github.com/egoist/mygo",
       "archiveHash": "h1:HpLUrlh6WES+4VYbz5K0TvUSw/v8PSdjT/ttiUYrBFM=",
       "goModHash": "h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=",
+      "spdxLicenseId": "MIT",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/egoist/mygo",
+      "version": "v0.11.1",
+      "relation": "direct",
+      "sourceUrl": "https://github.com/egoist/mygo",
+      "archiveHash": "h1:rbPpwg532rFy+ZMYJq8OsY/2W1b9UdVi/zhCBJSyArU=",
+      "goModHash": "h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=",
       "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },

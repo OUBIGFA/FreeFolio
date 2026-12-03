@@ -1,8 +1,10 @@
 package app
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -11,7 +13,7 @@ import (
 
 // openSystemFile handles file associations and command-line documents. The
 // deepest existing folder space wins. Loose files stay in memory for this session;
-// opening a Markdown file never converts it or copies the user's document.
+// opening a file never converts it or copies the user's document.
 func (a *App) openSystemFile(file string) bool {
 	full, err := filepath.Abs(file)
 	if err == nil {
@@ -28,11 +30,6 @@ func (a *App) openSystemFile(file string) bool {
 	}
 	if !a.flushForTask() {
 		return false
-	}
-	if a.files != nil {
-		// The browser keeps what opens in it, even a file of a space: only
-		// "返回空间" leads back to the spaces.
-		return a.openLooseFile(full)
 	}
 	var target *space.Space
 	var rel string
@@ -56,6 +53,14 @@ func (a *App) openSystemFile(file string) bool {
 	if target == nil {
 		return a.openLooseFile(full)
 	}
+	// A system open follows folder ownership even from file mode or for a
+	// favorite. Restore suspended workspace panes before changing spaces.
+	if !a.canEnter(target.Root) || !a.leaveFileMode() {
+		return false
+	}
+	if target != a.state.ActiveSpace() && !a.switchSpaceOnly(target.ID) {
+		return false
+	}
 	if !a.openAnywhere(target.ID, rel) {
 		return false
 	}
@@ -70,6 +75,16 @@ func (a *App) openSystemFile(file string) bool {
 func documentArguments(args []string, workingDir string) []string {
 	var files []string
 	for _, file := range args {
+		// Desktop launchers may pass file URLs instead of native paths.
+		if u, err := url.Parse(file); err == nil && u.Scheme == "file" {
+			file = filepath.FromSlash(u.Path)
+			if runtime.GOOS == "windows" {
+				file = strings.TrimPrefix(file, `\`)
+				if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
+					file = `\\` + u.Host + `\` + file
+				}
+			}
+		}
 		if !vault.IsDocument(file) {
 			continue
 		}

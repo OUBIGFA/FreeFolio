@@ -10,4 +10,4 @@ export FREEFOLIO_HOME="${FREEFOLIO_HOME:-$project_dir/.mygo/data}"
 export CGO_ENABLED=0
 
 printf 'Development data: %s\n' "$FREEFOLIO_HOME"
-exec go run github.com/egoist/mygo/cmd/mygo@v0.10.0 dev "$@"
+exec go run github.com/egoist/mygo/cmd/mygo@v0.11.1 dev "$@"

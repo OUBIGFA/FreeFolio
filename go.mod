@@ -20,7 +20,7 @@ require (
 	github.com/clipperhouse/uax29/v2 v2.7.0
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/ebitengine/purego v0.11.3
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/gabriel-vasile/mimetype v1.4.16
 	github.com/getcharzp/onnxruntime_purego v1.28.0
 	github.com/go-jose/go-jose/v4 v4.1.4

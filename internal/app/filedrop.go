@@ -140,7 +140,7 @@ func (a *App) editorFileDrop(d *document, paths []string, at int) {
 		docs = docs || vault.IsDocument(p)
 	}
 	if docs && a.files != nil {
-		// The file browser opens documents where they are, as tabs.
+		// Opening a dropped document follows its registered space ownership.
 		for _, p := range paths {
 			if vault.IsDocument(p) {
 				a.openSystemFile(p)

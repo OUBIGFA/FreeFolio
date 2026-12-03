@@ -2,10 +2,85 @@ package app
 
 import (
 	"bytes"
+	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
+
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
+	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
+
+func TestDocumentArgumentsAcceptSupportedFormats(t *testing.T) {
+	dir := t.TempDir()
+	args := []string{"First.md", "Board.EXCALIDRAW", "Drawing.excalidraw.svg", "Paper.pdf", "Source.go", "--flag", "Picture.png"}
+	want := []string{filepath.Join(dir, "First.md"), filepath.Join(dir, "Board.EXCALIDRAW"), filepath.Join(dir, "Drawing.excalidraw.svg"), filepath.Join(dir, "Paper.pdf"), filepath.Join(dir, "Source.go")}
+	if got := documentArguments(args, dir); !slices.Equal(got, want) {
+		t.Fatalf("document arguments = %v, want %v", got, want)
+	}
+}
+
+func TestDocumentArgumentsAcceptFileURLs(t *testing.T) {
+	dir := t.TempDir()
+	full := filepath.Join(dir, "白板 drawing.excalidraw.svg")
+	uri := (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(full), "/")}).String()
+	if got := documentArguments([]string{uri}, dir); !slices.Equal(got, []string{full}) {
+		t.Fatalf("file URL = %v, want %s", got, full)
+	}
+}
+
+func TestSystemOpenRoutesDocumentsBySpaceOwnership(t *testing.T) {
+	for _, name := range []string{"Note.md", "Board.excalidraw", "Board.excalidraw.svg", "Board.EXCALIDRAW"} {
+		for _, browser := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/browser=%v", name, browser), func(t *testing.T) {
+				a, tt := newTestApp(t)
+				nested := a.state.Add("Nested", filepath.Join(root(a), "Nested"))
+				if err := os.MkdirAll(nested.Root, 0700); err != nil {
+					t.Fatal(err)
+				}
+				text := "# Note\n"
+				if vault.IsWhiteboard(name) {
+					scene := whiteboard.NewScene()
+					scene.Elements = append(scene.Elements, whiteboard.NewElement(whiteboard.KindRectangle, 10, 20, 100, 80))
+					var err error
+					text, err = encodeBoard(name, scene)
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				full := filepath.Join(nested.Root, name)
+				if err := os.WriteFile(full, []byte(text), 0600); err != nil {
+					t.Fatal(err)
+				}
+				// Favorites must still open in their owning space through this entry.
+				a.state.ToggleFavorite(nested.ID, name)
+				if browser && !a.openSystemFile(externalFile(t, "Loose.md", "# Loose\n")) {
+					t.Fatal("open loose file")
+				}
+				if !a.openSystemFile(full) || a.files != nil || a.state.ActiveSpace() != nested || a.doc.space != nested || a.doc.rel != name {
+					t.Fatal("document did not open in its owning space")
+				}
+				if vault.IsWhiteboard(name) && (a.doc.board == nil || len(a.doc.board.Scene.Elements) != 1) {
+					t.Fatal("whiteboard was not decoded")
+				}
+				tt.Frame()
+				if data, err := os.ReadFile(full); err != nil || string(data) != text {
+					t.Fatal("opening changed the source", err)
+				}
+				outside := externalFile(t, name, text)
+				if !a.openSystemFile(outside) || a.files == nil || a.doc.fullPath() != outside {
+					t.Fatal("outside document did not open in file mode")
+				}
+				if vault.IsWhiteboard(name) && (a.doc.board == nil || len(a.doc.board.Scene.Elements) != 1) {
+					t.Fatal("outside whiteboard was not decoded")
+				}
+			})
+		}
+	}
+}
 
 func TestSystemOpenUsesDeepestSpace(t *testing.T) {
 	a, _ := newTestApp(t)

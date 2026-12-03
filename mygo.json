@@ -36,6 +36,14 @@
     },
     {
       "ext": [
+        "excalidraw"
+      ],
+      "name": "Excalidraw Whiteboard",
+      "mimeType": "application/vnd.excalidraw+json",
+      "role": "Editor"
+    },
+    {
+      "ext": [
         "mdz"
       ],
       "name": "MDZip Document",

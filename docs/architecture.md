@@ -313,13 +313,21 @@ keeps its links. Unopened native documents receive conflict-checked saves.
 ### System file opening
 
 MyGo's `OnOpenFile` handles installed file associations and Dock drops. A single
-instance forwards later opens to the existing window. Development command-line
-runs also accept document paths. The deepest matching Space owns an opened file;
-files outside all registered folders open in file mode in the same window.
+instance forwards later opens to the existing window. Packaged and development
+runs register supported document extensions with `SetOpenFileExtensions`, so
+MyGo delivers file events even for formats absent from the association manifest.
+MyGo v0.11.1 includes the Windows handover fix: read the forwarded JSON message
+without waiting for a connection EOF, and defer delivery until the app is ready.
+The installer registers `.excalidraw` as an editable whiteboard; compound
+`.excalidraw.svg` files open directly without claiming ordinary SVG files.
+The deepest matching Space owns an opened file, including favorites and opens
+from file mode; files outside all registered folders open in file mode in the
+same window. Opening a space document restores the suspended workspace first.
 Only selected paths are held in memory. Search, the library and the space
 registry exclude them. The shared editor reads and saves at the original path.
-Save As writes the committed model to the chosen destination and routes it
-by folder ownership. Returning to the workspace restores the previous panes.
+Save As writes the committed model to the chosen destination and replaces the
+current file tab; outside file mode it routes the destination by folder ownership.
+Returning to the workspace restores the previous panes.
 Loading an old configuration detaches its external collection without touching
 the referenced files.
 

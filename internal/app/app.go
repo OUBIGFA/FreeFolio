@@ -603,11 +603,10 @@ func (a *App) Run() error {
 	if mygo.App.IsPackaged() {
 		a.applyAppUserModelID()
 	}
+	// Runtime extensions accept every supported document without registering
+	// all those formats with the OS. openSystemFile rejects ordinary SVGs.
+	mygo.App.SetOpenFileExtensions(append(openFilters()[0].Extensions, "svg")...)
 	var pending []string
-	if !mygo.App.IsPackaged() {
-		wd, _ := os.Getwd()
-		pending = documentArguments(os.Args[1:], wd)
-	}
 	open := func(file string) {
 		if a.openSystemFile(file) {
 			a.win.Show()
@@ -626,16 +625,6 @@ func (a *App) Run() error {
 	})
 	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
 		files := documentArguments(args, workingDir)
-		if !mygo.App.IsPackaged() {
-			// MyGo forwards os.Args[1:], so the first argument is a file.
-			for _, file := range files {
-				if a.win == nil {
-					pending = append(pending, file)
-				} else {
-					a.win.Update(func() { open(file) })
-				}
-			}
-		}
 		if a.win != nil {
 			// Started again without a document, as from the pinned
 			// taskbar button, the window comes back as it was left, or

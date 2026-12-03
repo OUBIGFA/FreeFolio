@@ -467,8 +467,9 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 			}
 			if st.PropsOpen {
 				propertiesPopover(c, pBtn, st, view, db, opts, pal)
-			}
-			if st.EditPropOpen && st.ConfigPropID != "" {
+			} else if st.EditPropOpen && st.ConfigPropID != "" {
+				// Both panels share this anchor. Replace the property list on
+				// the next frame instead of building two popovers for one anchor.
 				if ep, pIdx := db.PropertyByID(st.ConfigPropID); pIdx >= 0 {
 					propertyConfigPopover(c, pBtn, st, db, *ep, opts, pal)
 				} else {

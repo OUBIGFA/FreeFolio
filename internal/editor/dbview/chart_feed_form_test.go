@@ -2,6 +2,7 @@ package dbview_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
@@ -14,12 +15,30 @@ func clickRole(t *testing.T, tt *ui.Tester, role ui.Role, name string) {
 	if !ok {
 		t.Fatalf("missing element role=%v name=%q, access=%+v", role, name, tt.AccessAll())
 	}
+	// Accessibility bounds are clipped; scroll hidden fields into view before
+	// using their coordinates, as a user must before clicking them.
+	for tries := 0; info.Offscreen && tries < 10; tries++ {
+		dy := float32(240)
+		if info.Bounds.Y < 400 {
+			dy = -dy
+		}
+		tt.Scroll(580, 400, 0, dy)
+		tt.Advance(time.Second)
+		tt.Frame()
+		info, _ = tt.AccessByRole(role, name)
+	}
+	if info.Offscreen {
+		t.Fatalf("element remained outside the viewport: %q", name)
+	}
 	if info.Bounds.Y+info.Bounds.H > 720 {
 		tt.Scroll(580, 400, 0, info.Bounds.Y+info.Bounds.H-620)
+		// The Tester clock must advance for smooth scrolling to reach the field.
+		tt.Advance(time.Second)
 		tt.Frame()
 		info, _ = tt.AccessByRole(role, name)
 	} else if info.Bounds.Y < 100 {
 		tt.Scroll(580, 400, 0, info.Bounds.Y-160)
+		tt.Advance(time.Second)
 		tt.Frame()
 		info, _ = tt.AccessByRole(role, name)
 	}
