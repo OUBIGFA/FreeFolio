@@ -18,6 +18,7 @@ arrows/chevrons-up-down
 arrows/double-alt-arrow-right
 arrows/refresh
 arrows/restart
+arrows/round-transfer-vertical
 arrows/sort-vertical
 arrows/square-alt-arrow-right
 arrows-action/arrow-down-to-line

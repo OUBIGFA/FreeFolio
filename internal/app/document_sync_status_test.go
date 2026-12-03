@@ -12,6 +12,10 @@ import (
 )
 
 func TestDocumentSyncStatusPlacementAndModal(t *testing.T) {
+	if iconDocSync == settingsIcons["cloud"] || iconDocSync == iconCloudSync {
+		t.Fatal("document sync icon must differ from sidebar cloud sync icons")
+	}
+
 	for _, left := range []bool{false, true} {
 		a, tt := titleBarTestApp(t, "normal", 1400, windowsTitleBar)
 		a.prefs.SidebarLeft = left
@@ -58,6 +62,27 @@ func TestDocumentSyncStatusPlacementAndModal(t *testing.T) {
 	if !a.docSync.open {
 		t.Fatal("expected sync modal to open from more menu")
 	}
+	if err := tt.Click("立即同步"); err != nil || len(tt.Menu()) == 0 {
+		t.Fatalf("open immediate sync menu from modal: err=%v menu=%v", err, tt.Menu())
+	}
+	tt.CloseMenu()
+	if err := tt.Click("云端同步"); err != nil {
+		t.Fatalf("open cloud settings from modal: %v", err)
+	}
+	settle(tt)
+	if a.docSync.open || !a.settingsOpen || a.settingsTab != tabCloud {
+		t.Fatalf("expected cloud settings to open: docSync=%v settings=%v tab=%q", a.docSync.open, a.settingsOpen, a.settingsTab)
+	}
+	a.settingsOpen = false
+	a.docSync.show(a.doc)
+	settle(tt)
+	if err := tt.Click("GitHub 同步"); err != nil {
+		t.Fatalf("open git settings from modal: %v", err)
+	}
+	settle(tt)
+	if a.docSync.open || !a.settingsOpen || a.settingsTab != tabGit {
+		t.Fatalf("expected git settings to open: docSync=%v settings=%v tab=%q", a.docSync.open, a.settingsOpen, a.settingsTab)
+	}
 }
 
 func TestMinimapAndSyncStatusSnapshot(t *testing.T) {
@@ -83,13 +108,15 @@ func TestMinimapAndSyncStatusSnapshot(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name string
-		w, h int
-		dark bool
+		name  string
+		w, h  int
+		dark  bool
+		empty bool
 	}{
-		{"wide-light", 1200, 760, false},
-		{"wide-dark", 1200, 760, true},
-		{"narrow-light", 800, 640, false},
+		{"wide-light", 1200, 760, false, false},
+		{"wide-dark", 1200, 760, true, false},
+		{"narrow-light", 800, 640, false, false},
+		{"empty-light", 1200, 760, false, true},
 	} {
 		t.Run("sync-modal-"+tc.name, func(t *testing.T) {
 			a, tt := newTestApp(t)
@@ -98,17 +125,19 @@ func TestMinimapAndSyncStatusSnapshot(t *testing.T) {
 			a.docSync.open = true
 			a.docSync.forDoc = a.doc
 			a.docSync.next = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
-			a.docSync.rows = []syncStatusRow{
-				{
-					service: "WebDAV",
-					state:   i18n.T("当前版本已获远端确认"),
-					checked: time.Date(2026, 12, 3, 19, 30, 0, 0, time.Local),
-				},
-				{
-					service: "GitHub",
-					state:   i18n.T("等待同步"),
-					checked: time.Date(2026, 12, 3, 19, 15, 0, 0, time.Local),
-				},
+			if !tc.empty {
+				a.docSync.rows = []syncStatusRow{
+					{
+						service: "WebDAV",
+						state:   i18n.T("当前版本已获远端确认"),
+						checked: time.Date(2026, 12, 3, 19, 30, 0, 0, time.Local),
+					},
+					{
+						service: "GitHub",
+						state:   i18n.T("等待同步"),
+						checked: time.Date(2026, 12, 3, 19, 15, 0, 0, time.Local),
+					},
+				}
 			}
 			settle(tt)
 			savePNG(t, filepath.Join(dir, fmt.Sprintf("sync-status-%s.png", tc.name)), tt)

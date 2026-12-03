@@ -27,6 +27,7 @@ var (
 	iconForward    = solar.Must("arrow-right")
 	iconReload     = solar.Must("restart")
 	iconCloudSync  = solar.Must("refresh")
+	iconDocSync    = solar.Must("round-transfer-vertical")
 	iconFolder     = solar.Must("folder")
 	iconFolderOpen = solar.Must("folder-open")
 	iconFile       = solar.Must("file-text")

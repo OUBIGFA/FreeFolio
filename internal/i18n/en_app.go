@@ -58,6 +58,7 @@ var enApp = map[string]string{
 	"使用笔记同名附件目录": "Use a note-specific assets folder",
 
 	"同步状态":       "Sync status",
+	"正在核实同步状态":   "Checking sync status",
 	"本次已跳过":      "Skipped in this run",
 	"存在冲突":       "Conflicts found",
 	"同步失败":       "Sync failed",
