@@ -156,7 +156,7 @@ func TestFocusModeAndNarrowWindow(t *testing.T) {
 	tt.Frame()
 	tt.Advance(time.Second)
 	tt.Frame()
-	if !a.folded() || !tt.HasText("展开侧边栏") {
+	if !a.folded() || !tt.HasText("展开导航栏") {
 		t.Fatalf("narrow window kept the sidebar")
 	}
 	tt.Key(ui.Cmd, ui.KeyBackslash)

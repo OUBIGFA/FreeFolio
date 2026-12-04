@@ -581,7 +581,6 @@ var enApp = map[string]string{
 	"将剪贴板粘贴为表格":                    "Paste Clipboard as Table",
 	"将当前文档存为模板":                    "Save Current Document as Template",
 	"展开/收起目录":                      "Show/Hide Outline",
-	"展开侧边栏":                        "Show Sidebar",
 	"左右滑动":                         "Swipe",
 	"左右轻扫，切换空间":                    "Swipe to switch spaces",
 	"已修改":                          "Edited",

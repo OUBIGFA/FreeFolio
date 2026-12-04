@@ -753,18 +753,9 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		// the question panel while it takes room beside the document.
 		toolbar.Clip()
 	}
-	// The toggle that opens the folded sidebar sits on the sidebar's edge.
-	showSidebar := func() {
-		if a.folded() && iconButton(c, "show-sidebar", a.sidebarIcon(true), i18n.T("展开侧边栏"), a.withKey(i18n.T("展开侧边栏"), "sidebar"), false).Clicked() {
-			a.toggleSidebar()
-		}
-	}
 	leading := func() {
 		if (!a.prefs.SidebarLeft || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
-		}
-		if a.prefs.SidebarLeft {
-			showSidebar()
 		}
 		// The history's arrows live beside the sidebar's search field; with
 		// the sidebar folded away they come back here to stay reachable.
@@ -777,9 +768,6 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	}
 	// The address pads itself, so the groups need no spacers beside it.
 	actions := func() {
-		if !a.prefs.SidebarLeft {
-			showSidebar()
-		}
 		if a.doc != nil && a.doc.loadErr == nil {
 			a.addSplitButton(c, a.addSplitPane)
 		}

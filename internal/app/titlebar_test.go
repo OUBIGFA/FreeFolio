@@ -60,7 +60,7 @@ func TestTitleBarControlsStayClear(t *testing.T) {
 					} else if a.split != nil {
 						labels = []string{"分屏 1 文档路径", "分屏 2 文档路径", "添加分屏", "关闭分屏 1", "关闭分屏 2"}
 						if a.folded() {
-							labels = append(labels, "展开侧边栏", "更多")
+							labels = append(labels, "展开导航栏", "更多")
 						}
 					}
 					for _, label := range labels {
@@ -191,7 +191,7 @@ func TestSidebarResizerTipStaysOffTheToolbar(t *testing.T) {
 
 // The brand leads the window; the history's buttons share the sidebar's
 // search row while it is docked and return to the toolbar
-// when it folds; the toggle that unfolds it sits on the sidebar's side.
+// when it folds; the navigation rail owns the expansion button.
 func TestToolbarAndSidebarControlsFollowTheSidebar(t *testing.T) {
 	for _, left := range []bool{true, false} {
 		a, tt := titleBarTestApp(t, "normal", 1240, windowsTitleBar)
@@ -213,14 +213,13 @@ func TestToolbarAndSidebarControlsFollowTheSidebar(t *testing.T) {
 			t.Fatal(err)
 		}
 		settle(tt)
-		show, ok := tt.Find("展开侧边栏")
+		show, ok := tt.Find("展开导航栏")
 		more, _ := tt.Find("更多")
 		back, _ = tt.Find("后退")
 		if !ok || back.Y > 40 {
 			t.Fatalf("left=%v: folded, toggle %v %+v, back %+v", left, ok, show, back)
 		}
-		ask, _ := tt.Find("OneBot")
-		if left && show.X > back.X || !left && (show.X+show.W > ask.X || ask.X+ask.W > more.X) {
+		if show.Y < mainBarHeight || left && show.X+show.W > navigationRailWidth || !left && show.X < 1240-navigationRailWidth {
 			t.Errorf("left=%v: the toggle %+v is not on the sidebar's side (back %+v, more %+v)", left, show, back, more)
 		}
 	}
@@ -310,10 +309,10 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 						if left && mode != "library" {
 							label := "收起侧边栏"
 							if folded {
-								label = "展开侧边栏"
+								label = "展开导航栏"
 							}
 							toggle, found := tt.Find(label)
-							if !found || toggle.X < logo.X+logo.W || !folded && toggle.X+toggle.W > sidebarWidth {
+							if !found || !folded && (toggle.X < logo.X+logo.W || toggle.X+toggle.W > sidebarWidth) || folded && toggle.Y < logo.Y+logo.H {
 								t.Errorf("left=%v folded=%v: brand %+v overlaps or clips the sidebar toggle %+v", left, folded, logo, toggle)
 							}
 						}

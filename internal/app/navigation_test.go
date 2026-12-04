@@ -1,9 +1,11 @@
 package app
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
 )
@@ -28,8 +30,82 @@ func TestNavigationColumnsFollowAvailableRoom(t *testing.T) {
 	}
 	a.sidebarHidden = true
 	settle(tt)
-	if _, ok := tt.Find("展开侧边栏"); !ok {
+	if _, ok := tt.Find("展开导航栏"); !ok {
 		t.Fatal("collapsed navigation has no visible entry")
+	}
+}
+
+func TestNavigationRailOwnsSidebarExpansion(t *testing.T) {
+	for _, left := range []bool{false, true} {
+		for _, split := range []bool{false, true} {
+			for _, width := range []int{640, 1240} {
+				t.Run(fmt.Sprintf("left=%t/split=%t/width=%d", left, split, width), func(t *testing.T) {
+					a, tt := titleBarTestApp(t, "folded", width, windowsTitleBar)
+					a.prefs.SidebarLeft = left
+					if split {
+						a.openSplit(a.state.ActiveSpace(), "Journal/Ideas.md", false, false)
+					}
+					settle(tt)
+					selected, panes := a.doc, a.split
+					if _, ok := tt.Find("展开侧边栏"); ok {
+						t.Error("title bar still has a duplicate sidebar expansion button")
+					}
+					if err := tt.Click("展开导航栏"); err != nil {
+						t.Fatal(err)
+					}
+					settle(tt)
+					if a.folded() || a.peek || a.doc != selected || a.split != panes {
+						t.Fatal("rail did not restore the docked sidebar and current document")
+					}
+					if _, ok := tt.Find("收起侧边栏"); !ok {
+						t.Fatal("expanded sidebar has no collapse button")
+					}
+					tt.Key(ui.Cmd, ui.KeyBackslash)
+					settle(tt)
+					if !a.folded() {
+						t.Fatal("sidebar shortcut no longer collapses the sidebar")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestNavigationListExpandButtonKeepsInset(t *testing.T) {
+	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+	for _, language := range []string{"zh-Hans", "en"} {
+		for _, left := range []bool{false, true} {
+			for _, width := range []float32{sidebarMin, sidebarWidth, 320, 400} {
+				t.Run(fmt.Sprintf("%s/left=%t/width=%g", language, left, width), func(t *testing.T) {
+					a, tt := newTestApp(t)
+					tt.SetSize(1800, 850)
+					a.prefs.SidebarWidth, a.prefs.SidebarLeft = width, left
+					a.prefs.NoteListHidden = true
+					a.prefs.Language = language
+					a.applyLanguage()
+					settle(tt)
+					start := float32(1800) - width
+					if left {
+						start = 0
+					}
+					last := start + 20
+					for _, label := range []string{"笔记列表", "标签", "常用入口", "展开笔记列表"} {
+						r, ok := tt.Find(i18n.T(label))
+						if !ok || r.W < 28 || r.X < last-0.5 || r.X+r.W > start+width-19.5 {
+							t.Errorf("%s is clipped or loses the toolbar inset: %+v, previous right=%g, sidebar=[%g,%g]", label, r, last, start, start+width)
+						}
+						last = r.X + r.W
+					}
+					if err := tt.Click(i18n.T("展开笔记列表")); err != nil {
+						t.Fatal(err)
+					}
+					settle(tt)
+					if !a.navigation.three || a.prefs.NoteListHidden {
+						t.Fatal("expand button did not restore the note list")
+					}
+				})
+			}
+		}
 	}
 }
 

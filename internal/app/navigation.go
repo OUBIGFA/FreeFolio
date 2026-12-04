@@ -43,6 +43,7 @@ type navigationHost interface {
 	navigationChangeTag(string, string) error
 	navigationTitleBar(*ui.Context) ui.TitleBar
 	navigationTemplateMenu(*ui.Menu)
+	withKey(string, string) string
 }
 
 type navigationPanel struct {
@@ -211,9 +212,9 @@ func (p *navigationPanel) refresh() {
 
 func (p *navigationPanel) tools(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c.Key("navigation-tools")).PaddingX(20).Gap(4).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("navigation-tools")).MinWidth(0).PaddingX(20).Gap(4).AlignItems(ui.Center).Children(func() {
 		tab := func(key, text, label string, active bool, onClick func()) {
-			b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, 8).Radius(controlRadius).
+			b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, 8).Radius(controlRadius).Shrink(0).
 				AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label)
 			ink := t.TextMuted
 			if active {
@@ -239,17 +240,18 @@ func (p *navigationPanel) tools(c *ui.Context) {
 			p.tagsMode = !p.tagsMode
 			p.listMode = true
 		})
-		ui.Spacer(c)
-		workflows := ui.ButtonBase(c.Key("workflows")).Height(28).Padding(0, 8).Radius(controlRadius).
-			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("常用入口"))
+		ui.Spacer(c).MinWidth(0)
+		// Let the menu label yield space before the fixed expand button reaches the edge.
+		workflows := ui.ButtonBase(c.Key("workflows")).Height(28).Padding(0, 8).Radius(controlRadius).MinWidth(0).Shrink(1).
+			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("常用入口")).Tooltip(i18n.T("常用入口"))
 		wInk := t.TextMuted
 		if workflows.Hovered() || workflows.FocusVisible() {
 			workflows.Background(hoverFill(t))
 			wInk = t.Text
 		}
 		workflows.Children(func() {
-			ui.Text(c, i18n.T("常用入口")).FontSize(12.5).TextColor(wInk).SingleLine()
-			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(wInk)
+			ui.Text(c, i18n.T("常用入口")).FontSize(12.5).TextColor(wInk).SingleLine().MinWidth(0)
+			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(wInk).Shrink(0)
 		}).Menu(func(m *ui.Menu) {
 			for _, item := range workflowActions {
 				if m.Item(i18n.T(item.label)).Chosen() {
@@ -258,7 +260,7 @@ func (p *navigationPanel) tools(c *ui.Context) {
 			}
 		})
 		if p.roomForThree && p.host.preferences().NoteListHidden {
-			if iconButton(c, "expand-note-list", p.toggleIcon(true), i18n.T("展开笔记列表"), i18n.T("展开笔记列表"), false).Size(28, 28).Clicked() {
+			if iconButton(c, "expand-note-list", p.toggleIcon(true), i18n.T("展开笔记列表"), i18n.T("展开笔记列表"), false).Shrink(0).Clicked() {
 				p.expandColumn()
 			}
 		}
@@ -272,7 +274,9 @@ func (p *navigationPanel) rail(c *ui.Context) {
 			id, label string
 			icon      *ui.SVG
 		}{{"expand", "展开导航栏", iconSidebar}, {"new", "新建文档", iconPlus}, {"notes", "笔记列表", iconFile}, {"tags", "标签", iconStar}, {"tasks", "全部任务", iconCheck}, {"assets", "附件素材库", iconLink}, {"templates", "模板", iconFile}, {"trash", "最近删除", iconTrash}} {
+			tip := i18n.T(item.label)
 			if item.id == "expand" {
+				tip = p.host.withKey(tip, "sidebar")
 				item.icon = iconPanelRightOpen
 				if p.host.preferences().SidebarLeft {
 					item.icon = iconPanelLeftOpen
@@ -282,7 +286,7 @@ func (p *navigationPanel) rail(c *ui.Context) {
 				iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(32, 32).Menu(p.host.navigationTemplateMenu)
 				continue
 			}
-			if iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(32, 32).Clicked() {
+			if iconButton(c, item.id, item.icon, i18n.T(item.label), tip, false).Size(32, 32).Clicked() {
 				if item.id == "notes" || item.id == "tags" {
 					p.listMode = true
 					p.tagsMode = item.id == "tags"

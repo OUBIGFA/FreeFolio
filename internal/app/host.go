@@ -184,7 +184,10 @@ func (a *App) mergeSource(rel string) (string, error) {
 func (a *App) navigationAction(id string) {
 	switch id {
 	case "expand", "notes", "tags":
-		a.sidebarHidden, a.narrowShown = false, true
+		// The rail restores the sidebar through the same path as its shortcut.
+		if a.folded() {
+			a.toggleSidebar()
+		}
 	case "new-space":
 		a.newSpaceForm()
 	case "library":
