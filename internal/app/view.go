@@ -1044,7 +1044,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 			if sp == nil || a.treeErr != nil || a.treeLoading {
 				return
 			}
-			if recent := a.recentPlaces(3, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
+			if recent := a.recentPlaces(6, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
 				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
 					ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)

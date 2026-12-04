@@ -267,6 +267,14 @@ func TestWorkspaceHomeSnapshot(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			app, tester := newTestApp(t)
 			app.prefs.ShowRecentDocuments = true
+			// More history than the home shows also exercises its scroll area.
+			for i := 1; i <= 9; i++ {
+				rel := fmt.Sprintf("Notes/Reading %02d.md", i)
+				if err := vault.Write(root(app), rel, "# Reading notes\n"); err != nil {
+					t.Fatal(err)
+				}
+				app.open(rel)
+			}
 			if err := vault.Write(root(app), "Notes/Weekly/Design Review.md", "# Design Review\n"); err != nil {
 				t.Fatal(err)
 			}
@@ -282,6 +290,12 @@ func TestWorkspaceHomeSnapshot(t *testing.T) {
 			settle(tester)
 			tester.Frame()
 			savePNG(t, filepath.Join(dir, tc.name+".png"), tester)
+			if tc.name == "home-narrow" {
+				tester.Scroll(200, 200, 0, 1000)
+				tester.Move(10, 10)
+				settle(tester)
+				savePNG(t, filepath.Join(dir, tc.name+"-scrolled.png"), tester)
+			}
 		})
 	}
 }
