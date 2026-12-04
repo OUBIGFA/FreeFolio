@@ -150,7 +150,7 @@ func TestNavigationNoteListCollapseByDrag(t *testing.T) {
 	}
 }
 
-func TestNavigationSidebarResizerHidesGripInThreeColumn(t *testing.T) {
+func TestNavigationResizersHideGrips(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1600, 850)
 	tt.Move(10, 10)
@@ -183,6 +183,20 @@ func TestNavigationSidebarResizerHidesGripInThreeColumn(t *testing.T) {
 	if a.sidebarW() == beforeW {
 		t.Fatalf("dragging sidebar resizer in 3-column mode did not resize sidebar (width stayed %g)", beforeW)
 	}
+	tt.Move(10, 10)
+	settle(tt)
+	listEdge, ok := tt.Find("调整笔记列表宽度")
+	if !ok {
+		t.Fatal("missing note list resizer")
+	}
+	lx, ly := listEdge.X+listEdge.W/2, listEdge.Y+listEdge.H/2
+	beforeList := tt.Image().At(int(lx), int(ly))
+	tt.Move(lx, ly)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if got := tt.Image().At(int(lx), int(ly)); got != beforeList {
+		t.Errorf("note list resizer painted hover grip: got %v, want %v", got, beforeList)
+	}
 	a.prefs.NoteListHidden = true
 	tt.Move(10, 10)
 	settle(tt)
@@ -195,7 +209,7 @@ func TestNavigationSidebarResizerHidesGripInThreeColumn(t *testing.T) {
 	tt.Move(cx2, cy2)
 	tt.Advance(200 * time.Millisecond)
 	tt.Frame()
-	if got := tt.Image().At(int(cx2), int(cy2)); got == before2 {
-		t.Fatalf("2-column mode lost hover grip on sidebar resizer (pixel stayed %v)", before2)
+	if got := tt.Image().At(int(cx2), int(cy2)); got != before2 {
+		t.Fatalf("sidebar resizer painted hover grip in 2-column mode: got %v, want %v", got, before2)
 	}
 }

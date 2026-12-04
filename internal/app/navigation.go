@@ -421,12 +421,16 @@ func (p *navigationPanel) view(c *ui.Context) {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, title).FontSize(14).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
+						// Use the live pin state so the marker follows pin/unpin immediately.
+						if sp := p.host.navigationSpace(); sp != nil && sp.IsPinned(item.Path) {
+							ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
+						}
 						date := item.Modified
 						if p.sort == "created" || p.sort == "created-oldest" {
 							date = item.Created
 						}
 						if !date.IsZero() {
-							ui.Text(c, date.Format("01-02")).FontSize(12).TextColor(t.TextMuted).Tooltip(date.Format("2006-01-02 15:04"))
+							ui.Text(c, date.Format("01-02")).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format("2006-01-02 15:04"))
 						}
 					})
 					if !p.host.preferences().NoteListCompact {
@@ -512,6 +516,7 @@ func (p *navigationPanel) selection(c *ui.Context) {
 }
 
 func (p *navigationPanel) resizer(c *ui.Context) {
+	// Keep the resize hit area without a painted grip.
 	h := ui.Box(c.Key("note-list-resizer")).Absolute().Top(52).Bottom(0).Width(8).Focusable().Cursor(ui.CursorResizeEW).Role(ui.RoleSplitter).Label(i18n.T("调整笔记列表宽度"))
 	if p.host.preferences().SidebarLeft {
 		h.Right(0)
@@ -555,7 +560,6 @@ func (p *navigationPanel) resizer(c *ui.Context) {
 		set(p.width + 16)
 		p.host.savePrefs()
 	}
-	resizeGrip(c, h, false, held || h.Hovered() || h.FocusVisible(), p.dragging && p.dragWidth < noteListMinWidth)
 }
 
 func (p *navigationPanel) tags(c *ui.Context) {

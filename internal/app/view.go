@@ -292,7 +292,7 @@ func (a *App) sidebarW() float32 {
 
 // sidebarResizer is the docked sidebar's inner edge: dragging it sets the
 // width, a double click goes back to the standard one or, from it, to the
-// widest, and the arrow keys move it by 10.
+// widest, and the arrow keys move it by 10. The hit area has no painted grip.
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 	if a.folded() || a.library.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
@@ -353,9 +353,6 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 	case h.Shortcut(0, ui.KeyRight):
 		set(a.sidebarW() + step)
 		a.savePrefs()
-	}
-	if !(a.navigation.three && !a.settingsOpen) {
-		resizeGrip(c, h, false, held || h.Hovered() || h.FocusVisible(), false)
 	}
 }
 
