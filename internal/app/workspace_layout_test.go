@@ -259,16 +259,19 @@ func TestWorkspaceHomeSnapshot(t *testing.T) {
 		dark  bool
 		width int
 		h     int
+		extra int
 	}{
-		{name: "home-light", width: 1200, h: 760},
-		{name: "home-dark", dark: true, width: 1200, h: 760},
-		{name: "home-narrow", width: 640, h: 420},
+		{name: "home-light", width: 1200, h: 760, extra: 9},
+		{name: "home-dark", dark: true, width: 1200, h: 760, extra: 9},
+		{name: "home-narrow", width: 640, h: 420, extra: 9},
+		{name: "home-six", width: 1200, h: 760, extra: 3},
+		{name: "home-few", width: 1200, h: 760},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, tester := newTestApp(t)
 			app.prefs.ShowRecentDocuments = true
-			// More history than the home shows also exercises its scroll area.
-			for i := 1; i <= 9; i++ {
+			// Cover both the overflow hint and lists that fit without it.
+			for i := 1; i <= tc.extra; i++ {
 				rel := fmt.Sprintf("Notes/Reading %02d.md", i)
 				if err := vault.Write(root(app), rel, "# Reading notes\n"); err != nil {
 					t.Fatal(err)

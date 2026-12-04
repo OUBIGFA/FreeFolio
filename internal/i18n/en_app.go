@@ -839,6 +839,7 @@ var enApp = map[string]string{
 	"退出资料库 (Esc)":                   "Leave Library (Esc)",
 	"最近打开":                          "Recently opened",
 	"清空最近打开":                        "Clear recent documents",
+	"还有其他最近打开的文件":                   "There are more recently opened files",
 	"显示最近打开":                        "Show recent documents",
 	"在空间主页显示最近打开的文档，关闭后仍保留记录": "Show recent documents on the space home; hiding the list keeps its history",
 	"继续打开：":   "Reopen: ",

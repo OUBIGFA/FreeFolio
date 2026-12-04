@@ -1044,7 +1044,9 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 			if sp == nil || a.treeErr != nil || a.treeLoading {
 				return
 			}
-			if recent := a.recentPlaces(6, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
+			const homeRecentLimit = 6
+			// One extra eligible file tells the home whether its list is truncated.
+			if recent := a.recentPlaces(homeRecentLimit+1, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
 				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
 					ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
@@ -1054,7 +1056,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 						}
 					})
 					ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(4).Clip().Children(func() {
-						for i, entry := range recent {
+						for i, entry := range recent[:min(homeRecentLimit, len(recent))] {
 							if i > 0 {
 								ui.Box(c).PaddingX(12).Children(func() { settingsSeparator(c) })
 							}
@@ -1077,6 +1079,12 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 								activate()
 								a.openIn(sp, entry.rel)
 							}
+						}
+						if len(recent) > homeRecentLimit {
+							ui.Box(c).PaddingX(12).Children(func() { settingsSeparator(c) })
+							ui.Row(c.Key("space-home-recent-more")).Height(40).Center().Children(func() {
+								ui.Text(c, "…").FontSize(14).TextColor(t.TextMuted).Label(i18n.T("还有其他最近打开的文件"))
+							})
 						}
 					})
 				})
