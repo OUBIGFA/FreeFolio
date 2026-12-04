@@ -872,6 +872,15 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		e.layout(o)
 	}
 	e.updateMotion(c.Now(), o)
+	// Property fields and wrapped tags get their actual height from MyGo's
+	// layout. Keep the initial estimate out of both painting and block motion;
+	// the first visible frame must already use the measured header height.
+	waitingForProperties := !o.HideFrontmatter && !e.header.fmVisible && !e.header.fmEditing &&
+		!e.propsFolded && e.header.propsRect.H > 0 && e.propsEdit.height == 0
+	if waitingForProperties {
+		e.motion.ready = false
+		c.After(0)
+	}
 	e.pruneBlocks()
 	e.announceBlocks(c)
 	e.watchSlash()
@@ -936,12 +945,15 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			e.outlineState.scrollMax = max(0, max(height, e.viewport)-e.viewport)
 			e.revealPending(c)
 			content := ui.Box(c.Key("page-content")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0)
+			if waitingForProperties {
+				content.Invisible()
+			}
 			content.Children(func() {
 				surface = ui.Box(c.Key("writing-surface")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0).
 					HandleTextInput(e).Role(ui.RoleTextField).Label(i18n.T("文档")).FocusRing(false)
 				accessTextValue(surface.Access, e.accessText)
 				e.accessStructure(c)
-				if e.RequestFocus {
+				if e.RequestFocus && !waitingForProperties {
 					e.blurStage = blurIdle
 					// The editor reveals the caret explicitly. Returning focus from
 					// a table control must not scroll to an older offscreen caret.

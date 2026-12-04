@@ -1,12 +1,90 @@
 package editor
 
 import (
+	"math"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+// Opening a note must place its body below the actual property controls on
+// the first visible frame, without a slide when their height becomes available.
+func TestPropertiesOpenKeepsBodyPosition(t *testing.T) {
+	for _, tc := range []struct {
+		name, frontmatter string
+		previous          string
+		width             int
+		readOnly          bool
+		folded            bool
+		dark              bool
+	}{
+		{name: "text", frontmatter: "title: Notes\nauthor: Writer", width: 900},
+		{name: "wrapped-tags", frontmatter: "tags: [Reading, Design, Research, Writing, History, Science, Mathematics]", width: 480},
+		{name: "read-only", frontmatter: "title: Notes\ntags: [Reading, Design]", width: 900, readOnly: true},
+		{name: "folded", frontmatter: "title: Notes", width: 900, folded: true},
+		{name: "switch-to-taller", previous: "title: Previous", frontmatter: "title: Notes\nauthor: Writer\ntags: [Reading, Design, Research]", width: 480, dark: true},
+		{name: "switch-to-shorter", previous: "title: Previous\nauthor: Writer\ntags: [Reading, Design, Research]", frontmatter: "title: Notes", width: 480},
+		{name: "no-properties", width: 900},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			source := "Body text"
+			if tc.frontmatter != "" {
+				source = "---\n" + tc.frontmatter + "\n---\n\n" + source
+			}
+			var e *Editor
+			tt := ui.NewTester(func(c *ui.Context) {
+				if e == nil {
+					return
+				}
+				w, _ := c.Size()
+				View(c, e, Options{Width: w, Theme: c.Theme()})
+			}, tc.width, 650)
+			tt.SetDark(tc.dark)
+			if tc.previous != "" {
+				e = New("---\n" + tc.previous + "\n---\n\nPrevious body")
+				tt.Frame()
+				tt.Advance(time.Second)
+				tt.Frame()
+			}
+			e = New(source)
+			e.ReadOnly, e.propsFolded, e.RequestFocus = tc.readOnly, tc.folded, true
+			// Measure the first visible frame; opening may finish layout before
+			// exposing the document, but must never show its estimated position.
+			visible := false
+			for frame := 0; frame < 4; frame++ {
+				tt.Frame()
+				if _, visible = tt.Find("文档"); visible {
+					break
+				}
+				tt.Advance(16 * time.Millisecond)
+			}
+			if !visible {
+				t.Fatal("document did not become visible after opening")
+			}
+			_, dy := e.visualOffset(e.rows[0])
+			firstY := e.rows[0].rect.Y + dy
+			for frame := 1; frame <= 12; frame++ {
+				tt.Advance(16 * time.Millisecond)
+				tt.Frame()
+				_, dy = e.visualOffset(e.rows[0])
+				if y := e.rows[0].rect.Y + dy; math.Abs(float64(y-firstY)) > 0.1 {
+					t.Fatalf("body moved after opening: frame=%d firstY=%v currentY=%v properties=%+v", frame, firstY, y, e.header.propsRect)
+				}
+			}
+			if e.RequestFocus || !e.focused {
+				t.Fatal("opening did not give the document its requested focus")
+			}
+			if tc.frontmatter != "" && !tc.folded {
+				if r := e.header.propsRect; r.H <= 0 || firstY < r.Y+r.H {
+					t.Fatalf("visible body overlaps properties: bodyY=%v properties=%+v", firstY, r)
+				}
+			}
+		})
+	}
+}
 
 func TestParseProperties(t *testing.T) {
 	fm := "title:\n" +

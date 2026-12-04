@@ -497,7 +497,9 @@ func (e *Editor) propertiesView(c *ui.Context) {
 	}
 	pg := e.page
 	editable := !e.ReadOnly
-	col := ui.Column(c.Key("page-properties")).Absolute().Left(r.X).Top(r.Y).Width(r.W)
+	// A new editor must measure its own controls, not reuse the previous
+	// document's bounds when the host keeps the same page slot.
+	col := ui.Column(c.Key("page-properties").Key(e)).Absolute().Left(r.X).Top(r.Y).Width(r.W)
 	col.Children(func() {
 		icon := iconChevron
 		if e.propsFolded {
