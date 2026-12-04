@@ -49,14 +49,36 @@ type Repository struct {
 	Pending                         *Merge
 }
 
+func (g *Git) run(ctx context.Context, root string, stdin []byte, extra []string, args ...string) ([]byte, error) {
+	// Let Git resolve includes and linked-worktree configuration. A missing
+	// setting is normal, including before init; malformed config is an error.
+	config, err := g.runCommand(ctx, root, nil, extra, "config", "--includes", "--null", "--show-scope", "--get-all", "core.autocrlf")
+	if err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return nil, err
+		}
+	}
+	fields := bytes.Split(config, []byte{0})
+	for i := 0; i+1 < len(fields); i += 2 {
+		if string(fields[i]) == "local" || string(fields[i]) == "worktree" {
+			return g.runCommand(ctx, root, stdin, extra, args...)
+		}
+	}
+	// Normalize existing CRLF worktrees on status/add without changing checkout
+	// bytes or overriding an explicit repository policy or .gitattributes.
+	args = append([]string{"-c", "core.autocrlf=input"}, args...)
+	return g.runCommand(ctx, root, stdin, extra, args...)
+}
+
 // Commands are direct process arguments, never shell text. Hooks and external
 // diff programs are disabled for imported note repositories.
-func (g *Git) run(ctx context.Context, root string, stdin []byte, extra []string, args ...string) ([]byte, error) {
+func (g *Git) runCommand(ctx context.Context, root string, stdin []byte, extra []string, args ...string) ([]byte, error) {
 	p := g.Path
 	if p == "" {
 		p = "git"
 	}
-	base := []string{"-C", root, "-c", "core.quotepath=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"}
+	base := []string{"-C", root, "-c", "core.quotepath=false", "-c", "core.hooksPath=" + os.DevNull, "-c", "commit.gpgsign=false"}
 	if g.LFS {
 		base = append(base, "-c", "filter.lfs.clean=git-lfs clean -- %f", "-c", "filter.lfs.smudge=git-lfs smudge -- %f", "-c", "filter.lfs.process=git-lfs filter-process", "-c", "filter.lfs.required=true")
 	}
@@ -89,7 +111,7 @@ func (g *Git) run(ctx context.Context, root string, stdin []byte, extra []string
 		if len(msg) > 3000 {
 			msg = msg[:3000]
 		}
-		return out.Bytes(), fmt.Errorf("Git %s: %s", args[0], msg)
+		return out.Bytes(), fmt.Errorf("Git %s: %s (%w)", args[0], msg, e)
 	}
 	return out.Bytes(), nil
 }
@@ -169,6 +191,7 @@ func (g *Git) inspect(ctx context.Context, root string) (Repository, error) {
 	h.Write([]byte(s.Head))
 	h.Write(raw)
 	parts := bytes.Split(raw, []byte{0})
+	var worktreeChanges map[string]bool
 	for i := 0; i < len(parts); i++ {
 		p := parts[i]
 		if len(p) < 4 {
@@ -177,6 +200,24 @@ func (g *Git) inspect(ctx context.Context, root string) (Repository, error) {
 		c := Change{Code: string(p[:2]), Path: string(p[3:])}
 		c.Staged = p[0] != ' ' && p[0] != '?'
 		c.Conflict = strings.Contains(c.Code, "U") || c.Code == "AA" || c.Code == "DD"
+		if c.Code == " M" {
+			// Status can report a CRLF-only size change against stale index
+			// metadata. Enable content checking; GIT_OPTIONAL_LOCKS=0 keeps the
+			// refresh in memory, preserving the user's index and staged edits.
+			if worktreeChanges == nil {
+				diff, err := g.run(ctx, root, nil, nil, "-c", "diff.autoRefreshIndex=true", "diff", "--name-only", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", "--")
+				if err != nil {
+					return s, err
+				}
+				worktreeChanges = map[string]bool{}
+				for _, path := range bytes.Split(diff, []byte{0}) {
+					worktreeChanges[string(path)] = true
+				}
+			}
+			if !worktreeChanges[c.Path] {
+				continue
+			}
+		}
 		if p[0] == 'R' || p[0] == 'C' || p[1] == 'R' || p[1] == 'C' {
 			i++
 			if i < len(parts) {

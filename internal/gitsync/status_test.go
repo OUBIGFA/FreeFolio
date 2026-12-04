@@ -2,6 +2,9 @@ package gitsync
 
 import (
 	"context"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -43,6 +46,19 @@ func TestBothSyncRefreshesCountsWithoutHidingRejectedPush(t *testing.T) {
 	fixtureGit(t, root, "add", "local.md")
 	fixtureGit(t, root, "commit", "-m", "local")
 	ctx := context.Background()
+	// The fixture disables system/global config; divergent pulls must not
+	// require a pull policy from either those scopes or the repository.
+	for _, entry := range []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull} {
+		if !slices.Contains(g.Env, entry) {
+			t.Fatalf("missing config isolation: %s", entry)
+		}
+	}
+	config := fixtureGit(t, root, "config", "--local", "--list")
+	if strings.Contains(config, "pull.rebase=") || strings.Contains(config, "pull.ff=") {
+		t.Fatalf("fixture already defines a pull policy: %s", config)
+	}
+	localHead := fixtureGit(t, root, "rev-parse", "HEAD")
+	remoteHead := fixtureGit(t, other, "rev-parse", "HEAD")
 	// A rejected push must retain the last known remote state, not clear counts.
 	trackedBefore := fixtureGit(t, root, "rev-parse", "@{upstream}")
 	if err := g.Push(ctx, root, binding); err == nil {
@@ -55,6 +71,9 @@ func TestBothSyncRefreshesCountsWithoutHidingRejectedPush(t *testing.T) {
 	merge, err := g.Pull(ctx, root, binding)
 	if err != nil || merge != nil {
 		t.Fatal("nonconflicting pull failed", merge, err)
+	}
+	if got := fixtureGit(t, root, "show", "-s", "--format=%P", "HEAD"); got != localHead+" "+remoteHead {
+		t.Fatalf("pull did not merge both divergent tips: parents = %q", got)
 	}
 	// The local update and merge commit still need pushing after the pull.
 	assertSyncCounts(t, g, root, 2, 0)
