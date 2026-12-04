@@ -185,31 +185,39 @@ func (a *assetLibrary) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
-	ui.Modal(c.Key("asset-library"), &a.open, func() {
-		ui.Column(c).Width(min(900, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, i18n.T("附件素材库")).FontSize(17).FontWeight(600)
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c, &a.query).Placeholder(i18n.T("按名称或标签筛选")).Grow(1)
-				ui.Button(c, i18n.T("类型")).Menu(func(m *ui.Menu) {
-					for _, v := range []struct{ id, label string }{{"", "全部"}, {"image", "图片"}, {"audio", "音频"}, {"video", "视频"}, {"pdf", "PDF"}, {"file", "文件"}} {
+	t := c.Theme()
+	modalW := min(900, max(240, w-88))
+	kindLabel := i18n.T("全部")
+	kindChoices := []struct{ id, label string }{{"", "全部"}, {"image", "图片"}, {"audio", "音频"}, {"video", "视频"}, {"pdf", "PDF"}, {"file", "文件"}}
+	for _, v := range kindChoices {
+		if v.id == a.kind {
+			kindLabel = i18n.T(v.label)
+			break
+		}
+	}
+	panel := ui.Modal(c.Key("asset-library"), &a.open, func() {
+		ui.Column(c).Width(modalW).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "asset-head", iconImage, i18n.T("附件素材库"), func() {
+				if iconButton(c, "asset-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), a.busy).Size(28, 28).Clicked() {
+					a.show()
+				}
+			}, func() { a.open = false })
+			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c, &a.query).Placeholder(i18n.T("按名称或标签筛选")).Label(i18n.T("按名称或标签筛选")).Grow(1).MinWidth(0)
+				ui.MenuButton(c.Key("asset-kind"), kindLabel, func(m *ui.Menu) {
+					for _, v := range kindChoices {
 						if m.Item(i18n.T(v.label)).Checked(a.kind == v.id).Chosen() {
 							a.kind = v.id
 						}
 					}
-				})
-				if ui.Button(c, i18n.T("刷新")).Disabled(a.busy).Clicked() {
-					a.show()
-				}
+				}).Label(i18n.T("类型"))
 			})
-			ui.Row(c).Gap(16).Children(func() {
+			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				ui.Checkbox(c, &a.recent, i18n.T("最近 30 天"))
 				ui.Checkbox(c, &a.duplicates, i18n.T("仅显示相同文件"))
 			})
 			if a.err != "" {
-				ui.Text(c, a.err).TextColor(c.Theme().Danger)
-			}
-			if a.busy {
-				ui.Spinner(c)
+				modalBanner(c, "asset-err", a.err, "danger", nil)
 			}
 			var filtered []assetlibrary.Item
 			for _, item := range a.items {
@@ -221,67 +229,87 @@ func (a *assetLibrary) view(c *ui.Context) {
 				}
 				filtered = append(filtered, item)
 			}
-			columns := max(1, int((min(900, w-48)-48)/204))
-			rows := (len(filtered) + columns - 1) / columns
-			ui.Scroll(c.Key("asset-grid")).Height(min(480, h-260)).TrackScroll(&a.scroll).Children(func() {
-				first := min(max(0, rows-1), max(0, int(a.scroll.Y/224)-1))
-				last := min(rows, first+int(h/224)+3)
-				ui.Box(c).Height(float32(first * 224))
-				for r := first; r < last; r++ {
-					ui.Row(c.Key(r)).Height(224).Gap(16).Children(func() {
-						for col := 0; col < columns; col++ {
-							index := r*columns + col
-							if index >= len(filtered) {
-								break
-							}
-							item := filtered[index]
-							ui.Column(c.Key(item.Path)).Width(188).Gap(8).Children(func() {
-								ui.Box(c).Height(108).Center().Children(func() {
-									if bmp := a.thumbnail(item); bmp != nil {
-										ui.Image(c, bmp).MaxWidth(180).MaxHeight(108)
-									} else {
-										ui.Text(c, strings.ToUpper(filepath.Ext(item.Path))).TextColor(c.Theme().TextMuted)
-									}
-								})
-								ui.Text(c, filepath.Base(item.Path)).SingleLine().Tooltip(item.Path)
-								if item.Duplicates > 1 {
-									ui.Text(c, fmt.Sprintf(i18n.T("相同文件 %d 个"), item.Duplicates)).FontSize(12).TextColor(c.Theme().TextMuted)
+			if a.busy {
+				modalCard(c, "asset-loading").Children(func() {
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Spinner(c).TextColor(t.Accent)
+						ui.Text(c, i18n.T("正在扫描附件")).FontSize(13).TextColor(t.TextMuted)
+					})
+				})
+			} else if len(filtered) == 0 {
+				modalCard(c, "asset-empty").Children(func() {
+					ui.Box(c).Padding(24, 12).Center().Children(func() {
+						ui.Text(c, i18n.T("没有符合条件的附件")).FontSize(13).TextColor(t.TextMuted)
+					})
+				})
+			} else {
+				columns := max(1, int((modalW-40+12)/204))
+				rows := (len(filtered) + columns - 1) / columns
+				ui.Scroll(c.Key("asset-grid")).Grow(1).MinHeight(0).MaxHeight(max(160, h-280)).TrackScroll(&a.scroll).Children(func() {
+					first := min(max(0, rows-1), max(0, int(a.scroll.Y/228)-1))
+					last := min(rows, first+int(h/228)+3)
+					ui.Box(c).Height(float32(first * 228))
+					for r := first; r < last; r++ {
+						ui.Row(c.Key(r)).Height(228).Gap(12).Children(func() {
+							for col := 0; col < columns; col++ {
+								index := r*columns + col
+								if index >= len(filtered) {
+									break
 								}
-								ui.Row(c).Gap(8).Children(func() {
-									if ui.Button(c, i18n.T("插入")).Disabled(!libraryCanInsert(a.host.activeDocument())).Clicked() {
-										a.host.insertLibraryAsset(a.host.activeDocument(), item.Path)
-										a.open = false
-									}
-									ui.Button(c, i18n.T("引用位置")).Menu(func(m *ui.Menu) {
-										if len(item.References) == 0 {
-											m.Item(i18n.T("没有引用")).Disabled(true)
-										}
-										for _, ref := range item.References {
-											if m.Item(filepath.Base(ref)).Subtitle(ref).Chosen() {
-												a.open = false
-												a.host.openSystemFile(ref)
-											}
-										}
-										m.Separator()
-										if m.Item(i18n.T("在文件夹中显示")).Chosen() {
-											mygo.Shell.ShowItemInFolder(item.Path)
+								item := filtered[index]
+								ui.Column(c.Key(item.Path)).Width(192).Background(t.Surface).Radius(12).Padding(12).Gap(8).Clip().Children(func() {
+									ui.Box(c).Height(104).Background(t.Background).Radius(controlRadius).Center().Clip().Children(func() {
+										if bmp := a.thumbnail(item); bmp != nil {
+											ui.Image(c, bmp).MaxWidth(168).MaxHeight(104)
+										} else {
+											ui.Text(c, strings.ToUpper(filepath.Ext(item.Path))).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 										}
 									})
+									ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+										ui.Text(c, filepath.Base(item.Path)).FontSize(13).FontWeight(500).SingleLine().Grow(1).MinWidth(0).Tooltip(item.Path)
+										if item.Duplicates > 1 {
+											settingsBadge(c, fmt.Sprintf("%d", item.Duplicates), "")
+										}
+									})
+									ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+										if ui.Button(c, i18n.T("插入")).Height(28).Disabled(!libraryCanInsert(a.host.activeDocument())).Clicked() {
+											a.host.insertLibraryAsset(a.host.activeDocument(), item.Path)
+											a.open = false
+										}
+										ui.Spacer(c)
+										iconButton(c, "refs", iconEllipsis, i18n.T("引用位置"), i18n.T("引用位置"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+											if len(item.References) == 0 {
+												m.Item(i18n.T("没有引用")).Disabled(true)
+											}
+											for _, ref := range item.References {
+												if m.Item(filepath.Base(ref)).Subtitle(ref).Chosen() {
+													a.open = false
+													a.host.openSystemFile(ref)
+												}
+											}
+											m.Separator()
+											if m.Item(i18n.T("在文件夹中显示")).Chosen() {
+												mygo.Shell.ShowItemInFolder(item.Path)
+											}
+										})
+									})
 								})
-							})
-						}
-					})
+							}
+						})
+					}
+					ui.Box(c).Height(float32(max(0, rows-last) * 228))
+				})
+			}
+			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf(i18n.T("%d 个附件"), len(filtered))).FontSize(12).TextColor(t.TextMuted)
+				ui.Spacer(c)
+				if ui.Button(c, i18n.T("关闭")).Clicked() {
+					a.open = false
 				}
-				ui.Box(c).Height(float32(max(0, rows-last) * 224))
 			})
-			if len(filtered) == 0 && !a.busy {
-				ui.Text(c, i18n.T("没有符合条件的附件"))
-			}
-			if ui.Button(c, i18n.T("关闭")).Clicked() {
-				a.open = false
-			}
 		})
 	})
+	styleModalPanel(c, panel)
 	if !a.open && a.cancel != nil {
 		a.cancel()
 	}

@@ -458,7 +458,7 @@ func (a *App) settingsGeneral(c *ui.Context) {
 	settingsHeading(c, i18n.T("通用"))
 	settingsSection(c, i18n.T("位置"))
 	settingsGroup(c, "places", func() {
-		folderRow(c, "documents", i18n.T("新空间的默认位置"), a.cfg.DocumentsDir)
+		a.writing.spaceDefaults(c)
 		settingsSeparator(c)
 		folderRow(c, "config", i18n.T("配置文件夹（spaces.json、插件）"), a.cfg.ConfigDir)
 	})
@@ -487,28 +487,32 @@ func (a *App) settingsGeneral(c *ui.Context) {
 		toggleRow(c, "show-recents", i18n.T("显示最近打开"), i18n.T("在空间主页显示最近打开的文档，关闭后仍保留记录"), &a.prefs.ShowRecentDocuments, a.savePrefs)
 	})
 	a.settingsQuickNote(c)
-	settingsGroup(c, "space-defaults", func() { a.writing.spaceDefaults(c) })
 }
 
 func (a *App) settingsWriting(c *ui.Context) {
 	settingsHeading(c, i18n.T("写作"))
+	settingsSection(c, i18n.T("工具"))
 	settingsGroup(c, "writing-tools", func() {
 		settingRow(c, "workflows", i18n.T("自定义常用入口"), "", func() {
 			if ui.Button(c, i18n.T("编辑")).Clicked() {
 				a.workflows.open = true
 			}
 		})
+		settingsSeparator(c)
 		settingRow(c, "toolbar", i18n.T("自定义写作工具栏"), "", func() {
 			if ui.Button(c, i18n.T("编辑")).Clicked() {
 				a.writing.open = true
 			}
 		})
+		settingsSeparator(c)
 		toggleRow(c, "plain-copy", i18n.T("默认复制纯文本"), "", &a.prefs.CopyPlainText, a.savePrefs)
+		settingsSeparator(c)
 		toggleRow(c, "plain-new", i18n.T("新笔记直接从正文开始"), "", &a.prefs.NoDefaultTitle, a.savePrefs)
 	})
-	settingsSection(c, i18n.T("编辑"))
+	settingsSection(c, i18n.T("导航"))
 	a.writing.navigationSettings(c)
 	a.clips.settings(c)
+	settingsSection(c, i18n.T("编辑"))
 	settingsGroup(c, "writing", func() {
 		toggleRow(c, "typewriter", i18n.T("打字机滚动"), i18n.T("正在写的一行始终停在页面中间"), &a.prefs.Typewriter, a.savePrefs)
 		settingsSeparator(c)
@@ -662,6 +666,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 	settingsSection(c, i18n.T("文档"))
 	settingsGroup(c, "appearance", func() {
 		a.writing.readingSettings(c)
+		settingsSeparator(c)
 		choice := func(key, label, note string, values []string, names []string, current *string, set func(string)) {
 			at := 0
 			for i, v := range values {

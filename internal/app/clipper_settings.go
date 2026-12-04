@@ -53,6 +53,7 @@ func (cf *clipperFeature) settings(c *ui.Context) {
 				c.OpenURL(clipper.ExtensionRepoURL)
 			}
 		})
+		settingsSeparator(c)
 		settingRow(c, "clip-connection", i18n.T("浏览器连接"), "", func() {
 			if ui.Button(c, i18n.T("一键安装连接")).Disabled(cf.busy).Clicked() {
 				cf.install(false)
@@ -62,7 +63,9 @@ func (cf *clipperFeature) settings(c *ui.Context) {
 			}
 		})
 		if cf.status != "" {
-			settingsBanner(c, "clip-status", cf.status, "info", nil)
+			ui.Box(c).Padding(4, 0, 12, 0).Children(func() {
+				settingsBanner(c, "clip-status", cf.status, "info", nil)
+			})
 		}
 	})
 }

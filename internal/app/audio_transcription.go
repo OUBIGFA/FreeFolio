@@ -169,91 +169,130 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
-	ui.Modal(c.Key("audio-transcription"), &p.open, func() {
-		ui.Scroll(c).Width(min(680, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, i18n.T("音频转写")).FontSize(17).FontWeight(600)
-			method := 0
-			if p.host.preferences().TranscriptionOnline {
-				method = 1
-			}
-			ui.Tabs(c.Key("transcription-method"), &method, i18n.T("本地模型"), i18n.T("OneBot 在线模型")).Label(i18n.T("转写方式")).Disabled(p.busy)
-			if online := method == 1; online != p.host.preferences().TranscriptionOnline {
-				p.host.preferences().TranscriptionOnline = online
-				p.host.savePrefs()
-				p.err = ""
-			}
+	t := c.Theme()
+	panel := ui.Modal(c.Key("audio-transcription"), &p.open, func() {
+		ui.Column(c).Width(min(680, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "transcription-head", iconFile, i18n.T("音频转写"), nil, func() { p.open = false })
 			ready := true
-			if method == 0 {
-				rs := p.host.optionalResources()
-				rs.ensureResourcesInspected()
-				model, ok := p.localModel()
-				ready = ok && rs.installed[model.ID]
-				label := model.Name
-				if !ok {
-					label = i18n.T("选择模型")
+			ui.Scroll(c.Key("transcription-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+				method := 0
+				if p.host.preferences().TranscriptionOnline {
+					method = 1
 				}
-				if !ready {
-					label += " · " + i18n.T("未下载")
+				ui.Tabs(c.Key("transcription-method"), &method, i18n.T("本地模型"), i18n.T("OneBot 在线模型")).Label(i18n.T("转写方式")).Disabled(p.busy)
+				if online := method == 1; online != p.host.preferences().TranscriptionOnline {
+					p.host.preferences().TranscriptionOnline = online
+					p.host.savePrefs()
+					p.err = ""
 				}
-				ui.MenuButton(c.Key("transcription-model"), label, func(m *ui.Menu) {
-					for _, item := range localresource.ASRModels {
-						name := item.Name
-						if !rs.installed[item.ID] {
-							name += " · " + i18n.T("未下载")
+				modalCard(c, "transcription-config").Children(func() {
+					if method == 0 {
+						rs := p.host.optionalResources()
+						rs.ensureResourcesInspected()
+						model, ok := p.localModel()
+						ready = ok && rs.installed[model.ID]
+						label := model.Name
+						if !ok {
+							label = i18n.T("选择模型")
 						}
-						if m.Item(name).Checked(item.ID == model.ID).Chosen() {
-							p.host.preferences().TranscriptionModel = item.ID
-							p.host.savePrefs()
-							p.err = ""
+						if !ready {
+							label += " · " + i18n.T("未下载")
 						}
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+								ui.Text(c, i18n.T("转写模型")).FontSize(14)
+								ui.Text(c, i18n.T("本地转写支持最大 256 MiB、最长 60 分钟的音频")).FontSize(13).TextColor(t.TextMuted).LineHeight(1.45)
+							})
+							ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.MenuButton(c.Key("transcription-model"), label, func(m *ui.Menu) {
+									for _, item := range localresource.ASRModels {
+										name := item.Name
+										if !rs.installed[item.ID] {
+											name += " · " + i18n.T("未下载")
+										}
+										if m.Item(name).Checked(item.ID == model.ID).Chosen() {
+											p.host.preferences().TranscriptionModel = item.ID
+											p.host.savePrefs()
+											p.err = ""
+										}
+									}
+								}).Label(i18n.T("转写模型")).Disabled(p.busy)
+								if ui.Button(c, i18n.T("管理转写模型")).Disabled(p.busy).Clicked() {
+									p.open = false
+									rs.tab = 6
+									p.host.openSettings(tabResources)
+								}
+							})
+						})
+					} else {
+						if !p.busy {
+							p.host.qaFeature().oneBotCompactModel(c)
+						}
+						ui.Text(c, i18n.T("开始后会将音频发送给当前 OneBot 模型，可能产生费用")).FontSize(13).TextColor(t.TextMuted).LineHeight(1.45)
 					}
-				}).Label(i18n.T("转写模型")).Disabled(p.busy)
-				ui.Text(c, i18n.T("本地转写支持最大 256 MiB、最长 60 分钟的音频")).FontSize(13).TextColor(c.Theme().TextMuted)
-				if ui.Button(c, i18n.T("管理转写模型")).Disabled(p.busy).Clicked() {
-					p.open = false
-					rs.tab = 6
-					p.host.openSettings(tabResources)
+					settingsSeparator(c)
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+							ui.Text(c, i18n.T("音频文件")).FontSize(14)
+							fileLabel := i18n.T("未选择文件")
+							if p.file != "" {
+								fileLabel = filepath.Base(p.file)
+							}
+							ui.Text(c, fileLabel).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(p.file)
+						})
+						if ui.Button(c, i18n.T("选择要转写的音频")).Disabled(p.busy).Shrink(0).Clicked() {
+							p.choose()
+						}
+					})
+				})
+				if p.err != "" {
+					modalBanner(c, "transcription-err", p.err, "danger", nil)
 				}
-			} else {
-				if !p.busy {
-					p.host.qaFeature().oneBotCompactModel(c)
+				if p.busy {
+					modalCard(c, "transcription-progress").Children(func() {
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Spinner(c).TextColor(t.Accent)
+							ui.Text(c, i18n.T("正在转写音频")).FontSize(13).TextColor(t.TextMuted)
+						})
+						if total := p.total.Load(); total > 0 {
+							ui.Progress(c, float64(p.completed.Load())/float64(total)).WidthPercent(100).Label(i18n.T("转写进度"))
+						}
+					})
+					c.After(150 * time.Millisecond)
 				}
-				ui.Text(c, i18n.T("开始后会将音频发送给当前 OneBot 模型，可能产生费用")).FontSize(13).TextColor(c.Theme().TextMuted)
-			}
-			if ui.Button(c, i18n.T("选择要转写的音频")).Disabled(p.busy).Clicked() {
-				p.choose()
-			}
-			if p.file != "" {
-				ui.Text(c, filepath.Base(p.file))
-			}
-			if p.err != "" {
-				ui.Text(c, p.err).TextColor(c.Theme().Danger)
-			}
-			if p.busy {
-				ui.Spinner(c)
-				if total := p.total.Load(); total > 0 {
-					ui.Progress(c, float64(p.completed.Load())/float64(total)).WidthPercent(100).Label(i18n.T("转写进度"))
+				if p.text != "" {
+					modalCard(c, "transcription-result").Children(func() {
+						ui.TextArea(c, &p.text).MinHeight(140).MaxHeight(max(140, h-460))
+					})
 				}
-				c.After(150 * time.Millisecond)
-				if ui.Button(c, i18n.T("取消")).Clicked() {
-					p.cancel()
+			})
+			ui.Row(c.Key("transcription-footer")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Spacer(c)
+				if p.busy {
+					if ui.Button(c, i18n.T("取消")).Clicked() {
+						p.cancel()
+					}
+				} else {
+					if ui.Button(c, i18n.T("关闭")).Clicked() {
+						p.open = false
+					}
+					if p.text != "" {
+						d := p.host.activeDocument()
+						canInsert := acceptsAttachments(d) && !d.ed.ReadOnly && !d.ed.Composing() && !d.sourceComposing && !d.source
+						if ui.Button(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
+							p.start()
+						}
+						if ui.PrimaryButton(c, i18n.T("插入当前笔记")).Disabled(!canInsert).Clicked() {
+							p.insert()
+						}
+					} else if ui.PrimaryButton(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
+						p.start()
+					}
 				}
-			} else if ui.Button(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
-				p.start()
-			}
-			if p.text != "" {
-				ui.TextArea(c, &p.text).MinHeight(160).MaxHeight(max(160, h-480))
-				d := p.host.activeDocument()
-				canInsert := acceptsAttachments(d) && !d.ed.ReadOnly && !d.ed.Composing() && !d.sourceComposing && !d.source
-				if ui.Button(c, i18n.T("插入当前笔记")).Disabled(!canInsert).Clicked() {
-					p.insert()
-				}
-			}
-			if ui.Button(c, i18n.T("关闭")).Clicked() {
-				p.open = false
-			}
+			})
 		})
 	})
+	styleModalPanel(c, panel)
 	if !p.open && p.cancel != nil {
 		p.cancel()
 	}

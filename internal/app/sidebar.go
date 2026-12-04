@@ -615,7 +615,19 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 		if live && f.open && f.id == sp.ID && f.edit == "name" {
 			a.spaceNameField(c, f)
 		} else if parent := a.visibleTreeParent(sp, live); parent != "" {
-			if ui.Button(c.Key("tree-parent"), parent).Grow(1).MinWidth(0).Height(24).Tooltip(parent).Clicked() {
+			t := c.Theme()
+			pb := ui.ButtonBase(c.Key("tree-parent")).Grow(1).MinWidth(0).Height(28).Padding(0, 8).Radius(controlRadius).
+				Gap(6).AlignItems(ui.Center).Justify(ui.Start).Focusable().Cursor(ui.CursorPointer).Label(parent).Tooltip(parent)
+			pInk := t.TextMuted
+			if pb.Hovered() || pb.FocusVisible() {
+				pb.Background(hoverFill(t))
+				pInk = t.Text
+			}
+			pb.Children(func() {
+				ui.Icon(c, iconFolder).FontSize(13).TextColor(pInk).Shrink(0)
+				ui.Text(c, parent).FontSize(13).FontWeight(500).TextColor(pInk).SingleLine().MinWidth(0).Grow(1)
+			})
+			if pb.Clicked() {
 				a.jumpFolder(sp, parent, false)
 			}
 		} else {

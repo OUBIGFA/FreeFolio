@@ -51,7 +51,24 @@ func (a *App) filterSearchResults(items []action) []action {
 
 func (a *App) searchFiltersView(c *ui.Context) {
 	p := &a.palette
-	ui.Row(c.Key("search-filters")).Padding(0, 16).Gap(12).Children(func() {
+	t := c.Theme()
+	pill := func(key, text string, active bool, build func(*ui.Menu)) {
+		b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, 8).Radius(controlRadius).
+			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(text)
+		ink := t.TextMuted
+		if active {
+			b.Background(navigationFill(t))
+			ink = t.Accent
+		} else if b.Hovered() || b.FocusVisible() {
+			b.Background(hoverFill(t))
+			ink = t.Text
+		}
+		b.Children(func() {
+			ui.Text(c, text).FontSize(12.5).TextColor(ink).SingleLine()
+			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(ink)
+		}).Menu(build)
+	}
+	ui.Row(c.Key("search-filters")).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 		label := i18n.T("标题和正文")
 		if p.matchField == "title" {
 			label = i18n.T("仅标题")
@@ -59,7 +76,7 @@ func (a *App) searchFiltersView(c *ui.Context) {
 		if p.matchField == "body" {
 			label = i18n.T("仅正文")
 		}
-		ui.Button(c.Key("field"), label).Menu(func(m *ui.Menu) {
+		pill("field", label, p.matchField != "", func(m *ui.Menu) {
 			for _, item := range []struct{ key, title string }{{"", "标题和正文"}, {"title", "仅标题"}, {"body", "仅正文"}} {
 				if m.Item(i18n.T(item.title)).Checked(p.matchField == item.key).Chosen() {
 					p.matchField = item.key
@@ -75,7 +92,7 @@ func (a *App) searchFiltersView(c *ui.Context) {
 				scope = sp.Name
 			}
 		}
-		ui.Button(c.Key("scope"), scope).Menu(func(m *ui.Menu) {
+		pill("scope", scope, p.scopeSpace != "" || p.scopeDir != "" || p.includeExcluded, func(m *ui.Menu) {
 			if m.Item(i18n.T("所有空间")).Chosen() {
 				p.scopeSpace, p.scopeDir = "", ""
 				p.index = 0
@@ -117,7 +134,7 @@ func (a *App) searchFiltersView(c *ui.Context) {
 		if p.recentFirst {
 			sortLabel = i18n.T("最近修改")
 		}
-		ui.Button(c.Key("sort"), sortLabel).Menu(func(m *ui.Menu) {
+		pill("sort", sortLabel, p.recentFirst, func(m *ui.Menu) {
 			if m.Item(i18n.T("相关度")).Checked(!p.recentFirst).Chosen() {
 				p.recentFirst = false
 				p.index = 0

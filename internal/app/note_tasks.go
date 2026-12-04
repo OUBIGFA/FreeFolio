@@ -261,55 +261,102 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
-	ui.Modal(c.Key("note-tasks"), &p.open, func() {
-		ui.Column(c).Width(min(760, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
-			ui.Row(c).Gap(12).Children(func() {
-				if ui.Button(c, i18n.T("全部任务")).Clicked() {
-					p.daily = false
-				}
-				if ui.Button(c, i18n.T("每日回顾")).Clicked() {
-					p.daily = true
-				}
-				if ui.Button(c, i18n.T("刷新")).Disabled(p.busy).Clicked() {
+	t := c.Theme()
+	panel := ui.Modal(c.Key("note-tasks"), &p.open, func() {
+		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "tasks-head", iconCheck, i18n.T("全部任务"), func() {
+				if iconButton(c, "tasks-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), p.busy).Size(28, 28).Clicked() {
 					p.scan()
 				}
-			})
+			}, func() { p.open = false })
+			mode := 0
+			if p.daily {
+				mode = 1
+			}
+			if segmentedChoice(c.Key("tasks-mode"), &mode, i18n.T("全部任务"), i18n.T("每日回顾")).Label(i18n.T("全部任务")).Changed() {
+				p.daily = mode == 1
+				p.editing = nil
+			}
 			if p.err != "" {
-				ui.Text(c, p.err).TextColor(c.Theme().Danger)
+				modalBanner(c, "tasks-err", p.err, "danger", nil)
 			}
 			if p.busy {
-				ui.Spinner(c)
+				modalBanner(c, "tasks-busy", i18n.T("正在扫描任务"), "accent", nil)
 			}
-			if p.editing != nil {
-				// The editor replaces the list so its save action remains visible
-				// on a short window even when the task list is long.
-			} else if p.daily {
-				p.dailyView(c, h)
-			} else {
-				ui.Row(c).Gap(16).Children(func() {
+			ui.Scroll(c.Key("tasks-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+				if p.editing != nil {
+					modalCard(c, "task-edit").Children(func() {
+						ui.Text(c, p.editing.Item.Text).FontSize(15).FontWeight(600)
+						ui.Column(c).Gap(6).Children(func() {
+							ui.Text(c, i18n.T("截止日期")).FontSize(13).TextColor(t.TextMuted)
+							ui.TextInput(c, &p.metadata.Due).Placeholder("YYYY-MM-DD").Label(i18n.T("截止日期"))
+						})
+						ui.Column(c).Gap(6).Children(func() {
+							ui.Text(c, i18n.T("提醒时间")).FontSize(13).TextColor(t.TextMuted)
+							ui.TextInput(c, &p.metadata.Reminder).Placeholder("YYYY-MM-DDTHH:MM").Label(i18n.T("提醒时间"))
+						})
+						repeatLabel := i18n.T("不重复")
+						repeatChoices := []struct{ id, label string }{{"", "不重复"}, {"daily", "每天"}, {"weekly", "每周"}, {"monthly", "每月"}}
+						for _, v := range repeatChoices {
+							if v.id == p.metadata.Repeat {
+								repeatLabel = i18n.T(v.label)
+							}
+						}
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, i18n.T("重复")).FontSize(14).Grow(1)
+							ui.MenuButton(c.Key("task-repeat"), repeatLabel, func(m *ui.Menu) {
+								for _, v := range repeatChoices {
+									if m.Item(i18n.T(v.label)).Checked(p.metadata.Repeat == v.id).Chosen() {
+										p.metadata.Repeat = v.id
+									}
+								}
+							}).Label(i18n.T("重复"))
+						})
+						ui.Checkbox(c, &p.metadata.Today, i18n.T("今天重点"))
+						ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
+							if ui.Button(c, i18n.T("取消")).Clicked() {
+								p.editing = nil
+							}
+							if ui.PrimaryButton(c, i18n.T("保存")).Clicked() {
+								p.apply(*p.editing, p.metadata, p.editing.Item.Checked)
+							}
+						})
+					})
+					return
+				}
+				if p.daily {
+					p.dailyView(c, h)
+					return
+				}
+				ui.Row(c).Gap(16).Wrap().AlignItems(ui.Center).Children(func() {
 					ui.Checkbox(c, &p.todayOnly, i18n.T("今天"))
 					ui.Checkbox(c, &p.showDone, i18n.T("显示已完成"))
 					if ui.Checkbox(c, &p.host.preferences().TaskReminders, i18n.T("应用内任务提醒")).Changed() {
 						p.host.savePrefs()
 					}
 				})
-				ui.Scroll(c.Key("task-list")).MaxHeight(h - 250).Gap(12).Children(func() {
+				modalCard(c, "task-list").Gap(0).Children(func() {
 					today := time.Now().Format("2006-01-02")
+					shown := 0
 					for _, entry := range p.items {
 						item := entry.Item
 						m := item.Metadata
 						if !p.showDone && item.Checked || p.todayOnly && !m.Today && (m.Due == "" || m.Due > today) {
 							continue
 						}
-						ui.Row(c.Key(entry.Space + entry.Rel + fmt.Sprint(item.Ordinal))).Gap(12).AlignItems(ui.Center).Children(func() {
+						if shown > 0 {
+							settingsSeparator(c)
+						}
+						shown++
+						ui.Row(c.Key(entry.Space+entry.Rel+fmt.Sprint(item.Ordinal))).MinHeight(44).Padding(4, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 							checked := item.Checked
 							if ui.Checkbox(c, &checked, item.Text).Grow(1).Changed() {
 								p.apply(entry, m, checked)
 							}
 							if m.Due != "" {
-								ui.Text(c, m.Due).FontSize(12).TextColor(c.Theme().TextMuted)
+								ui.Text(c, m.Due).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 							}
-							if ui.Button(c, i18n.T("原文")).Clicked() {
+							if quietTextButton(c, "source", i18n.T("原文")).Clicked() {
 								p.open = false
 								if p.host.openAnywhere(entry.Space, entry.Rel) {
 									d := p.host.activeDocument()
@@ -319,109 +366,132 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 									}
 								}
 							}
-							if ui.Button(c, i18n.T("设置")).Clicked() {
+							if quietTextButton(c, "edit", i18n.T("设置")).Clicked() {
 								copy := entry
 								p.editing = &copy
 								p.metadata = m
 							}
 						})
 					}
-				})
-				ui.Text(c, i18n.T("提醒仅在 FreeFolio 运行时显示")).FontSize(12).TextColor(c.Theme().TextMuted)
-			}
-			if p.editing != nil {
-				ui.Text(c, p.editing.Item.Text).FontWeight(600)
-				ui.Text(c, i18n.T("截止日期")).FontSize(13)
-				ui.TextInput(c, &p.metadata.Due).Placeholder("YYYY-MM-DD").Label(i18n.T("截止日期"))
-				ui.Text(c, i18n.T("提醒时间")).FontSize(13)
-				ui.TextInput(c, &p.metadata.Reminder).Placeholder("YYYY-MM-DDTHH:MM").Label(i18n.T("提醒时间"))
-				ui.Button(c, i18n.T("重复")).Menu(func(m *ui.Menu) {
-					for _, v := range []struct{ id, label string }{{"", "不重复"}, {"daily", "每天"}, {"weekly", "每周"}, {"monthly", "每月"}} {
-						if m.Item(i18n.T(v.label)).Checked(p.metadata.Repeat == v.id).Chosen() {
-							p.metadata.Repeat = v.id
-						}
+					if shown == 0 && !p.busy {
+						ui.Box(c).Padding(20, 12).Center().Children(func() {
+							ui.Text(c, i18n.T("没有符合条件的任务")).FontSize(13).TextColor(t.TextMuted)
+						})
 					}
 				})
-				ui.Checkbox(c, &p.metadata.Today, i18n.T("今天重点"))
-				if ui.Button(c, i18n.T("保存")).Clicked() {
-					p.apply(*p.editing, p.metadata, p.editing.Item.Checked)
+			})
+			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, i18n.T("提醒仅在 FreeFolio 运行时显示")).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+				if ui.Button(c, i18n.T("关闭")).Shrink(0).Clicked() {
+					p.open = false
 				}
-				if ui.Button(c, i18n.T("取消")).Clicked() {
-					p.editing = nil
-				}
-			}
-			if ui.Button(c, i18n.T("关闭")).Clicked() {
-				p.open = false
-			}
+			})
 		})
 	})
+	styleModalPanel(c, panel)
 }
 
 func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {
-	ui.Row(c).Gap(12).Children(func() {
-		if ui.Button(c, "‹").Clicked() {
-			p.month = p.month.AddDate(0, -1, 0)
-		}
-		ui.Text(c, p.month.Format("2006-01"))
-		if ui.Button(c, "›").Clicked() {
-			p.month = p.month.AddDate(0, 1, 0)
-		}
-	})
-	ui.Grid(c).Columns(7).Gap(4).Children(func() {
-		for _, day := range []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"} {
-			ui.Text(c, i18n.T(day)).FontSize(11).TextColor(c.Theme().TextMuted)
-		}
-		for range (int(p.month.Weekday()) + 6) % 7 {
-			ui.Box(c).Height(28)
-		}
-		for day := 1; day <= p.month.AddDate(0, 1, -1).Day(); day++ {
-			date := p.month.AddDate(0, 0, day-1).Format("2006-01-02")
-			if ui.Button(c, fmt.Sprint(day)).Clicked() {
-				p.from, p.to = date, date
+	t := c.Theme()
+	modalCard(c, "daily-calendar").Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			if iconButton(c, "prev-month", iconBack, i18n.T("上个月"), i18n.T("上个月"), false).Size(28, 28).Clicked() {
+				p.month = p.month.AddDate(0, -1, 0)
 			}
-		}
+			ui.Text(c, p.month.Format("2006-01")).FontSize(14).FontWeight(600).Grow(1).TextAlign(ui.Center)
+			if iconButton(c, "next-month", iconForward, i18n.T("下个月"), i18n.T("下个月"), false).Size(28, 28).Clicked() {
+				p.month = p.month.AddDate(0, 1, 0)
+			}
+		})
+		ui.Grid(c).Columns(7).Gap(4).Children(func() {
+			for _, day := range []string{"星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"} {
+				ui.Box(c).Height(22).Center().Children(func() {
+					ui.Text(c, i18n.T(day)).FontSize(12).TextColor(t.TextMuted)
+				})
+			}
+			for range (int(p.month.Weekday()) + 6) % 7 {
+				ui.Box(c).Height(28)
+			}
+			for day := 1; day <= p.month.AddDate(0, 1, -1).Day(); day++ {
+				date := p.month.AddDate(0, 0, day-1).Format("2006-01-02")
+				inRange := (p.from != "" && p.to != "" && date >= p.from && date <= p.to) || (p.from == date && p.to == "") || (p.to == date && p.from == "")
+				cell := ui.ButtonBase(c.Key(date)).Height(28).Radius(controlRadius).Center().Focusable().Cursor(ui.CursorPointer).Label(fmt.Sprint(day))
+				ink := t.Text
+				if inRange {
+					cell.Background(t.Accent.Alpha(0.14))
+					ink = t.Accent
+				} else if cell.Hovered() {
+					cell.Background(t.SurfaceHover)
+				}
+				cell.Children(func() {
+					ui.Text(c, fmt.Sprint(day)).FontSize(13).TextColor(ink)
+				})
+				if cell.Clicked() {
+					p.from, p.to = date, date
+				}
+			}
+		})
+		ui.Row(c).Gap(12).Children(func() {
+			ui.TextInput(c, &p.from).Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期")).Grow(1)
+			ui.TextInput(c, &p.to).Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期")).Grow(1)
+		})
 	})
-	ui.Row(c).Gap(12).Children(func() {
-		ui.TextInput(c, &p.from).Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期"))
-		ui.TextInput(c, &p.to).Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期"))
-	})
-	ui.Scroll(c.Key("daily-notes")).MaxHeight(max(120, h-470)).Gap(8).Children(func() {
+	modalCard(c, "daily-list").Gap(0).Children(func() {
+		shown := 0
 		for _, entry := range p.days {
 			if p.from != "" && entry.Date < p.from || p.to != "" && entry.Date > p.to {
 				continue
 			}
+			if shown > 0 {
+				settingsSeparator(c)
+			}
+			shown++
 			key := entry.Space + "/" + entry.Rel
 			if p.selected == nil {
 				p.selected = map[string]bool{}
 			}
 			selected := p.selected[key]
-			ui.Row(c.Key(key)).Gap(12).Children(func() {
+			ui.Row(c.Key(key)).MinHeight(40).Padding(4, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 				if ui.Checkbox(c, &selected, entry.Date+" · "+path.Base(entry.Rel)).Grow(1).Changed() {
 					p.selected[key] = selected
 				}
-				if ui.Button(c, i18n.T("打开")).Clicked() {
+				if quietTextButton(c, "open", i18n.T("打开")).Clicked() {
 					p.open = false
 					p.host.openAnywhere(entry.Space, entry.Rel)
 				}
 			})
 		}
-	})
-	if ui.Button(c, i18n.T("生成回顾草稿")).Disabled(p.generating).Clicked() {
-		p.generateReview()
-	}
-	if p.draft != "" {
-		ui.TextArea(c, &p.draft).Lines(4, 10)
-		if ui.Button(c, i18n.T("保存回顾草稿")).Clicked() {
-			sp := p.host.spaces().ActiveSpace()
-			if sp != nil {
-				raw, _ := json.Marshal(map[string]any{"space": sp.ID, "title": "Review " + time.Now().Format("2006-01-02"), "content": p.draft})
-				if _, err := p.host.handleControl(ControlRequest{Action: "doc.create", Params: raw}); err != nil {
-					p.err = err.Error()
-				} else {
-					p.draft = ""
-				}
-			}
+		if shown == 0 {
+			ui.Box(c).Padding(16, 12).Center().Children(func() {
+				ui.Text(c, i18n.T("所选范围内暂无日记")).FontSize(13).TextColor(t.TextMuted)
+			})
 		}
+	})
+	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+		if ui.Button(c, i18n.T("生成回顾草稿")).Disabled(p.generating).Clicked() {
+			p.generateReview()
+		}
+		if p.generating {
+			ui.Spinner(c).TextColor(t.Accent)
+		}
+	})
+	if p.draft != "" {
+		modalCard(c, "daily-draft").Children(func() {
+			ui.TextArea(c, &p.draft).Lines(4, 10)
+			ui.Row(c).Justify(ui.End).Children(func() {
+				if ui.PrimaryButton(c, i18n.T("保存回顾草稿")).Clicked() {
+					sp := p.host.spaces().ActiveSpace()
+					if sp != nil {
+						raw, _ := json.Marshal(map[string]any{"space": sp.ID, "title": "Review " + time.Now().Format("2006-01-02"), "content": p.draft})
+						if _, err := p.host.handleControl(ControlRequest{Action: "doc.create", Params: raw}); err != nil {
+							p.err = err.Error()
+						} else {
+							p.draft = ""
+						}
+					}
+				}
+			})
+		})
 	}
 }
 

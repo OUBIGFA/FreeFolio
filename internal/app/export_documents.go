@@ -374,27 +374,51 @@ func (x *documentExports) view(c *ui.Context) {
 	if !x.open {
 		return
 	}
-	ui.Modal(c.Key("document-export"), &x.open, func() {
-		ui.Column(c).Width(440).Padding(24).Gap(16).Children(func() {
+	w, _ := c.Size()
+	t := c.Theme()
+	var closeFn func()
+	if !x.busy {
+		closeFn = func() { x.open = false }
+	}
+	panel := ui.Modal(c.Key("document-export"), &x.open, func() {
+		ui.Column(c).Width(min(440, max(240, w-88))).Gap(16).Children(func() {
+			modalHeader(c, "export-head", iconDownload, i18n.T("导出文档"), nil, closeFn)
 			if x.busy {
-				ui.Text(c, i18n.T("正在导出文档")).FontSize(17)
-				ui.Spinner(c)
-				if ui.Button(c, i18n.T("取消")).Clicked() {
-					x.cancel.Store(true)
-				}
-			} else {
-				if x.err != "" {
-					ui.Text(c, x.err).TextColor(c.Theme().Danger)
-				}
-				for _, file := range x.files {
-					if ui.Button(c.Key(file), filepath.Base(file)).Clicked() {
-						mygo.Shell.ShowItemInFolder(file)
+				modalBanner(c, "export-busy", i18n.T("正在导出文档"), "accent", nil)
+				ui.Row(c).Justify(ui.End).Children(func() {
+					if ui.Button(c, i18n.T("取消")).Clicked() {
+						x.cancel.Store(true)
 					}
-				}
+				})
+				return
+			}
+			if x.err != "" {
+				modalBanner(c, "export-err", x.err, "danger", nil)
+			}
+			if len(x.files) > 0 {
+				modalCard(c, "export-files").Gap(4).Children(func() {
+					for _, file := range x.files {
+						row := ui.ButtonBase(c.Key(file)).Height(34).Padding(0, 8).Radius(controlRadius).
+							Gap(8).AlignItems(ui.Center).Justify(ui.Start).Focusable().Cursor(ui.CursorPointer).Label(filepath.Base(file)).Tooltip(file)
+						if row.Hovered() {
+							row.Background(t.SurfaceHover)
+						}
+						row.Children(func() {
+							ui.Icon(c, iconFile).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+							ui.Text(c, filepath.Base(file)).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+						})
+						if row.Clicked() {
+							mygo.Shell.ShowItemInFolder(file)
+						}
+					}
+				})
+			}
+			ui.Row(c).Justify(ui.End).Children(func() {
 				if ui.Button(c, i18n.T("关闭")).Clicked() {
 					x.open = false
 				}
-			}
+			})
 		})
 	})
+	styleModalPanel(c, panel)
 }

@@ -900,10 +900,10 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		settingsSection(c, []string{"", i18n.T("ComfyUI 模型"), i18n.T("ComfyUI 增强"), "ComfyUI LoRA", i18n.T("音频模型"), i18n.T("视频模型"), i18n.T("音频转写")}[s.tab])
 		if s.tab == 6 {
 			if _, ok := localresource.ASRRuntime(); !ok {
-				ui.Text(c, i18n.T("此平台暂不支持本地音频转写"))
+				settingsBanner(c, "asr-unsupported", i18n.T("此平台暂不支持本地音频转写"), "info", nil)
 				return
 			}
-			ui.Text(c, i18n.T("下载后在本机转写，无需 ComfyUI")).FontSize(13).TextColor(t.TextMuted)
+			ui.Text(c, i18n.T("下载后在本机转写，无需 ComfyUI")).FontSize(13).TextColor(t.TextMuted).Padding(0, 0, 0, 4)
 		}
 		settingsGroup(c, "comfyui-packs", func() {
 			added := false

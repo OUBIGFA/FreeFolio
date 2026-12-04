@@ -36,23 +36,27 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 	if inline {
 		return
 	}
-	ui.Text(c, i18n.T("参考音频")).FontSize(12).TextColor(o.Theme.TextMuted)
-	if n.LinkAt("reference") != "" {
-		ui.Text(c, i18n.T("使用已连接的参考音频")).FontSize(12)
-	} else {
-		if n.Params.ReferenceAudio != "" {
-			ui.Text(c, path.Base(n.Params.ReferenceAudio)).FontSize(12).SingleLine()
+	aiPropSection(c, o, "语音设置")
+	aiField(c, "moss-ref", "参考音频", func(bool) {
+		if n.LinkAt("reference") != "" {
+			ui.Text(c, i18n.T("使用已连接的参考音频")).FontSize(12)
+			return
 		}
-		ui.Row(c).Gap(8).Wrap().Children(func() {
-			if o.AI != nil && o.AI.PickReferenceAudio != nil && ui.Button(c.Key("moss-reference"), i18n.T("选择参考音频")).Disabled(disabled).Clicked() {
-				o.AI.PickReferenceAudio(id)
+		ui.Column(c).Gap(8).Children(func() {
+			if n.Params.ReferenceAudio != "" {
+				ui.Text(c, path.Base(n.Params.ReferenceAudio)).FontSize(12).SingleLine()
 			}
-			if n.Params.ReferenceAudio != "" && ui.Button(c.Key("clear-reference"), i18n.T("使用预设音色")).Disabled(disabled).Clicked() {
-				_ = b.SetAIReferenceAudio(id, "")
-			}
+			ui.Row(c).Gap(8).Wrap().Children(func() {
+				if o.AI != nil && o.AI.PickReferenceAudio != nil && ui.Button(c.Key("moss-reference"), i18n.T("选择参考音频")).Disabled(disabled).Clicked() {
+					o.AI.PickReferenceAudio(id)
+				}
+				if n.Params.ReferenceAudio != "" && ui.Button(c.Key("clear-reference"), i18n.T("使用预设音色")).Disabled(disabled).Clicked() {
+					_ = b.SetAIReferenceAudio(id, "")
+				}
+			})
+			ui.Text(c, i18n.T("参考音频支持 WAV、FLAC、MP3，最长 60 秒；长文本自动分段")).FontSize(12).TextColor(o.Theme.TextMuted)
 		})
-	}
-	ui.Text(c, i18n.T("参考音频支持 WAV、FLAC、MP3，最长 60 秒；长文本自动分段")).FontSize(12).TextColor(o.Theme.TextMuted)
+	})
 	b.aiLocalSeed(c, o, id, n, disabled)
 }
 func (b *Board) aiLocalSeed(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
@@ -72,6 +76,7 @@ func (b *Board) aiLocalSeed(c *ui.Context, o BoardOptions, id string, n *whitebo
 }
 
 func (b *Board) aiSVGFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+	aiPropSection(c, o, "矢量参数")
 	for _, field := range []struct {
 		key, label            string
 		value, min, max, step float64

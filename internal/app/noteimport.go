@@ -159,18 +159,17 @@ func (a *App) importGuideView(c *ui.Context) {
 	}
 	w, h := c.Size()
 	t := c.Theme()
-	ui.Modal(c.Key("note-import"), &s.open, func() {
-		ui.Column(c).Width(min(700, w-40)).MaxHeight(h - 56).Gap(20).Children(func() {
-			ui.Row(c.Key("import-header")).Gap(20).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-					ui.Icon(c, iconFileImport).FontSize(18).TextColor(t.Accent)
-				})
-				ui.Text(c, i18n.T("导入已有笔记")).FontSize(17).FontWeight(600).Grow(1).MinWidth(0)
-			})
-			ui.Scroll(c.Key("import-body")).Grow(1).MinHeight(0).Gap(20).Children(func() {
-				ui.Column(c.Key("import-source-card")).Background(t.Surface).Radius(panelRadius).Clip().Children(func() {
+	var closeFn func()
+	if !s.busy {
+		closeFn = func() { s.open = false }
+	}
+	panel := ui.Modal(c.Key("note-import"), &s.open, func() {
+		ui.Column(c).Width(min(700, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "import-header", iconFileImport, i18n.T("导入已有笔记"), nil, closeFn)
+			ui.Scroll(c.Key("import-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+				ui.Column(c.Key("import-source-card")).Background(t.Surface).Radius(12).Clip().Children(func() {
 					ui.Row(c).Padding(16, 20).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, i18n.T("来源位置")).FontSize(12.5).FontWeight(600).Grow(1)
+						ui.Text(c, i18n.T("来源位置")).FontSize(13).FontWeight(600).Grow(1)
 						if s.discovering {
 							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Spinner(c.Key("import-discover-spinner")).TextColor(t.Accent).Label(i18n.T("正在查找已有笔记库"))
@@ -180,24 +179,24 @@ func (a *App) importGuideView(c *ui.Context) {
 						}
 					})
 					if len(s.found) > 0 {
-						ui.Scroll(c.Key("found-libraries")).MaxHeight(min(156, h/4)).Padding(12, 16).Gap(8).Children(func() {
+						ui.Scroll(c.Key("found-libraries")).MaxHeight(min(156, h/4)).Padding(8, 16).Gap(4).Children(func() {
 							for _, found := range s.found {
 								selected := s.source == found.Path
-								row := ui.ButtonBase(c.Key(found.Path)).WidthPercent(100).Padding(12, 16).Radius(8).Gap(12).
+								row := ui.ButtonBase(c.Key(found.Path)).WidthPercent(100).Padding(12, 16).Radius(controlRadius).Gap(12).
 									AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).
 									Label(fmt.Sprintf("%s · %s · %d", found.App, found.Name, found.Documents)).Tooltip(found.Path).Disabled(s.busy)
 								if selected {
-									row.Background(t.Accent.Alpha(0.10)).Border(1, t.Accent.Alpha(0.35))
+									row.Background(t.Accent.Alpha(0.10))
 								} else if row.Hovered() {
 									row.Background(hoverFill(t))
 								}
 								row.Children(func() {
-									ui.Row(c).Padding(4, 12).Radius(8).Background(t.Background).Shrink(0).Children(func() {
-										ui.Text(c, found.App).FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+									ui.Row(c).Padding(4, 10).Radius(controlRadius).Background(t.Background).Shrink(0).Children(func() {
+										ui.Text(c, found.App).FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 									})
 									ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-										ui.Text(c, found.Name).FontSize(13).FontWeight(500).SingleLine()
-										ui.Text(c, shortPath(found.Path)).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+										ui.Text(c, found.Name).FontSize(14).FontWeight(500).SingleLine()
+										ui.Text(c, shortPath(found.Path)).FontSize(12).TextColor(t.TextMuted).SingleLine()
 									})
 									ui.Text(c, fmt.Sprintf(i18n.T("%d 篇"), found.Documents)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 									if selected {
@@ -211,12 +210,13 @@ func (a *App) importGuideView(c *ui.Context) {
 							}
 						})
 					} else if !s.discovering {
-						ui.Row(c).Padding(16, 20).Children(func() {
-							ui.Text(c, i18n.T("未自动发现已有笔记库，请手动选择文件夹或导出 ZIP")).FontSize(12).TextColor(t.TextMuted)
+						ui.Row(c).Padding(12, 20).Children(func() {
+							ui.Text(c, i18n.T("未自动发现已有笔记库，请手动选择文件夹或导出 ZIP")).FontSize(13).TextColor(t.TextMuted)
 						})
 					}
-					ui.Column(c).Padding(20, 20).Gap(12).Children(func() {
-						ui.Text(c, i18n.T("笔记来源路径")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
+					settingsSeparator(c)
+					ui.Column(c).Padding(16, 20).Gap(12).Children(func() {
+						ui.Text(c, i18n.T("笔记来源路径")).FontSize(13).FontWeight(500).TextColor(t.TextMuted)
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.TextInput(c.Key("import-source"), &s.source).Label(i18n.T("笔记来源路径")).
 								Placeholder(i18n.T("选择笔记文件夹或导出 ZIP")).Disabled(s.busy).Grow(1).MinWidth(0)
@@ -230,7 +230,7 @@ func (a *App) importGuideView(c *ui.Context) {
 					})
 				})
 
-				ui.Column(c.Key("import-target-card")).Background(t.Surface).Radius(panelRadius).Clip().Children(func() {
+				ui.Column(c.Key("import-target-card")).Background(t.Surface).Radius(12).Padding(4, 20).Clip().Children(func() {
 					var labels, ids []string
 					selected := ""
 					for _, sp := range a.state.Spaces {
@@ -258,69 +258,61 @@ func (a *App) importGuideView(c *ui.Context) {
 				})
 
 				if s.busy {
-					ui.Row(c.Key("import-busy")).Padding(20, 20).Gap(16).AlignItems(ui.Center).
-						Background(t.Accent.Alpha(0.08)).Border(1, t.Accent.Alpha(0.3)).Radius(8).Children(func() {
-						ui.Spinner(c.Key("import-spinner")).TextColor(t.Accent).Label(i18n.T("正在复制和转换笔记"))
-						ui.Text(c, i18n.T("正在复制和转换笔记")).FontSize(13).FontWeight(500)
+					modalBanner(c, "import-busy", i18n.T("正在复制和转换笔记"), "accent", func() {
+						if s.preview != nil {
+							ui.Text(c, fmt.Sprintf("%d / %d", s.done.Load(), len(s.preview.Items))).FontSize(12).TextColor(t.TextMuted)
+						}
+						if ui.Button(c, i18n.T("取消")).Height(28).Clicked() && s.cancel != nil {
+							s.cancel()
+						}
 					})
 					c.After(100 * time.Millisecond)
-					if s.preview != nil {
-						ui.Text(c, fmt.Sprintf("%d / %d", s.done.Load(), len(s.preview.Items)))
-					}
-					if ui.Button(c, i18n.T("取消")).Clicked() && s.cancel != nil {
-						s.cancel()
-					}
 				}
 				if s.preview != nil && s.previewSource == s.source && s.previewSpace == s.spaceID {
-					ui.Text(c, i18n.T("导入预演")).FontWeight(600)
-					ui.Scroll(c.Key("import-preview")).MaxHeight(220).Gap(8).Children(func() {
-						for i := range s.preview.Items {
-							item := &s.preview.Items[i]
-							selected := !item.Skip
-							label := item.Path
-							if item.Duplicate != "" {
-								label += " · " + i18n.T("已有相同内容，将创建副本")
+					modalCard(c, "import-preview-card").Children(func() {
+						ui.Text(c, i18n.T("导入预演")).FontSize(14).FontWeight(600)
+						ui.Scroll(c.Key("import-preview")).MaxHeight(220).Gap(8).Children(func() {
+							for i := range s.preview.Items {
+								item := &s.preview.Items[i]
+								selected := !item.Skip
+								label := item.Path
+								if item.Duplicate != "" {
+									label += " · " + i18n.T("已有相同内容，将创建副本")
+								}
+								if ui.Checkbox(c.Key(item.Path), &selected, label).Disabled(s.busy || s.preview.Folder != "").Changed() {
+									item.Skip = !selected
+								}
 							}
-							if ui.Checkbox(c.Key(item.Path), &selected, label).Disabled(s.busy || s.preview.Folder != "").Changed() {
-								item.Skip = !selected
+							for i, issue := range s.preview.Issues {
+								ui.Text(c.Key(i), issue.File+" · "+issue.Detail).FontSize(12).TextColor(t.TextMuted)
 							}
-						}
-						for i, issue := range s.preview.Issues {
-							ui.Text(c.Key(i), issue.File+" · "+issue.Detail).TextColor(t.TextMuted)
-						}
+						})
 					})
 				}
 				if s.err != "" {
-					ui.Row(c.Key("import-error")).Padding(16, 20).Gap(12).AlignItems(ui.Center).
-						Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.35)).Radius(8).Children(func() {
-						ui.Icon(c, iconAlert).FontSize(15).TextColor(t.Danger).Shrink(0)
-						ui.Text(c, s.err).FontSize(12.5).TextColor(t.Danger).Grow(1).MinWidth(0).LineHeight(1.45)
-					})
+					modalBanner(c, "import-error", s.err, "danger", nil)
 				}
 				if s.result != nil {
 					r := s.result
-					ui.Column(c.Key("import-result")).Background(t.Surface).Radius(panelRadius).Clip().Children(func() {
-						ui.Row(c).Padding(20, 20).Gap(16).AlignItems(ui.Center).Background(t.Success.Alpha(0.08)).Children(func() {
-							ui.Icon(c, iconCheck).FontSize(15).TextColor(t.Success).Shrink(0)
-							ui.Text(c, fmt.Sprintf(i18n.T("已导入 %d 篇文档、%d 个附件，%d 项需要查看报告"), r.Documents, r.Attachments, len(r.Issues))).FontSize(13).FontWeight(600).Grow(1)
-						})
-						ui.Row(c).Padding(16, 20).Gap(16).Children(func() {
+					modalBanner(c, "import-result-banner", fmt.Sprintf(i18n.T("已导入 %d 篇文档、%d 个附件，%d 项需要查看报告"), r.Documents, r.Attachments, len(r.Issues)), "success", nil)
+					modalCard(c, "import-result").Children(func() {
+						ui.Row(c).Gap(12).Children(func() {
 							for _, stat := range []struct {
 								label string
 								count int
 							}{{i18n.T("已导入文档"), r.Documents}, {i18n.T("已复制附件"), r.Attachments}, {i18n.T("待查看事项"), len(r.Issues)}} {
-								ui.Column(c).Grow(1).Padding(12, 16).Radius(8).Background(t.Background).Gap(4).Children(func() {
+								ui.Column(c).Grow(1).Padding(12, 16).Radius(controlRadius).Background(t.Background).Gap(4).Children(func() {
 									ui.Text(c, fmt.Sprintf("%d", stat.count)).FontSize(16).FontWeight(600)
-									ui.Text(c, stat.label).FontSize(11.5).TextColor(t.TextMuted)
+									ui.Text(c, stat.label).FontSize(12).TextColor(t.TextMuted)
 								})
 							}
 						})
 						if len(r.Issues) > 0 {
-							ui.Scroll(c.Key("import-report")).MaxHeight(min(140, max(80, h-500))).Padding(12, 20).Gap(8).Children(func() {
+							ui.Scroll(c.Key("import-report")).MaxHeight(min(140, max(80, h-500))).Gap(8).Children(func() {
 								for i, issue := range r.Issues {
 									ui.Column(c.Key(i)).Gap(4).Children(func() {
-										ui.Text(c, issue.File).FontSize(12).FontWeight(500).SingleLine()
-										ui.Text(c, issue.Detail).FontSize(11.5).TextColor(t.TextMuted).LineHeight(1.4)
+										ui.Text(c, issue.File).FontSize(13).FontWeight(500).SingleLine()
+										ui.Text(c, issue.Detail).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
 									})
 								}
 							})
@@ -328,7 +320,7 @@ func (a *App) importGuideView(c *ui.Context) {
 					})
 				}
 			})
-			ui.Row(c).Gap(12).AlignItems(ui.Center).Justify(ui.End).Children(func() {
+			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 				if s.preview != nil && ui.Button(c, i18n.T("重新扫描")).Disabled(s.busy).Clicked() {
 					s.rescan = true
 					a.runNoteImport()
@@ -358,4 +350,5 @@ func (a *App) importGuideView(c *ui.Context) {
 			})
 		})
 	})
+	styleModalPanel(c, panel)
 }

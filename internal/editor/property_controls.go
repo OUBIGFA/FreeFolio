@@ -290,7 +290,8 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 					e.setProperty(i, nil, false)
 					open = false
 				}
-				if ui.Button(c, i18n.T("完成")).Clicked() {
+				ui.Spacer(c)
+				if ui.PrimaryButton(c, i18n.T("完成")).Clicked() {
 					open = false
 				}
 			})
@@ -375,7 +376,12 @@ func (e *Editor) propertyListEditor(c *ui.Context, anchor ui.Element, i int, p p
 		propertyPopover(c, panel)
 		ui.Column(c).Gap(8).Children(func() {
 			input := ui.TextInput(c, &ps.query).Label(i18n.T("列表值")).AutoFocus()
-			if input.Submitted() || ui.Button(c, i18n.T("完成")).Clicked() {
+			submitted := input.Submitted()
+			doneClicked := false
+			ui.Row(c).Justify(ui.End).Children(func() {
+				doneClicked = ui.PrimaryButton(c, i18n.T("完成")).Clicked()
+			})
+			if submitted || doneClicked {
 				values := slices.Clone(p.values)
 				values[item] = ps.query
 				e.setProperty(i, values, true)

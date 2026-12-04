@@ -354,7 +354,9 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 		set(a.sidebarW() + step)
 		a.savePrefs()
 	}
-	resizeGrip(c, h, false, held || h.Hovered() || h.FocusVisible(), false)
+	if !(a.navigation.three && !a.settingsOpen) {
+		resizeGrip(c, h, false, held || h.Hovered() || h.FocusVisible(), false)
+	}
 }
 
 // resizerTip shows the resizer's hint beside the line, toward the document,
@@ -1061,7 +1063,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
 					ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
-						if ui.Button(c.Key("clear-recents"), i18n.T("清空最近打开")).Height(28).Clicked() {
+						if quietTextButton(c, "clear-recents", i18n.T("清空最近打开")).Clicked() {
 							a.state.ClearRecent(sp.ID)
 							a.saveState()
 						}

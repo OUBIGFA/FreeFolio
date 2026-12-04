@@ -59,10 +59,10 @@ func (p *workflowPanel) view(c *ui.Context) {
 	if !p.open {
 		return
 	}
-	_, h := c.Size()
-	ui.Modal(c.Key("workflow-entries"), &p.open, func() {
-		ui.Column(c).Width(480).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, i18n.T("自定义常用入口")).FontSize(17).FontWeight(600)
+	w, h := c.Size()
+	panel := ui.Modal(c.Key("workflow-entries"), &p.open, func() {
+		ui.Column(c).Width(min(480, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "workflow-entries-head", iconPlugins, i18n.T("自定义常用入口"), nil, func() { p.open = false })
 			items := p.items()
 			order := slices.Clone(items)
 			for _, action := range workflowActions {
@@ -70,32 +70,40 @@ func (p *workflowPanel) view(c *ui.Context) {
 					order = append(order, action.id)
 				}
 			}
-			for _, id := range order {
-				index := slices.Index(items, id)
-				selected := index >= 0
-				ui.Row(c.Key(id)).Gap(12).Children(func() {
-					if ui.Checkbox(c, &selected, workflowLabel(id)).Grow(1).Changed() {
-						if selected {
-							p.save(append(items, id))
-						} else {
-							p.save(slices.Delete(items, index, index+1))
+			ui.Scroll(c.Key("workflow-entries-body")).Grow(1).MinHeight(0).Children(func() {
+				modalCard(c, "workflow-entries-list").Gap(0).Children(func() {
+					for i, id := range order {
+						if i > 0 {
+							settingsSeparator(c)
 						}
-					}
-					if index >= 0 {
-						if ui.Button(c.Key("up"), "↑").Label(i18n.T("向前移动")).Disabled(index == 0).Clicked() {
-							items[index], items[index-1] = items[index-1], items[index]
-							p.save(items)
-						}
-						if ui.Button(c.Key("down"), "↓").Label(i18n.T("向后移动")).Disabled(index == len(items)-1).Clicked() {
-							items[index], items[index+1] = items[index+1], items[index]
-							p.save(items)
-						}
+						index := slices.Index(items, id)
+						selected := index >= 0
+						ui.Row(c.Key(id)).MinHeight(40).Padding(4, 0).Gap(12).AlignItems(ui.Center).Children(func() {
+							if ui.Checkbox(c, &selected, workflowLabel(id)).Grow(1).Changed() {
+								if selected {
+									p.save(append(items, id))
+								} else {
+									p.save(slices.Delete(items, index, index+1))
+								}
+							}
+							if index >= 0 {
+								quietReorderButtons(c, index > 0, index < len(items)-1, func(delta int) {
+									next := index + delta
+									items[index], items[next] = items[next], items[index]
+									p.save(items)
+								})
+							}
+						})
 					}
 				})
-			}
-			if ui.Button(c, i18n.T("完成")).Clicked() {
-				p.open = false
-			}
+			})
+			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Spacer(c)
+				if ui.PrimaryButton(c, i18n.T("完成")).Clicked() {
+					p.open = false
+				}
+			})
 		})
 	})
+	styleModalPanel(c, panel)
 }

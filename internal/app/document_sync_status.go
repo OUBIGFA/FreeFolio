@@ -190,7 +190,7 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 	t := c.Theme()
 	w, h := c.Size()
 	panel := ui.Modal(c.Key("document-sync-status"), &s.open, func() {
-		ui.Column(c.Key("document-sync-body")).Width(min(464, max(320, w-48))).MaxHeight(h - 56).Gap(16).Children(func() {
+		ui.Column(c.Key("document-sync-body")).Width(min(464, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			ui.Row(c.Key("document-sync-head")).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
 					ui.Icon(c, iconDocSync).FontSize(17).TextColor(t.TextMuted)
@@ -270,10 +270,7 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 				}
 			})
 			if s.err != "" {
-				ui.Row(c.Key("document-sync-error")).Background(t.Danger.Alpha(0.10)).Radius(controlRadius).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconAlert).FontSize(15).TextColor(t.Danger).Shrink(0)
-					ui.Text(c, s.err).FontSize(13).TextColor(t.Danger).LineHeight(1.45).Grow(1).MinWidth(0)
-				})
+				modalBanner(c, "document-sync-error", s.err, "danger", nil)
 			}
 			ui.Row(c.Key("document-sync-note")).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconInfo).FontSize(14).TextColor(t.TextMuted).Shrink(0)
@@ -296,5 +293,5 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	panel.Background(t.Background).Radius(panelRadius).Padding(20).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t))
+	styleModalPanel(c, panel)
 }

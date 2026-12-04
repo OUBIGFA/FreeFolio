@@ -16,8 +16,15 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const navigationRailWidth = 48
-const noteListWidth = 300
+const (
+	navigationRailWidth       = 48
+	noteListMinWidth          = 240
+	noteListCollapseThreshold = 160
+	noteListWidth             = 300
+	noteListMaxWidth          = 960
+	noteListMinDocumentWidth  = 400
+	noteListThreeColDocMin    = 680
+)
 
 type navigationHost interface {
 	preferences() *prefs.Prefs
@@ -39,40 +46,69 @@ type navigationHost interface {
 }
 
 type navigationPanel struct {
-	host                             navigationHost
-	three, listMode, tagsMode, busy  bool
-	query, folder, tag, filter, sort string
-	spaceID                          string
-	index                            *search.Index
-	key                              string
-	items                            []search.Summary
-	all                              []search.Summary
-	list                             ui.ListState
-	picked                           map[string]bool
-	anchor                           int
-	width                            float32
-	maximumWidth                     float32
-	dragging                         bool
-	dragWidth                        float32
-	tagEditing                       bool
-	tagFrom, tagTo, tagError         string
-	focusIndex                       int
+	host                                    navigationHost
+	roomForThree, three, listMode, tagsMode bool
+	busy                                    bool
+	query, folder, tag, filter, sort        string
+	spaceID                                 string
+	index                                   *search.Index
+	key                                     string
+	items                                   []search.Summary
+	all                                     []search.Summary
+	list                                    ui.ListState
+	picked                                  map[string]bool
+	anchor                                  int
+	width                                   float32
+	maximumWidth                            float32
+	dragging                                bool
+	dragWidth, dragStartWidth               float32
+	tagEditing                              bool
+	tagFrom, tagTo, tagError                string
+	focusIndex                              int
 }
 
 // Layout chooses columns from actual remaining room, preserving the user's
 // list state while the middle column joins the sidebar in small windows.
 func (p *navigationPanel) layout(width, sidebar, reserved float32, folded bool) {
-	previous := p.three
-	p.width = p.host.preferences().NoteListWidth
-	if p.width == 0 {
-		p.width = noteListWidth
+	prevRoom := p.roomForThree
+	p.roomForThree = !folded && width-sidebar-reserved >= noteListWidth+noteListThreeColDocMin
+	hidden := p.host.preferences().NoteListHidden
+	p.three = p.roomForThree && !hidden
+	p.maximumWidth = max(noteListMinWidth, min(noteListMaxWidth, width-sidebar-reserved-noteListMinDocumentWidth))
+	preferred := p.host.preferences().NoteListWidth
+	if preferred == 0 {
+		preferred = noteListWidth
 	}
-	p.width = min(600, max(240, p.width))
-	p.maximumWidth = max(240, min(600, width-sidebar-reserved-680))
-	p.three = !folded && width-sidebar-reserved-p.width >= 680
-	if previous && !p.three {
+	p.width = min(p.maximumWidth, max(noteListMinWidth, preferred))
+	if prevRoom && !p.roomForThree && !hidden {
 		p.listMode = true
 	}
+}
+
+func (p *navigationPanel) collapseColumn() {
+	p.host.preferences().NoteListHidden = true
+	p.listMode = false
+	p.dragging = false
+	p.host.savePrefs()
+}
+
+func (p *navigationPanel) expandColumn() {
+	p.host.preferences().NoteListHidden = false
+	p.listMode = false
+	p.host.savePrefs()
+}
+
+func (p *navigationPanel) toggleIcon(expand bool) *ui.SVG {
+	if p.host.preferences().SidebarLeft {
+		if expand {
+			return iconPanelLeftOpen
+		}
+		return iconPanelLeftClose
+	}
+	if expand {
+		return iconPanelRightOpen
+	}
+	return iconPanelRightClose
 }
 
 func (p *navigationPanel) refresh() {
@@ -174,22 +210,58 @@ func (p *navigationPanel) refresh() {
 }
 
 func (p *navigationPanel) tools(c *ui.Context) {
-	ui.Row(c.Key("navigation-tools")).PaddingX(12).Gap(4).Children(func() {
-		if ui.Button(c.Key("notes"), i18n.T("笔记")).Label(i18n.T("笔记列表")).Grow(1).Clicked() {
+	t := c.Theme()
+	ui.Row(c.Key("navigation-tools")).PaddingX(20).Gap(4).AlignItems(ui.Center).Children(func() {
+		tab := func(key, text, label string, active bool, onClick func()) {
+			b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, 8).Radius(controlRadius).
+				AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label)
+			ink := t.TextMuted
+			if active {
+				b.Background(navigationFill(t))
+				ink = t.Accent
+			} else if b.Pressed() {
+				b.Background(t.SurfacePressed)
+				ink = t.Text
+			} else if b.Hovered() || b.FocusVisible() {
+				b.Background(hoverFill(t))
+				ink = t.Text
+			}
+			b.Children(func() { ui.Text(c, text).FontSize(12.5).FontWeight(500).TextColor(ink).SingleLine() })
+			if b.Clicked() {
+				onClick()
+			}
+		}
+		tab("notes", i18n.T("笔记"), i18n.T("笔记列表"), !p.three && p.listMode && !p.tagsMode, func() {
 			p.listMode = !p.listMode
 			p.tagsMode = false
-		}
-		if ui.Button(c.Key("tags"), i18n.T("标签")).Clicked() {
+		})
+		tab("tags", i18n.T("标签"), i18n.T("标签"), p.tagsMode && (!p.three || p.listMode), func() {
 			p.tagsMode = !p.tagsMode
 			p.listMode = true
+		})
+		ui.Spacer(c)
+		workflows := ui.ButtonBase(c.Key("workflows")).Height(28).Padding(0, 8).Radius(controlRadius).
+			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("常用入口"))
+		wInk := t.TextMuted
+		if workflows.Hovered() || workflows.FocusVisible() {
+			workflows.Background(hoverFill(t))
+			wInk = t.Text
 		}
-		ui.MenuButton(c.Key("workflows"), i18n.T("常用入口"), func(m *ui.Menu) {
+		workflows.Children(func() {
+			ui.Text(c, i18n.T("常用入口")).FontSize(12.5).TextColor(wInk).SingleLine()
+			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(wInk)
+		}).Menu(func(m *ui.Menu) {
 			for _, item := range workflowActions {
 				if m.Item(i18n.T(item.label)).Chosen() {
 					p.host.navigationAction(item.id)
 				}
 			}
 		})
+		if p.roomForThree && p.host.preferences().NoteListHidden {
+			if iconButton(c, "expand-note-list", p.toggleIcon(true), i18n.T("展开笔记列表"), i18n.T("展开笔记列表"), false).Size(28, 28).Clicked() {
+				p.expandColumn()
+			}
+		}
 	})
 }
 
@@ -234,28 +306,35 @@ func (p *navigationPanel) rail(c *ui.Context) {
 func (p *navigationPanel) view(c *ui.Context) {
 	p.refresh()
 	t := c.Theme()
-	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(12).Gap(8).Children(func() {
+	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(12, 16).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("笔记列表")).FontSize(15).FontWeight(600).Grow(1)
-			ui.Text(c, fmt.Sprint(len(p.items))).TextColor(t.TextMuted)
-			ui.MenuButton(c.Key("options"), "…", func(m *ui.Menu) {
-				m.Submenu(i18n.T("排序方式"), func(sub *ui.Menu) {
-					for _, v := range []struct{ id, label string }{{"", "最近修改"}, {"oldest", "最早修改"}, {"created", "最近创建"}, {"created-oldest", "最早创建"}, {"name", "标题 A–Z"}, {"name-desc", "标题 Z–A"}} {
-						if sub.Item(i18n.T(v.label)).Checked(p.sort == v.id).Chosen() {
-							p.sort = v.id
+			ui.Text(c, i18n.T("笔记列表")).FontSize(15).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+			ui.Text(c, fmt.Sprint(len(p.items))).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
+			ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
+				iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+					m.Submenu(i18n.T("排序方式"), func(sub *ui.Menu) {
+						for _, v := range []struct{ id, label string }{{"", "最近修改"}, {"oldest", "最早修改"}, {"created", "最近创建"}, {"created-oldest", "最早创建"}, {"name", "标题 A–Z"}, {"name-desc", "标题 Z–A"}} {
+							if sub.Item(i18n.T(v.label)).Checked(p.sort == v.id).Chosen() {
+								p.sort = v.id
+							}
 						}
+					})
+					m.Submenu(i18n.T("筛选"), func(sub *ui.Menu) {
+						for _, v := range []struct{ id, label string }{{"", "全部"}, {"pinned", "置顶"}, {"tagged", "有标签"}, {"untagged", "无标签"}} {
+							if sub.Item(i18n.T(v.label)).Checked(p.filter == v.id).Chosen() {
+								p.filter = v.id
+							}
+						}
+					})
+					if m.Item(i18n.T("紧凑列表")).Checked(p.host.preferences().NoteListCompact).Chosen() {
+						p.host.preferences().NoteListCompact = !p.host.preferences().NoteListCompact
+						p.host.savePrefs()
 					}
 				})
-				m.Submenu(i18n.T("筛选"), func(sub *ui.Menu) {
-					for _, v := range []struct{ id, label string }{{"", "全部"}, {"pinned", "置顶"}, {"tagged", "有标签"}, {"untagged", "无标签"}} {
-						if sub.Item(i18n.T(v.label)).Checked(p.filter == v.id).Chosen() {
-							p.filter = v.id
-						}
+				if p.three {
+					if iconButton(c, "collapse-note-list", p.toggleIcon(false), i18n.T("收起笔记列表"), i18n.T("收起笔记列表"), false).Shrink(0).Clicked() {
+						p.collapseColumn()
 					}
-				})
-				if m.Item(i18n.T("紧凑列表")).Checked(p.host.preferences().NoteListCompact).Chosen() {
-					p.host.preferences().NoteListCompact = !p.host.preferences().NoteListCompact
-					p.host.savePrefs()
 				}
 			})
 		})
@@ -264,24 +343,45 @@ func (p *navigationPanel) view(c *ui.Context) {
 		if p.folder != "" {
 			label = p.folder
 		}
-		ui.MenuButton(c.Key("folder"), label, func(m *ui.Menu) {
-			if m.Item(i18n.T("全部文件夹")).Chosen() {
-				p.folder = ""
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			fb := ui.ButtonBase(c.Key("folder")).Height(28).Grow(1).MinWidth(0).Padding(0, 8).Radius(controlRadius).
+				Gap(6).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label)
+			ink := t.TextMuted
+			if p.folder != "" {
+				fb.Background(navigationFill(t))
+				ink = t.Accent
+			} else if fb.Hovered() || fb.FocusVisible() {
+				fb.Background(hoverFill(t))
+				ink = t.Text
 			}
-			folders := map[string]bool{}
-			for _, item := range p.all {
-				for dir := path.Dir(item.Path); dir != "." && dir != ""; dir = path.Dir(dir) {
-					folders[dir] = true
+			fb.Children(func() {
+				ui.Icon(c, iconFolder).FontSize(14).TextColor(ink).Shrink(0)
+				ui.Text(c, label).FontSize(12.5).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
+				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(ink).Shrink(0)
+			}).Menu(func(m *ui.Menu) {
+				if m.Item(i18n.T("全部文件夹")).Chosen() {
+					p.folder = ""
 				}
-			}
-			var paths []string
-			for dir := range folders {
-				paths = append(paths, dir)
-			}
-			slices.Sort(paths)
-			for _, dir := range paths {
-				if m.Item(dir).Checked(p.folder == dir).Chosen() {
-					p.folder = dir
+				folders := map[string]bool{}
+				for _, item := range p.all {
+					for dir := path.Dir(item.Path); dir != "." && dir != ""; dir = path.Dir(dir) {
+						folders[dir] = true
+					}
+				}
+				var paths []string
+				for dir := range folders {
+					paths = append(paths, dir)
+				}
+				slices.Sort(paths)
+				for _, dir := range paths {
+					if m.Item(dir).Checked(p.folder == dir).Chosen() {
+						p.folder = dir
+					}
+				}
+			})
+			if p.tag != "" || p.filter != "" || p.query != "" {
+				if quietTextButton(c, "clear", i18n.T("清除筛选")).Clicked() {
+					p.query, p.tag, p.filter = "", "", ""
 				}
 			}
 		})
@@ -289,19 +389,18 @@ func (p *navigationPanel) view(c *ui.Context) {
 			p.tags(c)
 			return
 		}
-		if p.tag != "" || p.filter != "" || p.query != "" {
-			if ui.Button(c.Key("clear"), i18n.T("清除筛选")).Clicked() {
-				p.query, p.tag, p.filter = "", "", ""
-			}
-		}
 		if len(p.picked) > 0 {
 			p.selection(c)
 		}
 		if p.busy {
-			ui.Spinner(c).Size(20, 20)
+			ui.Row(c).Padding(12, 0).Center().Children(func() {
+				ui.Spinner(c).Size(20, 20).TextColor(t.Accent)
+			})
 		}
 		if len(p.items) == 0 && !p.busy {
-			ui.Text(c, i18n.T("没有符合搜索的项目")).TextColor(t.TextMuted)
+			ui.Box(c).Padding(24, 12).Center().Children(func() {
+				ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted)
+			})
 		}
 		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).ItemKey(func(i int) any { return p.items[i].Path })
 		list.Rows(func(row ui.ListRow) {
@@ -320,20 +419,20 @@ func (p *navigationPanel) view(c *ui.Context) {
 			}
 			button.Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(8).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, title).FontSize(14).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
 						date := item.Modified
 						if p.sort == "created" || p.sort == "created-oldest" {
 							date = item.Created
 						}
 						if !date.IsZero() {
-							ui.Text(c, date.Format("01-02")).FontSize(11).TextColor(t.TextMuted).Tooltip(date.Format("2006-01-02 15:04"))
+							ui.Text(c, date.Format("01-02")).FontSize(12).TextColor(t.TextMuted).Tooltip(date.Format("2006-01-02 15:04"))
 						}
 					})
 					if !p.host.preferences().NoteListCompact {
-						ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted).SingleLine()
+						ui.Text(c, item.Snippet).FontSize(13).TextColor(t.TextMuted).SingleLine()
 						if len(item.Tags) > 0 {
-							ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+							ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(12).TextColor(t.TextMuted).SingleLine()
 						}
 					}
 				})
@@ -394,9 +493,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 }
 
 func (p *navigationPanel) selection(c *ui.Context) {
-	ui.Row(c).Gap(8).Children(func() {
-		ui.Text(c, fmt.Sprintf(i18n.T("已选择 %d 项"), len(p.picked))).Grow(1)
-		ui.MenuButton(c, "…", func(m *ui.Menu) {
+	t := c.Theme()
+	ui.Row(c).Background(t.SurfaceHover).Radius(controlRadius).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, fmt.Sprintf(i18n.T("已选择 %d 项"), len(p.picked))).FontSize(13).Grow(1).MinWidth(0)
+		iconButton(c, "batch-actions", iconEllipsis, i18n.T("批量操作"), i18n.T("批量操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
 			var paths []string
 			for _, item := range p.items {
 				if p.picked[item.Path] {
@@ -405,7 +505,7 @@ func (p *navigationPanel) selection(c *ui.Context) {
 			}
 			p.host.navigationBatch(m, paths)
 		})
-		if ui.Button(c, i18n.T("取消选择")).Clicked() {
+		if quietTextButton(c, "cancel-pick", i18n.T("取消选择")).Clicked() {
 			p.picked = nil
 		}
 	})
@@ -419,18 +519,25 @@ func (p *navigationPanel) resizer(c *ui.Context) {
 		h.Left(0)
 	}
 	set := func(w float32) {
-		p.width = min(p.maximumWidth, max(240, w))
+		p.width = min(p.maximumWidth, max(noteListMinWidth, w))
 		p.host.preferences().NoteListWidth = p.width
 	}
-	if dx, _, held := h.Dragged(); held {
+	dx, _, held := h.Dragged()
+	if held {
 		if !p.dragging {
 			p.dragging = true
 			p.dragWidth = p.width
+			p.dragStartWidth = p.host.preferences().NoteListWidth
 		}
 		if !p.host.preferences().SidebarLeft {
 			dx = -dx
 		}
 		p.dragWidth += dx
+		if p.dragWidth < noteListCollapseThreshold {
+			p.host.preferences().NoteListWidth = p.dragStartWidth
+			p.collapseColumn()
+			return
+		}
 		set(p.dragWidth)
 	} else if p.dragging {
 		p.dragging = false
@@ -448,6 +555,7 @@ func (p *navigationPanel) resizer(c *ui.Context) {
 		set(p.width + 16)
 		p.host.savePrefs()
 	}
+	resizeGrip(c, h, false, held || h.Hovered() || h.FocusVisible(), p.dragging && p.dragWidth < noteListMinWidth)
 }
 
 func (p *navigationPanel) tags(c *ui.Context) {
@@ -455,25 +563,54 @@ func (p *navigationPanel) tags(c *ui.Context) {
 	if sp == nil {
 		return
 	}
+	t := c.Theme()
 	tags := p.host.liveIndex().PropertyTagsIn(sp.ID)
-	ui.Scroll(c.Key("tags")).Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("tags")).Grow(1).MinHeight(0).Gap(4).Children(func() {
+		if len(tags) == 0 {
+			ui.Box(c).Padding(24, 12).Center().Children(func() {
+				ui.Text(c, i18n.T("空间内暂无标签")).FontSize(13).TextColor(t.TextMuted)
+			})
+			return
+		}
 		for _, tag := range tags {
-			ui.Row(c.Key(tag.Name)).Gap(8).Children(func() {
-				if ui.Button(c.Key("select"), fmt.Sprintf("%s  %d", tag.Name, tag.Count)).Height(36).Grow(1).Clicked() {
+			row := ui.Row(c.Key(tag.Name)).Height(36).Padding(0, 4, 0, 12).Radius(controlRadius).Gap(8).AlignItems(ui.Center)
+			active := strings.EqualFold(p.tag, tag.Name)
+			if active {
+				row.Background(t.Accent.Alpha(0.10))
+			} else if row.Hovered() {
+				row.Background(t.SurfaceHover)
+			}
+			row.Children(func() {
+				pick := ui.ButtonBase(c.Key("select")).Grow(1).MinWidth(0).Height(36).Gap(8).AlignItems(ui.Center).
+					Justify(ui.Start).Focusable().Cursor(ui.CursorPointer).Label(fmt.Sprintf("%s  %d", tag.Name, tag.Count))
+				pick.Children(func() {
+					ink := t.TextMuted
+					if active {
+						ink = t.Accent
+					}
+					ui.Icon(c, iconHash).FontSize(14).TextColor(ink).Shrink(0)
+					ui.Text(c, tag.Name).FontSize(14).Grow(1).MinWidth(0).SingleLine()
+					ui.Text(c, fmt.Sprint(tag.Count)).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
+				})
+				if pick.Clicked() {
 					p.tag = tag.Name
 					p.tagsMode = false
 				}
-				ui.MenuButton(c.Key("actions"), "…", func(m *ui.Menu) {
-					if m.Item(i18n.T("重命名")).Chosen() {
-						p.tagEditing = true
-						p.tagFrom, p.tagTo = tag.Name, tag.Name
-						p.tagError = ""
-					}
-					if m.Item(i18n.T("移除标签分配")).Chosen() {
-						p.tagEditing = true
-						p.tagFrom, p.tagTo = tag.Name, ""
-						p.tagError = ""
-					}
+				actions := ui.Row(c.Key("tag-actions")).Shrink(0)
+				revealOnIntent(row, actions)
+				actions.Children(func() {
+					iconButton(c, "actions", iconEllipsis, i18n.T("标签操作"), i18n.T("标签操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+						if m.Item(i18n.T("重命名")).Chosen() {
+							p.tagEditing = true
+							p.tagFrom, p.tagTo = tag.Name, tag.Name
+							p.tagError = ""
+						}
+						if m.Item(i18n.T("移除标签分配")).Chosen() {
+							p.tagEditing = true
+							p.tagFrom, p.tagTo = tag.Name, ""
+							p.tagError = ""
+						}
+					})
 				})
 			})
 		}
@@ -484,13 +621,16 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 	if !p.tagEditing {
 		return
 	}
-	ui.Modal(c.Key("navigation-tag"), &p.tagEditing, func() {
-		ui.Column(c).Width(400).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, p.tagFrom).FontSize(18).FontWeight(600)
-			ui.TextInput(c.Key("name"), &p.tagTo).Label(i18n.T("新的标签名"))
-			ui.Text(c, i18n.T("留空移除属性标签，正文与笔记保留")).FontSize(12)
+	w, _ := c.Size()
+	panel := ui.Modal(c.Key("navigation-tag"), &p.tagEditing, func() {
+		ui.Column(c).Width(min(400, max(240, w-88))).Gap(16).Children(func() {
+			modalHeader(c, "tag-edit-head", iconHash, p.tagFrom, nil, func() { p.tagEditing = false })
+			modalCard(c, "tag-edit-card").Children(func() {
+				ui.TextInput(c.Key("name"), &p.tagTo).Label(i18n.T("新的标签名"))
+				ui.Text(c, i18n.T("留空移除属性标签，正文与笔记保留")).FontSize(13).TextColor(c.Theme().TextMuted)
+			})
 			if p.tagError != "" {
-				ui.Text(c, p.tagError).TextColor(c.Theme().Danger)
+				modalBanner(c, "tag-edit-err", p.tagError, "danger", nil)
 			}
 			ui.Row(c).Justify(ui.End).Gap(12).Children(func() {
 				if ui.Button(c, i18n.T("取消")).Clicked() {
@@ -507,4 +647,5 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 			})
 		})
 	})
+	styleModalPanel(c, panel)
 }

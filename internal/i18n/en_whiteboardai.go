@@ -483,4 +483,6 @@ var enWhiteboardAI = map[string]string{
 	"设为输出":                                 "Set as output",
 	"已选输出":                                 "Selected output",
 	"未下载":                                  "Not downloaded",
+	"语音设置":                                 "Voice settings",
+	"矢量参数":                                 "Vector parameters",
 }

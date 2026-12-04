@@ -131,34 +131,46 @@ func (p *mergePanel) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
-	ui.Modal(c.Key("merge-notes"), &p.open, func() {
-		ui.Column(c).Width(min(760, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
-			ui.Text(c, i18n.T("合并笔记")).FontSize(18).FontWeight(600)
-			ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("新笔记标题"))
-			ui.Scroll(c.Key("source-order")).MaxHeight(150).Children(func() {
-				for i, rel := range p.paths {
-					ui.Row(c.Key(rel)).Gap(8).Children(func() {
-						ui.Text(c, rel).Grow(1)
-						if ui.Button(c, "↑").Disabled(i == 0).Clicked() {
-							p.paths[i], p.paths[i-1] = p.paths[i-1], p.paths[i]
-							p.rebuild()
-						}
-						if ui.Button(c, "↓").Disabled(i == len(p.paths)-1).Clicked() {
-							p.paths[i], p.paths[i+1] = p.paths[i+1], p.paths[i]
-							p.rebuild()
+	t := c.Theme()
+	panel := ui.Modal(c.Key("merge-notes"), &p.open, func() {
+		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "merge-head", iconFile, i18n.T("合并笔记"), nil, func() { p.open = false })
+			ui.Scroll(c.Key("merge-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+				modalCard(c, "merge-config").Children(func() {
+					ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("新笔记标题"))
+					settingsSeparator(c)
+					ui.Text(c, i18n.T("合并顺序")).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
+					ui.Scroll(c.Key("source-order")).MaxHeight(150).Gap(0).Children(func() {
+						for i, rel := range p.paths {
+							if i > 0 {
+								settingsSeparator(c)
+							}
+							ui.Row(c.Key(rel)).MinHeight(36).Padding(2, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, rel).FontSize(13).SingleLine().Grow(1).MinWidth(0)
+								quietReorderButtons(c, i > 0, i < len(p.paths)-1, func(delta int) {
+									p.paths[i], p.paths[i+delta] = p.paths[i+delta], p.paths[i]
+									p.rebuild()
+								})
+							})
 						}
 					})
-				}
+					ui.Text(c, i18n.T("创建新笔记，保留原笔记与附件")).FontSize(12).TextColor(t.TextMuted)
+				})
+				modalCard(c, "merge-preview-card").Children(func() {
+					ui.Text(c, i18n.T("内容预览")).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
+					ui.Scroll(c.Key("preview")).Height(min(220, max(120, h-460))).Children(func() {
+						ui.Text(c, p.preview).FontSize(13).TextColor(t.Text)
+					})
+				})
 			})
-			ui.Text(c, i18n.T("创建新笔记，保留原笔记与附件")).TextColor(c.Theme().TextMuted)
-			ui.Scroll(c.Key("preview")).Height(240).Children(func() { ui.Text(c, p.preview).FontSize(13) })
 			if p.err != "" {
-				ui.Text(c, p.err).TextColor(c.Theme().Danger)
+				modalBanner(c, "merge-err", p.err, "danger", nil)
 			}
-			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
+			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c, i18n.T("重新预览")).Clicked() {
 					p.rebuild()
 				}
+				ui.Spacer(c)
 				if ui.Button(c, i18n.T("取消")).Clicked() {
 					p.open = false
 				}
@@ -168,4 +180,5 @@ func (p *mergePanel) view(c *ui.Context) {
 			})
 		})
 	})
+	styleModalPanel(c, panel)
 }

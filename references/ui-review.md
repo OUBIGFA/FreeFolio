@@ -1,0 +1,35 @@
+# 界面设计一致性核查记录
+
+记录每次对照 [界面设计规范](../docs/ui-design.md) 对界面代码进行的核查终点与结论。后续新增功能或调整界面时，从本文件末行记录的提交之后增量对比，不重复核查已完成统一的部分。
+
+## 增量核查方法
+
+```sh
+# 1. 从末行“核查终点提交”之后查看涉及界面的提交与改动文件
+git log --format='%h %ad %s' --date=short <上次核查提交>..HEAD -- cmd/freefolio internal/app internal/editor internal/mindmap
+git diff --stat <上次核查提交>..HEAD -- cmd/freefolio internal/app internal/editor internal/mindmap
+
+# 2. 对新增或改动的界面逐项对照 docs/ui-design.md（令牌、圆角、阴影、间距、分层、交互、三点菜单与弹窗结构）
+# 3. 修改完成后生成并查看受影响页面的浅色、深色、窄窗口快照，再在本文件末尾追加一行
+```
+
+## 标准界面原语（新增界面直接复用）
+
+| 位置 | 原语 / 组件 | 用途 |
+| --- | --- | --- |
+| `internal/app/modal_chrome.go` | `styleModalPanel` | 弹窗统一面板底色（`t.Background`）、`panelRadius`、`Padding(20)`、`1px t.Border`、单层 `floatShadow` |
+| `internal/app/modal_chrome.go` | `modalHeader` | 弹窗固定顶栏：24×24 透明图标区、16/600 标题、右侧操作、28×28 关闭按钮 |
+| `internal/app/modal_chrome.go` | `modalCard` | 弹窗内分组白卡（`t.Surface`、圆角 12、`Padding(12, 16)`、无边框） |
+| `internal/app/modal_chrome.go` | `modalBanner` | 弹窗状态条（`danger` / `success` / `accent` / `info`，无边框、`controlRadius`） |
+| `internal/app/modal_chrome.go` | `quietTextButton`、`quietReorderButtons` | 弱化次要文字按钮与紧凑排序箭头按钮 |
+| `internal/app/settings.go` | `settingsHeading`、`settingsSection`、`settingsGroup`、`settingsCard`、`settingsSeparator`、`settingsBanner`、`settingRow`、`settingDetailRow`、`toggleRow` | 设置页页面标题、分组标题、白卡、行间细线与状态条 |
+| `internal/app/brand.go` | `quietButton`、`shellAction`、`iconButton` | 标题栏/侧边栏 30×30 静默图标按钮；标准三点菜单使用 `iconButton(..., iconEllipsis, ...).Role(ui.RoleMenuButton)` |
+| `internal/editor/board_ai_view.go` | `aiField`、`aiPropSection` | 白板 AI 节点设置字段与分组标题 |
+
+## 核查记录
+
+| 核查日期 | 起点（不含） | 终点提交 | 核查与统一范围 | 结论 |
+| --- | --- | --- | --- | --- |
+| 2026-11-29 | — | `4305c49` | 确立 [界面设计规范](../docs/ui-design.md)，统一设置页分组卡片、空间栏、AI 节点与全部设置面板、图片点击控件与深浅外观模式 | 作为全部既有界面基线 |
+| 2026-12-03 | `4305c49` | `a7ea486` | 文档同步状态弹窗（`document_sync_status.go`）、文档小地图（`minimap.go`）、首页最近打开间距与层级（`view.go`） | 局部界面已对齐；其余工作流待全量核查 |
+| 2026-12-04 | `4305c49` | `8710a60` | 补齐 `4305c49` 之后全部新增/调整界面：抽取 `modal_chrome.go`；统一 11 个新增弹窗（`audio_transcription`、`asset_library`、`chat_archive`、`custom_toolbar`、`workflow_entries`、`note_tasks`、`note_merge`、`publishing`、`space_backup`、`export_documents`、`startup_recovery`、`noteimport`）；弱化首页「清空最近打开」；笔记列表最大宽度扩至 960 DIP 并支持点击收起/展开图标或拖过阈值收起为两栏；三栏模式下隐藏侧边栏与笔记列表分界处的悬停拖动指示条（保留拖动调整宽度）；统一笔记列表右上角三点菜单（30×30 `RoleMenuButton`）、筛选按钮、标签行与父目录按钮；合并「新空间的默认位置」设置行并补齐写作/导航/剪藏/外观/ASR 设置页分隔线与分组标题；统一命令栏搜索筛选胶囊；优化编辑器章节引用卡片、MOSS/SVG 节点字段与属性弹出面板 | 全部既有界面已对齐 `docs/ui-design.md`；后续只需从 `8710a60`（及本次交付提交）之后增量核查 |

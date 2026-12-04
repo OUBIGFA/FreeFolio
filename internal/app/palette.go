@@ -824,7 +824,9 @@ func (a *App) paletteView(c *ui.Context) {
 				a.searchFiltersView(c)
 			}
 			if p.folders {
-				ui.Checkbox(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
+				ui.Row(c).Padding(0, 16).Children(func() {
+					ui.Checkbox(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
+				})
 			}
 			if input.Submitted() && len(res) > 0 {
 				run(res[p.index])

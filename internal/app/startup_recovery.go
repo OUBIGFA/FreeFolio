@@ -108,10 +108,10 @@ func (r *startupRecovery) view(c *ui.Context) {
 	if !r.prompt {
 		return
 	}
-	t := c.Theme()
-	ui.Modal(c.Key("startup-recovery"), &r.prompt, func() {
-		ui.Column(c).Width(400).Padding(24).Gap(20).Radius(panelRadius).Background(t.Surface).Children(func() {
-			ui.Text(c, i18n.T("上次未完成恢复文档")).FontSize(15).FontWeight(600)
+	w, _ := c.Size()
+	panel := ui.Modal(c.Key("startup-recovery"), &r.prompt, func() {
+		ui.Column(c).Width(min(400, max(240, w-88))).Gap(20).Children(func() {
+			modalHeader(c, "recovery-head", iconHistory, i18n.T("上次未完成恢复文档"), nil, nil)
 			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
 				if ui.Button(c.Key("dismiss"), i18n.T("稍后处理")).Clicked() {
 					r.prompt = false
@@ -122,6 +122,7 @@ func (r *startupRecovery) view(c *ui.Context) {
 			})
 		})
 	})
+	styleModalPanel(c, panel)
 }
 
 // Native controls clear their persisted override when following a supported OS

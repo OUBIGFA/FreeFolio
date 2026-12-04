@@ -54,7 +54,9 @@ import (
 // Version 31 adds font weights, list navigation and optional local backup plans.
 // Absent weights use Regular; backups remain disabled until explicitly enabled.
 // Version 32 adds opt-in home recents and the selected transcription method/model.
-const CurrentVersion = 32
+// Version 33 adds NoteListHidden so users can collapse the three-column note list
+// back to two columns on wide windows; absent keeps the automatic three-column layout.
+const CurrentVersion = 33
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -116,6 +118,7 @@ type Prefs struct {
 	// standard width.
 	SidebarWidth    float32 `json:"sidebarWidth,omitempty"`
 	NoteListWidth   float32 `json:"noteListWidth,omitempty"`
+	NoteListHidden  bool    `json:"noteListHidden,omitempty"`
 	NoteListCompact bool    `json:"noteListCompact,omitempty"`
 	BackupDirectory string  `json:"backupDirectory,omitempty"`
 	BackupSpace     string  `json:"backupSpace,omitempty"`

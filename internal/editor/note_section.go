@@ -169,18 +169,22 @@ func (e *Editor) paintNoteSection(painter *ui.Painter, bounds ui.Rect, r row, th
 	box.X += bounds.X + deltaX
 	box.Y += bounds.Y + deltaY
 	box.H -= 8
-	painter.Fill(box, theme.Background, 10)
-	painter.Clip(box, 10, func() {
+	painter.Fill(box, theme.Background, 8)
+	painter.Clip(box, 8, func() {
 		if e.page.CodeFill.A > 0 {
 			painter.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 36}, e.page.CodeFill, 0)
 		}
 		painter.Line(box.X, box.Y+35.5, box.X+box.W, box.Y+35.5, 1, e.page.CodeBorder)
 		label := ui.ShapeText(r.leaf.Block.URL, ui.Font{Family: "system-ui", Size: 12}, max(20, box.W-140))
 		_, lh := label.Size()
-		painter.TextLayout(label, box.X+14, box.Y+(36-lh)/2, theme.TextMuted)
+		painter.TextLayout(label, box.X+12, box.Y+(36-lh)/2, theme.TextMuted)
 		if r.noteSection.err != "" {
-			message := ui.ShapeText(r.noteSection.err, ui.Font{Family: "system-ui", Size: 13}, max(20, box.W-28))
-			painter.TextLayout(message, box.X+14, box.Y+46, theme.TextMuted)
+			errColor := theme.Danger
+			if r.noteSection.err == i18n.T("正在读取引用章节") {
+				errColor = theme.TextMuted
+			}
+			message := ui.ShapeText(r.noteSection.err, ui.Font{Family: "system-ui", Size: 13}, max(20, box.W-24))
+			painter.TextLayout(message, box.X+12, box.Y+46, errColor)
 		} else if child := r.noteSection.editor; child != nil {
 			contentTop := r.rect.Y + deltaY + 36
 			child.Scroll.Y = min(child.contentEnd, max(0, e.Scroll.Y-contentTop))
@@ -188,7 +192,7 @@ func (e *Editor) paintNoteSection(painter *ui.Painter, bounds ui.Rect, r row, th
 			child.paint(painter, ui.Rect{X: box.X, Y: box.Y + 36, W: box.W, H: child.contentEnd}, theme, false)
 		}
 	})
-	painter.Stroke(box, e.page.CodeBorder, 10, 1)
+	painter.Stroke(box, e.page.CodeBorder, 8, 1)
 	return true
 }
 
@@ -230,13 +234,13 @@ func (e *Editor) noteSectionControls(context *ui.Context, options Options) {
 			e.openNoteSection(ref)
 		}
 		if options.RevealNoteSection != nil && box.W >= revealW+20 {
-			reveal := ui.ButtonBase(context.Key("note-reveal:"+r.leaf.Block.ID)).Absolute().Left(box.X+box.W-revealW-6).Top(box.Y+5).Size(revealW, 26).Radius(6).
+			reveal := ui.ButtonBase(context.Key("note-reveal:"+r.leaf.Block.ID)).Absolute().Left(box.X+box.W-revealW-6).Top(box.Y+5).Size(revealW, 26).Radius(8).
 				AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(i18n.T("在文件夹中显示"))
 			if reveal.Hovered() {
 				reveal.Background(e.page.Hover)
 			}
 			reveal.Children(func() {
-				ui.Text(context, i18n.T("在文件夹中显示")).FontSize(11).TextColor(context.Theme().TextMuted).SingleLine()
+				ui.Text(context, i18n.T("在文件夹中显示")).FontSize(12).TextColor(context.Theme().TextMuted).SingleLine()
 			})
 			if reveal.Clicked() {
 				options.RevealNoteSection(ref)

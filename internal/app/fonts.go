@@ -779,7 +779,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				}
 				weights := fs.weights[fontlibrary.FamilyKey(family)]
 				ui.Row(c.Key("font-weight-row")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.T("字体粗细")).FontSize(13)
+					ui.Text(c, i18n.T("字体粗细")).FontSize(13).TextColor(t.TextMuted)
 					ui.Button(c.Key("font-weight"), fontWeightLabel(weight)).Disabled(len(weights) == 0).Menu(func(m *ui.Menu) {
 						for _, value := range weights {
 							if m.Item(fontWeightLabel(value)).Checked(value == weight).Chosen() {

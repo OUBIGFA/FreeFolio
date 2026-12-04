@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -21,13 +23,13 @@ func (w *writingPanel) readingPreset(name string) {
 }
 func (w *writingPanel) readingSettings(c *ui.Context) {
 	settingRow(c, "reading-preset", i18n.T("阅读预设"), "", func() {
-		ui.Button(c, i18n.T("选择")).Menu(func(m *ui.Menu) {
+		ui.MenuButton(c.Key("reading-preset"), i18n.T("选择"), func(m *ui.Menu) {
 			for _, item := range []struct{ id, label string }{{"", "常规阅读"}, {"reading", "长文阅读"}, {"code", "代码阅读"}} {
 				if m.Item(i18n.T(item.label)).Chosen() {
 					w.readingPreset(item.id)
 				}
 			}
-		})
+		}).Label(i18n.T("阅读预设"))
 	})
 }
 func (w *writingPanel) spaceDefaults(c *ui.Context) {
@@ -36,12 +38,16 @@ func (w *writingPanel) spaceDefaults(c *ui.Context) {
 	if parent == "" {
 		parent = w.host.appConfig().DocumentsDir
 	}
-	settingDetailRow(c, "space-parent", i18n.T("新空间默认位置"), shortPath(parent), func() {
-		if ui.Button(c, i18n.T("选择文件夹")).Clicked() {
+	settingDetailRow(c, "documents", i18n.T("新空间的默认位置"), shortPath(parent), func() {
+		if ui.Button(c.Key("open"), i18n.T("在文件管理器中显示")).Tooltip(parent).Clicked() {
+			os.MkdirAll(parent, 0o755)
+			revealDir(parent)
+		}
+		if ui.Button(c.Key("choose-parent"), i18n.T("选择文件夹")).Clicked() {
 			win := w.host.window()
 			if win != nil {
 				go func() {
-					files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("新空间默认位置"), Directory: true})
+					files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("新空间的默认位置"), Directory: true})
 					win.Update(func() {
 						if err != nil {
 							w.host.notify("选择文件夹失败，%v", err)
@@ -55,7 +61,7 @@ func (w *writingPanel) spaceDefaults(c *ui.Context) {
 				}()
 			}
 		}
-		if ui.Button(c, i18n.T("恢复默认")).Clicked() {
+		if p.NewSpaceParent != "" && ui.Button(c.Key("reset-parent"), i18n.T("恢复默认")).Clicked() {
 			p.NewSpaceParent = ""
 			w.host.savePrefs()
 		}

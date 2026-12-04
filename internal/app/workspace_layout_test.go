@@ -226,6 +226,32 @@ func TestWorkspaceHomeRecentHierarchyAndAlignment(t *testing.T) {
 	}
 }
 
+func TestWorkspaceHomeClearRecentsStaysQuiet(t *testing.T) {
+	app, tester := newTestApp(t)
+	app.prefs.ShowRecentDocuments = true
+	app.open("Journal/Ideas.md")
+	app.open("Welcome.md")
+	app.closeShownDoc()
+	settle(tester)
+
+	clearBtn, ok := tester.Find("清空最近打开")
+	if !ok || clearBtn.W < 16 || clearBtn.H < 16 {
+		t.Fatalf("missing clear-recents button: %v", clearBtn)
+	}
+	frame := tester.Image()
+	bg := frame.RGBAAt(int(clearBtn.X)-4, int(clearBtn.Y+clearBtn.H/2))
+	if inside := frame.RGBAAt(int(clearBtn.X)+2, int(clearBtn.Y)+2); inside != bg {
+		t.Fatalf("clear-recents button has a filled background at rest: inside=%v bg=%v", inside, bg)
+	}
+	if err := tester.Click("清空最近打开"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if tester.HasText("清空最近打开") {
+		t.Fatal("clearing recents did not hide the empty recent list")
+	}
+}
+
 func TestWorkspaceHomeSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render space home")
 	for _, tc := range []struct {

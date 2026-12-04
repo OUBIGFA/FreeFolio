@@ -1,9 +1,11 @@
 package app
 
 import (
+	"testing"
+	"time"
+
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
-	"testing"
 )
 
 func TestNavigationColumnsFollowAvailableRoom(t *testing.T) {
@@ -67,5 +69,133 @@ func TestNavigationKeyboardKeepsListFocus(t *testing.T) {
 	tt.Frame()
 	if len(a.navigation.items) < 2 || a.doc.rel != a.navigation.items[1].Path {
 		t.Fatalf("arrow did not navigate list: %s", a.doc.rel)
+	}
+}
+
+func TestNavigationNoteListSupportsWideWidth(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1800, 900)
+	a.prefs.NoteListWidth = 800
+	settle(tt)
+	if a.navigation.width != 800 {
+		t.Fatalf("wide note list width = %g, want 800", a.navigation.width)
+	}
+	a.prefs.NoteListWidth = 1200
+	settle(tt)
+	if a.navigation.width != noteListMaxWidth {
+		t.Fatalf("clamped note list max = %g, want %d", a.navigation.width, noteListMaxWidth)
+	}
+	tt.SetSize(1300, 900)
+	settle(tt)
+	if got := a.navigation.width; got > 1300-a.sidebarW()-noteListMinDocumentWidth {
+		t.Fatalf("note list width %g left less than 400 DIP for document", got)
+	}
+	if a.prefs.NoteListWidth != 1200 {
+		t.Fatalf("temporary window clamp overwrote preferred width: %g", a.prefs.NoteListWidth)
+	}
+}
+
+func TestNavigationNoteListCollapseByIconAndExpand(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	settle(tt)
+	if !a.navigation.three {
+		t.Fatal("expected 3-column mode on wide window")
+	}
+	if err := tt.Click("收起笔记列表"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if a.navigation.three || !a.prefs.NoteListHidden || a.navigation.listMode {
+		t.Fatalf("did not collapse to 2 columns: three=%v hidden=%v listMode=%v", a.navigation.three, a.prefs.NoteListHidden, a.navigation.listMode)
+	}
+	if !tt.HasText("Welcome") {
+		t.Fatal("collapsed 2-column sidebar did not restore full file tree")
+	}
+	saved, err := a.prefStore.Load()
+	if err != nil || !saved.NoteListHidden {
+		t.Fatalf("NoteListHidden not persisted: %+v, %v", saved, err)
+	}
+	if err := tt.Click("展开笔记列表"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !a.navigation.three || a.prefs.NoteListHidden {
+		t.Fatalf("did not expand back to 3 columns: three=%v hidden=%v", a.navigation.three, a.prefs.NoteListHidden)
+	}
+}
+
+func TestNavigationNoteListCollapseByDrag(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	a.prefs.NoteListWidth = 360
+	settle(tt)
+	edge, ok := tt.Find("调整笔记列表宽度")
+	if !ok {
+		t.Fatal("missing note list resizer")
+	}
+	x, y := edge.X+edge.W/2, edge.Y+edge.H/2
+	tt.Press(x, y)
+	tt.Move(x+120, y)
+	tt.Frame()
+	tt.Move(x+250, y)
+	tt.Frame()
+	tt.Release(x+250, y)
+	settle(tt)
+	if a.navigation.three || !a.prefs.NoteListHidden {
+		t.Fatalf("dragging past threshold did not collapse note list: three=%v hidden=%v", a.navigation.three, a.prefs.NoteListHidden)
+	}
+	if a.prefs.NoteListWidth != 360 {
+		t.Fatalf("collapse by drag lost pre-drag width: %g", a.prefs.NoteListWidth)
+	}
+}
+
+func TestNavigationSidebarResizerHidesGripInThreeColumn(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	tt.Move(10, 10)
+	settle(tt)
+	if !a.navigation.three {
+		t.Fatal("expected 3-column mode")
+	}
+	edge, ok := tt.Find("调整侧边栏宽度")
+	if !ok {
+		t.Fatal("missing sidebar resizer")
+	}
+	cx, cy := edge.X+edge.W/2, edge.Y+edge.H/2
+	before := tt.Image().At(int(cx), int(cy))
+	tt.Move(cx, cy)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if got := tt.Image().At(int(cx), int(cy)); got != before {
+		t.Fatalf("sidebar resizer painted hover grip in 3-column mode: got %v, want %v", got, before)
+	}
+	beforeW := a.sidebarW()
+	dragDelta := float32(40)
+	if !a.prefs.SidebarLeft {
+		dragDelta = -dragDelta
+	}
+	tt.Press(cx, cy)
+	tt.Move(cx+dragDelta, cy)
+	tt.Frame()
+	tt.Release(cx+dragDelta, cy)
+	settle(tt)
+	if a.sidebarW() == beforeW {
+		t.Fatalf("dragging sidebar resizer in 3-column mode did not resize sidebar (width stayed %g)", beforeW)
+	}
+	a.prefs.NoteListHidden = true
+	tt.Move(10, 10)
+	settle(tt)
+	edge2, ok := tt.Find("调整侧边栏宽度")
+	if !ok {
+		t.Fatal("missing sidebar resizer in 2-column mode")
+	}
+	cx2, cy2 := edge2.X+edge2.W/2, edge2.Y+edge2.H/2
+	before2 := tt.Image().At(int(cx2), int(cy2))
+	tt.Move(cx2, cy2)
+	tt.Advance(200 * time.Millisecond)
+	tt.Frame()
+	if got := tt.Image().At(int(cx2), int(cy2)); got == before2 {
+		t.Fatalf("2-column mode lost hover grip on sidebar resizer (pixel stayed %v)", before2)
 	}
 }

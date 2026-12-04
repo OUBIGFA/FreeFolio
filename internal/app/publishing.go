@@ -402,86 +402,122 @@ func (p *publishingPanel) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
+	t := c.Theme()
 	ready := p.builtKey != "" && p.builtKey == p.settingsKey() && !p.busy
-	ui.Modal(c.Key("publishing"), &p.open, func() {
-		ui.Column(c).Width(min(980, w-48)).Height(min(780, h-48)).Padding(24).Gap(12).Children(func() {
-			label := i18n.T("分享图片与海报")
-			if p.mode == "publish" {
-				label = i18n.T("带排版复制")
-			}
-			ui.Text(c, label).FontSize(18).FontWeight(600)
-			ui.Row(c).Gap(12).Children(func() {
-				ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("标题")).Grow(1)
-				if p.mode != "publish" {
-					ui.MenuButton(c.Key("template"), i18n.T("版式模板"), func(m *ui.Menu) {
-						for _, v := range []struct{ id, label string }{{"note", "完整笔记"}, {"poster", "海报"}, {"quote", "摘录卡片"}, {"code", "代码卡片"}} {
-							if m.Item(i18n.T(v.label)).Checked(p.template == v.id).Chosen() {
-								p.template = v.id
-								p.preview = nil
-								p.image = nil
-							}
+	templateChoices := []struct{ id, label string }{{"note", "完整笔记"}, {"poster", "海报"}, {"quote", "摘录卡片"}, {"code", "代码卡片"}}
+	templateLabel := i18n.T("完整笔记")
+	for _, v := range templateChoices {
+		if v.id == p.template {
+			templateLabel = i18n.T(v.label)
+			break
+		}
+	}
+	titleText := i18n.T("分享图片与海报")
+	headIcon := iconImage
+	if p.mode == "publish" {
+		titleText = i18n.T("带排版复制")
+		headIcon = iconCopy
+	}
+	panel := ui.Modal(c.Key("publishing"), &p.open, func() {
+		ui.Column(c).Width(min(960, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
+			modalHeader(c, "publishing-head", headIcon, titleText, nil, func() { p.open = false })
+			ui.Scroll(c.Key("publishing-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+				modalCard(c, "publishing-config").Children(func() {
+					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("标题")).Grow(1).MinWidth(0)
+						if p.mode != "publish" {
+							ui.MenuButton(c.Key("template"), templateLabel, func(m *ui.Menu) {
+								for _, v := range templateChoices {
+									if m.Item(i18n.T(v.label)).Checked(p.template == v.id).Chosen() {
+										p.template = v.id
+										p.preview = nil
+										p.image = nil
+									}
+								}
+							}).Label(i18n.T("版式模板"))
+						} else if ui.Button(c, i18n.T("生成预览")).Disabled(p.busy).Shrink(0).Clicked() {
+							p.build()
 						}
 					})
+					if p.mode != "publish" {
+						ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
+							ui.MenuButton(c.Key("pub-width"), fmt.Sprintf("%d px", p.width), func(m *ui.Menu) {
+								for _, v := range []int{480, 720, 1080} {
+									if m.Item(fmt.Sprintf("%d px", v)).Checked(p.width == v).Chosen() {
+										p.width = v
+									}
+								}
+							}).Label(i18n.T("宽度"))
+							ui.MenuButton(c.Key("pub-size"), fmt.Sprintf("%d px", p.fontSize), func(m *ui.Menu) {
+								for _, v := range []int{14, 18, 24, 32} {
+									if m.Item(fmt.Sprintf("%d px", v)).Checked(p.fontSize == v).Chosen() {
+										p.fontSize = v
+									}
+								}
+							}).Label(i18n.T("字号"))
+							ui.Checkbox(c, &p.dark, i18n.T("深色"))
+							ui.Spacer(c)
+							if ui.Button(c, i18n.T("生成预览")).Disabled(p.busy).Clicked() {
+								p.build()
+							}
+						})
+						if p.template != "note" {
+							ui.TextInput(c.Key("subtitle"), &p.subtitle).Label(i18n.T("副标题")).Placeholder(i18n.T("副标题"))
+							ui.TextInput(c.Key("body"), &p.body).Multiline(true).Height(104).Label(i18n.T("卡片正文"))
+						}
+					}
+				})
+				if p.busy {
+					modalCard(c, "publishing-busy").Children(func() {
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Spinner(c).TextColor(t.Accent)
+							ui.Text(c, i18n.T("正在生成预览")).FontSize(13).TextColor(t.TextMuted).Grow(1)
+							if ui.Button(c, i18n.T("取消")).Clicked() && p.cancel != nil {
+								p.cancel()
+							}
+						})
+					})
+				}
+				if p.preview != nil {
+					bw, bh := p.preview.Size()
+					modalCard(c, "publishing-preview").Children(func() {
+						ui.Scroll(c.Key("preview")).MaxHeight(max(160, h-380)).AlignItems(ui.Center).Children(func() {
+							imgW := min(float32(600), max(240, w-120))
+							ui.Image(c, p.preview).Width(imgW).Height(imgW * float32(bh) / float32(bw))
+						})
+					})
+				}
+				if p.html != "" {
+					if p.previewEditor != nil {
+						modalCard(c, "publishing-html-preview").Children(func() {
+							ui.Column(c.Key("html-preview")).MinHeight(140).MaxHeight(max(160, h-420)).Children(func() {
+								editor.View(c, p.previewEditor, editor.Options{Width: min(880, max(240, w-120)), Column: -1, Theme: documentTheme(false), Page: pageStyle(false), LoadImage: func(u string) editor.ImageResource { return p.previewImages[u] }})
+							})
+						})
+					}
+					modalCard(c, "publishing-picgo").Children(func() {
+						ui.Text(c, i18n.T("本地图片已嵌入副本，公众号等平台可能需要公开图片地址")).FontSize(12).TextColor(t.TextMuted)
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.TextInput(c.Key("picgo"), &p.endpoint).Label("PicGo").Grow(1).MinWidth(0)
+							if ui.Button(c, i18n.T("上传图片并替换发布副本链接")).Disabled(p.busy).Shrink(0).Clicked() {
+								p.publishImages()
+							}
+						})
+						ui.Text(c, i18n.T("上传后图片可被公开访问，原笔记不会修改")).FontSize(12).TextColor(t.TextMuted)
+					})
+				}
+				if p.err != "" {
+					modalBanner(c, "publishing-err", p.err, "danger", nil)
+				}
+				if p.result != "" {
+					modalBanner(c, "publishing-result", p.result, "success", nil)
 				}
 			})
-			if p.mode != "publish" {
-				ui.Row(c).Gap(12).Children(func() {
-					ui.MenuButton(c, i18n.T("宽度"), func(m *ui.Menu) {
-						for _, v := range []int{480, 720, 1080} {
-							if m.Item(fmt.Sprint(v)).Chosen() {
-								p.width = v
-							}
-						}
-					})
-					ui.MenuButton(c, i18n.T("字号"), func(m *ui.Menu) {
-						for _, v := range []int{14, 18, 24, 32} {
-							if m.Item(fmt.Sprint(v)).Chosen() {
-								p.fontSize = v
-							}
-						}
-					})
-					ui.Checkbox(c, &p.dark, i18n.T("深色"))
-				})
-				if p.template != "note" {
-					ui.TextInput(c.Key("subtitle"), &p.subtitle).Label(i18n.T("副标题"))
-					ui.TextInput(c.Key("body"), &p.body).Multiline(true).Height(120).Label(i18n.T("卡片正文"))
+			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				if ui.Button(c, i18n.T("关闭")).Clicked() {
+					p.open = false
 				}
-			}
-			if ui.Button(c, i18n.T("生成预览")).Disabled(p.busy).Clicked() {
-				p.build()
-			}
-			if p.busy {
-				ui.Spinner(c)
-				if ui.Button(c, i18n.T("取消")).Clicked() && p.cancel != nil {
-					p.cancel()
-				}
-			}
-			if p.preview != nil {
-				bw, bh := p.preview.Size()
-				ui.Scroll(c.Key("preview")).Grow(1).MinHeight(0).Children(func() {
-					ui.Image(c, p.preview).Width(min(600, w-100)).Height(min(600, w-100) * float32(bh) / float32(bw))
-				})
-			}
-			if p.html != "" {
-				if p.previewEditor != nil {
-					ui.Column(c.Key("html-preview")).Grow(1).MinHeight(120).Children(func() {
-						editor.View(c, p.previewEditor, editor.Options{Width: min(880, w-96), Column: -1, Theme: documentTheme(false), Page: pageStyle(false), LoadImage: func(u string) editor.ImageResource { return p.previewImages[u] }})
-					})
-				}
-				ui.Text(c, i18n.T("本地图片已嵌入副本，公众号等平台可能需要公开图片地址")).FontSize(12).TextColor(c.Theme().TextMuted)
-				ui.TextInput(c.Key("picgo"), &p.endpoint).Label("PicGo")
-				ui.Text(c, i18n.T("上传后图片可被公开访问，原笔记不会修改")).FontSize(12)
-				if ui.Button(c, i18n.T("上传图片并替换发布副本链接")).Disabled(p.busy).Clicked() {
-					p.publishImages()
-				}
-			}
-			if p.err != "" {
-				ui.Text(c, p.err).TextColor(c.Theme().Danger)
-			}
-			if p.result != "" {
-				ui.Text(c, p.result).FontSize(12)
-			}
-			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
+				ui.Spacer(c)
 				if p.mode == "publish" {
 					if ui.Button(c, i18n.T("导出发布 HTML")).Disabled(p.html == "" || !ready).Clicked() {
 						p.save("html")
@@ -495,7 +531,7 @@ func (p *publishingPanel) view(c *ui.Context) {
 							p.save(kind)
 						}
 					}
-					if ui.Button(c, i18n.T("复制图片")).Disabled(p.image == nil || !ready).Clicked() {
+					if ui.PrimaryButton(c, i18n.T("复制图片")).Disabled(p.image == nil || !ready).Clicked() {
 						var b bytes.Buffer
 						if err := png.Encode(&b, p.image); err != nil {
 							p.err = err.Error()
@@ -507,6 +543,7 @@ func (p *publishingPanel) view(c *ui.Context) {
 			})
 		})
 	})
+	styleModalPanel(c, panel)
 }
 
 func (p *publishingPanel) settingsKey() string {
