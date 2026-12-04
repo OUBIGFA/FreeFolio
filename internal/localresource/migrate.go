@@ -70,7 +70,10 @@ func CollectMigratableFiles(root string) ([]MigrationItem, int64, bool) {
 	if up, ok := UpscaleRuntime(); ok {
 		addCandidate(up.File, up.Size, up.SHA, false)
 	}
-	for _, pack := range ComfyPacks {
+	if rt, ok := ASRRuntime(); ok {
+		addCandidate(rt.File, rt.Size, rt.SHA, false)
+	}
+	for _, pack := range append(append([]ResourcePack(nil), ComfyPacks...), ASRModels...) {
 		for _, pf := range pack.ResourceFiles() {
 			addCandidate(pf.RelPath, pf.Size, pf.SHA, strings.HasPrefix(pf.RelPath, "comfyui/"))
 		}

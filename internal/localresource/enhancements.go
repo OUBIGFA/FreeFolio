@@ -4,6 +4,9 @@ import "strings"
 
 // ResourceTab groups downloads by how they are used, independently of engine.
 func (p ResourcePack) ResourceTab() int {
+	if p.Kind == "asr" {
+		return 6
+	}
 	if strings.HasPrefix(p.Kind, "audio-") {
 		return 4
 	}

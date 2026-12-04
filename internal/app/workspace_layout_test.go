@@ -162,6 +162,7 @@ func TestNarrowSettingsUseFullWidthForContent(t *testing.T) {
 
 func TestWorkspaceHomeResumesOnlyItsOwnDocuments(t *testing.T) {
 	app, tester := newTestApp(t)
+	app.prefs.ShowRecentDocuments = true
 	app.open("Journal/Ideas.md")
 	app.open("Welcome.md")
 	app.closeShownDoc()
@@ -181,6 +182,7 @@ func TestWorkspaceHomeResumesOnlyItsOwnDocuments(t *testing.T) {
 
 func TestWorkspaceHomeRecentHierarchyAndAlignment(t *testing.T) {
 	app, tester := newTestApp(t)
+	app.prefs.ShowRecentDocuments = true
 	app.open("Journal/Ideas.md")
 	app.open("Welcome.md")
 	app.closeShownDoc()
@@ -238,6 +240,7 @@ func TestWorkspaceHomeSnapshot(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			app, tester := newTestApp(t)
+			app.prefs.ShowRecentDocuments = true
 			if err := vault.Write(root(app), "Notes/Weekly/Design Review.md", "# Design Review\n"); err != nil {
 				t.Fatal(err)
 			}

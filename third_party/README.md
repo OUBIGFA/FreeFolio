@@ -238,3 +238,5 @@ Nowen is a behavior reference only: no Nowen GPL source or tests are included.
 [EdgeEver](edgeever/README.md) is also a behavior reference only. Navigation,
 publishing copies, import adapters and workspace backup workflows are independent
 FreeFolio implementations; no EdgeEver AGPL code, tests or assets are included.
+
+Optional local audio transcription uses [sherpa-onnx and four pinned ONNX model exports](asr/README.md). The runtime and model files are downloaded on request, with licenses and SHA-256 records retained separately from FreeFolio's MIT code.

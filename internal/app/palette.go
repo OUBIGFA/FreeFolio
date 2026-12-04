@@ -785,6 +785,9 @@ func (a *App) paletteView(c *ui.Context) {
 	}
 	panel := ui.Modal(c.Key("palette"), &p.open, func() {
 		res := a.results()
+		// TextInput can change query later in this frame; headings must describe
+		// the result snapshot, not the next query's yet-unbuilt groups.
+		grouped := strings.TrimSpace(p.query) != "" && !p.bookmarks
 		if p.query != p.lastQuery {
 			p.lastQuery, p.index, p.confirm, p.reveal = p.query, 0, "", true
 		}
@@ -843,7 +846,6 @@ func (a *App) paletteView(c *ui.Context) {
 			ui.Scroll(c.Key("palette-results")).Role(ui.RoleListBox).Label(i18n.T("搜索结果")).MaxHeight(resultHeight).MinHeight(0).Children(func() {
 				duplicates := make(map[[5]string]int)
 				lastSpace, lastFolder := "", ""
-				grouped := strings.TrimSpace(p.query) != "" && !p.bookmarks
 				for i, act := range res {
 					if grouped && act.doc.rel != "" {
 						dir := path.Dir(act.doc.rel)

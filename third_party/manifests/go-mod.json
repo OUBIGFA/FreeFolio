@@ -1,6 +1,6 @@
 {
-  "goModSha256": "36afddedca5a7781a6c0bcc52f3be097131d368a351440e5b87b7a9551a11358",
-  "goSumSha256": "9a3122a671467c1a164b123a34fe0a925d450d7fd19f382b7f6dc73b2e7f393c",
+  "goModSha256": "c8ea034185adbbb8470239ada2bd750866a8da04713a6e435b96cec5305d2bdb",
+  "goSumSha256": "c89d6437e2ab48ce045ff152944b4123ffb3baf302f9f8234e5fac4141d33e08",
   "modules": [
     {
       "module": "github.com/clipperhouse/uax29/v2",
@@ -30,16 +30,6 @@
       "archiveHash": "h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=",
       "goModHash": "h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=",
       "spdxLicenseId": "Apache-2.0",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
-      "module": "github.com/egoist/mygo",
-      "version": "v0.10.0",
-      "relation": "transitive",
-      "sourceUrl": "https://github.com/egoist/mygo",
-      "archiveHash": "h1:HpLUrlh6WES+4VYbz5K0TvUSw/v8PSdjT/ttiUYrBFM=",
-      "goModHash": "h1:Hw9sxdSQ4tHuehHw5Q6alR1qTS8kgv3oSFxEejg+7qo=",
-      "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
@@ -157,9 +147,19 @@
       "version": "v0.0.0-20180919140131-cfd07d671de6",
       "relation": "transitive",
       "sourceUrl": "https://github.com/icza/mighty",
-      "archiveHash": "",
+      "archiveHash": "h1:8UsGZ2rr2ksmEru6lToqnXgA8Mz1DP11X4zSJ159C3k=",
       "goModHash": "h1:xQig96I1VNBDIWGCdTt54nHt6EeI639SmHycLYL7FkA=",
       "spdxLicenseId": "Apache-2.0",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/jfreymuth/oggvorbis",
+      "version": "v1.0.6",
+      "relation": "indirect",
+      "sourceUrl": "https://github.com/jfreymuth/oggvorbis",
+      "archiveHash": "h1:tDsGSDyyvonacsvge6mUP9lN4T+7PZZ/CnTUcEtoQbI=",
+      "goModHash": "h1:B7bS+pWCtjSqks+24YBvmwTL6YbMWx15/Jx2lXlXFfc=",
+      "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
@@ -175,7 +175,7 @@
     {
       "module": "github.com/mewkiz/flac",
       "version": "v1.0.14",
-      "relation": "indirect",
+      "relation": "direct",
       "sourceUrl": "https://github.com/mewkiz/flac",
       "archiveHash": "h1:hyRGAM8NCKznoPmIi9zz2jyO+nfmxY2ErqBnHZ+gxh4=",
       "goModHash": "h1:HfPYDA+oxjyuqMu2V+cyKcxF51KM6incpw5eZXmfA6k=",

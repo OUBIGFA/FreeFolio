@@ -67,6 +67,7 @@ func (st *State) DetachExternal() bool {
 	st.Spaces = slices.DeleteFunc(st.Spaces, func(s *Space) bool { return s.IsExternal() })
 	st.Favorites = slices.DeleteFunc(st.Favorites, func(f Favorite) bool { return f.Space == ExternalID })
 	st.Bookmarks = slices.DeleteFunc(st.Bookmarks, func(b Bookmark) bool { return b.Space == ExternalID })
+	st.ClearRecent(ExternalID)
 	for _, s := range st.Spaces {
 		if s.Split != nil {
 			for i, p := range s.Split.Panes {

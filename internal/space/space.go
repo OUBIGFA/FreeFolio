@@ -353,6 +353,11 @@ func (st *State) Renamed(spaceID, from, to string) {
 		s.Renamed(from, to)
 	}
 	re := renamer(from, to)
+	for i, f := range st.Recent {
+		if f.Space == spaceID {
+			st.Recent[i].Path = re(f.Path)
+		}
+	}
 	for i, f := range st.Favorites {
 		if f.Space == spaceID {
 			st.Favorites[i].Path = re(f.Path)
@@ -373,6 +378,7 @@ func (st *State) Forget(spaceID, rel string) {
 	}
 	st.Favorites = slices.DeleteFunc(st.Favorites, func(f Favorite) bool { return f.Space == spaceID && under(f.Path, rel) })
 	st.Bookmarks = slices.DeleteFunc(st.Bookmarks, func(b Bookmark) bool { return b.Space == spaceID && under(b.Path, rel) })
+	st.Recent = slices.DeleteFunc(st.Recent, func(f Favorite) bool { return f.Space == spaceID && under(f.Path, rel) })
 }
 
 // MovedAcross follows a file or folder that moved from the path from of
@@ -381,6 +387,11 @@ func (st *State) Forget(spaceID, rel string) {
 // folder, and the space it left forgets it.
 func (st *State) MovedAcross(fromID, from, toID, to string) {
 	re := renamer(from, to)
+	for i, f := range st.Recent {
+		if f.Space == fromID && under(f.Path, from) {
+			st.Recent[i] = Favorite{toID, re(f.Path)}
+		}
+	}
 	src, dst := st.Get(fromID), st.Get(toID)
 	if src != nil && dst != nil {
 		for _, p := range src.Expanded {
@@ -433,6 +444,10 @@ func (st *State) migrate() {
 			}
 		}
 		s.Pinned = nil
+		// Older versions kept only the last open document of each space.
+		if st.Version < 17 && s.LastOpen != "" && !s.IsExternal() {
+			st.RememberOpen(s.ID, s.LastOpen)
+		}
 	}
 }
 
@@ -453,6 +468,30 @@ type State struct {
 	FavoritesHintDismissed bool `json:"favoritesHintDismissed,omitempty"`
 	// Bookmarks are the places marked in documents, oldest first.
 	Bookmarks []Bookmark `json:"bookmarks,omitempty"`
+	// Recent is independent of the forward/back stack, newest last.
+	Recent []Favorite `json:"recent,omitempty"`
+}
+
+// RememberOpen retains a bounded, unique list across sessions and split panes.
+func (st *State) RememberOpen(spaceID, rel string) bool {
+	if st.Get(spaceID) == nil || rel == "" {
+		return false
+	}
+	f := Favorite{spaceID, rel}
+	if len(st.Recent) > 0 && st.Recent[len(st.Recent)-1] == f {
+		return false
+	}
+	st.Recent = slices.DeleteFunc(st.Recent, func(v Favorite) bool { return v == f })
+	st.Recent = append(st.Recent, f)
+	if len(st.Recent) > 100 {
+		st.Recent = slices.Clone(st.Recent[len(st.Recent)-100:])
+	}
+	return true
+}
+
+// ClearRecent only removes this space's activity, never its documents.
+func (st *State) ClearRecent(spaceID string) {
+	st.Recent = slices.DeleteFunc(st.Recent, func(f Favorite) bool { return f.Space == spaceID })
 }
 
 // CurrentVersion is the version of the state's JSON format. Version 2
@@ -478,7 +517,8 @@ type State struct {
 // Version 14 adds an optional per-space attachment directory.
 // Version 15 adds optional local attachment locations. Absent fields retain version 14 behavior.
 // Version 16 adds optional per-note assets; existing spaces retain their location.
-const CurrentVersion = 16
+// Version 17 persists recent documents separately from navigation history.
+const CurrentVersion = 17
 
 // ErrNotFound reports a space ID the state does not have.
 var ErrNotFound = errors.New("space: not found")
@@ -550,6 +590,7 @@ func (st *State) Remove(id string) error {
 	st.Spaces = slices.Delete(st.Spaces, i, i+1)
 	st.Favorites = slices.DeleteFunc(st.Favorites, func(f Favorite) bool { return f.Space == id })
 	st.Bookmarks = slices.DeleteFunc(st.Bookmarks, func(b Bookmark) bool { return b.Space == id })
+	st.ClearRecent(id)
 	if st.Active == id {
 		st.Active = ""
 		if len(st.Spaces) > 0 {

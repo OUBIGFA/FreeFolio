@@ -17,9 +17,13 @@ func TestPackProgressShowsOwnSizeSeparateFromDependencies(t *testing.T) {
 		{"z-detail", "162.2 MiB", "底模", 170127776},
 		{"seedvr2-3b-int8", "3.22 GiB", "VAE", 3458259704},
 		{"comfy-realesrgan-anime", "17.1 MiB", "", 17938799},
+		{"sensevoice-small-int8", "228.5 MiB", "依赖", 239549735},
 	} {
 		t.Run(tc.id, func(t *testing.T) {
 			pack, _ := localresource.ComfyPack(tc.id)
+			if pack.ID == "" {
+				pack, _ = localresource.ASRModel(tc.id)
+			}
 			download, err := localresource.PackDownload(pack)
 			if err != nil {
 				t.Fatal(err)

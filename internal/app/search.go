@@ -478,8 +478,9 @@ func (a *App) recentPlaces(n int, spaceID string) []place {
 	if a.doc != nil {
 		seen[place{a.doc.space.ID, a.doc.rel}] = true
 	}
-	for i := len(a.history) - 1; i >= 0 && len(out) < n; i-- {
-		p := a.history[i]
+	for i := len(a.state.Recent) - 1; i >= 0 && len(out) < n; i-- {
+		entry := a.state.Recent[i]
+		p := place{entry.Space, entry.Path}
 		if seen[p] {
 			continue
 		}

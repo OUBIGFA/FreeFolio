@@ -4,18 +4,26 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"github.com/OUBIGFA/FreeFolio/internal/agent"
-	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/localresource"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
 )
 
 type transcriptionHost interface {
 	qaFeature() *qaState
+	preferences() *prefs.Prefs
+	savePrefs()
+	optionalResources() *resourceState
+	openSettings(string)
 	window() *mygo.Window
 	activeDocument() *document
 	backgroundResult(func() func())
@@ -28,6 +36,7 @@ type transcriptionPanel struct {
 	file, text, err, sourceName string
 	audio                       []byte
 	cancel                      context.CancelFunc
+	completed, total            atomic.Int64
 }
 
 func (p *transcriptionPanel) choose() {
@@ -42,7 +51,7 @@ func (p *transcriptionPanel) choose() {
 				p.err = err.Error()
 			} else if len(files) > 0 {
 				p.file = files[0]
-				p.text = ""
+				p.text, p.err = "", ""
 				p.audio = nil
 			}
 		})
@@ -65,41 +74,74 @@ func (p *transcriptionPanel) start() {
 	if p.busy || p.file == "" {
 		return
 	}
-	qa := p.host.qaFeature()
-	if err := qa.qaReady(); err != nil {
-		p.err = err.Error()
+	online := p.host.preferences().TranscriptionOnline
+	var provider agent.Provider
+	var settings agent.Settings
+	model, _ := p.localModel()
+	root := p.host.optionalResources().resourceDirectory()
+	timeout := 2 * time.Hour
+	if online {
+		qa := p.host.qaFeature()
+		if err := qa.qaReady(); err != nil {
+			p.err = err.Error()
+			return
+		}
+		settings = qa.qaSettings()
+		if !settings.Capabilities.Accepts("audio") || settings.Protocol != agent.Chat && settings.Protocol != agent.Gemini {
+			p.err = i18n.T("当前模型或连接不支持音频输入")
+			return
+		}
+		provider = settings.NewProvider()
+		if qa.provider != nil {
+			provider = qa.provider(settings)
+		}
+		timeout = 5 * time.Minute
+	} else if model.ID == "" || !p.host.optionalResources().installed[model.ID] {
+		p.err = i18n.T("请先下载所选转写模型")
 		return
 	}
-	settings := qa.qaSettings()
-	if !settings.Capabilities.Accepts("audio") || settings.Protocol != agent.Chat && settings.Protocol != agent.Gemini {
-		p.err = i18n.T("当前模型或连接不支持音频输入")
-		return
-	}
-	provider := settings.NewProvider()
-	if qa.provider != nil {
-		provider = qa.provider(settings)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	p.cancel = cancel
-	p.busy, p.err = true, ""
+	p.busy, p.err, p.text = true, "", ""
+	p.audio = nil
+	p.completed.Store(0)
+	p.total.Store(0)
 	file := p.file
 	p.host.backgroundResult(func() func() {
-		part, err := oneBotAttachment(file)
+		var err error
 		var text string
 		var data []byte
-		if err == nil {
-			text, err = transcribeAudio(ctx, provider, settings, part)
+		if online {
+			var part agent.ContentPart
+			part, err = oneBotAttachment(file)
+			if err == nil {
+				text, err = transcribeAudio(ctx, provider, settings, part)
+			}
+			if err == nil {
+				_, encoded, _ := strings.Cut(part.Data, ",")
+				data, err = base64.StdEncoding.DecodeString(encoded)
+			}
+		} else {
+			var chunks [][]byte
+			data, chunks, err = localAudioFile(ctx, file)
+			if err == nil {
+				text, err = localresource.Transcribe(ctx, root, model.ID, chunks, func(done, total int) {
+					p.completed.Store(int64(done))
+					p.total.Store(int64(total))
+				})
+			}
 		}
-		if err == nil {
-			_, encoded, _ := strings.Cut(part.Data, ",")
-			data, err = base64.StdEncoding.DecodeString(encoded)
+		if ctx.Err() != nil {
+			err = ctx.Err()
 		}
 		return func() {
 			cancel()
 			p.busy = false
 			p.cancel = nil
 			if err != nil {
-				p.err = err.Error()
+				if !errors.Is(err, context.Canceled) {
+					p.err = err.Error()
+				}
 				return
 			}
 			p.text, p.audio, p.sourceName = text, data, filepath.Base(file)
@@ -128,29 +170,82 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 	}
 	w, h := c.Size()
 	ui.Modal(c.Key("audio-transcription"), &p.open, func() {
-		ui.Column(c).Width(min(680, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
+		ui.Scroll(c).Width(min(680, w-48)).MaxHeight(h - 48).Padding(24).Gap(16).Children(func() {
 			ui.Text(c, i18n.T("音频转写")).FontSize(17).FontWeight(600)
+			method := 0
+			if p.host.preferences().TranscriptionOnline {
+				method = 1
+			}
+			ui.Tabs(c.Key("transcription-method"), &method, i18n.T("本地模型"), i18n.T("OneBot 在线模型")).Label(i18n.T("转写方式")).Disabled(p.busy)
+			if online := method == 1; online != p.host.preferences().TranscriptionOnline {
+				p.host.preferences().TranscriptionOnline = online
+				p.host.savePrefs()
+				p.err = ""
+			}
+			ready := true
+			if method == 0 {
+				rs := p.host.optionalResources()
+				rs.ensureResourcesInspected()
+				model, ok := p.localModel()
+				ready = ok && rs.installed[model.ID]
+				label := model.Name
+				if !ok {
+					label = i18n.T("选择模型")
+				}
+				if !ready {
+					label += " · " + i18n.T("未下载")
+				}
+				ui.MenuButton(c.Key("transcription-model"), label, func(m *ui.Menu) {
+					for _, item := range localresource.ASRModels {
+						name := item.Name
+						if !rs.installed[item.ID] {
+							name += " · " + i18n.T("未下载")
+						}
+						if m.Item(name).Checked(item.ID == model.ID).Chosen() {
+							p.host.preferences().TranscriptionModel = item.ID
+							p.host.savePrefs()
+							p.err = ""
+						}
+					}
+				}).Label(i18n.T("转写模型")).Disabled(p.busy)
+				ui.Text(c, i18n.T("本地转写支持最大 256 MiB、最长 60 分钟的音频")).FontSize(13).TextColor(c.Theme().TextMuted)
+				if ui.Button(c, i18n.T("管理转写模型")).Disabled(p.busy).Clicked() {
+					p.open = false
+					rs.tab = 6
+					p.host.openSettings(tabResources)
+				}
+			} else {
+				if !p.busy {
+					p.host.qaFeature().oneBotCompactModel(c)
+				}
+				ui.Text(c, i18n.T("开始后会将音频发送给当前 OneBot 模型，可能产生费用")).FontSize(13).TextColor(c.Theme().TextMuted)
+			}
 			if ui.Button(c, i18n.T("选择要转写的音频")).Disabled(p.busy).Clicked() {
 				p.choose()
 			}
 			if p.file != "" {
 				ui.Text(c, filepath.Base(p.file))
 			}
-			ui.Text(c, i18n.T("开始后会将音频发送给当前 OneBot 模型，可能产生费用")).FontSize(12).TextColor(c.Theme().TextMuted)
 			if p.err != "" {
 				ui.Text(c, p.err).TextColor(c.Theme().Danger)
 			}
 			if p.busy {
 				ui.Spinner(c)
+				if total := p.total.Load(); total > 0 {
+					ui.Progress(c, float64(p.completed.Load())/float64(total)).WidthPercent(100).Label(i18n.T("转写进度"))
+				}
+				c.After(150 * time.Millisecond)
 				if ui.Button(c, i18n.T("取消")).Clicked() {
 					p.cancel()
 				}
-			} else if ui.Button(c, i18n.T("开始转写")).Disabled(p.file == "").Clicked() {
+			} else if ui.Button(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
 				p.start()
 			}
 			if p.text != "" {
-				ui.TextArea(c, &p.text).MinHeight(160).MaxHeight(h - 360)
-				if ui.Button(c, i18n.T("插入当前笔记")).Disabled(!acceptsAttachments(p.host.activeDocument())).Clicked() {
+				ui.TextArea(c, &p.text).MinHeight(160).MaxHeight(max(160, h-480))
+				d := p.host.activeDocument()
+				canInsert := acceptsAttachments(d) && !d.ed.ReadOnly && !d.ed.Composing() && !d.sourceComposing && !d.source
+				if ui.Button(c, i18n.T("插入当前笔记")).Disabled(!canInsert).Clicked() {
 					p.insert()
 				}
 			}

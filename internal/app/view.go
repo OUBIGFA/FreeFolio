@@ -1057,9 +1057,15 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 			if sp == nil || a.treeErr != nil || a.treeLoading {
 				return
 			}
-			if recent := a.recentPlaces(3, sp.ID); len(recent) > 0 {
+			if recent := a.recentPlaces(3, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
 				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
-					ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Padding(0, 0, 0, 4)
+					ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
+						ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
+						if ui.Button(c.Key("clear-recents"), i18n.T("清空最近打开")).Height(28).Clicked() {
+							a.state.ClearRecent(sp.ID)
+							a.saveState()
+						}
+					})
 					ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(4).Clip().Children(func() {
 						for i, entry := range recent {
 							if i > 0 {

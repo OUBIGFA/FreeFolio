@@ -242,6 +242,9 @@ func allInspectableSingleResources() []localresource.Resource {
 	if upscale, ok := localresource.UpscaleRuntime(); ok {
 		items = append(items, upscale)
 	}
+	if asr, ok := localresource.ASRRuntime(); ok {
+		items = append(items, asr)
+	}
 	return items
 }
 
@@ -259,7 +262,7 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 	state.inspection++
 	inspection := state.inspection
 	state.installed = nil
-	packs := localresource.ComfyPacks
+	packs := append(append([]localresource.ResourcePack(nil), localresource.ComfyPacks...), localresource.ASRModels...)
 	engineDir := rs.host.preferences().ComfyUI.Dir
 	rs.host.backgroundResult(func() func() {
 		installed := map[string]bool{}
@@ -276,6 +279,10 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 			}
 			if pack.Kind == "audio-moss" {
 				runtime, ok := localresource.Runtime()
+				installed[pack.ID] = installed[pack.ID] && ok && installed[runtime.ID]
+			}
+			if pack.Kind == "asr" {
+				runtime, ok := localresource.ASRRuntime()
 				installed[pack.ID] = installed[pack.ID] && ok && installed[runtime.ID]
 			}
 			if pack.Kind == "audio-tts" {
@@ -315,7 +322,7 @@ func (rs *resourceState) resourceAction(item localresource.Resource, remove bool
 	items := []localresource.Resource{item}
 	engine, supported := localresource.Runtime()
 	upscaleEngine, _ := localresource.UpscaleRuntime()
-	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && !state.installed[engine.ID] {
+	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != "sherpa-onnx-asr" && !state.installed[engine.ID] {
 		items = append([]localresource.Resource{engine}, items...)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -440,15 +447,15 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 					mgr.Stop()
 				}
 			}
-			if err == nil && pack.Kind != "audio-moss" {
+			if err == nil && pack.Kind != "audio-moss" && pack.Kind != "asr" {
 				_, err = localresource.WriteComfyExtraModelPaths(root)
 			}
 		}
-		if mgr != nil && pack.Kind != "audio-moss" {
+		if mgr != nil && pack.Kind != "audio-moss" && pack.Kind != "asr" {
 			mgr.InvalidateCaps()
 		}
 		return func() {
-			if pack.Kind != "audio-moss" {
+			if pack.Kind != "audio-moss" && pack.Kind != "asr" {
 				state.comfyCaps = nil
 			}
 			rs.finishResourceDownload(s, err)
@@ -619,6 +626,8 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	}
 	purpose := ""
 	switch pack.Kind {
+	case "asr":
+		purpose = i18n.T(pack.Description)
 	case "ming-design", "ming-layer", "qwen-layer":
 		purpose = i18n.T(pack.Description)
 	case "rmbg3":
@@ -667,6 +676,12 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	}
 	if pack.Kind == "audio-moss" {
 		if rt, ok := localresource.Runtime(); ok {
+			detail += "\n" + fmt.Sprintf(i18n.T("另需共用运行库：%s"), formatResourceBytes(rt.Size))
+		}
+	}
+	if pack.Kind == "asr" {
+		badge = "CPU"
+		if rt, ok := localresource.ASRRuntime(); ok {
 			detail += "\n" + fmt.Sprintf(i18n.T("另需共用运行库：%s"), formatResourceBytes(rt.Size))
 		}
 	}
@@ -746,7 +761,9 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		}
 	})
 
-	ui.Tabs(c.Key("resource-tabs"), &s.tab, i18n.T("本地模型"), i18n.T("ComfyUI 模型"), i18n.T("ComfyUI 增强"), "ComfyUI LoRA", i18n.T("音频模型"), i18n.T("视频模型")).Label(i18n.T("资源类型")).Disabled(s.busy != "")
+	ui.ScrollHorizontal(c.Key("resource-tab-scroll")).WidthPercent(100).Shrink(0).Children(func() {
+		ui.Tabs(c.Key("resource-tabs"), &s.tab, i18n.T("本地模型"), i18n.T("ComfyUI 模型"), i18n.T("ComfyUI 增强"), "ComfyUI LoRA", i18n.T("音频模型"), i18n.T("视频模型"), i18n.T("音频转写")).Label(i18n.T("资源类型")).Disabled(s.busy != "")
+	})
 
 	if s.tab == 0 {
 		settingsSection(c, i18n.T("直接运行"))
@@ -859,7 +876,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 				}
 			})
 		})
-	} else if s.tab > 1 {
+	} else if s.tab > 1 && s.tab != 6 {
 		if s.comfyCaps != nil {
 			dev := s.comfyCaps.Device
 			if dev == "" {
@@ -880,10 +897,21 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		ui.Tabs(c.Key("lora-base-tabs"), &s.loraBaseTab, "Z-Image Turbo", "Qwen 2.1 Turbo", i18n.T("Qwen 2.1 普通版")).Label(i18n.T("LoRA 底模")).Disabled(s.busy != "")
 	}
 	if s.tab > 0 {
-		settingsSection(c, []string{"", i18n.T("ComfyUI 模型"), i18n.T("ComfyUI 增强"), "ComfyUI LoRA", i18n.T("音频模型"), i18n.T("视频模型")}[s.tab])
+		settingsSection(c, []string{"", i18n.T("ComfyUI 模型"), i18n.T("ComfyUI 增强"), "ComfyUI LoRA", i18n.T("音频模型"), i18n.T("视频模型"), i18n.T("音频转写")}[s.tab])
+		if s.tab == 6 {
+			if _, ok := localresource.ASRRuntime(); !ok {
+				ui.Text(c, i18n.T("此平台暂不支持本地音频转写"))
+				return
+			}
+			ui.Text(c, i18n.T("下载后在本机转写，无需 ComfyUI")).FontSize(13).TextColor(t.TextMuted)
+		}
 		settingsGroup(c, "comfyui-packs", func() {
 			added := false
-			for _, pack := range localresource.ComfyPacks {
+			packs := localresource.ComfyPacks
+			if s.tab == 6 {
+				packs = localresource.ASRModels
+			}
+			for _, pack := range packs {
 				if pack.ResourceTab() != s.tab {
 					continue
 				}

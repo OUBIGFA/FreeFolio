@@ -248,6 +248,9 @@ func (a *App) openSplit(sp *space.Space, rel string, leading bool, vertical bool
 	}
 	a.equalSplit()
 	a.focusPane(index, true)
+	if a.files == nil && d.loadErr == nil && a.state.RememberOpen(sp.ID, rel) {
+		a.saveNavigationState()
+	}
 }
 
 func (a *App) closePane(index int) {

@@ -16,7 +16,10 @@ import (
 func (rs *resourceState) setPackDownloadProgress(s *resourceTransfer, pack, download localresource.ResourcePack) {
 	s.received.Store(0)
 	s.total, s.ownStart, s.dependencyTotal, s.dependencyLabel = pack.TotalSize(), 0, 0, ""
-	if pack.BaseModel != "" || len(pack.Dependencies) > 0 {
+	if pack.Kind == "asr" {
+		s.ownStart = download.TotalSize() - pack.TotalSize()
+		s.dependencyTotal, s.dependencyLabel = s.ownStart, "依赖下载"
+	} else if pack.BaseModel != "" || len(pack.Dependencies) > 0 {
 		s.ownStart = download.TotalSize() - pack.TotalSize()
 		s.dependencyTotal, s.dependencyLabel = s.ownStart, "底模下载"
 		if len(pack.Dependencies) > 0 {

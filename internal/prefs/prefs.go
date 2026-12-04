@@ -53,7 +53,8 @@ import (
 // Absent fields preserve earlier defaults.
 // Version 31 adds font weights, list navigation and optional local backup plans.
 // Absent weights use Regular; backups remain disabled until explicitly enabled.
-const CurrentVersion = 31
+// Version 32 adds opt-in home recents and the selected transcription method/model.
+const CurrentVersion = 32
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -76,6 +77,9 @@ var Appearances = []string{"", "light", "dark"}
 
 // Prefs are the preferences.
 type Prefs struct {
+	ShowRecentDocuments      bool                         `json:"showRecentDocuments,omitempty"`
+	TranscriptionOnline      bool                         `json:"transcriptionOnline,omitempty"`
+	TranscriptionModel       string                       `json:"transcriptionModel,omitempty"`
 	TaskReminders            bool                         `json:"taskReminders,omitempty"`
 	NewSpaceParent           string                       `json:"newSpaceParent,omitempty"`
 	WorkflowEntries          []string                     `json:"workflowEntries,omitempty"`

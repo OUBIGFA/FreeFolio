@@ -202,7 +202,9 @@ type App struct {
 	// history is the documents shown, as a browser's; at is the one
 	// shown now.
 	history []place
-	at      int
+	// Startup restoration is not a new visit, especially after clearing recents.
+	restoringStartup bool
+	at               int
 
 	// sidebarHidden folds the sidebar away with ⌘\; it peeks out
 	// over the content while the pointer is at the window's edge.
@@ -408,16 +410,17 @@ func (a *App) trashItem(p string) error {
 // document on the first run.
 func New(cfg Config) (*App, error) {
 	a := &App{
-		cfg:        cfg,
-		store:      space.NewStore(filepath.Join(cfg.ConfigDir, "spaces.json")),
-		plugins:    plugin.NewManager(filepath.Join(cfg.ConfigDir, "plugins")),
-		converters: plugin.NewConverters(plugin.NewWASMHost()),
-		sessions:   make(map[string]*spaceSession),
-		openDocs:   make(map[place]*document),
-		prefStore:  prefs.Store{Path: filepath.Join(cfg.ConfigDir, "prefs.json")},
-		remote:     newRemoteImages(filepath.Join(cfg.ConfigDir, "cache", "images")),
-		bin:        trashbin.Bin{Dir: filepath.Join(cfg.ConfigDir, "trash")},
-		qa:         qaState{secrets: prefs.Secrets{Dir: filepath.Join(cfg.ConfigDir, "credentials")}},
+		restoringStartup: true,
+		cfg:              cfg,
+		store:            space.NewStore(filepath.Join(cfg.ConfigDir, "spaces.json")),
+		plugins:          plugin.NewManager(filepath.Join(cfg.ConfigDir, "plugins")),
+		converters:       plugin.NewConverters(plugin.NewWASMHost()),
+		sessions:         make(map[string]*spaceSession),
+		openDocs:         make(map[place]*document),
+		prefStore:        prefs.Store{Path: filepath.Join(cfg.ConfigDir, "prefs.json")},
+		remote:           newRemoteImages(filepath.Join(cfg.ConfigDir, "cache", "images")),
+		bin:              trashbin.Bin{Dir: filepath.Join(cfg.ConfigDir, "trash")},
+		qa:               qaState{secrets: prefs.Secrets{Dir: filepath.Join(cfg.ConfigDir, "credentials")}},
 		// The spaces fade in on coming back from the library, not at start.
 		library: library{frames: 1},
 	}
@@ -526,6 +529,7 @@ func New(cfg Config) (*App, error) {
 		a.showSpaceHome()
 	}
 	a.startupPrefetch = nil
+	a.restoringStartup = false
 	// The tour shows until it was seen once. Preferences that cannot be
 	// saved could not remember that, and would show it at every launch.
 	if !a.prefs.TourSeen && !a.prefsBroken {
@@ -550,6 +554,7 @@ func (a *App) firstRun() error {
 			return err
 		}
 		sp.LastOpen = "Welcome.md"
+		a.state.RememberOpen(sp.ID, "Welcome.md")
 		a.state.ToggleFavorite(sp.ID, "Welcome.md")
 		sp.Expanded = []string{"Journal"}
 	}
@@ -765,6 +770,9 @@ func (a *App) Run() error {
 			a.cloud.cancelCloudSync()
 			a.gitSync.cancelGit()
 			a.resources.cancelResourceDownloads()
+			if a.transcription.cancel != nil {
+				a.transcription.cancel()
+			}
 			a.chatgpt.cancelChatGPTSignIn()
 			a.resources.stopComfyUI()
 		})
@@ -1189,7 +1197,12 @@ func (a *App) show(rel string) bool { return a.showIn(a.state.ActiveSpace(), rel
 
 // showIn shows the document at rel of the space sp: the active one, or a
 // favorite's.
-func (a *App) showIn(sp *space.Space, rel string) bool {
+func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
+	defer func() {
+		if shown && !a.restoringStartup && a.files == nil && a.documentContext == 0 && a.doc != nil && a.doc.loadErr == nil && a.state.RememberOpen(sp.ID, rel) {
+			a.saveNavigationState()
+		}
+	}()
 	if sp == nil {
 		return false
 	}

@@ -6,8 +6,8 @@ require (
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/hhrutter/tiff v1.0.7 // indirect
 	github.com/icza/bitio v1.1.0 // indirect
+	github.com/jfreymuth/oggvorbis v1.0.6 // indirect
 	github.com/mattn/go-runewidth v0.0.31 // indirect
-	github.com/mewkiz/flac v1.0.14 // indirect
 	github.com/mewkiz/pkg v0.0.0-20250417130911-3f050ff8c56d // indirect
 	github.com/mewpkg/term v0.0.0-20241026122259-37a80af23985 // indirect
 	github.com/richardlehane/msoleps v1.0.3 // indirect
@@ -25,6 +25,7 @@ require (
 	github.com/getcharzp/onnxruntime_purego v1.28.0
 	github.com/go-jose/go-jose/v4 v4.1.4
 	github.com/go-text/typesetting v0.3.5
+	github.com/mewkiz/flac v1.0.14
 	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/richardlehane/mscfb v1.0.10
 	github.com/tetratelabs/wazero v1.12.0

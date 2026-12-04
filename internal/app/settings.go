@@ -483,6 +483,8 @@ func (a *App) settingsGeneral(c *ui.Context) {
 				a.savePrefs()
 			}
 		})
+		settingsSeparator(c)
+		toggleRow(c, "show-recents", i18n.T("显示最近打开"), i18n.T("在空间主页显示最近打开的文档，关闭后仍保留记录"), &a.prefs.ShowRecentDocuments, a.savePrefs)
 	})
 	a.settingsQuickNote(c)
 	settingsGroup(c, "space-defaults", func() { a.writing.spaceDefaults(c) })

@@ -292,6 +292,13 @@ func ComfyPackByModel(modelID string) (ResourcePack, bool) {
 // PackDownload includes a LoRA's base without making removal delete that base.
 // Each catalog LoRA has one complete base pack; installed files are reused.
 func PackDownload(pack ResourcePack) (ResourcePack, error) {
+	if pack.Kind == "asr" {
+		r, ok := ASRRuntime()
+		if !ok {
+			return ResourcePack{}, errors.New("local transcription is unavailable on this platform")
+		}
+		pack.Dependencies = append(pack.Dependencies, PackFile{RelPath: r.File, URL: r.URL, Size: r.Size, SHA: r.SHA})
+	}
 	if pack.Kind == "audio-moss" {
 		r, ok := Runtime()
 		if !ok {
@@ -434,7 +441,7 @@ func RemovePack(root string, pack ResourcePack, trash func(string) error) error 
 		// SeedVR2 variants share a VAE; removing one must leave the other
 		// installed variant usable. A standalone LoRA never owns its base.
 		shared := false
-		for _, other := range ComfyPacks {
+		for _, other := range append(append([]ResourcePack(nil), ComfyPacks...), ASRModels...) {
 			if other.ID == pack.ID || !PackPresent(root, other) {
 				continue
 			}
