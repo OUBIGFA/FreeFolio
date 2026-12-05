@@ -50,6 +50,7 @@ type fileSession struct {
 
 func (a *App) openLooseFile(full string) bool {
 	if a.doc != nil && a.doc.fullPath() == full && a.files != nil {
+		a.settingsOpen = false
 		return true
 	}
 	f := a.files
@@ -61,6 +62,7 @@ func (a *App) openLooseFile(full string) bool {
 			if pane.doc != nil && pane.doc.fullPath() == full {
 				a.focusPane(i, true)
 				a.palette.open = false
+				a.settingsOpen = false
 				return true
 			}
 		}
@@ -95,6 +97,9 @@ func (a *App) openLooseFile(full string) bool {
 	a.doc = openDocument(f.locations, name, text, false)
 	a.syncSplit()
 	a.palette.open = false
+	// The browser shows the file opened: the settings page, which covers the
+	// window, gives way to it.
+	a.settingsOpen = false
 	a.retireClosedDocuments(old)
 	a.restoreFilePlace(a.doc)
 	readOnly, seen := f.readOnly[name]

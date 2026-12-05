@@ -505,3 +505,31 @@ func TestSidebarEdgeDoubleClick(t *testing.T) {
 		t.Fatal("back to standard", a.sidebarW())
 	}
 }
+
+// The row being renamed is often the open, chosen one. Its name field keeps
+// the theme's text color instead of the chosen row's accent text, which is
+// white on the transparent row and made the name unreadable.
+func TestSidebarRenameFieldKeepsReadableText(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.open("Journal/Ideas.md")
+	tt.Advance(time.Second)
+	a.startRename("Journal/Ideas.md")
+	tt.Frame()
+	tt.Advance(time.Second)
+	row, ok := tt.Find("Ideas")
+	if !ok || !tt.Focused("名称") || a.newName != "Ideas" {
+		t.Fatalf("rename field not shown: row %v, %v", row, ok)
+	}
+	// Past the file icon, where the field draws the name.
+	img := tt.Image()
+	darkest := 255
+	for y := int(row.Y + 10); y < int(row.Y+row.H-10); y++ {
+		for x := int(row.X + 76); x < int(row.X+130); x++ {
+			c := img.RGBAAt(x, y)
+			darkest = min(darkest, (int(c.R)+int(c.G)+int(c.B))/3)
+		}
+	}
+	if darkest > 120 {
+		t.Fatalf("rename text is not drawn in a readable color: darkest gray %d", darkest)
+	}
+}

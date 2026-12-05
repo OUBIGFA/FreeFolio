@@ -26,11 +26,11 @@ func TestOutlineLeftWidthAndDensity(t *testing.T) {
 func TestOutlineControlsFollowDockSide(t *testing.T) {
 	e := New("# Title\n\n## Topic\n")
 	e.outlineState.left = true
-	if e.outlineToggleIcon(false) != iconPanelLeftClose || e.outlineToggleIcon(true) != iconPanelLeftOpen {
+	if e.outlineToggleIcon(false) != iconChevronLeft || e.outlineToggleIcon(true) != iconChevronRight {
 		t.Fatal("left outline arrows must follow close/open direction")
 	}
 	e.outlineState.left = false
-	if e.outlineToggleIcon(false) != iconPanelRightClose || e.outlineToggleIcon(true) != iconPanelRightOpen {
+	if e.outlineToggleIcon(false) != iconChevronRight || e.outlineToggleIcon(true) != iconChevronLeft {
 		t.Fatal("right outline arrows must follow close/open direction")
 	}
 }

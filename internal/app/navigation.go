@@ -6,6 +6,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -24,6 +25,9 @@ const (
 	noteListMaxWidth          = 960
 	noteListMinDocumentWidth  = 400
 	noteListThreeColDocMin    = 680
+	// noteListContentDelay is how long the note list waits for typing to
+	// pause before it reads the edited text into its snippets again.
+	noteListContentDelay = 600 * time.Millisecond
 )
 
 type navigationHost interface {
@@ -50,22 +54,31 @@ type navigationPanel struct {
 	host                                    navigationHost
 	roomForThree, three, listMode, tagsMode bool
 	busy                                    bool
-	query, folder, tag, filter, sort        string
-	spaceID                                 string
-	index                                   *search.Index
-	key                                     string
-	items                                   []search.Summary
-	all                                     []search.Summary
-	list                                    ui.ListState
-	picked                                  map[string]bool
-	anchor                                  int
-	width                                   float32
-	maximumWidth                            float32
-	dragging                                bool
-	dragWidth, dragStartWidth               float32
-	tagEditing                              bool
-	tagFrom, tagTo, tagError                string
-	focusIndex                              int
+	// loaded is set once a result for the space came in. Until then the list
+	// shows that it loads; afterwards a refresh keeps the rows it has.
+	loaded                           bool
+	query, folder, tag, filter, sort string
+	spaceID                          string
+	index                            *search.Index
+	key                              string
+	// pending is a newer index of the same list, waiting since pendingAt
+	// for typing to pause (noteListContentDelay).
+	pending   *search.Index
+	pendingAt time.Time
+	// reveal is the note a search opened, to scroll to once it is listed.
+	reveal                    string
+	items                     []search.Summary
+	all                       []search.Summary
+	list                      ui.ListState
+	picked                    map[string]bool
+	anchor                    int
+	width                     float32
+	maximumWidth              float32
+	dragging                  bool
+	dragWidth, dragStartWidth float32
+	tagEditing                bool
+	tagFrom, tagTo, tagError  string
+	focusIndex                int
 }
 
 // Layout chooses columns from actual remaining room, preserving the user's
@@ -99,20 +112,22 @@ func (p *navigationPanel) expandColumn() {
 	p.host.savePrefs()
 }
 
+// toggleIcon points where the note list goes: toward the sidebar's edge to
+// collapse it, toward the page to expand it.
 func (p *navigationPanel) toggleIcon(expand bool) *ui.SVG {
-	if p.host.preferences().SidebarLeft {
-		if expand {
-			return iconPanelLeftOpen
-		}
-		return iconPanelLeftClose
+	if p.host.preferences().SidebarLeft == expand {
+		return iconChevronLast
 	}
-	if expand {
-		return iconPanelRightOpen
-	}
-	return iconPanelRightClose
+	return iconChevronFirst
 }
 
-func (p *navigationPanel) refresh() {
+// refresh lists the space's notes again when what they are listed by
+// changed. The live index changes with the text of open documents only when
+// that text changes (App.liveIndex), and such a change waits for typing to
+// pause; a change of the space, filters, order, pins or files refreshes at
+// once. Either way the rows shown stay until the new ones come, so the list
+// never empties, shows a spinner or jumps while it refreshes.
+func (p *navigationPanel) refresh(c *ui.Context) {
 	sp := p.host.navigationSpace()
 	if sp == nil {
 		return
@@ -122,11 +137,22 @@ func (p *navigationPanel) refresh() {
 	if p.busy || p.index == ix && p.key == key {
 		return
 	}
+	if p.key == key && p.loaded {
+		if p.pending != ix {
+			p.pending, p.pendingAt = ix, c.Now()
+		}
+		if wait := noteListContentDelay - c.Now().Sub(p.pendingAt); wait > 0 {
+			c.After(wait)
+			return
+		}
+	}
+	p.pending = nil
 	if p.spaceID != sp.ID {
 		p.folder, p.tag = "", ""
 		p.picked = nil
 		p.spaceID = sp.ID
 		p.all, p.items = nil, nil
+		p.loaded = false
 	}
 	p.index, p.key, p.busy = ix, key, true
 	query, folder, tag, filter, order := strings.ToLower(strings.TrimSpace(p.query)), p.folder, p.tag, p.filter, p.sort
@@ -204,7 +230,7 @@ func (p *navigationPanel) refresh() {
 		return func() {
 			p.busy = false
 			if current := p.host.navigationSpace(); current != nil && current.ID == spaceID {
-				p.all, p.items = all, items
+				p.all, p.items, p.loaded = all, items, true
 			}
 		}
 	})
@@ -307,8 +333,36 @@ func (p *navigationPanel) rail(c *ui.Context) {
 	})
 }
 
+// locate scrolls the list to rel once it is listed, clearing the list's
+// filters if they hide it (searchState.locateResult).
+func (p *navigationPanel) locate(rel string) {
+	p.reveal = rel
+	p.tagsMode = false
+}
+
+// revealPending scrolls to the note to locate when the rows are current: in
+// view, before the list is built, as ListState.ScrollTo asks.
+func (p *navigationPanel) revealPending() {
+	if p.reveal == "" || p.busy || !p.loaded {
+		return
+	}
+	if i := slices.IndexFunc(p.items, func(s search.Summary) bool { return s.Path == p.reveal }); i >= 0 {
+		p.list.ScrollTo(i, ui.Center)
+		p.focusIndex = i
+		p.reveal = ""
+		return
+	}
+	if slices.ContainsFunc(p.all, func(s search.Summary) bool { return s.Path == p.reveal }) && (p.query != "" || p.folder != "" || p.tag != "" || p.filter != "") {
+		// The filters hide it: list everything, and locate it then.
+		p.query, p.folder, p.tag, p.filter = "", "", "", ""
+		return
+	}
+	p.reveal = ""
+}
+
 func (p *navigationPanel) view(c *ui.Context) {
-	p.refresh()
+	p.refresh(c)
+	p.revealPending()
 	t := c.Theme()
 	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(12, 16).Gap(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -396,12 +450,12 @@ func (p *navigationPanel) view(c *ui.Context) {
 		if len(p.picked) > 0 {
 			p.selection(c)
 		}
-		if p.busy {
+		if !p.loaded {
 			ui.Row(c).Padding(12, 0).Center().Children(func() {
 				ui.Spinner(c).Size(20, 20).TextColor(t.Accent)
 			})
 		}
-		if len(p.items) == 0 && !p.busy {
+		if len(p.items) == 0 && p.loaded {
 			ui.Box(c).Padding(24, 12).Center().Children(func() {
 				ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted)
 			})

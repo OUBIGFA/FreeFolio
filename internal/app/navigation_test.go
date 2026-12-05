@@ -2,10 +2,13 @@ package app
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
 )
@@ -287,5 +290,131 @@ func TestNavigationResizersHideGrips(t *testing.T) {
 	tt.Frame()
 	if got := tt.Image().At(int(cx2), int(cy2)); got != before2 {
 		t.Fatalf("sidebar resizer painted hover grip in 2-column mode: got %v, want %v", got, before2)
+	}
+}
+
+// Opening notes changes no searchable text: the live search index keeps its
+// identity, so the note list does not list its notes again.
+func TestNavigationListStaysWhenNotesOpen(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	a.refreshSearch()
+	settle(tt)
+	ix, rev := a.navigation.index, a.search.liveRevision
+	for _, rel := range []string{"Journal/Ideas.md", "Welcome.md", "Journal/Ideas.md"} {
+		a.navigationOpen(rel)
+		settle(tt)
+		if a.navigation.index != ix || a.search.liveRevision != rev {
+			t.Fatalf("opening %s refreshed the note list (live revision %d → %d)", rel, rev, a.search.liveRevision)
+		}
+	}
+}
+
+// Typing refreshes the note list's snippets only once typing pauses, and a
+// refresh under way keeps the rows where they are, with no loading row.
+func TestNavigationListRefreshesQuietlyWhileTyping(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	a.refreshSearch()
+	settle(tt)
+	row, ok := tt.Find("打开笔记 Ideas")
+	if !ok {
+		t.Fatal("missing list row")
+	}
+	ix := a.navigation.index
+	d := a.doc
+	d.ed.SetSelection(0, 0)
+	d.ed.RequestFocus = true
+	tt.Frame()
+	for _, s := range []string{"Q", "u", "i", "e", "t"} {
+		tt.Type(s)
+		tt.Advance(100 * time.Millisecond)
+		if a.navigation.index != ix {
+			t.Fatal("the note list refreshed while typing went on")
+		}
+	}
+	tt.Advance(noteListContentDelay)
+	tt.Frame()
+	if a.navigation.index == ix {
+		t.Fatal("the note list did not refresh after typing paused")
+	}
+	if i := slices.IndexFunc(a.navigation.items, func(s search.Summary) bool { return s.Path == d.rel }); i < 0 || !strings.Contains(a.navigation.items[i].Snippet, "Quiet") {
+		t.Fatalf("snippet missed the typed text: %+v", a.navigation.items)
+	}
+	// While a refresh runs on its goroutine, the rows stay put.
+	a.navigation.busy = true
+	tt.Frame()
+	if now, ok := tt.Find("打开笔记 Ideas"); !ok || now != row {
+		t.Fatalf("a running refresh moved the rows: %v → %v", row, now)
+	}
+	a.navigation.busy = false
+}
+
+// Before the first listing the note list says it is loading, not that
+// nothing matches.
+func TestNavigationListLoadsBeforeSayingEmpty(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	settle(tt)
+	a.navigation.loaded, a.navigation.items, a.navigation.busy = false, nil, true
+	tt.Frame()
+	if tt.HasText("没有符合搜索的项目") {
+		t.Fatal("loading list claimed nothing matches")
+	}
+	a.navigation.busy = false
+}
+
+// A note opened from search is located in the note list as in the sidebar:
+// scrolled into view, the list's filters cleared if they hid it.
+func TestNavigationListLocatesSearchResult(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	sp := a.state.ActiveSpace()
+	for i := range 40 {
+		if err := writeNative(sp.Root, fmt.Sprintf("Bulk/Note %02d.md", i), fmt.Sprintf("# Note %02d\n\nfiller", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeNative(sp.Root, "Deep/Target.md", "# Target\n\nneedle words"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.refreshSearch()
+	settle(tt)
+	a.navigation.sort = "name"
+	a.navigation.folder = "Bulk"
+	settle(tt)
+	if _, ok := tt.Find("打开笔记 Target"); ok {
+		t.Fatal("the folder filter should hide the target")
+	}
+	typeQuery(a, tt, "needle")
+	res := a.results()
+	at := slices.IndexFunc(res, func(r action) bool { return r.doc.rel == "Deep/Target.md" })
+	if at < 0 {
+		t.Fatalf("search did not find the target: %v", kinds(res))
+	}
+	a.runPaletteAction(res[at])
+	for range 3 {
+		settle(tt)
+	}
+	if a.doc == nil || a.doc.rel != "Deep/Target.md" || a.navigation.folder != "" || a.navigation.reveal != "" {
+		t.Fatalf("not located: doc %v, folder %q, reveal %q", a.doc != nil && a.doc.rel == "Deep/Target.md", a.navigation.folder, a.navigation.reveal)
+	}
+	r, ok := tt.Find("打开笔记 Target")
+	if !ok || r.H == 0 {
+		t.Fatal("the located note is not in view")
+	}
+}
+
+// The note list's collapse and expand point toward where it goes.
+func TestNavigationToggleIconsFollowSide(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.prefs.SidebarLeft = true
+	if a.navigation.toggleIcon(false) != iconChevronFirst || a.navigation.toggleIcon(true) != iconChevronLast {
+		t.Fatal("left note list icons")
+	}
+	a.prefs.SidebarLeft = false
+	if a.navigation.toggleIcon(false) != iconChevronLast || a.navigation.toggleIcon(true) != iconChevronFirst {
+		t.Fatal("right note list icons")
 	}
 }

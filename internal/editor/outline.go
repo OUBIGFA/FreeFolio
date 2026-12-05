@@ -252,18 +252,13 @@ func (e *Editor) stepJump(c *ui.Context) {
 	c.After(0)
 }
 
-// The icon depicts the dock edge and the direction of the next action.
+// The arrow points where the outline goes: toward its dock edge to fold
+// it, toward the page to unfold it.
 func (e *Editor) outlineToggleIcon(open bool) *ui.SVG {
-	if e.outlineState.left {
-		if open {
-			return iconPanelLeftOpen
-		}
-		return iconPanelLeftClose
+	if e.outlineState.left == open {
+		return iconChevronRight
 	}
-	if open {
-		return iconPanelRightOpen
-	}
-	return iconPanelRightClose
+	return iconChevronLeft
 }
 
 // The outline is anchored to the pane, independently of document scrolling.

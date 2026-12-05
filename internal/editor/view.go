@@ -54,6 +54,7 @@ const (
 )
 
 type Editor struct {
+	ime             imeClient
 	noteSections    map[string]*noteSectionCache
 	noteAncestors   map[string]bool
 	noteSectionRows []int
@@ -433,12 +434,23 @@ type decoration struct {
 // controls drawn just outside, as a table's add bars are.
 func (e *Editor) hovered(r ui.Rect, slack float32) bool {
 	p := e.pointer
-	return e.pointerInside && !e.dragging && e.dragID == "" && p.X >= r.X-slack && p.X <= r.X+r.W+slack && p.Y >= r.Y-slack && p.Y <= r.Y+r.H+slack
+	return e.pointerInside && !e.selecting() && e.dragID == "" && p.X >= r.X-slack && p.X <= r.X+r.W+slack && p.Y >= r.Y-slack && p.Y <= r.Y+r.H+slack
 }
 
-// copyButton is where a code block shows its copy button.
+// selecting reports a press that is dragging out a selection. A press that
+// has not moved yet is a click: hover controls keep showing through it, so
+// a click in a block does not make its controls vanish until the release.
+func (e *Editor) selecting() bool { return e.dragging && e.selectionDrag.moved }
+
+// copyButton is where a code block shows its copy button, left of cut.
 func copyButton(d decoration) ui.Rect {
-	return ui.Rect{X: d.rect.X + d.rect.W - 76, Y: d.rect.Y + 7, W: 66, H: 22}
+	return ui.Rect{X: d.rect.X + d.rect.W - 104, Y: d.rect.Y + 7, W: 66, H: 22}
+}
+
+// cutButton is where an editable code block shows its icon-only cut button,
+// at the header's right end.
+func cutButton(d decoration) ui.Rect {
+	return ui.Rect{X: d.rect.X + d.rect.W - 34, Y: d.rect.Y + 7, W: 24, H: 22}
 }
 
 // languageButton is where a code block shows and picks its language.
@@ -803,6 +815,9 @@ func (e *Editor) SetMarkedText(r *ui.TextInputRange, text string, selected ui.Te
 
 func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	e.services = c.Services()
+	// The client lives in the editor, so its address, which MyGo compares
+	// frame to frame to keep the input method's session, stays the same.
+	e.ime.e = e
 	e.createWhiteboard, e.openWhiteboard, e.boardHostOptions = o.CreateWhiteboard, o.OpenWhiteboard, o.BoardOptions
 	if el, ok := e.activeWhiteboardView(c, o); ok {
 		return el
@@ -950,7 +965,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			}
 			content.Children(func() {
 				surface = ui.Box(c.Key("writing-surface")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0).
-					HandleTextInput(e).Role(ui.RoleTextField).Label(i18n.T("文档")).FocusRing(false)
+					HandleTextInput(&e.ime).Role(ui.RoleTextField).Label(i18n.T("文档")).FocusRing(false)
 				accessTextValue(surface.Access, e.accessText)
 				e.accessStructure(c)
 				if e.RequestFocus && !waitingForProperties {
@@ -2246,6 +2261,14 @@ func (e *Editor) paintHoverControls(p *ui.Painter, bounds ui.Rect, t *ui.Theme) 
 			} else {
 				drawBtn()
 			}
+			if !e.ReadOnly && e.hovered(d.rect, 0) {
+				cr := offset(cutButton(d))
+				cr.Y += ddy
+				if e.hovered(cutButton(d), 0) {
+					p.Fill(cr, e.page.Hover, 4)
+				}
+				p.Icon(iconScissors, ui.Rect{X: cr.X + 4, Y: cr.Y + 3, W: 16, H: 16}, e.page.Caption)
+			}
 		}
 	}
 }
@@ -2294,6 +2317,8 @@ func (e *Editor) controlAt(x, y float32) func() bool {
 			return func() bool { e.ToggleCodeWrap(d.id); return true }
 		case d.kind == "code" && d.id != "" && in(copyButton(d)) && e.hovered(d.rect, 0):
 			return func() bool { e.copyBlock(d.id); return true }
+		case d.kind == "code" && d.id != "" && in(cutButton(d)) && e.hovered(d.rect, 0):
+			return func() bool { e.cutBlock(d.id); return true }
 		case d.kind == "mermaid" && d.id != "" && !d.mermaidHidden && in(mermaidLanguageButton(d)):
 			return func() bool {
 				e.langOpen = !(e.langOpen && e.langID == d.id)

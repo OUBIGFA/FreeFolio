@@ -1569,3 +1569,87 @@ func TestLeftPlusClickOnFoldableHeadingAndTable(t *testing.T) {
 		}
 	}
 }
+
+// A press that has not moved is a click, not a selection drag: the code
+// block's header buttons stay painted while the button is down, so clicking
+// in the code does not make them blink off and on.
+func TestCodeHeaderStaysThroughAClick(t *testing.T) {
+	e, tt := newTester("Intro\n\n```go\nfmt.Println(1)\n```\n\nAfter")
+	focus(e, tt)
+	bounds, _ := tt.Find("文档")
+	var code decoration
+	for _, d := range e.decorations {
+		if d.kind == "code" {
+			code = d
+		}
+	}
+	x, y := bounds.X+code.rect.X+40, bounds.Y+code.rect.Y+code.rect.H-14
+	tt.Move(x, y)
+	tt.Frame()
+	if !e.hovered(code.rect, 0) {
+		t.Fatal("pointer over the code block is not hovering it")
+	}
+	tt.Press(x, y)
+	tt.Frame()
+	if !e.dragging || !e.hovered(code.rect, 0) {
+		t.Fatalf("press hid the code header: dragging %v", e.dragging)
+	}
+	tt.Release(x, y)
+	tt.Frame()
+	// Once the press drags out a selection, the header steps aside.
+	tt.Press(x, y)
+	tt.Move(x+30, y)
+	tt.Frame()
+	if e.hovered(code.rect, 0) {
+		t.Fatal("selection drag kept hover controls")
+	}
+	tt.Release(x+30, y)
+}
+
+// The cut button beside copy puts the code block on the clipboard and
+// removes it in one undoable step.
+func TestCodeHeaderCut(t *testing.T) {
+	e, tt := newTester("Intro\n\n```go\nfmt.Println(1)\n```\n\nAfter")
+	focus(e, tt)
+	bounds, _ := tt.Find("文档")
+	var code decoration
+	for _, d := range e.decorations {
+		if d.kind == "code" {
+			code = d
+		}
+	}
+	b := cutButton(code)
+	if cb := copyButton(code); cb.X+cb.W > b.X {
+		t.Fatalf("cut %v overlaps copy %v", b, cb)
+	}
+	x, y := bounds.X+b.X+b.W/2, bounds.Y+b.Y+b.H/2
+	tt.Move(x, y)
+	tt.Frame()
+	tt.ClickAt(x, y)
+	tt.Frame()
+	if !strings.Contains(tt.Clipboard(), "fmt.Println(1)") {
+		t.Fatalf("cut clipboard %q", tt.Clipboard())
+	}
+	for _, blk := range e.Doc.Blocks {
+		if blk.Kind == "code" {
+			t.Fatal("cut kept the code block")
+		}
+	}
+	e.Undo()
+	tt.Frame()
+	found := false
+	for _, blk := range e.Doc.Blocks {
+		found = found || blk.Kind == "code" && blk.Text() == "fmt.Println(1)"
+	}
+	if !found {
+		t.Fatal("undo did not bring the code block back")
+	}
+	// A read-only page offers no cut.
+	e.SetReadOnly(true)
+	tt.Frame()
+	tt.Move(x, y)
+	tt.Frame()
+	if e.controlAt(b.X+b.W/2, b.Y+b.H/2) != nil {
+		t.Fatal("read-only page offers cut")
+	}
+}

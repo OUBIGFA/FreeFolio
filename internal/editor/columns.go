@@ -128,7 +128,7 @@ func (e *Editor) layoutColumns(b *document.Block, x, y, w float32, hidden map[st
 }
 
 func (e *Editor) hoveredResizer() *columnHandle {
-	if e.ReadOnly || !e.pointerInside || e.dragging || e.dragID != "" {
+	if e.ReadOnly || !e.pointerInside || e.selecting() || e.dragID != "" {
 		return nil
 	}
 	px, py := e.pointer.X, e.pointer.Y

@@ -106,7 +106,7 @@ func (e *Editor) gapAt(px, py float32) (gap, bool) {
 
 // hoveredGap is the gap under the pointer.
 func (e *Editor) hoveredGap() (gap, bool) {
-	if !e.pointerInside || e.dragging || e.dragID != "" || e.resizing != nil {
+	if !e.pointerInside || e.selecting() || e.dragID != "" || e.resizing != nil {
 		return gap{}, false
 	}
 	return e.gapAt(e.pointer.X, e.pointer.Y)

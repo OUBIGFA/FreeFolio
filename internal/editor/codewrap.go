@@ -58,7 +58,7 @@ func (e *Editor) hintWidthFor(b *document.Block, shapeWidth float32) float32 {
 }
 
 func wrapButton(d decoration) ui.Rect {
-	return ui.Rect{X: d.rect.X + d.rect.W - 166, Y: d.rect.Y + 7, W: 86, H: 22}
+	return ui.Rect{X: d.rect.X + d.rect.W - 194, Y: d.rect.Y + 7, W: 86, H: 22}
 }
 
 func canShowWrapButton(d decoration) bool {

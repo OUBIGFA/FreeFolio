@@ -551,7 +551,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 						icon       *ui.SVG
 						run        func()
 					}{
-						{"bm-cut", i18n.T("剪切"), iconScissors, func() { e.copyBlockContent(id); e.Engine.DeleteBlock(id) }},
+						{"bm-cut", i18n.T("剪切"), iconScissors, func() { e.cutBlock(id) }},
 						{"bm-copy", i18n.T("复制"), iconCopy, func() { e.copyBlockContent(id) }},
 						{"bm-duplicate", i18n.T("创建副本"), iconDuplicate, func() { e.Engine.Duplicate(id) }},
 						{"bm-delete", i18n.T("删除"), iconTrash, func() { e.Engine.DeleteBlock(id) }},
@@ -651,9 +651,18 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 	})
 }
 
+// cutBlock puts block id on the clipboard, as copyBlockContent does, and
+// deletes it in one undoable step. Without a clipboard the block stays, so a
+// cut never loses what it removes.
+func (e *Editor) cutBlock(id string) {
+	if e.copyBlockContent(id) {
+		e.Engine.DeleteBlock(id)
+	}
+}
+
 // copyBlockContent puts block id on the clipboard with FreeFolio's structured
-// fragment, as the block menu's copy does.
-func (e *Editor) copyBlockContent(id string) {
+// fragment, as the block menu's copy does, and reports whether it did.
+func (e *Editor) copyBlockContent(id string) bool {
 	start, end := -1, -1
 	for _, leaf := range e.Doc.Leaves() {
 		if leaf.Block.ID == id || leaf.Owner == id {
@@ -664,11 +673,12 @@ func (e *Editor) copyBlockContent(id string) {
 		}
 	}
 	if start < 0 || e.services == (ui.Services{}) {
-		return
+		return false
 	}
 	e.SetSelection(start, end)
 	e.copySelection(e.services.WriteClipboard)
 	e.SetSelection(start, start)
+	return true
 }
 
 // selectionBar floats over selected text once the pointer lets go:

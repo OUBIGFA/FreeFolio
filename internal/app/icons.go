@@ -105,6 +105,14 @@ var iconChevronUp = lucide(`<path d="m18 15-6-6-6 6"/>`)
 var iconLock = lucide(`<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`)
 var iconUnlock = lucide(`<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/>`)
 var iconColumns2 = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M12 3v18"/>`)
+
+// The note list's collapse and expand, Lucide's chevron-first and
+// chevron-last: the bar is the edge the list folds toward.
+var (
+	iconChevronFirst = lucide(`<path d="m17 18-6-6 6-6"/><path d="M7 6v12"/>`)
+	iconChevronLast  = lucide(`<path d="m7 18 6-6-6-6"/><path d="M17 6v12"/>`)
+)
+
 var iconPanelLeftClose = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/>`)
 var iconPanelLeftOpen = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/>`)
 var iconPanelRightClose = lucide(`<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/><path d="m8 9 3 3-3 3"/>`)

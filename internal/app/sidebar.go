@@ -1297,8 +1297,11 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 // renameField edits the name of the row being renamed: Enter or leaving
 // it keeps the name, Escape gives up.
 func (a *App) renameField(c *ui.Context) {
+	// The row being renamed is usually the chosen one, whose Selected state
+	// hands its children the accent text color (white); the row itself is
+	// drawn transparent, so the field must keep the theme's text color.
 	in := ui.TextInput(c.Key("rename"), &a.newName).Grow(1).MinWidth(0).Height(26).Padding(4, 8).
-		AutoFocus().Label(i18n.T("名称"))
+		TextColor(c.Theme().Text).AutoFocus().Label(i18n.T("名称"))
 	switch {
 	case c.Shortcut(0, ui.KeyEscape):
 		a.renaming, a.openAfterRename = "", ""

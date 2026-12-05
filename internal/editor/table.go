@@ -113,7 +113,7 @@ func (e *Editor) tableStripAt(d decoration, x, y float32) bool {
 // hoveredPin is the boundary pin under the pointer, if any.
 func (e *Editor) hoveredPin(d decoration) (cols bool, k int, ok bool) {
 	p := e.pointer
-	if !e.pointerInside || e.dragging || e.tableDrag.holding || e.tableColDrag.holding || e.resizing != nil {
+	if !e.pointerInside || e.selecting() || e.tableDrag.holding || e.tableColDrag.holding || e.resizing != nil {
 		return false, 0, false
 	}
 	near := func(r ui.Rect) bool { return p.X >= r.X && p.X <= r.X+r.W && p.Y >= r.Y && p.Y <= r.Y+r.H }

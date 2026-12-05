@@ -4,6 +4,7 @@ import (
 	"maps"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
@@ -31,6 +32,18 @@ type searchState struct {
 	liveRevision uint64
 	liveDocs     map[*document]liveStamp
 	overlayReady bool
+	// overlay merges live into overlayBase. It is rebuilt only when either
+	// changes, so its identity changes only with searchable content: the
+	// views that refresh by it (the note list) stay still when a document is
+	// merely opened, closed or retired.
+	overlayBase  *search.Index
+	live         []search.Live
+	overlayBuilt bool
+	// liveClean holds the live documents that had no unsaved edits when the
+	// overlay was built. Their text is what their files hold, which the disk
+	// index may not have read yet (saving does not refresh it), so it stays
+	// in the overlay after they close, until the disk index is refreshed.
+	liveClean map[place]bool
 	// busy is set while a refresh runs, again when another was asked for
 	// meanwhile.
 	busy, again bool
@@ -59,6 +72,8 @@ func (s *searchState) locateResult(a *App, p place) {
 	}
 	a.saveState()
 	s.reveal = p
+	// The note list, where it shows, scrolls to the note too.
+	a.navigation.locate(p.rel)
 }
 
 type liveStamp struct {
@@ -260,7 +275,7 @@ func (a *App) refreshSearch() {
 	done := func(ix *search.Index) {
 		s.index, s.cacheLoaded, s.busy = ix, true, false
 		s.overlayReady = false
-		s.overlay = nil
+		s.overlay, s.overlayBase, s.live, s.overlayBuilt, s.liveClean = nil, nil, nil, false, nil
 		if s.again {
 			s.again = false
 			a.refreshSearch()
@@ -528,11 +543,13 @@ func (a *App) liveIndex() *search.Index {
 	}
 	s.liveDocs = make(map[*document]liveStamp, len(docs))
 	live := make([]search.Live, 0, len(docs))
+	clean := make(map[place]bool, len(docs))
 	for _, d := range docs {
 		s.liveDocs[d] = liveStamp{docSearchRevision(d), place{d.space.ID, d.rel}}
 		if a.files != nil && d.space == a.files.locations {
 			continue
 		}
+		clean[place{d.space.ID, d.rel}] = !d.dirty()
 		var tags []string
 		if d.sourceHasPendingEdits() {
 			fm, _, _, _ := database.SplitFrontmatter(d.preview)
@@ -542,9 +559,43 @@ func (a *App) liveIndex() *search.Index {
 		}
 		live = append(live, search.Live{Space: d.space.ID, Path: d.rel, Text: d.plainText(), PropertyTags: tags})
 	}
-	s.overlay, s.overlayReady = s.index.WithLive(live), true
+	// A closed document's saved text stays until the disk index reads it.
+	for _, l := range s.live {
+		p := place{l.Space, l.Path}
+		if _, open := clean[p]; !open && s.liveClean[p] && s.index.Has(l.Space, l.Path) {
+			live = append(live, l)
+			clean[p] = true
+		}
+	}
+	if s.overlayBuilt && s.overlayBase == s.index && sameLive(s.live, live) {
+		s.liveClean = clean
+		s.overlayReady = true
+		return s.overlay
+	}
+	s.overlay, s.overlayBase, s.live, s.overlayReady, s.overlayBuilt = s.index.WithLive(live), s.index, live, true, true
+	s.liveClean = clean
 	s.liveRevision++
 	return s.overlay
+}
+
+// sameLive reports whether two sets of live documents hold the same text and
+// tags for the same documents, in any order.
+func sameLive(a, b []search.Live) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	type at struct{ space, path string }
+	byPlace := make(map[at]search.Live, len(a))
+	for _, l := range a {
+		byPlace[at{l.Space, l.Path}] = l
+	}
+	for _, l := range b {
+		o, ok := byPlace[at{l.Space, l.Path}]
+		if !ok || o.Text != l.Text || !slices.Equal(o.PropertyTags, l.PropertyTags) {
+			return false
+		}
+	}
+	return true
 }
 
 func docSearchRevision(d *document) uint64 {

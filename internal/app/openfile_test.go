@@ -247,3 +247,26 @@ func TestSaveAsKeepsUneditedBytesAndSplit(t *testing.T) {
 		t.Fatal("lost workspace split")
 	}
 }
+
+// Opening a file while the settings page covers the window leaves the
+// settings for the file browser, which shows the file.
+func TestLooseFileClosesSettings(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.openSettings(tabFiles)
+	tt.Frame()
+	if !a.settingsOpen {
+		t.Fatal("settings not open")
+	}
+	if !a.openSystemFile(externalFile(t, "Loose.md", "# Loose\n")) {
+		t.Fatal("open failed")
+	}
+	tt.Frame()
+	if a.settingsOpen || a.files == nil || !tt.HasText("返回空间") {
+		t.Fatalf("file browser hidden: settings %v, files %v", a.settingsOpen, a.files != nil)
+	}
+	// Showing it again from the settings page leaves them as well.
+	a.openSettings(tabFiles)
+	if !a.openSystemFile(a.doc.fullPath()) || a.settingsOpen {
+		t.Fatal("reopening the shown file kept the settings page")
+	}
+}
