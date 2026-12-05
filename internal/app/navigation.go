@@ -504,7 +504,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 						} else if compact {
 							ui.Text(c, title).FontSize(14).FontWeight(500).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 						} else {
-							ui.Text(c, title).FontSize(15.5).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+							ui.Text(c, title).FontSize(15.5).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 						}
 						// Use the live pin state so the marker follows pin/unpin immediately.
 						if !renaming {
