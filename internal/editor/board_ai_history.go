@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -137,7 +138,7 @@ func (b *Board) aiPreviewPaths(e *whiteboard.Element, n *whiteboard.AINode) []st
 		}
 		return paths
 	}
-	if out := n.Output(); out != nil && (out.Kind == "image" || out.Kind == "svg") && out.Path != "" {
+	if out := n.Output(); out != nil && (out.Kind == "image" || out.Kind == "svg" || out.Kind == "3d" && strings.HasSuffix(strings.ToLower(out.Path), ".glb")) && out.Path != "" {
 		return []string{out.Path}
 	}
 	return nil

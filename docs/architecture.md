@@ -1,7 +1,7 @@
 # Architecture
 
 FreeFolio is one Go binary with no web stack: [MyGo](https://github.com/egoist/mygo)
-v0.10.0 opens the window and draws the interface on the GPU from Go (`package ui`).
+v0.11.1 opens the window and draws the interface on the GPU from Go (`package ui`).
 
 ```
 cmd/freefolio ──▶ internal/app ──▶ internal/space    spaces and spaces.json
@@ -57,6 +57,7 @@ implements:
 | Databases (`databases`) | `databaseFeature`, `databaseHost` | `database.go`, `database_load.go` |
 | Whiteboard AI (`boardAI`) | `whiteboardAIFeature`, `whiteboardAIHost` | `whiteboardai.go`, `whiteboard_model_availability.go`, `whiteboard_enhancements.go` |
 | Whiteboard image windows (`boardImages`) | `boardImageFeature`, `boardImageHost` | `boardimage*.go` |
+| 3D preview windows (`model3D`) | `model3DFeature`, `model3DHost` | `model3dview.go`; domain decoding/rendering in `internal/model3d` |
 | MDZip (`mdzFiles`) | `mdzFeature`, `mdzHost` | `mdz.go` |
 | Library (`library`) | `library`, `libraryHost` | `library.go` |
 | PDF pages (`pdfPages`) | `pdfPagesState`, `pdfPagesHost` | `pdfpages.go` |

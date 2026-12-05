@@ -20,6 +20,10 @@ func (wa *whiteboardAIFeature) boardEnhancementPresets() []editor.BoardAIPreset 
 			m.ConnectionName = "CPU"
 			role = whiteboard.AIAudio
 			m.Category = "语音"
+		case "3d-geometry":
+			m.Connection = "comfyui-3d"
+			role = whiteboard.AI3D
+			m.Category = "3D"
 		case "svg":
 			m.Connection = "comfyui-svg"
 			role = whiteboard.AISVG

@@ -37,6 +37,10 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		columns = 3
 	}
 	inputs := b.Scene.AIInputs(id)
+	if n.Role == whiteboard.AI3D {
+		details = true
+		columns = 3
+	}
 	if len(inputs) > 3 {
 		columns++
 	}
@@ -45,6 +49,10 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		columns++
 	}
 	winW, winH := c.Size()
+	if n.Role == whiteboard.AI3D && (winH < 600 || winW < 1000) {
+		resultColumn = false
+		columns = 3
+	}
 	width := min(float32(columns)*320+48+float32(columns-1)*32, max(240, winW-24))
 	if s.parameterView {
 		width = min(1040, max(240, winW-24))
@@ -67,6 +75,11 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					ui.Icon(c, icon).FontSize(18).TextColor(o.Theme.Accent).Shrink(0)
 				}
 				ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(16).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+				if n.Role == whiteboard.AI3D && n.Task3D != nil && winH < 600 {
+					if ui.Button(c.Key("3d-clear-task"), i18n.T("清除任务")).Disabled(disabled || b.AIRunning()).Tooltip(fmt.Sprintf(i18n.T("已保存任务：%s，运行将继续查询"), n.Task3D.ID) + "\n" + i18n.T("再次生成可能重新计费")).Clicked() {
+						b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Task3D = nil })
+					}
+				}
 				if b.hasNativeControls(o, n) {
 					view := 0
 					if s.parameterView {
@@ -111,6 +124,9 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					}
 				})
 				// Columns of sections, apart by whitespace alone.
+				if n.Role == whiteboard.AI3D && winH < 600 && n.Connection != "comfyui-3d" {
+					ui.Text(c, i18n.T("云端生成可能计费，停止等待不会取消云端任务")).FontSize(12).TextColor(st.muted)
+				}
 				ui.Row(c.Key("settings-columns")).Gap(32).AlignItems(ui.Start).Children(func() {
 					column := func(key string, fill func()) {
 						ui.Column(c.Key(key)).Grow(1).MinWidth(0).Gap(gap).Children(fill)
@@ -128,7 +144,13 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					if !simple {
 						column("settings-parameters", func() { b.aiMainParamsFields(c, o, id, n) })
 						if details {
-							column("settings-details", func() { b.aiComfySamplingParams(c, o, id, n, disabled) })
+							column("settings-details", func() {
+								if n.Role == whiteboard.AI3D {
+									b.ai3DFields(c, o, id, n, disabled, true)
+								} else {
+									b.aiComfySamplingParams(c, o, id, n, disabled)
+								}
+							})
 						}
 					}
 					if len(inputs) > 3 {
@@ -138,7 +160,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						column("settings-result", func() { b.aiOutputActions(c, o, id, n) })
 					}
 				})
-				if !resultColumn {
+				if !resultColumn && !(n.Role == whiteboard.AI3D && winH < 600) {
 					b.aiOutputActions(c, o, id, n)
 				}
 			})

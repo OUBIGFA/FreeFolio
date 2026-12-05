@@ -45,7 +45,7 @@ type aiCardLayout struct {
 
 func aiRunnableRole(role whiteboard.AIRole) bool {
 	switch role {
-	case whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale:
+	case whiteboard.AI3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale:
 		return true
 	}
 	return false
@@ -299,7 +299,7 @@ func (b *Board) aiLinkHit(p whiteboard.Point) *aiLink {
 // a node shows more than the board's single accent (docs/ui-design.md).
 func aiTypeColor(typ string, dark bool) ui.Color {
 	switch typ {
-	case whiteboard.AITypeModel:
+	case whiteboard.AIType3D, whiteboard.AITypeModel:
 		return ui.Hex("#9562CD")
 	case whiteboard.AITypeImage:
 		if dark {
@@ -704,7 +704,7 @@ type aiPicker struct {
 func aiPickerRoles(pk *aiPicker) []whiteboard.AIRole {
 	var out []whiteboard.AIRole
 	if pk.from != "" {
-		for _, r := range []whiteboard.AIRole{whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare} {
+		for _, r := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare} {
 			if _, ok := whiteboard.AIFindInputByType(&whiteboard.AINode{Role: r}, pk.typ); ok {
 				out = append(out, r)
 			}

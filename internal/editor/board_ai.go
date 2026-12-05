@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"image"
 	"image/png"
 	"maps"
@@ -35,6 +36,8 @@ import (
 // BoardAI is what the host lends the board to run AI nodes. A nil BoardAI
 // hides the AI tools.
 type BoardAI struct {
+	Open3D      func(rel string)
+	Save3D      func(rel string)
 	NativeSpecs func() localresource.ComfyInputSpecs
 	// OpenImage opens an isolated viewer or annotation window for a node image.
 	OpenImage func(nodeID string, edit bool)
@@ -129,13 +132,14 @@ type BoardAIRunner struct {
 // BoardAIJob is one node's request: its settings, the composed prompt and
 // its pictures.
 type BoardAIJob struct {
-	NodeID    string
-	Node      whiteboard.AINode
-	Prompt    string
-	Images    []BoardAIImage
-	Audio     []byte
-	Mask      *BoardAIImage
-	ModelFlow *whiteboard.AIModelConfig
+	Checkpoint3D func(model3d.Task)
+	NodeID       string
+	Node         whiteboard.AINode
+	Prompt       string
+	Images       []BoardAIImage
+	Audio        []byte
+	Mask         *BoardAIImage
+	ModelFlow    *whiteboard.AIModelConfig
 }
 
 // BoardAIImage is a picture input.
@@ -226,6 +230,7 @@ type boardAICardText struct {
 
 // aiRoleNames are the roles' names in the interface.
 var aiRoleNames = map[whiteboard.AIRole]string{
+	whiteboard.AI3D:           "3D 生成",
 	whiteboard.AISVG:          "图片转 SVG",
 	whiteboard.AIPrompt:       "文字节点",
 	whiteboard.AIImageInput:   "图片输入",
@@ -347,7 +352,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -632,7 +637,9 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 				r.status = "running"
 			}
 		})
-		res, err := b.runAINode(ctx, snap, id, force, runner, o, func(id string) *boardAIResult {
+		runOptions := o
+		runOptions.Dispatch = post
+		res, err := b.runAINode(ctx, snap, id, force, runner, runOptions, func(id string) *boardAIResult {
 			mu.Lock()
 			defer mu.Unlock()
 			return results[id]
@@ -916,7 +923,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		hashes = append(hashes, "a:"+digest(audio))
 	}
 	res := &boardAIResult{hash: whiteboard.AIHash(n, hashes)}
-	if !force && res.hash == n.InputHash && n.Output() != nil && n.Error == "" {
+	if !force && n.Task3D == nil && res.hash == n.InputHash && n.Output() != nil && n.Error == "" {
 		res.cached = true
 		if out := n.Output(); out.Kind == "text" {
 			res.text = out.Text
@@ -930,6 +937,27 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Audio: audio, Mask: mask, ModelFlow: modelFlow}
 	if modelFlow != nil {
 		job.Node.Connection, job.Node.Model = modelFlow.Connection, modelFlow.Model
+	}
+	job.Checkpoint3D = func(task model3d.Task) {
+		task.Hash = res.hash
+		runnerCheckpoint := func() {
+			if e := b.Scene.ElementByID(id); e != nil && !b.ReadOnly && !e.Locked {
+				n := whiteboard.AINodeOf(e)
+				if n != nil && n.Connection == task.Connection && n.Model == task.Model {
+					n.Task3D = &task
+					_ = whiteboard.SetAINode(e, n)
+					b.changed(o)
+				}
+			}
+		}
+		if o.Dispatch != nil {
+			o.Dispatch(runnerCheckpoint)
+		} else {
+			runnerCheckpoint()
+		}
+	}
+	if job.Node.Task3D != nil && job.Node.Task3D.Hash != res.hash {
+		return nil, errors.New(i18n.T("输入已变化，请先清除旧 3D 任务再生成"))
 	}
 	job.Node.Instruction = instruction
 	job.Node.Params.Lyrics = lyrics
@@ -1053,7 +1081,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		// image-only adapters; retain the document's text without sending it.
 		job.Prompt = ""
 	}
-	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 {
+	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 && !(n.Role == whiteboard.AI3D && (n.Params.Geometry.Views[0] != "" || n.Task3D != nil)) {
 		return nil, errors.New(i18n.T("请填写提示词或连接输入"))
 	}
 	media, err := runner.Media(ctx, job, func(p string) { report("", p) })
@@ -1131,6 +1159,7 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 	n.Outputs = slices.Clone(n.Outputs)
 	n.AddOutputs(outs)
 	n.InputHash, n.Error = res.hash, ""
+	n.Task3D = nil
 	b.edit(o, func() {
 		growAIImageGallery(e, &n)
 		b.err = whiteboard.SetAINode(e, &n)

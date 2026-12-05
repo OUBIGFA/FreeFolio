@@ -15,6 +15,7 @@ import (
 var (
 	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
 	aiRoleIcons   = map[whiteboard.AIRole]string{
+		whiteboard.AI3D:           "rectangle",
 		whiteboard.AISVG:          "sloppiness-artist",
 		whiteboard.AIPrompt:       "text",
 		whiteboard.AIImageInput:   "image",
@@ -53,7 +54,7 @@ func aiRoleTone(role whiteboard.AIRole) string {
 		return "compose"
 	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
 		return "process"
-	case whiteboard.AIModel, whiteboard.AILoRA:
+	case whiteboard.AI3D, whiteboard.AIModel, whiteboard.AILoRA:
 		return "model"
 	case whiteboard.AIVideo:
 		return "video"
@@ -358,13 +359,14 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-enhance", "图片增强", "图片处理", "sparkles", "process", add(whiteboard.AIEnhance, "")},
 		{"ai-adjust", "调色滤镜", "图片处理", "sloppiness-artist", "process", add(whiteboard.AIAdjust, "")},
 		{"ai-layers", "图层拆分", "图片处理", "duplicate", "process", add(whiteboard.AILayers, "")},
+		{"ai-3d", "3D 生成", "3D", "rectangle", "model", add(whiteboard.AI3D, "")},
 		{"ai-svg", "图片转 SVG", "图片处理", "sloppiness-artist", "process", add(whiteboard.AISVG, "")},
 		{"ai-compare", "图片对比", "图片处理", "distribute-horizontally", "process", add(whiteboard.AICompare, "")},
 		{"ai-video", "文生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "")},
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -618,6 +620,8 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	s := b.aiState()
 	edit := func(fn func(*whiteboard.AINode)) { b.editAINode(o, id, fn) }
 	switch n.Role {
+	case whiteboard.AI3D:
+		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AISVG:
 		ui.Text(c, i18n.T("连接一张图片，生成完整 SVG 附件")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIPrompt:
@@ -721,6 +725,10 @@ func (b *Board) aiParamsFields(c *ui.Context, o BoardOptions, id string, n *whit
 
 func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
 	n = b.Scene.AIInputNode(n)
+	if n.Role == whiteboard.AI3D {
+		b.ai3DFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		return
+	}
 	if n.Connection == "local-moss" {
 		b.aiMossFields(c, o, id, n, false, b.ReadOnly || b.Scene.ElementByID(id).Locked)
 		return
@@ -993,7 +1001,7 @@ func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
 			b.RunAI([]string{id}, true, false, o)
 		}
 		if ui.PrimaryButton(c.Key("run"), i18n.T("运行节点")).Height(aiFieldHeight).Clicked() {
-			b.RunAI([]string{id}, false, b.aiNode(b.Scene.ElementByID(id)).ImageHistory(), o)
+			b.RunAI([]string{id}, false, (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AI3D), o)
 		}
 	})
 }
@@ -1027,6 +1035,14 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 	ui.Row(c.Key("board-ai-out")).Gap(8).Wrap().Children(func() {
 		if out.Kind == "image" {
 			b.aiImageButtons(c, o, id, false)
+		}
+		if out.Kind == "3d" {
+			if o.AI.Open3D != nil && strings.HasSuffix(strings.ToLower(out.Path), ".glb") && ui.Button(c.Key("preview-3d"), i18n.T("预览 3D")).Clicked() {
+				o.AI.Open3D(out.Path)
+			}
+			if o.AI.Save3D != nil && ui.Button(c.Key("save-3d"), i18n.T("导出 3D 文件")).Clicked() {
+				o.AI.Save3D(out.Path)
+			}
 		}
 		if out.Kind == "svg" {
 			if o.AI.CopySVG != nil && ui.Button(c.Key("copy-svg-code"), i18n.T("复制 SVG 代码")).Clicked() {
@@ -1086,6 +1102,13 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 			node.Params.NegativePrompt = nil
 			b.ai.buf.negative = ""
 		}
+		if node.Role == whiteboard.AI3D {
+			if model.Connection == "comfyui-3d" {
+				node.Params.Geometry.Input = "image"
+			} else {
+				node.Params.Geometry.Input = "text"
+			}
+		}
 		node.Connection, node.Model = model.Connection, model.Model
 		b.ai.buf.negative = defaultNegativePrompt(node)
 		node.Params.LoRAStrength = model.LoRAStrength
@@ -1134,6 +1157,14 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AIRunning() {
 			if boardFlatButton(c, "board-ai-run-up", i18n.T("连同上游运行"), false, st).Height(26).Clicked() {
 				b.RunAI([]string{e.ID}, true, false, o)
+			}
+		}
+		if out != nil && out.Kind == "3d" && o.AI != nil {
+			if o.AI.Open3D != nil && strings.HasSuffix(strings.ToLower(out.Path), ".glb") && boardFlatButton(c, "board-3d-preview", i18n.T("预览 3D"), false, st).Height(26).Clicked() {
+				o.AI.Open3D(out.Path)
+			}
+			if o.AI.Save3D != nil && boardFlatButton(c, "board-3d-export", i18n.T("导出 3D 文件"), false, st).Height(26).Clicked() {
+				o.AI.Save3D(out.Path)
 			}
 		}
 		if len(n.Outputs) > 1 && n.Role != whiteboard.AIImage {

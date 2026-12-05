@@ -2381,6 +2381,7 @@ func (m *ComfyManager) runFilesWorkflow(ctx context.Context, base string, graph 
 					Audio  []comfyFileRef `json:"audio"`
 					Videos []comfyFileRef `json:"videos"`
 					Gifs   []comfyFileRef `json:"gifs"`
+					Models []comfyFileRef `json:"3d"`
 				} `json:"outputs"`
 			}
 			if err := json.Unmarshal(rawHist, &hist); err != nil {
@@ -2395,7 +2396,7 @@ func (m *ComfyManager) runFilesWorkflow(ctx context.Context, base string, graph 
 			}
 			var results []ComfyOutput
 			for _, out := range item.Outputs {
-				for _, refs := range [][]comfyFileRef{out.Images, out.Audio, out.Videos, out.Gifs} {
+				for _, refs := range [][]comfyFileRef{out.Images, out.Audio, out.Videos, out.Gifs, out.Models} {
 					for _, img := range refs {
 						q := url.Values{}
 						q.Set("filename", img.Filename)

@@ -41,6 +41,10 @@ func defaultNegativePrompt(n *whiteboard.AINode) string {
 // it. Distilled Qwen Turbo retains its exact sigma schedule.
 func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	n = b.Scene.AIInputNode(n)
+	if n.Role == whiteboard.AI3D {
+		b.ai3DFields(c, o, id, n, disabled, true)
+		return
+	}
 	if n.Connection == "comfyui-svg" {
 		b.aiLocalSeed(c, o, id, n, disabled)
 		return

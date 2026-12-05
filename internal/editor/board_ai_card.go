@@ -242,6 +242,8 @@ func (b *Board) paintAISlot(p *ui.Painter, x, y float32, c, bg ui.Color, filled,
 
 func aiTypeName(typ string) string {
 	switch typ {
+	case whiteboard.AIType3D:
+		return "3D"
 	case whiteboard.AITypeModel:
 		return i18n.T("模型")
 	case whiteboard.AITypeImage:
@@ -349,6 +351,8 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			hint = i18n.T("请连接一张输入图片")
 		case whiteboard.AIAudio:
 			hint = i18n.T("运行后生成音频")
+		case whiteboard.AI3D:
+			hint = i18n.T("运行后生成 3D 模型")
 		case whiteboard.AIVideo:
 			hint = i18n.T("运行后显示视频")
 		case whiteboard.AINote:
@@ -387,6 +391,19 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		scale := min(r.W/iw, r.H/ih)
 		dw, dh := iw*scale, ih*scale
 		p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
+		drawBorder()
+	case "3d":
+		drawBox()
+		if bm := s.media[out.Path]; bm != nil {
+			iw, ih := bm.natural()
+			scale := min(r.W/iw, (r.H-32)/ih)
+			dw, dh := iw*scale, ih*scale
+			p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-32-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
+		} else if err := s.mediaErr[out.Path]; err != nil {
+			text(e.ID+"#3d-error", i18n.T("无法预览此 GLB，可导出原文件"), pal.muted)
+		}
+		text(e.ID+"#3d", path.Base(out.Path), pal.ink)
+		p.Text(r.X+12, r.Y+r.H-28, i18n.T("点击预览 3D"), 12, pal.muted)
 		drawBorder()
 	case "video", "audio":
 		p.Fill(r, ui.Hex("#14161A"), 8)
@@ -491,6 +508,12 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				b.aiCompareBarControls(c, o, e, n, l, x, y, z, disabled)
 			}
 			continue
+		}
+		if n.Role == whiteboard.AI3D && n.Output() != nil && o.AI.Open3D != nil && strings.HasSuffix(strings.ToLower(n.Output().Path), ".glb") {
+			r := l.preview
+			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Label(i18n.T("预览 3D")).Clicked() {
+				o.AI.Open3D(n.Output().Path)
+			}
 		}
 		b.aiHistoryImageControls(c, o, e, n, l, x, y, z)
 		// Prompt/text nodes stay directly editable at every canvas zoom level:
@@ -728,7 +751,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		b.selectIDs([]string{id})
 		// A deliberate image run requests a new variation, even with the
 		// same prompt. Whole-workflow runs still use the input cache.
-		force := b.aiNode(b.Scene.ElementByID(id)).ImageHistory()
+		force := (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AI3D)
 		b.RunAI([]string{id}, false, force, o)
 	}
 }
@@ -737,6 +760,12 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 // the node's full settings.
 func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	n = b.Scene.AIInputNode(n)
+	if n.Role == whiteboard.AI3D {
+		if n.Connection != "comfyui-3d" {
+			ui.Text(c, i18n.T("云端生成可能计费")).FontSize(11.5)
+		}
+		return
+	}
 	if n.Connection == "local-moss" {
 		b.aiMossFields(c, o, id, n, true, disabled)
 		return

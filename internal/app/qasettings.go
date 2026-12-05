@@ -294,7 +294,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 		formRow("protocol", "接口协议", func() {
 			// A select lines up with the text fields beside it; a menu button
 			// centred its label and looked like an action rather than a value.
-			protocols := []string{agent.Chat, agent.Responses, agent.Anthropic, agent.Gemini, agent.Ollama, agent.Media}
+			protocols := []string{agent.Chat, agent.Responses, agent.Anthropic, agent.Gemini, agent.Ollama, agent.Media, agent.Hunyuan3D}
 			labels := make([]string, len(protocols))
 			for i, p := range protocols {
 				labels[i] = oneBotProtocolLabel(p)
@@ -309,6 +309,9 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				}
 			}
 		})
+		if conn.Protocol == agent.Hunyuan3D {
+			ui.Text(c, i18n.T("仅用于白板 3D 生成，运行会发送输入并可能计费")).FontSize(12).TextColor(t.TextMuted)
+		}
 		if conn.Protocol == agent.Media {
 			ui.Text(c.Key("media-note"), i18n.T("此供应商只用于白板 AI 节点和 OneBot 的图片、视频生成，不用于对话")).FontSize(12).TextColor(t.TextMuted).Padding(0, 0, 12, 0)
 		}
@@ -382,6 +385,9 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				label = i18n.T("测试全部 Key")
 			}
 			note := i18n.T("用所选模型发送一条简短消息，收到回复即停止")
+			if conn.Protocol == agent.Hunyuan3D {
+				note = i18n.T("只检查配置，API Key 是否有效将在手动生成时验证")
+			}
 			if testImage {
 				label, note = i18n.T("测试生图（可能计费）"), i18n.T("每个测试的 Key 生成一张图片，不保存测试图片")
 				if len(keys) > 1 {
@@ -465,12 +471,17 @@ func (ob *qaState) keyTestStatus(c *ui.Context, key string) {
 		text, ink = i18n.T("不可用"), t.Danger
 	default:
 		text, ink = fmt.Sprintf(i18n.T("可用 · %.1f 秒"), r.took.Seconds()), t.Success
+		if ob.qaSettings().Protocol == agent.Hunyuan3D {
+			text, ink = i18n.T("配置已检查，尚未验证密钥"), t.TextMuted
+		}
 	}
 	ui.Text(c.Key("test-status"), text).FontSize(12).TextColor(ink).NoWrap().Shrink(0)
 }
 
 func oneBotProtocolLabel(protocol string) string {
 	switch protocol {
+	case agent.Hunyuan3D:
+		return i18n.T("腾讯混元 3D")
 	case agent.Responses:
 		return "OpenAI Responses"
 	case agent.Anthropic:

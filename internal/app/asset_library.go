@@ -288,6 +288,9 @@ func (a *assetLibrary) view(c *ui.Context) {
 												}
 											}
 											m.Separator()
+											if strings.EqualFold(filepath.Ext(item.Path), ".glb") && m.Item(i18n.T("预览 3D")).Chosen() {
+												a.host.openSystemFile(item.Path)
+											}
 											if m.Item(i18n.T("在文件夹中显示")).Chosen() {
 												mygo.Shell.ShowItemInFolder(item.Path)
 											}

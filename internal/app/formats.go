@@ -303,7 +303,7 @@ func (a *App) syncFormatPlugins() {
 // openFilters are the open dialog's filters: every document FreeFolio
 // opens, then Markdown and PDF on their own.
 func openFilters() []mygo.FileFilter {
-	all := append([]string{"md", "markdown", "mdx", "arcmd", "excalidraw", "pdf", "mdz"}, formats.Extensions()...)
+	all := append([]string{"md", "markdown", "mdx", "arcmd", "excalidraw", "pdf", "mdz", "glb"}, formats.Extensions()...)
 	return []mygo.FileFilter{
 		{Name: i18n.T("所有支持的文件"), Extensions: all},
 		{Name: "Markdown", Extensions: []string{"md", "markdown", "mdx"}},

@@ -252,6 +252,9 @@ func (s Settings) DiscoverModels(ctx context.Context) ([]ModelInfo, error) {
 	if err := s.CheckService(); err != nil {
 		return nil, err
 	}
+	if s.Protocol == Hunyuan3D {
+		return []ModelInfo{Hunyuan3DModel()}, nil
+	}
 	if s.Protocol == ChatGPT {
 		return s.chatGPTModels(ctx)
 	}

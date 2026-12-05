@@ -321,7 +321,7 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 		first := true
 		for _, conn := range ob.host.preferences().AI.Connections {
 			// Image and video services cannot hold a conversation.
-			if conn.Protocol == agent.Media {
+			if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
 				continue
 			}
 			if !first {

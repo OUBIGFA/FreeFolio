@@ -267,7 +267,7 @@ var ComfyPacks = append([]ResourcePack{
 			},
 		},
 	},
-}, append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(append(zImagePacks, designPacks...), mossPack, svgPack)...)...)
+}, append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(append(zImagePacks, designPacks...), mossPack, svgPack, hunyuan3DPack)...)...)
 
 // ComfyPack returns the resource pack matching id.
 func ComfyPack(id string) (ResourcePack, bool) {

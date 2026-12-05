@@ -24,6 +24,10 @@ func (a *App) openSystemFile(file string) bool {
 		return false
 	}
 	info, err := os.Stat(full)
+	if err == nil && info.Mode().IsRegular() && strings.EqualFold(filepath.Ext(full), ".glb") {
+		a.model3D.open(full, func() ([]byte, error) { return readBoardBytes(full, 256<<20) })
+		return true
+	}
 	if err != nil || !info.Mode().IsRegular() || !vault.IsDocument(full) {
 		a.notify("不支持打开此文件类型：%s", filepath.Base(full))
 		return false
@@ -85,7 +89,7 @@ func documentArguments(args []string, workingDir string) []string {
 				}
 			}
 		}
-		if !vault.IsDocument(file) {
+		if !vault.IsDocument(file) && !strings.EqualFold(filepath.Ext(file), ".glb") {
 			continue
 		}
 		if !filepath.IsAbs(file) {

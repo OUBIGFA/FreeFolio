@@ -1,6 +1,6 @@
 {
-  "goModSha256": "c8ea034185adbbb8470239ada2bd750866a8da04713a6e435b96cec5305d2bdb",
-  "goSumSha256": "c89d6437e2ab48ce045ff152944b4123ffb3baf302f9f8234e5fac4141d33e08",
+  "goModSha256": "f1d9f9b726ff2c1d2dfb53f5aeae0a3162e8f7a87d3c02506007bfdc1c597ab3",
+  "goSumSha256": "f6ef82f346963531cf63d47ac42afca7b1052041420208825df661d12602e10b",
   "modules": [
     {
       "module": "github.com/clipperhouse/uax29/v2",
@@ -43,6 +43,26 @@
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
+      "module": "github.com/fogleman/fauxgl",
+      "version": "v0.0.0-20250110135958-abf826acbbbd",
+      "relation": "direct",
+      "sourceUrl": "https://github.com/fogleman/fauxgl",
+      "archiveHash": "h1:8bZGm26jDoW+JQ1ZPugRU0ADy5k45DRb42sOxEeufNo=",
+      "goModHash": "h1:7f7F8EvO8MWvDx9sIoloOfZBCKzlWuZV/h3TjpXOO3k=",
+      "spdxLicenseId": "MIT",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/fogleman/simplify",
+      "version": "v0.0.0-20170216171241-d32f302d5046",
+      "relation": "indirect",
+      "sourceUrl": "https://github.com/fogleman/simplify",
+      "archiveHash": "h1:n3RPbpwXSFT0G8FYslzMUBDO09Ix8/dlqzvUkcJm4Jk=",
+      "goModHash": "h1:KDwyDqFmVUxUmo7tmqXtyaaJMdGon06y8BD2jmh84CQ=",
+      "spdxLicenseId": "MIT",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
       "module": "github.com/gabriel-vasile/mimetype",
       "version": "v1.4.16",
       "relation": "direct",
@@ -70,6 +90,16 @@
       "archiveHash": "h1:moDMcTHmvE6Groj34emNPLs/qtYXRVcd6S7NHbHz3kA=",
       "goModHash": "h1:x4oUasVrzR7071A4TnHLGSPpNOm2a21K9Kf04k1rs08=",
       "spdxLicenseId": "Apache-2.0",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/go-test/deep",
+      "version": "v1.0.1",
+      "relation": "transitive",
+      "sourceUrl": "https://github.com/go-test/deep",
+      "archiveHash": "h1:UQhStjbkDClarlmv0am7OXXO4/GaPdCGiUiMTvi28sg=",
+      "goModHash": "h1:wGDj63lr65AM2AQyKZd/NYHGb0R+1RLqB8NKt3aSFNA=",
+      "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
@@ -210,6 +240,16 @@
       "archiveHash": "h1:XW7q98xu3vNAimTSX93fIWnTDA2F0zz8mu88wiXoMjU=",
       "goModHash": "h1:zMjQF5nYZ6A0yaG2d4GAj1QrzM5U8BZYDFHpuRwPuxQ=",
       "spdxLicenseId": "Apache-2.0",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/qmuntal/gltf",
+      "version": "v0.29.0",
+      "relation": "direct",
+      "sourceUrl": "https://github.com/qmuntal/gltf",
+      "archiveHash": "h1:YfyKBpPfPJu862AhVokWKGUPD21aeUsN0DpGfkCG7+o=",
+      "goModHash": "h1:YoXZOt0Nc0kIfSKOLZIRoV4FycdC+GzE+3JgiAGYoMs=",
+      "spdxLicenseId": "BSD-2-Clause",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {

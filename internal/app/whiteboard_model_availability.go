@@ -48,6 +48,10 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 	}
 	supported := true
 	switch m.Connection {
+	case "comfyui-3d":
+		for _, node := range localresource.Hunyuan3DNodes() {
+			supported = supported && caps.NodeTypes[node]
+		}
 	case "comfyui-svg":
 		for _, node := range []string{"LoadImage", "UnlimitedSVGLoader", "FreeFolioUnlimitedSVG", "SaveSVGNode"} {
 			supported = supported && caps.NodeTypes[node]
@@ -139,7 +143,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 
 func (wa *whiteboardAIFeature) boardRoleUnavailable(role whiteboard.AIRole) string {
 	switch role {
-	case whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
+	case whiteboard.AI3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
 	default:
 		return ""
 	}

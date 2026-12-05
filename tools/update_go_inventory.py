@@ -12,6 +12,10 @@ import re
 
 
 KNOWN_LICENSES = {
+    "github.com/go-test/deep": "MIT",
+    "github.com/fogleman/fauxgl": "MIT",
+    "github.com/fogleman/simplify": "MIT",
+    "github.com/qmuntal/gltf": "BSD-2-Clause",
     "github.com/jfreymuth/oggvorbis": "MIT",
     "github.com/jfreymuth/vorbis": "MIT",
     "github.com/getcharzp/onnxruntime_purego": "MIT",

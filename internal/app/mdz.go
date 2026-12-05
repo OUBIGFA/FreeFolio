@@ -56,6 +56,7 @@ type mdzHost interface {
 	spaces() *space.State
 	splitShown() bool
 	window() *mygo.Window
+	modelWindows() *model3DFeature
 }
 
 // mdzFeature reads, exports and unpacks MDZip archives. Each archive's page
@@ -542,6 +543,12 @@ func (mz *mdzFeature) mdzOpenLink(d *document, rawURL string) {
 			return
 		}
 		if res.Found {
+			if strings.EqualFold(path.Ext(res.Path), ".glb") {
+				// Retain the archive read lock only while copying the original asset.
+				archive := m.archive
+				mz.host.modelWindows().open(res.Path, func() ([]byte, error) { return archive.ReadFile(res.Path) })
+				return
+			}
 			if vault.IsWhiteboard(res.Path) {
 				if scene, _, err := mz.mdzLoadWhiteboard(d, rawURL); err == nil {
 					m.mediaBoard = editor.NewBoard(scene.Clone())
@@ -735,13 +742,19 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 				return
 			}
 			if m.mediaBoard != nil {
-				editor.BoardView(c, m.mediaBoard, editor.BoardOptions{ReadOnly: true, Theme: c.Theme(), ResolveFile: func(file *whiteboard.FileData) ([]byte, error) {
-					ref := m.archive.ResolveLink(m.mediaPath, file.Path)
+				archive, boardPath := m.archive, m.mediaPath
+				read := func(raw string) ([]byte, error) {
+					ref := archive.ResolveLink(boardPath, raw)
 					if !ref.Found {
-						return nil, errors.New("archive image is missing")
+						return nil, errors.New("archive asset is missing")
 					}
-					return m.archive.ReadFile(ref.Path)
-				}})
+					return archive.ReadFile(ref.Path)
+				}
+				editor.BoardView(c, m.mediaBoard, editor.BoardOptions{ReadOnly: true, Theme: c.Theme(), ResolveFile: func(file *whiteboard.FileData) ([]byte, error) {
+					return read(file.Path)
+				}, AI: &editor.BoardAI{ReadFile: read, Open3D: func(rel string) {
+					mz.host.modelWindows().open(rel, func() ([]byte, error) { return read(rel) })
+				}}})
 			} else {
 				editor.PDFView(c, m.mediaPDF, editor.PDFOptions{Theme: c.Theme()})
 			}

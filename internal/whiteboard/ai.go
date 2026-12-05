@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"slices"
 	"strings"
 	"time"
@@ -46,6 +47,8 @@ const (
 	AILoRA  AIRole = "lora"
 	// AIVideo generates a video, from a first frame when given a picture.
 	AIVideo AIRole = "video"
+	// AI3D generates a geometry or textured model attachment.
+	AI3D AIRole = "3d"
 	// AISVG redraws an input image as a standalone vector attachment.
 	AISVG AIRole = "svg"
 	// AIAudio generates music, sound effects or speech.
@@ -72,7 +75,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -81,7 +84,8 @@ const MaxAIOutputs = 30
 // AIParams are a node's generation options. Zero values are the service's
 // defaults.
 type AIParams struct {
-	ReferenceAudio string `json:"referenceAudio,omitempty"`
+	Geometry       model3d.Options `json:"geometry,omitzero"`
+	ReferenceAudio string          `json:"referenceAudio,omitempty"`
 	// Layers and LayerResolution control decomposition independently of image batches.
 	Layers          int `json:"layers,omitempty"`
 	LayerResolution int `json:"layerResolution,omitempty"`
@@ -157,20 +161,21 @@ type AIOutput struct {
 
 // AINode is a node's stored state.
 type AINode struct {
-	V           int        `json:"v"`
-	Role        AIRole     `json:"role"`
-	Title       string     `json:"title,omitempty"`
-	Connection  string     `json:"connection,omitempty"`
-	Model       string     `json:"model,omitempty"`
-	Instruction string     `json:"instruction,omitempty"`
-	Note        string     `json:"note,omitempty"`
-	Params      AIParams   `json:"params,omitzero"`
-	Links       []AILink   `json:"links,omitempty"`
-	Outputs     []AIOutput `json:"outputs,omitempty"`
-	Current     int        `json:"current,omitempty"`
-	InputHash   string     `json:"inputHash,omitempty"`
-	Error       string     `json:"error,omitempty"`
-	Runs        int        `json:"runs,omitempty"`
+	Task3D      *model3d.Task `json:"task3d,omitempty"`
+	V           int           `json:"v"`
+	Role        AIRole        `json:"role"`
+	Title       string        `json:"title,omitempty"`
+	Connection  string        `json:"connection,omitempty"`
+	Model       string        `json:"model,omitempty"`
+	Instruction string        `json:"instruction,omitempty"`
+	Note        string        `json:"note,omitempty"`
+	Params      AIParams      `json:"params,omitzero"`
+	Links       []AILink      `json:"links,omitempty"`
+	Outputs     []AIOutput    `json:"outputs,omitempty"`
+	Current     int           `json:"current,omitempty"`
+	InputHash   string        `json:"inputHash,omitempty"`
+	Error       string        `json:"error,omitempty"`
+	Runs        int           `json:"runs,omitempty"`
 }
 
 // ImageHistory identifies generation/edit nodes with persistent A/B history.
@@ -196,6 +201,8 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
+	case AI3D:
+		return "3d"
 	case AISVG:
 		return "svg"
 	case AIAudio:
@@ -306,6 +313,8 @@ func AINodeSize(role AIRole) (float64, float64) {
 	case AICompare:
 		return 420, 380
 	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
+		return 380, 528
+	case AI3D:
 		return 380, 528
 	case AIVideo, AIAudio:
 		return 380, 480

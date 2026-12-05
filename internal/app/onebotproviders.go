@@ -203,6 +203,10 @@ func (ob *qaState) addAIConnection(preset string) {
 		}
 	}
 	c := prefs.AIConnection{ID: model.NewID(), Name: name, Vendor: preset, Protocol: protocol, BaseURL: base}
+	if protocol == agent.Hunyuan3D {
+		c.Model = "hy-3d-3.6"
+		c.Models = []agent.ModelInfo{agent.Hunyuan3DModel()}
+	}
 	ob.host.preferences().AI.Connections = append(ob.host.preferences().AI.Connections, c)
 	ob.selectAIConnection(c.ID)
 }
@@ -317,7 +321,7 @@ func (ob *qaState) fetchModels() {
 			if err != nil {
 				return nil, err
 			}
-			if s.Protocol != agent.ChatGPT && s.Vendor != "" && s.Vendor != "custom" && s.Vendor != "ollama" {
+			if s.Protocol != agent.ChatGPT && s.Protocol != agent.Hunyuan3D && s.Vendor != "" && s.Vendor != "custom" && s.Vendor != "ollama" {
 				var catalog []agent.ModelInfo
 				catalog, catalogErr = agent.FetchCatalog(ctx, s.Vendor)
 				if catalogErr == nil {

@@ -458,7 +458,7 @@ func gitAutoPath(path string) bool {
 
 func (gs *gitUIState) gitProvider(c gitsync.SpaceConfig) (agent.Provider, error) {
 	conn := gs.host.preferences().AI.Find(c.Connection)
-	if conn == nil || conn.Protocol == agent.Media {
+	if conn == nil || (conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D) {
 		return nil, errors.New(i18n.T("请选择可用的 OneBot 文本模型"))
 	}
 	settings := agent.Settings{ConnectionID: conn.ID, Protocol: conn.Protocol, BaseURL: conn.BaseURL, Vendor: conn.Vendor, Model: c.Model, Parameters: conn.Parameters, KeyStrategy: conn.KeyStrategy}

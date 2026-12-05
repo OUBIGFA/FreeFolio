@@ -60,6 +60,7 @@ func (a *App) wirePanels() {
 	a.boardAI.host = a
 	a.databases.host = a
 	a.boardImages.host = a
+	a.model3D.host = a
 	a.pdfExports.host = a
 	a.clipboard.host = a
 	a.sourceMode.host = a
@@ -372,6 +373,7 @@ func (a *App) keepResolvedImage(owner *document, key imageKey, r resolvedImage) 
 }
 
 func (a *App) optionalResources() *resourceState { return &a.resources }
+func (a *App) modelWindows() *model3DFeature     { return &a.model3D }
 func (a *App) imageWindows() *boardImageFeature  { return &a.boardImages }
 
 // providerFactory makes model services; tests replace it.

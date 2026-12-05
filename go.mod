@@ -3,6 +3,7 @@ module github.com/OUBIGFA/FreeFolio
 go 1.27.3
 
 require (
+	github.com/fogleman/simplify v0.0.0-20170216171241-d32f302d5046 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/hhrutter/tiff v1.0.7 // indirect
 	github.com/icza/bitio v1.1.0 // indirect
@@ -21,12 +22,14 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/ebitengine/purego v0.11.3
 	github.com/egoist/mygo v0.11.1
+	github.com/fogleman/fauxgl v0.0.0-20250110135958-abf826acbbbd
 	github.com/gabriel-vasile/mimetype v1.4.16
 	github.com/getcharzp/onnxruntime_purego v1.28.0
 	github.com/go-jose/go-jose/v4 v4.1.4
 	github.com/go-text/typesetting v0.3.5
 	github.com/mewkiz/flac v1.0.14
 	github.com/pdfcpu/pdfcpu v0.16.4
+	github.com/qmuntal/gltf v0.29.0
 	github.com/richardlehane/mscfb v1.0.10
 	github.com/tetratelabs/wazero v1.12.0
 	go.yaml.in/yaml/v3 v3.0.5

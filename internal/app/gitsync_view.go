@@ -662,7 +662,7 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 	}
 	available := 0
 	for _, conn := range gs.host.preferences().AI.Connections {
-		if conn.Protocol == agent.Media {
+		if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
 			continue
 		}
 		for _, model := range conn.Models {
@@ -678,7 +678,7 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 	settingDetailRow(c, "git-model", i18n.T("OneBot 模型"), note, func() {
 		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			for _, conn := range gs.host.preferences().AI.Connections {
-				if conn.Protocol == agent.Media {
+				if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
 					continue
 				}
 				for _, model := range conn.Models {

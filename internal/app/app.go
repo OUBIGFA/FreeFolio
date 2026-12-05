@@ -234,6 +234,7 @@ type App struct {
 	boardAI     whiteboardAIFeature
 	databases   databaseFeature
 	boardImages boardImageFeature
+	model3D     model3DFeature
 	pdfExports  pdfExportFeature
 	clipboard   copyFeature
 	sourceMode  sourceFeature

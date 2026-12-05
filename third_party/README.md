@@ -240,3 +240,9 @@ publishing copies, import adapters and workspace backup workflows are independen
 FreeFolio implementations; no EdgeEver AGPL code, tests or assets are included.
 
 Optional local audio transcription uses [sherpa-onnx and four pinned ONNX model exports](asr/README.md). The runtime and model files are downloaded on request, with licenses and SHA-256 records retained separately from FreeFolio's MIT code.
+
+Optional [Hunyuan3D 2.1 geometry](hunyuan3d/README.md) weights use Tencent's
+Community License and remain external to the installer. The cloud workflow uses
+the documented TokenHub Hy3D 3.6 API. Native GLB preview uses qmuntal/gltf
+(BSD-2-Clause) and fauxgl (MIT); licenses are retained in `hunyuan3d/` and locked
+versions are recorded in the Go inventory.

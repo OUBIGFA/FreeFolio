@@ -1,0 +1,19 @@
+{
+  "model": "Hunyuan3D 2.1 geometry",
+  "license": "Tencent Hunyuan 3D 2.1 Community License Agreement",
+  "source": "https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1",
+  "revision": "82920d643c0dc2f7bfd7255f45f62d386edfe60c",
+  "bundledWeights": false,
+  "file": {
+    "path": "comfyui/checkpoints/hunyuan_3d_v2.1.safetensors",
+    "url": "https://huggingface.co/Comfy-Org/Hunyuan-3D-2.1/resolve/d28dcff0eb85a3740955e24cb1d53def66591278/hunyuan_3d_v2.1.safetensors",
+    "bytes": 7365943290,
+    "sha256": "5f21e98a6cb99b13b5e224abaee33929570fff7af2b6a0060001559a04ba9d72"
+  },
+  "cloud": {
+    "model": "hy-3d-3.6",
+    "endpoint": "https://tokenhub.tencentmaas.com/v1/api",
+    "documentation": "https://cloud.tencent.com/document/product/1823/141364",
+    "reviewed": "2026-12-05"
+  }
+}

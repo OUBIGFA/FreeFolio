@@ -46,13 +46,16 @@ func (ob *qaState) testAIKeys(keys ...string) {
 		s := base
 		s.APIKey, s.APIKeys, s.Parameters = key, nil, agent.Parameters{}
 		var provider agent.Provider
-		if s.Protocol != agent.Media && s.Check() == nil {
+		if s.Protocol != agent.Media && s.Protocol != agent.Hunyuan3D && s.Check() == nil {
 			provider = s.NewProvider()
 			if q.provider != nil {
 				provider = q.provider(s)
 			}
 		}
 		run := func() (time.Duration, error) {
+			if s.Protocol == agent.Hunyuan3D {
+				return 0, s.Check()
+			}
 			if s.Protocol == agent.Media {
 				start := time.Now()
 				if !agent.SupportsMedia(s.Protocol, s.Vendor, s.Capabilities, agent.MediaImage) {

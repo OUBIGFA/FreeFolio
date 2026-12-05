@@ -115,6 +115,9 @@ func dataPart(p ContentPart) (string, string, error) {
 
 func (p *nativeProvider) Complete(ctx context.Context, req Request, onDelta func(Delta)) (Response, error) {
 	s := p.settings
+	if s.Protocol == Hunyuan3D {
+		return Response{}, errors.New("this connection only generates 3D models")
+	}
 	if s.Protocol == Media {
 		return Response{}, errors.New("this connection only generates images and videos; choose a conversation model")
 	}

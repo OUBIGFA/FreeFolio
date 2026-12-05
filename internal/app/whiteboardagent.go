@@ -152,7 +152,7 @@ func (a *App) boardAgentTools(d *document, deliver func(func())) []agent.Tool {
 			}
 			return "connected", nil
 		}),
-		tool("board_add_ai_node", "Add an AI node: role text (writes text), image (generates or edits a picture), video, concat (joins texts by template) or note (reads a [[document]]). inputs are element IDs connected into it in order. It uses the model the user last chose for the role. Returns its ID.", schema(`"role":{"type":"string","enum":["text","image","video","concat","note"]},"instruction":{"type":"string"},"title":{"type":"string"},"note":{"type":"string"},"inputs":{"type":"array","items":{"type":"string"}},"near":{"type":"string"}`, "role"), true, func(raw json.RawMessage) (string, error) {
+		tool("board_add_ai_node", "Add an AI node: role text (writes text), image (generates or edits a picture), video, 3d (generates a 3D model), concat (joins texts by template) or note (reads a [[document]]). inputs are element IDs connected into it in order. It uses the model the user last chose for the role. Returns its ID.", schema(`"role":{"type":"string","enum":["text","image","video","3d","concat","note"]},"instruction":{"type":"string"},"title":{"type":"string"},"note":{"type":"string"},"inputs":{"type":"array","items":{"type":"string"}},"near":{"type":"string"}`, "role"), true, func(raw json.RawMessage) (string, error) {
 			var args struct {
 				Role, Instruction, Title, Note, Near string
 				Inputs                               []string

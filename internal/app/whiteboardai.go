@@ -35,6 +35,7 @@ type whiteboardAIHost interface {
 	chatGPT() *chatGPTState
 	findNamedFrom(id, name string) (*space.Space, string, bool)
 	imageWindows() *boardImageFeature
+	modelWindows() *model3DFeature
 	notify(format string, args ...any)
 	optionalResources() *resourceState
 	pickBoardNodeImage(d *document, nodeID string)
@@ -195,9 +196,11 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			ok := false
 			switch role {
 			case whiteboard.AIText:
-				ok = c.Protocol != agent.Media
+				ok = c.Protocol != agent.Media && c.Protocol != agent.Hunyuan3D
 			case whiteboard.AIImage:
 				ok = agent.SupportsMedia(c.Protocol, c.Vendor, m.Capabilities, agent.MediaImage)
+			case whiteboard.AI3D:
+				ok = c.Protocol == agent.Hunyuan3D && m.ID == "hy-3d-3.6"
 			case whiteboard.AIVideo:
 				ok = agent.SupportsMedia(c.Protocol, c.Vendor, m.Capabilities, agent.MediaVideo)
 			}
@@ -303,6 +306,8 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 		}
 		return nil
 	}, Models: wa.boardAIModels, Unavailable: wa.boardRoleUnavailable, Presets: wa.boardEnhancementPresets, Default: wa.boardAIDefault, Remember: wa.rememberBoardAIModel, ReadFile: read}
+	ai.Open3D = func(rel string) { wa.host.modelWindows().open(rel, func() ([]byte, error) { return read(rel) }) }
+	ai.Save3D = func(rel string) { wa.save3DAsset(rel, read) }
 	ai.PickReferenceAudio = func(nodeID string) { wa.pickReferenceAudio(d, nodeID) }
 	ai.CopySVG = func(rel string, done func(string, error)) { wa.copySVG(d, rel, read, done) }
 	ai.ReplaceImage = func(nodeID string) { wa.host.pickBoardNodeImage(d, nodeID) }
@@ -414,6 +419,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	comfyMgr := wa.host.optionalResources().comfyManager()
 	comfyCfg := wa.host.optionalResources().comfyConfig()
 	r.Media = func(ctx context.Context, job editor.BoardAIJob, progress func(string)) ([]editor.BoardAIMedia, error) {
+		if job.Node.Role == whiteboard.AI3D {
+			return wa.generate3D(ctx, d, job, progress, find, comfyMgr, comfyCfg)
+		}
 		if job.Node.Connection == "local-moss" {
 			options, err := localresource.MossNativeOptions(job.Node.Params.Native)
 			if err != nil {

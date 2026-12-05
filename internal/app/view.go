@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -949,7 +950,7 @@ func (a *App) followLink(url string) {
 				a.notify("无法引用此文件：%s", full)
 				return
 			}
-			if vault.IsDocument(full) {
+			if vault.IsDocument(full) || strings.EqualFold(filepath.Ext(full), ".glb") {
 				a.openSystemFile(full)
 			} else if a.revealFile != nil {
 				a.revealFile(full)
@@ -975,6 +976,10 @@ func (a *App) followLink(url string) {
 	if a.doc != nil && !strings.Contains(url, ":") && !strings.HasPrefix(url, "#") {
 		if file, err := a.doc.localImage(url); err == nil {
 			if st, err := os.Stat(file); err == nil && st.Mode().IsRegular() {
+				if strings.EqualFold(filepath.Ext(file), ".glb") {
+					a.openSystemFile(file)
+					return
+				}
 				if a.revealFile != nil {
 					a.revealFile(file)
 				} else {
