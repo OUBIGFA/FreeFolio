@@ -63,6 +63,9 @@ func main() {
 	}
 	// Claim the single-instance lock before reading configuration or space trees
 	// so a second launch exits immediately instead of warming disk caches twice.
+	if wd, wdErr := os.Getwd(); wdErr == nil && app.TryActivateRunningInstance(cfg, os.Args[1:], wd) {
+		return
+	}
 	mygo.App.SetName("FreeFolio")
 	mygo.App.SetPath(mygo.PathUserData, cfg.ConfigDir)
 	if !mygo.App.RequestSingleInstanceLock() {

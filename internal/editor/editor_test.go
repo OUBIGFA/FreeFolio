@@ -1606,8 +1606,8 @@ func TestCodeHeaderStaysThroughAClick(t *testing.T) {
 	tt.Release(x+30, y)
 }
 
-// The cut button beside copy puts the code block on the clipboard and
-// removes it in one undoable step.
+// The cut button beside copy puts the code block's text on the clipboard and
+// clears its content while keeping the code block itself intact.
 func TestCodeHeaderCut(t *testing.T) {
 	e, tt := newTester("Intro\n\n```go\nfmt.Println(1)\n```\n\nAfter")
 	focus(e, tt)
@@ -1627,13 +1627,20 @@ func TestCodeHeaderCut(t *testing.T) {
 	tt.Frame()
 	tt.ClickAt(x, y)
 	tt.Frame()
-	if !strings.Contains(tt.Clipboard(), "fmt.Println(1)") {
+	if tt.Clipboard() != "fmt.Println(1)" {
 		t.Fatalf("cut clipboard %q", tt.Clipboard())
 	}
+	keptEmpty := false
 	for _, blk := range e.Doc.Blocks {
 		if blk.Kind == "code" {
-			t.Fatal("cut kept the code block")
+			if blk.Text() != "" || blk.Language != "go" {
+				t.Fatalf("expected empty go code block after cut, got lang=%q text=%q", blk.Language, blk.Text())
+			}
+			keptEmpty = true
 		}
+	}
+	if !keptEmpty {
+		t.Fatal("cut removed the code block instead of clearing its content")
 	}
 	e.Undo()
 	tt.Frame()
@@ -1642,7 +1649,7 @@ func TestCodeHeaderCut(t *testing.T) {
 		found = found || blk.Kind == "code" && blk.Text() == "fmt.Println(1)"
 	}
 	if !found {
-		t.Fatal("undo did not bring the code block back")
+		t.Fatal("undo did not bring the code block text back")
 	}
 	// A read-only page offers no cut.
 	e.SetReadOnly(true)
@@ -1651,5 +1658,56 @@ func TestCodeHeaderCut(t *testing.T) {
 	tt.Frame()
 	if e.controlAt(b.X+b.W/2, b.Y+b.H/2) != nil {
 		t.Fatal("read-only page offers cut")
+	}
+}
+
+// Clicking a heading near the bottom of the document (which scrollMax prevents
+// from reaching the top of the viewport) keeps the outline highlight on that
+// clicked heading instead of snapping back to an earlier heading.
+func TestOutlineClickKeepsBottomHeadingSelected(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("# Title\n\n")
+	for i := 1; i <= 12; i++ {
+		b.WriteString(fmt.Sprintf("## Section %d\n\n", i))
+		for range 4 {
+			b.WriteString("Filler paragraph line for scrolling depth.\n\n")
+		}
+	}
+	b.WriteString("## Near Bottom 1\n\nShort text.\n\n")
+	b.WriteString("## Near Bottom 2\n\nShort text.\n\n")
+	b.WriteString("## Very Last Heading\n\nFinal line.\n")
+	e := New(b.String())
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		View(c, e, Options{Width: w, Theme: c.Theme(), Outline: open, SetOutline: func(o bool) { open = o }})
+	}, 1280, 720)
+	tt.Frame()
+	lastIdx := len(e.outline) - 1
+	if lastIdx < 3 {
+		t.Fatalf("expected headings, got %d", len(e.outline))
+	}
+	// Scroll all the way to the bottom first.
+	e.Scroll.Y = e.outlineState.scrollMax
+	tt.Frame()
+	if e.activeOutline() == lastIdx {
+		t.Fatalf("setup expected scroll-derived active outline to stop before last heading, got %d", lastIdx)
+	}
+	// Click the very last heading in the outline.
+	if err := tt.Click("Very Last Heading"); err != nil {
+		t.Fatal(err)
+	}
+	// Advance past jumpDuration so the jump completes.
+	tt.Advance(jumpDuration + 100*time.Millisecond)
+	tt.Frame()
+	tt.Frame()
+	if got := e.activeOutline(); got != lastIdx {
+		t.Fatalf("active outline snapped back to %d, want clicked last heading %d", got, lastIdx)
+	}
+	// Manual scrolling releases the explicit selection and resumes scroll tracking.
+	e.Scroll.Y = 0
+	tt.Frame()
+	if got := e.activeOutline(); got != 0 {
+		t.Fatalf("manual scroll did not release clicked outline selection, got %d", got)
 	}
 }

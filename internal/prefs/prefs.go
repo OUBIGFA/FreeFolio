@@ -56,7 +56,8 @@ import (
 // Version 32 adds opt-in home recents and the selected transcription method/model.
 // Version 33 adds NoteListHidden so users can collapse the three-column note list
 // back to two columns on wide windows; absent keeps the automatic three-column layout.
-const CurrentVersion = 33
+// Version 34 adds PropertiesCollapsed so collapsing note properties persists across restarts.
+const CurrentVersion = 34
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -116,16 +117,17 @@ type Prefs struct {
 	GrayFolderIcons bool `json:"grayFolderIcons,omitempty"`
 	// SidebarWidth is the docked sidebar's width as dragged; 0 is the
 	// standard width.
-	SidebarWidth    float32 `json:"sidebarWidth,omitempty"`
-	NoteListWidth   float32 `json:"noteListWidth,omitempty"`
-	NoteListHidden  bool    `json:"noteListHidden,omitempty"`
-	NoteListCompact bool    `json:"noteListCompact,omitempty"`
-	BackupDirectory string  `json:"backupDirectory,omitempty"`
-	BackupSpace     string  `json:"backupSpace,omitempty"`
-	BackupDays      int     `json:"backupDays,omitempty"`
-	BackupKeep      int     `json:"backupKeep,omitempty"`
-	BackupEncrypted bool    `json:"backupEncrypted,omitempty"`
-	BackupNext      string  `json:"backupNext,omitempty"`
+	SidebarWidth        float32 `json:"sidebarWidth,omitempty"`
+	NoteListWidth       float32 `json:"noteListWidth,omitempty"`
+	NoteListHidden      bool    `json:"noteListHidden,omitempty"`
+	NoteListCompact     bool    `json:"noteListCompact,omitempty"`
+	PropertiesCollapsed bool    `json:"propertiesCollapsed,omitempty"`
+	BackupDirectory     string  `json:"backupDirectory,omitempty"`
+	BackupSpace         string  `json:"backupSpace,omitempty"`
+	BackupDays          int     `json:"backupDays,omitempty"`
+	BackupKeep          int     `json:"backupKeep,omitempty"`
+	BackupEncrypted     bool    `json:"backupEncrypted,omitempty"`
+	BackupNext          string  `json:"backupNext,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size
 	// limits are applied by the view without overwriting this preference.
 	OneBotWidth float32 `json:"oneBotWidth,omitempty"`

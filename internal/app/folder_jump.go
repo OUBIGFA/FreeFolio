@@ -45,6 +45,8 @@ func (a *App) jumpFolder(sp *space.Space, folder string, collapse bool) {
 	for dir := folder; dir != "."; dir = path.Dir(dir) {
 		sp.SetExpanded(dir, true)
 	}
+	a.navigation.folder = folder
+	a.navigation.tagsMode = false
 	a.search.reveal = place{sp.ID, folder}
 	a.saveState()
 }

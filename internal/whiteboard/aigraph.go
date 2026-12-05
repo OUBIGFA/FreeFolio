@@ -59,18 +59,25 @@ type aiSlotSpec struct {
 // aiSlotSpecs are the input slots of each role, in drawing order. Labels
 // are interface text, translated where they are shown.
 var aiSlotSpecs = map[AIRole][]aiSlotSpec{
-	AISVG:     {{"image", "输入图片", AITypeImage, false, false}},
-	AILoRA:    {{"model", "模型", AITypeModel, false, false}},
-	AICutout:  {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "抠图说明", AITypeString, false, true}},
-	AIUpscale: {{"image", "输入图片", AITypeImage, false, false}},
-	AIEnhance: {{"model", "模型", AITypeModel, false, false}, {"image", "输入图片", AITypeImage, false, false}, {"prompt", "增强说明", AITypeString, false, true}},
-	AILayers:  {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "拆层说明", AITypeString, false, true}},
-	AICompare: {{"a", "图片 A", AITypeImage, false, false}, {"b", "图片 B", AITypeImage, false, false}},
-	AIText:    {{"prompt", "指令", AITypeString, false, true}, {"text", "文本", AITypeString, true, false}, {"image", "图片", AITypeImage, true, false}},
-	AIImage:   {{"prompt", "提示词", AITypeString, false, true}, {"image", "参考图", AITypeImage, true, false}, {"mask", "遮罩", AITypeImage, false, false}, {"model", "模型", AITypeModel, false, false}},
-	AIAudio:   {{"prompt", "提示词", AITypeString, false, true}, {"lyrics", "歌词", AITypeString, false, false}, {"reference", "参考音频", AITypeAudio, false, false}},
-	AIVideo:   {{"prompt", "提示词", AITypeString, false, true}, {"image", "首帧", AITypeImage, false, false}},
-	AIConcat:  {{"text", "文本", AITypeString, true, false}},
+	AISVG:          {{"image", "输入图片", AITypeImage, false, false}},
+	AILoRA:         {{"model", "模型", AITypeModel, false, false}},
+	AICutout:       {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "抠图说明", AITypeString, false, true}},
+	AIUpscale:      {{"image", "输入图片", AITypeImage, false, false}},
+	AIEnhance:      {{"model", "模型", AITypeModel, false, false}, {"image", "输入图片", AITypeImage, false, false}, {"prompt", "增强说明", AITypeString, false, true}},
+	AILayers:       {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "拆层说明", AITypeString, false, true}},
+	AICompare:      {{"a", "图片 A", AITypeImage, false, false}, {"b", "图片 B", AITypeImage, false, false}},
+	AIText:         {{"prompt", "指令", AITypeString, false, true}, {"text", "文本", AITypeString, true, false}, {"image", "图片", AITypeImage, true, false}},
+	AIPromptRefine: {{"prompt", "原始想法", AITypeString, false, true}, {"image", "参考图", AITypeImage, false, false}},
+	AIImage:        {{"prompt", "提示词", AITypeString, false, true}, {"image", "参考图", AITypeImage, true, false}, {"mask", "遮罩", AITypeImage, false, false}, {"model", "模型", AITypeModel, false, false}},
+	AIOutpaint:     {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "扩图说明", AITypeString, false, true}, {"model", "模型", AITypeModel, false, false}},
+	AIReframe:      {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "补全说明", AITypeString, false, true}, {"model", "模型", AITypeModel, false, false}},
+	AICrop:         {{"image", "输入图片", AITypeImage, false, false}},
+	AIResize:       {{"image", "输入图片", AITypeImage, false, false}},
+	AIAdjust:       {{"image", "输入图片", AITypeImage, false, false}},
+	AIComposite:    {{"image", "图片", AITypeImage, true, false}},
+	AIAudio:        {{"prompt", "提示词", AITypeString, false, true}, {"lyrics", "歌词", AITypeString, false, false}, {"reference", "参考音频", AITypeAudio, false, false}},
+	AIVideo:        {{"prompt", "提示词", AITypeString, false, true}, {"image", "首帧", AITypeImage, false, false}},
+	AIConcat:       {{"text", "文本", AITypeString, true, false}},
 }
 
 // AcceptsPrompt follows the inputs consumed by the model adapters. In
@@ -79,7 +86,9 @@ func (n *AINode) AcceptsPrompt() bool {
 	switch n.Role {
 	case AICutout:
 		return n.Connection == "comfyui-rmbg3" || n.Connection == "comfyui-sa2va"
-	case AIPrompt, AIText, AIImage, AIEnhance, AILayers, AIVideo, AIAudio:
+	case AIReframe:
+		return n.Params.ReframeMode == "" || n.Params.ReframeMode == "ai"
+	case AIPrompt, AIText, AIPromptRefine, AIImage, AIOutpaint, AIEnhance, AILayers, AIVideo, AIAudio:
 		return true
 	}
 	return false
@@ -91,7 +100,7 @@ func AIOutputType(role AIRole) string {
 	switch role {
 	case AIModel, AILoRA:
 		return AITypeModel
-	case AIImage, AIEnhance, AILayers, AIImageInput, AICutout, AIUpscale:
+	case AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIImageInput, AICutout, AIUpscale:
 		return AITypeImage
 	case AIAudio:
 		return AITypeAudio

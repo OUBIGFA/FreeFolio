@@ -54,10 +54,25 @@ const (
 	AIConcat AIRole = "concat"
 	// AINote supplies a space document's text, named as [[document]].
 	AINote AIRole = "note"
+	// AIOutpaint extends an input image outward using an AI image model.
+	AIOutpaint AIRole = "outpaint"
+	// AIReframe adapts an input image to a target aspect ratio via AI outpainting,
+	// center crop, or padded canvas.
+	AIReframe AIRole = "reframe"
+	// AICrop trims or aspect-crops an input image locally.
+	AICrop AIRole = "crop"
+	// AIResize resamples an input image to target dimensions locally.
+	AIResize AIRole = "resize"
+	// AIAdjust applies brightness, contrast, saturation and filter presets locally.
+	AIAdjust AIRole = "adjust"
+	// AIComposite combines multiple input images into a strip, grid or overlay locally.
+	AIComposite AIRole = "composite"
+	// AIPromptRefine rewrites rough ideas or reference images into structured prompts.
+	AIPromptRefine AIRole = "prompt-refine"
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIImage, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -109,6 +124,21 @@ type AIParams struct {
 	// CompareMode and CompareBg configure an AICompare viewer node.
 	CompareMode string `json:"compareMode,omitempty"`
 	CompareBg   string `json:"compareBg,omitempty"`
+	// Workflow image/prompt utility parameters.
+	OutpaintDirection string `json:"outpaintDirection,omitempty"`
+	OutpaintRatio     int    `json:"outpaintRatio,omitempty"`
+	ReframeMode       string `json:"reframeMode,omitempty"`
+	CropAnchor        string `json:"cropAnchor,omitempty"`
+	CropInset         int    `json:"cropInset,omitempty"`
+	ResizeMode        string `json:"resizeMode,omitempty"`
+	FilterPreset      string `json:"filterPreset,omitempty"`
+	Brightness        int    `json:"brightness,omitempty"`
+	Contrast          int    `json:"contrast,omitempty"`
+	Saturation        int    `json:"saturation,omitempty"`
+	CompositeLayout   string `json:"compositeLayout,omitempty"`
+	CompositeGap      int    `json:"compositeGap,omitempty"`
+	CompositeBg       string `json:"compositeBg,omitempty"`
+	RefineMode        string `json:"refineMode,omitempty"`
 	// Extra holds service-specific fields, sent with the request as given.
 	Extra map[string]any `json:"extra,omitempty"`
 }
@@ -145,7 +175,7 @@ type AINode struct {
 
 // ImageHistory identifies generation/edit nodes with persistent A/B history.
 func (n *AINode) ImageHistory() bool {
-	return n.Role == AIImage || n.Role == AIEnhance || n.Role == AILayers
+	return n.Role == AIImage || n.Role == AIOutpaint || n.Role == AIReframe || n.Role == AIEnhance || n.Role == AILayers
 }
 
 // Output is the output being shown, or nil.
@@ -162,7 +192,7 @@ func (n *AINode) Kind() string {
 	switch n.Role {
 	case AIModel, AILoRA:
 		return "model"
-	case AIImage, AIEnhance, AILayers, AIImageInput, AICutout, AIUpscale, AICompare:
+	case AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIImageInput, AICutout, AIUpscale, AICompare:
 		return "image"
 	case AIVideo:
 		return "video"
@@ -271,13 +301,15 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 340, 392
 	case AIUpscale:
 		return 340, 360
+	case AICrop, AIResize, AIAdjust, AIComposite:
+		return 340, 368
 	case AICompare:
 		return 420, 380
-	case AIImage, AIEnhance, AILayers, AISVG:
+	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
 		return 380, 528
 	case AIVideo, AIAudio:
 		return 380, 480
-	case AIText:
+	case AIText, AIPromptRefine:
 		return 350, 448
 	case AIConcat:
 		return 310, 280

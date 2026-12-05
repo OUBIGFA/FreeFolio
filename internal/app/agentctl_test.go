@@ -924,3 +924,34 @@ func TestAgentControlHeadlessCrossDatabaseRelationAndRollup(t *testing.T) {
 		t.Fatalf("expected headless cross-DB Rollup '总工时' == '13', got %v (%T) in %+v", fields["总工时"], fields["总工时"], fields)
 	}
 }
+
+func TestTryActivateRunningInstance(t *testing.T) {
+	a, _ := newTestApp(t)
+	if TryActivateRunningInstance(a.cfg, nil, "") {
+		t.Fatal("expected activation handoff to return false when IPC is not running")
+	}
+	if err := a.startAgentIPC(); err != nil {
+		t.Fatal(err)
+	}
+	defer a.stopAgentIPC()
+
+	var gotArgs []string
+	var gotWD string
+	called := false
+	a.activateHook = func(args []string, workingDir string) {
+		called = true
+		gotArgs = append([]string(nil), args...)
+		gotWD = workingDir
+	}
+	if !TryActivateRunningInstance(a.cfg, []string{"Welcome.md"}, "/work") {
+		t.Fatal("expected activation handoff to reach running IPC server")
+	}
+	if !called || len(gotArgs) != 1 || gotArgs[0] != "Welcome.md" || gotWD != "/work" {
+		t.Fatalf("unexpected handoff payload: called=%v args=%v wd=%q", called, gotArgs, gotWD)
+	}
+
+	a.stopAgentIPC()
+	if TryActivateRunningInstance(a.cfg, nil, "") {
+		t.Fatal("expected activation handoff to fail cleanly after server stops")
+	}
+}

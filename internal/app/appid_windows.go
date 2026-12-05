@@ -27,18 +27,19 @@ var (
 	ole32   = syscall.NewLazyDLL("ole32.dll")
 	shell32 = syscall.NewLazyDLL("shell32.dll")
 
-	procCoInitializeEx    = ole32.NewProc("CoInitializeEx")
-	procCoUninitialize    = ole32.NewProc("CoUninitialize")
-	procCoCreateInstance  = ole32.NewProc("CoCreateInstance")
-	procPropVariantClear  = ole32.NewProc("PropVariantClear")
-	procSetExplicitAppID  = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
-	procSHChangeNotify    = shell32.NewProc("SHChangeNotify")
-	clsidShellLink        = comGUID(0x00021401, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46})
-	iidIShellLinkW        = comGUID(0x000214f9, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46})
-	iidIPersistFile       = comGUID(0x0000010b, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46})
-	iidIPropertyStore     = comGUID(0x886d8eeb, 0x8cf2, 0x4446, [8]byte{0x8d, 0x02, 0xcd, 0xba, 0x1d, 0xbd, 0xcf, 0x99})
-	pkeyAppUserModelID    = propertyKey{Format: comGUID(0x9f4c2855, 0x9f79, 0x4b39, [8]byte{0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}), ID: 5}
-	errNoShortcutProperty = errors.New("the shortcut has no property store")
+	procCoInitializeEx           = ole32.NewProc("CoInitializeEx")
+	procCoUninitialize           = ole32.NewProc("CoUninitialize")
+	procCoCreateInstance         = ole32.NewProc("CoCreateInstance")
+	procPropVariantClear         = ole32.NewProc("PropVariantClear")
+	procSetExplicitAppID         = shell32.NewProc("SetCurrentProcessExplicitAppUserModelID")
+	procSHChangeNotify           = shell32.NewProc("SHChangeNotify")
+	procAllowSetForegroundWindow = user32.NewProc("AllowSetForegroundWindow")
+	clsidShellLink               = comGUID(0x00021401, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46})
+	iidIShellLinkW               = comGUID(0x000214f9, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46})
+	iidIPersistFile              = comGUID(0x0000010b, 0, 0, [8]byte{0xc0, 0, 0, 0, 0, 0, 0, 0x46})
+	iidIPropertyStore            = comGUID(0x886d8eeb, 0x8cf2, 0x4446, [8]byte{0x8d, 0x02, 0xcd, 0xba, 0x1d, 0xbd, 0xcf, 0x99})
+	pkeyAppUserModelID           = propertyKey{Format: comGUID(0x9f4c2855, 0x9f79, 0x4b39, [8]byte{0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}), ID: 5}
+	errNoShortcutProperty        = errors.New("the shortcut has no property store")
 )
 
 // Vtable indices, IUnknown's 0–2 included, and constants of the Windows SDK.
@@ -265,4 +266,12 @@ func failedHR(hr uintptr) bool { return int32(uint32(hr)) < 0 }
 
 func hresult(what string, hr uintptr) error {
 	return fmt.Errorf("%s (HRESULT %#08x)", what, uint32(hr))
+}
+
+// allowForegroundPID grants the running FreeFolio process foreground
+// activation rights before a second launch hands off and exits.
+func allowForegroundPID(pid int) {
+	if pid > 0 {
+		_, _, _ = procAllowSetForegroundWindow.Call(uintptr(uint32(pid)))
+	}
 }

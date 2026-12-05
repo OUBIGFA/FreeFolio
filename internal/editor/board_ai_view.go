@@ -14,8 +14,54 @@ import (
 
 var (
 	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
-	aiRoleIcons   = map[whiteboard.AIRole]string{whiteboard.AISVG: "image", whiteboard.AIPrompt: "text", whiteboard.AIImageInput: "image", whiteboard.AIText: "text", whiteboard.AIImage: "image", whiteboard.AIEnhance: "image", whiteboard.AILayers: "image", whiteboard.AIModel: "image", whiteboard.AILoRA: "sparkles", whiteboard.AIVideo: "player-play", whiteboard.AIAudio: "player-play", whiteboard.AIConcat: "group", whiteboard.AINote: "sticky-note", whiteboard.AICutout: "image", whiteboard.AIUpscale: "image", whiteboard.AICompare: "image"}
+	aiRoleIcons   = map[whiteboard.AIRole]string{
+		whiteboard.AISVG:          "sloppiness-artist",
+		whiteboard.AIPrompt:       "text",
+		whiteboard.AIImageInput:   "image",
+		whiteboard.AIText:         "text",
+		whiteboard.AIPromptRefine: "sparkles",
+		whiteboard.AIImage:        "image",
+		whiteboard.AIOutpaint:     "frame",
+		whiteboard.AIReframe:      "crop",
+		whiteboard.AICrop:         "crop",
+		whiteboard.AIResize:       "zoom-in",
+		whiteboard.AIAdjust:       "sloppiness-artist",
+		whiteboard.AIComposite:    "distribute-horizontally",
+		whiteboard.AIEnhance:      "sparkles",
+		whiteboard.AILayers:       "duplicate",
+		whiteboard.AIModel:        "rectangle",
+		whiteboard.AILoRA:         "sparkles",
+		whiteboard.AIVideo:        "player-play",
+		whiteboard.AIAudio:        "player-play",
+		whiteboard.AIConcat:       "group",
+		whiteboard.AINote:         "sticky-note",
+		whiteboard.AICutout:       "eraser",
+		whiteboard.AIUpscale:      "zoom-in",
+		whiteboard.AICompare:      "distribute-horizontally",
+	}
 )
+
+func aiRoleTone(role whiteboard.AIRole) string {
+	switch role {
+	case whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AINote:
+		return "input"
+	case whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat:
+		return "text"
+	case whiteboard.AIImage:
+		return "image"
+	case whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIComposite:
+		return "compose"
+	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
+		return "process"
+	case whiteboard.AIModel, whiteboard.AILoRA:
+		return "model"
+	case whiteboard.AIVideo:
+		return "video"
+	case whiteboard.AIAudio:
+		return "audio"
+	}
+	return "template"
+}
 
 // aiStatus is the card's status line and whether it reports a failure.
 func (b *Board) aiStatus(e *whiteboard.Element, n *whiteboard.AINode) (string, bool) {
@@ -244,21 +290,18 @@ type aiBarItem struct {
 }
 
 func aiItemBadge(c *ui.Context, icon, kind string, dark bool) {
-	pal := aiNodePalette(kind, dark)
-	// The icon alone, in the accent: no tinted tile behind it.
+	color := aiCategoryColor(kind, dark)
+	// The icon alone, in its functional category color: no tinted tile behind it.
 	ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
 		if svg := boardIcon(icon); svg != nil {
-			ui.Icon(c, svg).FontSize(boardCompactIconSize).TextColor(pal.accent)
+			ui.Icon(c, svg).FontSize(boardCompactIconSize).TextColor(color)
 		}
 	})
 }
 
-// aiBar is the node bar, grouped as Vibe-Workflow's NodesNavbar: inputs,
-// text, image, video, templates and exchange, with a search field.
-func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
-	if !b.ai.bar || o.AI == nil || b.ReadOnly {
-		return
-	}
+// aiBarCatalog builds the grouped node catalog shared by the AI node sidebar
+// and the board's right-click context menu.
+func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, map[string]string) {
 	add := func(role whiteboard.AIRole, title string) func() {
 		return func() {
 			id := b.AddAINode(role, b.viewCenter(), o)
@@ -271,8 +314,8 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	unavailable := map[string]string{}
 	descriptions := map[string]string{}
 	items := []aiBarItem{
-		{"ai-prompt", "文字节点", "输入", "text", "text", add(whiteboard.AIPrompt, "")},
-		{"note", "便签文字", "输入", "sticky-note", "text", func() {
+		{"ai-prompt", "文字节点", "输入", "text", "input", add(whiteboard.AIPrompt, "")},
+		{"note", "便签文字", "输入", "sticky-note", "input", func() {
 			at := b.viewCenter()
 			b.edit(o, func() {
 				e := b.newElement(whiteboard.KindNote, whiteboard.Point{at[0] - 110, at[1] - 80}, 220, 160)
@@ -283,12 +326,12 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 				b.startText(b.Scene.ElementByID(ids[0]), at, o)
 			}
 		}},
-		{"picture", "插入图片", "输入", "image", "image", func() {
+		{"picture", "插入图片", "输入", "image", "input", func() {
 			if o.PickImage != nil {
 				o.PickImage()
 			}
 		}},
-		{"frame", "标注画框", "输入", "frame", "image", func() {
+		{"frame", "标注画框", "输入", "frame", "input", func() {
 			at := b.viewCenter()
 			b.edit(o, func() {
 				f := whiteboard.NewElement(whiteboard.KindFrame, at[0]-170, at[1]-160, 340, 320)
@@ -297,24 +340,31 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 				b.selectIDs([]string{f.ID})
 			})
 		}},
-		{"ai-note", "笔记引用", "输入", "text", "text", add(whiteboard.AINote, "")},
+		{"ai-note", "笔记引用", "输入", "sticky-note", "input", add(whiteboard.AINote, "")},
 		{"ai-text", "文本生成", "文本", "text", "text", add(whiteboard.AIText, "")},
+		{"ai-prompt-refine", "提示词优化", "文本", "sparkles", "text", add(whiteboard.AIPromptRefine, "")},
 		{"ai-concat", "提示词拼接", "文本", "group", "text", add(whiteboard.AIConcat, "")},
-		{"ai-base", "加载底模", "ComfyUI 模型", "image", "model", add(whiteboard.AIModel, "")},
+		{"ai-base", "加载底模", "ComfyUI 模型", "rectangle", "model", add(whiteboard.AIModel, "")},
 		{"ai-lora", "加载 LoRA", "ComfyUI 模型", "sparkles", "model", add(whiteboard.AILoRA, "")},
 		{"ai-image", "生成图像", "图像", "image", "image", add(whiteboard.AIImage, "")},
-		{"ai-cutout", "本地抠图", "图像", "image", "image", add(whiteboard.AICutout, "")},
-		{"ai-upscale", "图片放大", "图像", "image", "image", add(whiteboard.AIUpscale, "")},
-		{"ai-svg", "图片转 SVG", "图像", "image", "image", add(whiteboard.AISVG, "")},
-		{"ai-layers", "图层拆分", "图像", "image", "image", add(whiteboard.AILayers, "")},
-		{"ai-enhance", "图片增强", "图像", "image", "image", add(whiteboard.AIEnhance, "")},
-		{"ai-compare", "图片对比", "图像", "image", "image", add(whiteboard.AICompare, "")},
 		{"ai-edit", "编辑图像", "图像", "sparkles", "image", add(whiteboard.AIImage, "编辑图像")},
+		{"ai-outpaint", "图片扩图", "构图与尺寸", "frame", "compose", add(whiteboard.AIOutpaint, "")},
+		{"ai-reframe", "修改比例", "构图与尺寸", "crop", "compose", add(whiteboard.AIReframe, "")},
+		{"ai-crop", "图片裁剪", "构图与尺寸", "crop", "compose", add(whiteboard.AICrop, "")},
+		{"ai-resize", "调整尺寸", "构图与尺寸", "zoom-in", "compose", add(whiteboard.AIResize, "")},
+		{"ai-composite", "拼图合成", "构图与尺寸", "distribute-horizontally", "compose", add(whiteboard.AIComposite, "")},
+		{"ai-cutout", "本地抠图", "图片处理", "eraser", "process", add(whiteboard.AICutout, "")},
+		{"ai-upscale", "图片放大", "图片处理", "zoom-in", "process", add(whiteboard.AIUpscale, "")},
+		{"ai-enhance", "图片增强", "图片处理", "sparkles", "process", add(whiteboard.AIEnhance, "")},
+		{"ai-adjust", "调色滤镜", "图片处理", "sloppiness-artist", "process", add(whiteboard.AIAdjust, "")},
+		{"ai-layers", "图层拆分", "图片处理", "duplicate", "process", add(whiteboard.AILayers, "")},
+		{"ai-svg", "图片转 SVG", "图片处理", "sloppiness-artist", "process", add(whiteboard.AISVG, "")},
+		{"ai-compare", "图片对比", "图片处理", "distribute-horizontally", "process", add(whiteboard.AICompare, "")},
 		{"ai-video", "文生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "")},
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -338,30 +388,38 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 					label = i18n.T(m.Category) + " · " + label
 				}
 				group := "图片处理"
+				tone := "process"
+				icon := "sparkles"
 				if preset.Role == whiteboard.AIAudio {
 					group = "音频"
+					tone = "audio"
+					icon = "player-play"
 				}
 				if preset.Role == whiteboard.AIVideo {
 					group = "视频"
+					tone = "video"
+					icon = "player-play"
 				}
 				if m.BaseModel != "" {
 					group = "LoRA 流程（自动连线）"
+					tone = "model"
+					icon = "sparkles"
 				}
 				unavailable["model-"+m.Model] = m.Unavailable
 				if m.NeedsDownload {
 					unavailable["model-"+m.Model] = i18n.T("请先下载模型及依赖")
 				}
 				descriptions["model-"+m.Model] = m.Description
-				items = append(items, aiBarItem{"model-" + m.Model, label, group, "image", "image", func() { b.insertAIModelPreset(preset, label, o) }})
+				items = append(items, aiBarItem{"model-" + m.Model, label, group, icon, tone, func() { b.insertAIModelPreset(preset, label, o) }})
 			}
 		}
 
 	}
 	for _, t := range aiTemplates {
-		items = append(items, aiBarItem{"tpl-" + t.key, t.label, "模板", "sparkles", "text", func() { b.insertAITemplate(t.key, o) }})
+		items = append(items, aiBarItem{"tpl-" + t.key, t.label, "模板", "sparkles", "template", func() { b.insertAITemplate(t.key, o) }})
 	}
 	if o.AI.ImportCanvas != nil {
-		items = append(items, aiBarItem{"canvas-import", "导入 JSON Canvas", "交换", "duplicate", "text", func() {
+		items = append(items, aiBarItem{"canvas-import", "导入 JSON Canvas", "交换", "duplicate", "template", func() {
 			o.AI.ImportCanvas(func(data []byte, err error) {
 				if err == nil {
 					err = b.ImportCanvas(data, o)
@@ -371,7 +429,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 		}})
 	}
 	if o.Export != nil {
-		items = append(items, aiBarItem{"canvas-export", "导出 JSON Canvas", "交换", "duplicate", "text", func() { o.Export("canvas") }})
+		items = append(items, aiBarItem{"canvas-export", "导出 JSON Canvas", "交换", "duplicate", "template", func() { o.Export("canvas") }})
 	}
 	groupOrder := map[string]int{}
 	for _, item := range items {
@@ -380,6 +438,16 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 		}
 	}
 	slices.SortStableFunc(items, func(a, b aiBarItem) int { return groupOrder[a.group] - groupOrder[b.group] })
+	return items, unavailable, descriptions
+}
+
+// aiBar is the node bar, grouped as Vibe-Workflow's NodesNavbar: inputs,
+// text, image, framing, processing, video, audio, templates and exchange.
+func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
+	if !b.ai.bar || o.AI == nil || b.ReadOnly {
+		return
+	}
+	items, unavailable, descriptions := b.aiBarCatalog(o)
 	st := boardChromeFor(o.Theme)
 	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(66).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-66-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
 		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, func() { b.ai.bar = false })
@@ -695,6 +763,96 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 		if v := aiChoice(c, o, "write", "结果写到", p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签")); v != p.Write {
 			set(func(p *whiteboard.AIParams) { p.Write = v })
 		}
+	case whiteboard.AIPromptRefine:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "提示词优化")
+		mode := cmpOr(p.RefineMode, "image-prompt")
+		if v := aiChoice(c, o, "refine", "优化方向", mode, []string{"image-prompt", "video-prompt", "img2prompt", "en-prompt", "detail"}, translated("绘图提示词", "视频提示词", "图生提示词", "中译英提示词", "细节强化")); v != mode {
+			set(func(p *whiteboard.AIParams) { p.RefineMode = v })
+		}
+	case whiteboard.AIOutpaint:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "扩图参数")
+		dir := cmpOr(p.OutpaintDirection, "all")
+		if v := aiChoice(c, o, "outpaint-dir", "扩展方向", dir, []string{"all", "horizontal", "vertical", "left", "right", "up", "down"}, translated("四周扩展", "左右扩展", "上下扩展", "向左扩展", "向右扩展", "向上扩展", "向下扩展")); v != dir {
+			set(func(p *whiteboard.AIParams) { p.OutpaintDirection = v })
+		}
+		pct := p.OutpaintRatio
+		if pct <= 0 {
+			pct = 25
+		}
+		if v := aiChoice(c, o, "outpaint-pct", "扩展幅度", strconv.Itoa(pct), []string{"15", "25", "40", "60"}, []string{"15%", "25%", "40%", "60%"}); v != strconv.Itoa(pct) {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.OutpaintRatio = k })
+		}
+	case whiteboard.AIReframe:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "改比例设置")
+		mode := cmpOr(p.ReframeMode, "ai")
+		if v := aiChoice(c, o, "reframe-mode", "改比例方式", mode, []string{"ai", "crop", "pad", "blur-pad"}, translated("AI 扩画", "居中裁切", "白边填充", "模糊填充")); v != mode {
+			set(func(p *whiteboard.AIParams) { p.ReframeMode = v })
+		}
+		ratio := cmpOr(p.AspectRatio, "16:9")
+		if v := aiChoice(c, o, "reframe-ratio", "目标比例", ratio, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}); v != ratio {
+			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
+		}
+	case whiteboard.AICrop:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "裁剪设置")
+		if v := aiChoice(c, o, "crop-ratio", "裁剪比例", p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("自由"), "1:1", "16:9", "9:16", "4:3", "3:4"}); v != p.AspectRatio {
+			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
+		}
+		anchor := cmpOr(p.CropAnchor, "center")
+		if v := aiChoice(c, o, "crop-anchor", "对齐", anchor, []string{"center", "top", "bottom", "left", "right"}, translated("居中", "靠上", "靠下", "靠左", "靠右")); v != anchor {
+			set(func(p *whiteboard.AIParams) { p.CropAnchor = v })
+		}
+		if v := aiChoice(c, o, "crop-inset", "裁边", strconv.Itoa(p.CropInset), []string{"0", "5", "10", "15", "20", "30"}, []string{"0%", "5%", "10%", "15%", "20%", "30%"}); v != strconv.Itoa(p.CropInset) {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.CropInset = k })
+		}
+	case whiteboard.AIResize:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "尺寸设置")
+		sz := cmpOr(p.Size, "1024")
+		if v := aiChoice(c, o, "resize-size", "目标尺寸", sz, []string{"512", "768", "1024", "1536", "2048", "1280x720", "720x1280", "1920x1080"}, []string{"512", "768", "1024", "1536", "2048", "1280×720", "720×1280", "1920×1080"}); v != sz {
+			set(func(p *whiteboard.AIParams) { p.Size = v })
+		}
+		mode := cmpOr(p.ResizeMode, "long-edge")
+		if v := aiChoice(c, o, "resize-mode", "缩放方式", mode, []string{"long-edge", "fit", "cover"}, translated("按长边", "等比适配", "居中裁满")); v != mode {
+			set(func(p *whiteboard.AIParams) { p.ResizeMode = v })
+		}
+	case whiteboard.AIAdjust:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "调色与滤镜")
+		if v := aiChoice(c, o, "filter", "滤镜", p.FilterPreset, []string{"", "bw", "warm", "cool", "film", "invert", "blur"}, translated("原图", "黑白", "暖色调", "冷色调", "胶片", "反色", "柔焦模糊")); v != p.FilterPreset {
+			set(func(p *whiteboard.AIParams) { p.FilterPreset = v })
+		}
+		if v := aiChoice(c, o, "bright", "亮度", strconv.Itoa(p.Brightness), []string{"-40", "-20", "0", "20", "40"}, []string{"-40", "-20", "0", "+20", "+40"}); v != strconv.Itoa(p.Brightness) {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.Brightness = k })
+		}
+		if v := aiChoice(c, o, "contrast", "对比度", strconv.Itoa(p.Contrast), []string{"-40", "-20", "0", "20", "40"}, []string{"-40", "-20", "0", "+20", "+40"}); v != strconv.Itoa(p.Contrast) {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.Contrast = k })
+		}
+		if v := aiChoice(c, o, "saturation", "饱和度", strconv.Itoa(p.Saturation), []string{"-100", "-50", "0", "25", "50"}, []string{"-100", "-50", "0", "+25", "+50"}); v != strconv.Itoa(p.Saturation) {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.Saturation = k })
+		}
+	case whiteboard.AIComposite:
+		aiPropDivider(c, o)
+		aiPropSection(c, o, "合成设置")
+		layout := cmpOr(p.CompositeLayout, "horizontal")
+		if v := aiChoice(c, o, "comp-layout", "排布方式", layout, []string{"horizontal", "vertical", "grid", "overlay"}, translated("横向拼接", "纵向拼接", "网格拼图", "图层叠加")); v != layout {
+			set(func(p *whiteboard.AIParams) { p.CompositeLayout = v })
+		}
+		if v := aiChoice(c, o, "comp-gap", "间距", strconv.Itoa(p.CompositeGap), []string{"0", "8", "16", "24"}, []string{"0 px", "8 px", "16 px", "24 px"}); v != strconv.Itoa(p.CompositeGap) {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.CompositeGap = k })
+		}
+		if v := aiChoice(c, o, "comp-bg", "背景", p.CompositeBg, []string{"", "white", "black"}, translated("透明", "白色", "黑色")); v != p.CompositeBg {
+			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
+		}
 	case whiteboard.AIImage:
 		values, labels, nativeSize := aiImageSizeChoices(o, n, false)
 		aiPropDivider(c, o)
@@ -778,7 +936,7 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	default:
 		return
 	}
-	if n.Role == whiteboard.AIText || strings.HasPrefix(n.Connection, "comfyui") || n.Connection == "local" || n.Connection == "local-ncnn" {
+	if n.Role == whiteboard.AIText || n.Role == whiteboard.AIPromptRefine || n.Role == whiteboard.AICrop || n.Role == whiteboard.AIResize || n.Role == whiteboard.AIAdjust || n.Role == whiteboard.AIComposite || (n.Role == whiteboard.AIReframe && n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai") || strings.HasPrefix(n.Connection, "comfyui") || n.Connection == "local" || n.Connection == "local-ncnn" {
 		return
 	}
 	// Services add options of their own; they pass through as given, as
@@ -1086,6 +1244,33 @@ func (b *Board) aiSelectionBar(c *ui.Context, o BoardOptions) {
 			}
 		}
 	})
+}
+
+// aiNodeGroupsContextMenu mirrors the AI sidebar's grouped node list inside
+// the board right-click menu.
+func (b *Board) aiNodeGroupsContextMenu(m *ui.Menu, o BoardOptions) {
+	if o.AI == nil || b.ReadOnly {
+		return
+	}
+	items, unavailable, _ := b.aiBarCatalog(o)
+	var groups []string
+	byGroup := map[string][]aiBarItem{}
+	for _, it := range items {
+		if _, ok := byGroup[it.group]; !ok {
+			groups = append(groups, it.group)
+		}
+		byGroup[it.group] = append(byGroup[it.group], it)
+	}
+	for _, g := range groups {
+		groupItems := byGroup[g]
+		m.Submenu(i18n.T(g), func(sub *ui.Menu) {
+			for _, it := range groupItems {
+				if sub.Item(i18n.T(it.label)).Disabled(unavailable[it.key] != "").Chosen() {
+					it.run()
+				}
+			}
+		})
+	}
 }
 
 // aiContextMenu adds the AI actions to the board's context menu.

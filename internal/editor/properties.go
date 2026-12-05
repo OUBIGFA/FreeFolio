@@ -403,6 +403,9 @@ func (e *Editor) AddProperty() {
 		return
 	}
 	e.propsFolded = false
+	if e.setPropsFolded != nil {
+		e.setPropsFolded(false)
+	}
 	e.propsEdit.adding, e.propsEdit.newName, e.propsEdit.err = true, "", ""
 	e.ready = false
 }
@@ -518,6 +521,9 @@ func (e *Editor) propertiesView(c *ui.Context) {
 		if toggle.Clicked() {
 			e.propsFolded = !e.propsFolded
 			e.ready = false
+			if e.setPropsFolded != nil {
+				e.setPropsFolded(e.propsFolded)
+			}
 		}
 		if e.propsFolded {
 			return

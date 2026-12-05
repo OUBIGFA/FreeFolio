@@ -265,6 +265,7 @@ type Editor struct {
 	propsSource       string
 	props             []property
 	propsFolded       bool
+	setPropsFolded    func(bool)
 	propsEdit         propsEditing
 	bindings          map[string]Combo
 	openWiki, openTag func(string)
@@ -724,6 +725,10 @@ type Options struct {
 	// it the page has no outline, as in thumbnails.
 	Outline    bool
 	SetOutline func(open bool)
+	// PropertiesFolded keeps the note properties section collapsed across
+	// documents and restarts when SetPropertiesFolded is provided.
+	PropertiesFolded    bool
+	SetPropertiesFolded func(folded bool)
 	// Bookmarks are the top-level blocks bookmarked, by ID, with the label
 	// the reader gave each ("" for none). ToggleBookmark, when set, shows
 	// them: a mark beside each, which takes it away, and a section of the
@@ -848,6 +853,11 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	}
 	e.openWiki, e.openTag, e.openLink = o.OpenWiki, o.OpenTag, o.OpenLink
 	e.propertyTypes, e.setPropertyType, e.propertyTags = o.PropertyTypes, o.SetPropertyType, o.PropertyTags
+	e.setPropsFolded = o.SetPropertiesFolded
+	if o.SetPropertiesFolded != nil && e.propsFolded != o.PropertiesFolded {
+		e.propsFolded = o.PropertiesFolded
+		e.ready = false
+	}
 	e.directLinks, e.disableFind, e.hideReadOnlyNotice, e.hideFrontmatter = o.DirectLinks, o.DisableFind, o.HideReadOnlyNotice, o.HideFrontmatter
 	e.readOnlyNotice = o.ReadOnlyNotice
 	e.loadDatabase = o.LoadDatabase
@@ -2318,7 +2328,7 @@ func (e *Editor) controlAt(x, y float32) func() bool {
 		case d.kind == "code" && d.id != "" && in(copyButton(d)) && e.hovered(d.rect, 0):
 			return func() bool { e.copyBlock(d.id); return true }
 		case d.kind == "code" && d.id != "" && in(cutButton(d)) && e.hovered(d.rect, 0):
-			return func() bool { e.cutBlock(d.id); return true }
+			return func() bool { e.cutCodeContent(d.id); return true }
 		case d.kind == "mermaid" && d.id != "" && !d.mermaidHidden && in(mermaidLanguageButton(d)):
 			return func() bool {
 				e.langOpen = !(e.langOpen && e.langID == d.id)
@@ -2369,6 +2379,25 @@ func (e *Editor) copyBlock(id string) {
 				e.services.WriteClipboard(leaf.Block.Text())
 			}
 			e.copiedID, e.copiedAt = id, e.lastInput
+			return
+		}
+	}
+}
+
+// cutCodeContent copies the code block's text and clears its content in one
+// undoable edit while keeping the code block itself intact.
+func (e *Editor) cutCodeContent(id string) {
+	if e.ReadOnly || e.services == (ui.Services{}) {
+		return
+	}
+	for _, leaf := range e.Doc.Leaves() {
+		if leaf.Block.ID == id {
+			e.services.WriteClipboard(leaf.Block.Text())
+			if leaf.End > leaf.Start {
+				e.Engine.ReplaceLiteral(leaf.Start, leaf.End, "")
+				e.SetSelection(leaf.Start, leaf.Start)
+				e.sync()
+			}
 			return
 		}
 	}

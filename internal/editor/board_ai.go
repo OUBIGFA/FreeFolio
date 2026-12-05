@@ -225,7 +225,31 @@ type boardAICardText struct {
 }
 
 // aiRoleNames are the roles' names in the interface.
-var aiRoleNames = map[whiteboard.AIRole]string{whiteboard.AISVG: "图片转 SVG", whiteboard.AIPrompt: "文字节点", whiteboard.AIImageInput: "图片输入", whiteboard.AIText: "文本生成", whiteboard.AIImage: "图像生成", whiteboard.AIEnhance: "图片增强", whiteboard.AILayers: "图层拆分", whiteboard.AIModel: "加载底模", whiteboard.AILoRA: "加载 LoRA", whiteboard.AIVideo: "视频生成", whiteboard.AIAudio: "音频生成", whiteboard.AIConcat: "提示词拼接", whiteboard.AINote: "笔记引用", whiteboard.AICutout: "本地抠图", whiteboard.AIUpscale: "图片放大", whiteboard.AICompare: "图片对比"}
+var aiRoleNames = map[whiteboard.AIRole]string{
+	whiteboard.AISVG:          "图片转 SVG",
+	whiteboard.AIPrompt:       "文字节点",
+	whiteboard.AIImageInput:   "图片输入",
+	whiteboard.AIText:         "文本生成",
+	whiteboard.AIPromptRefine: "提示词优化",
+	whiteboard.AIImage:        "图像生成",
+	whiteboard.AIOutpaint:     "图片扩图",
+	whiteboard.AIReframe:      "修改比例",
+	whiteboard.AICrop:         "图片裁剪",
+	whiteboard.AIResize:       "调整尺寸",
+	whiteboard.AIAdjust:       "调色滤镜",
+	whiteboard.AIComposite:    "拼图合成",
+	whiteboard.AIEnhance:      "图片增强",
+	whiteboard.AILayers:       "图层拆分",
+	whiteboard.AIModel:        "加载底模",
+	whiteboard.AILoRA:         "加载 LoRA",
+	whiteboard.AIVideo:        "视频生成",
+	whiteboard.AIAudio:        "音频生成",
+	whiteboard.AIConcat:       "提示词拼接",
+	whiteboard.AINote:         "笔记引用",
+	whiteboard.AICutout:       "本地抠图",
+	whiteboard.AIUpscale:      "图片放大",
+	whiteboard.AICompare:      "图片对比",
+}
 
 // aiTextPresets are the text node's common instructions.
 var aiTextPresets = []struct{ label, instruction string }{
@@ -323,7 +347,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -332,7 +356,26 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	if role == whiteboard.AIImage {
 		n.Params.AspectRatio, n.Params.Size = "", ""
 	}
-	if role == whiteboard.AIImage || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIVideo {
+	if role == whiteboard.AIOutpaint {
+		n.Params.OutpaintDirection = "all"
+		n.Params.OutpaintRatio = 25
+	}
+	if role == whiteboard.AIReframe {
+		n.Params.AspectRatio = "16:9"
+		n.Params.ReframeMode = "ai"
+	}
+	if role == whiteboard.AIResize {
+		n.Params.Size = "1024"
+		n.Params.ResizeMode = "long-edge"
+	}
+	if role == whiteboard.AIComposite {
+		n.Params.CompositeLayout = "horizontal"
+		n.Params.CompositeGap = 8
+	}
+	if role == whiteboard.AIPromptRefine {
+		n.Params.RefineMode = "image-prompt"
+	}
+	if role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIVideo {
 		n.Params.Count = 1
 	}
 	if role == whiteboard.AIUpscale {
@@ -449,6 +492,18 @@ var aiTemplates = []struct {
 		role        whiteboard.AIRole
 		text, instr string
 	}{{"", "想画的内容：", ""}, {whiteboard.AIText, "", aiTextPresets[6].instruction}, {whiteboard.AIImage, "", ""}}},
+	{"outpaint-flow", "图片扩图流程", []struct {
+		role        whiteboard.AIRole
+		text, instr string
+	}{{whiteboard.AIOutpaint, "", ""}, {whiteboard.AICompare, "", ""}}},
+	{"reframe-upscale", "改比例并放大", []struct {
+		role        whiteboard.AIRole
+		text, instr string
+	}{{whiteboard.AIReframe, "", ""}, {whiteboard.AIUpscale, "", ""}}},
+	{"prompt-refine-image", "提示词优化出图", []struct {
+		role        whiteboard.AIRole
+		text, instr string
+	}{{whiteboard.AIPrompt, "", ""}, {whiteboard.AIPromptRefine, "", ""}, {whiteboard.AIImage, "", ""}}},
 }
 
 // insertAITemplate lays a template's steps left to right, each connected to
@@ -879,9 +934,13 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	job.Node.Instruction = instruction
 	job.Node.Params.Lyrics = lyrics
 	switch n.Role {
-	case whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG:
+	case whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust:
 		if len(images) != 1 {
 			return nil, errors.New(i18n.T("请连接一张输入图片"))
+		}
+	case whiteboard.AIComposite:
+		if len(images) < 2 {
+			return nil, errors.New(i18n.T("请至少连接两张图片"))
 		}
 	case whiteboard.AICutout:
 		if job.Node.Model == "" {
@@ -933,8 +992,46 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		}
 		res.text = strings.TrimSpace(text)
 		return res, nil
+	case whiteboard.AIPromptRefine:
+		if job.Node.Model == "" {
+			return nil, errors.New(i18n.T("请先为节点选择模型"))
+		}
+		if strings.TrimSpace(instruction) == "" && len(texts) == 0 && len(images) == 0 {
+			return nil, errors.New(i18n.T("请填写原始想法或连接参考图"))
+		}
+		var guide string
+		switch n.Params.RefineMode {
+		case "video-prompt":
+			guide = "Rewrite the input into a vivid, concise English video generation prompt describing subject, camera motion, pacing, lighting, and atmosphere. Output only the prompt."
+		case "img2prompt":
+			guide = "Analyze the attached reference image and write a detailed English generation prompt describing subject, composition, lighting, color palette, lens, and artistic style. Output only the prompt."
+		case "en-prompt":
+			guide = "Translate and polish the input into a clean, natural English AI generation prompt without losing details. Output only the prompt."
+		case "detail":
+			guide = "Expand the input prompt with rich visual details, composition, lighting, texture, and camera framing while preserving the original subject and language. Output only the prompt."
+		default:
+			guide = "Rewrite the input into a well-structured English image generation prompt covering subject, composition, lighting, colors, and style. Output only the prompt."
+		}
+		var sb strings.Builder
+		sb.WriteString(guide)
+		if strings.TrimSpace(instruction) != "" {
+			sb.WriteString("\n\n" + strings.TrimSpace(instruction))
+		}
+		for _, t := range texts {
+			if strings.TrimSpace(t) != "" {
+				sb.WriteString("\n\n" + strings.TrimSpace(t))
+			}
+		}
+		job.Prompt = sb.String()
+		text, err := runner.Text(ctx, job, func(d string) { report(d, "") })
+		if err != nil {
+			return nil, err
+		}
+		res.text = strings.TrimSpace(text)
+		return res, nil
 	}
-	if job.Node.Model == "" {
+	localImageOp := n.Role == whiteboard.AICrop || n.Role == whiteboard.AIResize || n.Role == whiteboard.AIAdjust || n.Role == whiteboard.AIComposite || (n.Role == whiteboard.AIReframe && n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai")
+	if !localImageOp && job.Node.Model == "" {
 		return nil, errors.New(i18n.T("请先为节点选择模型"))
 	}
 	var parts []string

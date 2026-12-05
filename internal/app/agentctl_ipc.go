@@ -124,6 +124,23 @@ func (a *App) startAgentIPC() error {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "version": Version, "pid": os.Getpid()})
 	})
+	mux.HandleFunc("/v1/activate", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if !checkAuth(w, r) {
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		var req activateRequest
+		if body, readErr := io.ReadAll(r.Body); readErr == nil && len(bytes.TrimSpace(body)) > 0 {
+			_ = json.Unmarshal(body, &req)
+		}
+		a.handleSecondInstance(req.Args, req.WorkingDir, true)
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	})
 	mux.HandleFunc("/v1/control", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -388,4 +405,58 @@ func callLiveIPC(ctx context.Context, cfg Config, req ControlRequest) (any, erro
 		return nil, errors.New(parsed.Error)
 	}
 	return parsed.Result, nil
+}
+
+type activateRequest struct {
+	Args       []string `json:"args,omitempty"`
+	WorkingDir string   `json:"workingDir,omitempty"`
+}
+
+// TryActivateRunningInstance hands a secondary launch (such as clicking the
+// pinned taskbar icon while FreeFolio is hidden in the tray) to the already
+// running process via its authenticated loopback IPC server in ConfigDir.
+// Using loopback TCP avoids Windows %TEMP% socket files disappearing while
+// the tray-resident process still holds MyGo's single-instance lock file.
+func TryActivateRunningInstance(cfg Config, args []string, workingDir string) bool {
+	ipcPath := agentIPCPath(cfg)
+	if ipcPath == "" {
+		return false
+	}
+	raw, err := os.ReadFile(ipcPath)
+	if err != nil {
+		return false
+	}
+	var info agentIPCInfo
+	if err := json.Unmarshal(raw, &info); err != nil || info.Addr == "" || info.Token == "" {
+		return false
+	}
+	host, _, addrErr := net.SplitHostPort(info.Addr)
+	if addrErr != nil || net.ParseIP(host) == nil || !net.ParseIP(host).IsLoopback() {
+		return false
+	}
+	payload, err := json.Marshal(activateRequest{Args: args, WorkingDir: workingDir})
+	if err != nil {
+		return false
+	}
+	allowForegroundPID(info.PID)
+	var connected atomic.Bool
+	reqCtx := context.WithValue(context.Background(), ipcConnectedKey{}, &connected)
+	callCtx, cancel := context.WithTimeout(reqCtx, 2*time.Second)
+	defer cancel()
+	httpReq, err := http.NewRequestWithContext(callCtx, http.MethodPost, "http://"+info.Addr+"/v1/activate", bytes.NewReader(payload))
+	if err != nil {
+		return false
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+info.Token)
+	resp, err := liveIPCClient.Do(httpReq)
+	if err != nil {
+		if !connected.Load() {
+			_ = os.Remove(ipcPath)
+		}
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	return resp.StatusCode == http.StatusOK
 }

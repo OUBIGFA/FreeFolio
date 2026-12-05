@@ -208,8 +208,6 @@ func TestLarge200kDocumentEditingFooterDeferralAndAsyncSave(t *testing.T) {
 	a.search.async = true
 	a.runAsync = func(fn func()) { posted <- fn }
 	a.open("Huge200k.md")
-	// Drain the background refreshSearch callback kicked off by showIn when search.async is enabled.
-	(<-posted)()
 	focusDocument(a, tt)
 	tt.Frame()
 

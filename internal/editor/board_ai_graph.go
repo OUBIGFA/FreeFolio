@@ -45,7 +45,7 @@ type aiCardLayout struct {
 
 func aiRunnableRole(role whiteboard.AIRole) bool {
 	switch role {
-	case whiteboard.AISVG, whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale:
+	case whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale:
 		return true
 	}
 	return false
@@ -63,6 +63,8 @@ func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	case whiteboard.AICutout:
 		return 60
 	case whiteboard.AIUpscale:
+		return 32
+	case whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
 		return 32
 	case whiteboard.AICompare:
 		return 30
@@ -106,7 +108,7 @@ func aiPreviewMin(role whiteboard.AIRole) float32 {
 		return 44
 	case whiteboard.AIConcat:
 		return 56
-	case whiteboard.AIText:
+	case whiteboard.AIText, whiteboard.AIPromptRefine:
 		return 100
 	case whiteboard.AIVideo:
 		return 150
@@ -702,14 +704,14 @@ type aiPicker struct {
 func aiPickerRoles(pk *aiPicker) []whiteboard.AIRole {
 	var out []whiteboard.AIRole
 	if pk.from != "" {
-		for _, r := range []whiteboard.AIRole{whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare} {
+		for _, r := range []whiteboard.AIRole{whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare} {
 			if _, ok := whiteboard.AIFindInputByType(&whiteboard.AINode{Role: r}, pk.typ); ok {
 				out = append(out, r)
 			}
 		}
 		return out
 	}
-	for _, r := range []whiteboard.AIRole{whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
+	for _, r := range []whiteboard.AIRole{whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
 		if t := whiteboard.AIOutputType(r); t != "" && whiteboard.AIValidConnection(t, pk.typ) {
 			out = append(out, r)
 		}

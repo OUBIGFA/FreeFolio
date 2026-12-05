@@ -56,6 +56,11 @@ type outlineState struct {
 	buttonTop float32
 	scrollMax float32
 	jump      outlineJump
+	// pickedID keeps the outline highlight on a heading the user explicitly
+	// clicked (even near the bottom where scrollMax prevents scrolling it to
+	// the top) until the user scrolls manually or the heading disappears.
+	pickedID      string
+	pickedScrollY float32
 	// list is where the entries are scrolled; dragging is the heading
 	// being dragged, whose row is built while it is out of view so that
 	// the drag goes on (outlineList).
@@ -218,8 +223,11 @@ func (e *Editor) ToggleOutline() {
 func (e *Editor) jumpTo(c *ui.Context, id string, y float32) {
 	e.scrollGlide.active = false
 	to := min(max(0, y-24), e.outlineState.scrollMax)
+	e.outlineState.pickedID = id
+	e.outlineState.pickedScrollY = to
 	if c.Preferences().ReduceMotion {
 		e.Scroll.Y = to
+		e.outlineState.jump = outlineJump{}
 		return
 	}
 	e.outlineState.jump = outlineJump{id: id, from: e.Scroll.Y, to: to, last: e.Scroll.Y, start: c.Now()}
@@ -234,15 +242,18 @@ func (e *Editor) stepJump(c *ui.Context) {
 	}
 	if d := e.Scroll.Y - j.last; d > 1 || d < -1 {
 		j.id = ""
+		e.outlineState.pickedID = ""
 		return
 	}
 	if hi, ok := e.handleIDs[j.id]; ok {
 		h := *e.indexedHandle(hi)
 		j.to = min(max(0, h.top-24), e.outlineState.scrollMax)
+		e.outlineState.pickedScrollY = j.to
 	}
 	t := float32(c.Now().Sub(j.start)) / float32(jumpDuration)
 	if t >= 1 {
 		e.Scroll.Y = j.to
+		e.outlineState.pickedScrollY = e.Scroll.Y
 		j.id = ""
 		return
 	}
@@ -411,7 +422,7 @@ func boolFloat(b bool) float32 {
 }
 
 // activeOutline is the entry of the section being read, or of the
-// heading a jump goes to.
+// heading the user explicitly selected in the outline.
 func (e *Editor) activeOutline() int {
 	active := max(0, sort.Search(len(e.outline), func(i int) bool { return e.indexedOutline(i).y > e.Scroll.Y+96 })-1)
 	if e.outlineState.jump.id != "" {
@@ -421,6 +432,19 @@ func (e *Editor) activeOutline() int {
 				active = i
 			}
 		}
+		return active
+	}
+	if e.outlineState.pickedID != "" {
+		if d := e.Scroll.Y - e.outlineState.pickedScrollY; d > 1 || d < -1 {
+			e.outlineState.pickedID = ""
+			return active
+		}
+		for i, item := range e.outline {
+			if item.id == e.outlineState.pickedID {
+				return i
+			}
+		}
+		e.outlineState.pickedID = ""
 	}
 	return active
 }

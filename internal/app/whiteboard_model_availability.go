@@ -139,7 +139,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 
 func (wa *whiteboardAIFeature) boardRoleUnavailable(role whiteboard.AIRole) string {
 	switch role {
-	case whiteboard.AISVG, whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
+	case whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
 	default:
 		return ""
 	}

@@ -287,22 +287,29 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 			}
 			return a.links.wikiSuggestFor(d, typed)
 		},
-		PropertyTypes:   a.prefs.PropertyTypes[d.space.ID],
-		SetPropertyType: func(name, kind string) error { return a.links.setPropertyTypeFor(d, name, kind) },
-		PropertyTags:    func() []string { return a.links.propertyTagsFor(d) },
-		Footer:          func(c *ui.Context) { a.links.pageFooterFor(c, d) },
-		Typewriter:      a.prefs.Typewriter,
-		DrawAnnotations: a.prefs.DrawAnnotations,
-		Dim:             focus && !a.prefs.NoDim,
-		PickCover:       func(done func(string)) { run(func() { a.pickCover(done) }) },
-		Bindings:        a.editorBindings(),
-		Outline:         !a.prefs.OutlineClosed,
-		OutlineLeft:     a.prefs.OutlineLeft,
-		OutlineWidth:    a.prefs.OutlineWidth,
-		OutlineDensity:  a.prefs.OutlineDensity,
-		Minimap:         a.prefs.Minimap,
-		SetOutline:      a.setOutline,
-		Bookmarks:       a.bookmarks.marksOf(d),
+		PropertyTypes:    a.prefs.PropertyTypes[d.space.ID],
+		SetPropertyType:  func(name, kind string) error { return a.links.setPropertyTypeFor(d, name, kind) },
+		PropertyTags:     func() []string { return a.links.propertyTagsFor(d) },
+		Footer:           func(c *ui.Context) { a.links.pageFooterFor(c, d) },
+		Typewriter:       a.prefs.Typewriter,
+		DrawAnnotations:  a.prefs.DrawAnnotations,
+		Dim:              focus && !a.prefs.NoDim,
+		PickCover:        func(done func(string)) { run(func() { a.pickCover(done) }) },
+		Bindings:         a.editorBindings(),
+		Outline:          !a.prefs.OutlineClosed,
+		OutlineLeft:      a.prefs.OutlineLeft,
+		OutlineWidth:     a.prefs.OutlineWidth,
+		OutlineDensity:   a.prefs.OutlineDensity,
+		Minimap:          a.prefs.Minimap,
+		SetOutline:       a.setOutline,
+		PropertiesFolded: a.prefs.PropertiesCollapsed,
+		SetPropertiesFolded: func(folded bool) {
+			if a.prefs.PropertiesCollapsed != folded {
+				a.prefs.PropertiesCollapsed = folded
+				a.savePrefs()
+			}
+		},
+		Bookmarks: a.bookmarks.marksOf(d),
 		ToggleBookmark: func(id string) {
 			a.bookmarks.toggleBookmark(d, id)
 		},

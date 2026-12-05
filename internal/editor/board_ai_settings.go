@@ -106,7 +106,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 							}
 						})
 					})
-					if n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat && n.Role != whiteboard.AICompare {
+					if n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat && n.Role != whiteboard.AICompare && n.Role != whiteboard.AICrop && n.Role != whiteboard.AIResize && n.Role != whiteboard.AIAdjust && n.Role != whiteboard.AIComposite && !(n.Role == whiteboard.AIReframe && n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai") {
 						ui.Column(c.Key("identity-model")).Grow(2).MinWidth(0).Children(func() { b.aiModelField(c, o, id, n) })
 					}
 				})

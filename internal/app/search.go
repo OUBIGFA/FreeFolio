@@ -272,10 +272,13 @@ func (a *App) refreshSearch() {
 	cachePath := a.searchCachePath()
 	loadCache := prev == nil && !s.cacheLoaded && cachePath != ""
 	s.busy = true
-	done := func(ix *search.Index) {
+	done := func(ix *search.Index, changed bool) {
+		unchanged := !changed && ix == prev && s.index == prev && prev != nil
 		s.index, s.cacheLoaded, s.busy = ix, true, false
-		s.overlayReady = false
-		s.overlay, s.overlayBase, s.live, s.overlayBuilt, s.liveClean = nil, nil, nil, false, nil
+		if !unchanged {
+			s.overlayReady = false
+			s.overlay, s.overlayBase, s.live, s.overlayBuilt, s.liveClean = nil, nil, nil, false, nil
+		}
 		if s.again {
 			s.again = false
 			a.refreshSearch()
@@ -291,8 +294,8 @@ func (a *App) refreshSearch() {
 				prev = cached
 			}
 		}
-		ix, _ := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
-		done(ix)
+		ix, changed := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
+		done(ix, changed)
 		return
 	}
 	go func() {
@@ -301,8 +304,8 @@ func (a *App) refreshSearch() {
 				prev = cached
 			}
 		}
-		ix, _ := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
-		post(func() { done(ix) })
+		ix, changed := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
+		post(func() { done(ix, changed) })
 	}()
 }
 

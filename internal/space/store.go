@@ -43,10 +43,24 @@ func (s *Store) Load() (*State, error) {
 
 // Save writes the state atomically.
 func (s *Store) Save(st *State) error {
-	st.Version = CurrentVersion
-	b, err := json.MarshalIndent(st, "", "  ")
+	b, err := MarshalState(st)
 	if err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(s.path, append(b, '\n'), 0o644)
+	return s.SaveRaw(b)
+}
+
+// MarshalState encodes st in the on-disk format of spaces.json.
+func MarshalState(st *State) ([]byte, error) {
+	st.Version = CurrentVersion
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// SaveRaw writes pre-marshaled spaces.json bytes atomically.
+func (s *Store) SaveRaw(raw []byte) error {
+	return fsutil.WriteFileAtomic(s.path, raw, 0o644)
 }

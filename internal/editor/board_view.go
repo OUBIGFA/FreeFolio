@@ -594,6 +594,7 @@ func (b *Board) contextMenu(m *ui.Menu, o BoardOptions) {
 		items(sub, [][2]string{{"copy-svg", "复制为 SVG"}, {"copy-png", "复制为 PNG"}, {"copy-text", "复制文字"}}, false)
 	})
 	if o.AI != nil && !b.ReadOnly {
+		m.Submenu(i18n.T("添加 AI 节点"), func(sub *ui.Menu) { b.aiNodeGroupsContextMenu(sub, o) })
 		m.Submenu(i18n.T("AI 操作"), func(sub *ui.Menu) { b.aiContextMenu(sub, o) })
 	}
 	m.Submenu(i18n.T("画布与视图"), func(sub *ui.Menu) {

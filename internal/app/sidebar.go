@@ -878,11 +878,11 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	_ = iconSize
 	chosen := !n.Dir && a.doc != nil && a.doc.space == sp && a.doc.rel == n.Path
 	highlighted := a.rowHighlighted(sp, n.Path, chosen)
-	if a.navigation.three && n.Dir && a.navigation.folder == n.Path {
+	if (a.navigation.three || a.navigation.listMode) && n.Dir && a.navigation.folder == n.Path {
 		highlighted = true
 	}
 	open := n.Dir && sp.IsExpanded(n.Path)
-	renaming := live && a.renameSpace == sp.ID && a.renaming == n.Path
+	renaming := live && !a.renameInList && a.renameSpace == sp.ID && a.renaming == n.Path
 	pinned := !n.Dir && inPins(sp, n.Path)
 	opened := pinned && a.isOpen(sp, n.Path)
 	missing := !n.Dir && sp.IsExternal() && n.Missing
@@ -1282,12 +1282,16 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 		} else {
 			a.clearPicks(n.Path)
 			if n.Dir {
-				if a.navigation.three {
-					a.navigation.folder = n.Path
-					a.navigation.tagsMode = false
-				}
+				a.navigation.folder = n.Path
+				a.navigation.tagsMode = false
 				a.toggleFolder(n.Path)
 			} else {
+				if dir := parentDir(n.Path); dir != "" {
+					a.navigation.folder = dir
+				} else {
+					a.navigation.folder = "."
+				}
+				a.navigation.tagsMode = false
 				a.open(n.Path)
 			}
 		}
@@ -1304,7 +1308,7 @@ func (a *App) renameField(c *ui.Context) {
 		TextColor(c.Theme().Text).AutoFocus().Label(i18n.T("名称"))
 	switch {
 	case c.Shortcut(0, ui.KeyEscape):
-		a.renaming, a.openAfterRename = "", ""
+		a.renaming, a.renameInList, a.openAfterRename = "", false, ""
 		a.clipboard.flushPendingDupUndo("", "")
 	case in.Submitted():
 		a.commitRename()
@@ -1689,6 +1693,71 @@ func (a *App) spaceBar(c *ui.Context) {
 		// A folder dragged from the file manager onto + becomes a space of
 		// its own; the button lights up instead of the import overlay,
 		// which would cover it.
+		if add.FileDragOver() {
+			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent).Border(1, t.Accent.Alpha(0.6))
+		}
+		if dirs := add.DroppedFiles(); len(dirs) > 0 {
+			a.spacesFromFolders(dirs)
+		} else if add.Clicked() {
+			a.newSpaceForm()
+		}
+	})
+}
+
+// spaceRailBar is the vertical twin of spaceBar for the collapsed icon rail,
+// allowing direct space switching and space creation without unfolding the sidebar.
+func (a *App) spaceRailBar(c *ui.Context) {
+	t := c.Theme()
+	active := a.state.ActiveSpace()
+	draft := a.spaceForm.open && a.spaceForm.id == ""
+	pill := ui.Column(c.Key("rail-spaces")).Width(36).Padding(4, 2).Gap(4).AlignItems(ui.Center).
+		Radius(12).Background(t.Surface).Border(1, t.Border).Shrink(1).MinHeight(0)
+	pill.Children(func() {
+		list := ui.Scroll(c.Key("rail-space-list")).Width(32).Shrink(1).MinHeight(0).Scrollbars(false)
+		list.Children(func() {
+			ui.Column(c.Key("rail-space-col")).Gap(4).AlignItems(ui.Center).Children(func() {
+				for i, s := range a.state.Spaces {
+					tip := s.Name
+					if i < 9 {
+						tip = fmt.Sprintf("%s (%s)", s.Name, combo(ui.Cmd, spaceKeys[i]).Label())
+					}
+					b := ui.Box(c.Key("rail-space-"+s.ID)).Size(30, 30).Shrink(0).Radius(8).Center().Cursor(ui.CursorPointer).
+						Focusable().Role(ui.RoleButton).Label(i18n.T("切换到 ") + s.Name).Tooltip(tip)
+					on := active != nil && s.ID == active.ID && !draft
+					b.Checked(on)
+					if b.Hovered() && !on {
+						b.Background(hoverFill(t))
+					}
+					if on {
+						b.Background(t.Accent.Alpha(0.12))
+					}
+					b.Children(func() { a.spaceBarGlyph(c, s.Icon, s.Symbol, s.Image, s.Name, on, b.Hovered()) })
+					b.ContextMenu(func(m *ui.Menu) {
+						a.spaceEditMenu(m, s)
+						m.Separator()
+						if s.IsExternal() {
+							if m.Item(a.externalCleanMenuLabel(s)).Disabled(len(s.ExternalFiles) == 0).Chosen() {
+								a.cleanMissingExternal(s)
+							}
+						} else if m.Item(i18n.T("在文件管理器中显示")).Chosen() {
+							revealDir(s.Root)
+						}
+						m.Separator()
+						if m.Item(i18n.T("从 FreeFolio 移除")).Disabled(s.IsExternal() || len(a.state.Spaces) < 2).Chosen() {
+							a.removeSpace(s.ID)
+						}
+					})
+					if b.Clicked() && !on {
+						a.switchSpace(s.ID)
+					}
+				}
+				if f := &a.spaceForm; draft {
+					d := ui.Box(c.Key("rail-space-draft")).Size(30, 30).Shrink(0).Center().Label(i18n.T("新空间"))
+					d.Children(func() { a.spaceBarGlyph(c, f.icon, f.symbol, f.image, f.name, true, false) })
+				}
+			})
+		})
+		add := iconButton(c, "rail-add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Size(30, 30).Shrink(0)
 		if add.FileDragOver() {
 			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent).Border(1, t.Accent.Alpha(0.6))
 		}

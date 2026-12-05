@@ -223,3 +223,55 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 		shadow:     floatShadow(false),
 	}
 }
+
+// aiCategoryColor assigns a restrained, scannable hue per functional node
+// group so users can spot input, text, image, framing, processing, model,
+// video, and audio nodes at a glance in the sidebar and pickers.
+func aiCategoryColor(tone string, dark bool) ui.Color {
+	if dark {
+		switch tone {
+		case "input":
+			return ui.Hex("#60A5FA")
+		case "text":
+			return ui.Hex("#2DD4BF")
+		case "image":
+			return ui.Hex("#818CF8")
+		case "compose":
+			return ui.Hex("#FBBF24")
+		case "process":
+			return ui.Hex("#FB7185")
+		case "model":
+			return ui.Hex("#C084FC")
+		case "video":
+			return ui.Hex("#38BDF8")
+		case "audio":
+			return ui.Hex("#4ADE80")
+		case "template":
+			return ui.Hex("#94A3B8")
+		default:
+			return ui.Hex("#5B93FF")
+		}
+	}
+	switch tone {
+	case "input":
+		return ui.Hex("#2563EB")
+	case "text":
+		return ui.Hex("#0D9488")
+	case "image":
+		return ui.Hex("#4F46E5")
+	case "compose":
+		return ui.Hex("#D97706")
+	case "process":
+		return ui.Hex("#E11D48")
+	case "model":
+		return ui.Hex("#9333EA")
+	case "video":
+		return ui.Hex("#0284C7")
+	case "audio":
+		return ui.Hex("#16A34A")
+	case "template":
+		return ui.Hex("#64748B")
+	default:
+		return ui.Hex("#2563EB")
+	}
+}

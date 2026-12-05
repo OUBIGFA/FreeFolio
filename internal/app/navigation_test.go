@@ -418,3 +418,188 @@ func TestNavigationToggleIconsFollowSide(t *testing.T) {
 		t.Fatal("right note list icons")
 	}
 }
+
+// Right-click renaming a note from the note list edits the title inline in the
+// note list row rather than the sidebar, and commits the rename cleanly.
+func TestNavigationListInlineRename(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	a.refreshSearch()
+	settle(tt)
+	sp := a.state.ActiveSpace()
+	a.renameIn(sp, "Journal/Ideas.md")
+	a.renameInList = true
+	settle(tt)
+	if !a.navigationRenaming("Journal/Ideas.md") {
+		t.Fatal("expected note list inline rename to be active")
+	}
+	if _, ok := tt.Find("名称"); !ok {
+		t.Fatal("missing inline rename field in note list")
+	}
+	a.newName = "RenamedIdeas"
+	a.commitRename()
+	settle(tt)
+	if a.renameInList || a.renaming != "" {
+		t.Fatalf("rename state not cleared: renaming=%q inList=%v", a.renaming, a.renameInList)
+	}
+	if a.treeNodes["Journal/RenamedIdeas.md"] == nil {
+		t.Fatal("expected renamed file in tree")
+	}
+}
+
+// The note list displays only the folder chosen in the sidebar and shows all
+// files again when switching the top folder selector back to "全部文件夹".
+func TestNavigationListFollowsSidebarFolderAndAllFolders(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	sp := a.state.ActiveSpace()
+	if err := writeNative(sp.Root, "Work/Plan.md", "# Plan\n\nWork note."); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNative(sp.Root, "RootNote.md", "# Root Note\n\nTop-level note."); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.refreshSearch()
+	settle(tt)
+
+	if err := tt.Click("Journal"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if a.navigation.folder != "Journal" {
+		t.Fatalf("expected folder filter Journal, got %q", a.navigation.folder)
+	}
+	for _, it := range a.navigation.items {
+		if !strings.HasPrefix(it.Path, "Journal/") {
+			t.Fatalf("note list leaked note outside Journal: %s", it.Path)
+		}
+	}
+
+	if err := tt.Click("Work"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if a.navigation.folder != "Work" {
+		t.Fatalf("expected folder filter Work, got %q", a.navigation.folder)
+	}
+	for _, it := range a.navigation.items {
+		if !strings.HasPrefix(it.Path, "Work/") {
+			t.Fatalf("note list leaked note outside Work: %s", it.Path)
+		}
+	}
+
+	a.navigation.folder = "."
+	settle(tt)
+	if len(a.navigation.items) == 0 {
+		t.Fatal("expected root notes under root filter")
+	}
+	for _, it := range a.navigation.items {
+		if strings.Contains(it.Path, "/") {
+			t.Fatalf("root filter leaked nested note: %s", it.Path)
+		}
+	}
+
+	a.navigation.folder = ""
+	settle(tt)
+	if len(a.navigation.items) < 3 {
+		t.Fatalf("all folders should list root + Journal + Work notes, got %d", len(a.navigation.items))
+	}
+}
+
+// Rapidly switching back and forth between notes does not trigger full search
+// rescans when the index is already populated and coalesces navigation saves.
+func TestRapidNoteListSwitchingDoesNotRescanOrBlock(t *testing.T) {
+	a, tt := newTestApp(t)
+	drain := setupAsyncHarness(a)
+	tt.SetSize(1600, 850)
+	sp := a.state.ActiveSpace()
+	for i := range 6 {
+		if err := writeNative(sp.Root, fmt.Sprintf("Switch%d.md", i), fmt.Sprintf("# Switch %d\n\nBody %d.", i, i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.refreshTree()
+	a.refreshSearch()
+	drain()
+	settle(tt)
+
+	ixBefore := a.search.index
+	if ixBefore == nil {
+		t.Fatal("expected initial search index")
+	}
+	for i := range 24 {
+		rel := fmt.Sprintf("Switch%d.md", i%6)
+		a.navigationOpen(rel)
+		if a.search.busy {
+			t.Fatalf("step %d: note switch unexpectedly triggered search rescan", i)
+		}
+	}
+	if a.search.index != ixBefore {
+		t.Fatal("rapid note switches replaced search index")
+	}
+	a.waitNavigationSave()
+	saved, err := a.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := saved.ActiveSpace().LastOpen; got != "Switch5.md" {
+		t.Fatalf("coalesced navigation save lost final LastOpen: got %q, want Switch5.md", got)
+	}
+}
+
+// Collapsing the sidebar to the icon rail keeps a vertical space switcher and
+// new-space button directly accessible.
+func TestCollapsedSidebarShowsVerticalSpaceSwitcher(t *testing.T) {
+	a, tt := newTestApp(t)
+	second := a.state.Add("Second", t.TempDir())
+	a.sidebarHidden = true
+	tt.SetSize(1280, 760)
+	settle(tt)
+	if _, ok := tt.Find("切换到 Second"); !ok {
+		t.Fatal("collapsed sidebar rail missing vertical space switch button")
+	}
+	if _, ok := tt.Find("新建空间"); !ok {
+		t.Fatal("collapsed sidebar rail missing new space button")
+	}
+	if err := tt.Click("切换到 Second"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if a.state.ActiveSpace().ID != second.ID {
+		t.Fatalf("vertical rail space button did not switch space: got %s, want %s", a.state.ActiveSpace().ID, second.ID)
+	}
+}
+
+// Collapsing note properties persists in prefs.json across restarts.
+func TestPropertiesCollapsedPersistsAcrossRestart(t *testing.T) {
+	a, tt := newTestApp(t)
+	sp := a.state.ActiveSpace()
+	if err := writeNative(sp.Root, "WithProps.md", "---\nauthor: Alice\nstatus: draft\n---\n\n# With Props\n\nBody.\n"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("WithProps.md")
+	settle(tt)
+	if a.prefs.PropertiesCollapsed {
+		t.Fatal("expected properties expanded by default")
+	}
+	if err := tt.Click("笔记属性"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !a.prefs.PropertiesCollapsed {
+		t.Fatal("clicking properties toggle did not set PropertiesCollapsed")
+	}
+	saved, err := a.prefStore.Load()
+	if err != nil || !saved.PropertiesCollapsed {
+		t.Fatalf("PropertiesCollapsed not saved to prefs.json: %+v, %v", saved, err)
+	}
+	a2, err := New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a2.prefs.PropertiesCollapsed {
+		t.Fatal("restarted app did not remember PropertiesCollapsed")
+	}
+}

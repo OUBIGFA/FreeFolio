@@ -144,11 +144,14 @@ type App struct {
 	spaceIcons map[string]*ui.Bitmap
 	// closeMain closes the main window, as the file browser does when its
 	// last tab closes; nil in tests, which leaves the empty browser.
-	closeMain     func()
-	store         *space.Store
-	stateSaveDone chan struct{}
-	state         *space.State
-	plugins       *plugin.Manager
+	closeMain        func()
+	store            *space.Store
+	stateSaveMu      sync.Mutex
+	stateSavePending []byte
+	stateSaveRunning bool
+	stateSaveDone    chan struct{}
+	state            *space.State
+	plugins          *plugin.Manager
 
 	installed     []*plugin.Installed
 	brokenPlugins []plugin.Broken
@@ -216,6 +219,9 @@ type App struct {
 	renaming      string
 	newName       string
 	renameFocused bool
+	// renameInList marks that the active inline rename belongs to the note list
+	// rather than the sidebar tree, so the two controls do not compete for focus.
+	renameInList bool
 	// renameSpace is the ID of the space holding the item being renamed.
 	renameSpace string
 
@@ -391,6 +397,7 @@ type App struct {
 	cachedBookmarkKey    string
 
 	agentIPC           *agentIPCServer
+	activateHook       func(args []string, workingDir string)
 	agentHomeDir       string
 	agentSkillTargets  []agentmcp.SkillTarget
 	agentBinCmd        string
@@ -616,6 +623,10 @@ func (a *App) closeShownDoc() {
 // Run opens the window and runs the app until it quits.
 func (a *App) Run() error {
 	if !a.cfg.InstanceLocked {
+		wd, _ := os.Getwd()
+		if TryActivateRunningInstance(a.cfg, os.Args[1:], wd) {
+			return nil
+		}
 		mygo.App.SetName("FreeFolio")
 		mygo.App.SetPath(mygo.PathUserData, a.cfg.ConfigDir)
 		if !mygo.App.RequestSingleInstanceLock() {
@@ -651,17 +662,7 @@ func (a *App) Run() error {
 		a.win.Update(func() { open(file) })
 	})
 	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
-		files := documentArguments(args, workingDir)
-		if a.win != nil {
-			// Started again without a document, as from the pinned
-			// taskbar button, the window comes back as it was left, or
-			// at the space's home page if the preference says so.
-			if len(files) == 0 {
-				a.win.Update(a.prepareWindowReopen)
-			}
-			a.win.Show()
-			a.win.Focus()
-		}
+		a.handleSecondInstance(args, workingDir, false)
 	})
 	mygo.App.SetLanguages(i18n.Languages...)
 	a.systemLanguages = mygo.App.PreferredLanguages()
@@ -782,6 +783,35 @@ func (a *App) Run() error {
 	defer a.gitSync.waitGitShutdown()
 	defer a.stopAgentIPC()
 	return mygo.App.Run()
+}
+
+// handleSecondInstance brings the existing window back to the foreground and
+// optionally opens any document paths forwarded from a second launch.
+func (a *App) handleSecondInstance(args []string, workingDir string, openFiles bool) {
+	if a.activateHook != nil {
+		a.activateHook(args, workingDir)
+		return
+	}
+	files := documentArguments(args, workingDir)
+	if a.win == nil {
+		return
+	}
+	if len(files) == 0 {
+		a.win.Update(a.prepareWindowReopen)
+	} else if openFiles {
+		a.win.Update(func() {
+			for _, file := range files {
+				if a.openSystemFile(file) && a.files == nil {
+					_ = mygo.App.AddRecentDocument(file)
+				}
+			}
+		})
+	}
+	if a.win.IsMinimized() {
+		a.win.Restore()
+	}
+	a.win.Show()
+	a.win.Focus()
 }
 
 // syncTray shows the notification area's icon while closing the window
@@ -1198,8 +1228,12 @@ func (a *App) show(rel string) bool { return a.showIn(a.state.ActiveSpace(), rel
 // showIn shows the document at rel of the space sp: the active one, or a
 // favorite's.
 func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
+	navChanged := false
 	defer func() {
 		if shown && !a.restoringStartup && a.files == nil && a.documentContext == 0 && a.doc != nil && a.doc.loadErr == nil && a.state.RememberOpen(sp.ID, rel) {
+			navChanged = true
+		}
+		if shown && navChanged {
 			a.saveNavigationState()
 		}
 	}()
@@ -1355,19 +1389,22 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 			a.doc.dbView.RequestFocus = true
 		}
 	}
-	if a.search.async {
-		// The backlinks below the document read the index.
+	if a.search.async && a.search.index == nil && !a.search.busy {
+		// Ensure the initial index is built once; live edits and file watchers
+		// keep it current without rescanning every space on each note switch.
 		a.refreshSearch()
 	}
 	if !active {
 		return true // a favorite of another space leaves that space as it was
 	}
 	if !restoring {
-		a.reveal(rel)
+		if a.revealFolders(rel) {
+			navChanged = true
+		}
 	}
 	if sp.LastOpen != rel {
 		sp.LastOpen, sp.LastAt = rel, 0
-		a.saveState()
+		navChanged = true
 	}
 	return true
 }
@@ -1390,9 +1427,16 @@ func (a *App) noteReading() bool {
 
 // reveal opens the folders holding rel in the sidebar.
 func (a *App) reveal(rel string) {
+	if a.revealFolders(rel) {
+		a.saveState()
+	}
+}
+
+// revealFolders expands ancestor folders of rel and reports whether any changed.
+func (a *App) revealFolders(rel string) bool {
 	sp := a.state.ActiveSpace()
 	if sp == nil {
-		return
+		return false
 	}
 	var dirs []string
 	for dir := path.Dir(rel); dir != "." && dir != "/"; dir = path.Dir(dir) {
@@ -1409,9 +1453,7 @@ func (a *App) reveal(rel string) {
 			changed = true
 		}
 	}
-	if changed {
-		a.saveState()
-	}
+	return changed
 }
 
 // canGo reports whether the history has a document step steps away.
@@ -1657,7 +1699,7 @@ func (a *App) startRename(rel string) {
 // its row, or under its tile for a favorite, which may be another space's.
 func (a *App) renameIn(sp *space.Space, rel string) {
 	a.clipboard.flushPendingDupUndo("", "")
-	a.renaming, a.renameSpace, a.renameFocused, a.openAfterRename = rel, sp.ID, false, ""
+	a.renaming, a.renameSpace, a.renameFocused, a.renameInList, a.openAfterRename = rel, sp.ID, false, false, ""
 	if sp.IsExternal() {
 		rel = filepath.Base(sp.ExternalFiles[rel])
 	}
@@ -1677,7 +1719,7 @@ func (a *App) commitRename() { a.finishRename(true) }
 func (a *App) finishRename(openDuplicate bool) {
 	rel, name := a.renaming, strings.TrimSpace(a.newName)
 	openPending := openDuplicate && a.openAfterRename != "" && a.openAfterRename == rel
-	a.renaming, a.openAfterRename = "", ""
+	a.renaming, a.renameInList, a.openAfterRename = "", false, ""
 	sp := a.state.Get(a.renameSpace)
 	if a.files != nil && a.renameSpace == space.ExternalID {
 		sp = a.files.locations

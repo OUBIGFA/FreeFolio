@@ -69,6 +69,19 @@ func (a *App) wirePanels() {
 
 func (a *App) navigationSpace() *space.Space  { return a.state.ActiveSpace() }
 func (a *App) navigationNodes() []*vault.Node { return a.docs }
+func (a *App) navigationFolders() []string {
+	var out []string
+	for _, f := range collectFolders(a.tree) {
+		out = append(out, f.Path)
+	}
+	return out
+}
+func (a *App) navigationRenaming(rel string) bool {
+	sp := a.state.ActiveSpace()
+	return sp != nil && a.renameInList && a.renameSpace == sp.ID && a.renaming == rel
+}
+func (a *App) navigationRenameField(c *ui.Context) { a.renameField(c) }
+func (a *App) navigationSpaceRail(c *ui.Context)   { a.spaceRailBar(c) }
 func (a *App) navigationCurrent() string {
 	if a.doc != nil {
 		return a.doc.rel
@@ -207,7 +220,11 @@ func (a *App) navigationAction(id string) {
 func (a *App) navigationMenu(m *ui.Menu, rel string) {
 	if sp := a.state.ActiveSpace(); sp != nil {
 		if n := a.treeNodes[rel]; n != nil {
+			before := a.renaming
 			a.nodeMenu(m, sp, n)
+			if a.renaming != "" && a.renaming != before {
+				a.renameInList = true
+			}
 		}
 	}
 }
@@ -327,7 +344,7 @@ func (a *App) moveOpenDocuments(sp *space.Space, from, to string) {
 // cancelRenameUnder stops renaming rel, or anything inside it, of the space.
 func (a *App) cancelRenameUnder(spaceID, rel string) {
 	if a.renameSpace == spaceID && a.renaming != "" && under(a.renaming, rel) {
-		a.renaming = ""
+		a.renaming, a.renameInList = "", false
 		a.openAfterRename = ""
 	}
 }
@@ -380,7 +397,7 @@ func (a *App) reservedCombos() []editor.Combo {
 // rename and the command bar.
 func (a *App) dismissForLibrary() {
 	a.spaceForm = spaceForm{}
-	a.renaming = ""
+	a.renaming, a.renameInList = "", false
 	a.palette.open = false
 }
 

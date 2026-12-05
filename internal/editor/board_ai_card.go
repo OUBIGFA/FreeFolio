@@ -94,7 +94,7 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		// action sits at the right in the inline controls. No band or rule
 		// sets it apart; the slots below start after whitespace.
 		if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, pal.accent, zoom)
+			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, aiCategoryColor(aiRoleTone(n.Role), dark), zoom)
 		}
 		tx := float32(aiPad + boardCompactIconSize + 8)
 		maxW := w - tx - aiPad
@@ -429,7 +429,7 @@ func aiInlineSelect(c *ui.Context, key, label, current string, values, labels []
 func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 	s := b.aiState()
 	s.hoverTextArea = false
-	if o.AI == nil || b.Zoom < 0.1 {
+	if o.AI == nil || b.Zoom <= 0 {
 		if s.inlineFocused != "" {
 			s.inlineFocused = ""
 			b.flushAIEdit()
@@ -437,7 +437,15 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 		return
 	}
 	fullWidgets := b.aiInlineActive()
+	keepFocusedPrompt := false
 	if !fullWidgets && s.inlineFocused != "" {
+		if fe := b.Scene.ElementByID(s.inlineFocused); fe != nil {
+			if fn := b.aiNode(fe); fn != nil && fn.Role == whiteboard.AIPrompt {
+				keepFocusedPrompt = true
+			}
+		}
+	}
+	if !fullWidgets && s.inlineFocused != "" && !keepFocusedPrompt {
 		s.inlineFocused = ""
 		b.flushAIEdit()
 	}
@@ -485,6 +493,80 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			continue
 		}
 		b.aiHistoryImageControls(c, o, e, n, l, x, y, z)
+		// Prompt/text nodes stay directly editable at every canvas zoom level:
+		// at normal zoom they edit inline; when zoomed out they expand into a
+		// crisp 1:1 input anchored to the node as soon as selected or clicked.
+		if n.Role == whiteboard.AIPrompt {
+			r := l.widgets
+			if r.W >= 80 && r.H >= 24 {
+				buf := b.aiNodeBuf(e, n)
+				focusPrompt := func(el ui.Element) {
+					if s.focusInstruction && b.Selected[id] && len(b.Selected) == 1 && !disabled {
+						el.Focus()
+						s.focusInstruction = false
+					}
+					if el.Focused() {
+						focusedNow = id
+						if !b.Selected[id] || len(b.Selected) != 1 {
+							b.selectIDs([]string{id})
+						}
+					}
+					if el.Changed() {
+						b.setAINodeText(o, id, buf.text)
+					}
+					if el.Shortcut(0, ui.KeyEscape) {
+						b.RequestFocus = true
+					}
+				}
+				activePrompt := s.inlineFocused == id || (b.Selected[id] && len(b.Selected) == 1 && !disabled)
+				switch {
+				case b.Zoom < 0.85 && activePrompt:
+					ew := max(r.W*z, float32(260))
+					eh := max(r.H*z, float32(120))
+					if b.lastRect.W > 24 {
+						ew = min(ew, b.lastRect.W-16)
+					}
+					if b.lastRect.H > 24 {
+						eh = min(eh, b.lastRect.H-16)
+					}
+					ex := x + r.X*z
+					ey := y + r.Y*z
+					if b.lastRect.W > 0 {
+						ex = min(max(float32(8), ex), max(float32(8), b.lastRect.W-ew-8))
+					}
+					if b.lastRect.H > 0 {
+						ey = min(max(float32(8), ey), max(float32(8), b.lastRect.H-eh-8))
+					}
+					box := ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(ex).Top(ey).Size(ew, eh).Padding(4).Radius(8).
+						Background(st.surface).Border(1, o.Theme.Accent.Alpha(0.55)).Shadow(0, 8, 24, 0, floatShadow(o.Theme.Dark))
+					box.Children(func() {
+						el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
+						if el.Hovered() {
+							s.hoverTextArea = true
+						}
+						focusPrompt(el)
+					})
+				case fullWidgets:
+					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(8).Children(func() {
+						el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
+						if el.Hovered() {
+							s.hoverTextArea = true
+						}
+						focusPrompt(el)
+					})
+				case !disabled:
+					hitW := max(w, float32(32))
+					hitH := max(h-float32(aiHeader)*z, float32(28))
+					btn := ui.ButtonBase(c.Key("ai-prompt-zoom-hit-"+id)).Absolute().Left(x).Top(y+float32(aiHeader)*z).Size(hitW, hitH).
+						Focusable().Cursor(ui.CursorText).Label(i18n.T("编辑文字节点")).Tooltip(i18n.T("点击随时编辑文字内容"))
+					if btn.Clicked() {
+						b.selectIDs([]string{id})
+						s.focusInstruction = true
+					}
+				}
+			}
+			continue
+		}
 		if !fullWidgets {
 			b.aiHistoryCompareHandle(c, e, n, l, x, y, z)
 			continue
@@ -520,12 +602,6 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				if n.Role == whiteboard.AILoRA {
 					ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
 				}
-			case whiteboard.AIPrompt:
-				el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
-				if el.Hovered() {
-					s.hoverTextArea = true
-				}
-				focus(el)
 			case whiteboard.AINote:
 				ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
 					focus(ui.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入引用的笔记名称")).FontSize(12).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("引用的笔记")))
@@ -563,9 +639,17 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						}
 					})
 				})
+			case whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
+				ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
+					b.aiInlineParams(c, o, id, n, disabled)
+				})
 			default:
 				src := b.aiPromptSource(n)
-				if src != "" {
+				if !n.AcceptsPrompt() {
+					empty := ""
+					note := i18n.T("当前模式无需提示词")
+					ui.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+				} else if src != "" {
 					// Linked: the upstream text is the instruction. The
 					// field shows the source, never the hidden own value.
 					empty := ""
@@ -576,6 +660,12 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					switch n.Role {
 					case whiteboard.AIImage:
 						ph = i18n.T("描述画面或输入提示词")
+					case whiteboard.AIOutpaint:
+						ph = i18n.T("可选：描述向外扩展区域的画面内容")
+					case whiteboard.AIReframe:
+						ph = i18n.T("可选：描述改比例后补全的背景内容")
+					case whiteboard.AIPromptRefine:
+						ph = i18n.T("输入简单想法，或接入参考图反推提示词")
 					case whiteboard.AIVideo:
 						ph = i18n.T("描述视频画面或动作")
 					}
@@ -587,9 +677,11 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					focus(el)
 				}
 				ui.Column(c.Key("inline-cfg-" + id)).Gap(8).Children(func() {
-					ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
-						b.aiInlineModelSelect(c, o, id, n, disabled)
-					})
+					if n.Role != whiteboard.AIReframe || n.Params.ReframeMode == "" || n.Params.ReframeMode == "ai" {
+						ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
+							b.aiInlineModelSelect(c, o, id, n, disabled)
+						})
+					}
 					ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 						b.aiInlineParams(c, o, id, n, disabled)
 					})
@@ -678,6 +770,74 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		if v, ok := aiInlineSelect(c, key("write"), i18n.T("结果写到"), p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.Write = v })
 		}
+	case whiteboard.AIPromptRefine:
+		mode := cmpOr(p.RefineMode, "image-prompt")
+		if v, ok := aiInlineSelect(c, key("refine"), i18n.T("优化方向"), mode, []string{"image-prompt", "video-prompt", "img2prompt", "en-prompt", "detail"}, translated("绘图提示词", "视频提示词", "图生提示词", "中译英提示词", "细节强化"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.RefineMode = v })
+		}
+	case whiteboard.AIOutpaint:
+		dir := cmpOr(p.OutpaintDirection, "all")
+		if v, ok := aiInlineSelect(c, key("outpaint-dir"), i18n.T("扩展方向"), dir, []string{"all", "horizontal", "vertical", "left", "right", "up", "down"}, translated("四周扩展", "左右扩展", "上下扩展", "向左扩展", "向右扩展", "向上扩展", "向下扩展"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.OutpaintDirection = v })
+		}
+		pct := p.OutpaintRatio
+		if pct <= 0 {
+			pct = 25
+		}
+		if v, ok := aiInlineSelect(c, key("outpaint-pct"), i18n.T("扩展幅度"), strconv.Itoa(pct), []string{"15", "25", "40", "60"}, []string{"15%", "25%", "40%", "60%"}, disabled); ok {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.OutpaintRatio = k })
+		}
+	case whiteboard.AIReframe:
+		mode := cmpOr(p.ReframeMode, "ai")
+		if v, ok := aiInlineSelect(c, key("reframe-mode"), i18n.T("改比例方式"), mode, []string{"ai", "crop", "pad", "blur-pad"}, translated("AI 扩画", "居中裁切", "白边填充", "模糊填充"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.ReframeMode = v })
+		}
+		ratio := cmpOr(p.AspectRatio, "16:9")
+		if v, ok := aiInlineSelect(c, key("reframe-ratio"), i18n.T("目标比例"), ratio, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
+		}
+	case whiteboard.AICrop:
+		if v, ok := aiInlineSelect(c, key("crop-ratio"), i18n.T("裁剪比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("自由"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
+		}
+		anchor := cmpOr(p.CropAnchor, "center")
+		if v, ok := aiInlineSelect(c, key("crop-anchor"), i18n.T("对齐"), anchor, []string{"center", "top", "bottom", "left", "right"}, translated("居中", "靠上", "靠下", "靠左", "靠右"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.CropAnchor = v })
+		}
+		if v, ok := aiInlineSelect(c, key("crop-inset"), i18n.T("裁边"), strconv.Itoa(p.CropInset), []string{"0", "5", "10", "15", "20"}, []string{"0%", "5%", "10%", "15%", "20%"}, disabled); ok {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.CropInset = k })
+		}
+	case whiteboard.AIResize:
+		sz := cmpOr(p.Size, "1024")
+		if v, ok := aiInlineSelect(c, key("resize-size"), i18n.T("目标尺寸"), sz, []string{"512", "768", "1024", "1536", "2048", "1280x720", "720x1280", "1920x1080"}, []string{"512", "768", "1024", "1536", "2048", "1280×720", "720×1280", "1920×1080"}, disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.Size = v })
+		}
+		mode := cmpOr(p.ResizeMode, "long-edge")
+		if v, ok := aiInlineSelect(c, key("resize-mode"), i18n.T("缩放方式"), mode, []string{"long-edge", "fit", "cover"}, translated("按长边", "等比适配", "居中裁满"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.ResizeMode = v })
+		}
+	case whiteboard.AIAdjust:
+		if v, ok := aiInlineSelect(c, key("filter"), i18n.T("滤镜"), p.FilterPreset, []string{"", "bw", "warm", "cool", "film", "invert", "blur"}, translated("原图", "黑白", "暖色调", "冷色调", "胶片", "反色", "柔焦模糊"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.FilterPreset = v })
+		}
+		if v, ok := aiInlineSelect(c, key("bright"), i18n.T("亮度"), strconv.Itoa(p.Brightness), []string{"-30", "-15", "0", "15", "30"}, []string{"-30", "-15", "0", "+15", "+30"}, disabled); ok {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.Brightness = k })
+		}
+		if v, ok := aiInlineSelect(c, key("contrast"), i18n.T("对比度"), strconv.Itoa(p.Contrast), []string{"-30", "-15", "0", "15", "30"}, []string{"-30", "-15", "0", "+15", "+30"}, disabled); ok {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.Contrast = k })
+		}
+	case whiteboard.AIComposite:
+		layout := cmpOr(p.CompositeLayout, "horizontal")
+		if v, ok := aiInlineSelect(c, key("comp-layout"), i18n.T("排布方式"), layout, []string{"horizontal", "vertical", "grid", "overlay"}, translated("横向拼接", "纵向拼接", "网格拼图", "图层叠加"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.CompositeLayout = v })
+		}
+		if v, ok := aiInlineSelect(c, key("comp-bg"), i18n.T("背景"), p.CompositeBg, []string{"", "white", "black"}, translated("透明", "白色", "黑色"), disabled); ok {
+			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
+		}
 	case whiteboard.AIImage:
 		if v, ok := aiInlineSelect(c, key("ratio"), i18n.T("画幅比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("跟随输入图"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
@@ -748,13 +908,12 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 		})
 		for _, role := range aiPickerRoles(pk) {
 			label := i18n.T(aiRoleNames[role])
-			kind := (&whiteboard.AINode{Role: role}).Kind()
 			row := ui.ButtonBase(c.Key("pick-"+string(role))).WidthPercent(100).Padding(8, 12).Gap(12).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
 			if row.Hovered() {
 				row.Background(st.hover)
 			}
 			row.Children(func() {
-				aiItemBadge(c, aiRoleIcons[role], kind, o.Theme.Dark)
+				aiItemBadge(c, aiRoleIcons[role], aiRoleTone(role), o.Theme.Dark)
 				ui.Text(c, label).FontSize(13).TextColor(st.text)
 			})
 			if row.Clicked() {

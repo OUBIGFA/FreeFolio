@@ -37,6 +37,10 @@ type navigationHost interface {
 	backgroundResult(func() func())
 	navigationSpace() *space.Space
 	navigationNodes() []*vault.Node
+	navigationFolders() []string
+	navigationRenaming(string) bool
+	navigationRenameField(*ui.Context)
+	navigationSpaceRail(*ui.Context)
 	navigationOpen(string)
 	navigationCurrent() string
 	navigationAction(string)
@@ -149,10 +153,16 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 	p.pending = nil
 	if p.spaceID != sp.ID {
 		p.folder, p.tag = "", ""
+		if cur := p.host.navigationCurrent(); cur != "" {
+			if dir := parentDir(cur); dir != "" {
+				p.folder = dir
+			}
+		}
 		p.picked = nil
 		p.spaceID = sp.ID
 		p.all, p.items = nil, nil
 		p.loaded = false
+		key = sp.ID + "\x00" + p.query + "\x00" + p.folder + "\x00" + p.tag + "\x00" + p.filter + "\x00" + p.sort + fmt.Sprint(sp.Pins) + fmt.Sprintf("%p", p.host.navigationNodes())
 	}
 	p.index, p.key, p.busy = ix, key, true
 	query, folder, tag, filter, order := strings.ToLower(strings.TrimSpace(p.query)), p.folder, p.tag, p.filter, p.sort
@@ -187,7 +197,11 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 					}
 				}
 			}
-			if folder != "" && !withinSearchFolder(item.Path, folder) {
+			if folder == "." {
+				if dir := path.Dir(item.Path); dir != "." && dir != "" {
+					continue
+				}
+			} else if folder != "" && !withinSearchFolder(item.Path, folder) {
 				continue
 			}
 			if tag != "" && !slices.ContainsFunc(item.Tags, func(v string) bool { return strings.EqualFold(v, tag) }) {
@@ -295,7 +309,7 @@ func (p *navigationPanel) tools(c *ui.Context) {
 
 func (p *navigationPanel) rail(c *ui.Context) {
 	bar := p.host.navigationTitleBar(c)
-	ui.Column(c.Key("navigation-rail")).Width(navigationRailWidth).Grow(1).Padding(max(52, bar.Height), 8, 8, 8).Gap(8).Children(func() {
+	ui.Column(c.Key("navigation-rail")).Width(navigationRailWidth).Grow(1).MinHeight(0).Padding(max(52, bar.Height), 6, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
 		for _, item := range []struct {
 			id, label string
 			icon      *ui.SVG
@@ -320,10 +334,8 @@ func (p *navigationPanel) rail(c *ui.Context) {
 				p.host.navigationAction(item.id)
 			}
 		}
-		ui.Spacer(c)
-		if iconButton(c, "new-space", iconFolderPlus, i18n.T("新建空间"), i18n.T("新建空间"), false).Size(32, 32).Clicked() {
-			p.host.navigationAction("new-space")
-		}
+		ui.Spacer(c).MinHeight(4)
+		p.host.navigationSpaceRail(c)
 		if iconButton(c, "library", iconFolder, i18n.T("资料库"), i18n.T("资料库"), false).Size(32, 32).Clicked() {
 			p.host.navigationAction("library")
 		}
@@ -398,7 +410,9 @@ func (p *navigationPanel) view(c *ui.Context) {
 		})
 		ui.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表"))
 		label := i18n.T("全部文件夹")
-		if p.folder != "" {
+		if p.folder == "." {
+			label = i18n.T("根目录")
+		} else if p.folder != "" {
 			label = p.folder
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -417,12 +431,20 @@ func (p *navigationPanel) view(c *ui.Context) {
 				ui.Text(c, label).FontSize(12.5).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
 				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(ink).Shrink(0)
 			}).Menu(func(m *ui.Menu) {
-				if m.Item(i18n.T("全部文件夹")).Chosen() {
+				if m.Item(i18n.T("全部文件夹")).Checked(p.folder == "").Chosen() {
 					p.folder = ""
+				}
+				if m.Item(i18n.T("根目录")).Checked(p.folder == ".").Chosen() {
+					p.folder = "."
 				}
 				folders := map[string]bool{}
 				for _, item := range p.all {
 					for dir := path.Dir(item.Path); dir != "." && dir != ""; dir = path.Dir(dir) {
+						folders[dir] = true
+					}
+				}
+				for _, dir := range p.host.navigationFolders() {
+					if dir != "" && dir != "." {
 						folders[dir] = true
 					}
 				}
@@ -431,6 +453,9 @@ func (p *navigationPanel) view(c *ui.Context) {
 					paths = append(paths, dir)
 				}
 				slices.Sort(paths)
+				if len(paths) > 0 {
+					m.Separator()
+				}
 				for _, dir := range paths {
 					if m.Item(dir).Checked(p.folder == dir).Chosen() {
 						p.folder = dir
@@ -465,9 +490,49 @@ func (p *navigationPanel) view(c *ui.Context) {
 			item := p.items[row.Index]
 			title := strings.TrimSuffix(path.Base(item.Path), path.Ext(item.Path))
 			selected := p.host.navigationCurrent() == item.Path || p.picked[item.Path]
-			height := float32(84)
-			if p.host.preferences().NoteListCompact {
+			compact := p.host.preferences().NoteListCompact
+			height := float32(88)
+			if compact {
 				height = 36
+			}
+			renaming := p.host.navigationRenaming(item.Path)
+			renderContent := func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						if renaming {
+							p.host.navigationRenameField(c)
+						} else if compact {
+							ui.Text(c, title).FontSize(14).FontWeight(500).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+						} else {
+							ui.Text(c, title).FontSize(15.5).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+						}
+						// Use the live pin state so the marker follows pin/unpin immediately.
+						if !renaming {
+							if sp := p.host.navigationSpace(); sp != nil && sp.IsPinned(item.Path) {
+								ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
+							}
+							date := item.Modified
+							if p.sort == "created" || p.sort == "created-oldest" {
+								date = item.Created
+							}
+							if !date.IsZero() {
+								ui.Text(c, date.Format("01-02")).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format("2006-01-02 15:04"))
+							}
+						}
+					})
+					if !compact {
+						if item.Snippet != "" {
+							ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted).SingleLine().Opacity(0.78)
+						}
+						if len(item.Tags) > 0 {
+							ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Opacity(0.72)
+						}
+					}
+				})
+			}
+			if renaming {
+				ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(controlRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
+				return
 			}
 			button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Tooltip(item.Path).Focusable().Cursor(ui.CursorPointer)
 			if selected {
@@ -475,30 +540,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 			} else if button.Hovered() {
 				button.Background(t.SurfaceHover)
 			}
-			button.Children(func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, title).FontSize(14).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
-						// Use the live pin state so the marker follows pin/unpin immediately.
-						if sp := p.host.navigationSpace(); sp != nil && sp.IsPinned(item.Path) {
-							ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
-						}
-						date := item.Modified
-						if p.sort == "created" || p.sort == "created-oldest" {
-							date = item.Created
-						}
-						if !date.IsZero() {
-							ui.Text(c, date.Format("01-02")).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format("2006-01-02 15:04"))
-						}
-					})
-					if !p.host.preferences().NoteListCompact {
-						ui.Text(c, item.Snippet).FontSize(13).TextColor(t.TextMuted).SingleLine()
-						if len(item.Tags) > 0 {
-							ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(12).TextColor(t.TextMuted).SingleLine()
-						}
-					}
-				})
-			})
+			button.Children(renderContent)
 			button.ContextMenu(func(m *ui.Menu) { p.host.navigationMenu(m, item.Path) })
 			if button.Clicked() {
 				p.focusIndex = row.Index

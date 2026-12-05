@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 
@@ -9,7 +8,7 @@ import (
 )
 
 // Navigation changes only view state. Snapshot it before dispatch so disk
-// flushes do not block the transition and later saves cannot be overtaken.
+// flushes do not block rapid switches and back-to-back writes coalesce.
 func (a *App) saveNavigationState() {
 	post := a.runAsync
 	if post == nil && a.win != nil {
@@ -20,33 +19,51 @@ func (a *App) saveNavigationState() {
 		return
 	}
 	a.captureSplits()
-	raw, err := json.Marshal(a.state)
-	var snapshot space.State
-	if err == nil {
-		err = json.Unmarshal(raw, &snapshot)
-	}
+	raw, err := space.MarshalState(a.state)
 	if err != nil {
 		a.notify("保存空间设置失败；%v", err)
 		return
 	}
-	previous, done, store := a.stateSaveDone, make(chan struct{}), a.store
+	a.stateSaveMu.Lock()
+	a.stateSavePending = raw
+	if a.stateSaveRunning {
+		a.stateSaveMu.Unlock()
+		return
+	}
+	a.stateSaveRunning = true
+	done := make(chan struct{})
 	a.stateSaveDone = done
+	store := a.store
+	a.stateSaveMu.Unlock()
 	go func() {
-		if previous != nil {
-			<-previous
-		}
-		err := store.Save(&snapshot)
-		close(done) // A synchronous save/quit must never wait for a UI callback.
-		if err != nil {
-			post(func() { a.notify("保存空间设置失败；%v", err) })
+		for {
+			a.stateSaveMu.Lock()
+			next := a.stateSavePending
+			a.stateSavePending = nil
+			if next == nil {
+				a.stateSaveRunning = false
+				close(done) // A synchronous save/quit must never wait for a UI callback.
+				a.stateSaveMu.Unlock()
+				return
+			}
+			a.stateSaveMu.Unlock()
+			if err := store.SaveRaw(next); err != nil {
+				post(func() { a.notify("保存空间设置失败；%v", err) })
+			}
 		}
 	}()
 }
 
 func (a *App) waitNavigationSave() {
-	if a.stateSaveDone != nil {
-		<-a.stateSaveDone
-		a.stateSaveDone = nil
+	for {
+		a.stateSaveMu.Lock()
+		done := a.stateSaveDone
+		running := a.stateSaveRunning
+		a.stateSaveMu.Unlock()
+		if !running || done == nil {
+			return
+		}
+		<-done
 	}
 }
 

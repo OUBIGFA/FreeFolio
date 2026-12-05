@@ -60,6 +60,15 @@ const boardAISystem = "You are OneBot working inside the user's FreeFolio whiteb
 
 // boardAIModels lists the enabled models able to run a node of the role.
 func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []editor.BoardAIModel) {
+	if role == whiteboard.AIOutpaint || role == whiteboard.AIReframe {
+		return wa.boardAIModels(whiteboard.AIImage)
+	}
+	if role == whiteboard.AIPromptRefine {
+		return wa.boardAIModels(whiteboard.AIText)
+	}
+	if role == whiteboard.AICrop || role == whiteboard.AIResize || role == whiteboard.AIAdjust || role == whiteboard.AIComposite {
+		return nil
+	}
 	wa.host.optionalResources().ensureResourcesInspected()
 	defer func() {
 		for i := range out {
@@ -541,6 +550,73 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 				return nil, err
 			}
 			return []editor.BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "image", Path: url, MIME: "image/png"}, Data: data}}, nil
+		}
+		if job.Node.Role == whiteboard.AICrop || job.Node.Role == whiteboard.AIResize || job.Node.Role == whiteboard.AIAdjust || job.Node.Role == whiteboard.AIComposite || (job.Node.Role == whiteboard.AIReframe && job.Node.Params.ReframeMode != "" && job.Node.Params.ReframeMode != "ai") {
+			var data []byte
+			var err error
+			prefix := "image-op"
+			switch job.Node.Role {
+			case whiteboard.AICrop:
+				prefix = "crop"
+				data, err = runLocalCrop(job.Images[0].Data, job.Node.Params)
+			case whiteboard.AIResize:
+				prefix = "resize"
+				data, err = runLocalResize(job.Images[0].Data, job.Node.Params)
+			case whiteboard.AIAdjust:
+				prefix = "adjust"
+				data, err = runLocalAdjust(job.Images[0].Data, job.Node.Params)
+			case whiteboard.AIComposite:
+				prefix = "composite"
+				raws := make([][]byte, len(job.Images))
+				for i, im := range job.Images {
+					raws[i] = im.Data
+				}
+				data, err = runLocalComposite(raws, job.Node.Params)
+			case whiteboard.AIReframe:
+				prefix = "reframe"
+				data, err = runLocalReframe(job.Images[0].Data, job.Node.Params)
+			}
+			if err != nil {
+				return nil, err
+			}
+			if err = ctx.Err(); err != nil {
+				return nil, err
+			}
+			url, err := wa.host.writeAssetFor(d, path.Dir(rel), prefix+".png", data)
+			if err != nil {
+				return nil, err
+			}
+			return []editor.BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "image", Path: url, MIME: "image/png"}, Data: data}}, nil
+		}
+		if job.Node.Role == whiteboard.AIOutpaint || job.Node.Role == whiteboard.AIReframe {
+			if len(job.Images) != 1 {
+				return nil, errors.New(i18n.T("请连接一张输入图片"))
+			}
+			var canvasPNG, maskPNG []byte
+			var err error
+			var autoHint string
+			if job.Node.Role == whiteboard.AIOutpaint {
+				var summary string
+				canvasPNG, maskPNG, summary, err = buildOutpaintCanvasAndMask(job.Images[0].Data, job.Node.Params)
+				autoHint = fmt.Sprintf("Outpaint and seamlessly extend the image outward along the %s. Keep the original inner image content, lighting, colors, perspective, and style consistent with no visible seams.", summary)
+			} else {
+				aspect := job.Node.Params.AspectRatio
+				if strings.TrimSpace(aspect) == "" {
+					aspect = "16:9"
+				}
+				canvasPNG, maskPNG, err = buildReframeCanvasAndMask(job.Images[0].Data, aspect)
+				autoHint = fmt.Sprintf("Reframe and seamlessly outpaint the image to fit the %s aspect ratio canvas. Preserve the original subject, lighting, perspective, and style while naturally filling the extended borders.", aspect)
+			}
+			if err != nil {
+				return nil, err
+			}
+			job.Images = []editor.BoardAIImage{{MIME: "image/png", Data: canvasPNG}}
+			job.Mask = &editor.BoardAIImage{MIME: "image/png", Data: maskPNG}
+			if strings.TrimSpace(job.Prompt) != "" {
+				job.Prompt = autoHint + "\n" + strings.TrimSpace(job.Prompt)
+			} else {
+				job.Prompt = autoHint
+			}
 		}
 		if job.Node.Role == whiteboard.AIUpscale {
 			if len(job.Images) != 1 {

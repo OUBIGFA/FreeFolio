@@ -65,6 +65,25 @@ func TestVersion32MigratesNoteListHiddenDefaultFalse(t *testing.T) {
 	}
 }
 
+func TestVersion33MigratesPropertiesCollapsedDefaultFalse(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(store.Path, []byte(`{"version":33,"noteListHidden":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Load()
+	if err != nil || p.Version != CurrentVersion || !p.NoteListHidden || p.PropertiesCollapsed {
+		t.Fatalf("version 33 migrated: %+v, %v", p, err)
+	}
+	p.PropertiesCollapsed = true
+	if err := store.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := store.Load()
+	if err != nil || !reloaded.PropertiesCollapsed {
+		t.Fatalf("propertiesCollapsed round-trip failed: %+v, %v", reloaded, err)
+	}
+}
+
 func TestGrayFolderIconsMigrateAndRoundTrip(t *testing.T) {
 	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
 	if err := os.WriteFile(store.Path, []byte(`{"version":8,"sidebarLeft":true}`), 0o600); err != nil {
