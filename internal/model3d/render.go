@@ -14,10 +14,11 @@ type View struct {
 	Width, Height        int
 	Yaw, Pitch, Distance float64
 	Wireframe            bool
+	Interactive          bool
 }
 
-// Render preserves every triangle. Resolution is bounded, while work can be
-// canceled between triangles when the user moves the camera or closes the viewer.
+// Render uses the prepared LOD only during interaction; a settled view preserves
+// every triangle. Cancellation is checked between small batches of triangles.
 func (m *Model) Render(ctx context.Context, v View) (*image.NRGBA, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -35,6 +36,10 @@ func (m *Model) Render(ctx context.Context, v View) (*image.NRGBA, error) {
 	dc.Wireframe = v.Wireframe
 	dc.LineWidth = 1
 	for _, part := range m.parts {
+		indices := part.indices
+		if v.Interactive && part.preview != nil {
+			indices = part.preview
+		}
 		transform := normalize.Mul(part.transform)
 		normals := transform.Inverse().Transpose()
 		shader := fauxgl.NewPhongShader(view, fauxgl.V(.4, .7, 1).Normalize(), eye)
@@ -42,7 +47,7 @@ func (m *Model) Render(ctx context.Context, v View) (*image.NRGBA, error) {
 		shader.DiffuseColor = fauxgl.Color{R: .6, G: .6, B: .6, A: 1}
 		shader.SpecularColor = fauxgl.Color{R: .08, G: .08, B: .08, A: 1}
 		dc.Shader = materialShader{PhongShader: shader, texture: part.texture, unlit: part.unlit}
-		for i := 0; i < len(part.indices); i += 3 {
+		for i := 0; i < len(indices); i += 3 {
 			if i%768 == 0 {
 				if err := ctx.Err(); err != nil {
 					return nil, err
@@ -50,7 +55,7 @@ func (m *Model) Render(ctx context.Context, v View) (*image.NRGBA, error) {
 			}
 			var vertices [3]fauxgl.Vertex
 			for j := range vertices {
-				idx := part.indices[i+j]
+				idx := indices[i+j]
 				vertices[j].Position = transform.MulPosition(vector(part.positions[idx]))
 				vertices[j].Color = part.color
 				if len(part.colors) > 0 {

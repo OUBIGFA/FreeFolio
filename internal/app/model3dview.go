@@ -6,6 +6,7 @@ import (
 	"math"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -24,26 +25,35 @@ type model3DFeature struct {
 	windows []*model3DWindow
 }
 type model3DWindow struct {
-	win                          windowHandle
-	name                         string
-	data                         []byte
-	model                        *model3d.Model
-	bitmap                       *ui.Bitmap
-	view                         model3d.View
-	cancel                       context.CancelFunc
-	loading, busy, closed, dirty bool
-	err                          string
-	width, height                int
+	win                   windowHandle
+	name                  string
+	data                  []byte
+	model                 *model3d.Model
+	bitmap                *ui.Bitmap
+	view                  model3d.View
+	requested, rendering  model3d.View
+	cancel, cancelPreview context.CancelFunc
+	loading, busy, closed bool
+	preparing             bool
+	err                   string
+	width, height         int
+	now, refineAt         time.Time
 }
 
 func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
 	w := &model3DWindow{name: name, loading: true, view: model3d.View{Width: 800, Height: 600, Yaw: .45, Pitch: .2, Distance: 3}}
+	ctx, cancel := context.WithCancel(context.Background())
+	w.cancel = cancel
 	mf.windows = append(mf.windows, w)
 	w.win = mf.host.makeWindow(i18n.T("3D 预览"), func(c *ui.Context) { mf.view(c, w) }, func() bool {
 		w.closed = true
 		if w.cancel != nil {
 			w.cancel()
 		}
+		if w.cancelPreview != nil {
+			w.cancelPreview()
+		}
+		w.data, w.model, w.bitmap = nil, nil, nil
 		for i, v := range mf.windows {
 			if v == w {
 				mf.windows = append(mf.windows[:i], mf.windows[i+1:]...)
@@ -56,8 +66,9 @@ func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
 		data, err := read()
 		var model *model3d.Model
 		if err == nil {
-			model, err = model3d.Parse(data)
+			model, err = model3d.ParseContext(ctx, data)
 		}
+		cancel()
 		return func() {
 			if w.closed {
 				return
@@ -68,6 +79,33 @@ func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
 			if err != nil {
 				w.err = err.Error()
 			} else {
+				mf.render(w)
+				mf.prepare(w)
+			}
+			mf.redraw(w)
+		}
+	})
+}
+
+func (mf *model3DFeature) prepare(w *model3DWindow) {
+	model := w.model
+	ctx, cancel := context.WithCancel(context.Background())
+	w.cancelPreview = cancel
+	w.preparing = true
+	// Keep the first image and camera controls usable while preparing the LOD.
+	// The worker returns a new model; it never mutates geometry being rendered.
+	mf.host.backgroundResult(func() func() {
+		preview, err := model.Preview(ctx)
+		cancel()
+		return func() {
+			if w.closed {
+				return
+			}
+			w.preparing = false
+			if err != nil {
+				w.err = err.Error()
+			} else if preview != model {
+				w.model = preview
 				mf.render(w)
 			}
 			mf.redraw(w)
@@ -80,23 +118,37 @@ func (mf *model3DFeature) redraw(w *model3DWindow) {
 	}
 }
 func (mf *model3DFeature) render(w *model3DWindow) {
+	w.refineAt = w.now.Add(180 * time.Millisecond)
+	view := w.view
+	view.Interactive = true
+	// Raster work, as well as triangle count, stays bounded during interaction.
+	if side := max(view.Width, view.Height); side > 480 {
+		scale := 480. / float64(side)
+		view.Width, view.Height = max(1, int(float64(view.Width)*scale)), max(1, int(float64(view.Height)*scale))
+	}
+	mf.requestRender(w, view)
+}
+
+func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 	if w.closed || w.model == nil {
 		return
 	}
+	w.requested = view
 	if w.busy {
-		w.dirty = true
-		if w.cancel != nil {
+		// Finish short interactive frames so continuous input cannot starve the
+		// display. Only a superseded full-detail frame is worth canceling.
+		if !w.rendering.Interactive && w.rendering != view && w.cancel != nil {
 			w.cancel()
 		}
 		return
 	}
 	w.busy = true
-	w.dirty = false
-	view := w.view
+	w.rendering = view
+	model := w.model
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
 	mf.host.backgroundResult(func() func() {
-		im, err := w.model.Render(ctx, view)
+		im, err := model.Render(ctx, view)
 		canceled := ctx.Err() != nil
 		cancel()
 		return func() {
@@ -104,19 +156,22 @@ func (mf *model3DFeature) render(w *model3DWindow) {
 			if w.closed {
 				return
 			}
-			if err == nil {
+			if err == nil && !canceled && (view.Interactive || view == w.requested) {
 				w.bitmap = ui.NewBitmap(im)
 			} else if !canceled {
-				w.err = err.Error()
+				if err != nil {
+					w.err = err.Error()
+				}
 			}
-			if w.dirty {
-				mf.render(w)
+			if w.requested != view {
+				mf.requestRender(w, w.requested)
 			}
 			mf.redraw(w)
 		}
 	})
 }
 func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
+	w.now = c.Now()
 	c.Root().Font(mf.host.interfaceFont())
 	t := c.Theme()
 	top := c.TitleBar().Height
@@ -214,7 +269,15 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 		if changed {
 			mf.render(w)
 		}
-		if w.loading || w.busy {
+		if !w.refineAt.IsZero() && w.model != nil {
+			if !held && !c.Now().Before(w.refineAt) {
+				w.refineAt = time.Time{}
+				mf.requestRender(w, w.view)
+			} else if !held {
+				c.After(w.refineAt.Sub(c.Now()))
+			}
+		}
+		if w.loading || w.busy || w.preparing {
 			ui.Text(c, i18n.T("正在准备 3D 预览")).FontSize(12).TextColor(t.TextMuted)
 		} else if w.model != nil {
 			ui.Text(c, fmt.Sprintf(i18n.T("%d 个三角面，拖动旋转，按钮缩放"), w.model.Faces)).FontSize(12).TextColor(t.TextMuted)

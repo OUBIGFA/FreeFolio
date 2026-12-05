@@ -1,6 +1,14 @@
 {
   "binaries": [
     {
+      "path": "internal/model3d/meshopt_simplifier.wasm",
+      "reason": "Unmodified official meshoptimizer 1.3 WASM for interactive GLB preview LOD; reproducible extraction and source hash in third_party/meshoptimizer/README.md",
+      "source": "https://github.com/zeux/meshoptimizer/blob/9e1f07b159d3cb777f1c67ed31fc11fd117986f4/js/meshopt_simplifier.js",
+      "license": "MIT",
+      "bytes": 40919,
+      "sha256": "a357a388a66eb7b039d888c8f44e3de1fd23c1e82f4ad19d89f48f080340e9b2"
+    },
+    {
       "path": "assets/FreeFolio-logo.png",
       "reason": "Maintainer-supplied branding logo copied from dist/FreeFolio-logo.png",
       "source": "Maintainer-supplied (OUBIGFA/FreeFolio)",

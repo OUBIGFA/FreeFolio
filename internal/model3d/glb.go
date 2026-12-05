@@ -3,6 +3,7 @@ package model3d
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
@@ -35,6 +36,7 @@ type part struct {
 	uv                 [][2]float32
 	colors             [][4]uint16
 	indices            []uint32
+	preview            []uint32
 	transform          fauxgl.Matrix
 	color              fauxgl.Color
 	texture            fauxgl.Texture
@@ -117,6 +119,14 @@ func document(data []byte) (*gltf.Document, error) {
 
 // Parse uses the glTF accessor implementation for interleaved, normalized and sparse data.
 func Parse(data []byte) (*Model, error) {
+	return ParseContext(context.Background(), data)
+}
+
+// ParseContext accepts the lifetime of the preview window.
+func ParseContext(ctx context.Context, data []byte) (*Model, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	doc, err := document(data)
 	if err != nil {
 		return nil, err
@@ -137,6 +147,9 @@ func Parse(data []byte) (*Model, error) {
 	visits := 0
 	var walk func(int, fauxgl.Matrix) error
 	walk = func(id int, parent fauxgl.Matrix) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		if id < 0 || id >= len(doc.Nodes) || doc.Nodes[id] == nil || active[id] || visits > 10000 || len(active) > 256 {
 			return errors.New("invalid GLB node hierarchy")
 		}
@@ -162,7 +175,12 @@ func Parse(data []byte) (*Model, error) {
 				if m.Faces > 2000000 {
 					return errors.New("GLB exceeds two million preview faces")
 				}
-				for _, pos := range p.positions {
+				for i, pos := range p.positions {
+					if i%4096 == 0 {
+						if err := ctx.Err(); err != nil {
+							return err
+						}
+					}
 					v := tr.MulPosition(vector(pos))
 					if !finite(v.X) || !finite(v.Y) || !finite(v.Z) {
 						return errors.New("non-finite GLB position")
