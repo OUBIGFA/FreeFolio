@@ -151,6 +151,49 @@ func TestNavigationKeyboardKeepsListFocus(t *testing.T) {
 	}
 }
 
+// Selected rows keep a visible, non-clickable gutter between their backgrounds.
+func TestNavigationListSelectionKeepsRowGap(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			t.Run(fmt.Sprintf("compact=%t/dark=%t", compact, dark), func(t *testing.T) {
+				a, tt := newTestApp(t)
+				tt.SetSize(1600, 850)
+				tt.SetDark(dark)
+				a.prefs.NoteListCompact = compact
+				settle(tt)
+				for _, title := range []string{"Ideas", "Welcome"} {
+					if err := tt.ClickWith(ui.Ctrl, "打开笔记 "+title); err != nil {
+						t.Fatal(err)
+					}
+					settle(tt)
+				}
+				first, firstOK := tt.Find("打开笔记 Ideas")
+				second, secondOK := tt.Find("打开笔记 Welcome")
+				if !firstOK || !secondOK || !a.navigation.picked["Journal/Ideas.md"] || !a.navigation.picked["Welcome.md"] {
+					t.Fatal("both adjacent rows must be selected")
+				}
+				if first.Y > second.Y {
+					first, second = second, first
+				}
+				gap := second.Y - first.Y - first.H
+				if gap < 8 {
+					t.Fatalf("selected row backgrounds are only %g DIP apart", gap)
+				}
+				x, y := first.X+4, first.Y+first.H+gap/2
+				img := tt.Image()
+				if img.At(int(x), int(y)) == img.At(int(x), int(first.Y+first.H/2)) {
+					t.Fatal("selection background fills the gap")
+				}
+				tt.ClickAt(x, y)
+				settle(tt)
+				if len(a.navigation.picked) != 2 {
+					t.Fatal("clicking the gap changed the selection")
+				}
+			})
+		}
+	}
+}
+
 func TestNavigationNoteListSupportsWideWidth(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1800, 900)

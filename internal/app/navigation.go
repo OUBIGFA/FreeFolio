@@ -485,7 +485,8 @@ func (p *navigationPanel) view(c *ui.Context) {
 				ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted)
 			})
 		}
-		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).ItemKey(func(i int) any { return p.items[i].Path })
+		// Separate hover and selection fills without shrinking the row hit areas.
+		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).Gap(8).ItemKey(func(i int) any { return p.items[i].Path })
 		list.Rows(func(row ui.ListRow) {
 			item := p.items[row.Index]
 			title := strings.TrimSuffix(path.Base(item.Path), path.Ext(item.Path))
