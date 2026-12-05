@@ -77,6 +77,24 @@ func TestSectionExportRejectsCyclesAndMissingHeadings(t *testing.T) {
 	}
 }
 
+func TestSectionExportPreservesPictureSyntaxInCode(t *testing.T) {
+	a, _ := newTestApp(t)
+	sp := a.state.ActiveSpace()
+	text := "## Part\n\n```markdown\n![example](missing.png)\n```\n\nInline `![example](missing.png)`\n"
+	if err := vault.Write(sp.Root, "Parts/Examples.md", text); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	target := openDocument(sp, "Target.md", "![[Parts/Examples#Part]]\n", false)
+	doc, assets, err := a.sections.exportSnapshot(target, target.committedForRead())()
+	if err != nil {
+		t.Fatalf("code example was resolved as an attachment: %v", err)
+	}
+	if len(assets) != 0 || strings.Count(editor.ExportMarkdown(doc), "![example](missing.png)") != 2 {
+		t.Fatalf("code examples changed: assets=%v, text=%s", assets, editor.ExportMarkdown(doc))
+	}
+}
+
 func TestSectionRenameKeepsHeadingAndUndo(t *testing.T) {
 	a, _ := newTestApp(t)
 	sp := a.state.ActiveSpace()

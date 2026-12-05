@@ -75,7 +75,10 @@ func Scan(ctx context.Context, req Request) ([]Item, error) {
 			}
 			return nil
 		}
-		if !shared && Kind(file) == "file" {
+		// Generated models live in the workspace just like images. Keep all
+		// supported result formats in the file category, including OBJ materials.
+		modelAsset := slices.Contains([]string{".glb", ".obj", ".stl", ".usdz", ".fbx"}, ext) || strings.HasSuffix(strings.ToLower(file), ".obj.zip")
+		if !shared && Kind(file) == "file" && !modelAsset {
 			return nil
 		}
 		if _, ok := items[key(file)]; ok {

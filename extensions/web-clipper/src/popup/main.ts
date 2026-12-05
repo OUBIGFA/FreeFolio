@@ -1064,7 +1064,7 @@ async function init(): Promise<void> {
   } else if (!state.hostMissing && pageRes.page.url) {
     void sendBg<{ ok: boolean; result?: ClipCheckURLResult }>({
       type: 'native.call',
-      action: 'clip.check_url',
+      action: 'clip.checkUrl',
       params: { url: pageRes.page.url },
     }).then((res) => {
       if (res.ok && res.result) {

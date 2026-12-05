@@ -5,9 +5,18 @@ export type InsertPosition = 'bottom' | 'top';
 
 // --- Native Messaging Wire Protocol (matches FreeFolio internal/clipper v1) ---
 
+export type NativeAction =
+  | 'clip.ping'
+  | 'clip.context'
+  | 'clip.checkUrl'
+  | 'clip.uploadAsset'
+  | 'clip.save'
+  | 'clip.ai'
+  | 'clip.organize';
+
 export interface NativeRequest {
   id: string;
-  action: string;
+  action: NativeAction;
   params?: Record<string, unknown>;
 }
 
@@ -222,7 +231,7 @@ export interface ExtensionSettings {
 // --- Runtime Messages between Popup / Options / Background / Content ---
 
 export type BgRequest =
-  | { type: 'native.call'; action: string; params?: Record<string, unknown> }
+  | { type: 'native.call'; action: NativeAction; params?: Record<string, unknown> }
   | { type: 'clip.execute'; payload: ExecuteClipPayload }
   | { type: 'tab.extract'; tabId?: number }
   | { type: 'tab.toggleHighlighter'; tabId?: number }

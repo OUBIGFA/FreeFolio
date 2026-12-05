@@ -45,3 +45,20 @@ func TestClipperOrganizeSavedNote(t *testing.T) {
 		t.Fatal(string(raw))
 	}
 }
+
+func TestClipperResultKeepsTargetSpaceAfterActiveSpaceChanges(t *testing.T) {
+	cfg := testControlConfig(t)
+	firstSpace, _ := mustControl(t, cfg, "space.create", map[string]any{"name": "Clip destination", "switch": true})
+	first, _ := mustControl(t, cfg, "clip.save", map[string]any{"space": firstSpace["id"], "title": "Clip", "content": "Destination body"})
+	other, _ := mustControl(t, cfg, "space.create", map[string]any{"name": "Other space", "switch": true})
+	mustControl(t, cfg, "doc.create", map[string]any{"title": "Clip", "content": "Unrelated body"})
+	if first["spaceId"] != firstSpace["id"] || first["mode"] != "create" {
+		t.Fatalf("clip result lost target identity: %+v", first)
+	}
+	mustControl(t, cfg, "clip.organize", map[string]any{"space": first["spaceId"], "path": first["path"], "tags": []string{"saved-clip"}})
+	read, _ := mustControl(t, cfg, "doc.read", map[string]any{"space": other["id"], "path": first["path"]})
+	raw, _ := json.Marshal(read)
+	if strings.Contains(string(raw), "saved-clip") {
+		t.Fatal("organizing the saved clip changed the newly active space")
+	}
+}

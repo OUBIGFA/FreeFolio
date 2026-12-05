@@ -489,9 +489,12 @@ func (p *publishingPanel) view(c *ui.Context) {
 				}
 				if p.html != "" {
 					if p.previewEditor != nil {
-						modalCard(c, "publishing-html-preview").Children(func() {
-							ui.Column(c.Key("html-preview")).MinHeight(140).MaxHeight(max(160, h-420)).Children(func() {
-								editor.View(c, p.previewEditor, editor.Options{Width: min(880, max(240, w-120)), Column: -1, Theme: documentTheme(false), Page: pageStyle(false), LoadImage: func(u string) editor.ImageResource { return p.previewImages[u] }})
+						// The publishing copy has fixed light-paper colors. Its native
+						// preview must use the same paper even when the app is dark.
+						paper := documentTheme(false)
+						modalCard(c, "publishing-html-preview").Background(paper.Background).Children(func() {
+							ui.Themed(c.Key("html-preview"), paper).MinHeight(140).MaxHeight(max(160, h-420)).Children(func() {
+								editor.View(c, p.previewEditor, editor.Options{Width: min(880, max(240, w-120)), Column: -1, Theme: paper, Page: pageStyle(false), LoadImage: func(u string) editor.ImageResource { return p.previewImages[u] }})
 							})
 						})
 					}

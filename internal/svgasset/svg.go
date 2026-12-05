@@ -16,6 +16,8 @@ func Validate(b []byte) error {
 	}
 	d := xml.NewDecoder(bytes.NewReader(b))
 	depth, nodes, roots := 0, 0, 0
+	styleDepth := 0
+	var style strings.Builder
 	allowed := " svg g defs path rect circle ellipse line polyline polygon text tspan textPath title desc metadata linearGradient radialGradient stop clipPath mask pattern marker use symbol style filter feGaussianBlur feOffset feBlend feColorMatrix feComposite feFlood feMerge feMergeNode feDropShadow "
 	for {
 		tok, err := d.Token()
@@ -27,6 +29,9 @@ func Validate(b []byte) error {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			if styleDepth != 0 {
+				return errors.New("SVG styles must contain only CSS text")
+			}
 			if depth == 0 {
 				roots++
 				if roots != 1 || t.Name.Local != "svg" {
@@ -44,10 +49,15 @@ func Validate(b []byte) error {
 			if !strings.Contains(allowed, " "+t.Name.Local+" ") {
 				return errors.New("unsupported or active SVG element: " + t.Name.Local)
 			}
+			if t.Name.Local == "style" {
+				styleDepth = depth
+				style.Reset()
+			}
 			for _, a := range t.Attr {
 				k := strings.ToLower(a.Name.Local)
 				v := strings.TrimSpace(a.Value)
-				if strings.HasPrefix(k, "on") || k == "href" && !strings.HasPrefix(v, "#") || k == "src" {
+				// xml:base can turn a fragment-only href into a remote URL.
+				if strings.HasPrefix(k, "on") || k == "href" && !strings.HasPrefix(v, "#") || k == "src" || k == "base" && a.Name.Space == "http://www.w3.org/XML/1998/namespace" {
 					return errors.New("SVG external references and events are not allowed")
 				}
 				if err := safeCSS(v); err != nil {
@@ -55,6 +65,14 @@ func Validate(b []byte) error {
 				}
 			}
 		case xml.EndElement:
+			if depth == styleDepth {
+				// Check the whole stylesheet: XML comments and CDATA may split
+				// an external reference across several character-data tokens.
+				if err := safeCSS(style.String()); err != nil {
+					return err
+				}
+				styleDepth = 0
+			}
 			depth--
 		case xml.Directive:
 			return errors.New("SVG document directives are not allowed")
@@ -66,8 +84,8 @@ func Validate(b []byte) error {
 			if depth == 0 && strings.TrimSpace(string(t)) != "" {
 				return errors.New("text outside SVG root")
 			}
-			if err := safeCSS(string(t)); err != nil {
-				return err
+			if styleDepth != 0 {
+				style.Write(t)
 			}
 		}
 	}
@@ -77,6 +95,11 @@ func Validate(b []byte) error {
 	return nil
 }
 func safeCSS(v string) error {
+	// Generated SVG does not need escaped CSS identifiers. Refuse them before
+	// scanning so escaped url/import tokens cannot bypass the external-URL rule.
+	if strings.Contains(v, `\`) {
+		return errors.New("escaped SVG styles are not allowed")
+	}
 	lower := strings.ToLower(v)
 	if strings.Contains(lower, "@import") || strings.Contains(lower, "javascript:") || strings.Contains(lower, "expression(") {
 		return errors.New("active SVG styles are not allowed")

@@ -13,3 +13,21 @@ func TestSVGPreservesVectorAndRejectsActiveContent(t *testing.T) {
 		}
 	}
 }
+
+func TestSVGRejectsEscapedExternalStyles(t *testing.T) {
+	for _, source := range []string{
+		`<svg><style>@im\70ort "https://example.com/style.css";</style></svg>`,
+		`<svg><path style="fill:u\72l(https://example.com/image.svg)"/></svg>`,
+		`<svg><path fill="u\72l(https://example.com/image.svg)"/></svg>`,
+		`<svg><style>@im<![CDATA[port]]> "https://example.com/style.css";</style></svg>`,
+		`<svg><style>@im<style>port "https://example.com/style.css";</style></style></svg>`,
+		`<svg xml:base="https://example.com/image.svg"><use href="#shape"/></svg>`,
+	} {
+		if err := Validate([]byte(source)); err == nil {
+			t.Errorf("accepted external CSS reference: %s", source)
+		}
+	}
+	if err := Validate([]byte(`<svg><text>C:\notes\file</text></svg>`)); err != nil {
+		t.Fatalf("ordinary text was treated as CSS: %v", err)
+	}
+}

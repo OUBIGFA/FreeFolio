@@ -167,7 +167,7 @@ export async function localizeClipAssets(opts: {
       if (!fetched) {
         failed++;
       } else {
-        const uploaded = await callNative<ClipUploadAssetResult>('clip.upload_asset', {
+        const uploaded = await callNative<ClipUploadAssetResult>('clip.uploadAsset', {
           space: opts.space,
           docDir: opts.docDir,
           filename: guessFilename(url, idx),

@@ -38,3 +38,24 @@ func TestScanReferencesLiveNotesAndDuplicateBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestScanIncludes3DAssetsInWorkspace(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"mesh.glb", "mesh.obj", "mesh.obj.zip", "mesh.stl", "mesh.usdz", "mesh.fbx", "unrelated.exe"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err := Scan(context.Background(), Request{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 6 {
+		t.Fatalf("3D attachments missing from library: %+v", items)
+	}
+	for _, item := range items {
+		if filepath.Base(item.Path) == "unrelated.exe" {
+			t.Fatal("unrelated executable included as an attachment")
+		}
+	}
+}

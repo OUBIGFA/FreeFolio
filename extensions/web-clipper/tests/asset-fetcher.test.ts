@@ -55,8 +55,12 @@ describe('asset-fetcher timeout & validation', () => {
 
   it('shares a single timeout budget across service worker and tab fallback', async () => {
     const executeScript = vi.fn(async () => [{ result: { base64: 'iVBORw0KGgo=', mimeType: 'image/png' } }]);
-    const sendNativeMessage = vi.fn((_host: string, _req: unknown, cb: (resp: unknown) => void) => {
-      cb({ ok: true, result: { space: 'Personal', relUrl: 'assets/anti.png', storedPath: 'Clips/assets/anti.png', bytes: 8 } });
+    const sendNativeMessage = vi.fn((_host: string, req: { action: string }, cb: (resp: unknown) => void) => {
+      // Match the desktop host's command boundary so a renamed wire action
+      // cannot turn failed image uploads into a successful fixture response.
+      cb(req.action === 'clip.uploadAsset'
+        ? { ok: true, result: { space: 'Personal', relUrl: 'assets/anti.png', storedPath: 'Clips/assets/anti.png', bytes: 8 } }
+        : { ok: false, error: `unsupported clipper action ${req.action}` });
     });
     vi.stubGlobal('chrome', {
       runtime: { sendMessage: vi.fn(() => Promise.resolve()), sendNativeMessage },

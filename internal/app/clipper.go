@@ -129,14 +129,24 @@ func (cf *clipperFeature) save(raw []byte) (any, error) {
 	if mode == "" {
 		mode = "create"
 	}
+	// The extension retains this identity for later organization, even if the
+	// active space changes after saving. Generic control results omit the ID.
+	withTarget := func(result any, err error) (any, error) {
+		if err != nil {
+			return nil, err
+		}
+		reply := result.(map[string]any)
+		reply["spaceId"], reply["mode"] = sp.ID, mode
+		return reply, nil
+	}
 	if mode == "create" {
 		args := map[string]any{"space": sp.ID, "dir": p.Dir, "title": clipper.SafeDocTitle(p.Title), "content": p.Content, "frontmatter": p.Frontmatter, "icon": p.Icon, "cover": p.Cover, "template": p.Template, "pin": p.Pin, "favorite": p.Favorite, "open": p.Open}
 		data, _ := json.Marshal(args)
-		return cf.host.ctlDocCreate(data)
+		return withTarget(cf.host.ctlDocCreate(data))
 	}
 	if mode == "database" {
 		data, _ := json.Marshal(map[string]any{"space": sp.ID, "path": p.Path, "op": "add", "title": clipper.SafeDocTitle(p.Title), "body": p.Content, "fields": p.Fields})
-		return cf.host.ctlDatabaseRecords(data)
+		return withTarget(cf.host.ctlDatabaseRecords(data))
 	}
 	if mode != "append" && mode != "daily" {
 		return nil, fmt.Errorf("unsupported clip mode %q", p.Mode)

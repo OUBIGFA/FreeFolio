@@ -1,5 +1,5 @@
 import { NATIVE_HOST_NAME } from '../manifest';
-import type { NativeRequest, NativeResponse } from '../shared/types';
+import type { NativeAction, NativeRequest, NativeResponse } from '../shared/types';
 
 export interface NativeCallResult<T = unknown> extends NativeResponse<T> {
   hostMissing?: boolean;
@@ -13,7 +13,7 @@ function nextRequestId(): string {
 }
 
 export async function callNative<T = unknown>(
-  action: string,
+  action: NativeAction,
   params?: Record<string, unknown>,
   timeoutMs?: number,
 ): Promise<NativeCallResult<T>> {

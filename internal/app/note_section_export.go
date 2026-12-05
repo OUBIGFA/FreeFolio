@@ -155,8 +155,14 @@ func (s *sectionPanel) exportSnapshot(source *document, content *model.Document)
 					if clone.Kind == "image" {
 						clone.URL = rebase(clone.URL)
 					}
-					for i := range clone.Runs {
-						clone.Runs[i].Text = editor.MapInlinePictureURLs(clone.Runs[i].Text, rebase)
+					// Code examples are literal source, not attachment references.
+					if clone.Kind != "code" && clone.Kind != "raw" && clone.Kind != "math" {
+						for i := range clone.Runs {
+							run := &clone.Runs[i]
+							if !run.Style.Code && !run.Style.Kbd && run.Style.Link == "" {
+								run.Text = editor.MapInlinePictureURLs(run.Text, rebase)
+							}
+						}
 					}
 				}
 				if resourceErr != nil {

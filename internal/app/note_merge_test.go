@@ -30,3 +30,22 @@ func TestMergeNotesCreatesCopyAndRebasesResources(t *testing.T) {
 		t.Fatal("source modified")
 	}
 }
+
+func TestMergeNotesRebasesInlinePicturesWithoutChangingCode(t *testing.T) {
+	a, _ := newTestApp(t)
+	sp := a.state.ActiveSpace()
+	text := "# Source\n\nBefore ![photo](pic.png) after\n\n`![example](example.png)`\n"
+	if err := vault.Write(sp.Root, "Journal/Inline.md", text); err != nil {
+		t.Fatal(err)
+	}
+	a.merging.prepare([]string{"Journal/Inline.md", "Welcome.md"})
+	if a.merging.err != "" {
+		t.Fatal(a.merging.err)
+	}
+	if !strings.Contains(a.merging.preview, "![photo](Journal/pic.png)") {
+		t.Fatalf("inline image lost its source directory: %s", a.merging.preview)
+	}
+	if !strings.Contains(a.merging.preview, "`![example](example.png)`") {
+		t.Fatalf("code example was rewritten: %s", a.merging.preview)
+	}
+}

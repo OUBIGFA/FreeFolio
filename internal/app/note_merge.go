@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -70,16 +69,9 @@ func (p *mergePanel) rebuild() {
 			return u.String()
 		}
 		doc.MapFileLinks(rebase)
-		var images func([]*model.Block)
-		images = func(blocks []*model.Block) {
-			for _, block := range blocks {
-				if block.Kind == "image" {
-					block.URL = rebase(block.URL)
-				}
-				images(block.Children)
-			}
-		}
-		images(doc.Blocks)
+		// Inline pictures share the same attachment paths as standalone images;
+		// reuse the mapper that leaves code examples and ordinary text intact.
+		mapNotePictures(doc, rebase)
 		doc.Frontmatter = ""
 		if i > 0 {
 			out.WriteString("\n\n---\n\n")
