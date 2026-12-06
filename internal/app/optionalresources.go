@@ -565,8 +565,8 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				// The license link is a secondary action beside the main one, not a
 				// full-width button inside the description.
-				if pack.Kind == "3d-geometry" && quietTextButton(c, "3d-license", i18n.T("查看模型许可")).Clicked() {
-					mygo.Shell.OpenExternal("https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/82920d643c0dc2f7bfd7255f45f62d386edfe60c/LICENSE")
+				if pack.LicenseURL != "" && quietTextButton(c, "3d-license", i18n.T("查看模型许可")).Clicked() {
+					mygo.Shell.OpenExternal(pack.LicenseURL)
 				}
 				switch {
 				case activeDL && job.resume == nil:
@@ -662,7 +662,7 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	case "audio-moss":
 		purpose = i18n.T("CPU 多语言朗读与音色克隆，无需 ComfyUI")
 	case "3d-geometry":
-		purpose = i18n.T("图片生成 3D 几何模型，约需 10 GB 显存，不生成贴图")
+		purpose = i18n.T(pack.Description)
 	case "svg":
 		purpose = i18n.T("图片转 SVG，保留矢量文件，自动安装组件")
 	case "audio-tts":
@@ -677,7 +677,16 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	}
 	detail = purpose + " · " + license
 	if pack.Kind == "3d-geometry" {
-		detail += "\n" + i18n.T("腾讯社区许可，不适用于欧盟、英国和韩国；下载表示接受许可")
+		if pack.ID == "hunyuan3d-2.1" {
+			detail += "\n" + i18n.T("腾讯社区许可，不适用于欧盟、英国和韩国；下载表示接受许可")
+		} else {
+			var size int64
+			for _, f := range pack.Dependencies {
+				size += f.Size
+			}
+			detail += "\n" + fmt.Sprintf(i18n.T("另需编码器、VAE 与抠图模型：%s"), formatResourceBytes(size))
+			detail += "\n" + i18n.T("图像编码器使用 DINOv3 许可，禁止军事等受管制用途；下载表示接受许可")
+		}
 	}
 	if pack.Kind == "svg" {
 		detail += "\n" + i18n.T("需 ComfyUI 0.46.0 或兼容版本，生成时间与显存随图片复杂度变化")

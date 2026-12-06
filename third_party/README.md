@@ -246,3 +246,7 @@ Community License and remain external to the installer. The cloud workflow uses
 the documented TokenHub Hy3D 3.6 API. Native GLB preview uses qmuntal/gltf
 (BSD-2-Clause) and fauxgl (MIT); licenses are retained in `hunyuan3d/` and locked
 versions are recorded in the Go inventory.
+
+Optional [TRELLIS.2 and Pixal3D](trellis2/README.md) weights (MIT) run through
+ComfyUI core nodes. Their shared image encoder is under Meta's DINOv3 License;
+all weights remain external to the installer.

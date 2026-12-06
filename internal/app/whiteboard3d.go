@@ -46,7 +46,7 @@ func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job 
 		if progress != nil {
 			progress(i18n.T("正在本机生成"))
 		}
-		out, err := mgr.GenerateGeometry(ctx, cfg, job.Images[0].Data, boardComfyOptions(job.Node.Params), job.Node.Params.Geometry)
+		out, err := mgr.GenerateGeometry(ctx, cfg, job.Node.Model, job.Images[0].Data, boardComfyOptions(job.Node.Params), job.Node.Params.Geometry)
 		if err != nil {
 			return nil, err
 		}

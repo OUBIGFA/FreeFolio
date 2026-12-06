@@ -693,7 +693,7 @@ func WriteComfyExtraModelPaths(resourceDir string) (string, error) {
 		return "", errors.New("resource directory must be an absolute path")
 	}
 	base := filepath.Join(resourceDir, "comfyui")
-	folders := []string{"diffusion_models", "text_encoders", "vae", "upscale_models", "checkpoints", "rmbg", "sa2va", "vitmatte", "loras", "tts", "custom_nodes"}
+	folders := []string{"diffusion_models", "text_encoders", "vae", "upscale_models", "checkpoints", "rmbg", "sa2va", "vitmatte", "loras", "tts", "custom_nodes", "clip_vision", "geometry_estimation", "background_removal"}
 	for _, sub := range folders {
 		if err := os.MkdirAll(filepath.Join(base, sub), 0o700); err != nil {
 			return "", err

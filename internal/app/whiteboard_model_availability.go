@@ -49,7 +49,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 	supported := true
 	switch m.Connection {
 	case "comfyui-3d":
-		for _, node := range localresource.Hunyuan3DNodes() {
+		for _, node := range localresource.Model3DNodes(m.Model) {
 			supported = supported && caps.NodeTypes[node]
 		}
 	case "comfyui-svg":

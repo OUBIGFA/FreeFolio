@@ -1,7 +1,9 @@
 package editor
 
 import (
+	"cmp"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -42,11 +44,18 @@ func threeDChoice(c *ui.Context, o BoardOptions, key, label, current string, val
 	return current
 }
 
+// trellis3D reports the local models built on the TRELLIS.2 pipeline.
+func trellis3D(model string) bool { return model == "trellis2" || model == "pixal3d" }
+
 func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	_, height := c.Size()
 	short := height < 600
 	if n.Connection == "comfyui-3d" {
-		ui.Text(c, i18n.T("连接一张图片，在本机生成几何模型")).FontSize(12).TextColor(o.Theme.TextMuted)
+		hint := "连接一张图片，在本机生成几何模型"
+		if trellis3D(n.Model) {
+			hint = "连接一张图片，在本机生成带 PBR 贴图的模型"
+		}
+		ui.Text(c, i18n.T(hint)).FontSize(12).TextColor(o.Theme.TextMuted)
 		return
 	}
 	if !short {
@@ -139,22 +148,51 @@ func (b *Board) ai3DFields(c *ui.Context, o BoardOptions, id string, n *whiteboa
 			fn(v)
 		}
 	}
+	seedField := func() {
+		seed := -1.
+		if n.Params.Seed != nil {
+			seed = float64(*n.Params.Seed)
+		}
+		number("seed", "种子（-1 为默认）", seed, -1, 9007199254740991, 1, func(v float64) {
+			b.updateAINode(o, id, func(n *whiteboard.AINode) {
+				if v < 0 {
+					n.Params.Seed = nil
+				} else {
+					value := int64(v)
+					n.Params.Seed = &value
+				}
+			})
+		})
+	}
+	if n.Connection == "comfyui-3d" && trellis3D(n.Model) {
+		// Only the controls the TRELLIS.2/Pixal3D template reads; stage steps
+		// and CFG schedules stay at the official values.
+		if details {
+			seedField()
+			return
+		}
+		kind := "Normal"
+		if p.ShapeOnly {
+			kind = "Geometry"
+		}
+		choice("kind", "生成内容", kind, []string{"Normal", "Geometry"}, translated("几何与纹理", "仅几何"), func(v string) { set(func(p *model3d.Options) { p.ShapeOnly = v == "Geometry" }) })
+		voxels := strconv.Itoa(cmp.Or(p.VoxelResolution, model3d.DefaultVoxelResolution))
+		choice("voxels", "体素分辨率", voxels, []string{"1024", "1536", "2048"}, []string{"1024", "1536", "2048"}, func(v string) {
+			set(func(p *model3d.Options) { p.VoxelResolution, _ = strconv.Atoi(v) })
+		})
+		number("faces", "目标面数", float64(cmp.Or(p.TargetFaces, model3d.DefaultTargetFaces)), 10000, 2000000, 10000, func(v float64) { set(func(p *model3d.Options) { p.TargetFaces = int(v) }) })
+		if !p.ShapeOnly {
+			bake := strconv.Itoa(cmp.Or(p.BakeSize, model3d.DefaultBakeSize))
+			choice("bake", "纹理分辨率", bake, []string{"1024", "2048", "4096"}, []string{"1K", "2K", "4K"}, func(v string) {
+				set(func(p *model3d.Options) { p.BakeSize, _ = strconv.Atoi(v) })
+			})
+		}
+		ui.Text(c, i18n.T("提高体素分辨率会增加显存与运行时间，结果保存为 GLB")).FontSize(12).TextColor(o.Theme.TextMuted)
+		return
+	}
 	if n.Connection == "comfyui-3d" {
 		if details {
-			seed := -1.
-			if n.Params.Seed != nil {
-				seed = float64(*n.Params.Seed)
-			}
-			number("seed", "种子（-1 为默认）", seed, -1, 9007199254740991, 1, func(v float64) {
-				b.updateAINode(o, id, func(n *whiteboard.AINode) {
-					if v < 0 {
-						n.Params.Seed = nil
-					} else {
-						value := int64(v)
-						n.Params.Seed = &value
-					}
-				})
-			})
+			seedField()
 			steps := n.Params.Steps
 			if steps == 0 {
 				steps = 30

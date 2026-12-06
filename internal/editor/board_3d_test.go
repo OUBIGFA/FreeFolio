@@ -57,7 +57,7 @@ func Test3DSettingsSnapshot(t *testing.T) {
 	for _, size := range [][2]int{{1400, 900}, {900, 700}, {640, 420}} {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			i18n.SetLanguage(lang)
-			for _, mode := range []string{"text", "image", "multi", "local"} {
+			for _, mode := range []string{"text", "image", "multi", "local", "trellis"} {
 				for _, dark := range []bool{false, true} {
 					b := NewBoard(nil)
 					o := (&fakeAI{}).options(t)
@@ -65,8 +65,11 @@ func Test3DSettingsSnapshot(t *testing.T) {
 					if mode == "local" {
 						conn, model = "comfyui-3d", "hunyuan3d-2.1"
 					}
+					if mode == "trellis" {
+						conn, model = "comfyui-3d", "trellis2"
+					}
 					o.AI.Models = func(whiteboard.AIRole) []BoardAIModel {
-						return []BoardAIModel{{Connection: conn, Model: model, Name: model, Local: mode == "local"}}
+						return []BoardAIModel{{Connection: conn, Model: model, Name: model, Local: conn == "comfyui-3d"}}
 					}
 					tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1400, 900)
 					tt.SetDark(dark)
@@ -76,6 +79,9 @@ func Test3DSettingsSnapshot(t *testing.T) {
 						n.Connection = conn
 						n.Model = model
 						n.Params.Geometry.Input = mode
+						if conn == "comfyui-3d" {
+							n.Params.Geometry.Input = "image"
+						}
 						n.Instruction = "A small ceramic cat"
 					})
 					tt.Frame()
@@ -126,5 +132,43 @@ func Test3DSettingsSnapshot(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestTrellis3DSettingsShowOnlyWorkflowControls(t *testing.T) {
+	b := NewBoard(nil)
+	o := (&fakeAI{}).options(t)
+	o.AI.Models = func(whiteboard.AIRole) []BoardAIModel {
+		return []BoardAIModel{{Connection: "comfyui-3d", Model: "trellis2", Name: "TRELLIS.2", Local: true}}
+	}
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1400, 900)
+	tt.Frame()
+	id := b.AddAINode(whiteboard.AI3D, b.viewCenter(), o)
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		n.Connection, n.Model = "comfyui-3d", "trellis2"
+		n.Params.Geometry.Input = "image"
+	})
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	if err := tt.Click(i18n.T("全部设置")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	for _, label := range []string{"体素分辨率", "目标面数", "纹理分辨率", "种子（-1 为默认）"} {
+		if !tt.HasText(i18n.T(label)) {
+			t.Fatalf("missing %s", label)
+		}
+	}
+	for _, label := range []string{"网格解码分辨率", "采样步数", "引导强度"} {
+		if tt.HasText(i18n.T(label)) {
+			t.Fatalf("%s is not read by the TRELLIS.2 workflow", label)
+		}
+	}
+	b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Geometry.ShapeOnly = true })
+	tt.Frame()
+	tt.Frame()
+	if tt.HasText(i18n.T("纹理分辨率")) {
+		t.Fatal("shape-only still shows texture size")
 	}
 }

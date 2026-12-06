@@ -640,4 +640,11 @@ var enWhiteboardAI = map[string]string{
 	"透明":                 "Transparent",
 	"白色":                 "White",
 	"黑色":                 "Black",
+	"连接一张图片，在本机生成带 PBR 贴图的模型": "Connect one image to generate a PBR-textured model locally",
+	"体素分辨率": "Voxel resolution",
+	"提高体素分辨率会增加显存与运行时间，结果保存为 GLB":           "Higher voxel resolution uses more VRAM and time; results are saved as GLB",
+	"单张图片生成带 PBR 贴图的 3D 模型":                 "Image to PBR-textured 3D model",
+	"单张图片生成带 PBR 贴图的 3D 模型，形状更贴近原图":         "Image to PBR-textured 3D model that follows the image closely",
+	"另需编码器、VAE 与抠图模型：%s":                    "Encoder, VAE and cutout models required: %s",
+	"图像编码器使用 DINOv3 许可，禁止军事等受管制用途；下载表示接受许可": "The image encoder uses the DINOv3 License, which bars military and other controlled uses; downloading accepts the licenses",
 }

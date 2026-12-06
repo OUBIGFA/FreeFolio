@@ -21,7 +21,21 @@ type Options struct {
 	Chunks        int       `json:"chunks,omitempty"`
 	Threshold     *float64  `json:"threshold,omitempty"`
 	Algorithm     string    `json:"algorithm,omitempty"`
+	// TRELLIS.2 and Pixal3D: upsampled voxel grid, baked PBR map size, mesh
+	// face budget, and whether the texture stage runs at all.
+	VoxelResolution int  `json:"voxelResolution,omitempty"`
+	BakeSize        int  `json:"bakeSize,omitempty"`
+	TargetFaces     int  `json:"targetFaces,omitempty"`
+	ShapeOnly       bool `json:"shapeOnly,omitempty"`
 }
+
+// TRELLIS.2/Pixal3D defaults follow ComfyUI's official template: a 1536 voxel
+// cascade, 4096 PBR maps and a 700,000-face mesh.
+const (
+	DefaultVoxelResolution = 1536
+	DefaultBakeSize        = 4096
+	DefaultTargetFaces     = 700000
+)
 
 // Task persists a submitted cloud job for explicit retry without billing twice.
 // Hash binds it to the original inputs; keys and signed download URLs are excluded.

@@ -1,0 +1,74 @@
+{
+  "models": {
+    "trellis2": {
+      "name": "TRELLIS.2",
+      "license": "MIT",
+      "weights": "comfyui/diffusion_models/trellis_2_int8_convrot.safetensors"
+    },
+    "pixal3d": {
+      "name": "Pixal3D",
+      "license": "MIT",
+      "weights": "comfyui/diffusion_models/pixal3d_int8_convrot.safetensors",
+      "extra": [
+        "comfyui/geometry_estimation/moge_2_vitl_normal_fp16.safetensors"
+      ]
+    }
+  },
+  "shared": [
+    "comfyui/vae/trellis_2_shape_vae_bf16.safetensors",
+    "comfyui/vae/trellis_2_texture_vae_bf16.safetensors",
+    "comfyui/clip_vision/dino_v3_L_naf_fp32.safetensors",
+    "comfyui/background_removal/birefnet.safetensors"
+  ],
+  "comfyui": {
+    "version": "0.46.2",
+    "nodes": "comfy_extras/nodes_trellis2.py",
+    "template": "https://github.com/Comfy-Org/workflow_templates/blob/main/templates/3d_pixal3d_trellis2_image_to_model.json"
+  },
+  "bundledWeights": false,
+  "reviewed": "2026-12-06",
+  "files": [
+    {
+      "path": "comfyui/vae/trellis_2_shape_vae_bf16.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/vae/trellis_2_shape_vae_bf16.safetensors",
+      "bytes": 1095844024,
+      "sha256": "de0cb4949a76c59ee5c091a995a69bcc8c51d5aeda939f0c641a50d2a72341f4"
+    },
+    {
+      "path": "comfyui/vae/trellis_2_texture_vae_bf16.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/vae/trellis_2_texture_vae_bf16.safetensors",
+      "bytes": 948461364,
+      "sha256": "714e5ebf094a610e12a8e3b5175c18a62f37f6ea4218acb6073644456b73ab0e"
+    },
+    {
+      "path": "comfyui/clip_vision/dino_v3_L_naf_fp32.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/18e1dedea2294d98e81a74897e6e760fb268ac07/clip_vision/dino_v3_L_naf_fp32.safetensors",
+      "bytes": 1215214176,
+      "sha256": "4ad2ec4e0879a5b5b04cd97325cc37da954a7b6edca5170b86510f17f2b2290f"
+    },
+    {
+      "path": "comfyui/background_removal/birefnet.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/BiRefNet/resolve/884af709e9b795d89dafbf97f29c8d6a2386f5c6/background_removal/birefnet.safetensors",
+      "bytes": 444473596,
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
+    },
+    {
+      "path": "comfyui/diffusion_models/trellis_2_int8_convrot.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/TRELLIS.2/resolve/430a9d09b2416687018c8fe8edced2ad4858a439/diffusion_models/trellis_2_int8_convrot.safetensors",
+      "bytes": 5253048192,
+      "sha256": "d01952ad137213f6a868f86b6b877026276f84af5eec23069217475a0bad3a31"
+    },
+    {
+      "path": "comfyui/diffusion_models/pixal3d_int8_convrot.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/Pixal3D/resolve/18e1dedea2294d98e81a74897e6e760fb268ac07/diffusion_models/pixal3d_int8_convrot.safetensors",
+      "bytes": 5584555824,
+      "sha256": "4621eac3b715484f79303c7152af641fe0b2b14f4d0e3d394fd6922d00f955ec"
+    },
+    {
+      "path": "comfyui/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+      "url": "https://huggingface.co/Comfy-Org/MoGe/resolve/1484985258ba7ef45c314144fcf0e90924ffbf44/geometry_estimation/moge_2_vitl_normal_fp16.safetensors",
+      "bytes": 661859924,
+      "sha256": "cb1a692d03235671e959e81360d7b4d9f44aefadb1f852d6ca6aa17799d5e31f"
+    }
+  ]
+}

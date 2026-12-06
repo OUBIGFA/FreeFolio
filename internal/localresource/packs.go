@@ -45,6 +45,8 @@ type ResourcePack struct {
 	Exclusive    bool
 	ImageInputs  int
 	Experimental bool
+	// LicenseURL opens the complete terms beside the pack's download action.
+	LicenseURL string
 }
 
 // TotalSize returns the total byte size of all files in the pack.
@@ -267,7 +269,7 @@ var ComfyPacks = append([]ResourcePack{
 			},
 		},
 	},
-}, append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(append(zImagePacks, designPacks...), mossPack, svgPack, hunyuan3DPack)...)...)
+}, append(append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(append(zImagePacks, designPacks...), mossPack, svgPack)...), model3DPacks...)...)
 
 // ComfyPack returns the resource pack matching id.
 func ComfyPack(id string) (ResourcePack, bool) {

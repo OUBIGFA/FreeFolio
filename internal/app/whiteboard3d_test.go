@@ -289,3 +289,44 @@ func Test3DInstalledModelRemainsSelectableWhileEngineStopped(t *testing.T) {
 		t.Fatal("downloaded status missing")
 	}
 }
+
+func TestTrellis3DPacksListedWithLicensesAndNodes(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.prefs.ComfyUI.Dir = "configured-engine"
+	// Mark the directory inspected so the fixed install state is not replaced.
+	a.resources.dir = a.resources.resourceDirectory()
+	a.resources.installed = map[string]bool{"trellis2": true}
+	var models []string
+	for _, p := range a.boardAI.boardEnhancementPresets() {
+		if p.Role == whiteboard.AI3D {
+			models = append(models, p.Model.Model)
+			if p.Model.Connection != "comfyui-3d" || (p.Model.Model != "trellis2") != p.Model.NeedsDownload {
+				t.Fatalf("wrong 3D preset %+v", p.Model)
+			}
+		}
+	}
+	if strings.Join(models, ",") != "hunyuan3d-2.1,trellis2,pixal3d" {
+		t.Fatalf("local 3D models: %v", models)
+	}
+	a.resources.comfyCaps = &localresource.ComfyCapabilities{NodeTypes: map[string]bool{}}
+	for _, n := range localresource.Model3DNodes("trellis2") {
+		a.resources.comfyCaps.NodeTypes[n] = true
+	}
+	if m := a.boardAI.boardModelAvailability(editor.BoardAIModel{Connection: "comfyui-3d", Model: "trellis2", Local: true}); m.Unavailable != "" {
+		t.Fatalf("TRELLIS.2 disabled with its nodes present: %+v", m)
+	}
+	a.resources.installed["pixal3d"] = true
+	if m := a.boardAI.boardModelAvailability(editor.BoardAIModel{Connection: "comfyui-3d", Model: "pixal3d", Local: true}); m.Unavailable == "" {
+		t.Fatal("Pixal3D enabled without MoGe nodes")
+	}
+	pack, _ := localresource.ComfyPack("pixal3d")
+	_, _, detail := a.resources.packDetailAndBadge(pack)
+	tt := ui.NewTester(func(c *ui.Context) { a.resources.settingsPackRow(c, pack, "", false, detail) }, 900, 400)
+	settle(tt)
+	if !tt.HasText("查看模型许可") || !strings.Contains(detail, "DINOv3") || !strings.Contains(detail, "另需编码器、VAE 与抠图模型") {
+		t.Fatalf("license or dependency note missing: %s", detail)
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		savePNG(t, filepath.Join(dir, "pixal3d-pack.png"), tt)
+	}
+}
