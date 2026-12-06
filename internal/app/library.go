@@ -357,7 +357,7 @@ func (lb *library) librarySpaces(c *ui.Context) {
 				Background(t.Surface)
 			plusInk := t.TextMuted
 			if plus.Hovered() {
-				plus.Background(t.Accent.Alpha(0.10)).Border(1, t.Accent.Alpha(0.45))
+				plus.Background(t.Accent.Alpha(0.10))
 				plusInk = t.Accent
 			}
 			plus.Children(func() { ui.Icon(c, iconPlus).FontSize(16).TextColor(plusInk) })

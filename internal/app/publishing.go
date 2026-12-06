@@ -462,7 +462,7 @@ func (p *publishingPanel) view(c *ui.Context) {
 						})
 						if p.template != "note" {
 							ui.TextInput(c.Key("subtitle"), &p.subtitle).Label(i18n.T("副标题")).Placeholder(i18n.T("副标题"))
-							ui.TextInput(c.Key("body"), &p.body).Multiline(true).Height(104).Label(i18n.T("卡片正文"))
+							ui.TextArea(c.Key("body"), &p.body).Height(104).Label(i18n.T("卡片正文"))
 						}
 					}
 				})
@@ -480,7 +480,9 @@ func (p *publishingPanel) view(c *ui.Context) {
 				if p.preview != nil {
 					bw, bh := p.preview.Size()
 					modalCard(c, "publishing-preview").Children(func() {
-						ui.Scroll(c.Key("preview")).MaxHeight(max(160, h-380)).AlignItems(ui.Center).Children(func() {
+						// The body already scrolls; a nested scroll would clip the card
+						// against the footer and trap the wheel.
+						ui.Column(c.Key("preview")).AlignItems(ui.Center).Children(func() {
 							imgW := min(float32(600), max(240, w-120))
 							ui.Image(c, p.preview).Width(imgW).Height(imgW * float32(bh) / float32(bw))
 						})

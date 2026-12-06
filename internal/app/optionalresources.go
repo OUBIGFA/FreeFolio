@@ -561,13 +561,13 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 					}
 				})
 				ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted).LineHeight(1.45)
-				if pack.Kind == "3d-geometry" {
-					if ui.Button(c.Key("3d-license"), i18n.T("查看模型许可")).Clicked() {
-						mygo.Shell.OpenExternal("https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/82920d643c0dc2f7bfd7255f45f62d386edfe60c/LICENSE")
-					}
-				}
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				// The license link is a secondary action beside the main one, not a
+				// full-width button inside the description.
+				if pack.Kind == "3d-geometry" && quietTextButton(c, "3d-license", i18n.T("查看模型许可")).Clicked() {
+					mygo.Shell.OpenExternal("https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/82920d643c0dc2f7bfd7255f45f62d386edfe60c/LICENSE")
+				}
 				switch {
 				case activeDL && job.resume == nil:
 					ui.Text(c, i18n.T("正在移除资源")).FontSize(12).TextColor(t.TextMuted)
@@ -602,15 +602,16 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 	})
 }
 
+// packDetailAndBadge describes a pack. Its own size is already the row's size
+// badge, so the detail lists purpose, license and dependencies only.
 func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (badge string, accent bool, detail string) {
-	sizeText := formatResourceBytes(pack.TotalSize())
 	license := pack.License
 	if license == "Author permission" {
 		license = i18n.T("作者授权")
 	}
 	if pack.BaseModel != "" {
 		base, _ := localresource.ComfyPack(pack.BaseModel)
-		detail = fmt.Sprintf(i18n.T("LoRA：%s · %s\n底模：%s"), sizeText, license, base.Name)
+		detail = license + "\n" + fmt.Sprintf(i18n.T("底模：%s"), base.Name)
 		if pack.Experimental {
 			detail += "\n" + i18n.T("实验版，效果需验证")
 		}
@@ -625,9 +626,6 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 			detail += "\n" + i18n.T(pack.Description)
 		}
 		return i18n.T(pack.Category), false, detail
-	}
-	if pack.Kind == "seedvr2" {
-		sizeText = formatResourceBytes(pack.Files[0].Size)
 	}
 	purpose := ""
 	switch pack.Kind {
@@ -677,7 +675,7 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	if pack.MinVRAMGiB > 0 {
 		badge = fmt.Sprintf(i18n.T("建议 %d GB+ 显存"), pack.MinVRAMGiB)
 	}
-	detail = fmt.Sprintf("%s · %s · %s", purpose, sizeText, license)
+	detail = purpose + " · " + license
 	if pack.Kind == "3d-geometry" {
 		detail += "\n" + i18n.T("腾讯社区许可，不适用于欧盟、英国和韩国；下载表示接受许可")
 	}
@@ -777,7 +775,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 
 	if s.tab == 0 {
 		settingsSection(c, i18n.T("直接运行"))
-		ui.Text(c, i18n.T("以下资源无需配置 ComfyUI")).FontSize(12).TextColor(t.TextMuted).Padding(0, 4, 4, 4)
+		ui.Text(c, i18n.T("以下资源无需配置 ComfyUI")).FontSize(12).TextColor(t.TextMuted).Padding(0, 0, 4, 0)
 		settingsGroup(c, "builtin-resources", func() {
 			rowAdded := false
 			if !supported {
@@ -935,7 +933,6 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 				badge, accent, detail := rs.packDetailAndBadge(pack)
 				rs.settingsPackRow(c, pack, badge, accent, detail)
 			}
-			settingsSeparator(c)
 		})
 	}
 	if s.comfyErr != nil {

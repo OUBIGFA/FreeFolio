@@ -516,7 +516,7 @@ var enWhiteboardAI = map[string]string{
 	"LoRA 流程（自动连线）":       "LoRA workflows (connected)",
 	"图片处理":                "Image processing",
 	"本地":                  "Local",
-	"LoRA：%s · %s\n底模：%s": "LoRA: %s · %s\nBase model: %s",
+	"底模：%s":               "Base model: %s",
 	"另需 VAE：%s":           "VAE required separately: %s",
 	"底模下载":                "Base model download",
 	"VAE下载":               "VAE download",

@@ -42,6 +42,8 @@ func modalBanner(c *ui.Context, key, text, tone string, action func()) {
 		bg, ink, icon = t.Danger.Alpha(0.10), t.Danger, iconAlert
 	case "success":
 		bg, ink, icon = t.Success.Alpha(0.10), t.Text, iconCheck
+	case "warning":
+		bg, ink, icon = t.Warning.Alpha(0.10), t.Text, iconAlert
 	case "accent":
 		bg, ink = t.Accent.Alpha(0.10), t.Text
 	}
@@ -50,8 +52,11 @@ func modalBanner(c *ui.Context, key, text, tone string, action func()) {
 			ui.Spinner(c).TextColor(t.Accent).Size(15, 15).Shrink(0)
 		} else {
 			iconInk := ink
-			if tone == "success" {
+			switch tone {
+			case "success":
 				iconInk = t.Success
+			case "warning":
+				iconInk = t.Warning
 			}
 			ui.Icon(c, icon).FontSize(15).TextColor(iconInk).Shrink(0)
 		}

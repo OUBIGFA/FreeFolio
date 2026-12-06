@@ -296,7 +296,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 						tab.Children(func() {
 							if active {
 								ui.Box(c.Key("vtab-pill")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(8).
-									Background(pal.AccentSoft).Border(1, pal.Accent.Alpha(0.18)).
+									Background(pal.AccentSoft).
 									IgnoreInput(true).ZIndex(0).
 									Transition(ui.ElementTransition{
 										Animation: &dbSpringSnappy,
@@ -513,7 +513,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 		return
 	}
 	bar := ui.Row(c.Key("bulk-bar")).Margin(0, 32, 12, 32).Padding(8, 20).Radius(12).
-		Background(pal.AccentSoft).Border(1, pal.Accent.Alpha(0.24)).Gap(16).AlignItems(ui.Center).
+		Background(pal.AccentSoft).Gap(16).AlignItems(ui.Center).
 		Transition(ui.ElementTransition{
 			Animation:    &dbSpringSnappy,
 			Colors:       true,
@@ -602,7 +602,7 @@ func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, activ
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 	switch {
 	case active:
-		btn.Background(pal.AccentSoft).Border(1, pal.Accent.Alpha(0.20))
+		btn.Background(pal.AccentSoft)
 	case btn.Hovered():
 		btn.Background(pal.RowHover)
 	}
@@ -630,7 +630,7 @@ func toolbarIconBtn(c *ui.Context, key string, icon *ui.SVG, label string, disab
 	case disabled:
 		ink = pal.TextMuted.Alpha(0.32)
 	case active:
-		btn.Cursor(ui.CursorPointer).Background(pal.AccentSoft).Border(1, pal.Accent.Alpha(0.20))
+		btn.Cursor(ui.CursorPointer).Background(pal.AccentSoft)
 		ink = pal.Accent
 	default:
 		btn.Cursor(ui.CursorPointer)

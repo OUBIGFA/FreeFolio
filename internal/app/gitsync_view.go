@@ -530,7 +530,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		}
 	})
 
-	ui.Row(c.Key("git-save-bar")).Padding(8, 4, 20, 4).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
+	ui.Row(c.Key("git-save-bar")).Padding(8, 0, 20, 0).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
 		if ui.Button(c.Key("backups"), i18n.T("打开 Git 恢复备份")).Clicked() {
 			mygo.Shell.OpenPath(filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state"))
 		}
@@ -563,7 +563,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 			if creating {
 				placeholder = i18n.T("留空时使用初始提交说明")
 			}
-			ui.TextInput(c.Key("git-message"), &s.commitMessage).Multiline(true).MinHeight(64).Label(i18n.T("本次提交说明")).Placeholder(placeholder).Disabled(locked)
+			ui.TextArea(c.Key("git-message"), &s.commitMessage).MinHeight(64).Label(i18n.T("本次提交说明")).Placeholder(placeholder).Disabled(locked)
 			ui.Row(c.Key("git-message-actions")).Gap(12).Wrap().Children(func() {
 				if !creating {
 					genBtn := ui.Button(c.Key("generate"), i18n.T("OneBot 生成说明")).Disabled(locked || cfg.Connection == "" || len(repo.Changes) == 0)
@@ -649,7 +649,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 						s.preview = ""
 					}
 				})
-				ui.TextInput(c.Key("git-diff"), &s.preview).Multiline(true).ReadOnly(true).Height(220).Label(i18n.T("选定文件的改动"))
+				ui.TextArea(c.Key("git-diff"), &s.preview).ReadOnly(true).Height(220).Label(i18n.T("选定文件的改动"))
 			})
 		}
 	})
@@ -736,14 +736,14 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, p *gitsync.Merg
 				if !s.versions.Binary {
 					ui.Text(c, i18n.T("共同版本")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 					base := s.versions.Base
-					ui.TextInput(c.Key("共同版本"), &base).Multiline(true).ReadOnly(true).Height(84).Label(i18n.T("共同版本"))
+					ui.TextArea(c.Key("共同版本"), &base).ReadOnly(true).Height(84).Label(i18n.T("共同版本"))
 					if twoCol {
 						ui.Row(c.Key("conflict-sides")).Gap(16).Children(func() {
 							for _, v := range []struct{ label, value string }{{"本地版本", s.versions.Local}, {"远端版本", s.versions.Remote}} {
 								ui.Column(c.Key("col-" + v.label)).Grow(1).MinWidth(0).Gap(8).Children(func() {
 									ui.Text(c, i18n.T(v.label)).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 									text := v.value
-									ui.TextInput(c.Key(v.label), &text).Multiline(true).ReadOnly(true).Height(120).Label(i18n.T(v.label))
+									ui.TextArea(c.Key(v.label), &text).ReadOnly(true).Height(120).Label(i18n.T(v.label))
 								})
 							}
 						})
@@ -751,11 +751,11 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, p *gitsync.Merg
 						for _, v := range []struct{ label, value string }{{"本地版本", s.versions.Local}, {"远端版本", s.versions.Remote}} {
 							ui.Text(c, i18n.T(v.label)).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 							text := v.value
-							ui.TextInput(c.Key(v.label), &text).Multiline(true).ReadOnly(true).Height(100).Label(i18n.T(v.label))
+							ui.TextArea(c.Key(v.label), &text).ReadOnly(true).Height(100).Label(i18n.T(v.label))
 						}
 					}
 					ui.Text(c, i18n.T("编辑合并内容")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-					ui.TextInput(c.Key("merged-text"), &s.conflictEdit).Multiline(true).Height(150).Label(i18n.T("编辑合并内容")).Disabled(locked)
+					ui.TextArea(c.Key("merged-text"), &s.conflictEdit).Height(150).Label(i18n.T("编辑合并内容")).Disabled(locked)
 				} else {
 					ui.Text(c, i18n.T("此文件为二进制或内容过大，请选择完整版本")).FontSize(12.5).TextColor(t.TextMuted)
 				}

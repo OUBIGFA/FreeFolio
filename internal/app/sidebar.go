@@ -1150,12 +1150,27 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	closed := false
 	if !settling {
 		row.Children(func() {
+			// With the note list beside it the tree shows folders and databases
+			// only; a folder without such children has nothing to unfold.
+			nested := len(n.Children)
+			if n.Dir && a.navigation.three {
+				nested = 0
+				for _, child := range n.Children {
+					if child.Dir || vault.IsDatabase(child.Path) {
+						nested++
+					}
+				}
+			}
 			if n.Dir {
 				chevron, folder := iconChevronRight, iconFolder
-				if open {
+				if open && nested > 0 {
 					chevron, folder = iconChevronDown, iconFolderOpen
 				}
-				ui.Icon(c, chevron).FontSize(rowChevronSize).Shrink(0).TextColor(t.Text)
+				if nested > 0 {
+					ui.Icon(c, chevron).FontSize(rowChevronSize).Shrink(0).TextColor(t.Text)
+				} else {
+					ui.Box(c).Size(rowChevronSize, rowChevronSize).Shrink(0)
+				}
 				ui.Icon(c, folder).FontSize(rowIconSize).Shrink(0).TextColor(a.sidebarFolderIconColor(t))
 			} else if icon := ui.Icon(c, iconFileSimple).FontSize(rowIconSize).Shrink(0).TextColor(t.TextMuted); dim {
 				icon.Opacity(closedIconAlpha)
@@ -1168,7 +1183,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			if dim {
 				ink = closedInk(t)
 			}
-			if n.Dir && open && len(n.Children) > 0 {
+			if n.Dir && open && nested > 0 {
 				ink = t.Text.Alpha(0.7)
 			}
 			ui.Text(c, docName(n.Title())).FontSize(14).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
@@ -1694,7 +1709,7 @@ func (a *App) spaceBar(c *ui.Context) {
 		// its own; the button lights up instead of the import overlay,
 		// which would cover it.
 		if add.FileDragOver() {
-			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent).Border(1, t.Accent.Alpha(0.6))
+			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
 		}
 		if dirs := add.DroppedFiles(); len(dirs) > 0 {
 			a.spacesFromFolders(dirs)
@@ -1759,7 +1774,7 @@ func (a *App) spaceRailBar(c *ui.Context) {
 		})
 		add := iconButton(c, "rail-add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Size(30, 30).Shrink(0)
 		if add.FileDragOver() {
-			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent).Border(1, t.Accent.Alpha(0.6))
+			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
 		}
 		if dirs := add.DroppedFiles(); len(dirs) > 0 {
 			a.spacesFromFolders(dirs)

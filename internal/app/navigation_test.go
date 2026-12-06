@@ -646,3 +646,46 @@ func TestPropertiesCollapsedPersistsAcrossRestart(t *testing.T) {
 		t.Fatal("restarted app did not remember PropertiesCollapsed")
 	}
 }
+
+// With the note list showing documents, the folder tree lists folders only.
+// A folder holding just documents has nothing to unfold, so it shows no
+// chevron; in the two-column tree the same folder keeps it.
+func TestFolderTreeHidesChevronWithoutSubfolders(t *testing.T) {
+	a, tt := newTestApp(t)
+	inkLeftOf := func() int {
+		r, ok := tt.Find("Journal")
+		if !ok {
+			t.Fatal("Journal folder not shown")
+		}
+		img := tt.Image()
+		bg := img.RGBAAt(int(r.X)+1, int(r.Y)+1)
+		ink := 0
+		// The row's rect starts at its fill; the chevron sits before the
+		// folder icon, within the first 26 DIP.
+		for x := r.X + 2; x < r.X+26; x++ {
+			for y := r.Y + 2; y < r.Y+r.H-2; y++ {
+				p := img.RGBAAt(int(x), int(y))
+				if max(int(p.R)-int(bg.R), int(bg.R)-int(p.R)) > 40 {
+					ink++
+				}
+			}
+		}
+		return ink
+	}
+	tt.SetSize(1600, 850)
+	settle(tt)
+	if !a.navigation.three {
+		t.Fatal("wide window lacks the note list")
+	}
+	if n := inkLeftOf(); n != 0 {
+		t.Fatalf("folder without subfolders shows a chevron (%d ink pixels)", n)
+	}
+	a.prefs.NoteListHidden = true
+	settle(tt)
+	if a.navigation.three {
+		t.Fatal("note list still shown")
+	}
+	if n := inkLeftOf(); n == 0 {
+		t.Fatal("two-column tree lost the folder chevron")
+	}
+}

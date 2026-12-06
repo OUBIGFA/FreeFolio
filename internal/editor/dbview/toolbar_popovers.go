@@ -840,7 +840,7 @@ func newViewPopover(
 					chip := ui.Row(c.Key("vt:"+string(cand.Type))).Width(104).Height(32).Padding(0, 12).Radius(8).
 						Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 					if picked {
-						chip.Background(pal.AccentSoft).Border(1, pal.Accent)
+						chip.Background(pal.AccentSoft)
 					} else {
 						chip.Background(pal.Surface)
 					}

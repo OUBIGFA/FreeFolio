@@ -127,7 +127,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					label += " · " + string(excerpt)
 				}
 				ui.Row(c.Key("selection-context")).Gap(8).Padding(8, 8, 8, 12).Radius(8).AlignItems(ui.Center).
-					Background(t.Accent.Alpha(0.07)).Border(1, t.Accent.Alpha(0.16)).Children(func() {
+					Background(t.Accent.Alpha(0.07)).Children(func() {
 					ui.Box(c).Width(2.5).Height(18).Radius(8).Background(t.Accent.Alpha(0.75)).Shrink(0)
 					ui.Text(c, label).FontSize(12).TextColor(t.Text.Alpha(0.82)).SingleLine().Grow(1).MinWidth(0)
 					if quietOneBotAction(c, "clear-context", "×").Height(22).Tooltip(i18n.T("清除编辑上下文")).Clicked() {

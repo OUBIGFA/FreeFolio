@@ -226,18 +226,10 @@ func (a *App) cleanupView(c *ui.Context) {
 				})
 			})
 			if s.err != "" {
-				ui.Row(c.Key("cleanup-error")).Padding(16, 20).Gap(12).AlignItems(ui.Center).
-					Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.35)).Radius(8).Children(func() {
-					ui.Icon(c, iconAlert).FontSize(15).TextColor(t.Danger).Shrink(0)
-					ui.Text(c, s.err).FontSize(12.5).TextColor(t.Danger).Grow(1).MinWidth(0).LineHeight(1.45)
-				})
+				modalBanner(c, "cleanup-error", s.err, "danger", nil)
 			}
 			if s.message != "" {
-				ui.Row(c.Key("cleanup-message")).Padding(16, 20).Gap(12).AlignItems(ui.Center).
-					Background(t.Success.Alpha(0.08)).Border(1, t.Success.Alpha(0.35)).Radius(8).Children(func() {
-					ui.Icon(c, iconCheck).FontSize(15).TextColor(t.Success).Shrink(0)
-					ui.Text(c, s.message).FontSize(13).Grow(1).MinWidth(0).LineHeight(1.45)
-				})
+				modalBanner(c, "cleanup-message", s.message, "success", nil)
 			}
 			var selected int
 			var size int64
@@ -303,11 +295,7 @@ func (a *App) cleanupView(c *ui.Context) {
 				})
 			})
 			if s.confirmed && selected > 0 && !s.busy {
-				ui.Row(c.Key("cleanup-confirm-bar")).Padding(16, 20).Gap(16).AlignItems(ui.Center).
-					Background(t.Warning.Alpha(0.10)).Border(1, t.Warning.Alpha(0.35)).Radius(8).Children(func() {
-					ui.Icon(c, iconAlert).FontSize(15).TextColor(t.Warning).Shrink(0)
-					ui.Text(c, fmt.Sprintf(i18n.T("即将把 %d 个附件（%s）移到系统回收站，并保留恢复副本"), selected, byteSize(size))).
-						FontSize(12.5).Grow(1).MinWidth(0).LineHeight(1.4)
+				modalBanner(c, "cleanup-confirm-bar", fmt.Sprintf(i18n.T("即将把 %d 个附件（%s）移到系统回收站，并保留恢复副本"), selected, byteSize(size)), "warning", func() {
 					if ui.Button(c.Key("cleanup-cancel-confirm"), i18n.T("取消")).Clicked() {
 						s.confirmed = false
 					}

@@ -361,7 +361,7 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 		if ob.editingTurn == turn {
 			ui.Column(c.Key("q-edit")).WidthPercent(100).MaxWidth(520).Padding(16, 20).Radius(12).
 				Background(field(t)).Border(1, t.Accent.Alpha(0.55)).Gap(12).Children(func() {
-				edIn := ui.TextInput(c.Key("edit-turn-input"), &ob.editingText).Multiline(true).MinHeight(56).
+				edIn := ui.TextArea(c.Key("edit-turn-input"), &ob.editingText).MinHeight(56).
 					Border(0, t.Border).Background(ui.Color{}).Padding(0).Label(i18n.T("编辑问题"))
 				if ob.focusEditTurn {
 					ob.focusEditTurn = false
@@ -389,7 +389,7 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 		}
 		if turn.question != "" {
 			ui.Box(c.Key("bubble")).Padding(12, 20).Radius(16).
-				Background(t.Accent.Alpha(0.11)).Border(1, t.Accent.Alpha(0.18)).MaxWidth(520).Children(func() {
+				Background(t.Accent.Alpha(0.11)).MaxWidth(520).Children(func() {
 				ui.Text(c, turn.question).FontSize(13.5).LineHeight(1.5).Selectable()
 			})
 			if !turn.running && !turn.revealing {
@@ -553,7 +553,7 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 	}
 	if turn.err != nil {
 		ui.Column(c.Key("error")).Gap(12).Padding(16, 20).Radius(12).
-			Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.22)).Children(func() {
+			Background(t.Danger.Alpha(0.08)).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Icon(c, iconAlert).FontSize(14).TextColor(t.Danger).Padding(4, 0, 0, 0)
 				ui.Text(c, qaErrorText(turn.err)).FontSize(13).LineHeight(1.45).TextColor(t.Danger).Selectable().Shrink(1).MinWidth(0)
@@ -651,13 +651,15 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 		}
 	}
 
-	borderCol := t.Border.Alpha(0.34)
+	// A tinted fill alone marks the card; waiting tints it with the accent
+	// instead of adding a border on top of the fill.
+	fill := t.Text.Alpha(0.032)
 	if waiting {
-		borderCol = t.Accent.Alpha(0.24)
+		fill = t.Accent.Alpha(0.06)
 	}
 
 	card := ui.Column(c.Key("steps")).Radius(12).
-		Background(t.Text.Alpha(0.032)).Border(1, borderCol).Clip().
+		Background(fill).Clip().
 		Transition(ui.ElementTransition{
 			Duration: 180 * time.Millisecond,
 			Colors:   true,

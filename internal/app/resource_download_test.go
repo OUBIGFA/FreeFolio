@@ -42,15 +42,16 @@ func TestPackProgressShowsOwnSizeSeparateFromDependencies(t *testing.T) {
 			if !ok || p.Now < .499 || p.Now > .501 {
 				t.Fatalf("progress counts dependencies as the model: %+v", p)
 			}
+			// The row's size badge carries the model's own size; the detail
+			// does not repeat it.
 			_, _, detail := a.resources.packDetailAndBadge(pack)
-			if !strings.Contains(detail, tc.ownText) {
-				t.Fatalf("model size missing: %s", detail)
+			row := ui.NewTester(func(c *ui.Context) { a.resources.settingsPackRow(c, pack, "", false, detail) }, 900, 200)
+			row.Frame()
+			if !row.HasText(tc.ownText) || strings.Contains(detail, tc.ownText) {
+				t.Fatalf("model size should appear once, in the badge: %s", detail)
 			}
 			if tc.dependency != "" && !tt.HasText(tc.dependency+"下载") {
 				t.Fatal("dependency progress is not identified separately")
-			}
-			if tc.id == "z-detail" && !strings.HasPrefix(detail, "LoRA：162.2 MiB") {
-				t.Fatalf("LoRA size appears to describe the base: %s", detail)
 			}
 			if s.ownStart > 0 {
 				s.received.Store(s.ownStart / 2)

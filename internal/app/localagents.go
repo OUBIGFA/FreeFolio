@@ -78,7 +78,9 @@ func (a *App) settingsLocalAgents(c *ui.Context, sep func(), row func(key, label
 			sep()
 			ui.Column(c.Key("agent-targets")).Padding(16, 0).Gap(12).Children(func() {
 				ui.Text(c, i18n.T("本机 Agent 检测状态")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-				ui.Row(c.Key("agent-target-chips")).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
+				// Plain name and state pairs: boxing each agent would nest cards
+				// inside the settings card.
+				ui.Row(c.Key("agent-target-chips")).Gap(24).Wrap().AlignItems(ui.Center).Children(func() {
 					for _, tgt := range a.agentSkillTargets {
 						tone := ""
 						state := i18n.T("未检测到")
@@ -86,9 +88,8 @@ func (a *App) settingsLocalAgents(c *ui.Context, sep func(), row func(key, label
 							tone = "accent"
 							state = i18n.T("已检测")
 						}
-						ui.Row(c.Key("tgt-"+tgt.Agent)).Padding(8, 16).Gap(8).Radius(controlRadius).
-							Background(t.Text.Alpha(0.03)).AlignItems(ui.Center).Children(func() {
-							ui.Text(c, tgt.Agent).FontSize(12.5).FontWeight(500)
+						ui.Row(c.Key("tgt-" + tgt.Agent)).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, tgt.Agent).FontSize(13)
 							settingsBadge(c, state, tone)
 						})
 					}

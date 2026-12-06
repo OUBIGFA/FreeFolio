@@ -601,7 +601,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 						chip := ui.ButtonBase(c.Key("font-cat-" + cat.id)).Height(26).PaddingX(16).Radius(8).Center().Focusable().
 							Cursor(ui.CursorPointer).Label(i18n.T(cat.label))
 						if active {
-							chip.Background(t.Accent.Alpha(0.14)).Border(1, t.Accent.Alpha(0.45))
+							chip.Background(t.Accent.Alpha(0.14))
 						} else if chip.Hovered() {
 							chip.Background(hoverFill(t))
 						} else {
@@ -629,11 +629,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				})
 			}
 			if f.err != "" {
-				ui.Row(c.Key("font-err")).Shrink(0).Padding(12, 20).Gap(12).AlignItems(ui.Center).
-					Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.35)).Radius(8).Children(func() {
-					ui.Icon(c, iconAlert).FontSize(14).TextColor(t.Danger).Shrink(0)
-					ui.Text(c, f.err).TextColor(t.Danger).FontSize(12.5).Grow(1).MinWidth(0).LineHeight(1.4)
-				})
+				modalBanner(c, "font-err", f.err, "danger", nil)
 			}
 			if f.busy != "" {
 				pct := int64(0)

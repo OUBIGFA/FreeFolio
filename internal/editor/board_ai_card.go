@@ -429,7 +429,8 @@ func aiInlineSelect(c *ui.Context, key, label, current string, values, labels []
 	}
 	before := shown
 	// Rasterize the built-in chevron at the control's displayed scale too.
-	ui.Select(c.Key(key), &shown, labels).Grow(1).MinWidth(0).Height(26).FontSize(11.5).Disabled(disabled).Label(label).Tooltip(label).Cache()
+	// Compact padding keeps the label readable when four selects share a row.
+	ui.Select(c.Key(key), &shown, labels).Grow(1).MinWidth(0).Height(26).PaddingX(8).Gap(4).FontSize(11.5).Disabled(disabled).Label(label).Tooltip(label).Cache()
 	if shown != before {
 		for i, l := range labels {
 			if l == shown {
@@ -725,7 +726,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 	run := b.ai.runs[id]
 	if b.AIRunning() && run != nil && (run.status == "running" || run.status == "queued") {
-		btn := ui.ButtonBase(c.Key("inline-stop-"+id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.dangerSoft).Border(1, pal.danger.Alpha(0.28)).Focusable().Label(i18n.T("停止运行"))
+		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
 		btn.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
 				boardScaledIcon(c, icon, boardCompactIconSize, pal.danger, float32(b.Zoom))
@@ -737,7 +738,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		}
 		return
 	}
-	btn := ui.ButtonBase(c.Key("inline-run-"+id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.accentSoft).Border(1, pal.accent.Alpha(0.28)).Focusable().Disabled(disabled || b.AIRunning()).Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
+	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.accentSoft).Focusable().Disabled(disabled || b.AIRunning()).Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
 	if btn.Hovered() {
 		btn.Background(pal.accent.Alpha(0.20))
 	}
@@ -868,14 +869,19 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
 		}
 	case whiteboard.AIImage:
-		if v, ok := aiInlineSelect(c, key("ratio"), i18n.T("画幅比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("跟随输入图"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
-			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
-		}
+		// "Follow input" is the longest ratio label; keep it readable instead
+		// of letting the size control squeeze it to its first character.
+		ui.Row(c.Key(key("ratio-control"))).Grow(1).MinWidth(100).Children(func() {
+			if v, ok := aiInlineSelect(c, key("ratio"), i18n.T("画幅比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("跟随输入图"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
+				set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
+			}
+		})
 		values, labels, nativeSize := aiImageSizeChoices(o, n, true)
 		size := ui.Row(c.Key(key("size-control"))).Grow(1).MinWidth(0)
 		if !nativeSize {
 			// Pixel dimensions need room for both axes and the dropdown arrow.
-			size.MinWidth(124)
+			// The four minimums together fit the default 348 DIP content width.
+			size.MinWidth(92)
 		}
 		size.Children(func() {
 			if v, ok := aiInlineSelect(c, key("size"), i18n.T("尺寸"), p.Size, values, labels, disabled); ok {
@@ -888,16 +894,20 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			}
 		})
 		count := strconv.Itoa(max(1, p.Count))
-		if v, ok := aiInlineSelect(c, key("count"), i18n.T("数量"), count, []string{"1", "2", "3", "4"}, []string{"×1", "×2", "×3", "×4"}, disabled); ok {
-			k, _ := strconv.Atoi(v)
-			set(func(p *whiteboard.AIParams) { p.Count = k })
-		}
+		ui.Row(c.Key(key("count-control"))).Grow(1).MinWidth(48).Children(func() {
+			if v, ok := aiInlineSelect(c, key("count"), i18n.T("数量"), count, []string{"1", "2", "3", "4"}, []string{"×1", "×2", "×3", "×4"}, disabled); ok {
+				k, _ := strconv.Atoi(v)
+				set(func(p *whiteboard.AIParams) { p.Count = k })
+			}
+		})
 		if nativeSize || strings.HasPrefix(n.Connection, "comfyui") {
 			return
 		}
-		if v, ok := aiInlineSelect(c, key("quality"), i18n.T("质量"), p.Quality, []string{"", "low", "medium", "high"}, translated("质量", "低", "中", "高"), disabled); ok {
-			set(func(p *whiteboard.AIParams) { p.Quality = v })
-		}
+		ui.Row(c.Key(key("quality-control"))).Grow(1).MinWidth(56).Children(func() {
+			if v, ok := aiInlineSelect(c, key("quality"), i18n.T("质量"), p.Quality, []string{"", "low", "medium", "high"}, translated("质量", "低", "中", "高"), disabled); ok {
+				set(func(p *whiteboard.AIParams) { p.Quality = v })
+			}
+		})
 	case whiteboard.AIVideo:
 		secs := strconv.Itoa(p.Seconds)
 		if v, ok := aiInlineSelect(c, key("seconds"), i18n.T("时长"), secs, []string{"0", "4", "5", "8", "10", "12"}, []string{i18n.T("时长"), "4s", "5s", "8s", "10s", "12s"}, disabled); ok {

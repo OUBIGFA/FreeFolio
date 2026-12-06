@@ -707,7 +707,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 		if ob.historyErr != nil {
 			ui.Column(c.Key("qa-history-error")).Grow(1).Center().Gap(16).Padding(32).Children(func() {
 				ui.Column(c).Gap(12).Padding(20, 20).Radius(12).AlignItems(ui.Center).MaxWidth(280).
-					Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.22)).Children(func() {
+					Background(t.Danger.Alpha(0.08)).Children(func() {
 					ui.Icon(c, iconAlert).FontSize(16).TextColor(t.Danger)
 					ui.Text(c, i18n.T("无法读取历史记录：")+ob.historyErr.Error()).FontSize(12).LineHeight(1.45).TextColor(t.Danger).TextAlign(ui.Center)
 					if ui.Button(c.Key("qa-history-retry"), i18n.T("重试")).Clicked() {
