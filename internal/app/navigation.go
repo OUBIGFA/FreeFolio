@@ -37,6 +37,7 @@ type navigationHost interface {
 	backgroundResult(func() func())
 	navigationSpace() *space.Space
 	navigationNodes() []*vault.Node
+	navigationLoading() bool
 	navigationFolders() []string
 	navigationRenaming(string) bool
 	navigationRenameField(*ui.Context)
@@ -163,6 +164,11 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		p.all, p.items = nil, nil
 		p.loaded = false
 		key = sp.ID + "\x00" + p.query + "\x00" + p.folder + "\x00" + p.tag + "\x00" + p.filter + "\x00" + p.sort + fmt.Sprint(sp.Pins) + fmt.Sprintf("%p", p.host.navigationNodes())
+	}
+	// The restored document and bare tree rows are only partial startup data.
+	// Publish the first list after both the tree and its search metadata arrive.
+	if !p.loaded && p.host.navigationLoading() {
+		return
 	}
 	p.index, p.key, p.busy = ix, key, true
 	query, folder, tag, filter, order := strings.ToLower(strings.TrimSpace(p.query)), p.folder, p.tag, p.filter, p.sort

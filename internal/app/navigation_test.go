@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -405,6 +407,104 @@ func TestNavigationListLoadsBeforeSayingEmpty(t *testing.T) {
 		t.Fatal("loading list claimed nothing matches")
 	}
 	a.navigation.busy = false
+}
+
+// Deferred startup must not publish title-only rows before the tree and
+// search metadata arrive, regardless of which background task finishes first.
+func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
+	for _, treeFirst := range []bool{false, true} {
+		for _, cached := range []bool{false, true} {
+			for _, compact := range []bool{false, true} {
+				t.Run(fmt.Sprintf("treeFirst=%t/cached=%t/compact=%t", treeFirst, cached, compact), func(t *testing.T) {
+					seed, _ := newTestApp(t)
+					if err := writeNative(root(seed), "Startup.md", "---\ntags: [work]\n---\n\nStartup summary\n"); err != nil {
+						t.Fatal(err)
+					}
+					seed.refreshTree()
+					seed.saveState()
+					if cached {
+						seed.refreshSearch()
+					}
+					cfg := seed.cfg
+					cfg.DeferStartup = true
+					a, err := New(cfg)
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(a.waitNavigationSave)
+					a.prefs.NoteListCompact = compact
+					a.navigation.listMode = true
+					width := 1600
+					if !treeFirst {
+						width = 900
+					}
+					tt := ui.NewTester(a.View, width, 850)
+					tt.SetDark(cached)
+					shot := func(stage string) {
+						if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+							dir = snapshotDir(t, "")
+							savePNG(t, filepath.Join(dir, fmt.Sprintf("startup-%d-dark=%t-compact=%t-%s.png", width, cached, compact, stage)), tt)
+						}
+					}
+					loading := func(stage string) {
+						t.Helper()
+						settle(tt)
+						shot(stage)
+						if a.navigation.loaded || len(a.navigation.items) != 0 || tt.HasText("没有符合搜索的项目") {
+							t.Fatalf("%s published an incomplete note list: loaded=%v items=%+v", stage, a.navigation.loaded, a.navigation.items)
+						}
+					}
+					loading("first-frame")
+					// Hold the real background results at the window callback boundary.
+					trees, indexes := make(chan func(), 1), make(chan func(), 1)
+					a.readTreesAsync, a.launch.deferTree = true, false
+					a.runAsync = func(fn func()) { trees <- fn }
+					a.syncTree()
+					a.search.async, a.launch.deferSearch = true, false
+					a.runAsync = func(fn func()) { indexes <- fn }
+					a.refreshSearch()
+					await := func(results <-chan func()) func() {
+						t.Helper()
+						select {
+						case fn := <-results:
+							return fn
+						case <-time.After(10 * time.Second):
+							t.Fatal("startup background task did not finish")
+							return nil
+						}
+					}
+					first, second := await(trees), await(indexes)
+					if !treeFirst {
+						first, second = second, first
+					}
+					loading("pending")
+					first()
+					loading("one-result")
+					second()
+					settle(tt)
+					shot("ready")
+					row, ok := tt.Find("打开笔记 Startup")
+					i := slices.IndexFunc(a.navigation.items, func(s search.Summary) bool { return s.Path == "Startup.md" })
+					if !ok || i < 0 || !strings.Contains(a.navigation.items[i].Snippet, "Startup summary") || !slices.Contains(a.navigation.items[i].Tags, "work") {
+						t.Fatalf("first displayed list is missing note metadata: %+v", a.navigation.items)
+					}
+					// Later refreshes retain the existing rows while their data is read.
+					a.refreshSearch()
+					apply := await(indexes)
+					settle(tt)
+					if current, ok := tt.Find("打开笔记 Startup"); !ok || current != row || !a.navigation.loaded {
+						t.Fatal("background refresh replaced or moved the existing row")
+					}
+					apply()
+					settle(tt)
+					shot("refreshed")
+					if current, ok := tt.Find("打开笔记 Startup"); !ok || current != row {
+						t.Fatal("completed refresh moved the existing row")
+					}
+				})
+			}
+		}
+	}
 }
 
 // A note opened from search is located in the note list as in the sidebar:
