@@ -6,8 +6,8 @@ import (
 	"unicode/utf8"
 )
 
-// Summary is detached list metadata. Summaries may read the disk text cache;
-// callers build it in the background and retain the resulting small strings.
+// Summary is detached list metadata. Cached previews let a list reuse the
+// index without reopening note bodies or the disk text cache.
 type Summary struct {
 	Space, Path, Snippet string
 	Tags                 []string
@@ -16,7 +16,57 @@ type Summary struct {
 }
 
 func (ix *Index) Summaries(spaceID string) []Summary {
-	return ix.Browse(spaceID, "")
+	if ix == nil {
+		return nil
+	}
+	var result []Summary
+	add := func(k key, snippet string) {
+		if spaceID != "" && k.space != spaceID {
+			return
+		}
+		if text, ok := ix.overlay[k]; ok {
+			snippet = summarySnippet(text)
+		}
+		tags, over := ix.propertyOverlay[k]
+		if !over {
+			if e := ix.entries[k]; e != nil {
+				tags = e.propertyTags
+			}
+		}
+		result = append(result, Summary{Space: k.space, Path: k.path, Snippet: snippet, Tags: ownTags(tags), Modified: ix.Modified(k.space, k.path)})
+	}
+	for _, k := range ix.order {
+		if e := ix.entries[k]; e != nil {
+			snippet := e.snippet
+			if !e.metaReady {
+				snippet = summarySnippet(e.text)
+			}
+			add(k, snippet)
+		}
+	}
+	for _, k := range ix.extra {
+		add(k, "")
+	}
+	return result
+}
+
+// The same bounded prefix is used for live text and disk cache previews.
+// It keeps list startup independent of the length of individual note bodies.
+const summaryPrefixBytes = 1024
+
+func summarySnippet(text string) string {
+	if len(text) > summaryPrefixBytes {
+		text = text[:summaryPrefixBytes]
+	}
+	for len(text) > 0 && !utf8.ValidString(text) {
+		text = text[:len(text)-1]
+	}
+	snippet := strings.Join(strings.Fields(text), " ")
+	runes := []rune(snippet)
+	if len(runes) > 180 {
+		snippet = string(runes[:180]) + "…"
+	}
+	return strings.Clone(snippet)
 }
 
 // Browse searches in a single streamed scan instead of reopening the text cache
@@ -27,6 +77,9 @@ func (ix *Index) Browse(spaceID, query string) []Summary {
 	}
 	var result []Summary
 	terms := strings.Fields(strings.ToLower(query))
+	if len(terms) == 0 {
+		return ix.Summaries(spaceID)
+	}
 	add := func(space, path, text string) {
 		if spaceID != "" && space != spaceID {
 			return
@@ -46,20 +99,7 @@ func (ix *Index) Browse(spaceID, query string) []Summary {
 				tags = e.propertyTags
 			}
 		}
-		text = strings.TrimSpace(text)
-		// Bound processing and storage even when a note is very large.
-		if len(text) > 1024 {
-			text = text[:1024]
-			for !utf8.ValidString(text) {
-				text = text[:len(text)-1]
-			}
-		}
-		snippet := strings.Join(strings.Fields(text), " ")
-		runes := []rune(snippet)
-		if len(runes) > 180 {
-			snippet = string(runes[:180]) + "…"
-		}
-		result = append(result, Summary{Space: space, Path: path, Snippet: strings.Clone(snippet), Tags: ownTags(tags), Modified: ix.Modified(space, path)})
+		result = append(result, Summary{Space: space, Path: path, Snippet: summarySnippet(text), Tags: ownTags(tags), Modified: ix.Modified(space, path)})
 	}
 	ix.eachScan(nil, add, func(space, path string, text []byte) { add(space, path, string(text)) })
 	return result

@@ -118,8 +118,8 @@ func TestDeferStartupDefersNonEssentialWorkUntilAfterFirstFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if a.search.cacheLoaded || a.search.index != nil {
-		t.Fatalf("expected search cache load to be deferred before first frame: loaded=%v index=%v", a.search.cacheLoaded, a.search.index)
+	if !a.search.cacheLoaded || a.search.index == nil {
+		t.Fatalf("expected cached list metadata before first frame: loaded=%v index=%v", a.search.cacheLoaded, a.search.index)
 	}
 	if !a.launch.loadPlugins || len(a.installed) != 0 {
 		t.Fatalf("expected plugin scan to be deferred before first frame: loadPlugins=%v count=%d", a.launch.loadPlugins, len(a.installed))

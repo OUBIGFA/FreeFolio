@@ -409,8 +409,8 @@ func TestNavigationListLoadsBeforeSayingEmpty(t *testing.T) {
 	a.navigation.busy = false
 }
 
-// Deferred startup must not publish title-only rows before the tree and
-// search metadata arrive, regardless of which background task finishes first.
+// A warm start shows complete cached rows immediately. A cold start waits for
+// search metadata; an available index does not need to wait for the file tree.
 func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 	for _, treeFirst := range []bool{false, true} {
 		for _, cached := range []bool{false, true} {
@@ -446,15 +446,35 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 							savePNG(t, filepath.Join(dir, fmt.Sprintf("startup-%d-dark=%t-compact=%t-%s.png", width, cached, compact, stage)), tt)
 						}
 					}
+					var cachedRows *search.Summary
 					loading := func(stage string) {
 						t.Helper()
 						settle(tt)
 						shot(stage)
+						if cached || a.search.index != nil {
+							if !a.navigation.loaded || len(a.navigation.items) != 3 {
+								t.Fatalf("%s waited for scanning despite cached rows: %+v", stage, a.navigation.items)
+							}
+							if cachedRows != nil && cachedRows != &a.navigation.items[0] {
+								t.Fatalf("%s rebuilt an unchanged cached list", stage)
+							}
+							cachedRows = &a.navigation.items[0]
+							return
+						}
 						if a.navigation.loaded || len(a.navigation.items) != 0 || tt.HasText("没有符合搜索的项目") {
 							t.Fatalf("%s published an incomplete note list: loaded=%v items=%+v", stage, a.navigation.loaded, a.navigation.items)
 						}
 					}
 					loading("first-frame")
+					if cached {
+						if err := tt.Click("打开笔记 Startup"); err != nil {
+							t.Fatal(err)
+						}
+						tt.Frame()
+						if a.doc.rel != "Startup.md" || !a.treeLoading {
+							t.Fatal("cached note cannot open before background tree loading finishes")
+						}
+					}
 					// Hold the real background results at the window callback boundary.
 					trees, indexes := make(chan func(), 1), make(chan func(), 1)
 					a.readTreesAsync, a.launch.deferTree = true, false
@@ -483,6 +503,9 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					second()
 					settle(tt)
 					shot("ready")
+					if cached && cachedRows != &a.navigation.items[0] {
+						t.Fatal("startup verification rebuilt an unchanged cached list")
+					}
 					row, ok := tt.Find("打开笔记 Startup")
 					i := slices.IndexFunc(a.navigation.items, func(s search.Summary) bool { return s.Path == "Startup.md" })
 					if !ok || i < 0 || !strings.Contains(a.navigation.items[i].Snippet, "Startup summary") || !slices.Contains(a.navigation.items[i].Tags, "work") {
@@ -498,12 +521,79 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					apply()
 					settle(tt)
 					shot("refreshed")
+					if cached && cachedRows != &a.navigation.items[0] {
+						t.Fatal("unchanged refresh discarded cached list data")
+					}
 					if current, ok := tt.Find("打开笔记 Startup"); !ok || current != row {
 						t.Fatal("completed refresh moved the existing row")
 					}
 				})
 			}
 		}
+	}
+}
+
+func TestNavigationCachedListVerifiesChangesWithoutBlanking(t *testing.T) {
+	seed, _ := newTestApp(t)
+	if err := writeNative(root(seed), "Cached.md", "---\ntags: [before]\n---\n\nCached body"); err != nil {
+		t.Fatal(err)
+	}
+	seed.refreshSearch()
+	seed.saveState()
+	// Changes made while the application is closed must not delay the cached
+	// first frame, and must still arrive after background verification.
+	if err := writeNative(root(seed), "Cached.md", "---\ntags: [after]\n---\n\nChanged body with new length"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root(seed), "Journal", "Ideas.md")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeNative(root(seed), "Added.md", "New note"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := seed.cfg
+	cfg.DeferStartup = true
+	a, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.waitNavigationSave)
+	tt := ui.NewTester(a.View, 1600, 850)
+	tt.Frame()
+	if !a.navigation.loaded || !a.treeLoading || !tt.HasText("Cached body #before") {
+		t.Fatalf("first frame did not use the existing cache: %+v", a.navigation.items)
+	}
+	if _, ok := tt.Find("打开笔记 Ideas"); !ok {
+		t.Fatal("cache was replaced before file verification")
+	}
+	rows := &a.navigation.items[0]
+	results := make(chan func(), 1)
+	a.search.async = true
+	a.runAsync = func(fn func()) { results <- fn }
+	a.launch.deferSearch = false
+	a.refreshSearch()
+	settle(tt)
+	if !a.navigation.loaded || &a.navigation.items[0] != rows {
+		t.Fatal("pending verification discarded cached rows")
+	}
+	select {
+	case apply := <-results:
+		apply()
+	case <-time.After(10 * time.Second):
+		t.Fatal("background verification did not finish")
+	}
+	a.launch.deferTree = false
+	a.syncTree()
+	settle(tt)
+	if _, ok := tt.Find("打开笔记 Ideas"); ok {
+		t.Fatal("deleted note remained after verification")
+	}
+	if _, ok := tt.Find("打开笔记 Added"); !ok {
+		t.Fatal("new note was not added after verification")
+	}
+	i := slices.IndexFunc(a.navigation.items, func(s search.Summary) bool { return s.Path == "Cached.md" })
+	if i < 0 || !strings.Contains(a.navigation.items[i].Snippet, "Changed body") || !slices.Equal(a.navigation.items[i].Tags, []string{"after"}) {
+		t.Fatalf("modified note kept stale cached metadata: %+v", a.navigation.items)
 	}
 }
 

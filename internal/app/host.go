@@ -71,7 +71,7 @@ func (a *App) wirePanels() {
 func (a *App) navigationSpace() *space.Space  { return a.state.ActiveSpace() }
 func (a *App) navigationNodes() []*vault.Node { return a.docs }
 func (a *App) navigationLoading() bool {
-	return a.treeLoading || a.launch.deferSearch || a.search.busy && a.search.index == nil
+	return a.search.index == nil && (a.treeLoading || a.launch.deferSearch || a.search.busy)
 }
 func (a *App) navigationFolders() []string {
 	var out []string

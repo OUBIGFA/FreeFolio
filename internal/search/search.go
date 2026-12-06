@@ -54,6 +54,7 @@ type entry struct {
 	propertyTags []string
 	file         string
 	text         string
+	snippet      string // bounded list preview, also retained for disk-backed text
 	icon         string
 	links        []string // deduplicated [[link]] targets for O(1) backlink pre-filtering
 	tags         []string // deduplicated #tag names (first-seen casing) for RAM tag aggregation
@@ -146,6 +147,7 @@ func (d rootDoc) entryMetadata(ex Extracted) *entry {
 		links:        links,
 		tags:         tags,
 		metaReady:    true,
+		snippet:      summarySnippet(ex.Text),
 		textLen:      uint32(len(ex.Text)),
 		size:         d.size,
 		mod:          d.mod,
@@ -382,17 +384,19 @@ func RefreshToCache(prev *Index, roots []Root, cachePath string, extract Extract
 					return RefreshChangedWithFile(prev, roots, extract, extractFile)
 				}
 				e := &entry{
-					file:      old.file,
-					icon:      old.icon,
-					links:     links,
-					tags:      tags,
-					metaReady: true,
-					textOff:   off,
-					textLen:   n,
-					size:      old.size,
-					mod:       old.mod,
-					space:     old.space,
-					path:      old.path,
+					propertyTags: old.propertyTags,
+					snippet:      old.snippet,
+					file:         old.file,
+					icon:         old.icon,
+					links:        links,
+					tags:         tags,
+					metaReady:    true,
+					textOff:      off,
+					textLen:      n,
+					size:         old.size,
+					mod:          old.mod,
+					space:        old.space,
+					path:         old.path,
 				}
 				next.totalText += int64(n)
 				if !spilled && next.totalText > inlineTextBudget {

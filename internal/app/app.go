@@ -484,6 +484,14 @@ func New(cfg Config) (*App, error) {
 			return nil, err
 		}
 	}
+	// Cached list metadata is needed by the first frame. Loading this single
+	// snapshot never scans spaces; live file verification stays deferred.
+	if p := a.searchCachePath(); p != "" {
+		if cached, err := search.LoadCache(p); err == nil {
+			a.search.index = cached
+		}
+		a.search.cacheLoaded = true
+	}
 	a.updates.startUpdates()
 	if cfg.DeferStartup {
 		a.launch.migrateSpaces = true
@@ -499,12 +507,6 @@ func New(cfg Config) (*App, error) {
 			}
 		}
 		a.reloadPlugins()
-		if p := a.searchCachePath(); p != "" {
-			if cached, err := search.LoadCache(p); err == nil {
-				a.search.index = cached
-			}
-			a.search.cacheLoaded = true
-		}
 	}
 	a.recovery.prepare()
 	var prefetchCh chan startupDocPrefetch

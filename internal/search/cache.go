@@ -531,6 +531,7 @@ func LoadCache(path string) (*Index, error) {
 	}
 
 	var fixedBuf [20]byte
+	var preview [summaryPrefixBytes]byte
 	const maxReuseBuf = 256 << 10
 	var strBuf []byte
 	readStr := func() (string, bool) {
@@ -612,11 +613,15 @@ func LoadCache(path string) (*Index, error) {
 			return nil, errInvalidCache
 		}
 		textOff := read
-		var text string
+		var text, snippet string
 		if diskMode {
-			if !skipBytes(int64(textLen)) {
+			// Existing cache files already contain the preview prefix. Read only
+			// that prefix so the first list never scans entire cached bodies.
+			n := min(textLen, summaryPrefixBytes)
+			if !readInto(preview[:n]) || !skipBytes(int64(textLen-n)) {
 				return nil, errInvalidCache
 			}
+			snippet = summarySnippet(string(preview[:n]))
 		} else if textLen > 0 {
 			var dst []byte
 			if int(textLen) <= maxReuseBuf {
@@ -631,6 +636,7 @@ func LoadCache(path string) (*Index, error) {
 				return nil, errInvalidCache
 			}
 			text = string(dst)
+			snippet = summarySnippet(text)
 		}
 		if space == "" || relPath == "" {
 			continue
@@ -642,6 +648,7 @@ func LoadCache(path string) (*Index, error) {
 		e := &entry{
 			file:         file,
 			text:         text,
+			snippet:      snippet,
 			icon:         icon,
 			links:        links,
 			tags:         tags,

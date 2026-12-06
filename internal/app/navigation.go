@@ -165,8 +165,8 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		p.loaded = false
 		key = sp.ID + "\x00" + p.query + "\x00" + p.folder + "\x00" + p.tag + "\x00" + p.filter + "\x00" + p.sort + fmt.Sprint(sp.Pins) + fmt.Sprintf("%p", p.host.navigationNodes())
 	}
-	// The restored document and bare tree rows are only partial startup data.
-	// Publish the first list after both the tree and its search metadata arrive.
+	// Without a cache, the restored document and bare tree rows are partial.
+	// A cached index can supply the complete list before file verification.
 	if !p.loaded && p.host.navigationLoading() {
 		return
 	}
@@ -179,7 +179,7 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 	for _, node := range p.host.navigationNodes() {
 		nodes = append(nodes, *node)
 	}
-	p.host.backgroundResult(func() func() {
+	work := func() func() {
 		all := ix.Summaries(spaceID)
 		byPath := map[string]search.Summary{}
 		for _, item := range all {
@@ -250,10 +250,29 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		return func() {
 			p.busy = false
 			if current := p.host.navigationSpace(); current != nil && current.ID == spaceID {
-				p.all, p.items, p.loaded = all, items, true
+				// Verification of unchanged files must retain the displayed data,
+				// including its row identities and scroll state.
+				same := func(a, b search.Summary) bool {
+					return a.Space == b.Space && a.Path == b.Path && a.Snippet == b.Snippet &&
+						a.Modified.Equal(b.Modified) && a.Created.Equal(b.Created) && slices.Equal(a.Tags, b.Tags)
+				}
+				if !slices.EqualFunc(p.all, all, same) {
+					p.all = all
+				}
+				if !slices.EqualFunc(p.items, items, same) {
+					p.items = items
+				}
+				p.loaded = true
 			}
 		}
-	})
+	}
+	// The default list uses only in-memory previews and dates. Build it in
+	// this frame so a warm start or space switch never flashes a loading row.
+	if !p.loaded && query == "" && order != "created" && order != "created-oldest" {
+		work()()
+	} else {
+		p.host.backgroundResult(work)
+	}
 }
 
 func (p *navigationPanel) tools(c *ui.Context) {
