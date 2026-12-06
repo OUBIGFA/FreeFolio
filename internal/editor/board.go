@@ -203,6 +203,7 @@ func (b *Board) selectIDs(ids []string) {
 }
 func (b *Board) changed(o BoardOptions) {
 	b.revision++
+	b.pruneStaleCaches()
 	if o.OnChange != nil {
 		o.OnChange()
 	}
@@ -249,6 +250,47 @@ func (b *Board) cleanSelection() {
 		e := b.Scene.ElementByID(id)
 		if e == nil || e.IsDeleted {
 			delete(b.Selected, id)
+		}
+	}
+	b.pruneStaleCaches()
+}
+
+func (b *Board) pruneStaleCaches() {
+	if b.Scene == nil {
+		return
+	}
+	alive := func(id string) bool {
+		e := b.Scene.ElementByID(id)
+		return e != nil && !e.IsDeleted
+	}
+	for id := range b.paths {
+		if !alive(id) {
+			delete(b.paths, id)
+		}
+	}
+	for id := range b.texts {
+		if !alive(id) {
+			delete(b.texts, id)
+		}
+	}
+	for id := range b.bounds {
+		if !alive(id) {
+			delete(b.bounds, id)
+		}
+	}
+	for id := range b.ai.nodes {
+		if !alive(id) {
+			delete(b.ai.nodes, id)
+		}
+	}
+	for id := range b.ai.bufs {
+		if !alive(id) {
+			delete(b.ai.bufs, id)
+		}
+	}
+	for id := range b.ai.history {
+		if !alive(id) {
+			delete(b.ai.history, id)
 		}
 	}
 }
@@ -781,6 +823,12 @@ func (b *Board) Close() {
 	b.imageWanted = nil
 	b.before = nil
 	b.editing = nil
+	for _, preview := range b.libraryPreviews {
+		if preview != nil {
+			preview.Close()
+		}
+	}
+	b.libraryPreviews = nil
 	b.StopAI()
 	for _, v := range b.ai.videos {
 		v.Close()

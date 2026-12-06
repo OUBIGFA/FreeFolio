@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"image"
+	"image/draw"
 	"math"
 
 	"github.com/fogleman/fauxgl"
@@ -13,23 +14,30 @@ import (
 type View struct {
 	Width, Height        int
 	Yaw, Pitch, Distance float64
+	PanX, PanY           float64
 	Wireframe            bool
 	Interactive          bool
 }
 
-// Render uses the prepared LOD only during interaction; a settled view preserves
-// every triangle. Cancellation is checked between small batches of triangles.
+// Render renders one frame using hardware GPU (gogpu/wgpu) when available and
+// falls back to the pure-Go CPU rasterizer otherwise.
 func (m *Model) Render(ctx context.Context, v View) (*image.NRGBA, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if v.Width < 1 || v.Height < 1 || v.Width > 1600 || v.Height > 1600 || !finite(v.Yaw) || !finite(v.Pitch) || !finite(v.Distance) {
-		return nil, errors.New("invalid 3D viewport")
+	if err := validateView(v); err != nil {
+		return nil, err
 	}
-	d := math.Max(1.25, math.Min(12, v.Distance))
-	pitch := math.Max(-1.5, math.Min(1.5, v.Pitch))
-	eye := fauxgl.V(math.Sin(v.Yaw)*math.Cos(pitch)*d, math.Sin(pitch)*d, math.Cos(v.Yaw)*math.Cos(pitch)*d)
-	view := fauxgl.Perspective(45, float64(v.Width)/float64(v.Height), .01, 40).Mul(fauxgl.LookAt(eye, fauxgl.V(0, 0, 0), fauxgl.V(0, 1, 0)))
+	if im, err := renderOneShotGPU(ctx, m, v); err == nil {
+		return im, nil
+	}
+	return m.renderCPU(ctx, v)
+}
+
+// renderCPU is the pure-Go software fallback used when no GPU adapter is present.
+func (m *Model) renderCPU(ctx context.Context, v View) (*image.NRGBA, error) {
+	eye, target := cameraVectors(v)
+	view := fauxgl.Perspective(45, float64(v.Width)/float64(v.Height), .01, 40).Mul(fauxgl.LookAt(eye, target, fauxgl.V(0, 1, 0)))
 	normalize := fauxgl.Scale(fauxgl.V(1/m.radius, 1/m.radius, 1/m.radius)).Mul(fauxgl.Translate(m.center.Negate()))
 	dc := fauxgl.NewContext(v.Width, v.Height)
 	dc.Cull = fauxgl.CullNone
@@ -102,4 +110,59 @@ func (s materialShader) Fragment(v fauxgl.Vertex) fauxgl.Color {
 		return v.Color
 	}
 	return s.PhongShader.Fragment(v)
+}
+
+func validateView(v View) error {
+	if v.Width < 1 || v.Height < 1 || v.Width > 1600 || v.Height > 1600 || !finite(v.Yaw) || !finite(v.Pitch) || !finite(v.Distance) || !finite(v.PanX) || !finite(v.PanY) {
+		return errors.New("invalid 3D viewport")
+	}
+	return nil
+}
+
+func cameraVectors(v View) (eye, target fauxgl.Vector) {
+	d := math.Max(1.25, math.Min(12, v.Distance))
+	pitch := math.Max(-1.5, math.Min(1.5, v.Pitch))
+	offset := fauxgl.V(math.Sin(v.Yaw)*math.Cos(pitch)*d, math.Sin(pitch)*d, math.Cos(v.Yaw)*math.Cos(pitch)*d)
+	forward := offset.Negate().Normalize()
+	right := forward.Cross(fauxgl.V(0, 1, 0)).Normalize()
+	up := right.Cross(forward).Normalize()
+	panX := math.Max(-4, math.Min(4, v.PanX))
+	panY := math.Max(-4, math.Min(4, v.PanY))
+	target = right.MulScalar(panX).Add(up.MulScalar(panY))
+	eye = target.Add(offset)
+	return eye, target
+}
+
+func nrgbaToRGBA(src *image.NRGBA, dst *image.RGBA) *image.RGBA {
+	w, h := src.Bounds().Dx(), src.Bounds().Dy()
+	if dst == nil || dst.Bounds().Dx() != w || dst.Bounds().Dy() != h {
+		dst = image.NewRGBA(image.Rect(0, 0, w, h))
+	}
+	for i := 0; i < len(src.Pix); i += 4 {
+		a := uint32(src.Pix[i+3])
+		if a == 255 {
+			dst.Pix[i] = src.Pix[i]
+			dst.Pix[i+1] = src.Pix[i+1]
+			dst.Pix[i+2] = src.Pix[i+2]
+			dst.Pix[i+3] = 255
+		} else if a == 0 {
+			dst.Pix[i], dst.Pix[i+1], dst.Pix[i+2], dst.Pix[i+3] = 0, 0, 0, 0
+		} else {
+			dst.Pix[i] = uint8((uint32(src.Pix[i])*a + 127) / 255)
+			dst.Pix[i+1] = uint8((uint32(src.Pix[i+1])*a + 127) / 255)
+			dst.Pix[i+2] = uint8((uint32(src.Pix[i+2])*a + 127) / 255)
+			dst.Pix[i+3] = uint8(a)
+		}
+	}
+	return dst
+}
+
+func toNRGBA(src image.Image) *image.NRGBA {
+	if nrgba, ok := src.(*image.NRGBA); ok && nrgba.Rect.Min.X == 0 && nrgba.Rect.Min.Y == 0 && nrgba.Stride == nrgba.Rect.Dx()*4 {
+		return nrgba
+	}
+	b := src.Bounds()
+	dst := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
+	return dst
 }

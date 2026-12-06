@@ -263,9 +263,16 @@ func Test3DMDZipPreservesHistoryAndOpensModel(t *testing.T) {
 	if count != 2 {
 		t.Fatalf("history models missing: %d", count)
 	}
+	var opened *fakeWindow
 	a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
-		return &fakeWindow{title: title, view: view, close: close}
+		opened = &fakeWindow{title: title, view: view, close: close}
+		return opened
 	}
+	t.Cleanup(func() {
+		if opened != nil {
+			opened.close()
+		}
+	})
 	a.open("Models.mdz")
 	settle(tt)
 	a.mdzFiles.mdzOpenLink(a.doc, modelPath)

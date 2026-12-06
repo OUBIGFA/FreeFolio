@@ -240,3 +240,40 @@ func TestTrellis2GenerationChecksNodesAndReturnsGLB(t *testing.T) {
 		}
 	}
 }
+
+func TestPixal3DMultiViewGraphAndUnsupportedModels(t *testing.T) {
+	if nodes := Model3DMultiViewNodes("pixal3d"); len(nodes) == 0 {
+		t.Fatal("expected Pixal3D multi-view required nodes")
+	}
+	for _, unsupported := range []string{"trellis2", "hunyuan3d-2.1"} {
+		if nodes := Model3DMultiViewNodes(unsupported); len(nodes) != 0 {
+			t.Fatalf("%s should not declare multi-view nodes: %v", unsupported, nodes)
+		}
+	}
+
+	graph, err := pixal3DMultiViewGraph(map[string]string{
+		"front": "front.png",
+		"left":  "left.png",
+		"back":  "back.png",
+		"right": "right.png",
+	}, ComfyOptions{}, model3d.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cond := graph["condition"].(map[string]any)
+	if cond["class_type"] != "Pixal3DMultiViewConditioning" {
+		t.Fatalf("expected Pixal3DMultiViewConditioning, got %v", cond["class_type"])
+	}
+	inputs := cond["inputs"].(map[string]any)
+	for _, view := range []string{"front", "left", "back", "right"} {
+		if _, ok := inputs[view]; !ok {
+			t.Fatalf("missing view input %q in multi-view conditioning", view)
+		}
+		if _, ok := graph["crop_"+view]; !ok {
+			t.Fatalf("missing crop node for %q", view)
+		}
+	}
+	if _, err := pixal3DMultiViewGraph(map[string]string{}, ComfyOptions{}, model3d.Options{}); err == nil {
+		t.Fatal("empty multi-view input should be rejected")
+	}
+}

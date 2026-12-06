@@ -11,8 +11,17 @@
 
 | 模型 | 特点 |
 | --- | --- |
-| TRELLIS.2 | 微软 4B 模型，图片生成带 PBR 贴图的模型 |
-| Pixal3D | 腾讯 ARC 基于 TRELLIS.2 的模型，按像素对齐图片，形状更贴近原图；另用 MoGe 估计拍摄视角 |
+| TRELLIS.2 | 微软 4B 模型，图片生成带 PBR 贴图的模型；仅支持单图输入 |
+| Pixal3D | 腾讯 ARC 基于 TRELLIS.2 的模型，按像素对齐图片，形状更贴近原图；单图时用 MoGe 估计拍摄视角，接入多张正/左/后/右视图时自动切换 ComfyUI 内置 `Pixal3DMultiViewConditioning` 多视图工作流 |
+
+## 多视图支持
+
+在白板侧栏的“3D”分组可直接添加“多视图 3D”节点，或在已有 3D 节点选择本地 Pixal3D / 云端 Hy3D 3.6（多视图模式），节点显示“正视图 / 左视图 / 后视图 / 右视图”四个图片接口：
+
+- **Pixal3D（本地）**：支持单图或多视图；仅接正视图时走单图 `Pixal3DConditioning`，接 2–4 张视角图时走 ComfyUI 内置 `Pixal3DMultiViewConditioning`（各视角各自经 BiRefNet 抠图并裁剪）
+- **Hy3D 3.6（云端）**：支持多视图；白板接口图片直接以 Base64 提交，也支持在设置中填写最多八个视角的 HTTPS 网址
+- **TRELLIS.2（本地）**：ComfyUI 内置 `Trellis2Conditioning` 仅支持单图，无内置多视图节点
+- **Hunyuan3D 2.1（本地）**：已接入权重为单图几何模型，不支持多视图
 
 ## 参数
 

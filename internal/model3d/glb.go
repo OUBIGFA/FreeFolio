@@ -40,6 +40,7 @@ type part struct {
 	transform          fauxgl.Matrix
 	color              fauxgl.Color
 	texture            fauxgl.Texture
+	textureImg         *image.NRGBA
 	unlit              bool
 }
 
@@ -365,6 +366,9 @@ func readPart(d *gltf.Document, p *gltf.Primitive, textures map[int]fauxgl.Textu
 						return out, err
 					}
 					textures[id] = out.texture
+				}
+				if imgTex, ok := out.texture.(*fauxgl.ImageTexture); ok && imgTex.Image != nil {
+					out.textureImg = toNRGBA(imgTex.Image)
 				}
 			}
 		}

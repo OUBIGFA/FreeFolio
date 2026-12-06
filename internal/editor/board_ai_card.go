@@ -24,6 +24,35 @@ func (b *Board) aiInlineActive() bool {
 	return b.options.AI != nil && b.Zoom >= aiInlineMinZoom
 }
 
+func (b *Board) aiPromptExpanded(e *whiteboard.Element, n *whiteboard.AINode) bool {
+	if e == nil || n == nil || n.Role != whiteboard.AIPrompt || b.Zoom >= 0.85 {
+		return false
+	}
+	s := b.aiState()
+	disabled := e.Locked || b.ReadOnly
+	return s.inlineFocused == e.ID || (b.Selected[e.ID] && len(b.Selected) == 1 && !disabled)
+}
+
+func (b *Board) aiPromptExpandedRect(e *whiteboard.Element, n *whiteboard.AINode) ui.Rect {
+	x, y, w, h := b.canvasRect(e.X, e.Y, e.W, e.H)
+	ew := max(w, float32(296))
+	eh := max(h, float32(172))
+	if b.lastRect.W > 24 {
+		ew = min(ew, b.lastRect.W-16)
+	}
+	if b.lastRect.H > 24 {
+		eh = min(eh, b.lastRect.H-16)
+	}
+	ex, ey := x, y
+	if b.lastRect.W > 0 {
+		ex = min(max(float32(8), ex), max(float32(8), b.lastRect.W-ew-8))
+	}
+	if b.lastRect.H > 0 {
+		ey = min(max(float32(8), ey), max(float32(8), b.lastRect.H-eh-8))
+	}
+	return ui.Rect{X: ex, Y: ey, W: ew, H: eh}
+}
+
 // aiSlotLabel is a slot's name in the interface.
 func aiSlotLabel(sl whiteboard.AISlot) string {
 	if sl.Number > 0 {
@@ -79,6 +108,9 @@ func (b *Board) aiSlotUsable(nodeID string, typ string, input bool) bool {
 
 // paintAINode draws a node as a card in the element's local coordinates.
 func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, dark bool, zoom float32) {
+	if b.aiPainting && b.aiPromptExpanded(e, n) {
+		return
+	}
 	s := b.aiState()
 	w, h := float32(e.W), float32(e.H)
 	pal := aiNodePalette(n.Kind(), dark)
@@ -523,6 +555,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 		if n.Role == whiteboard.AIPrompt {
 			r := l.widgets
 			if r.W >= 80 && r.H >= 24 {
+				pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 				buf := b.aiNodeBuf(e, n)
 				focusPrompt := func(el ui.Element) {
 					if s.focusInstruction && b.Selected[id] && len(b.Selected) == 1 && !disabled {
@@ -542,37 +575,31 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						b.RequestFocus = true
 					}
 				}
-				activePrompt := s.inlineFocused == id || (b.Selected[id] && len(b.Selected) == 1 && !disabled)
 				switch {
-				case b.Zoom < 0.85 && activePrompt:
-					ew := max(r.W*z, float32(260))
-					eh := max(r.H*z, float32(120))
-					if b.lastRect.W > 24 {
-						ew = min(ew, b.lastRect.W-16)
-					}
-					if b.lastRect.H > 24 {
-						eh = min(eh, b.lastRect.H-16)
-					}
-					ex := x + r.X*z
-					ey := y + r.Y*z
-					if b.lastRect.W > 0 {
-						ex = min(max(float32(8), ex), max(float32(8), b.lastRect.W-ew-8))
-					}
-					if b.lastRect.H > 0 {
-						ey = min(max(float32(8), ey), max(float32(8), b.lastRect.H-eh-8))
-					}
-					box := ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(ex).Top(ey).Size(ew, eh).Padding(4).Radius(8).
-						Background(st.surface).Border(1, o.Theme.Accent.Alpha(0.55)).Shadow(0, 8, 24, 0, floatShadow(o.Theme.Dark))
+				case b.aiPromptExpanded(e, n):
+					rect := b.aiPromptExpandedRect(e, n)
+					box := ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(aiCardRadius).
+						Background(pal.cardBg).Border(1.5, pal.accent).Shadow(0, 8, 24, 0, floatShadow(o.Theme.Dark))
 					box.Children(func() {
-						el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
-						if el.Hovered() {
-							s.hoverTextArea = true
-						}
-						focusPrompt(el)
+						ui.Row(c.Key("ai-inline-head-"+id)).Height(32).Padding(0, 12, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+							if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
+								ui.Icon(c, icon).FontSize(14).TextColor(aiCategoryColor(aiRoleTone(n.Role), o.Theme.Dark)).Shrink(0)
+							}
+							ui.Text(c, cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))).FontSize(13).FontWeight(600).TextColor(pal.ink).Grow(1).MinWidth(0).SingleLine()
+						})
+						ui.Column(c.Key("ai-inline-body-"+id)).Grow(1).Padding(0, 10, 10, 10).Children(func() {
+							ui.Column(c.Key("ai-inline-inset-"+id)).Grow(1).Radius(8).Background(pal.mediaBg).Padding(8, 10, 8, 10).Children(func() {
+								el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).TextColor(pal.ink).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
+								if el.Hovered() {
+									s.hoverTextArea = true
+								}
+								focusPrompt(el)
+							})
+						})
 					})
 				case fullWidgets:
-					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(8).Children(func() {
-						el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
+					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Radius(8).Background(pal.mediaBg).Padding(8, 10, 8, 10).Children(func() {
+						el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).TextColor(pal.ink).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
 						if el.Hovered() {
 							s.hoverTextArea = true
 						}
@@ -694,7 +721,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						ph = i18n.T("描述视频画面或动作")
 					}
 					// Match the reserved area, including the text area's native minimum.
-					el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(ph).FontSize(12).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
+					el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
 					if el.Hovered() {
 						s.hoverTextArea = true
 					}

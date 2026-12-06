@@ -52,7 +52,9 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 	short := height < 600
 	if n.Connection == "comfyui-3d" {
 		hint := "连接一张图片，在本机生成几何模型"
-		if trellis3D(n.Model) {
+		if n.Model == "pixal3d" {
+			hint = "支持单图或正、左、后、右多视图连线，在本机生成带 PBR 贴图的模型"
+		} else if trellis3D(n.Model) {
 			hint = "连接一张图片，在本机生成带 PBR 贴图的模型"
 		}
 		ui.Text(c, i18n.T(hint)).FontSize(12).TextColor(o.Theme.TextMuted)
@@ -62,7 +64,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 		ui.Text(c, i18n.T("云端生成可能计费，停止等待不会取消云端任务")).FontSize(12).TextColor(o.Theme.TextMuted)
 	}
 	mode := cmpOr(n.Params.Geometry.Input, "text")
-	if v := threeDChoice(c, o, "3d-input", "输入方式", mode, []string{"text", "image", "multi"}, translated("文字", "单张图片", "多视图网址"), disabled); v != mode {
+	if v := threeDChoice(c, o, "3d-input", "输入方式", mode, []string{"text", "image", "multi"}, translated("文字", "单张图片", "多视图"), disabled); v != mode {
 		b.updateAINode(o, id, func(n *whiteboard.AINode) {
 			n.Params.Geometry.Input = v
 			if v != "text" {
@@ -83,7 +85,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 		if mode == "multi" {
 			count = 8
 			if !short {
-				ui.Text(c, i18n.T("提供正视图和至少一个其他视角，仅接受 HTTPS 图片网址")).FontSize(12).TextColor(o.Theme.TextMuted)
+				ui.Text(c, i18n.T("可直接连接正、左、后、右视图图片，或填写 HTTPS 图片网址")).FontSize(12).TextColor(o.Theme.TextMuted)
 			}
 		} else {
 			ui.Text(c, i18n.T("连接图片或填写网址，二选一")).FontSize(12).TextColor(o.Theme.TextMuted)
@@ -101,7 +103,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 					value = &x
 					b.ai.nativeText[key] = value
 				}
-				if ui.TextInput(c.Key(key), value).WidthPercent(100).Height(24).Label(i18n.T(labels[i])).Placeholder(i18n.T(labels[i])).Tooltip(i18n.T("提供正视图和至少一个其他视角，仅接受 HTTPS 图片网址")).Disabled(disabled).Changed() {
+				if ui.TextInput(c.Key(key), value).WidthPercent(100).Height(24).Label(i18n.T(labels[i])).Placeholder(i18n.T(labels[i])).Tooltip(i18n.T("可直接连接正、左、后、右视图图片，或填写 HTTPS 图片网址")).Disabled(disabled).Changed() {
 					b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Geometry.Views[i] = strings.TrimSpace(*value) })
 				}
 			}

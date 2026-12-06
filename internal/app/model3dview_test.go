@@ -24,6 +24,11 @@ func Test3DSettlesToFullDetailAndCancelsStaleDetail(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := &model3DWindow{model: model, view: model3d.View{Width: 800, Height: 600, Distance: 3}}
+	t.Cleanup(func() {
+		if w.session != nil {
+			w.session.Close()
+		}
+	})
 	tt := ui.NewTester(func(c *ui.Context) { mf.view(c, w) }, 900, 760)
 	tt.Frame()
 	mf.render(w)
@@ -46,16 +51,16 @@ func Test3DSettlesToFullDetailAndCancelsStaleDetail(t *testing.T) {
 	if bw != w.view.Width || bh != w.view.Height {
 		t.Fatalf("idle image stayed at interactive resolution: %dx%d", bw, bh)
 	}
-	before := w.bitmap
+	before := w.frameGen
 	mf.requestRender(w, w.view)
 	w.view.Yaw += .4
 	mf.render(w)
 	h.complete(t) // The old full frame must not replace the latest displayed image.
-	if w.bitmap != before {
+	if w.frameGen != before {
 		t.Fatal("superseded full-detail render replaced the display")
 	}
 	h.complete(t)
-	if w.bitmap == before {
+	if w.frameGen == before {
 		t.Fatal("interactive frame did not follow canceled detail")
 	}
 }
@@ -76,7 +81,7 @@ func Test3DCloseCancelsWorkAndReleasesImages(t *testing.T) {
 	for len(h.jobs) > 0 {
 		h.complete(t)
 	}
-	if w.model != nil || w.bitmap != nil || w.data != nil || len(mf.windows) != 0 {
+	if w.model != nil || w.session != nil || w.bitmap != nil || w.data != nil || len(mf.windows) != 0 {
 		t.Fatal("closed viewer retained images or unfinished work")
 	}
 }
@@ -94,9 +99,16 @@ func (h *queued3DHost) complete(t *testing.T) {
 
 func Test3DContinuousInputPublishesFrames(t *testing.T) {
 	a, _ := newTestApp(t)
+	var window *fakeWindow
 	a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
-		return &fakeWindow{title: title, view: view, close: close}
+		window = &fakeWindow{title: title, view: view, close: close}
+		return window
 	}
+	t.Cleanup(func() {
+		if window != nil {
+			window.close()
+		}
+	})
 	h := &queued3DHost{App: a}
 	mf := &model3DFeature{host: h}
 	mf.open("cube.glb", func() ([]byte, error) { return cube3D(t), nil })
@@ -105,15 +117,19 @@ func Test3DContinuousInputPublishesFrames(t *testing.T) {
 	}
 	w := mf.windows[0]
 	for frame := 0; frame < 4; frame++ {
-		before := w.bitmap
+		before := w.frameGen
+		firstBitmap := w.bitmap
 		mf.render(w)
 		for i := 0; i < 5; i++ {
 			w.view.Yaw += .1
 			mf.render(w)
 		}
 		h.complete(t)
-		if w.bitmap == nil || w.bitmap == before {
+		if w.bitmap == nil || w.frameGen == before {
 			t.Fatal("continuous input starved the displayed frame")
+		}
+		if firstBitmap != nil && w.bitmap != firstBitmap {
+			t.Fatal("frame update allocated a new bitmap instead of updating in place")
 		}
 	}
 	h.complete(t)

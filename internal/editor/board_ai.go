@@ -137,6 +137,7 @@ type BoardAIJob struct {
 	Node         whiteboard.AINode
 	Prompt       string
 	Images       []BoardAIImage
+	Views        map[string]BoardAIImage
 	Audio        []byte
 	Mask         *BoardAIImage
 	ModelFlow    *whiteboard.AIModelConfig
@@ -774,6 +775,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 
 	}
 	var images []BoardAIImage
+	var views map[string]BoardAIImage
 	var audio []byte
 	var mask *BoardAIImage
 	annotated := false
@@ -808,6 +810,25 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 			mask = &img
 		} else {
 			images = append(images, img)
+			if n.Role == whiteboard.AI3D {
+				viewKey := ""
+				switch group {
+				case "image":
+					viewKey = "front"
+				case "view_left":
+					viewKey = "left"
+				case "view_back":
+					viewKey = "back"
+				case "view_right":
+					viewKey = "right"
+				}
+				if viewKey != "" {
+					if views == nil {
+						views = map[string]BoardAIImage{}
+					}
+					views[viewKey] = img
+				}
+			}
 		}
 		return nil
 	}
@@ -934,7 +955,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		}
 		return res, nil
 	}
-	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Audio: audio, Mask: mask, ModelFlow: modelFlow}
+	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Mask: mask, ModelFlow: modelFlow}
 	if modelFlow != nil {
 		job.Node.Connection, job.Node.Model = modelFlow.Connection, modelFlow.Model
 	}

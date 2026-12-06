@@ -93,6 +93,13 @@ func nativeBoardPath(ops []rough.Op, scale float32) *ui.Path {
 	}
 	return p
 }
+func boardPathScale(zoom float32) float32 {
+	if zoom <= 0.125 {
+		return 0.125
+	}
+	return float32(math.Pow(2, math.Ceil(math.Log2(float64(zoom)))))
+}
+
 func (b *Board) elementPaths(e *whiteboard.Element, scale float32) []boardPath {
 	version, nonce := e.ShapeRevision()
 	c, ok := b.paths[e.ID]
@@ -234,10 +241,15 @@ func (b *Board) paint(p *ui.Painter, r ui.Rect, dark bool, controls bool) {
 	p.Fill(r, boardColor(b.Scene.AppState.ViewBackgroundColor, dark), 0)
 	if b.ShowGrid && controls {
 		step := b.Scene.AppState.GridSize * b.Zoom
-		if step >= 5 {
+		if step > 0 {
+			for step < 16 {
+				step *= 2
+			}
 			dot := boardColor("#ced4da", dark).Alpha(0.7)
-			for x := math.Mod(b.PanX, step); x < float64(r.W); x += step {
-				for y := math.Mod(b.PanY, step); y < float64(r.H); y += step {
+			startX := math.Mod(math.Mod(b.PanX, step)+step, step)
+			startY := math.Mod(math.Mod(b.PanY, step)+step, step)
+			for x := startX; x < float64(r.W); x += step {
+				for y := startY; y < float64(r.H); y += step {
 					p.Fill(ui.Rect{X: r.X + float32(x), Y: r.Y + float32(y), W: 1.5, H: 1.5}, dot, 0.75)
 				}
 			}
@@ -326,6 +338,16 @@ func (b *Board) paintDenseScene(p *ui.Painter, r ui.Rect, dark bool, viewport wh
 		}
 		signature ^= h
 	}
+	for id, on := range b.Selected {
+		if !on {
+			continue
+		}
+		h := uint64(0x9e3779b97f4a7c15)
+		for _, ch := range id {
+			h = h*31 + uint64(ch)
+		}
+		signature ^= h
+	}
 	// Node cards show run state and loaded results outside the scene.
 	for id, r := range b.ai.runs {
 		h := uint64(len(r.stream))
@@ -381,15 +403,16 @@ func (b *Board) paintElement(p *ui.Painter, e *whiteboard.Element, dark bool, zo
 				b.paintAINode(p, e, n, dark, zoom)
 				return
 			}
-			if paths := b.elementPaths(e, zoom); len(paths) > 0 {
-				p.Transform(ui.Scaling(1/zoom, 1/zoom), 0, 0, func() {
+			pathScale := boardPathScale(zoom)
+			if paths := b.elementPaths(e, pathScale); len(paths) > 0 {
+				p.Transform(ui.Scaling(1/pathScale, 1/pathScale), 0, 0, func() {
 					for _, path := range paths {
 						s := path.style
 						if s.Fill != "" && s.Fill != "transparent" {
 							p.FillPath(path.path, boardColor(s.Fill, dark).Alpha(float32(s.Opacity)))
 						}
 						if s.Stroke != "" && s.Stroke != "transparent" && s.Stroke != "none" {
-							p.StrokePath(path.path, float32(s.Width)*zoom, boardColor(s.Stroke, dark).Alpha(float32(s.Opacity)))
+							p.StrokePath(path.path, float32(s.Width)*pathScale, boardColor(s.Stroke, dark).Alpha(float32(s.Opacity)))
 						}
 					}
 				})
@@ -428,9 +451,14 @@ func (b *Board) paintSelection(p *ui.Painter, r ui.Rect, dark bool) {
 	color := boardColor("#6965db", dark)
 	ids := b.SelectedIDs()
 	if len(ids) > 0 {
+		var singleEl *whiteboard.Element
 		var singleAI *whiteboard.AINode
 		if len(ids) == 1 {
-			singleAI = b.aiNode(b.Scene.ElementByID(ids[0]))
+			singleEl = b.Scene.ElementByID(ids[0])
+			singleAI = b.aiNode(singleEl)
+		}
+		if singleAI != nil && b.aiPromptExpanded(singleEl, singleAI) {
+			return
 		}
 		bounds := whiteboard.SelectionBounds(b.Scene, ids)
 		x, y := b.screenPoint(whiteboard.Point{bounds.X, bounds.Y})

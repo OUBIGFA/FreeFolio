@@ -172,3 +172,38 @@ func TestTrellis3DSettingsShowOnlyWorkflowControls(t *testing.T) {
 		t.Fatal("shape-only still shows texture size")
 	}
 }
+
+func TestAI3DMultiViewSidebarItem(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	o := BoardOptions{
+		AI: &BoardAI{
+			Models: func(role whiteboard.AIRole) []BoardAIModel {
+				if role == whiteboard.AI3D {
+					return []BoardAIModel{{Connection: "comfyui-3d", Model: "pixal3d", Name: "Pixal3D"}}
+				}
+				return nil
+			},
+		},
+	}
+	items, _, _ := b.aiBarCatalog(o)
+	var found *aiBarItem
+	for i := range items {
+		if items[i].key == "ai-3d-multiview" {
+			found = &items[i]
+			break
+		}
+	}
+	if found == nil || found.group != i18n.T("3D") {
+		t.Fatalf("missing ai-3d-multiview item in 3D group: %+v", found)
+	}
+	found.run()
+	ids := b.SelectedIDs()
+	if len(ids) != 1 {
+		t.Fatalf("expected 1 inserted node, got %v", ids)
+	}
+	n := b.aiNode(b.Scene.ElementByID(ids[0]))
+	if n == nil || n.Role != whiteboard.AI3D || n.Params.Geometry.Input != "multi" || !n.SupportsMultiView3D() {
+		t.Fatalf("inserted multi-view 3D node not configured: %+v", n)
+	}
+}

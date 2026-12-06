@@ -4,6 +4,10 @@ go 1.27.3
 
 require (
 	github.com/fogleman/simplify v0.0.0-20170216171241-d32f302d5046 // indirect
+	github.com/go-webgpu/goffi v0.6.8 // indirect
+	github.com/go-webgpu/webgpu v0.5.5 // indirect
+	github.com/gogpu/gpucontext v0.32.1 // indirect
+	github.com/gogpu/naga v0.22.7 // indirect
 	github.com/hajimehoshi/go-mp3 v0.3.4 // indirect
 	github.com/hhrutter/tiff v1.0.7 // indirect
 	github.com/icza/bitio v1.1.0 // indirect
@@ -27,6 +31,8 @@ require (
 	github.com/getcharzp/onnxruntime_purego v1.28.0
 	github.com/go-jose/go-jose/v4 v4.1.4
 	github.com/go-text/typesetting v0.3.5
+	github.com/gogpu/gputypes v0.9.2
+	github.com/gogpu/wgpu v0.35.6
 	github.com/mewkiz/flac v1.0.14
 	github.com/pdfcpu/pdfcpu v0.16.4
 	github.com/qmuntal/gltf v0.29.0

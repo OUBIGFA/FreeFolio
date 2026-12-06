@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -163,6 +165,42 @@ func TestHunyuan3DRejectsInvalidInputsBeforeSending(t *testing.T) {
 	} {
 		if _, err := s.Generate3D(context.Background(), r, nil); err == nil {
 			t.Fatalf("invalid input accepted: %+v", r)
+		}
+	}
+}
+
+func TestHunyuan3DMultiViewBase64Payload(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 128, 128))); err != nil {
+		t.Fatal(err)
+	}
+	img := buf.Bytes()
+	body, err := threeDBody(ThreeDRequest{
+		Image: img,
+		ViewImages: map[string][]byte{
+			"left":  img,
+			"back":  img,
+			"right": img,
+		},
+		Options: model3d.Options{Input: "multi"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := body["image_base64"]; !ok {
+		t.Fatal("missing front image_base64 in multi-view payload")
+	}
+	views, ok := body["multi_view_images"].([]any)
+	if !ok || len(views) != 3 {
+		t.Fatalf("multi_view_images = %#v, want 3 views", body["multi_view_images"])
+	}
+	for _, raw := range views {
+		item, ok := raw.(map[string]string)
+		if !ok {
+			t.Fatalf("unexpected multi-view item type: %T", raw)
+		}
+		if item["view_type"] == "" || item["view_image_base64"] == "" {
+			t.Fatalf("incomplete multi-view item: %+v", item)
 		}
 	}
 }

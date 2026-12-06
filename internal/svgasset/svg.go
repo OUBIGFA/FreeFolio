@@ -10,6 +10,38 @@ import (
 	"strings"
 )
 
+// IsSVG reports whether b begins with an XML/SVG text document rather than a
+// binary raster image whose metadata chunks (such as C2PA manifests) may embed
+// an inline <svg> icon.
+func IsSVG(b []byte) bool {
+	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
+	b = bytes.TrimLeft(b, " \t\r\n")
+	if len(b) == 0 || b[0] != '<' {
+		return false
+	}
+	head := b[:min(len(b), 1024)]
+	if bytes.IndexByte(head, 0) >= 0 {
+		return false
+	}
+	lower := bytes.ToLower(head)
+	for offset := 0; offset < len(lower); {
+		idx := bytes.Index(lower[offset:], []byte("<svg"))
+		if idx < 0 {
+			return false
+		}
+		after := offset + idx + len("<svg")
+		if after == len(lower) {
+			return true
+		}
+		switch lower[after] {
+		case ' ', '\t', '\r', '\n', '>', '/', ':':
+			return true
+		}
+		offset = after
+	}
+	return false
+}
+
 func Validate(b []byte) error {
 	if len(b) == 0 || len(b) > 8<<20 {
 		return errors.New("SVG must contain 1 byte to 8 MiB")

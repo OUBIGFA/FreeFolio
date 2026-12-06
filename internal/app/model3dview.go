@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"image"
 	"math"
 	"path"
 	"strings"
@@ -29,7 +30,11 @@ type model3DWindow struct {
 	name                  string
 	data                  []byte
 	model                 *model3d.Model
+	session               *model3d.Session
 	bitmap                *ui.Bitmap
+	frameBuf              *image.RGBA
+	spareBuf              *image.RGBA
+	frameGen              uint64
 	view                  model3d.View
 	requested, rendering  model3d.View
 	cancel, cancelPreview context.CancelFunc
@@ -37,6 +42,9 @@ type model3DWindow struct {
 	preparing             bool
 	err                   string
 	width, height         int
+	pixelScale            float32
+	panDrag               bool
+	panX, panY            float32
 	now, refineAt         time.Time
 }
 
@@ -53,7 +61,11 @@ func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
 		if w.cancelPreview != nil {
 			w.cancelPreview()
 		}
-		w.data, w.model, w.bitmap = nil, nil, nil
+		if w.session != nil {
+			w.session.Close()
+			w.session = nil
+		}
+		w.data, w.model, w.bitmap, w.frameBuf, w.spareBuf = nil, nil, nil, nil, nil
 		for i, v := range mf.windows {
 			if v == w {
 				mf.windows = append(mf.windows[:i], mf.windows[i+1:]...)
@@ -65,22 +77,32 @@ func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
 	mf.host.backgroundResult(func() func() {
 		data, err := read()
 		var model *model3d.Model
+		var session *model3d.Session
 		if err == nil {
 			model, err = model3d.ParseContext(ctx, data)
+		}
+		if err == nil && model != nil {
+			session, _ = model.NewSession()
 		}
 		cancel()
 		return func() {
 			if w.closed {
+				if session != nil {
+					session.Close()
+				}
 				return
 			}
 			w.loading = false
 			w.data = data
 			w.model = model
+			w.session = session
 			if err != nil {
 				w.err = err.Error()
 			} else {
 				mf.render(w)
-				mf.prepare(w)
+				if !session.GPU() {
+					mf.prepare(w)
+				}
 			}
 			mf.redraw(w)
 		}
@@ -118,6 +140,13 @@ func (mf *model3DFeature) redraw(w *model3DWindow) {
 	}
 }
 func (mf *model3DFeature) render(w *model3DWindow) {
+	if w.session != nil && w.session.GPU() {
+		w.refineAt = time.Time{}
+		view := w.view
+		view.Interactive = false
+		mf.requestRender(w, view)
+		return
+	}
 	w.refineAt = w.now.Add(180 * time.Millisecond)
 	view := w.view
 	view.Interactive = true
@@ -137,7 +166,7 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 	if w.busy {
 		// Finish short interactive frames so continuous input cannot starve the
 		// display. Only a superseded full-detail frame is worth canceling.
-		if !w.rendering.Interactive && w.rendering != view && w.cancel != nil {
+		if (w.session == nil || !w.session.GPU()) && !w.rendering.Interactive && w.rendering != view && w.cancel != nil {
 			w.cancel()
 		}
 		return
@@ -145,10 +174,20 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 	w.busy = true
 	w.rendering = view
 	model := w.model
+	session := w.session
+	buf := w.spareBuf
+	w.spareBuf = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
 	mf.host.backgroundResult(func() func() {
-		im, err := model.Render(ctx, view)
+		var rgba *image.RGBA
+		var im *image.NRGBA
+		var err error
+		if session != nil {
+			rgba, err = session.RenderInto(ctx, view, buf)
+		} else {
+			im, err = model.Render(ctx, view)
+		}
 		canceled := ctx.Err() != nil
 		cancel()
 		return func() {
@@ -156,12 +195,32 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 			if w.closed {
 				return
 			}
-			if err == nil && !canceled && (view.Interactive || view == w.requested) {
-				w.bitmap = ui.NewBitmap(im)
+			if err == nil && !canceled && (view.Interactive || session.GPU() || view == w.requested) {
+				var src image.Image
+				if rgba != nil {
+					w.spareBuf = w.frameBuf
+					w.frameBuf = rgba
+					src = rgba
+				} else if im != nil {
+					src = im
+				}
+				if src != nil {
+					if w.bitmap == nil {
+						w.bitmap = ui.NewBitmap(src)
+					} else {
+						w.bitmap.Update(src)
+					}
+					w.frameGen++
+				}
 			} else if !canceled {
+				if rgba != nil && w.spareBuf == nil {
+					w.spareBuf = rgba
+				}
 				if err != nil {
 					w.err = err.Error()
 				}
+			} else if rgba != nil && w.spareBuf == nil {
+				w.spareBuf = rgba
 			}
 			if w.requested != view {
 				mf.requestRender(w, w.requested)
@@ -178,6 +237,13 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 	if hasAppWindowControls() {
 		top = max(top, captionBand)
 	}
+	resetView := func() {
+		w.view.Yaw = .45
+		w.view.Pitch = .2
+		w.view.Distance = 3
+		w.view.PanX = 0
+		w.view.PanY = 0
+	}
 	ui.Column(c.Key("model3d-view")).Grow(1).Padding(top+12, 16, 16, 16).Gap(12).Children(func() {
 		ui.Text(c, path.Base(strings.ReplaceAll(w.name, "\\", "/"))).FontSize(15).MinWidth(0).SingleLine()
 		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
@@ -189,7 +255,7 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 			}
 			button("zoom-in", "放大", func() { w.view.Distance = math.Max(1.25, w.view.Distance*.85) })
 			button("zoom-out", "缩小", func() { w.view.Distance = math.Min(12, w.view.Distance/.85) })
-			button("reset", "复位视角", func() { w.view.Yaw = .45; w.view.Pitch = .2; w.view.Distance = 3 })
+			button("reset", "复位视角", resetView)
 			wire := w.view.Wireframe
 			if ui.Checkbox(c.Key("wireframe"), &wire, i18n.T("线框")).Disabled(w.model == nil).Changed() {
 				w.view.Wireframe = wire
@@ -204,20 +270,50 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 		}
 		canvas := ui.Box(c.Key("model3d-canvas")).Grow(1).MinHeight(160).Focusable().Label(i18n.T("3D 模型，拖动旋转，方向键旋转，加减键缩放")).Background(t.Surface).Radius(panelRadius)
 		canvas.HandleInput(func(ev ui.InputEvent) bool {
-			if ev.Kind == ui.InputScroll {
+			switch ev.Kind {
+			case ui.InputScroll:
 				w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance*math.Exp(float64(ev.DY)*.003)))
 				mf.render(w)
 				return true
-			}
-			if ev.Kind == ui.InputZoom && ev.Scale > 0 {
-				w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance/float64(ev.Scale)))
-				mf.render(w)
-				return true
+			case ui.InputZoom:
+				if ev.Scale > 0 {
+					w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance/float64(ev.Scale)))
+					mf.render(w)
+					return true
+				}
+			case ui.InputPointerDown:
+				if ev.Button == 0 && ev.Clicks >= 2 {
+					resetView()
+					mf.render(w)
+					return true
+				}
+				if ev.Button == 1 || ev.Button == 2 || (ev.Button == 0 && ev.Mods&ui.Shift != 0) {
+					w.panDrag = true
+					w.panX, w.panY = ev.X, ev.Y
+					return true
+				}
+			case ui.InputPointerMove:
+				if w.panDrag {
+					dx := float64(ev.X - w.panX)
+					dy := float64(ev.Y - w.panY)
+					w.panX, w.panY = ev.X, ev.Y
+					scale := w.view.Distance / max(240., float64(max(w.width, w.height)))
+					w.view.PanX = math.Max(-4, math.Min(4, w.view.PanX-dx*scale))
+					w.view.PanY = math.Max(-4, math.Min(4, w.view.PanY+dy*scale))
+					mf.render(w)
+					return true
+				}
+			case ui.InputPointerUp:
+				if w.panDrag {
+					w.panDrag = false
+					return true
+				}
 			}
 			return false
 		})
 		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 			w.width, w.height = max(1, int(r.W)), max(1, int(r.H))
+			w.pixelScale = max(float32(1), p.Scale())
 			if w.bitmap != nil {
 				bw, bh := w.bitmap.Size()
 				scale := min(r.W/float32(bw), r.H/float32(bh))
@@ -225,8 +321,13 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 			}
 		})
 		dx, dy, held := canvas.Dragged()
+		if held || w.panDrag {
+			canvas.Cursor(ui.CursorGrabbing)
+		} else {
+			canvas.Cursor(ui.CursorGrab)
+		}
 		changed := false
-		if held && (dx != 0 || dy != 0) {
+		if held && !w.panDrag && (dx != 0 || dy != 0) {
 			w.view.Yaw += float64(dx) * .01
 			w.view.Pitch = math.Max(-1.5, math.Min(1.5, w.view.Pitch+float64(dy)*.01))
 			changed = true
@@ -255,9 +356,15 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 			changed = true
 		}
 		if w.width > 0 && w.height > 0 {
-			width, height := w.width, w.height
-			if max(width, height) > 1000 {
-				scale := 1000. / float64(max(width, height))
+			pixelScale := float64(max(float32(1), w.pixelScale))
+			maxSide := 1000.
+			if w.session != nil && w.session.GPU() {
+				maxSide = 1600.
+			}
+			width := max(1, int(math.Round(float64(w.width)*pixelScale)))
+			height := max(1, int(math.Round(float64(w.height)*pixelScale)))
+			if float64(max(width, height)) > maxSide {
+				scale := maxSide / float64(max(width, height))
 				width = int(float64(width) * scale)
 				height = int(float64(height) * scale)
 			}
@@ -277,10 +384,10 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 				c.After(w.refineAt.Sub(c.Now()))
 			}
 		}
-		if w.loading || w.busy || w.preparing {
+		if w.loading || w.preparing || (w.busy && w.bitmap == nil) {
 			ui.Text(c, i18n.T("正在准备 3D 预览")).FontSize(12).TextColor(t.TextMuted)
 		} else if w.model != nil {
-			ui.Text(c, fmt.Sprintf(i18n.T("%d 个三角面，拖动旋转，按钮缩放"), w.model.Faces)).FontSize(12).TextColor(t.TextMuted)
+			ui.Text(c, fmt.Sprintf(i18n.T("%d 个三角面，拖动旋转，右键平移，滚轮缩放"), w.model.Faces)).FontSize(12).TextColor(t.TextMuted)
 		}
 	})
 	if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {

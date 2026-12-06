@@ -119,7 +119,7 @@ func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
 		}
 		return &boardBitmap{bm: ui.NewBitmap(image), w: size, h: size, side: side}, nil
 	}
-	if bytes.Contains(bytes.ToLower(data[:min(len(data), 1024)]), []byte("<svg")) {
+	if svgasset.IsSVG(data) {
 		if err := svgasset.Validate(data); err != nil {
 			return nil, err
 		}

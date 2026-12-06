@@ -31,3 +31,22 @@ func TestSVGRejectsEscapedExternalStyles(t *testing.T) {
 		t.Fatalf("ordinary text was treated as CSS: %v", err)
 	}
 }
+
+func TestIsSVGRejectsBinaryWithEmbeddedSVGMetadata(t *testing.T) {
+	c2paPNG := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), []byte(`c2pa.icon<svg xmlns="http://www.w3.org/2000/svg"></svg>`)...)
+	if IsSVG(c2paPNG) {
+		t.Fatal("PNG containing C2PA SVG metadata was misclassified as SVG")
+	}
+	for _, valid := range [][]byte{
+		[]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`),
+		[]byte("\xEF\xBB\xBF\n  <?xml version=\"1.0\"?><SVG viewBox=\"0 0 10 10\"/>"),
+		[]byte(`<!-- note --><svg width="10" height="10"></svg>`),
+	} {
+		if !IsSVG(valid) {
+			t.Fatalf("valid SVG rejected: %q", string(valid))
+		}
+	}
+	if IsSVG([]byte(`<html><svgfont/></html>`)) {
+		t.Fatal("non-SVG tag matched as SVG")
+	}
+}

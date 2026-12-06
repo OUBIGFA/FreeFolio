@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"encoding/binary"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/png"
@@ -134,5 +136,22 @@ func TestDecodeImageDataRasterizesSVG(t *testing.T) {
 	}
 	if res := decodeImageData([]byte("not a picture"), true); res.Bitmap != nil || res.Problem != editor.ImageUnsupported || !res.Local {
 		t.Fatalf("junk: %+v", res)
+	}
+
+	var base bytes.Buffer
+	if err := png.Encode(&base, image.NewRGBA(image.Rect(0, 0, 12, 8))); err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("c2pa.icon\x00<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>")
+	var chunk bytes.Buffer
+	_ = binary.Write(&chunk, binary.BigEndian, uint32(len(payload)))
+	chunk.WriteString("tEXt")
+	chunk.Write(payload)
+	_ = binary.Write(&chunk, binary.BigEndian, crc32.ChecksumIEEE(append([]byte("tEXt"), payload...)))
+	raw := base.Bytes()
+	c2pa := append(append(append([]byte{}, raw[:33]...), chunk.Bytes()...), raw[33:]...)
+	res = decodeImageData(c2pa, true)
+	if res.Bitmap == nil || res.Width != 12 || res.Height != 8 || res.Problem != 0 {
+		t.Fatalf("C2PA PNG misdecoded: %+v", res)
 	}
 }

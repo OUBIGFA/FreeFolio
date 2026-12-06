@@ -128,7 +128,26 @@ func listIndex(name string) (string, int, bool) {
 
 // AISlots are a node's input slots. A list shows one free slot after its
 // linked ones, as ComfyUI's growing inputs do, up to AIMaxListSlots.
+func (n *AINode) SupportsMultiView3D() bool {
+	if n == nil || n.Role != AI3D {
+		return false
+	}
+	if n.Connection == "comfyui-3d" {
+		return n.Model == "pixal3d"
+	}
+	return n.Params.Geometry.Input == "multi"
+}
+
 func AISlots(n *AINode) []AISlot {
+	if n.Role == AI3D && n.SupportsMultiView3D() {
+		return []AISlot{
+			{Name: "prompt", Group: "prompt", Label: "提示词", Type: AITypeString, Widget: true, Disabled: true},
+			{Name: "image", Group: "image", Label: "正视图", Type: AITypeImage},
+			{Name: "view_left", Group: "view_left", Label: "左视图", Type: AITypeImage},
+			{Name: "view_back", Group: "view_back", Label: "后视图", Type: AITypeImage},
+			{Name: "view_right", Group: "view_right", Label: "右视图", Type: AITypeImage},
+		}
+	}
 	var out []AISlot
 	for _, sp := range aiSlotSpecs[n.Role] {
 		if sp.typ == AITypeModel && n.Role != AILoRA && n.Connection != "" && n.Connection != "comfyui-zimage" && n.Connection != "comfyui-qwen-image" && n.LinkAt("model") == "" {

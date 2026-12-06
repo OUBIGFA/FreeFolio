@@ -118,6 +118,9 @@ func (b *Board) aiCardTextFont(id, text string, width float32, font ui.Font) *ui
 	if c, ok := s.texts[id]; ok && c.text == text && c.width == width && c.font == font {
 		return c.layout
 	}
+	if len(s.texts) > 512 {
+		clear(s.texts)
+	}
 	layout := ui.ShapeText(text, font, width)
 	s.texts[id] = boardAICardText{text: text, width: width, font: font, layout: layout}
 	return layout
@@ -360,13 +363,56 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-adjust", "调色滤镜", "图片处理", "sloppiness-artist", "process", add(whiteboard.AIAdjust, "")},
 		{"ai-layers", "图层拆分", "图片处理", "duplicate", "process", add(whiteboard.AILayers, "")},
 		{"ai-3d", "3D 生成", "3D", "rectangle", "model", add(whiteboard.AI3D, "")},
+		{"ai-3d-multiview", "多视图 3D", "3D", "rectangle", "model", func() {
+			id := b.AddAINode(whiteboard.AI3D, b.viewCenter(), o)
+			if id == "" {
+				return
+			}
+			b.updateAINode(o, id, func(n *whiteboard.AINode) {
+				n.Title = i18n.T("多视图 3D")
+				n.Params.Geometry.Input = "multi"
+				// Prefer a model that supports multi-view directly: local Pixal3D if ready, else cloud Hy3D 3.6 in multi-view mode.
+				picked := false
+				if o.AI != nil && o.AI.Models != nil {
+					models := o.AI.Models(whiteboard.AI3D)
+					for _, m := range models {
+						if m.Connection == "comfyui-3d" && m.Model == "pixal3d" && !m.NeedsDownload && m.Unavailable == "" {
+							n.Connection, n.Model = m.Connection, m.Model
+							picked = true
+							break
+						}
+					}
+					if !picked {
+						for _, m := range models {
+							if m.Connection != "comfyui-3d" && !m.NeedsDownload && m.Unavailable == "" {
+								n.Connection, n.Model = m.Connection, m.Model
+								n.Params.Geometry.Input = "multi"
+								picked = true
+								break
+							}
+						}
+					}
+				}
+				if !picked {
+					if n.Connection == "comfyui-3d" {
+						n.Model = "pixal3d"
+					} else {
+						n.Params.Geometry.Input = "multi"
+					}
+				}
+				if e := b.Scene.ElementByID(id); e != nil {
+					e.H = max(e.H, aiMinHeight(n))
+				}
+			})
+			b.RequestFocus = true
+		}},
 		{"ai-svg", "图片转 SVG", "图片处理", "sloppiness-artist", "process", add(whiteboard.AISVG, "")},
 		{"ai-compare", "图片对比", "图片处理", "distribute-horizontally", "process", add(whiteboard.AICompare, "")},
 		{"ai-video", "文生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "")},
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -1103,7 +1149,10 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 			b.ai.buf.negative = ""
 		}
 		if node.Role == whiteboard.AI3D {
-			if model.Connection == "comfyui-3d" {
+			keepMulti := node.Params.Geometry.Input == "multi" && (model.Connection == "comfyui-3d" && model.Model == "pixal3d" || model.Connection != "comfyui-3d" && strings.EqualFold(model.Model, "hy-3d-3.6"))
+			if keepMulti {
+				node.Params.Geometry.Input = "multi"
+			} else if model.Connection == "comfyui-3d" {
 				node.Params.Geometry.Input = "image"
 			} else {
 				node.Params.Geometry.Input = "text"
@@ -1136,9 +1185,13 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 		return
 	}
 	x, y, w, h := b.canvasRect(e.X, e.Y, e.W, e.H)
+	anchor := ui.Rect{X: x, Y: y, W: w, H: h}
+	if b.aiPromptExpanded(e, n) {
+		anchor = b.aiPromptExpandedRect(e, n)
+	}
 	out := n.Output()
 	st := boardChromeFor(o.Theme)
-	b.selectionToolbar(c, "board-ai-node-bar", i18n.T("节点操作"), ui.Rect{X: x, Y: y, W: w, H: h}, st).Children(func() {
+	b.selectionToolbar(c, "board-ai-node-bar", i18n.T("节点操作"), anchor, st).Children(func() {
 		if n.Role == whiteboard.AIImageInput || out != nil && out.Kind == "image" {
 			b.aiImageButtons(c, o, e.ID, true)
 		}
@@ -1167,14 +1220,26 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 				o.AI.Save3D(out.Path)
 			}
 		}
-		if len(n.Outputs) > 1 && n.Role != whiteboard.AIImage {
+		if len(n.Outputs) > 1 && (!n.ImageHistory() || !b.aiInlineActive()) {
 			boardToolbarDivider(c, "node-bar-sep-1", st)
-			if boardFlatButton(c, "board-ai-prev", "‹", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("上一个结果")).Disabled(n.Current <= 0).Clicked() {
-				b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current-- })
+			cur := n.Current
+			if n.ImageHistory() {
+				cur = b.aiHistoryCurrent(e, n)
 			}
-			ui.Text(c, fmt.Sprintf("%d/%d", n.Current+1, len(n.Outputs))).FontSize(11.5).TextColor(st.muted).PaddingX(4)
-			if boardFlatButton(c, "board-ai-next", "›", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("下一个结果")).Disabled(n.Current >= len(n.Outputs)-1).Clicked() {
-				b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current++ })
+			if boardFlatButton(c, "board-ai-prev", "‹", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("上一个结果")).Disabled(cur <= 0).Clicked() {
+				if n.ImageHistory() {
+					b.aiSelectImage(o, e, n, cur-1)
+				} else {
+					b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current-- })
+				}
+			}
+			ui.Text(c, fmt.Sprintf("%d/%d", cur+1, len(n.Outputs))).FontSize(11.5).TextColor(st.muted).PaddingX(4)
+			if boardFlatButton(c, "board-ai-next", "›", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("下一个结果")).Disabled(cur >= len(n.Outputs)-1).Clicked() {
+				if n.ImageHistory() {
+					b.aiSelectImage(o, e, n, cur+1)
+				} else {
+					b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current++ })
+				}
 			}
 		}
 		if out != nil && (out.Kind == "text" || out.Kind == "image") {

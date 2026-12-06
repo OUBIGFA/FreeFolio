@@ -300,3 +300,30 @@ func TestBoardAIImageHistoryBarCollapsesAndExpandsLayout(t *testing.T) {
 		t.Fatalf("compare mode did not update layout immediately: before=%+v after=%+v", l1, l2)
 	}
 }
+
+func TestAIImageHistoryToolbarAvailableAtLowZoom(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	o := BoardOptions{AI: &BoardAI{}}
+	id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{200, 200}, o)
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		n.Outputs = []whiteboard.AIOutput{
+			{Kind: "image", Path: "assets/1.png"},
+			{Kind: "image", Path: "assets/2.png"},
+		}
+		n.Current = 1
+	})
+	b.selectIDs([]string{id})
+	b.Zoom, b.PanX, b.PanY = 0.15, 100, 100
+	b.fitted = true
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1200, 800)
+	tt.Frame()
+	tt.Frame()
+	if err := tt.Click("上一个结果"); err != nil {
+		t.Fatalf("expected low-zoom history prev button on AIImage node: %v", err)
+	}
+	tt.Frame()
+	if got := b.aiNode(b.Scene.ElementByID(id)).Current; got != 0 {
+		t.Fatalf("Current = %d, want 0", got)
+	}
+}

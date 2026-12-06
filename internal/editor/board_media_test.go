@@ -2,7 +2,9 @@ package editor
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
+	"hash/crc32"
 	"image"
 	"image/png"
 	"testing"
@@ -298,5 +300,72 @@ func TestBoardImagesDecodeAtShownSize(t *testing.T) {
 	export.prepareImages(BoardOptions{ResolveFile: o.ResolveFile})
 	if w, h := export.images[e.FileID].bm.Size(); w != 2048 || h != 1024 {
 		t.Fatalf("export decoded %dx%d, want the full picture", w, h)
+	}
+}
+
+func injectPNGTextChunkAfterIHDR(base []byte, keyword, text string) []byte {
+	payload := append([]byte(keyword+"\x00"), []byte(text)...)
+	var chunk bytes.Buffer
+	_ = binary.Write(&chunk, binary.BigEndian, uint32(len(payload)))
+	chunk.WriteString("tEXt")
+	chunk.Write(payload)
+	crc := crc32.ChecksumIEEE(append([]byte("tEXt"), payload...))
+	_ = binary.Write(&chunk, binary.BigEndian, crc)
+	// 8-byte PNG signature + 25-byte IHDR chunk = offset 33.
+	var out bytes.Buffer
+	out.Write(base[:33])
+	out.Write(chunk.Bytes())
+	out.Write(base[33:])
+	return out.Bytes()
+}
+
+func TestDecodeBoardBitmapC2PAPNGNotMisclassifiedAsSVG(t *testing.T) {
+	c2pa := injectPNGTextChunkAfterIHDR(boardMediaPNG(t), "c2pa.icon", `<svg xmlns="http://www.w3.org/2000/svg" width="716" height="716"><path d="M0 0h10v10z"/></svg>`)
+	bb, err := decodeBoardBitmap(c2pa, 256)
+	if err != nil {
+		t.Fatalf("C2PA PNG with embedded <svg> failed to decode: %v", err)
+	}
+	if bb.w != 16 || bb.h != 8 {
+		t.Fatalf("decoded size %dx%d, want 16x8", bb.w, bb.h)
+	}
+	svg, err := decodeBoardBitmap([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#123456"/></svg>`), 256)
+	if err != nil || svg.w != 40 || svg.h != 20 {
+		t.Fatalf("valid SVG failed to decode: %+v %v", svg, err)
+	}
+}
+
+func TestBoardPathScaleAndCacheCleanup(t *testing.T) {
+	if got := boardPathScale(1); got != 1 {
+		t.Fatalf("boardPathScale(1) = %v, want 1", got)
+	}
+	if got := boardPathScale(4); got != 4 {
+		t.Fatalf("boardPathScale(4) = %v, want 4", got)
+	}
+	if got := boardPathScale(1.2); got != 2 {
+		t.Fatalf("boardPathScale(1.2) = %v, want 2", got)
+	}
+	if got := boardPathScale(1.9); got != 2 {
+		t.Fatalf("boardPathScale(1.9) = %v, want 2", got)
+	}
+
+	b := NewBoard(nil)
+	e := whiteboard.NewElement(whiteboard.KindRectangle, 0, 0, 120, 80)
+	b.Scene.Elements = append(b.Scene.Elements, e)
+	_ = b.elementBounds(e)
+	_ = b.elementPaths(e, 1)
+	preview := NewBoard(nil)
+	b.libraryPreviews = map[string]*Board{"item": preview}
+	b.edit(BoardOptions{}, func() {
+		b.Scene.Delete([]string{e.ID})
+	})
+	if _, ok := b.paths[e.ID]; ok {
+		t.Fatal("deleted element remained in b.paths")
+	}
+	if _, ok := b.bounds[e.ID]; ok {
+		t.Fatal("deleted element remained in b.bounds")
+	}
+	b.Close()
+	if b.libraryPreviews != nil {
+		t.Fatal("Close did not clear libraryPreviews")
 	}
 }

@@ -40,13 +40,25 @@ func (wa *whiteboardAIFeature) save3DAsset(rel string, read func(string) ([]byte
 func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job editor.BoardAIJob, progress func(string), settings func(whiteboard.AINode) (agent.Settings, error), mgr *localresource.ComfyManager, cfg localresource.ComfyConfig) ([]editor.BoardAIMedia, error) {
 	var files []agent.ThreeDAsset
 	if job.Node.Connection == "comfyui-3d" {
-		if len(job.Images) != 1 {
+		views := map[string][]byte{}
+		for k, img := range job.Views {
+			if len(img.Data) > 0 {
+				views[k] = img.Data
+			}
+		}
+		if len(views) == 0 && len(job.Images) == 1 {
+			views["front"] = job.Images[0].Data
+		}
+		if len(views) == 0 {
+			return nil, errors.New(i18n.T("请连接一张输入图片"))
+		}
+		if job.Node.Model != "pixal3d" && (len(views) > 1 || len(views["front"]) == 0) {
 			return nil, errors.New(i18n.T("请连接一张输入图片"))
 		}
 		if progress != nil {
 			progress(i18n.T("正在本机生成"))
 		}
-		out, err := mgr.GenerateGeometry(ctx, cfg, job.Node.Model, job.Images[0].Data, boardComfyOptions(job.Node.Params), job.Node.Params.Geometry)
+		out, err := mgr.GenerateGeometryViews(ctx, cfg, job.Node.Model, views, boardComfyOptions(job.Node.Params), job.Node.Params.Geometry)
 		if err != nil {
 			return nil, err
 		}
@@ -65,11 +77,24 @@ func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job 
 			return nil, err
 		}
 		req := agent.ThreeDRequest{Prompt: job.Prompt, Options: job.Node.Params.Geometry}
-		if len(job.Images) > 1 {
-			return nil, errors.New(i18n.T("请连接一张输入图片"))
-		}
-		if len(job.Images) == 1 {
-			req.Image = job.Images[0].Data
+		if job.Node.Params.Geometry.Input == "multi" {
+			if len(job.Views) > 0 {
+				req.ViewImages = map[string][]byte{}
+				for k, img := range job.Views {
+					if len(img.Data) > 0 {
+						req.ViewImages[k] = img.Data
+					}
+				}
+			} else if len(job.Images) == 1 {
+				req.Image = job.Images[0].Data
+			}
+		} else {
+			if len(job.Images) > 1 {
+				return nil, errors.New(i18n.T("请连接一张输入图片"))
+			}
+			if len(job.Images) == 1 {
+				req.Image = job.Images[0].Data
+			}
 		}
 		if task := job.Node.Task3D; task != nil {
 			if task.Connection != job.Node.Connection || task.Model != job.Node.Model || time.Since(time.Unix(task.Created, 0)) >= 24*time.Hour {

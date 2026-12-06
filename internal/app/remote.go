@@ -17,6 +17,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
+	"github.com/OUBIGFA/FreeFolio/internal/svgasset"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -261,8 +262,7 @@ const (
 // isSVGData reports whether data is an SVG document, which the bitmap
 // decoders reject: shields.io badges and many logos come as SVG.
 func isSVGData(data []byte) bool {
-	head := data[:min(len(data), 1024)]
-	return bytes.Contains(bytes.ToLower(head), []byte("<svg"))
+	return svgasset.IsSVG(data)
 }
 
 // decodeSVGData rasterizes an SVG with MyGo's SVG renderer (shapes,

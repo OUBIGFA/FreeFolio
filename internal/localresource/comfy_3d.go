@@ -62,6 +62,15 @@ func Model3DNodes(model string) []string {
 	return nil
 }
 
+// Model3DMultiViewNodes lists the stock ComfyUI nodes required for Pixal3D
+// multi-view conditioning (front/left/back/right on a fixed orbit rig).
+func Model3DMultiViewNodes(model string) []string {
+	if model != "pixal3d" {
+		return nil
+	}
+	return []string{"LoadImage", "LoadBackgroundRemovalModel", "RemoveBackground", "ImageCropToMask", "CLIPVisionLoader", "UNETLoader", "VAELoader", "CFGOverride", "RescaleCFG", "ModelSamplingSD3", "KSampler", "EmptyTrellis2LatentStructure", "VaeDecodeStructureTrellis2", "Trellis2ShapeStage", "Trellis2UpsampleStage", "VaeDecodeShapeTrellis", "RemeshMesh", "DecimateMesh", "MeshSmoothNormals", "Trellis2TextureStage", "VaeDecodeTextureTrellis", "UnwrapMesh", "BakeTextureFromVoxel", "BakeNormalMapFromMesh", "BakeAmbientOcclusion", "ApplyTextureToMesh", "SaveGLB", "Pixal3DMultiViewConditioning"}
+}
+
 func hunyuan3DGraph(image string, o ComfyOptions, p model3d.Options) (map[string]any, error) {
 	seed, steps, cfg, err := o.sampling(randomComfySeed(), 30, 5)
 	if err != nil {
@@ -192,6 +201,51 @@ func trellis2Graph(model, image string, o ComfyOptions, p model3d.Options) (map[
 	return g, nil
 }
 
+// pixal3DMultiViewGraph builds ComfyUI's native Pixal3DMultiViewConditioning
+// workflow over up to four cardinal views (front, left, back, right).
+func pixal3DMultiViewGraph(views map[string]string, o ComfyOptions, p model3d.Options) (map[string]any, error) {
+	order := []string{"front", "left", "back", "right"}
+	first := ""
+	for _, name := range order {
+		if views[name] != "" {
+			first = views[name]
+			break
+		}
+	}
+	if first == "" {
+		return nil, errors.New("Pixal3D multi-view requires at least one view image")
+	}
+	g, err := trellis2Graph("pixal3d", first, o, p)
+	if err != nil {
+		return nil, err
+	}
+	delete(g, "image")
+	delete(g, "cutout")
+	delete(g, "crop")
+	delete(g, "moge_model")
+	delete(g, "moge")
+	delete(g, "fov")
+	condInputs := map[string]any{
+		"clip_vision_model": mediaRef("dino", 0),
+		"fov":               20.0,
+	}
+	for _, name := range order {
+		filename := views[name]
+		if filename == "" {
+			continue
+		}
+		imgID := "image_" + name
+		cutID := "cutout_" + name
+		cropID := "crop_" + name
+		g[imgID] = mediaNode("LoadImage", map[string]any{"image": filename})
+		g[cutID] = mediaNode("RemoveBackground", map[string]any{"bg_removal_model": mediaRef("cutout_model", 0), "image": mediaRef(imgID, 0)})
+		g[cropID] = mediaNode("ImageCropToMask", map[string]any{"images": mediaRef(imgID, 0), "masks": mediaRef(cutID, 0), "width": 1024, "height": 1024, "pad_factor": 1.1, "grow_mask": 0, "background": "#000000"})
+		condInputs[name] = mediaRef(cropID, 0)
+	}
+	g["condition"] = mediaNode("Pixal3DMultiViewConditioning", condInputs)
+	return g, nil
+}
+
 func model3DGraph(model, image string, o ComfyOptions, p model3d.Options) (map[string]any, error) {
 	switch model {
 	case "trellis2", "pixal3d":
@@ -205,13 +259,38 @@ func model3DGraph(model, image string, o ComfyOptions, p model3d.Options) (map[s
 
 // GenerateGeometry starts only on an explicit node run and publishes one validated GLB.
 func (m *ComfyManager) GenerateGeometry(ctx context.Context, cfg ComfyConfig, model string, input []byte, o ComfyOptions, p model3d.Options) (ComfyOutput, error) {
-	if len(input) == 0 {
-		return ComfyOutput{}, errors.New("local 3D generation requires one input image")
-	}
+	return m.GenerateGeometryViews(ctx, cfg, model, map[string][]byte{"front": input}, o, p)
+}
+
+// GenerateGeometryViews runs single-view 3D generation when only a front view is
+// provided, and ComfyUI's built-in Pixal3DMultiViewConditioning when extra views
+// (left, back, right) are supplied for Pixal3D.
+func (m *ComfyManager) GenerateGeometryViews(ctx context.Context, cfg ComfyConfig, model string, views map[string][]byte, o ComfyOptions, p model3d.Options) (ComfyOutput, error) {
 	if model == "" {
 		model = hunyuan3DPack.ModelID
 	}
-	if _, err := model3DGraph(model, "input.png", o, p); err != nil {
+	nonEmpty := map[string][]byte{}
+	for _, name := range []string{"front", "left", "back", "right"} {
+		if len(views[name]) > 0 {
+			nonEmpty[name] = views[name]
+		}
+	}
+	if len(nonEmpty) == 0 {
+		return ComfyOutput{}, errors.New("local 3D generation requires one input image")
+	}
+	multi := len(nonEmpty) > 1 || len(nonEmpty["front"]) == 0
+	if multi && model != "pixal3d" {
+		return ComfyOutput{}, fmt.Errorf("%s only supports a single input image", model)
+	}
+	if multi {
+		placeholder := map[string]string{}
+		for k := range nonEmpty {
+			placeholder[k] = k + ".png"
+		}
+		if _, err := pixal3DMultiViewGraph(placeholder, o, p); err != nil {
+			return ComfyOutput{}, err
+		}
+	} else if _, err := model3DGraph(model, "input.png", o, p); err != nil {
 		return ComfyOutput{}, err
 	}
 	pack, _ := ComfyPackByModel(model)
@@ -226,16 +305,37 @@ func (m *ComfyManager) GenerateGeometry(ctx context.Context, cfg ComfyConfig, mo
 	if err != nil {
 		return ComfyOutput{}, err
 	}
-	for _, node := range Model3DNodes(model) {
+	required := Model3DNodes(model)
+	if multi {
+		required = Model3DMultiViewNodes(model)
+	}
+	for _, node := range required {
 		if !caps.NodeTypes[node] {
 			return ComfyOutput{}, fmt.Errorf("ComfyUI is missing 3D node %s", node)
 		}
 	}
-	name, _, _, err := m.encodeAndUploadPNG(ctx, base, input)
-	if err != nil {
-		return ComfyOutput{}, err
+	var graph map[string]any
+	if multi {
+		uploaded := map[string]string{}
+		for _, name := range []string{"front", "left", "back", "right"} {
+			raw := nonEmpty[name]
+			if len(raw) == 0 {
+				continue
+			}
+			remoteName, _, _, err := m.encodeAndUploadPNG(ctx, base, raw)
+			if err != nil {
+				return ComfyOutput{}, err
+			}
+			uploaded[name] = remoteName
+		}
+		graph, err = pixal3DMultiViewGraph(uploaded, o, p)
+	} else {
+		name, _, _, err := m.encodeAndUploadPNG(ctx, base, nonEmpty["front"])
+		if err != nil {
+			return ComfyOutput{}, err
+		}
+		graph, err = model3DGraph(model, name, o, p)
 	}
-	graph, err := model3DGraph(model, name, o, p)
 	if err != nil {
 		return ComfyOutput{}, err
 	}

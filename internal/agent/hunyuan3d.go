@@ -19,10 +19,11 @@ import (
 const Hunyuan3D = "hunyuan-3d"
 
 type ThreeDRequest struct {
-	Prompt  string
-	Image   []byte
-	Options model3d.Options
-	TaskID  string
+	Prompt     string
+	Image      []byte
+	ViewImages map[string][]byte
+	Options    model3d.Options
+	TaskID     string
 }
 type ThreeDAsset struct {
 	Format string
@@ -69,6 +70,13 @@ func threeDBody(req ThreeDRequest) (map[string]any, error) {
 		u, err := url.Parse(s)
 		return err == nil && u.Scheme == "https" && u.Host != "" && u.User == nil
 	}
+	validateImage := func(raw []byte) error {
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(raw))
+		if err != nil || !slices.Contains([]string{"jpeg", "png", "webp"}, format) || len(raw) > 6<<20 || cfg.Width < 128 || cfg.Height < 128 || cfg.Width > 5000 || cfg.Height > 5000 {
+			return errors.New("3D image must be PNG, JPEG or WebP, 128–5000 pixels per side and at most 6 MiB")
+		}
+		return nil
+	}
 	switch mode {
 	case "text":
 		if strings.TrimSpace(req.Prompt) == "" || utf8.RuneCountInString(req.Prompt) > 1024 || len(req.Image) > 0 {
@@ -83,9 +91,8 @@ func threeDBody(req ThreeDRequest) (map[string]any, error) {
 			if p.Views[0] != "" {
 				return nil, errors.New("choose one input image or URL")
 			}
-			cfg, format, err := image.DecodeConfig(bytes.NewReader(req.Image))
-			if err != nil || !slices.Contains([]string{"jpeg", "png", "webp"}, format) || len(req.Image) > 6<<20 || cfg.Width < 128 || cfg.Height < 128 || cfg.Width > 5000 || cfg.Height > 5000 {
-				return nil, errors.New("3D image must be PNG, JPEG or WebP, 128–5000 pixels per side and at most 6 MiB")
+			if err := validateImage(req.Image); err != nil {
+				return nil, err
 			}
 			body["image_base64"] = base64.StdEncoding.EncodeToString(req.Image)
 		} else {
@@ -95,13 +102,40 @@ func threeDBody(req ThreeDRequest) (map[string]any, error) {
 			body["image_url"] = p.Views[0]
 		}
 	case "multi":
-		if req.Prompt != "" || len(req.Image) > 0 || !validURL(p.Views[0]) {
-			return nil, errors.New("3D multi-view input requires a front image URL and no prompt or local image")
+		if req.Prompt != "" {
+			return nil, errors.New("3D multi-view input cannot include a text prompt")
 		}
-		body["image_url"] = p.Views[0]
+		frontRaw := req.ViewImages["front"]
+		if len(frontRaw) == 0 {
+			frontRaw = req.Image
+		}
+		if len(frontRaw) > 0 {
+			if p.Views[0] != "" {
+				return nil, errors.New("choose one input image or URL")
+			}
+			if err := validateImage(frontRaw); err != nil {
+				return nil, err
+			}
+			body["image_base64"] = base64.StdEncoding.EncodeToString(frontRaw)
+		} else {
+			if !validURL(p.Views[0]) {
+				return nil, errors.New("3D multi-view input requires a front view image or HTTPS URL")
+			}
+			body["image_url"] = p.Views[0]
+		}
 		var views []any
 		for i, name := range []string{"back", "left", "right", "top", "bottom", "left_front", "right_front"} {
-			if value := p.Views[i+1]; value != "" {
+			raw := req.ViewImages[name]
+			value := p.Views[i+1]
+			if len(raw) > 0 && value != "" {
+				return nil, errors.New("choose one input image or URL")
+			}
+			if len(raw) > 0 {
+				if err := validateImage(raw); err != nil {
+					return nil, err
+				}
+				views = append(views, map[string]string{"view_type": name, "view_image_base64": base64.StdEncoding.EncodeToString(raw)})
+			} else if value != "" {
 				if !validURL(value) {
 					return nil, errors.New("3D view URL must use HTTPS")
 				}

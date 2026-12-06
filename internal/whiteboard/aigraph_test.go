@@ -171,3 +171,43 @@ func TestPasteRemapsNodeLinks(t *testing.T) {
 		t.Fatalf("edges %+v", out.Edges)
 	}
 }
+
+func TestAI3DMultiViewSlotsAndSupport(t *testing.T) {
+	pixal := &AINode{Role: AI3D, Connection: "comfyui-3d", Model: "pixal3d"}
+	pixal.Params.Geometry.Input = "multi"
+	if !pixal.SupportsMultiView3D() {
+		t.Fatal("pixal3d in multi mode should support multi-view 3D")
+	}
+	slots := AISlots(pixal)
+	want := []string{"prompt", "image", "view_left", "view_back", "view_right"}
+	if len(slots) != len(want) {
+		t.Fatalf("pixal3d multi-view slots = %+v", slots)
+	}
+	for i, name := range want {
+		if slots[i].Name != name {
+			t.Fatalf("slot[%d] = %q, want %q", i, slots[i].Name, name)
+		}
+	}
+	if !slots[0].Disabled || slots[1].Disabled {
+		t.Fatalf("expected prompt disabled and front image enabled: %+v", slots)
+	}
+
+	cloud := &AINode{Role: AI3D, Connection: "tokenhub", Model: "hy-3d-3.6"}
+	cloud.Params.Geometry.Input = "multi"
+	if !cloud.SupportsMultiView3D() {
+		t.Fatal("hy-3d-3.6 in multi mode should support multi-view 3D")
+	}
+
+	for _, single := range []*AINode{
+		{Role: AI3D, Connection: "comfyui-3d", Model: "trellis2"},
+		{Role: AI3D, Connection: "comfyui-3d", Model: "hunyuan3d-2.1"},
+	} {
+		single.Params.Geometry.Input = "multi"
+		if single.SupportsMultiView3D() {
+			t.Fatalf("%s should not report multi-view support", single.Model)
+		}
+		if got := AISlots(single); len(got) != 2 {
+			t.Fatalf("%s multi slots = %+v, want 2 single-view slots", single.Model, got)
+		}
+	}
+}
