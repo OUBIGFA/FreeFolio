@@ -274,16 +274,16 @@ func computeCompareDiffImage(imgA, imgB image.Image, cropA, cropB *whiteboard.Im
 func paintCompareBackground(p *ui.Painter, r ui.Rect, bg string) {
 	switch bg {
 	case "dark":
-		p.Fill(r, ui.Hex("#181A20"), 0)
+		p.Fill(r, ui.Hex("#181818"), 0)
 	case "light":
-		p.Fill(r, ui.Hex("#F5F6F8"), 0)
+		p.Fill(r, ui.Hex("#F5F5F5"), 0)
 	default:
-		p.Fill(r, ui.Hex("#ECEEF2"), 0)
+		p.Fill(r, ui.Hex("#EBEBEB"), 0)
 		p.Clip(r, 0, func() {
 			step := max(float32(12), min(float32(24), r.W/36))
 			cols := int(math.Ceil(float64(r.W / step)))
 			rows := int(math.Ceil(float64(r.H / step)))
-			tile := ui.Hex("#D5DAE2")
+			tile := ui.Hex("#D6D6D6")
 			for row := range rows {
 				for col := range cols {
 					if (row+col)%2 == 1 {
@@ -309,7 +309,7 @@ func paintCompareBadge(p *ui.Painter, x, y, zoom float32, text string) {
 	w := compareBadgeWidth(s, text)
 	h := 18 * s
 	box := ui.Rect{X: x, Y: y, W: w, H: h}
-	p.Fill(box, ui.RGBA(17, 19, 24, 0.78), 4*s)
+	p.Fill(box, ui.RGBA(24, 24, 24, 0.78), 4*s)
 	p.Text(x+6*s, y+2.5*s, text, 11*s, ui.RGB(255, 255, 255))
 }
 
@@ -335,8 +335,8 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, split, zoom float32) {
 	rad := min(pw/2, ph/2)
 	p.Shadow(pill, rad, 0, 1.5*inv, 6*inv, 0, ui.RGBA(0, 0, 0, 0.30))
 	p.Fill(pill, ui.RGB(255, 255, 255), rad)
-	p.Stroke(pill, ui.RGBA(17, 19, 24, 0.35), rad, max(1, 1.4*inv))
-	ink := ui.Hex("#1F2329")
+	p.Stroke(pill, ui.RGBA(24, 24, 24, 0.35), rad, max(1, 1.4*inv))
+	ink := ui.Hex("#181818")
 	stroke := max(1.5, 1.9*inv)
 	dx := pw * 0.24
 	arm := pw * 0.14

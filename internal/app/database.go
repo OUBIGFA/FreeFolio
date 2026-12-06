@@ -1194,7 +1194,7 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 	ui.DialogBase(c.Key("db-center-peek"), &open, func(backdrop, panel ui.Element) {
 		backdrop.Background(black.Alpha(0.38)).Padding(44, 48)
 		panel.Width(760).MaxWidthPercent(90).HeightPercent(86).MinHeight(360).
-			Background(dt.Background).Radius(14).
+			Background(dt.Background).Radius(16).
 			Border(1, dt.Border).
 			Shadow(0, 8, 24, 0, floatShadow(dt)).Clip()
 		if !df.host.motionReduced() {
@@ -1314,7 +1314,7 @@ func (df *databaseFeature) databaseCorner(c *ui.Context, d *document) {
 	}
 	res := d.dbView.Store.Query(d.dbView.Store.SchemaSnapshot().ActiveView, database.QueryOptions{Now: c.Now()})
 	label := fmt.Sprintf(i18n.T("%d 条记录"), res.TotalCount)
-	ui.Box(c.Key("db-corner-count")).Height(22).PaddingX(12).Radius(11).Center().
+	ui.Box(c.Key("db-corner-count")).Height(22).PaddingX(12).Radius(999).Center().
 		Background(c.Theme().Text.Alpha(0.06)).Children(func() {
 		ui.Text(c, label).FontSize(11).TextColor(c.Theme().TextMuted).NoWrap()
 	})

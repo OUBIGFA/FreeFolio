@@ -218,7 +218,7 @@ func emojiGrid(c *ui.Context, f *spaceForm) {
 	ensureEmojiData()
 	t := c.Theme()
 	p := &f.picker
-	query := ui.TextInput(c.Key("emoji-query"), &p.query).Height(26).Margin(12, 0, 0, 0).Padding(4, 8).Radius(10).
+	query := ui.TextInput(c.Key("emoji-query"), &p.query).Height(26).Margin(12, 0, 0, 0).Padding(4, 8).Radius(8).
 		Placeholder(i18n.T("搜索表情符号")).Label(i18n.T("搜索表情")).Tooltip(i18n.T("按英文名称搜索表情")).AutoFocus().
 		Background(t.Background.Alpha(0.3)).Border(1, t.Text.Alpha(0.14))
 	if query.Changed() {
@@ -297,7 +297,7 @@ func emojiGrid(c *ui.Context, f *spaceForm) {
 func symbolGrid(c *ui.Context, f *spaceForm) {
 	t := c.Theme()
 	p := &f.picker
-	ui.TextInput(c.Key("symbol-query"), &p.symbolQuery).Height(26).Margin(12, 0, 0, 0).Padding(4, 8).Radius(10).
+	ui.TextInput(c.Key("symbol-query"), &p.symbolQuery).Height(26).Margin(12, 0, 0, 0).Padding(4, 8).Radius(8).
 		Placeholder(i18n.T("搜索图标")).Label(i18n.T("搜索图标")).
 		Background(t.Background.Alpha(0.3)).Border(1, t.Text.Alpha(0.14))
 	q := strings.ToLower(strings.TrimSpace(p.symbolQuery))

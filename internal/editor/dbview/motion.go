@@ -382,7 +382,7 @@ func renderFloatingDragOverlay(
 		pillW := clampF32(w, 104, 240)
 		pillH := float32(36)
 		box := ui.Row(c.Key("db-drag-pill")).Absolute().Left(x).Top(y).Size(pillW, pillH).
-			Padding(0, 20).Radius(9).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
+			Padding(0, 20).Radius(8).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
 			Scale(1+0.025*lift, 1+0.025*lift).Rotate(tilt*0.5*lift).
 			Background(fill).Border(1, rim).
 			Shadow(0, 4+10*lift, 12+16*lift, -2, shadowCol)
@@ -402,7 +402,7 @@ func renderFloatingDragOverlay(
 		pillW := clampF32(w, 160, 340)
 		pillH := clampF32(h, 34, 44)
 		box := ui.Row(c.Key("db-drag-row")).Absolute().Left(x).Top(y).Size(pillW, pillH).
-			Padding(0, 20).Radius(10).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
+			Padding(0, 20).Radius(8).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
 			Scale(1+0.015*lift, 1+0.015*lift).Rotate(tilt*0.35*lift).
 			Background(fill).Border(1, rim).
 			Shadow(0, 6+12*lift, 16+18*lift, -3, shadowCol)

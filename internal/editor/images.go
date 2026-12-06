@@ -682,7 +682,7 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 
 func (e *Editor) imageButton(c *ui.Context, label string, r ui.Rect) ui.Element {
 	b := ui.ButtonBase(c).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).
-		Radius(14).Border(1, e.page.TableLine).Label(label).Cursor(ui.CursorPointer)
+		Radius(999).Border(1, e.page.TableLine).Label(label).Cursor(ui.CursorPointer)
 	if b.Hovered() {
 		b.Background(e.page.Hover)
 	}

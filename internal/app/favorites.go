@@ -72,7 +72,7 @@ type favoriteGrid struct {
 }
 
 // favoriteWidth is the grid's width: the sidebar less its margins.
-func (a *App) favoriteWidth() float32 { return a.sidebarW() - 24 }
+func (a *App) favoriteWidth() float32 { return a.sidebarW() - 2*sidebarPadX }
 
 func (a *App) gridOf(n int) favoriteGrid {
 	cols, w := favoriteLayout(n, a.favoriteWidth())
@@ -288,7 +288,7 @@ func (a *App) renameUnder(c *ui.Context, tile ui.Element) {
 	look := previewColors(c.Theme(), a.look)
 	ui.Overlay(c, func() {
 		card := ui.Row(c.Key("rename-favorite")).AttachTo(tile, ui.AnchorBottomLeft, ui.AnchorTopLeft).MarginY(8).
-			Width(200).Padding(8, 8).Radius(10).Background(look.fill).Border(0.5, look.outline).
+			Width(200).Padding(8, 8).Radius(12).Background(look.fill).Border(0.5, look.outline).
 			Shadow(0, 8, 24, 0, floatShadow(c.Theme()))
 		card.Children(func() { a.renameField(c) })
 	})
@@ -303,7 +303,7 @@ func (a *App) favoritesStrip(c *ui.Context, has bool) {
 	if has {
 		h = 6
 	}
-	strip := ui.Box(c.Key("favorites-strip")).Radius(10).Center()
+	strip := ui.Box(c.Key("favorites-strip")).Radius(8).Center()
 	accepts := func(d dragged) bool {
 		for _, p := range a.dragDocsOf(d) {
 			if !a.state.IsFavorite(d.space, p) {

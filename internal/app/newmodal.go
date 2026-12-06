@@ -333,7 +333,7 @@ func (a *App) newModalView(c *ui.Context) {
 							if m.dir != "" {
 								chipText = path.Base(m.dir)
 							}
-							ui.Row(c.Key("new-modal-chip")).Height(28).Padding(0, 12, 0, 8).Radius(9).Gap(8).
+							ui.Row(c.Key("new-modal-chip")).Height(28).Padding(0, 12, 0, 8).Radius(8).Gap(8).
 								AlignItems(ui.Center).Shrink(0).Background(pal.chipBg).Children(func() {
 								ui.Box(c).Size(18, 18).Radius(8).Background(pal.chipMarkBg).Center().Shrink(0).Children(func() {
 									if sp.Icon != "" {

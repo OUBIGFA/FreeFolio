@@ -265,7 +265,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 											ui.Text(c, strings.ToUpper(filepath.Ext(item.Path))).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 										}
 									})
-									ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+									ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 										ui.Text(c, filepath.Base(item.Path)).FontSize(13).FontWeight(500).SingleLine().Grow(1).MinWidth(0).Tooltip(item.Path)
 										if item.Duplicates > 1 {
 											settingsBadge(c, fmt.Sprintf("%d", item.Duplicates), "")

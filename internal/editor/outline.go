@@ -401,7 +401,7 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 	// As tall as its entries, within floatPanelMax of the view: the list
 	// scrolls past that.
 	panel := ui.Column(c.Key("outline")).Absolute().Right(right).Top(s.buttonTop-6).
-		Width(max(80, s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8).Radius(10).
+		Width(max(80, s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8).Radius(12).
 		Background(e.page.Popover).Border(1, t.Text.Alpha(.12)).KeepFocus().
 		Role(ui.RoleDialog).Label(i18n.T("目录")).Opacity(shown)
 	panel.Children(func() { e.outlineList(c) })

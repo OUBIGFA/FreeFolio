@@ -149,10 +149,10 @@ func (a *App) moveSpaceTo(id string, to int) {
 // dashed outline where it goes.
 func cardSlot(c *ui.Context) {
 	t := c.Theme()
-	ui.Box(c.Key("card-slot")).Width(libraryCardW).Shrink(0).Radius(14).
+	ui.Box(c.Key("card-slot")).Width(libraryCardW).Shrink(0).Radius(12).
 		Transition(ui.ElementTransition{Animation: &listAnim, Position: true}).
 		Draw(func(p *ui.Painter, r ui.Rect) {
-			p.Fill(r, libraryInk(t).Alpha(0.04), 14)
-			p.StrokeDashed(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, libraryInk(t).Alpha(0.18), 14, 1)
+			p.Fill(r, libraryInk(t).Alpha(0.04), 12)
+			p.StrokeDashed(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, libraryInk(t).Alpha(0.18), 12, 1)
 		})
 }

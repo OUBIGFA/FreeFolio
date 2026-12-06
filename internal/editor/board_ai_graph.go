@@ -431,7 +431,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 		node := b.Scene.ElementByID(l.node)
 		selected := b.ai.link != nil && *b.ai.link == l.aiLinkRef
 		button := ui.ButtonBase(c.Key("board-ai-link:"+l.node+":"+l.slot)).
-			Absolute().Left(x-14).Top(y-14).Size(28, 28).Radius(14).
+			Absolute().Left(x-14).Top(y-14).Size(28, 28).Radius(999).
 			Focusable().Label(i18n.T("选择连线")).Tooltip(i18n.T("选择连线，再次点击删除")).
 			Cursor(ui.CursorPointer).Disabled(node == nil || node.Locked)
 		if node == nil || node.Locked {

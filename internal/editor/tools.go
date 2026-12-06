@@ -296,7 +296,7 @@ func (e *Editor) colorSwatches(c *ui.Context, id string, done func()) {
 		for _, tone := range document.CalloutColors {
 			hue := e.calloutHue(tone, t)
 			name := CalloutName(tone)
-			s := ui.ButtonBase(c.Key("swatch:"+tone)).Size(28, 28).Radius(14).Center().Label(i18n.T("高亮块颜色：")+name).Tooltip(name).
+			s := ui.ButtonBase(c.Key("swatch:"+tone)).Size(28, 28).Radius(999).Center().Label(i18n.T("高亮块颜色：")+name).Tooltip(name).
 				KeepFocus().Cursor(ui.CursorPointer).Background(hue.Alpha(.14)).Border(1, hue.Alpha(.4))
 			if b.Color == tone {
 				s.Border(2, hue)
@@ -577,7 +577,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 		}
 		ui.Overlay(c, func() {
 			ui.Column(c.Key("code-languages")).Absolute().Left(x).Top(y).Width(180).
-				Padding(8).Radius(10).Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).KeepFocus().Children(func() {
+				Padding(8).Radius(12).Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).KeepFocus().Children(func() {
 				ui.Scroll(c).MaxHeight(min(280, maxH-14)).Children(func() {
 					for _, l := range codeLanguages {
 						row := ui.ButtonBase(c.Key("lang:" + l.name)).Height(30).PaddingX(12).Radius(8).KeepFocus().Label(i18n.T("代码语言：") + i18n.T(l.label)).Cursor(ui.CursorPointer)

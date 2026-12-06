@@ -414,8 +414,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 		}
 
 		card := ui.Column(c.Key("inline-db:"+id)).Absolute().Left(box.X).Top(box.Y).Size(box.W, box.H).
-			Radius(10).Background(t.Background).Border(1, t.Border).
-			Shadow(0, 2, 12, 0, e.page.MathShadow).Clip()
+			Radius(12).Background(t.Background).Border(1, t.Border).Clip()
 		card.Children(func() {
 			// Compact card header bound to a single linked view.
 			hdr := ui.Row(c.Key("hdr")).Height(34).Padding(0, 12, 0, 20).Gap(8).AlignItems(ui.Center).

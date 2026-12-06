@@ -777,7 +777,7 @@ func (e *Editor) annotationPanel(c *ui.Context, x, y float32) {
 				if name != "" {
 					label = i18n.T("标注颜色：") + ColorName(name, false)
 				}
-				s := ui.ButtonBase(c.Key("ac:"+name)).Size(26, 26).Radius(13).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+				s := ui.ButtonBase(c.Key("ac:"+name)).Size(26, 26).Radius(999).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 				if color == name {
 					s.Border(2, pg.CodeHover)
 				} else if s.Hovered() {
@@ -941,7 +941,7 @@ func (e *Editor) markBar(c *ui.Context, surface ui.Element) {
 					if name != "" {
 						label = i18n.T("标注颜色：") + ColorName(name, false)
 					}
-					s := ui.ButtonBase(c.Key("mc:"+name)).Size(26, 26).Radius(13).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+					s := ui.ButtonBase(c.Key("mc:"+name)).Size(26, 26).Radius(999).Center().Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 					if run.color == name {
 						s.Border(2, pg.CodeHover)
 					} else if s.Hovered() {

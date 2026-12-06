@@ -392,7 +392,7 @@ func holeContour(path *ui.Path, r ui.Rect, radius float32) {
 func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, tl tourLook, first, fresh bool, w, h float32) {
 	t := &a.tour
 	th := documentTheme(a.paperDark)
-	card := ui.Themed(c.Key("tour-card"), th).Absolute().Width(tourCardWidth).Radius(18).
+	card := ui.Themed(c.Key("tour-card"), th).Absolute().Width(tourCardWidth).Radius(24).
 		Background(th.Background).Border(1, th.Border.Alpha(0.7)).
 		Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Clip().TransformOrigin(0.5, 0.5)
 	ch := card.LayoutBounds().H
@@ -433,7 +433,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 			id := step.id
 			pic.Draw(func(p *ui.Painter, r ui.Rect) { paintTourArt(p, r, id, tl, since, still, a.prefs.SidebarLeft) })
 			if t.step < last {
-				x := ui.Box(c.Key("tour-skip")).Absolute().Right(10).Top(10).Size(26, 26).Radius(13).Center().
+				x := ui.Box(c.Key("tour-skip")).Absolute().Right(10).Top(10).Size(26, 26).Radius(999).Center().
 					Focusable().Role(ui.RoleButton).Label(i18n.T("跳过教程")).Tooltip(i18n.T("跳过教程 (Esc)")).Cursor(ui.CursorPointer)
 				fill := float32(0.1)
 				if x.Hovered() {
@@ -505,7 +505,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 // accent, the other quiet.
 func tourButton(c *ui.Context, key, label string, primary bool) ui.Element {
 	t := c.Theme()
-	b := ui.Box(c.Key(key)).Height(34).PaddingX(24).Radius(10).Center().Cursor(ui.CursorPointer).
+	b := ui.Box(c.Key(key)).Height(34).PaddingX(24).Radius(8).Center().Cursor(ui.CursorPointer).
 		Focusable().Role(ui.RoleButton).Label(label)
 	ink := t.Text.Alpha(0.72)
 	switch {

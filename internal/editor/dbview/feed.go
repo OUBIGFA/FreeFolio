@@ -110,7 +110,7 @@ func renderFeedQuickCompose(
 		}
 	}
 
-	ui.Row(c.Key("feed-compose")).Padding(16, 20).Radius(11).
+	ui.Row(c.Key("feed-compose")).Padding(16, 20).Radius(12).
 		Background(pal.Paper).Border(1, pal.Border).Gap(12).AlignItems(ui.Center).
 		Shadow(0, 1, 3, 0, pal.ShadowEdge).Children(func() {
 		in := ui.TextInput(c.Key("feed-quick-in"), &st.FeedQuickDraft).

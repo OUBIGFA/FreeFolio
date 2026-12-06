@@ -329,7 +329,7 @@ func (p *backupPanel) view(c *ui.Context) {
 					if len(p.files) == 0 {
 						ui.Text(c, i18n.T("尚无备份")).FontSize(13).TextColor(t.TextMuted)
 					} else {
-						ui.Scroll(c.Key("backups")).Height(min(120, float32(len(p.files)*34))).Gap(2).Children(func() {
+						ui.Scroll(c.Key("backups")).Height(min(120, float32(len(p.files)*36-4))).Gap(4).Children(func() {
 							for _, file := range p.files {
 								row := ui.ButtonBase(c.Key(file)).Height(32).Padding(0, 8).Radius(controlRadius).
 									Gap(8).AlignItems(ui.Center).Justify(ui.Start).Focusable().Cursor(ui.CursorPointer).Label(filepath.Base(file)).Tooltip(file)
@@ -361,7 +361,7 @@ func (p *backupPanel) view(c *ui.Context) {
 					if p.plan != nil {
 						settingsSeparator(c)
 						ui.Text(c, fmt.Sprintf(i18n.T("已校验 %d 个文件，恢复到新文件夹"), len(p.plan.Files))).FontSize(13).FontWeight(500)
-						ui.Scroll(c.Key("manifest")).Height(100).Gap(2).Children(func() {
+						ui.Scroll(c.Key("manifest")).Height(100).Gap(4).Children(func() {
 							for _, file := range p.plan.Files {
 								ui.Text(c, fmt.Sprintf("%s · %d B", file.Path, file.Size)).FontSize(12).TextColor(t.TextMuted).SingleLine()
 							}

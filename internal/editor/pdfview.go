@@ -1239,7 +1239,7 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 					cell := ui.Column(c.Key(fmt.Sprintf("pdf-th:%d", pageIdx))).
 						Absolute().Left(10).Top(8+float32(pageIdx)*itemH).Size(pdfSidebarW-20, itemH-6).
-						Radius(9).AlignItems(ui.Center).Justify(ui.Center).Gap(8).
+						Radius(8).AlignItems(ui.Center).Justify(ui.Center).Gap(8).
 						Cursor(ui.CursorPointer)
 					if active {
 						cell.Background(t.Accent.Alpha(0.11))
@@ -1282,8 +1282,8 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 func (v *PDFViewer) findBarView(c *ui.Context, t *ui.Theme, pg Page, invalidate func()) {
 	bar := ui.Row(c.Key("pdf-find-bar")).Absolute().Right(16).Top(12).Width(440).Height(38).
-		PaddingX(16).Gap(8).Radius(10).AlignItems(ui.Center).
-		Background(pg.Popover).Border(1, pg.TableLine).Shadow(0, 6, 20, 0, pg.MathShadow)
+		PaddingX(16).Gap(8).Radius(12).AlignItems(ui.Center).
+		Background(pg.Popover).Border(1, pg.TableLine).Shadow(0, 8, 24, 0, pg.MathShadow)
 
 	bar.Children(func() {
 		ui.Icon(c, iconSearchPDF).FontSize(14).TextColor(t.TextMuted)
@@ -1365,7 +1365,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 	holder := ui.Row(c.Key("pdf-island-wrap")).Absolute().Left(0).Right(0).Bottom(14).
 		Justify(ui.Center).PassThrough()
 	holder.Children(func() {
-		island := ui.Row(c.Key("pdf-island")).Height(36).PaddingX(12).Gap(4).Radius(11).
+		island := ui.Row(c.Key("pdf-island")).Height(36).PaddingX(12).Gap(4).Radius(12).
 			AlignItems(ui.Center).Background(bg).Border(1, border).
 			Shadow(0, 6, 22, 0, pg.MathShadow)
 

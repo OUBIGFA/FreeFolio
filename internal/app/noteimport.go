@@ -191,7 +191,7 @@ func (a *App) importGuideView(c *ui.Context) {
 									row.Background(hoverFill(t))
 								}
 								row.Children(func() {
-									ui.Row(c).Padding(4, 10).Radius(controlRadius).Background(t.Background).Shrink(0).Children(func() {
+									ui.Row(c).Padding(4, 8).Radius(controlRadius).Background(t.Background).Shrink(0).Children(func() {
 										ui.Text(c, found.App).FontSize(12).FontWeight(500).TextColor(t.TextMuted).SingleLine()
 									})
 									ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {

@@ -512,7 +512,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 	if len(selected) == 0 {
 		return
 	}
-	bar := ui.Row(c.Key("bulk-bar")).Margin(0, 32, 12, 32).Padding(8, 20).Radius(10).
+	bar := ui.Row(c.Key("bulk-bar")).Margin(0, 32, 12, 32).Padding(8, 20).Radius(12).
 		Background(pal.AccentSoft).Border(1, pal.Accent.Alpha(0.24)).Gap(16).AlignItems(ui.Center).
 		Transition(ui.ElementTransition{
 			Animation:    &dbSpringSnappy,
@@ -576,7 +576,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 
 func renderPlannedViewPlaceholder(c *ui.Context, st *State, view database.ViewConfig, db *database.Database, pal Palette) {
 	ui.Column(c.Key("view-placeholder")).Grow(1).Center().Gap(20).Padding(48).Children(func() {
-		ui.Box(c).Size(44, 44).Radius(11).Background(pal.Surface).Center().Children(func() {
+		ui.Box(c).Size(44, 44).Radius(12).Background(pal.Surface).Center().Children(func() {
 			ui.Icon(c, ViewIcon(view.Type)).FontSize(22).TextColor(pal.Accent)
 		})
 		ui.Text(c, viewTypeLabel(view.Type)).FontSize(17).FontWeight(600).TextColor(pal.Text)

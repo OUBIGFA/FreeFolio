@@ -680,7 +680,7 @@ func renderDayOrWeekTimeGrid(
 					ui.Row(c).Width(0).Grow(1).Gap(8).Center().Children(func() {
 						ui.Text(c, wkNames[int(d.Weekday())]).FontSize(12).FontWeight(500).TextColor(pal.TextMuted).NoWrap()
 						if isToday {
-							ui.Box(c).Size(22, 22).Radius(11).Background(df.todayBg).Center().Children(func() {
+							ui.Box(c).Size(22, 22).Radius(999).Background(df.todayBg).Center().Children(func() {
 								ui.Text(c, fmt.Sprintf("%d", d.Day())).FontSize(11.5).FontWeight(600).TextColor(df.todayFg).NoWrap()
 							})
 						} else {
@@ -1171,7 +1171,7 @@ func renderYearFixedWeekView(
 										cell.Children(func() {
 											ui.Row(c).Justify(ui.End).Padding(0, 4).Children(func() {
 												if isToday {
-													ui.Box(c).Size(17, 17).Radius(8.5).Background(df.todayBg).Center().Children(func() {
+													ui.Box(c).Size(17, 17).Radius(999).Background(df.todayBg).Center().Children(func() {
 														ui.Text(c, fmt.Sprintf("%d", dayNum)).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 													})
 												} else {
@@ -1278,7 +1278,7 @@ func renderYearCanvasView(
 										ui.Box(c)
 									}
 									if isToday {
-										ui.Box(c).Size(18, 18).Radius(9).Background(df.todayBg).Center().Children(func() {
+										ui.Box(c).Size(18, 18).Radius(999).Background(df.todayBg).Center().Children(func() {
 											ui.Text(c, fmt.Sprintf("%d", d.Day())).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 										})
 									} else {
@@ -1438,7 +1438,7 @@ func renderAgendaView(
 						label := fmt.Sprintf(i18n.T("%d 月 %d 日 · %s"), int(d.Month()), d.Day(), weekdayFull[int(d.Weekday())])
 						ui.Text(c, label).FontSize(13.5).FontWeight(600).TextColor(pal.Text)
 						if isToday {
-							ui.Box(c).Padding(4, 12).Radius(9).Background(df.todayBg).Children(func() {
+							ui.Box(c).Padding(4, 12).Radius(8).Background(df.todayBg).Children(func() {
 								ui.Text(c, i18n.T("今天")).FontSize(11).FontWeight(600).TextColor(df.todayFg).NoWrap()
 							})
 						}

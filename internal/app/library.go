@@ -352,7 +352,7 @@ func (lb *library) librarySpaces(c *ui.Context) {
 				}
 			}
 			plus := ui.Box(c.Key("library-new-space")).Size(libraryPlus, libraryPlus).Shrink(0).AlignSelf(ui.Center).
-				Margin(0, 0, 0, libraryPlusGap-libraryCardGap).Radius(10).Center().Cursor(ui.CursorPointer).
+				Margin(0, 0, 0, libraryPlusGap-libraryCardGap).Radius(12).Center().Cursor(ui.CursorPointer).
 				Focusable().Role(ui.RoleButton).Label(i18n.T("新建空间")).Tooltip(i18n.T("新建空间")).
 				Background(t.Surface)
 			plusInk := t.TextMuted
@@ -637,7 +637,7 @@ func (lb *library) trashRow(c *ui.Context, it trashbin.Item, now time.Time) {
 		where += " / " + dir
 	}
 	ui.Row(c.Key("trash:"+it.ID)).Height(libraryRowH).Shrink(0).Padding(4, 8, 4, 8).Children(func() {
-		card := ui.Row(c.Key("card")).Grow(1).MinWidth(0).Radius(10).PaddingStart(12).PaddingEnd(20).Gap(16).
+		card := ui.Row(c.Key("card")).Grow(1).MinWidth(0).Radius(8).PaddingStart(12).PaddingEnd(20).Gap(16).
 			AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(title).Tooltip(where + " / " + name)
 		hovered := card.Hovered()
 		if hovered {

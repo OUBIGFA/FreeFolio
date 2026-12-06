@@ -182,7 +182,7 @@ func renderBoardSubToolbar(
 				for idx, person := range assignees {
 					name := person
 					active := st.BoardAssigneeFilter == name
-					btn := ui.Box(c.Key("bp:"+name)).Size(26, 26).Radius(13).Center().
+					btn := ui.Box(c.Key("bp:"+name)).Size(26, 26).Radius(999).Center().
 						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
 						Label(i18n.T("筛选成员") + ": " + name).Tooltip(name)
 					if idx > 0 {

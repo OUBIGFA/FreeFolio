@@ -332,8 +332,8 @@ func renderDayflowInlineDateTimePicker(
 		st.CalendarDetailPickerMonth = monthCur
 	}
 
-	ui.Column(c.Key("cdp-picker")).Padding(16).Radius(10).Gap(12).
-		Background(pal.Paper).Border(1, pal.BorderStrong).Shadow(0, 4, 14, 0, pal.ShadowEdge).Children(func() {
+	ui.Column(c.Key("cdp-picker")).Padding(16).Radius(12).Gap(12).
+		Background(pal.Paper).Border(1, pal.BorderStrong).Shadow(0, 8, 24, 0, pal.ShadowEdge).Children(func() {
 		ui.Row(c).Gap(16).AlignItems(ui.Stretch).Children(func() {
 			// Left: Mini Month Calendar with << < YYYY年M月 > >>
 			ui.Column(c.Key("cdp-cal")).Grow(1).MinWidth(0).Gap(8).Children(func() {

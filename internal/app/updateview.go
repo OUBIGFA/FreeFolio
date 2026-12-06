@@ -221,7 +221,7 @@ func (up *updateState) updateToast(c *ui.Context) {
 		pill.Children(func() {
 			ui.Icon(c, toastIcon).FontSize(14).Shrink(0).TextColor(tl.text)
 			ui.Text(c, n.Title()).FontSize(14).FontWeight(500).TextColor(tl.text).SingleLine()
-			b := ui.Box(c.Key("act")).Height(28).PaddingX(16).Radius(14).Center().Cursor(ui.CursorPointer).
+			b := ui.Box(c.Key("act")).Height(28).PaddingX(16).Radius(999).Center().Cursor(ui.CursorPointer).
 				Focusable().Role(ui.RoleButton).Label(n.Button())
 			fill := tl.action
 			if b.Hovered() {
@@ -230,7 +230,7 @@ func (up *updateState) updateToast(c *ui.Context) {
 			b.Background(fill).Children(func() {
 				ui.Text(c, n.Button()).FontSize(13).FontWeight(600).TextColor(tl.actionText)
 			})
-			x := ui.Box(c.Key("close")).Size(26, 26).Radius(13).Center().Cursor(ui.CursorPointer).
+			x := ui.Box(c.Key("close")).Size(26, 26).Radius(999).Center().Cursor(ui.CursorPointer).
 				Focusable().Role(ui.RoleButton).Label(i18n.T("关闭")).Tooltip(i18n.T("关闭"))
 			if x.Hovered() {
 				x.Background(tl.text.Alpha(0.1))

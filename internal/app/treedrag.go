@@ -925,7 +925,7 @@ func (a *App) floatingDragCard(c *ui.Context, x, y, w, lift float32, intoFolder,
 			name.FontWeight(500)
 		}
 		if count > 1 {
-			ui.Box(c.Key("drag-count")).Height(19).MinWidth(19).PaddingX(8).Radius(9.5).Shrink(0).
+			ui.Box(c.Key("drag-count")).Height(19).MinWidth(19).PaddingX(8).Radius(999).Shrink(0).
 				Center().Background(look.badgeFill).Children(func() {
 				ui.Text(c, fmt.Sprint(count)).FontSize(11).FontWeight(600).TextColor(look.badgeText).NoWrap()
 			})
@@ -941,7 +941,7 @@ func intoBadge(c *ui.Context) {
 	if t.Dark {
 		fill = white.Alpha(0.14)
 	}
-	ui.Row(c.Key("into-badge")).Absolute().Right(8).Top(6).Height(22).PaddingX(12).Gap(8).Radius(11).
+	ui.Row(c.Key("into-badge")).Absolute().Right(8).Top(6).Height(22).PaddingX(12).Gap(8).Radius(999).
 		AlignItems(ui.Center).Background(fill).Children(func() {
 		ui.Icon(c, iconFolder).FontSize(12).TextColor(t.Text)
 		ui.Text(c, i18n.T("移到文件夹")).FontSize(11).FontWeight(600).TextColor(t.Text).NoWrap()

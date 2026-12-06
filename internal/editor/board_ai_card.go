@@ -406,14 +406,14 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		p.Text(r.X+12, r.Y+r.H-28, i18n.T("点击预览 3D"), 12, pal.muted)
 		drawBorder()
 	case "video", "audio":
-		p.Fill(r, ui.Hex("#14161A"), 8)
+		p.Fill(r, ui.Hex("#161616"), 8)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2-12
 		p.Fill(ui.Rect{X: cx - 19, Y: cy - 19, W: 38, H: 38}, ui.RGBA(255, 255, 255, 0.18), 19)
 		if icon := boardIcon("player-play"); icon != nil {
-			paintBoardIcon(p, icon, ui.Rect{X: cx - 8, Y: cy - 8, W: boardCompactIconSize, H: boardCompactIconSize}, ui.Hex("#F8F9FA"), zoom)
+			paintBoardIcon(p, icon, ui.Rect{X: cx - 8, Y: cy - 8, W: boardCompactIconSize, H: boardCompactIconSize}, ui.Hex("#FAFAFA"), zoom)
 		}
-		p.Text(r.X+12, r.Y+r.H-40, path.Base(out.Path), 12, ui.Hex("#E6E8EC"))
-		p.Text(r.X+12, r.Y+r.H-20, i18n.T("选中节点后播放"), 11, ui.Hex("#9CA3AF"))
+		p.Text(r.X+12, r.Y+r.H-40, path.Base(out.Path), 12, ui.Hex("#EBEBEB"))
+		p.Text(r.X+12, r.Y+r.H-20, i18n.T("选中节点后播放"), 11, ui.Hex("#A0A0A0"))
 		drawBorder()
 	}
 }

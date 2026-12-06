@@ -146,7 +146,7 @@ func (a *App) focusView(c *ui.Context) {
 				a.toggleFocus()
 			}
 		})
-		card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(10).
+		card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(12).
 			Clip()
 		card.Children(func() {
 			if a.doc == nil || a.doc.loadErr != nil {

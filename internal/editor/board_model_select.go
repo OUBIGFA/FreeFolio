@@ -62,7 +62,7 @@ func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *white
 	}
 	sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(8, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(st.surfaceMuted).Border(1, st.divider).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label).Tooltip(label).Children(func() {
 		content(shown, label)
-		ui.Text(c, "⌄").FontSize(12).Shrink(0)
+		ui.Icon(c, iconChevron).FontSize(14).TextColor(st.muted).Shrink(0)
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Padding(8).Gap(4).Background(st.surface).Border(1, st.divider).Radius(8).MinWidth(300).MaxHeight(360)

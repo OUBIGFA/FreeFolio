@@ -162,7 +162,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 		}
 		if b.err != nil {
 			st := boardChromeFor(o.Theme)
-			ui.Row(c.Key("board-error")).Absolute().Top(64).Right(14).MaxWidth(400).Padding(16, 20).Gap(12).AlignItems(ui.Center).Background(st.surface).Border(1, st.danger).Radius(10).Shadow(0, 4, 14, 0, st.shadow).Children(func() {
+			ui.Row(c.Key("board-error")).Absolute().Top(64).Right(14).MaxWidth(400).Padding(16, 20).Gap(12).AlignItems(ui.Center).Background(st.surface).Border(1, st.danger).Radius(12).Shadow(0, 8, 24, 0, st.shadow).Children(func() {
 				ui.Text(c, b.err.Error()).FontSize(13).TextColor(st.danger).Grow(1)
 				if boardIconButton(c, "board-error-close", "close", i18n.T("关闭"), false).Size(24, 24).Clicked() {
 					b.err = nil

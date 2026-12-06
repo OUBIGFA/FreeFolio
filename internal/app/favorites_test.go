@@ -386,3 +386,25 @@ func TestManyFavoritesKeepSpaceInView(t *testing.T) {
 		t.Fatalf("favorites pushed the space out of view: title=%v (%v) bar=%v (%v)", title, ok, bar, barOK)
 	}
 }
+
+// A favorite tile keeps the sidebar's right inset instead of running past it.
+func TestFavoriteTileKeepsSidebarInset(t *testing.T) {
+	a, tt := newTestApp(t)
+	for range 3 {
+		tt.Frame()
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	grid, ok := tt.Find("收藏")
+	tile, tileOK := tt.Find("Welcome")
+	if !ok || !tileOK {
+		t.Fatalf("favorites not shown: grid=%v tile=%v", ok, tileOK)
+	}
+	left := grid.X
+	if right := left + a.favoriteWidth(); tile.X+tile.W > right+0.5 || right > left+a.sidebarW()-2*sidebarPadX+0.5 {
+		t.Fatalf("tile %v exceeds the grid's inset width from %v (sidebar %v)", tile, left, a.sidebarW())
+	}
+	if tile.X+tile.W > 1200-sidebarPadX+0.5 {
+		t.Fatalf("tile %v runs into the sidebar's right inset", tile)
+	}
+}

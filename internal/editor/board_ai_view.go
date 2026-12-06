@@ -971,7 +971,7 @@ func (b *Board) aiPresetRow(c *ui.Context, o BoardOptions, id string) {
 	ui.Text(c, i18n.T("常用指令")).FontSize(13).TextColor(o.Theme.TextMuted)
 	ui.Row(c.Key("board-ai-presets")).Gap(8).Wrap().Children(func() {
 		for _, preset := range aiTextPresets {
-			chip := ui.ButtonBase(c.Key("preset-" + preset.label)).Height(28).PaddingX(12).Center().Radius(14).Background(o.Theme.Surface).Focusable().Label(i18n.T(preset.label))
+			chip := ui.ButtonBase(c.Key("preset-" + preset.label)).Height(28).PaddingX(12).Center().Radius(999).Background(o.Theme.Surface).Focusable().Label(i18n.T(preset.label))
 			if chip.Hovered() {
 				chip.Background(o.Theme.SurfaceHover)
 			}

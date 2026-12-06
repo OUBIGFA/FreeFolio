@@ -137,7 +137,7 @@ func (p *mergePanel) view(c *ui.Context) {
 							if i > 0 {
 								settingsSeparator(c)
 							}
-							ui.Row(c.Key(rel)).MinHeight(36).Padding(2, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Row(c.Key(rel)).MinHeight(36).Gap(8).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, rel).FontSize(13).SingleLine().Grow(1).MinWidth(0)
 								quietReorderButtons(c, i > 0, i < len(p.paths)-1, func(delta int) {
 									p.paths[i], p.paths[i+delta] = p.paths[i+delta], p.paths[i]

@@ -130,7 +130,7 @@ func oneBotChangeStatus(s string) string {
 
 func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, index int, ch *oneBotChange) {
 	t := c.Theme()
-	ui.Column(c.Key("change")).Gap(12).Padding(12, 16).Radius(9).
+	ui.Column(c.Key("change")).Gap(12).Padding(12, 16).Radius(12).
 		Background(t.Text.Alpha(0.02)).Children(func() {
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, ch.Path).FontSize(12.5).FontWeight(600).SingleLine().Grow(1).MinWidth(0)

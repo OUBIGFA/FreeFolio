@@ -218,8 +218,8 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 						c.AnimationFrame()
 					}
 				}
-				// Reserve horizontal padding (24), settings, 4 right icons + gaps (118), and row gaps (8).
-				wordMaxW := max(28, a.sidebarW()-24-settingsW-118-8)
+				// Reserve horizontal padding, settings, 4 right icons + gaps (118), and row gaps (8).
+				wordMaxW := max(28, a.sidebarW()-2*sidebarPadX-settingsW-118-8)
 				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
 			}
 			a.cloud.sidebarCloudActions(c)
@@ -339,7 +339,7 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 				// The sections, the line and the rows all move as Cra's list
 				// moves its views: rows coming fade in, rows going fade out
 				// where they were, the rest slide, over 0.22 s.
-				pinned := ui.Column(c.Key("pinned")).Gap(rowGap).Radius(10).Transition(sectionMove)
+				pinned := ui.Column(c.Key("pinned")).Gap(rowGap).Radius(8).Transition(sectionMove)
 				if highlight == sectionPinned && restingPins > 0 {
 					pinned.Background(hoverFill(t))
 				}
@@ -393,7 +393,7 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 				})
 				today := a.showsAny(sp, nodes) || live && a.slot.active && a.slot.parent != pinRoot
 				a.divider(c, live, today, len(pins) > 0 || live && a.listDragging)
-				rest := ui.Column(c.Key("today")).Gap(rowGap).Radius(10).Transition(sectionMove)
+				rest := ui.Column(c.Key("today")).Gap(rowGap).Radius(8).Transition(sectionMove)
 				if highlight == sectionToday {
 					rest.Background(hoverFill(t))
 				}
@@ -1710,7 +1710,7 @@ func (a *App) spaceRailBar(c *ui.Context) {
 	t := c.Theme()
 	active := a.state.ActiveSpace()
 	draft := a.spaceForm.open && a.spaceForm.id == ""
-	pill := ui.Column(c.Key("rail-spaces")).Width(36).Padding(4, 2).Gap(4).AlignItems(ui.Center).
+	pill := ui.Column(c.Key("rail-spaces")).Width(36).Padding(4, 0).Gap(4).AlignItems(ui.Center).
 		Radius(12).Background(t.Surface).Border(1, t.Border).Shrink(1).MinHeight(0)
 	pill.Children(func() {
 		list := ui.Scroll(c.Key("rail-space-list")).Width(32).Shrink(1).MinHeight(0).Scrollbars(false)

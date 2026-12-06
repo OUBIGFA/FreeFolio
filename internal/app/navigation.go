@@ -599,7 +599,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 
 func (p *navigationPanel) selection(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Background(t.SurfaceHover).Radius(controlRadius).Padding(6, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Background(t.SurfaceHover).Radius(controlRadius).Padding(4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprintf(i18n.T("已选择 %d 项"), len(p.picked))).FontSize(13).Grow(1).MinWidth(0)
 		iconButton(c, "batch-actions", iconEllipsis, i18n.T("批量操作"), i18n.T("批量操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
 			var paths []string

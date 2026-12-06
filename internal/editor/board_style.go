@@ -120,10 +120,10 @@ const boardStylePanelW = 248
 // boardSegmented is a row of exclusive choices on a muted track, the chosen
 // one raised on the surface, as the settings pages' segmented controls.
 func boardSegmented(c *ui.Context, key string, current *int, labels []string, st boardChrome) {
-	ui.Row(c.Key(key)).Height(32).Padding(2).Gap(2).Radius(10).Background(st.surfaceMuted).Shrink(0).Role(ui.RoleRadioGroup).Children(func() {
+	ui.Row(c.Key(key)).Height(32).Padding(4).Gap(4).Radius(12).Background(st.surfaceMuted).Shrink(0).Role(ui.RoleRadioGroup).Children(func() {
 		for i, label := range labels {
 			on := i == *current
-			item := ui.ButtonBase(c.Key(i)).Height(28).PaddingX(12).Center().Radius(8).Focusable().Role(ui.RoleRadio).Checked(on).Label(label)
+			item := ui.ButtonBase(c.Key(i)).Height(24).PaddingX(12).Center().Radius(8).Focusable().Role(ui.RoleRadio).Checked(on).Label(label)
 			ink := st.muted
 			switch {
 			case on:

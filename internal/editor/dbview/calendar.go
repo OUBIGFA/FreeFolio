@@ -533,7 +533,7 @@ func renderMiniCalendar(
 						Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("mini-day:" + dKey)
 
 					cell.Children(func() {
-						numBox := ui.Box(c).Size(20, 20).Radius(10).Center()
+						numBox := ui.Box(c).Size(20, 20).Radius(999).Center()
 						numColor := pal.Text
 						if !inMonth {
 							numColor = pal.TextMuted.Alpha(0.42)
@@ -683,7 +683,7 @@ func renderCalendarHeader(
 		ui.Spacer(c)
 
 		// DayFlow Segmented View Switcher: Day | Week | Month | Year | Agenda
-		ui.Row(c.Key("cal-mode-seg")).Gap(4).Padding(4).Radius(9).Background(df.segTrackBg).Children(func() {
+		ui.Row(c.Key("cal-mode-seg")).Gap(4).Padding(4).Radius(12).Background(df.segTrackBg).Children(func() {
 			for _, m := range []struct{ id, label string }{
 				{"day", i18n.T("日")},
 				{"week", i18n.T("周")},
@@ -1057,7 +1057,7 @@ func renderMonthDayCell(
 				numStr = fmt.Sprintf("%d/%d", int(day.Month()), day.Day())
 			}
 			if isToday {
-				ui.Box(c).MinWidth(22).Height(22).Padding(0, 8).Radius(11).Background(df.todayBg).Center().Children(func() {
+				ui.Box(c).MinWidth(22).Height(22).Padding(0, 8).Radius(999).Background(df.todayBg).Center().Children(func() {
 					ui.Text(c, numStr).FontSize(11.5).FontWeight(600).TextColor(df.todayFg).SingleLine()
 				})
 			} else {

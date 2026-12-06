@@ -797,7 +797,7 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 				FontSize(13).TextColor(dt.TextMuted).MaxWidth(440).TextAlign(ui.Center)
 			boxW := min(float32(460), max(float32(260), width-64))
 			ui.Scroll(c.Key("mdz-picker-list")).Width(boxW).MaxHeight(300).
-				Radius(10).Border(1, dt.Border).Background(dt.Background.Mix(dt.Text, 0.02)).Padding(8).Children(func() {
+				Radius(12).Border(1, dt.Border).Background(dt.Background.Mix(dt.Text, 0.02)).Padding(8).Children(func() {
 				for _, pagePath := range m.pages {
 					p := pagePath
 					row := ui.Row(c.Key("pick:" + p)).Height(36).PaddingX(16).Radius(8).Gap(12).

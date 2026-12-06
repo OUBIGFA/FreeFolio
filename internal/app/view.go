@@ -19,9 +19,11 @@ const (
 	// Both docking positions use the same document tree and measures:
 	// sidebarWidth wide unless the user drags it between sidebarMin and
 	// sidebarMax.
-	sidebarWidth  = 260
-	sidebarMin    = 220
-	sidebarMax    = 800
+	sidebarWidth = 260
+	sidebarMin   = 220
+	sidebarMax   = 800
+	// sidebarPadX is the docked sidebar's horizontal content inset on each side.
+	sidebarPadX   = 20
 	mainBarHeight = 52
 	// slide is how long the sidebar takes to fold and unfold.
 	slide = 240 * time.Millisecond

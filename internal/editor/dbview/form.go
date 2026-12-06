@@ -217,7 +217,7 @@ func renderFormFillCard(
 		submitText = i18n.T("提交")
 	}
 
-	ui.Column(c.Key("form-card")).Padding(36, 44).Radius(14).Background(pal.Paper).
+	ui.Column(c.Key("form-card")).Padding(36, 44).Radius(16).Background(pal.Paper).
 		Border(1, pal.Border).Gap(24).Children(func() {
 		// Form Title + Description.
 		ui.Column(c.Key("form-hdr")).Gap(8).Children(func() {
@@ -230,7 +230,7 @@ func renderFormFillCard(
 		// Submission Confirmation Banner.
 		if st.FormSubmittedTitle != "" {
 			okBg, okFg := TagColors(pal.Dark, "green")
-			ui.Row(c.Key("form-done-banner")).Padding(16, 20).Radius(9).Background(okBg).
+			ui.Row(c.Key("form-done-banner")).Padding(16, 20).Radius(8).Background(okBg).
 				Gap(12).AlignItems(ui.Center).
 				Transition(ui.ElementTransition{
 					Animation:    &dbSpringSnappy,

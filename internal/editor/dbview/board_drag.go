@@ -578,7 +578,7 @@ func (b *boardDragState) renderDragSlot(c *ui.Context, accent ui.Color, groupKey
 	if h < 44 {
 		h = 84
 	}
-	slot := ui.Box(c.Key("board-drag-slot")).Height(h).Radius(11).Background(ui.Transparent)
+	slot := ui.Box(c.Key("board-drag-slot")).Height(h).Radius(12).Background(ui.Transparent)
 	var enter *ui.Motion
 	if !self {
 		enter = &ui.Motion{Scale: 0.97, Opacity: 0}
@@ -710,7 +710,7 @@ func renderFloatingBoardCard(
 		Top(y-grow*0.6).
 		Width(max(120, w+2*grow)).
 		MinHeight(max(44, h+1.2*grow)).
-		Radius(11).
+		Radius(12).
 		Background(cardBg).
 		Border(1, rimCol).
 		Shadow(0, 2+12*lift, 6+20*lift, -2, shadowCol).

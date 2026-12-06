@@ -413,7 +413,7 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 			// Corner tile badge kept clear of center image pixels.
 			if picture.W >= 64 && picture.H >= 48 {
 				badgeText := fmt.Sprintf("#%d", indices[i]+1)
-				badgeBg, badgeInk := ui.RGBA(17, 24, 39, 0.62), ui.RGB(255, 255, 255)
+				badgeBg, badgeInk := ui.RGBA(24, 24, 24, 0.62), ui.RGB(255, 255, 255)
 				if h.compare {
 					badgeText = string(rune('A' + i))
 				} else if selected {

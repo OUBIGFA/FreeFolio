@@ -171,7 +171,7 @@ func renderListRecordRow(
 	if rec == nil {
 		return
 	}
-	row := ui.Row(c.Key("lrec:"+groupKey+":"+rec.ID)).Height(40).Padding(0, 16).Radius(9).Gap(16).
+	row := ui.Row(c.Key("lrec:"+groupKey+":"+rec.ID)).Height(40).Padding(0, 16).Radius(8).Gap(16).
 		AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.5)).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleListItem).Label(rec.Title)
 

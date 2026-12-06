@@ -231,7 +231,7 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 					Enter:    &ui.Motion{Y: 6, Opacity: 0},
 					Exit:     &ui.Motion{Y: 6, Opacity: 0},
 				}).Children(func() {
-				pill := ui.Row(c.Key("qa-jump-latest")).Height(28).Padding(0, 16).Gap(8).Radius(14).AlignItems(ui.Center).
+				pill := ui.Row(c.Key("qa-jump-latest")).Height(28).Padding(0, 16).Gap(8).Radius(999).AlignItems(ui.Center).
 					Background(col.fill).Border(1, t.Accent.Alpha(0.42)).Shadow(0, 8, 24, 0, floatShadow(t)).
 					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("回到最新"))
 				if pill.Hovered() {
@@ -278,7 +278,7 @@ func qaRoundButton(c *ui.Context, key string, icon *ui.SVG, label string, disabl
 func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 	t := c.Theme()
 	ui.Column(c.Key("qa-empty")).Role(ui.RoleGroup).Label(i18n.T("新对话")).WidthPercent(100).MaxWidth(320).Gap(16).Padding(12, 4).AlignItems(ui.Center).Children(func() {
-		ui.Box(c.Key("qa-badge")).Size(34, 34).Radius(9).Background(t.Accent.Alpha(0.09)).Center().Children(func() {
+		ui.Box(c.Key("qa-badge")).Size(34, 34).Radius(8).Background(t.Accent.Alpha(0.09)).Center().Children(func() {
 			ui.Icon(c, iconAsk).FontSize(19).TextColor(t.Accent)
 		})
 		ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -289,7 +289,7 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 			ui.Text(c, title).FontSize(18).FontWeight(600).TextAlign(ui.Center)
 		})
 		if err := ob.qaReady(); err != nil {
-			ui.Column(c.Key("qa-unset-card")).Gap(16).Padding(20, 24).Radius(10).AlignItems(ui.Center).
+			ui.Column(c.Key("qa-unset-card")).Gap(16).Padding(20, 24).Radius(12).AlignItems(ui.Center).
 				Background(t.Text.Alpha(0.035)).Children(func() {
 				ui.Text(c, err.Error()).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)
 				if ui.PrimaryButton(c.Key("qa-setup"), i18n.T("设置模型")).Clicked() {
@@ -388,7 +388,7 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 			return
 		}
 		if turn.question != "" {
-			ui.Box(c.Key("bubble")).Padding(12, 20).Radius(14).
+			ui.Box(c.Key("bubble")).Padding(12, 20).Radius(16).
 				Background(t.Accent.Alpha(0.11)).Border(1, t.Accent.Alpha(0.18)).MaxWidth(520).Children(func() {
 				ui.Text(c, turn.question).FontSize(13.5).LineHeight(1.5).Selectable()
 			})
@@ -532,7 +532,7 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 		case turn.thinking:
 			label = i18n.T("思考中")
 		}
-		ui.Row(c.Key("working")).Gap(12).Padding(12, 16).Radius(11).AlignItems(ui.Center).
+		ui.Row(c.Key("working")).Gap(12).Padding(12, 16).Radius(12).AlignItems(ui.Center).
 			Background(t.Text.Alpha(0.032)).
 			Transition(ui.ElementTransition{
 				Duration: 160 * time.Millisecond,
@@ -552,7 +552,7 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 		})
 	}
 	if turn.err != nil {
-		ui.Column(c.Key("error")).Gap(12).Padding(16, 20).Radius(10).
+		ui.Column(c.Key("error")).Gap(12).Padding(16, 20).Radius(12).
 			Background(t.Danger.Alpha(0.08)).Border(1, t.Danger.Alpha(0.22)).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Icon(c, iconAlert).FontSize(14).TextColor(t.Danger).Padding(4, 0, 0, 0)
@@ -656,7 +656,7 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 		borderCol = t.Accent.Alpha(0.24)
 	}
 
-	card := ui.Column(c.Key("steps")).Radius(11).
+	card := ui.Column(c.Key("steps")).Radius(12).
 		Background(t.Text.Alpha(0.032)).Border(1, borderCol).Clip().
 		Transition(ui.ElementTransition{
 			Duration: 180 * time.Millisecond,
@@ -877,11 +877,11 @@ func qaStepNode(c *ui.Context, st *qaStep, meta qaStepMeta) {
 	t := c.Theme()
 	switch {
 	case !st.done:
-		ui.Box(c.Key("spin")).Size(18, 18).Radius(9).Background(t.Accent.Alpha(0.13)).Center().Shrink(0).Children(func() {
+		ui.Box(c.Key("spin")).Size(18, 18).Radius(999).Background(t.Accent.Alpha(0.13)).Center().Shrink(0).Children(func() {
 			ui.Spinner(c).Size(11, 11)
 		})
 	case st.failed:
-		ui.Box(c.Key("err")).Size(18, 18).Radius(9).Background(t.Danger.Alpha(0.13)).Center().Shrink(0).Children(func() {
+		ui.Box(c.Key("err")).Size(18, 18).Radius(999).Background(t.Danger.Alpha(0.13)).Center().Shrink(0).Children(func() {
 			ui.Icon(c, iconAlert).FontSize(11).TextColor(t.Danger)
 		})
 	case meta.docPath != "" && st.call.Name == agent.ToolRead:
@@ -889,7 +889,7 @@ func qaStepNode(c *ui.Context, st *qaStep, meta qaStepMeta) {
 			docIcon(c, meta.subject, 16)
 		})
 	case st.call.Name == agent.ToolSearch:
-		ui.Box(c.Key("spark")).Size(18, 18).Radius(9).Background(t.Accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
+		ui.Box(c.Key("spark")).Size(18, 18).Radius(999).Background(t.Accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
 			ui.Icon(c, iconSparkles).FontSize(11).TextColor(t.Accent)
 		})
 	default:
@@ -902,7 +902,7 @@ func qaStepNode(c *ui.Context, st *qaStep, meta qaStepMeta) {
 		case agent.ToolLinks:
 			icon = iconLink
 		}
-		ui.Box(c.Key("ic")).Size(18, 18).Radius(9).Background(t.Text.Alpha(0.06)).Center().Shrink(0).Children(func() {
+		ui.Box(c.Key("ic")).Size(18, 18).Radius(999).Background(t.Text.Alpha(0.06)).Center().Shrink(0).Children(func() {
 			ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted)
 		})
 	}

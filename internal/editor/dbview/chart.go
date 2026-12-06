@@ -107,7 +107,7 @@ func chartView(
 
 		ui.Column(c.Key("chart-wrap")).Grow(1).MinWidth(0).MinHeight(0).Padding(20, 32, 32, 32).Children(func() {
 			card := ui.Column(c.Key("chart-card")).Grow(1).MinWidth(0).MinHeight(300).
-				Radius(14).Background(pal.Paper).Border(1, pal.Border).Padding(28, 32).Gap(20).
+				Radius(16).Background(pal.Paper).Border(1, pal.Border).Padding(28, 32).Gap(20).
 				Shadow(0, 1, 4, 0, pal.ShadowEdge)
 
 			card.Children(func() {
@@ -124,7 +124,7 @@ func chartView(
 					heading := fmt.Sprintf(i18n.T("按「%s」统计 · %s"), data.XPropName, subTitle)
 					ui.Text(c, heading).FontSize(14).FontWeight(600).TextColor(pal.Text).SingleLine()
 
-					ui.Box(c).Padding(4, 16).Radius(10).Background(pal.Surface).Children(func() {
+					ui.Box(c).Padding(4, 16).Radius(8).Background(pal.Surface).Children(func() {
 						ui.Text(c, fmt.Sprintf(i18n.T("总计 %s"), formatChartValue(data.GrandTotal))).
 							FontSize(12).FontWeight(600).TextColor(pal.TextMuted).SingleLine()
 					})
@@ -178,7 +178,7 @@ func renderChartSubToolbar(
 ) {
 	ui.Row(c.Key("chart-bar")).Height(40).Padding(8, 32).Gap(12).AlignItems(ui.Center).Children(func() {
 		// 4-kind segmented switcher with spring-matched sliding active pill.
-		ui.Row(c.Key("chart-kinds")).Gap(4).Padding(4).Radius(9).Background(pal.Surface).Children(func() {
+		ui.Row(c.Key("chart-kinds")).Gap(4).Padding(4).Radius(12).Background(pal.Surface).Children(func() {
 			for _, k := range chartKindsList() {
 				cand := k
 				active := cfg.Kind == cand.id

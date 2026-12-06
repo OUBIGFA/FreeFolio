@@ -203,7 +203,7 @@ func renderCollapsedBoardColumn(
 	pal Palette,
 ) {
 	bg := columnFillColor(g.Color, colorCol, pal)
-	col := ui.Column(c.Key("bcol-collapsed:"+g.Key)).Width(42).Shrink(0).Radius(14).
+	col := ui.Column(c.Key("bcol-collapsed:"+g.Key)).Width(42).Shrink(0).Radius(16).
 		Background(bg).Border(1, pal.Border.Alpha(0.7)).Padding(16, 8).Gap(12).AlignItems(ui.Center).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("展开此列") + ": " + g.Label).
 		Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Width: true, Colors: true})
@@ -264,7 +264,7 @@ func renderExpandedBoardColumn(
 	colAccent := columnAccentColor(g.Color, pal)
 	colDragging := st.Motion.isDragging(dragKindGroup, g.Key)
 
-	col := ui.Column(c.Key("bcol:"+g.Key)).Width(colW).Shrink(0).Radius(14).
+	col := ui.Column(c.Key("bcol:"+g.Key)).Width(colW).Shrink(0).Radius(16).
 		Background(bg).Border(1, pal.Border.Alpha(0.65)).Clip().
 		Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Width: true, Colors: true})
 	if colDragging {
@@ -536,7 +536,7 @@ func renderBoardCard(
 	if settling {
 		slotFade := 1 - settleK
 		fillCol, dashCol := boardSlotColors(colAccent, slotFade, pal.Dark)
-		card.Radius(11).Background(ui.Transparent).Transition(ui.ElementTransition{Colors: true})
+		card.Radius(12).Background(ui.Transparent).Transition(ui.ElementTransition{Colors: true})
 		card.Draw(func(p *ui.Painter, r ui.Rect) {
 			fr := rectInset(r, 0.5)
 			if fillCol.A > 0 {
@@ -565,7 +565,7 @@ func renderBoardCard(
 		return false, false
 	}
 
-	card.Radius(11).Background(cardBg).Border(1, borderCol).
+	card.Radius(12).Background(cardBg).Border(1, borderCol).
 		Shadow(0, 1, 3, 0, pal.ShadowEdge).Cursor(ui.CursorPointer).Clip().
 		Focusable().Role(ui.RoleListItem).Label(rec.Title).
 		Transition(ui.ElementTransition{
@@ -796,7 +796,7 @@ func renderBoardSwimlanes(
 									bg := columnFillColor(g.Color, bcfg.ColorColumn, pal)
 									colAccent := columnAccentColor(g.Color, pal)
 									if g.Collapsed {
-										cell := ui.Box(c.Key("bsw-c:"+g.Key)).Width(42).MinHeight(64).Radius(9).
+										cell := ui.Box(c.Key("bsw-c:"+g.Key)).Width(42).MinHeight(64).Radius(12).
 											Background(bg).Border(1, ui.Transparent)
 										if !opts.ReadOnly {
 											st.BoardDrag.curBuckets = append(st.BoardDrag.curBuckets, boardBucketFrame{
@@ -819,7 +819,7 @@ func renderBoardSwimlanes(
 									}
 
 									cellRows := filterRowsByAssignee(ln.cells[g.Key], personProp, st.BoardAssigneeFilter)
-									cell := ui.Column(c.Key("bsw-cell:"+g.Key)).Width(colW).MinHeight(72).Radius(10).
+									cell := ui.Column(c.Key("bsw-cell:"+g.Key)).Width(colW).MinHeight(72).Radius(12).
 										Background(bg).Border(1, ui.Transparent).Padding(12).Gap(12)
 									if !opts.ReadOnly {
 										restingCount := 0

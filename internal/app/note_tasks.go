@@ -287,11 +287,11 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 				if p.editing != nil {
 					modalCard(c, "task-edit").Children(func() {
 						ui.Text(c, p.editing.Item.Text).FontSize(15).FontWeight(600)
-						ui.Column(c).Gap(6).Children(func() {
+						ui.Column(c).Gap(8).Children(func() {
 							ui.Text(c, i18n.T("截止日期")).FontSize(13).TextColor(t.TextMuted)
 							ui.TextInput(c, &p.metadata.Due).Placeholder("YYYY-MM-DD").Label(i18n.T("截止日期"))
 						})
-						ui.Column(c).Gap(6).Children(func() {
+						ui.Column(c).Gap(8).Children(func() {
 							ui.Text(c, i18n.T("提醒时间")).FontSize(13).TextColor(t.TextMuted)
 							ui.TextInput(c, &p.metadata.Reminder).Placeholder("YYYY-MM-DDTHH:MM").Label(i18n.T("提醒时间"))
 						})
