@@ -196,11 +196,10 @@ func collectRootDocs(roots []Root) []rootDoc {
 }
 
 func isHugeDocument(rel string, size int64) bool {
-	return (vault.IsPDF(rel) && size > 32<<20) ||
-		(strings.EqualFold(filepath.Ext(rel), ".epub") && size > 32<<20) ||
-		(vault.IsMDZ(rel) && size > 32<<20) ||
-		((strings.EqualFold(filepath.Ext(rel), ".html") || strings.EqualFold(filepath.Ext(rel), ".htm")) && size > 16<<20) ||
-		size > 32<<20
+	// Every format shares the PDF limit; HTML is parsed in memory, so it stops earlier.
+	ext := filepath.Ext(rel)
+	return size > maxPDFIndexSize ||
+		((strings.EqualFold(ext, ".html") || strings.EqualFold(ext, ".htm")) && size > 16<<20)
 }
 
 func extractDoc(d rootDoc, extract Extract, extractFile ExtractFile) (ex Extracted, ok bool) {

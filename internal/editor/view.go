@@ -1406,6 +1406,9 @@ func (e *Editor) layout(o Options) {
 			e.noteSectionRows = append(e.noteSectionRows, i)
 		}
 	}
+	// Section caches are keyed by layout width; drop entries no row uses so a
+	// window resize does not keep one hidden child editor per width.
+	e.pruneNoteSections()
 	for id := range e.cache {
 		if _, ok := e.rowIDs[id]; !ok {
 			delete(e.cache, id)

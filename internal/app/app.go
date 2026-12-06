@@ -1426,13 +1426,6 @@ func (a *App) noteReading() bool {
 	return true
 }
 
-// reveal opens the folders holding rel in the sidebar.
-func (a *App) reveal(rel string) {
-	if a.revealFolders(rel) {
-		a.saveState()
-	}
-}
-
 // revealFolders expands ancestor folders of rel and reports whether any changed.
 func (a *App) revealFolders(rel string) bool {
 	sp := a.state.ActiveSpace()

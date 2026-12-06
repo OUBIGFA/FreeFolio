@@ -32,10 +32,8 @@ func TestWhiteboardImageInputSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
+			// Inserting a user picture already creates the image-input node.
 			source := b.SelectedIDs()[0]
-			if err := tt.Click("转为节点"); err != nil {
-				t.Fatal(err)
-			}
 			o := a.boardOptionsWith(nil, a.doc)
 			target := b.AddAINode(whiteboard.AIImage, whiteboard.Point{750, 350}, o)
 			if err := b.Connect(o, source, target, "image.0"); err != nil {

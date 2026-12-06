@@ -48,7 +48,6 @@ type publishingPanel struct {
 	previewEditor                                                      *editor.Editor
 	previewImages                                                      map[string]editor.ImageResource
 	image                                                              image.Image
-	assetDir                                                           string
 	outputDir, builtKey                                                string
 	cancel                                                             context.CancelFunc
 }

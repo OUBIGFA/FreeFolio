@@ -209,14 +209,16 @@ func TestSnapshot(t *testing.T) {
 			}
 			if strings.HasPrefix(name, "writing-paste") {
 				ed := a.doc.ed
-				ed.RequestFocus = true
-				tt.Frame()
-				tt.Key(ui.Cmd, ui.KeyA)
+				focusDocument(a, tt)
+				// Select all widens step by step: paragraph first, then the document.
+				for i := 0; i < 4 && (min(ed.Anchor, ed.Caret) != 0 || max(ed.Anchor, ed.Caret) != ed.Len()); i++ {
+					tt.Key(ui.Cmd, ui.KeyA)
+				}
 				tt.Key(ui.Cmd, ui.KeyC)
 				tt.Key(0, ui.KeyBackspace)
 				tt.Key(ui.Cmd, ui.KeyV)
 				if ed.Anchor != ed.Len() || ed.Caret != ed.Len() {
-					t.Fatal("paste did not place the caret at the end")
+					t.Fatalf("paste did not place the caret at the end: %d %d of %d", ed.Anchor, ed.Caret, ed.Len())
 				}
 			}
 			if name == "rich-blocks" {
