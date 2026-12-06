@@ -6,12 +6,148 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
+	"github.com/egoist/mygo/ui"
 )
+
+func TestComfyModelTabsFilterByPurpose(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 1000)
+	a.openSettings(tabResources)
+	a.resources.tab = 1
+	tt.Frame()
+	seen := make(map[string]bool)
+	for _, group := range []struct {
+		label string
+		ids   []string
+	}{
+		{"图像生成", []string{"z-image-turbo-int8", "z-image-int8", "z-image-bf16", "z-image-gguf-q8", "qwen-image-2.1-turbo-int8", "qwen-image-2.1-int8", "ming-image-0.2-int8"}},
+		{"抠图", []string{"rmbg3-fp8", "sa2va-internvl3-2b", "sa2va-qwen3-vl-4b"}},
+		{"图层拆分", []string{"ming-image-layer-int8", "qwen-image-layered-fp8"}},
+		{"图片转 SVG", []string{"unlimited-svg"}},
+		{"3D 生成", []string{"hunyuan3d-2.1", "trellis2", "pixal3d"}},
+	} {
+		t.Run(group.label, func(t *testing.T) {
+			found := false
+			for _, node := range tt.AccessAll() {
+				if node.Role == ui.RoleTab && node.Name == group.label {
+					tt.ClickAt(node.Bounds.X+node.Bounds.W/2, node.Bounds.Y+node.Bounds.H/2)
+					found = true
+					break
+				}
+			}
+			tt.Frame()
+			if !found {
+				t.Fatalf("missing model purpose tab %s", group.label)
+			}
+			for _, pack := range localresource.ComfyPacks {
+				want := slices.Contains(group.ids, pack.ID)
+				if tt.HasText(pack.Name) != want {
+					t.Errorf("%s visible = %v, want %v", pack.ID, !want, want)
+				}
+				if want {
+					if _, ok := tt.Access("下载 " + pack.Name); !ok {
+						t.Errorf("missing download action for %s", pack.ID)
+					}
+					if seen[pack.ID] {
+						t.Errorf("model %s appears in multiple groups", pack.ID)
+					}
+					seen[pack.ID] = true
+				}
+			}
+			if !tt.HasText("ComfyUI 引擎（GPU 加速）") || !tt.HasText("硬件与保存位置") {
+				t.Fatal("model group hides shared configuration")
+			}
+			if a.resources.busy != "" || a.resources.resourcesDownloading() || a.resources.comfyBusy || a.resources.comfyManager().Running() {
+				t.Fatal("switching model groups starts resource or engine operations")
+			}
+		})
+	}
+	for _, pack := range localresource.ComfyPacks {
+		if pack.ResourceTab() == 1 && !seen[pack.ID] {
+			t.Errorf("model %s is missing from the purpose groups", pack.ID)
+		}
+	}
+	tt.Key(0, ui.KeyLeft)
+	tt.Frame()
+	if !tt.HasText("Unlimited-SVG") || tt.HasText("TRELLIS.2") {
+		t.Fatal("arrow key did not switch the focused model purpose")
+	}
+	tt.Key(0, ui.KeyRight)
+	// Returning from another resource page keeps the last selected purpose.
+	a.resources.tab = 3
+	tt.Frame()
+	a.resources.tab = 1
+	tt.Frame()
+	if !tt.HasText("TRELLIS.2") || tt.HasText("Z-Image-Turbo (INT8)") {
+		t.Fatal("returning to ComfyUI models lost the selected purpose")
+	}
+	// English labels overflow in a narrow window; keyboard navigation must
+	// reveal the selected tab inside the horizontal viewport.
+	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+	i18n.SetLanguage("en")
+	tt.SetLocale("en")
+	tt.SetSize(900, 1000)
+	tt.Frame()
+	first, ok := tt.AccessByRole(ui.RoleTab, "Image Generation")
+	if !ok {
+		t.Fatal("missing translated model purpose")
+	}
+	tt.ClickAt(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+	tt.Key(0, ui.KeyEnd)
+	tt.Frame()
+	last, ok := tt.AccessByRole(ui.RoleTab, "3D generation")
+	if !ok || last.Bounds.X+last.Bounds.W > 852 || !tt.HasText("TRELLIS.2") {
+		t.Fatalf("last model purpose is not visible after keyboard navigation: %+v", last.Bounds)
+	}
+}
+
+func TestComfyModelGroupsSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect ComfyUI model groups")
+	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+	a, tt := newTestApp(t)
+	a.resources.gpuChecked, a.resources.gpuDone = true, true
+	a.openSettings(tabResources)
+	a.resources.tab = 1
+	for _, tc := range []struct {
+		name, locale string
+		group, width int
+		dark         bool
+	}{
+		{"image", "zh-Hans", 0, 1400, false},
+		{"cutout", "zh-Hans", 1, 1400, false},
+		{"layers", "zh-Hans", 2, 1400, false},
+		{"svg", "zh-Hans", 3, 1400, false},
+		{"3d", "zh-Hans", 4, 1400, false},
+		{"image-dark", "zh-Hans", 0, 1400, true},
+		{"3d-narrow-en", "en", 4, 900, true},
+	} {
+		i18n.SetLanguage(tc.locale)
+		tt.SetLocale(tc.locale)
+		tt.SetSize(tc.width, 1000)
+		tt.SetDark(tc.dark)
+		a.resources.comfyModelTab = tc.group
+		for range 3 {
+			tt.Frame()
+		}
+		if tc.width == 900 {
+			first, ok := tt.AccessByRole(ui.RoleTab, "Image Generation")
+			if !ok {
+				t.Fatal("missing first model purpose")
+			}
+			tt.ClickAt(first.Bounds.X+first.Bounds.W/2, first.Bounds.Y+first.Bounds.H/2)
+			tt.Key(0, ui.KeyEnd)
+			tt.Frame()
+		}
+		savePNG(t, filepath.Join(dir, "comfy-model-"+tc.name+".png"), tt)
+	}
+}
 
 func TestOptionalResourcesChooseDirectoryAndDoNotAutoDownload(t *testing.T) {
 	a, tester := newTestApp(t)
@@ -53,6 +189,7 @@ func TestOptionalResourcesChooseDirectoryAndDoNotAutoDownload(t *testing.T) {
 	}
 	for _, pack := range localresource.ComfyPacks {
 		a.resources.tab = pack.ResourceTab()
+		a.resources.comfyModelTab = comfyModelGroup(pack)
 		for i, base := range loraBaseModels {
 			if pack.BaseModel == base {
 				a.resources.loraBaseTab = i

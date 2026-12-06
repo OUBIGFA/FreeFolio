@@ -512,6 +512,8 @@ var enWhiteboardAI = map[string]string{
 	"随下游节点运行":    "Runs with the downstream node",
 	"ComfyUI 模型": "ComfyUI models",
 	"ComfyUI 增强": "ComfyUI enhancement",
+	"模型用途":       "Model purpose",
+	"抠图":         "Background removal",
 	"先在「ComfyUI 模型」页连接引擎": "Connect the engine on the ComfyUI models tab first",
 	"LoRA 流程（自动连线）":       "LoRA workflows (connected)",
 	"图片处理":                "Image processing",

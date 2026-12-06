@@ -18,6 +18,22 @@ import (
 
 var loraBaseModels = []string{"z-image-turbo-int8", "qwen-image-2.1-turbo-int8", "qwen-image-2.1-int8"}
 
+// Use the workflow kind: one model family can serve different purposes.
+func comfyModelGroup(pack localresource.ResourcePack) int {
+	switch pack.Kind {
+	case "rmbg3", "sa2va":
+		return 1
+	case "ming-layer", "qwen-layer":
+		return 2
+	case "svg":
+		return 3
+	case "3d-geometry":
+		return 4
+	default:
+		return 0
+	}
+}
+
 type resourceTransfer struct {
 	installing                       bool
 	busy                             string
@@ -41,12 +57,12 @@ type resourcesHost interface {
 }
 
 type resourceState struct {
-	host             resourcesHost
-	resourceTransfer // Directory migration and exclusive removal state.
-	downloads        map[string]*resourceTransfer
-	tab, loraBaseTab int
-	dir, confirm     string
-	installed        map[string]bool
+	host                            resourcesHost
+	resourceTransfer                // Directory migration and exclusive removal state.
+	downloads                       map[string]*resourceTransfer
+	tab, comfyModelTab, loraBaseTab int
+	dir, confirm                    string
+	installed                       map[string]bool
 
 	gpuChecked bool
 	gpuDone    bool
@@ -909,6 +925,11 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		}
 	}
 
+	if s.tab == 1 {
+		ui.ScrollHorizontal(c.Key("comfy-model-tab-scroll")).WidthPercent(100).Shrink(0).Children(func() {
+			ui.Tabs(c.Key("comfy-model-tabs"), &s.comfyModelTab, i18n.T("图像生成"), i18n.T("抠图"), i18n.T("图层拆分"), i18n.T("图片转 SVG"), i18n.T("3D 生成")).Label(i18n.T("模型用途")).Disabled(s.busy != "")
+		})
+	}
 	if s.tab == 3 {
 		ui.Text(c, i18n.T("LoRA 用于调整生成风格或细节，下载时会补齐缺少的底模")).FontSize(12).TextColor(t.TextMuted)
 		ui.Tabs(c.Key("lora-base-tabs"), &s.loraBaseTab, "Z-Image Turbo", "Qwen 2.1 Turbo", i18n.T("Qwen 2.1 普通版")).Label(i18n.T("LoRA 底模")).Disabled(s.busy != "")
@@ -930,6 +951,9 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			}
 			for _, pack := range packs {
 				if pack.ResourceTab() != s.tab {
+					continue
+				}
+				if s.tab == 1 && comfyModelGroup(pack) != s.comfyModelTab {
 					continue
 				}
 				if s.tab == 3 && pack.BaseModel != loraBaseModels[s.loraBaseTab] {
