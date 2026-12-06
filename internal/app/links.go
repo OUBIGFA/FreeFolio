@@ -364,12 +364,22 @@ func (lk *linkFeature) footerData(d *document) *pageFooterCache {
 	location := place{d.space.ID, d.rel}
 	cache := &d.footer
 	if !cache.ready || cache.revision != lk.host.liveSearchRevision() || cache.location != location {
-		text, ok := ix.TextOf(location.space, location.rel)
-		if !ok || d.dirty() {
-			text = d.plainText()
+		var tags []string
+		if !d.dirty() {
+			if cached, ok := ix.EntryTags(location.space, location.rel); ok {
+				tags = cached
+			} else if d.loadErr == nil && d.pdf == nil {
+				tags = wiki.TagNames(d.plainText())
+			} else if indexed, ok := ix.TextOf(location.space, location.rel); ok {
+				tags = wiki.TagNames(indexed)
+			} else {
+				tags = wiki.TagNames(d.plainText())
+			}
+		} else {
+			tags = wiki.TagNames(d.plainText())
 		}
 		*cache = pageFooterCache{ready: true, revision: lk.host.liveSearchRevision(), location: location,
-			tags: wiki.TagNames(text),
+			tags: tags,
 			hits: ix.Backlinks(d.title(), search.Live{Space: location.space, Path: location.rel}, nil)}
 	}
 	return cache

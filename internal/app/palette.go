@@ -44,6 +44,39 @@ type palette struct {
 	newLabel      string
 	// confirm is the dangerous command waiting for its second Enter.
 	confirm string
+	// Cached result snapshot for unchanged open frames.
+	cacheGen   uint64
+	cacheValid bool
+	cacheKey   paletteCacheKey
+	cached     []action
+}
+
+type paletteCacheKey struct {
+	query           string
+	matchField      string
+	scopeSpace      string
+	scopeDir        string
+	recentFirst     bool
+	includeExcluded bool
+	folders         bool
+	pane            *splitPane
+	spaceID         string
+	doc             place
+	docReadOnly     bool
+	docSource       bool
+	treeGen         uint64
+	liveRev         uint64
+	cacheGen        uint64
+	spacesLen       int
+	recentDocsLen   int
+	recentFirstDoc  place
+	recentCmdsLen   int
+	recentFirstCmd  string
+	lang            string
+	fileMode        bool
+	pluginsLen      int
+	folderPathsLen  int
+	searchBusy      bool
 }
 
 // action is a result of the command bar.
@@ -149,6 +182,7 @@ func (a *App) openPalette() {
 						a.pageTrees[res.id] = pageTree{nodes: nodes, err: res.err}
 					}
 				}
+				a.palette.cacheGen++
 			})
 		}()
 	}
@@ -603,11 +637,65 @@ func (a *App) actions() []action {
 // documents whose text holds the query.
 func (a *App) results() []action {
 	q := a.palette.query
-	if a.palette.folders {
-		return a.folderJumpResults(q)
-	}
 	if a.palette.bookmarks {
 		return a.bookmarks.bookmarkResults(q)
+	}
+	key := a.paletteKey()
+	if a.palette.cacheValid && a.palette.cacheKey == key {
+		return a.palette.cached
+	}
+	out := a.computeResults()
+	a.palette.cacheKey = key
+	a.palette.cached = out
+	a.palette.cacheValid = true
+	return out
+}
+
+func (a *App) paletteKey() paletteCacheKey {
+	p := &a.palette
+	k := paletteCacheKey{
+		query:           p.query,
+		matchField:      p.matchField,
+		scopeSpace:      p.scopeSpace,
+		scopeDir:        p.scopeDir,
+		recentFirst:     p.recentFirst,
+		includeExcluded: p.includeExcluded,
+		folders:         p.folders,
+		pane:            p.pane,
+		treeGen:         a.treeGen,
+		liveRev:         a.liveSearchRevision(),
+		cacheGen:        p.cacheGen,
+		spacesLen:       len(a.state.Spaces),
+		recentDocsLen:   len(a.state.Recent),
+		recentCmdsLen:   len(a.prefs.RecentCommands),
+		lang:            a.prefs.Language,
+		fileMode:        a.files != nil,
+		pluginsLen:      len(a.installed),
+		folderPathsLen:  len(p.folderPaths),
+		searchBusy:      a.search.busy,
+	}
+	if sp := a.state.ActiveSpace(); sp != nil {
+		k.spaceID = sp.ID
+	}
+	if a.doc != nil && a.doc.space != nil {
+		k.doc = place{a.doc.space.ID, a.doc.rel}
+		k.docReadOnly = a.doc.ed != nil && a.doc.ed.ReadOnly
+		k.docSource = a.doc.source
+	}
+	if len(a.state.Recent) > 0 {
+		r := a.state.Recent[0]
+		k.recentFirstDoc = place{r.Space, r.Path}
+	}
+	if len(a.prefs.RecentCommands) > 0 {
+		k.recentFirstCmd = a.prefs.RecentCommands[0]
+	}
+	return k
+}
+
+func (a *App) computeResults() []action {
+	q := a.palette.query
+	if a.palette.folders {
+		return a.folderJumpResults(q)
 	}
 	if strings.TrimSpace(q) == "" {
 		return a.idleResults()
@@ -620,24 +708,23 @@ func (a *App) results() []action {
 		score int
 	}
 	var ms []scored
-	for _, act := range a.actions() {
-		if a.palette.matchField == "body" {
-			continue
+	if a.palette.matchField != "body" {
+		for _, act := range a.actions() {
+			var s int
+			var ok bool
+			if act.kind == i18n.T("文档") {
+				s, ok = fuzzy.ScoreWithHint(q, act.title, act.hint)
+			} else {
+				s, ok = fuzzy.Score(q, act.title)
+			}
+			if !ok {
+				continue
+			}
+			if act.kind == i18n.T("命令") && slices.Contains(a.prefs.RecentCommands, act.title) {
+				s += recentBonus // a command used lately before its peers
+			}
+			ms = append(ms, scored{act, s})
 		}
-		var s int
-		var ok bool
-		if act.kind == i18n.T("文档") {
-			s, ok = fuzzy.ScoreWithHint(q, act.title, act.hint)
-		} else {
-			s, ok = fuzzy.Score(q, act.title)
-		}
-		if !ok {
-			continue
-		}
-		if act.kind == i18n.T("命令") && slices.Contains(a.prefs.RecentCommands, act.title) {
-			s += recentBonus // a command used lately before its peers
-		}
-		ms = append(ms, scored{act, s})
 	}
 	slices.SortStableFunc(ms, func(x, y scored) int { return y.score - x.score })
 	var hits []search.Hit

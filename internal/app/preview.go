@@ -100,14 +100,24 @@ type preview struct {
 	// The folder's documents, the search and the row picked; extended
 	// once typed or arrowed in, when only Escape, a pick or a click
 	// elsewhere closes it.
-	items    []previewItem
-	query    string
-	selected int
-	extended bool
+	items         []previewItem
+	filteredQuery string
+	filtered      []previewItem
+	filteredValid bool
+	query         string
+	selected      int
+	reveal        bool
+	list          ui.ListState
+	listScroll    ui.ScrollState
+	extended      bool
+	cardHovered   bool
+	cardRect      ui.Rect
 	// thumbs are the documents the thumbnails draw, by space and path,
 	// with the time their file was changed, bounded in LRU order.
 	thumbs     map[string]thumb
 	thumbOrder []string
+	thumbDoc   *document
+	thumbMod   time.Time
 	// refocus gives the editor the keys back once the search field had
 	// them.
 	refocus bool
@@ -161,7 +171,7 @@ func (a *App) previewView(c *ui.Context) {
 		p.resting.anchor = hover.anchor
 	}
 	open := p.shown != nil && !p.closing
-	overPanel := open && a.overPreview(c)
+	overPanel := open && (a.overPreview(c) || p.cardHovered)
 	switch {
 	case open && hover != nil && hover.same(*p.shown):
 		p.shown.anchor = hover.anchor
@@ -190,7 +200,7 @@ func (a *App) previewView(c *ui.Context) {
 		return
 	}
 	if p.closing && now.Sub(p.closingAt) >= previewFadeOut {
-		p.shown, p.closing = nil, false
+		p.shown, p.closing, p.cardHovered, p.thumbDoc = nil, false, false, nil
 		a.dropOpenThumbs("")
 		return
 	}
@@ -207,14 +217,25 @@ func (a *App) overPreview(c *ui.Context) bool {
 // openPreview opens the preview of the row rested on.
 func (a *App) openPreview(t previewTarget) {
 	p := &a.preview
+	var thumbDoc *document
+	var thumbMod time.Time
 	if t.kind == previewFolder {
 		items := a.folderItems(t.space, t.rel)
 		if len(items) == 0 {
 			return
 		}
 		p.items = items
-	} else if a.thumbOf(t.space, t.rel) == nil {
-		return
+	} else {
+		thumbDoc = a.thumbOf(t.space, t.rel)
+		if thumbDoc == nil {
+			return
+		}
+		if full, err := p.path.resolve(t.space, t.rel); err == nil {
+			if info, err := os.Stat(full); err == nil {
+				thumbMod = info.ModTime()
+			}
+		}
+		thumbDoc.ed.Scroll.Y = 0
 	}
 	if p.shown == nil || p.closing {
 		p.frames = 0
@@ -222,7 +243,12 @@ func (a *App) openPreview(t previewTarget) {
 	}
 	tt := t
 	p.shown, p.closing, p.leftAt = &tt, false, time.Time{}
-	p.query, p.selected, p.extended = "", 0, false
+	p.query, p.selected, p.reveal, p.extended = "", 0, false, false
+	p.filteredQuery, p.filtered, p.filteredValid = "", nil, false
+	p.list = ui.ListState{}
+	p.listScroll = ui.ScrollState{}
+	p.cardHovered = false
+	p.thumbDoc, p.thumbMod = thumbDoc, thumbMod
 }
 
 // closePreview fades the preview out.
@@ -231,7 +257,7 @@ func (a *App) closePreview(now time.Time) {
 	if p.shown == nil || p.closing {
 		return
 	}
-	p.closing, p.closingAt, p.extended = true, now, false
+	p.closing, p.closingAt, p.extended, p.cardHovered = true, now, false, false
 	if p.refocus && a.doc != nil {
 		a.doc.ed.RequestFocus = true
 	}
@@ -246,45 +272,7 @@ func (a *App) folderItems(sp *space.Space, rel string) []previewItem {
 	if n == nil {
 		return nil
 	}
-	// Each folder is resolved once and its files asked for their own time,
-	// where resolving every document walked its whole path link by link:
-	// a folder of hundreds held the window for a moment as its card opened.
-	// A file that is itself a link is still resolved, to where it leads.
-	folders := map[string]string{}
-	changed := func(rel string) (at time.Time) {
-		if sp.IsExternal() {
-			if p, err := resolveFile(sp, rel); err == nil {
-				if info, err := os.Stat(p); err == nil {
-					at = info.ModTime()
-				}
-			}
-			return at
-		}
-		dir := path.Dir(rel)
-		full, ok := folders[dir]
-		if !ok {
-			if dir == "." {
-				full = sp.Root
-			} else if p, err := vault.Resolve(sp.Root, dir); err == nil {
-				full = p
-			}
-			folders[dir] = full
-		}
-		if full == "" {
-			return at
-		}
-		file := filepath.Join(full, path.Base(rel))
-		info, err := os.Lstat(file)
-		if err == nil && info.Mode()&fs.ModeSymlink != 0 {
-			if _, err = vault.Resolve(sp.Root, rel); err == nil {
-				info, err = os.Stat(file)
-			}
-		}
-		if err == nil {
-			at = info.ModTime()
-		}
-		return at
-	}
+	var folders map[string]string
 	var out []previewItem
 	var walk func([]*vault.Node)
 	walk = func(nodes []*vault.Node) {
@@ -293,12 +281,60 @@ func (a *App) folderItems(sp *space.Space, rel string) []previewItem {
 				walk(k.Children)
 				continue
 			}
-			out = append(out, previewItem{rel: k.Path, title: k.Title(), changed: changed(k.Path)})
+			at := k.Modified
+			if at.IsZero() {
+				if folders == nil && !sp.IsExternal() {
+					folders = map[string]string{}
+				}
+				if info, ok := statSpaceFile(sp, k.Path, folders); ok {
+					at = info.ModTime()
+				}
+			}
+			out = append(out, previewItem{rel: k.Path, title: k.Title(), changed: at})
 		}
 	}
 	walk(n.Children)
 	slices.SortStableFunc(out, func(x, y previewItem) int { return y.changed.Compare(x.changed) })
 	return out
+}
+
+// statSpaceFile stats rel inside sp while caching resolved parent directories
+// to avoid repeating EvalSymlinks per file across large folders.
+func statSpaceFile(sp *space.Space, rel string, dirs map[string]string) (os.FileInfo, bool) {
+	if sp.IsExternal() {
+		if full, err := resolveFile(sp, rel); err == nil {
+			if info, err := os.Stat(full); err == nil {
+				return info, true
+			}
+		}
+		return nil, false
+	}
+	dir := path.Dir(rel)
+	full, ok := dirs[dir]
+	if !ok {
+		if dir == "." {
+			full = sp.Root
+		} else if p, err := vault.Resolve(sp.Root, dir); err == nil {
+			full = p
+		}
+		if dirs != nil {
+			dirs[dir] = full
+		}
+	}
+	if full == "" {
+		return nil, false
+	}
+	file := filepath.Join(full, path.Base(rel))
+	info, err := os.Lstat(file)
+	if err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		if _, err = vault.Resolve(sp.Root, rel); err == nil {
+			info, err = os.Stat(file)
+		}
+	}
+	if err != nil {
+		return nil, false
+	}
+	return info, true
 }
 
 // thumbOf is the document a thumbnail of rel draws, read again when its
@@ -429,6 +465,7 @@ func (a *App) thumbOf(sp *space.Space, rel string) *document {
 		}
 		cloned := clonePreviewPrefix(a.doc.ed.Committed())
 		d := &document{space: sp, rel: rel, ed: editor.FromOwnedDocument(cloned)}
+		d.ed.ReadOnly = true
 		a.putThumb(key, thumb{d, rev})
 		return d
 	}
@@ -473,6 +510,7 @@ func (a *App) thumbOf(sp *space.Space, rel string) *document {
 		doc.Blocks = doc.Blocks[:previewMaxBlocks]
 	}
 	d := &document{space: sp, rel: rel, ed: editor.FromOwnedDocument(doc), loadErr: loadErr}
+	d.ed.ReadOnly = true
 	a.putThumb(key, thumb{d, info.ModTime()})
 	return d
 }
@@ -483,7 +521,7 @@ func (a *App) thumbOf(sp *space.Space, rel string) *document {
 func (a *App) previewHeight() float32 {
 	p := &a.preview
 	if p.shown != nil && p.shown.kind == previewDoc {
-		return 8 + previewThumbH + previewRowPitch + 4
+		return 12 + previewThumbH + previewRowPitch + 4
 	}
 	return min(previewSearchH+1+previewListInset+float32(max(len(p.items), 1))*previewRowPitch, previewMaxH)
 }
@@ -509,11 +547,13 @@ func (a *App) previewRect(c *ui.Context) ui.Rect {
 func (a *App) previewCard(c *ui.Context) {
 	p := &a.preview
 	r := a.previewRect(c)
+	p.cardRect = r
 	p.col = previewColors(c.Theme(), a.look)
 	col := p.col
 	ui.Overlay(c, func() {
 		card := ui.Column(c.Key("preview")).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(previewCorner).
 			Background(col.fill).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Clip().TransformOrigin(0, 0.5)
+		p.cardHovered = !p.closing && card.Hovered()
 		pose := ui.Pose{}
 		switch {
 		case p.closing:
@@ -550,21 +590,30 @@ func (a *App) previewCard(c *ui.Context) {
 func (a *App) folderPreview(c *ui.Context) {
 	p := &a.preview
 	t := p.shown
-	words := strings.Fields(strings.ToLower(p.query))
-	var shown []previewItem
-	for _, it := range p.items {
-		hay := strings.ToLower(it.title + " " + it.rel)
-		ok := true
-		for _, w := range words {
-			if !pinyin.ContainsToken(hay, w) {
-				ok = false
-				break
+	if !p.filteredValid || p.filteredQuery != p.query {
+		words := strings.Fields(strings.ToLower(p.query))
+		if len(words) == 0 {
+			p.filtered = p.items
+		} else {
+			var shown []previewItem
+			for _, it := range p.items {
+				hay := strings.ToLower(it.title + " " + it.rel)
+				ok := true
+				for _, w := range words {
+					if !pinyin.ContainsToken(hay, w) {
+						ok = false
+						break
+					}
+				}
+				if ok {
+					shown = append(shown, it)
+				}
 			}
+			p.filtered = shown
 		}
-		if ok {
-			shown = append(shown, it)
-		}
+		p.filteredQuery, p.filteredValid = p.query, true
 	}
+	shown := p.filtered
 	p.selected = min(max(p.selected, 0), max(len(shown)-1, 0))
 	ui.Row(c.Key("search")).Height(previewSearchH).AlignItems(ui.Center).Children(func() {
 		ui.Box(c).Width(previewIconCenter - 7)
@@ -575,13 +624,13 @@ func (a *App) folderPreview(c *ui.Context) {
 			Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13)
 		// A hover preview must leave keyboard focus on the file tree.
 		if in.Changed() {
-			p.extended, p.selected = true, 0
+			p.extended, p.selected, p.reveal = true, 0, true
 		}
 		switch {
 		case c.Shortcut(0, ui.KeyDown):
-			p.extended, p.selected = true, min(p.selected+1, len(shown)-1)
+			p.extended, p.selected, p.reveal = true, min(p.selected+1, len(shown)-1), true
 		case c.Shortcut(0, ui.KeyUp):
-			p.extended, p.selected = true, max(p.selected-1, 0)
+			p.extended, p.selected, p.reveal = true, max(p.selected-1, 0), true
 		case c.Shortcut(0, ui.KeyEscape):
 			a.closePreview(c.Now())
 		case in.Submitted() && len(shown) > 0:
@@ -594,44 +643,45 @@ func (a *App) folderPreview(c *ui.Context) {
 			TextAlign(ui.Center).AlignSelf(ui.Center).Margin(36, 0, 0, 0)
 		return
 	}
-	list := ui.Scroll(c.Key("preview-rows")).Grow(1).MinHeight(0).PaddingY(previewListInset)
+	if p.reveal {
+		p.list.ScrollIntoView(p.selected)
+		p.reveal = false
+	}
+	list := ui.List(c.Key("preview-rows"), &p.list, len(shown)).Grow(1).MinHeight(0).PaddingY(previewListInset).
+		TrackScroll(&p.listScroll).ItemKey(func(i int) any { return shown[i].rel })
 	now := time.Now()
-	list.Children(func() {
-		for i, it := range shown {
-			row := ui.Row(c.Key("item:" + it.rel)).Height(previewRowPitch).Shrink(0).PaddingX(previewSideInset).
-				Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.title)
-			on := i == p.selected || row.Hovered()
-			row.Children(func() {
-				fill := ui.Row(c).Grow(1).Height(previewRowFill).Radius(previewRowCorner).AlignItems(ui.Center).
-					AlignSelf(ui.Start)
-				if on {
-					fill.Background(p.col.row)
-				}
-				fill.Children(func() {
-					ui.Box(c).Width(previewIconCenter - previewSideInset - 8)
-					docIcon(c, it.title, 16)
-					ui.Box(c).Width(previewTextX - previewIconCenter - 8)
-					ui.Column(c).Grow(1).MinWidth(0).PaddingEnd(16).Children(func() {
-						ui.Text(c, docName(it.title)).FontSize(13).TextColor(p.col.title).SingleLine()
-						ui.Text(c, i18n.T("修改于")+ago(it.changed, now)).FontSize(11).TextColor(p.col.muted).NoWrap()
-					})
+	list.Rows(func(item ui.ListRow) {
+		i, it, rc := item.Index, shown[item.Index], item.Context
+		row := ui.Row(rc.Key("item:" + it.rel)).Height(previewRowPitch).Shrink(0).PaddingX(previewSideInset).
+			Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.title)
+		on := i == p.selected || row.Hovered()
+		row.Children(func() {
+			fill := ui.Row(rc).Grow(1).Height(previewRowFill).Radius(previewRowCorner).AlignItems(ui.Center).
+				AlignSelf(ui.Start)
+			if on {
+				fill.Background(p.col.row)
+			}
+			fill.Children(func() {
+				ui.Box(rc).Width(previewIconCenter - previewSideInset - 8)
+				docIcon(rc, it.title, 16)
+				ui.Box(rc).Width(previewTextX - previewIconCenter - 8)
+				ui.Column(rc).Grow(1).MinWidth(0).PaddingEnd(16).Children(func() {
+					ui.Text(rc, docName(it.title)).FontSize(13).TextColor(p.col.title).SingleLine()
+					ui.Text(rc, i18n.T("修改于")+ago(it.changed, now)).FontSize(11).TextColor(p.col.muted).NoWrap()
 				})
 			})
-			if i == p.selected {
-				row.ScrollIntoView()
-			}
-			row.ContextMenu(func(m *ui.Menu) {
-				p.extended = true
-				if m.Item(i18n.T("打开")).Chosen() {
-					a.pickPreview(c, it.rel)
-				}
-				if m.Item(i18n.T("在文件管理器中显示")).Chosen() {
-					a.revealIn(t.space, it.rel)
-				}
-			})
-			if row.Clicked() {
+		})
+		row.ContextMenu(func(m *ui.Menu) {
+			p.extended = true
+			if m.Item(i18n.T("打开")).Chosen() {
 				a.pickPreview(c, it.rel)
 			}
+			if m.Item(i18n.T("在文件管理器中显示")).Chosen() {
+				a.revealIn(t.space, it.rel)
+			}
+		})
+		if row.Clicked() {
+			a.pickPreview(c, it.rel)
 		}
 	})
 }
@@ -656,11 +706,18 @@ func (a *App) pickPreview(c *ui.Context, rel string) {
 func (a *App) docPreview(c *ui.Context) {
 	p := &a.preview
 	t := p.shown
-	d := a.thumbOf(t.space, t.rel)
+	d := p.thumbDoc
+	if d == nil {
+		d = a.thumbOf(t.space, t.rel)
+	}
 	if d == nil {
 		return
 	}
-	const thumbW = previewW - 16
+	if a.doc != nil && a.doc.space == t.space && a.doc.rel == t.rel {
+		d = a.thumbOf(t.space, t.rel)
+		p.thumbDoc = d
+	}
+	const thumbW = previewW - 24
 	scale := float32(thumbW) / previewThumbW
 	dt := documentTheme(a.paperDark)
 	paper := ui.Box(c.Key("paper")).Size(thumbW, previewThumbH).Margin(12, 12, 0, 12).Radius(8).Background(dt.Background).Clip()
@@ -670,13 +727,17 @@ func (a *App) docPreview(c *ui.Context) {
 	}
 	paper.Children(func() {
 		page := ui.Themed(c.Key("thumb:"+t.space.ID+"/"+t.rel), dt).Absolute().Left(0).Top(0).
-			Size(previewThumbW, previewThumbH/scale).TransformOrigin(0, 0).Scale(scale, scale).Disabled(true)
+			Size(previewThumbW, previewThumbH/scale).TransformOrigin(0, 0).Scale(scale, scale)
 		page.Children(func() {
 			editor.View(c.Key("thumb-editor"), d.ed, editor.Options{
-				Width:     previewThumbW,
-				Theme:     dt,
-				Page:      pageStyle(a.paperDark),
-				LoadImage: a.previewImageFor(d),
+				Width:              previewThumbW,
+				Theme:              dt,
+				Page:               pageStyle(a.paperDark),
+				LoadImage:          a.previewImageFor(d),
+				DisableFind:        true,
+				HideReadOnlyNotice: true,
+				Preview:            true,
+				ScrollbarScale:     scale,
 			})
 		})
 	})
@@ -691,10 +752,8 @@ func (a *App) docPreview(c *ui.Context) {
 			if dir := parentDir(t.rel); dir != "" {
 				where += " / " + dir
 			}
-			if full, err := p.path.resolve(t.space, t.rel); err == nil {
-				if info, err := os.Stat(full); err == nil {
-					where += i18n.T(" · 修改于") + ago(info.ModTime(), time.Now())
-				}
+			if !p.thumbMod.IsZero() {
+				where += i18n.T(" · 修改于") + ago(p.thumbMod, time.Now())
 			}
 			ui.Text(c, where).FontSize(11).TextColor(p.col.muted).SingleLine()
 		})

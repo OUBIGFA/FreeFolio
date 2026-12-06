@@ -256,14 +256,22 @@ func (gs *gitUIState) gitTick(c *ui.Context) {
 		ids = append(ids, id)
 	}
 	slices.Sort(ids)
+	now := c.Now()
+	var due time.Time
 	for _, id := range ids {
 		sch := s.schedules[id]
-		if sch.Ready(c.Now()) {
+		if sch.Ready(now) {
 			gs.runGit(id, "sync", true)
-			break
+			c.After(50 * time.Millisecond)
+			return
+		}
+		if next, ok := sch.NextDue(now); ok && (due.IsZero() || next.Before(due)) {
+			due = next
 		}
 	}
-	c.After(time.Second)
+	if !due.IsZero() {
+		c.After(min(time.Minute, max(time.Second, due.Sub(now))))
+	}
 }
 func (gs *gitUIState) gitSaved(d *document) {
 	if !d.justSaved {

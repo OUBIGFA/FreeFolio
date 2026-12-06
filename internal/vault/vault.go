@@ -234,6 +234,12 @@ var errStopWalk = errors.New("vault: stop walk")
 // walkDocuments calls visit with the slash-separated path of each document
 // file under root, in walk order, until visit returns false.
 func walkDocuments(root string, visit func(rel string) bool) error {
+	return walkDocumentEntries(root, func(rel string, _ fs.DirEntry, _ fs.FileInfo) bool {
+		return visit(rel)
+	})
+}
+
+func walkDocumentEntries(root string, visit func(rel string, d fs.DirEntry, symlinkInfo fs.FileInfo) bool) error {
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if p == root {
@@ -254,15 +260,18 @@ func walkDocuments(root string, visit func(rel string) bool) error {
 		if err != nil {
 			return nil
 		}
+		var symlinkInfo fs.FileInfo
 		if d.Type()&fs.ModeSymlink != 0 {
 			if _, err := Resolve(root, rel); err != nil {
 				return nil
 			}
-			if info, err := os.Stat(p); err != nil || !info.Mode().IsRegular() {
+			info, err := os.Stat(p)
+			if err != nil || !info.Mode().IsRegular() {
 				return nil
 			}
+			symlinkInfo = info
 		}
-		if !visit(filepath.ToSlash(rel)) {
+		if !visit(filepath.ToSlash(rel), d, symlinkInfo) {
 			return errStopWalk
 		}
 		return nil
@@ -480,20 +489,27 @@ type DocStat struct {
 
 // ListStat shares List's path filtering and reports readable file metadata.
 func ListStat(root string) ([]DocStat, error) {
-	docs, err := List(root)
+	var result []DocStat
+	err := walkDocumentEntries(root, func(rel string, d fs.DirEntry, symlinkInfo fs.FileInfo) bool {
+		info := symlinkInfo
+		if info == nil {
+			var infoErr error
+			info, infoErr = d.Info()
+			if infoErr != nil || !info.Mode().IsRegular() {
+				return true
+			}
+		}
+		result = append(result, DocStat{Doc: Doc{Path: rel}, Size: info.Size(), Modified: info.ModTime()})
+		return true
+	})
 	if err != nil {
 		return nil, err
 	}
-	result := make([]DocStat, 0, len(docs))
-	for _, doc := range docs {
-		full, err := Resolve(root, doc.Path)
-		if err != nil {
-			continue
+	slices.SortFunc(result, func(a, b DocStat) int {
+		if c := strings.Compare(strings.ToLower(a.Dir()), strings.ToLower(b.Dir())); c != 0 {
+			return c
 		}
-		info, err := os.Stat(full)
-		if err == nil && info.Mode().IsRegular() {
-			result = append(result, DocStat{Doc: doc, Size: info.Size(), Modified: info.ModTime()})
-		}
-	}
+		return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path))
+	})
 	return result, nil
 }

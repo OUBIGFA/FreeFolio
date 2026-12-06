@@ -19,8 +19,12 @@ func (ix *Index) Summaries(spaceID string) []Summary {
 	if ix == nil {
 		return nil
 	}
-	var result []Summary
-	add := func(k key, snippet string) {
+	capHint := 0
+	if spaceID == "" {
+		capHint = len(ix.order) + len(ix.extra)
+	}
+	result := make([]Summary, 0, capHint)
+	add := func(k key, e *entry, snippet string) {
 		if spaceID != "" && k.space != spaceID {
 			return
 		}
@@ -28,12 +32,14 @@ func (ix *Index) Summaries(spaceID string) []Summary {
 			snippet = summarySnippet(text)
 		}
 		tags, over := ix.propertyOverlay[k]
-		if !over {
-			if e := ix.entries[k]; e != nil {
-				tags = e.propertyTags
-			}
+		if !over && e != nil {
+			tags = e.propertyTags
 		}
-		result = append(result, Summary{Space: k.space, Path: k.path, Snippet: snippet, Tags: ownTags(tags), Modified: ix.Modified(k.space, k.path)})
+		var mod time.Time
+		if e != nil {
+			mod = e.mod
+		}
+		result = append(result, Summary{Space: k.space, Path: k.path, Snippet: snippet, Tags: ownTags(tags), Modified: mod})
 	}
 	for _, k := range ix.order {
 		if e := ix.entries[k]; e != nil {
@@ -41,11 +47,11 @@ func (ix *Index) Summaries(spaceID string) []Summary {
 			if !e.metaReady {
 				snippet = summarySnippet(e.text)
 			}
-			add(k, snippet)
+			add(k, e, snippet)
 		}
 	}
 	for _, k := range ix.extra {
-		add(k, "")
+		add(k, ix.entries[k], "")
 	}
 	return result
 }

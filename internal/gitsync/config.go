@@ -160,6 +160,21 @@ func (s *Schedule) Ready(now time.Time) bool {
 	}
 	return !s.paused && s.config.Enabled && s.config.Automatic && !s.Next.IsZero() && !now.Before(s.Next) && (s.config.DailyLimit == 0 || s.count < s.config.DailyLimit)
 }
+
+// NextDue returns the earliest future time this schedule may become ready.
+func (s *Schedule) NextDue(now time.Time) (time.Time, bool) {
+	if s.day != now.Format("2006-01-02") {
+		s.day = now.Format("2006-01-02")
+		s.count = 0
+	}
+	if s.paused || !s.config.Enabled || !s.config.Automatic || s.Next.IsZero() {
+		return time.Time{}, false
+	}
+	if s.config.DailyLimit > 0 && s.count >= s.config.DailyLimit {
+		return time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location()), true
+	}
+	return s.Next, true
+}
 func (s *Schedule) Finished(now time.Time, success, retryable bool) {
 	if s.day != now.Format("2006-01-02") {
 		s.day = now.Format("2006-01-02")

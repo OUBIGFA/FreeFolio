@@ -3,6 +3,8 @@ package fontlibrary
 import (
 	"github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/fontscan"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -23,5 +25,23 @@ func TestTypographicWeightOverridesLegacyRegular(t *testing.T) {
 		if got := NamedWeight(style, 400); got != want {
 			t.Fatalf("%s = %d", style, got)
 		}
+	}
+}
+
+func TestInstalledStylesCachesNamedFaces(t *testing.T) {
+	cache := t.TempDir()
+	weights1, faces1, err := InstalledStyles(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, namedFacesCacheFile)); err != nil {
+		t.Fatalf("expected named faces cache file: %v", err)
+	}
+	weights2, faces2, err := InstalledStyles(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(weights1) != len(weights2) || len(faces1) != len(faces2) {
+		t.Fatalf("cached styles mismatch: weights %d vs %d, faces %d vs %d", len(weights1), len(weights2), len(faces1), len(faces2))
 	}
 }

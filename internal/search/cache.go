@@ -498,7 +498,7 @@ func LoadCache(path string) (*Index, error) {
 		if n == 0 {
 			return true
 		}
-		if int64(r.Buffered()) >= n {
+		if int64(r.Buffered()) >= n || n <= 64<<10 {
 			if _, err := r.Discard(int(n)); err != nil {
 				return false
 			}
@@ -585,6 +585,7 @@ func LoadCache(path string) (*Index, error) {
 	ix := &Index{
 		entries: make(map[key]*entry, count),
 		order:   make([]key, 0, count),
+		links:   &linkIndex{},
 	}
 	if diskMode {
 		ix.cachePath = path

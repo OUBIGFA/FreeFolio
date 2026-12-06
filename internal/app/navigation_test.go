@@ -879,3 +879,25 @@ func TestFolderTreeHidesChevronWithoutSubfolders(t *testing.T) {
 		t.Fatal("two-column tree lost the folder chevron")
 	}
 }
+
+func TestNavigationNoteListNoRowTooltip(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	settle(tt)
+	if !a.navigation.three {
+		t.Fatal("expected three-column note list")
+	}
+	r, ok := tt.Find("打开笔记 Ideas")
+	if !ok {
+		t.Fatal("Ideas note list row not found")
+	}
+	tt.Move(r.X+24, r.Y+r.H/2)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	for _, text := range tt.Texts() {
+		if text == "Ideas.md" {
+			t.Fatalf("unexpected row tooltip shown for note list item: %q", tt.Texts())
+		}
+	}
+}

@@ -748,6 +748,10 @@ type Options struct {
 	ReadOnlyNotice     string
 	HideFrontmatter    bool
 	CompactMargins     bool
+	// Preview renders a scrollable read-only thumbnail without taking focus or
+	// editing input. ScrollbarScale compensates for an outer Scale transform.
+	Preview        bool
+	ScrollbarScale float32
 	// Database Linked View embed integration callbacks.
 	LoadDatabase     func(target string) (*database.Store, dbview.Options, uint64, error)
 	OpenDatabase     func(target, viewID string, split bool)
@@ -877,8 +881,10 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	if e.imageCaptionID != "" && e.Engine.LeafAt(e.Caret).Block.ID != e.imageCaptionID {
 		e.imageCaptionID, e.ready = "", false
 	}
-	e.findShortcuts(c)
-	e.revealCaret()
+	if !o.Preview {
+		e.findShortcuts(c)
+		e.revealCaret()
+	}
 	e.watchMath()
 	e.watchMermaid()
 	e.watchHTML()
@@ -907,10 +913,12 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		c.After(0)
 	}
 	e.pruneBlocks()
-	e.announceBlocks(c)
-	e.watchSlash()
-	e.watchWiki(o.WikiSuggest)
-	e.watchComplete(c.Now(), o.EmojiSuggest, o.WikiSuggest)
+	if !o.Preview {
+		e.announceBlocks(c)
+		e.watchSlash()
+		e.watchWiki(o.WikiSuggest)
+		e.watchComplete(c.Now(), o.EmojiSuggest, o.WikiSuggest)
+	}
 	var surface ui.Element
 	pane.Children(func() {
 		if e.viewport > 0 {
@@ -949,6 +957,14 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			e.reveal = false
 		}
 		scroll := ui.Scroll(c.Key("page-scroll")).Grow(1).MinHeight(0)
+		if o.Preview && o.ScrollbarScale > 0 && o.ScrollbarScale < 1 {
+			inv := 1 / o.ScrollbarScale
+			scroll.ScrollbarStyle(ui.ScrollbarStyle{
+				TrackWidth: 12 * inv,
+				ThumbWidth: 6 * inv,
+				MinLength:  24 * inv,
+			})
+		}
 		// Bounds are the last frame's: none yet in the first frame of a new
 		// document, where the window's height stands in, or painting would
 		// cull every row as out of view and nothing would draw until
@@ -960,7 +976,9 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			_, e.viewport = c.Size()
 		}
 		e.scrollBounds = scroll.Bounds()
-		e.stepSelectionDrag(c, scroll)
+		if !o.Preview {
+			e.stepSelectionDrag(c, scroll)
+		}
 		scroll.TrackScroll(&e.Scroll)
 		scroll.Children(func() {
 			height := e.scrollContentHeight(o.Footer != nil)
@@ -972,6 +990,9 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			content := ui.Box(c.Key("page-content")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0)
 			if waitingForProperties {
 				content.Invisible()
+			}
+			if o.Preview {
+				content.Disabled(true)
 			}
 			content.Children(func() {
 				surface = ui.Box(c.Key("writing-surface")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0).
@@ -1076,7 +1097,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 					}
 				})
 				caret := !e.ReadOnly && e.focused && (c.Now().Sub(e.lastInput) < time.Second || c.Now().UnixMilli()/530%2 == 0)
-				if e.focused {
+				if !e.ReadOnly && e.focused {
 					c.After(530 * time.Millisecond)
 				}
 				e.reduceMotion = c.Preferences().ReduceMotion
@@ -1115,19 +1136,23 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		e.outlineView(c, pane)
 		e.minimapReserve(o)
 		e.minimapView(c, pane, o.Theme, 0)
-		e.scrollEnds(c)
-		e.findBox(c)
+		if !o.Preview {
+			e.scrollEnds(c)
+			e.findBox(c)
+		}
 	})
-	if !e.ReadOnly {
+	if !o.Preview && !e.ReadOnly {
 		e.popups(c, surface, o)
 		e.wikiMenu(c, surface)
 		e.completeMenu(c, surface)
 		e.headerPopups(c, surface)
 		e.databasePickerControl(c, surface, o)
 	}
-	e.imagePreview(c)
-	e.mermaidPreview(c)
-	e.cropView(c)
+	if !o.Preview {
+		e.imagePreview(c)
+		e.mermaidPreview(c)
+		e.cropView(c)
+	}
 	e.wikiPreview(c, surface, o.PreviewWiki)
 	e.footnotePreview(c, surface)
 	return pane

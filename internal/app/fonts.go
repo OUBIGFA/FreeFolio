@@ -39,6 +39,7 @@ type fontState struct {
 	faceLoaded                                 map[string]bool
 	faceLoading                                map[string]bool
 	weightsLoading                             bool
+	familiesLoading                            bool
 	previewWeight                              int
 	selectionInitialized                       bool
 	loaded, loading, open, targetUI            bool
@@ -172,11 +173,7 @@ func (fs *fontState) loadFontWeights() {
 	fs.weightsLoading = true
 	cache := filepath.Join(fs.host.appConfig().ConfigDir, "fonts", "metadata")
 	fs.host.backgroundResult(func() func() {
-		weights, err := fontlibrary.InstalledWeights(cache)
-		faces, faceErr := fontlibrary.InstalledNamedFaces(cache)
-		if err == nil {
-			err = faceErr
-		}
+		weights, faces, err := fontlibrary.InstalledStyles(cache)
 		return func() {
 			fs.weightsLoading = false
 			if err != nil {
@@ -208,9 +205,13 @@ func (fs *fontState) closeFontPicker() {
 
 func (fs *fontState) loadFonts() {
 	if fs.loading || fs.loaded {
+		if fs.open && len(fs.families) == 0 {
+			fs.loadFontFamilies()
+		}
 		return
 	}
 	fs.loading = true
+	wantFamilies := fs.open && len(fs.families) == 0
 	dir := filepath.Join(fs.host.appConfig().ConfigDir, "fonts")
 	fs.host.backgroundResult(func() func() {
 		installed := map[string]bool{}
@@ -240,13 +241,35 @@ func (fs *fontState) loadFonts() {
 			}
 			installed[f.ID] = ready
 		}
-		families := ui.FontFamilies()
+		var families []ui.FontFamily
+		if wantFamilies {
+			families = ui.FontFamilies()
+		}
 		return func() {
-			fs.families = families
+			if wantFamilies || len(families) > 0 {
+				fs.families = families
+			}
 			fs.installed = installed
 			fs.loading = false
 			fs.loaded = true
 			fs.err = strings.Join(problems, "\n")
+			if fs.open && len(fs.families) == 0 {
+				fs.loadFontFamilies()
+			}
+		}
+	})
+}
+
+func (fs *fontState) loadFontFamilies() {
+	if fs.familiesLoading || len(fs.families) > 0 {
+		return
+	}
+	fs.familiesLoading = true
+	fs.host.backgroundResult(func() func() {
+		families := ui.FontFamilies()
+		return func() {
+			fs.familiesLoading = false
+			fs.families = families
 		}
 	})
 }

@@ -865,6 +865,13 @@ func docCount(n *vault.Node) int {
 	return k
 }
 
+func (a *App) folderDocCount(n *vault.Node) int {
+	if a.docCounts != nil && a.treeNodes[n.Path] == n {
+		return a.docCounts[n.Path]
+	}
+	return docCount(n)
+}
+
 // nodeRow is a folder's or a document's row: a click opens it, its context
 // menu offers renaming, and dragging lifts it onto a floating card while a
 // dashed slot holds where it will land in the list, into a folder, across
@@ -1189,7 +1196,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			ui.Text(c, docName(n.Title())).FontSize(14).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
 			if n.Dir && !open && hovered {
 				// A closed folder tells how many documents it holds.
-				ui.Text(c, fmt.Sprint(docCount(n))).FontSize(11).FontWeight(500).TextColor(t.TextMuted)
+				ui.Text(c, fmt.Sprint(a.folderDocCount(n))).FontSize(11).FontWeight(500).TextColor(t.TextMuted)
 			}
 			if !n.Dir && vault.IsDatabase(n.Path) {
 				viewsOpen := sp.IsExpanded(n.Path)

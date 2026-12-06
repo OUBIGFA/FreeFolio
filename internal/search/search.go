@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -78,6 +79,39 @@ type Index struct {
 	cachePath       string         // disk cache file backing entries with diskBacked==true
 	cacheGen        uint64         // header generation matching cachePath
 	totalText       int64          // total plain-text bytes across entries
+	links           *linkIndex     // lazy inverted backlink index over immutable entries/order
+}
+
+type linkIndex struct {
+	once      sync.Once
+	byTarget  map[string][]int
+	pos       map[key]int
+	unindexed []int
+}
+
+func (li *linkIndex) ensure(order []key, entries map[key]*entry) {
+	li.once.Do(func() {
+		li.byTarget = make(map[string][]int)
+		li.pos = make(map[key]int, len(order))
+		for i, k := range order {
+			li.pos[k] = i
+			e := entries[k]
+			if e == nil {
+				continue
+			}
+			if !e.metaReady {
+				li.unindexed = append(li.unindexed, i)
+				continue
+			}
+			for _, target := range e.links {
+				norm := strings.ToLower(strings.TrimSpace(target))
+				if norm == "" {
+					continue
+				}
+				li.byTarget[norm] = append(li.byTarget[norm], i)
+			}
+		}
+	})
 }
 
 func extractEntryMeta(text string) (links, tags []string) {
@@ -217,7 +251,15 @@ func extractDoc(d rootDoc, extract Extract, extractFile ExtractFile) (ex Extract
 			return ex, true
 		}
 	}
-	content, err := vault.Read(d.root, d.rel)
+	var content string
+	var err error
+	if d.fullFile != "" {
+		var b []byte
+		b, err = os.ReadFile(d.fullFile)
+		content = string(b)
+	} else {
+		content, err = vault.Read(d.root, d.rel)
+	}
 	if err != nil {
 		return Extracted{}, false
 	}
@@ -272,6 +314,7 @@ func RefreshChangedWithFile(prev *Index, roots []Root, extract Extract, extractF
 	next := &Index{
 		entries: make(map[key]*entry, len(docs)),
 		order:   make([]key, 0, len(docs)),
+		links:   &linkIndex{},
 	}
 	var prevReader *cacheReader
 	if prev != nil && prev.cachePath != "" {
@@ -355,6 +398,7 @@ func RefreshToCache(prev *Index, roots []Root, cachePath string, extract Extract
 	next := &Index{
 		entries: make(map[key]*entry, len(docs)),
 		order:   make([]key, 0, len(docs)),
+		links:   &linkIndex{},
 	}
 	spilled := false
 	spillExisting := func() {
@@ -994,6 +1038,24 @@ func (ix *Index) Icon(space, path string) string {
 }
 
 // TextOf returns the indexed plain text of the document at path in space, if present.
+// EntryTags returns pre-extracted body/property hashtags from RAM metadata without
+// reading disk-backed document text. When an unsaved overlay is active for the
+// document, tags are computed from that overlay string in memory.
+func (ix *Index) EntryTags(space, path string) ([]string, bool) {
+	if ix == nil {
+		return nil, false
+	}
+	k := key{space, path}
+	if over, ok := ix.overlay[k]; ok {
+		return wiki.TagNames(over), true
+	}
+	e, ok := ix.entries[k]
+	if !ok || e == nil || !e.metaReady {
+		return nil, false
+	}
+	return slices.Clone(e.tags), true
+}
+
 func (ix *Index) TextOf(space, path string) (string, bool) {
 	if ix == nil {
 		return "", false
@@ -1049,26 +1111,27 @@ func (ix *Index) Backlinks(name string, self Live, live *Live) []Hit {
 	if ix != nil {
 		var cr *cacheReader
 		defer func() { cr.close() }()
-		for _, k := range ix.order {
+		visitOrderIdx := func(idx int) {
+			k := ix.order[idx]
 			e := ix.entries[k]
 			if e == nil {
-				continue
+				return
 			}
 			if live != nil && live.Space == e.space && live.Path == e.path {
 				seenLive = true
 				scanText(e.space, e.path, live.Text)
-				continue
+				return
 			}
 			if over, ok := ix.overlay[k]; ok {
 				scanText(e.space, e.path, over)
-				continue
+				return
 			}
 			if e.space == self.Space && e.path == self.Path {
-				continue
+				return
 			}
 			if e.metaReady {
 				if !entryHasLink(e.links, name) {
-					continue
+					return
 				}
 			}
 			if e.diskBacked {
@@ -1078,9 +1141,41 @@ func (ix *Index) Backlinks(name string, self Live, live *Live) []Hit {
 				if txt, ok := cr.readString(e.textOff, e.textLen); ok {
 					scanText(e.space, e.path, txt)
 				}
-				continue
+				return
 			}
 			scanText(e.space, e.path, e.text)
+		}
+		if ix.links != nil && len(ix.order) > 0 {
+			ix.links.ensure(ix.order, ix.entries)
+			norm := strings.ToLower(strings.TrimSpace(name))
+			var candidates []int
+			if norm != "" {
+				candidates = append(candidates, ix.links.byTarget[norm]...)
+			}
+			if len(ix.links.unindexed) > 0 {
+				candidates = append(candidates, ix.links.unindexed...)
+			}
+			for k := range ix.overlay {
+				if idx, ok := ix.links.pos[k]; ok {
+					candidates = append(candidates, idx)
+				}
+			}
+			if live != nil {
+				if idx, ok := ix.links.pos[key{live.Space, live.Path}]; ok {
+					candidates = append(candidates, idx)
+				}
+			}
+			if len(candidates) > 1 {
+				slices.Sort(candidates)
+				candidates = slices.Compact(candidates)
+			}
+			for _, idx := range candidates {
+				visitOrderIdx(idx)
+			}
+		} else {
+			for idx := range ix.order {
+				visitOrderIdx(idx)
+			}
 		}
 		for _, k := range ix.extra {
 			if live != nil && live.Space == k.space && live.Path == k.path {
@@ -1273,6 +1368,7 @@ func (ix *Index) WithLive(live []Live) *Index {
 		next.cachePath = ix.cachePath
 		next.cacheGen = ix.cacheGen
 		next.totalText = ix.totalText
+		next.links = ix.links
 		for k, v := range ix.overlay {
 			next.overlay[k] = v
 		}
@@ -1322,6 +1418,9 @@ func (ix *Index) each(live *Live, fn func(space, path, text string)) {
 }
 
 func ownTags(tags []string) []string {
+	if len(tags) == 0 {
+		return nil
+	}
 	out := make([]string, len(tags))
 	for i, tag := range tags {
 		out[i] = strings.Clone(tag)

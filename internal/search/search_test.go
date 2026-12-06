@@ -234,3 +234,43 @@ func TestSearchMultiAndDiskCache(t *testing.T) {
 		t.Fatal("expected LoadCache to reject corrupt data")
 	}
 }
+
+func TestBacklinksInvertedIndexMatchesOverlaysAndLive(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"Target.md": "# Target\n",
+		"A.md":      "See [[target]] once.\n",
+		"B.md":      "No link yet.\n",
+		"C.md":      "Old [[Target|alias]] link.\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	roots := []Root{{Space: "s1", Path: dir}}
+	var p plain
+	ix := Refresh(nil, roots, p.extract)
+	self := Live{Space: "s1", Path: "Target.md"}
+
+	got := ix.Backlinks("Target", self, nil)
+	if len(got) != 2 || got[0].Path != "A.md" || got[1].Path != "C.md" {
+		t.Fatalf("base backlinks = %+v, want [A.md C.md]", got)
+	}
+
+	// Overlay adds a link in B.md, removes the link in C.md, and adds an extra doc D.md.
+	over := ix.WithLive([]Live{
+		{Space: "s1", Path: "B.md", Text: "Added [[TARGET#sec]] live.\n"},
+		{Space: "s1", Path: "C.md", Text: "Link removed.\n"},
+		{Space: "s1", Path: "D.md", Text: "Brand new [[Target]].\n"},
+	})
+	gotOver := over.Backlinks("Target", self, nil)
+	if len(gotOver) != 3 || gotOver[0].Path != "A.md" || gotOver[1].Path != "B.md" || gotOver[2].Path != "D.md" {
+		t.Fatalf("overlay backlinks = %+v, want [A.md B.md D.md]", gotOver)
+	}
+
+	// Explicit live parameter overrides an indexed entry cleanly.
+	gotLive := over.Backlinks("Target", self, &Live{Space: "s1", Path: "A.md", Text: "Edited away.\n"})
+	if len(gotLive) != 2 || gotLive[0].Path != "B.md" || gotLive[1].Path != "D.md" {
+		t.Fatalf("live override backlinks = %+v, want [B.md D.md]", gotLive)
+	}
+}

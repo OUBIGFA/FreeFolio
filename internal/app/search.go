@@ -2,6 +2,7 @@ package app
 
 import (
 	"maps"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -89,6 +90,39 @@ type hitsKey struct {
 // extractText is the plain text a document file is searched by: its
 // blocks' text, a line each, as the editor's find box sees it, and its
 // page icon.
+func extractFile(name, fullPath string, _ int64) (search.Extracted, bool, error) {
+	if vault.IsPDF(name) {
+		doc, err := pdfdoc.Open(fullPath)
+		if err != nil {
+			return search.Extracted{}, true, nil
+		}
+		defer doc.Close()
+		return search.Extracted{Text: doc.PlainText(pdfTextPages)}, true, nil
+	}
+	if vault.IsMDZ(name) {
+		arc, err := mdz.Open(fullPath)
+		if arc == nil {
+			_ = err
+			return search.Extracted{}, true, nil
+		}
+		defer arc.Close()
+		return search.Extracted{Text: arc.PlainText(2 << 20)}, true, nil
+	}
+	if vault.IsConverted(name) {
+		data, err := os.ReadFile(fullPath)
+		if err != nil {
+			return search.Extracted{}, true, err
+		}
+		md, err := formats.Convert(name, data)
+		if err != nil {
+			return search.Extracted{}, true, nil
+		}
+		text, _ := editor.ExtractMarkdownText(md)
+		return search.Extracted{Text: text}, true, nil
+	}
+	return search.Extracted{}, false, nil
+}
+
 func extractText(name, content string) (search.Extracted, error) {
 	if vault.IsPDF(name) {
 		// A PDF is searched by the text of its first pages (ArcMD 14e92c1);
@@ -294,7 +328,7 @@ func (a *App) refreshSearch() {
 				prev = cached
 			}
 		}
-		ix, changed := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
+		ix, changed := search.RefreshToCache(prev, roots, cachePath, extractText, extractFile)
 		done(ix, changed)
 		return
 	}
@@ -304,7 +338,7 @@ func (a *App) refreshSearch() {
 				prev = cached
 			}
 		}
-		ix, changed := search.RefreshToCache(prev, roots, cachePath, extractText, nil)
+		ix, changed := search.RefreshToCache(prev, roots, cachePath, extractText, extractFile)
 		post(func() { done(ix, changed) })
 	}()
 }

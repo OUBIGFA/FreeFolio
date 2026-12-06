@@ -161,3 +161,38 @@ func TestStructuredMergeRejectsInvalidWhiteboard(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+
+func TestScheduleNextDueIdleAndDailyLimit(t *testing.T) {
+	now := time.Date(2026, 4, 9, 10, 0, 0, 0, time.Local)
+	var idle Schedule
+	idle.Configure(DefaultSpace(), now, true)
+	if due, ok := idle.NextDue(now); ok || !due.IsZero() {
+		t.Fatalf("disabled schedule returned due=%v ok=%v", due, ok)
+	}
+
+	cfg := DefaultSpace()
+	cfg.Enabled = true
+	cfg.Automatic = true
+	cfg.IntervalMinutes = 15
+	cfg.DailyLimit = 1
+	var s Schedule
+	s.Configure(cfg, now, false)
+	due, ok := s.NextDue(now)
+	if !ok || !due.Equal(now.Add(15*time.Minute)) {
+		t.Fatalf("scheduled NextDue = (%v, %v), want %v", due, ok, now.Add(15*time.Minute))
+	}
+
+	// After hitting DailyLimit, NextDue defers until local midnight rather than spinning.
+	s.Finished(now.Add(15*time.Minute), true, false)
+	nextDay := time.Date(2026, 4, 10, 0, 0, 0, 0, time.Local)
+	due, ok = s.NextDue(now.Add(16 * time.Minute))
+	if !ok || !due.Equal(nextDay) {
+		t.Fatalf("daily-limited NextDue = (%v, %v), want %v", due, ok, nextDay)
+	}
+
+	// Non-retryable failure pauses schedule completely.
+	s.Finished(nextDay, false, false)
+	if due, ok := s.NextDue(nextDay.Add(time.Minute)); ok || !due.IsZero() {
+		t.Fatalf("paused schedule returned due=%v ok=%v", due, ok)
+	}
+}

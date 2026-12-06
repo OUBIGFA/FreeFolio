@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -181,7 +180,7 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 	}
 	work := func() func() {
 		all := ix.Summaries(spaceID)
-		byPath := map[string]search.Summary{}
+		byPath := make(map[string]search.Summary, len(all))
 		for _, item := range all {
 			byPath[item.Path] = item
 		}
@@ -194,15 +193,17 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		if query != "" {
 			candidates = ix.Browse(spaceID, query)
 		}
-		var items []search.Summary
+		pinnedSet := make(map[string]bool, len(pinned))
+		for _, path := range pinned {
+			pinnedSet[path] = true
+		}
+		needCreated := order == "created" || order == "created-oldest"
+		var resolvedDirs map[string]string
+		if needCreated && !spaceCopy.IsExternal() {
+			resolvedDirs = map[string]string{}
+		}
+		items := make([]search.Summary, 0, len(candidates))
 		for _, item := range candidates {
-			if order == "created" || order == "created-oldest" {
-				if full, err := resolveFile(&spaceCopy, item.Path); err == nil {
-					if info, e := os.Stat(full); e == nil {
-						item.Created = fsutil.CreatedTime(info)
-					}
-				}
-			}
 			if folder == "." {
 				if dir := path.Dir(item.Path); dir != "." && dir != "" {
 					continue
@@ -213,13 +214,18 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 			if tag != "" && !slices.ContainsFunc(item.Tags, func(v string) bool { return strings.EqualFold(v, tag) }) {
 				continue
 			}
-			if filter == "tagged" && len(item.Tags) == 0 || filter == "untagged" && len(item.Tags) > 0 || filter == "pinned" && !slices.Contains(pinned, item.Path) {
+			if filter == "tagged" && len(item.Tags) == 0 || filter == "untagged" && len(item.Tags) > 0 || filter == "pinned" && !pinnedSet[item.Path] {
 				continue
+			}
+			if needCreated {
+				if info, ok := statSpaceFile(&spaceCopy, item.Path, resolvedDirs); ok {
+					item.Created = fsutil.CreatedTime(info)
+				}
 			}
 			items = append(items, item)
 		}
 		slices.SortStableFunc(items, func(a, b search.Summary) int {
-			ap, bp := slices.Contains(pinned, a.Path), slices.Contains(pinned, b.Path)
+			ap, bp := pinnedSet[a.Path], pinnedSet[b.Path]
 			if ap != bp {
 				if ap {
 					return -1
@@ -560,7 +566,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(controlRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
 				return
 			}
-			button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Tooltip(item.Path).Focusable().Cursor(ui.CursorPointer)
+			button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Focusable().Cursor(ui.CursorPointer)
 			if selected {
 				button.Background(t.Accent.Alpha(.10))
 			} else if button.Hovered() {

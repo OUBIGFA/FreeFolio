@@ -180,7 +180,6 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 	if sp == nil {
 		return
 	}
-	a.invalidateResolvedImages()
 	// Where files moved to, and whether attachments may have moved into the
 	// space's folder — both read before a.moved follows the renames below,
 	// which also updates the space's attachment folder.
@@ -189,10 +188,12 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 	docs := a.residentDocuments()
 	touched := map[*document]bool{}
 	structural := false
+	resetImages := attachmentsMoved
 	var treeNodes []*vault.Node
 	treeLoaded := false
 	for _, e := range events {
 		if e.Op != mygo.FileWrite {
+			resetImages = true
 			if !treeLoaded {
 				treeNodes, _ = a.treeOf(sp)
 				treeLoaded = true
@@ -200,6 +201,8 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 			if !knownWatcherOverwrite(treeNodes, e) {
 				structural = true
 			}
+		} else if e.Path == "." || !vault.IsText(e.Path) {
+			resetImages = true
 		}
 		for _, d := range docs {
 			if d.space != sp {
@@ -225,6 +228,9 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 	// Sorted newest first, a write moves the file, and its folders, up.
 	if !structural && len(events) > 0 && sp.SortBy == "modified" {
 		structural = true
+	}
+	if resetImages || structural {
+		a.invalidateResolvedImages()
 	}
 	if structural {
 		delete(a.pageTrees, id)

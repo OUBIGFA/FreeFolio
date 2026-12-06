@@ -169,6 +169,7 @@ type App struct {
 	docs      []*vault.Node
 	docPaths  map[string]bool
 	treeNodes map[string]*vault.Node
+	docCounts map[string]int
 	treeFor   string
 	treeErr   error
 	// treeLoading is set while the active space's folder is read off the
@@ -440,9 +441,11 @@ func New(cfg Config) (*App, error) {
 		spacesErr    error
 		loadedCloud  cloudsync.Config
 		cloudErr     error
+		loadedSearch *search.Index
+		searchPath   = a.searchCachePath()
 		wg           sync.WaitGroup
 	)
-	wg.Add(3)
+	wg.Add(4)
 	go func() {
 		defer wg.Done()
 		loadedPrefs, prefsErr = a.prefStore.Load()
@@ -454,6 +457,14 @@ func New(cfg Config) (*App, error) {
 	go func() {
 		defer wg.Done()
 		loadedCloud, cloudErr = cloudsync.LoadConfig(cfg.ConfigDir)
+	}()
+	go func() {
+		defer wg.Done()
+		if searchPath != "" {
+			if cached, err := search.LoadCache(searchPath); err == nil {
+				loadedSearch = cached
+			}
+		}
 	}()
 	wg.Wait()
 	if prefsErr == nil {
@@ -486,10 +497,8 @@ func New(cfg Config) (*App, error) {
 	}
 	// Cached list metadata is needed by the first frame. Loading this single
 	// snapshot never scans spaces; live file verification stays deferred.
-	if p := a.searchCachePath(); p != "" {
-		if cached, err := search.LoadCache(p); err == nil {
-			a.search.index = cached
-		}
+	if searchPath != "" {
+		a.search.index = loadedSearch
 		a.search.cacheLoaded = true
 	}
 	a.updates.startUpdates()
@@ -1181,16 +1190,26 @@ func (a *App) collectDocs() {
 	} else {
 		clear(a.docPaths)
 	}
-	var walk func([]*vault.Node)
-	walk = func(nodes []*vault.Node) {
+	if a.docCounts == nil {
+		a.docCounts = make(map[string]int)
+	} else {
+		clear(a.docCounts)
+	}
+	var walk func([]*vault.Node) int
+	walk = func(nodes []*vault.Node) int {
+		count := 0
 		for _, n := range nodes {
 			if n.Dir {
-				walk(n.Children)
+				sub := walk(n.Children)
+				a.docCounts[n.Path] = sub
+				count += sub
 			} else {
 				a.docs = append(a.docs, n)
 				a.docPaths[n.Path] = true
+				count++
 			}
 		}
+		return count
 	}
 	walk(a.tree)
 }

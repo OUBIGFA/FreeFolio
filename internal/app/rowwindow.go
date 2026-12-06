@@ -112,7 +112,10 @@ func (w *rowWindow) skip(key string, h float32) bool {
 	}
 	w.run += h
 	w.runRows++
-	w.a.spaced[place{w.space, key}] = spacedRow{spaced: true, at: w.now}
+	k := place{w.space, key}
+	if prev, ok := w.a.spaced[k]; !ok || !prev.spaced {
+		w.a.spaced[k] = spacedRow{spaced: true, at: w.now}
+	}
 	return true
 }
 
