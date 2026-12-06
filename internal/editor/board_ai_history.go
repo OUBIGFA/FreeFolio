@@ -3,9 +3,9 @@ package editor
 import (
 	"fmt"
 	"strconv"
-	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
@@ -138,7 +138,7 @@ func (b *Board) aiPreviewPaths(e *whiteboard.Element, n *whiteboard.AINode) []st
 		}
 		return paths
 	}
-	if out := n.Output(); out != nil && (out.Kind == "image" || out.Kind == "svg" || out.Kind == "3d" && strings.HasSuffix(strings.ToLower(out.Path), ".glb")) && out.Path != "" {
+	if out := n.Output(); out != nil && (out.Kind == "image" || out.Kind == "svg" || out.Kind == "3d" && model3d.Previewable(out.Path)) && out.Path != "" {
 		return []string{out.Path}
 	}
 	return nil

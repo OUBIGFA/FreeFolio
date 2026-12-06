@@ -32,7 +32,7 @@ func ValidateAsset(format string, data []byte) error {
 		}
 	case "obj", "usdz":
 		if format == "obj" && !bytes.HasPrefix(data, []byte("PK")) {
-			if (bytes.HasPrefix(data, []byte("v ")) || bytes.Contains(data, []byte("\nv "))) && bytes.Contains(data, []byte("\nf ")) {
+			if IsOBJ(data) {
 				return nil
 			}
 			break

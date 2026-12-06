@@ -62,6 +62,7 @@ type aiSlotSpec struct {
 var aiSlotSpecs = map[AIRole][]aiSlotSpec{
 	AI3D:           {{"prompt", "提示词", AITypeString, false, true}, {"image", "输入图片", AITypeImage, false, false}},
 	AISVG:          {{"image", "输入图片", AITypeImage, false, false}},
+	AIRetopo:       {{"model3d", "3D 模型", AIType3D, false, false}},
 	AILoRA:         {{"model", "模型", AITypeModel, false, false}},
 	AICutout:       {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "抠图说明", AITypeString, false, true}},
 	AIUpscale:      {{"image", "输入图片", AITypeImage, false, false}},
@@ -102,7 +103,7 @@ func (n *AINode) AcceptsPrompt() bool {
 // result is not passed on.
 func AIOutputType(role AIRole) string {
 	switch role {
-	case AI3D:
+	case AI3D, AIRetopo:
 		return AIType3D
 	case AIModel, AILoRA:
 		return AITypeModel

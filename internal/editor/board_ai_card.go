@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
@@ -385,6 +386,8 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			hint = i18n.T("运行后生成音频")
 		case whiteboard.AI3D:
 			hint = i18n.T("运行后生成 3D 模型")
+		case whiteboard.AIRetopo:
+			hint = i18n.T("请连接一个 3D 模型")
 		case whiteboard.AIVideo:
 			hint = i18n.T("运行后显示视频")
 		case whiteboard.AINote:
@@ -431,10 +434,17 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			scale := min(r.W/iw, (r.H-32)/ih)
 			dw, dh := iw*scale, ih*scale
 			p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-32-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
-		} else if err := s.mediaErr[out.Path]; err != nil {
-			text(e.ID+"#3d-error", i18n.T("无法预览此 GLB，可导出原文件"), pal.muted)
 		}
-		text(e.ID+"#3d", path.Base(out.Path), pal.ink)
+		label := path.Base(out.Path)
+		if out.Text != "" {
+			// A remesher's result keeps its face counts with the file.
+			label += "\n" + out.Text
+		}
+		if s.media[out.Path] == nil && s.mediaErr[out.Path] != nil {
+			// One text block, so the reason never overlaps the file name.
+			label = i18n.T("无法预览此 3D 文件，可导出原文件") + "\n" + label
+		}
+		text(e.ID+"#3d", label, pal.ink)
 		p.Text(r.X+12, r.Y+r.H-28, i18n.T("点击预览 3D"), 12, pal.muted)
 		drawBorder()
 	case "video", "audio":
@@ -542,7 +552,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 			continue
 		}
-		if n.Role == whiteboard.AI3D && n.Output() != nil && o.AI.Open3D != nil && strings.HasSuffix(strings.ToLower(n.Output().Path), ".glb") {
+		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIRetopo) && n.Output() != nil && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
 			r := l.preview
 			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Label(i18n.T("预览 3D")).Clicked() {
 				o.AI.Open3D(n.Output().Path)
@@ -689,6 +699,10 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Scale = k })
 						}
 					})
+				})
+			case whiteboard.AIRetopo:
+				ui.Row(c.Key("inline-remesh-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
+					b.aiRemeshInline(c, o, id, n, disabled)
 				})
 			case whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
 				ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {

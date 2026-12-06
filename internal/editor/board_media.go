@@ -104,7 +104,7 @@ func widerSide(a, b int) int {
 // decodeBoardBitmap decodes data no longer on either side than side, or
 // whole for 0. The bitmap keeps neither data nor the full pixels.
 func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
-	if bytes.HasPrefix(data, []byte("glTF")) {
+	if bytes.HasPrefix(data, []byte("glTF")) || model3d.IsOBJ(data) {
 		model, err := model3d.Parse(data)
 		if err != nil {
 			return nil, err

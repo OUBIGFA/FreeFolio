@@ -258,6 +258,9 @@ func allInspectableSingleResources() []localresource.Resource {
 	if upscale, ok := localresource.UpscaleRuntime(); ok {
 		items = append(items, upscale)
 	}
+	if remesh, ok := localresource.RemeshRuntime(); ok {
+		items = append(items, remesh)
+	}
 	if asr, ok := localresource.ASRRuntime(); ok {
 		items = append(items, asr)
 	}
@@ -338,7 +341,9 @@ func (rs *resourceState) resourceAction(item localresource.Resource, remove bool
 	items := []localresource.Resource{item}
 	engine, supported := localresource.Runtime()
 	upscaleEngine, _ := localresource.UpscaleRuntime()
-	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != "sherpa-onnx-asr" && !state.installed[engine.ID] {
+	remeshEngine, _ := localresource.RemeshRuntime()
+	// Only cutout models load ONNX Runtime; standalone programs bring their own.
+	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != remeshEngine.ID && item.ID != "sherpa-onnx-asr" && !state.installed[engine.ID] {
 		items = append([]localresource.Resource{engine}, items...)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -740,6 +745,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 	root := rs.resourceDirectory()
 	engine, supported := localresource.Runtime()
 	upscaleEngine, upscaleSupported := localresource.UpscaleRuntime()
+	remeshEngine, remeshSupported := localresource.RemeshRuntime()
 	items := append([]localresource.Resource(nil), localresource.Models...)
 	if supported {
 		items = append(items, engine)
@@ -830,6 +836,13 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			} else {
 				detail := fmt.Sprintf("%s · MIT / BSD-3-Clause", i18n.T("2× / 4× 放大，含照片与动漫模型"))
 				rs.settingsResourceRow(c, upscaleEngine, detail)
+			}
+			settingsSeparator(c)
+			if !remeshSupported {
+				settingRow(c, "no-remesh", i18n.T("四边面重拓扑"), i18n.T("此平台暂不支持本地重拓扑"), func() {})
+			} else {
+				detail := fmt.Sprintf("%s · MIT", i18n.T("3D 模型转四边面，CPU 运行"))
+				rs.settingsResourceRow(c, remeshEngine, detail)
 			}
 		})
 	}

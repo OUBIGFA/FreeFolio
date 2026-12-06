@@ -1,5 +1,7 @@
 package model3d
 
+import "fmt"
+
 // Options are stored with a 3D node. Cloud and local controls have separate names
 // so switching providers never sends an unsupported parameter silently.
 type Options struct {
@@ -46,4 +48,77 @@ type Task struct {
 	Connection string `json:"connection"`
 	Model      string `json:"model"`
 	Created    int64  `json:"created"`
+}
+
+// RemeshOptions are the AutoRemesher 1.2.0 command-line controls, stored with
+// a quad remeshing node. Zero values select the program's defaults; pointers
+// keep an explicit zero where the default is not zero.
+type RemeshOptions struct {
+	TargetQuads  int      `json:"targetQuads,omitempty"`
+	EdgeScaling  float64  `json:"edgeScaling,omitempty"`
+	SharpEdge    float64  `json:"sharpEdge,omitempty"`
+	SmoothNormal float64  `json:"smoothNormal,omitempty"`
+	Adaptivity   *float64 `json:"adaptivity,omitempty"`
+	Anisotropy   *float64 `json:"anisotropy,omitempty"`
+}
+
+// RemeshValues are resolved AutoRemesher settings.
+type RemeshValues struct {
+	TargetQuads                                                  int
+	EdgeScaling, SharpEdge, SmoothNormal, Adaptivity, Anisotropy float64
+}
+
+// RemeshRange is one control's accepted range and default, from the
+// program's command-line help and the bounds of its own settings panel.
+type RemeshRange struct{ Min, Max, Default float64 }
+
+var (
+	RemeshTargetQuads  = RemeshRange{1000, 1000000, 50000}
+	RemeshEdgeScaling  = RemeshRange{1, 4, 1}
+	RemeshSharpEdge    = RemeshRange{30, 180, 90}
+	RemeshSmoothNormal = RemeshRange{0, 180, 0}
+	RemeshAdaptivity   = RemeshRange{0, 1, 1}
+	RemeshAnisotropy   = RemeshRange{0, 1, 1}
+)
+
+// Values resolves defaults and rejects values outside the program's ranges,
+// which it would otherwise accept and clamp or misuse silently.
+func (o RemeshOptions) Values() (RemeshValues, error) {
+	pick := func(v float64, r RemeshRange) float64 {
+		if v == 0 {
+			return r.Default
+		}
+		return v
+	}
+	ptr := func(v *float64, r RemeshRange) float64 {
+		if v == nil {
+			return r.Default
+		}
+		return *v
+	}
+	v := RemeshValues{
+		TargetQuads:  int(pick(float64(o.TargetQuads), RemeshTargetQuads)),
+		EdgeScaling:  pick(o.EdgeScaling, RemeshEdgeScaling),
+		SharpEdge:    pick(o.SharpEdge, RemeshSharpEdge),
+		SmoothNormal: o.SmoothNormal,
+		Adaptivity:   ptr(o.Adaptivity, RemeshAdaptivity),
+		Anisotropy:   ptr(o.Anisotropy, RemeshAnisotropy),
+	}
+	for _, c := range []struct {
+		name  string
+		value float64
+		r     RemeshRange
+	}{
+		{"target quads", float64(v.TargetQuads), RemeshTargetQuads},
+		{"edge scaling", v.EdgeScaling, RemeshEdgeScaling},
+		{"sharp edge", v.SharpEdge, RemeshSharpEdge},
+		{"smooth normal", v.SmoothNormal, RemeshSmoothNormal},
+		{"adaptivity", v.Adaptivity, RemeshAdaptivity},
+		{"anisotropy", v.Anisotropy, RemeshAnisotropy},
+	} {
+		if !finite(c.value) || c.value < c.r.Min || c.value > c.r.Max {
+			return RemeshValues{}, fmt.Errorf("remesh %s must be between %g and %g", c.name, c.r.Min, c.r.Max)
+		}
+	}
+	return v, nil
 }

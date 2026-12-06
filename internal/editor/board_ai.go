@@ -99,7 +99,7 @@ type BoardAIPreset struct {
 func (m BoardAIModel) label() string {
 	source := i18n.T("供应商模型")
 	switch m.Connection {
-	case "local", "local-ncnn", "local-moss", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
+	case "local", "local-ncnn", "local-moss", "local-remesh", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
 		source = i18n.T("本地模型")
 	}
 	if m.Local {
@@ -139,8 +139,15 @@ type BoardAIJob struct {
 	Images       []BoardAIImage
 	Views        map[string]BoardAIImage
 	Audio        []byte
+	Model3D      *BoardAIModel3D
 	Mask         *BoardAIImage
 	ModelFlow    *whiteboard.AIModelConfig
+}
+
+// BoardAIModel3D is a 3D model input: an upstream node's file name and bytes.
+type BoardAIModel3D struct {
+	Name string
+	Data []byte
 }
 
 // BoardAIImage is a picture input.
@@ -255,6 +262,7 @@ var aiRoleNames = map[whiteboard.AIRole]string{
 	whiteboard.AICutout:       "本地抠图",
 	whiteboard.AIUpscale:      "图片放大",
 	whiteboard.AICompare:      "图片对比",
+	whiteboard.AIRetopo:       "四边面重拓扑",
 }
 
 // aiTextPresets are the text node's common instructions.
@@ -353,7 +361,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale || role == whiteboard.AIRetopo) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -510,6 +518,10 @@ var aiTemplates = []struct {
 		role        whiteboard.AIRole
 		text, instr string
 	}{{whiteboard.AIPrompt, "", ""}, {whiteboard.AIPromptRefine, "", ""}, {whiteboard.AIImage, "", ""}}},
+	{"3d-retopo", "3D 生成并重拓扑", []struct {
+		role        whiteboard.AIRole
+		text, instr string
+	}{{whiteboard.AI3D, "", ""}, {whiteboard.AIRetopo, "", ""}}},
 }
 
 // insertAITemplate lays a template's steps left to right, each connected to
@@ -777,6 +789,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	var images []BoardAIImage
 	var views map[string]BoardAIImage
 	var audio []byte
+	var model3D *BoardAIModel3D
 	var mask *BoardAIImage
 	annotated := false
 	// A linked prompt slot replaces the node's instruction, as a widget
@@ -870,6 +883,15 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 				addText(i18n.T("画框中的标注文字"), in.Text)
 			}
 		case "node":
+			if group == "model3d" {
+				m, err := aiModel3DInput(snap, in.From, upstream, o)
+				if err != nil {
+					return nil, err
+				}
+				model3D = m
+				hashes = append(hashes, "m:"+digest(m.Data))
+				continue
+			}
 			if r := upstream(in.From); r != nil {
 				if r.text != "" {
 					addText("", r.text)
@@ -955,7 +977,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		}
 		return res, nil
 	}
-	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Mask: mask, ModelFlow: modelFlow}
+	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Model3D: model3D, Mask: mask, ModelFlow: modelFlow}
 	if modelFlow != nil {
 		job.Node.Connection, job.Node.Model = modelFlow.Connection, modelFlow.Model
 	}
@@ -1004,6 +1026,13 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		}
 		if len(images) != 1 {
 			return nil, errors.New(i18n.T("请连接一张输入图片"))
+		}
+	case whiteboard.AIRetopo:
+		if job.Node.Model == "" {
+			return nil, errors.New(i18n.T("请在设置的可选资源中下载 AutoRemesher"))
+		}
+		if model3D == nil {
+			return nil, errors.New(i18n.T("请连接一个 3D 模型"))
 		}
 	case whiteboard.AIPrompt:
 		res.text = n.Instruction
@@ -1102,7 +1131,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		// image-only adapters; retain the document's text without sending it.
 		job.Prompt = ""
 	}
-	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 && !(n.Role == whiteboard.AI3D && (n.Params.Geometry.Views[0] != "" || n.Task3D != nil)) {
+	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 && n.Role != whiteboard.AIRetopo && !(n.Role == whiteboard.AI3D && (n.Params.Geometry.Views[0] != "" || n.Task3D != nil)) {
 		return nil, errors.New(i18n.T("请填写提示词或连接输入"))
 	}
 	media, err := runner.Media(ctx, job, func(p string) { report("", p) })

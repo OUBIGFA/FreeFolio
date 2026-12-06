@@ -182,6 +182,11 @@ func TestOptionalResourcesChooseDirectoryAndDoNotAutoDownload(t *testing.T) {
 			t.Fatalf("missing download action for %s", upscale.Name)
 		}
 	}
+	if remesh, ok := localresource.RemeshRuntime(); ok {
+		if _, ok := tester.Access("下载 " + remesh.Name); !ok {
+			t.Fatalf("missing download action for %s", remesh.Name)
+		}
+	}
 	a.resources.tab = 1
 	tester.Frame()
 	if !tester.HasText("ComfyUI 引擎（GPU 加速）") {

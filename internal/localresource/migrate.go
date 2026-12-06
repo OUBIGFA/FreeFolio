@@ -70,6 +70,9 @@ func CollectMigratableFiles(root string) ([]MigrationItem, int64, bool) {
 	if up, ok := UpscaleRuntime(); ok {
 		addCandidate(up.File, up.Size, up.SHA, false)
 	}
+	if rm, ok := RemeshRuntime(); ok {
+		addCandidate(rm.File, rm.Size, rm.SHA, false)
+	}
 	if rt, ok := ASRRuntime(); ok {
 		addCandidate(rt.File, rt.Size, rt.SHA, false)
 	}

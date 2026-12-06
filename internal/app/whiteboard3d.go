@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"path"
 	"time"
 
@@ -139,4 +140,43 @@ func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job 
 		out = append(out, editor.BoardAIMedia{Output: whiteboard.AIOutput{Kind: "3d", Path: rel, MIME: mime, Prompt: job.Prompt}, Data: f.Data})
 	}
 	return out, nil
+}
+
+// remesh3D converts the connected model to quads with the downloaded
+// AutoRemesher. The result is a new OBJ attachment; the source file stays.
+func (wa *whiteboardAIFeature) remesh3D(ctx context.Context, d *document, job editor.BoardAIJob, progress func(string), root string) ([]editor.BoardAIMedia, error) {
+	if job.Model3D == nil {
+		return nil, errors.New(i18n.T("请连接一个 3D 模型"))
+	}
+	rt, ok := localresource.RemeshRuntime()
+	if !ok {
+		return nil, errors.New(i18n.T("此平台暂不支持本地重拓扑"))
+	}
+	if !localresource.Present(root, rt) {
+		return nil, errors.New(i18n.T("请在设置的可选资源中下载 AutoRemesher"))
+	}
+	report := func(text string) {
+		if progress != nil {
+			progress(text)
+		}
+	}
+	report(i18n.T("正在准备 3D 模型"))
+	input, err := model3d.TriangleOBJ(ctx, job.Model3D.Data)
+	if err != nil {
+		return nil, fmt.Errorf(i18n.T("无法读取 3D 模型 %s：%v"), job.Model3D.Name, err)
+	}
+	res, err := localresource.Remesh(ctx, root, input, job.Node.Params.Remesh, func(p int) { report(fmt.Sprintf(i18n.T("正在重拓扑 %d%%"), p)) })
+	if err != nil {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	rel, err := wa.host.writeAssetFor(d, path.Dir(d.rel), "remeshed-model.obj", res.Data)
+	if err != nil {
+		return nil, err
+	}
+	s := res.Stats
+	summary := fmt.Sprintf(i18n.T("四边面 %d，其他面 %d，顶点 %d"), s.Quads, s.Faces-s.Quads, s.Vertices)
+	return []editor.BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "3d", Path: rel, MIME: "model/obj", Text: summary}, Data: res.Data}}, nil
 }

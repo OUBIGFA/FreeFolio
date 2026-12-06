@@ -1,6 +1,6 @@
 # 白板 AI 工作流设计
 
-混元云端与本地 3D 节点、GLB 附件和原生预览见[混元 3D 生成](hunyuan3d.md)；TRELLIS.2 和 Pixal3D 本地节点见[TRELLIS.2 与 Pixal3D](trellis2.md)。
+混元云端与本地 3D 节点、GLB 附件和原生预览见[混元 3D 生成](hunyuan3d.md)；TRELLIS.2 和 Pixal3D 本地节点见[TRELLIS.2 与 Pixal3D](trellis2.md)。3D 模型转四边面的本地节点见[四边面重拓扑](retopology.md)。
 
 状态：已实现。依据《FreeFolio 白板 AI 升级开源调研报告》（2026-11-25）和用户确认的取舍；节点交互于同日按 LiteGraph 重做。
 

@@ -37,7 +37,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		columns = 3
 	}
 	inputs := b.Scene.AIInputs(id)
-	if n.Role == whiteboard.AI3D {
+	if n.Role == whiteboard.AI3D || n.Role == whiteboard.AIRetopo {
 		details = true
 		columns = 3
 	}
@@ -49,7 +49,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		columns++
 	}
 	winW, winH := c.Size()
-	if n.Role == whiteboard.AI3D && (winH < 600 || winW < 1000) {
+	if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIRetopo) && (winH < 600 || winW < 1000) {
 		resultColumn = false
 		columns = 3
 	}
@@ -147,6 +147,8 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 							column("settings-details", func() {
 								if n.Role == whiteboard.AI3D {
 									b.ai3DFields(c, o, id, n, disabled, true)
+								} else if n.Role == whiteboard.AIRetopo {
+									b.aiRemeshFields(c, o, id, n, disabled, true)
 								} else {
 									b.aiComfySamplingParams(c, o, id, n, disabled)
 								}

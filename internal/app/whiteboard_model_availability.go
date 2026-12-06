@@ -18,6 +18,13 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 	} else if m.Connection == "local" {
 		runtime, ok := localresource.Runtime()
 		m.NeedsDownload = !ok || !installed[runtime.ID] || !installed[m.Model]
+	} else if m.Connection == "local-remesh" {
+		runtime, ok := localresource.RemeshRuntime()
+		if !ok {
+			m.Unavailable = i18n.T("此平台暂不支持本地重拓扑")
+			return m
+		}
+		m.NeedsDownload = !installed[runtime.ID]
 	} else if m.Connection == "local-ncnn" {
 		runtime, ok := localresource.UpscaleRuntime()
 		m.NeedsDownload = !ok || !installed[runtime.ID]
@@ -143,7 +150,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 
 func (wa *whiteboardAIFeature) boardRoleUnavailable(role whiteboard.AIRole) string {
 	switch role {
-	case whiteboard.AI3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale:
+	case whiteboard.AI3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
 	default:
 		return ""
 	}

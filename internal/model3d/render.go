@@ -55,29 +55,48 @@ func (m *Model) renderCPU(ctx context.Context, v View) (*image.NRGBA, error) {
 		shader.DiffuseColor = fauxgl.Color{R: .6, G: .6, B: .6, A: 1}
 		shader.SpecularColor = fauxgl.Color{R: .08, G: .08, B: .08, A: 1}
 		dc.Shader = materialShader{PhongShader: shader, texture: part.texture, unlit: part.unlit}
+		vertexAt := func(idx uint32) fauxgl.Vertex {
+			var vx fauxgl.Vertex
+			vx.Position = transform.MulPosition(vector(part.positions[idx]))
+			vx.Color = part.color
+			if len(part.colors) > 0 {
+				c := part.colors[idx]
+				vx.Color = vx.Color.Mul(fauxgl.Color{R: float64(c[0]) / 65535, G: float64(c[1]) / 65535, B: float64(c[2]) / 65535, A: float64(c[3]) / 65535})
+			}
+			if len(part.normals) > 0 {
+				vx.Normal = normals.MulDirection(vector(part.normals[idx])).Normalize()
+			}
+			if len(part.uv) > 0 {
+				uv := part.uv[idx]
+				vx.Texture = fauxgl.V(float64(uv[0]), 1-float64(uv[1]), 0)
+			}
+			return vx
+		}
+		// Polygon meshes show their own sides; the simplified interactive
+		// triangles have no polygon edges, so they keep triangle wireframes.
+		if v.Wireframe && len(part.edges) > 0 && (!v.Interactive || part.preview == nil) {
+			for i := 0; i+1 < len(part.edges); i += 2 {
+				if i%1536 == 0 {
+					if err := ctx.Err(); err != nil {
+						return nil, err
+					}
+				}
+				a, b := vertexAt(part.edges[i]), vertexAt(part.edges[i+1])
+				if len(part.normals) == 0 {
+					// Lines have no face normal; light them as if facing the camera.
+					a.Normal, b.Normal = eye.Sub(a.Position).Normalize(), eye.Sub(b.Position).Normalize()
+				}
+				dc.DrawLine(fauxgl.NewLine(a, b))
+			}
+			continue
+		}
 		for i := 0; i < len(indices); i += 3 {
 			if i%768 == 0 {
 				if err := ctx.Err(); err != nil {
 					return nil, err
 				}
 			}
-			var vertices [3]fauxgl.Vertex
-			for j := range vertices {
-				idx := indices[i+j]
-				vertices[j].Position = transform.MulPosition(vector(part.positions[idx]))
-				vertices[j].Color = part.color
-				if len(part.colors) > 0 {
-					c := part.colors[idx]
-					vertices[j].Color = vertices[j].Color.Mul(fauxgl.Color{R: float64(c[0]) / 65535, G: float64(c[1]) / 65535, B: float64(c[2]) / 65535, A: float64(c[3]) / 65535})
-				}
-				if len(part.normals) > 0 {
-					vertices[j].Normal = normals.MulDirection(vector(part.normals[idx])).Normalize()
-				}
-				if len(part.uv) > 0 {
-					uv := part.uv[idx]
-					vertices[j].Texture = fauxgl.V(float64(uv[0]), 1-float64(uv[1]), 0)
-				}
-			}
+			vertices := [3]fauxgl.Vertex{vertexAt(indices[i]), vertexAt(indices[i+1]), vertexAt(indices[i+2])}
 			normal := vertices[1].Position.Sub(vertices[0].Position).Cross(vertices[2].Position.Sub(vertices[0].Position))
 			if normal.Length() < 1e-15 {
 				continue

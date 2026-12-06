@@ -49,6 +49,8 @@ const (
 	AIVideo AIRole = "video"
 	// AI3D generates a geometry or textured model attachment.
 	AI3D AIRole = "3d"
+	// AIRetopo converts a connected 3D model into a quad mesh locally.
+	AIRetopo AIRole = "retopo"
 	// AISVG redraws an input image as a standalone vector attachment.
 	AISVG AIRole = "svg"
 	// AIAudio generates music, sound effects or speech.
@@ -75,7 +77,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIRetopo}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -84,8 +86,10 @@ const MaxAIOutputs = 30
 // AIParams are a node's generation options. Zero values are the service's
 // defaults.
 type AIParams struct {
-	Geometry       model3d.Options `json:"geometry,omitzero"`
-	ReferenceAudio string          `json:"referenceAudio,omitempty"`
+	Geometry model3d.Options `json:"geometry,omitzero"`
+	// Remesh holds a quad remeshing node's AutoRemesher controls.
+	Remesh         model3d.RemeshOptions `json:"remesh,omitzero"`
+	ReferenceAudio string                `json:"referenceAudio,omitempty"`
 	// Layers and LayerResolution control decomposition independently of image batches.
 	Layers          int `json:"layers,omitempty"`
 	LayerResolution int `json:"layerResolution,omitempty"`
@@ -201,7 +205,7 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
-	case AI3D:
+	case AI3D, AIRetopo:
 		return "3d"
 	case AISVG:
 		return "svg"
@@ -316,6 +320,8 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 380, 528
 	case AI3D:
 		return 380, 528
+	case AIRetopo:
+		return 340, 392
 	case AIVideo, AIAudio:
 		return 380, 480
 	case AIText, AIPromptRefine:

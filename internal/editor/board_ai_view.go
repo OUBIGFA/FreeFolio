@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
@@ -39,6 +40,7 @@ var (
 		whiteboard.AICutout:       "eraser",
 		whiteboard.AIUpscale:      "zoom-in",
 		whiteboard.AICompare:      "distribute-horizontally",
+		whiteboard.AIRetopo:       "fill-cross-hatch",
 	}
 )
 
@@ -54,7 +56,7 @@ func aiRoleTone(role whiteboard.AIRole) string {
 		return "compose"
 	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
 		return "process"
-	case whiteboard.AI3D, whiteboard.AIModel, whiteboard.AILoRA:
+	case whiteboard.AI3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
 		return "model"
 	case whiteboard.AIVideo:
 		return "video"
@@ -406,13 +408,14 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 			})
 			b.RequestFocus = true
 		}},
+		{"ai-retopo", "四边面重拓扑", "3D", "fill-cross-hatch", "model", add(whiteboard.AIRetopo, "")},
 		{"ai-svg", "图片转 SVG", "图片处理", "sloppiness-artist", "process", add(whiteboard.AISVG, "")},
 		{"ai-compare", "图片对比", "图片处理", "distribute-horizontally", "process", add(whiteboard.AICompare, "")},
 		{"ai-video", "文生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "")},
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -670,6 +673,9 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AISVG:
 		ui.Text(c, i18n.T("连接一张图片，生成完整 SVG 附件")).FontSize(12).TextColor(o.Theme.TextMuted)
+	case whiteboard.AIRetopo:
+		ui.Text(c, i18n.T("连接 3D 节点的结果，在本机用 CPU 转换为四边面 OBJ")).FontSize(12).TextColor(o.Theme.TextMuted)
+		ui.Text(c, i18n.T("支持 GLB、OBJ 和 STL；结果不含 UV 与贴图")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIPrompt:
 		aiPropSection(c, o, "文字内容")
 		area := ui.TextArea(c.Key("board-ai-instruction"), &b.ai.buf.instruction).Placeholder(i18n.T("输入提示词或文本")).WidthPercent(100).Height(aiSettingsTextHeight(c, 140)).Label(i18n.T("文字内容"))
@@ -773,6 +779,10 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	n = b.Scene.AIInputNode(n)
 	if n.Role == whiteboard.AI3D {
 		b.ai3DFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		return
+	}
+	if n.Role == whiteboard.AIRetopo {
+		b.aiRemeshFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
 		return
 	}
 	if n.Connection == "local-moss" {
@@ -1083,7 +1093,7 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 			b.aiImageButtons(c, o, id, false)
 		}
 		if out.Kind == "3d" {
-			if o.AI.Open3D != nil && strings.HasSuffix(strings.ToLower(out.Path), ".glb") && ui.Button(c.Key("preview-3d"), i18n.T("预览 3D")).Clicked() {
+			if o.AI.Open3D != nil && model3d.Previewable(out.Path) && ui.Button(c.Key("preview-3d"), i18n.T("预览 3D")).Clicked() {
 				o.AI.Open3D(out.Path)
 			}
 			if o.AI.Save3D != nil && ui.Button(c.Key("save-3d"), i18n.T("导出 3D 文件")).Clicked() {
@@ -1213,7 +1223,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			}
 		}
 		if out != nil && out.Kind == "3d" && o.AI != nil {
-			if o.AI.Open3D != nil && strings.HasSuffix(strings.ToLower(out.Path), ".glb") && boardFlatButton(c, "board-3d-preview", i18n.T("预览 3D"), false, st).Height(26).Clicked() {
+			if o.AI.Open3D != nil && model3d.Previewable(out.Path) && boardFlatButton(c, "board-3d-preview", i18n.T("预览 3D"), false, st).Height(26).Clicked() {
 				o.AI.Open3D(out.Path)
 			}
 			if o.AI.Save3D != nil && boardFlatButton(c, "board-3d-export", i18n.T("导出 3D 文件"), false, st).Height(26).Clicked() {

@@ -4,7 +4,7 @@
 
 「硬件与保存位置」位于页面顶部，由七个标签页共用：
 
-- **本地模型**：无需 ComfyUI 的抠图模型、运行库和 Real-ESRGAN Vulkan。
+- **本地模型**：无需 ComfyUI 的抠图模型、运行库、Real-ESRGAN Vulkan 和 [AutoRemesher 四边面重拓扑](retopology.md)。
 - **ComfyUI 模型**：引擎设置下方按「图像生成 / 抠图 / 图层拆分 / 图片转 SVG / 3D 生成」分组，点击标签只显示对应用途的模型。3D 生成包含 [Hunyuan3D 2.1 几何模型](hunyuan3d.md)，以及 [TRELLIS.2 和 Pixal3D](trellis2.md) 带贴图模型。
 - **ComfyUI 增强**：SeedVR2 7B Sharp / 3B INT8 与 ComfyUI 原生 Real-ESRGAN Anime 6B。
 - **ComfyUI LoRA**：按 Z-Image Turbo、Qwen 2.1 Turbo、Qwen 2.1 普通版分组的附加权重。下载会补齐底模，已有且校验一致的文件会复用。

@@ -1,0 +1,23 @@
+{
+  "program": "AutoRemesher",
+  "license": "MIT",
+  "source": "https://github.com/huxingyi/autoremesher",
+  "release": "1.2.0",
+  "revision": "d9ef96bd72f0b134dd7e51acf5904f32a5679704",
+  "bundled": false,
+  "files": [
+    {
+      "platform": "windows/amd64",
+      "url": "https://github.com/huxingyi/autoremesher/releases/download/1.2.0/autoremesher-1.2.0-win32-x86_64.zip",
+      "bytes": 21529937,
+      "sha256": "f6184622cef84f0bcf032a0474df44e2076f4c10c159f1af0cb7230259af7476"
+    },
+    {
+      "platform": "linux/amd64",
+      "url": "https://github.com/huxingyi/autoremesher/releases/download/1.2.0/autoremesher-1.2.0.AppImage",
+      "bytes": 28808384,
+      "sha256": "7696394466412abef3eb06f1877bf28e7a670b99f241b384591ca04d2808e625"
+    }
+  ],
+  "reviewed": "2026-12-06"
+}

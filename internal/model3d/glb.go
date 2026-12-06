@@ -24,6 +24,9 @@ import (
 const MaxBytes = 256 << 20
 const maxVertices = 6000000
 
+// maxFaces bounds preview and conversion triangles, after polygon fan splitting.
+const maxFaces = 2000000
+
 // Model holds immutable geometry for background rendering, not the original asset bytes.
 type Model struct {
 	Faces  int
@@ -37,11 +40,13 @@ type part struct {
 	colors             [][4]uint16
 	indices            []uint32
 	preview            []uint32
-	transform          fauxgl.Matrix
-	color              fauxgl.Color
-	texture            fauxgl.Texture
-	textureImg         *image.NRGBA
-	unlit              bool
+	// edges are polygon sides for wireframes; nil draws triangle sides.
+	edges      []uint32
+	transform  fauxgl.Matrix
+	color      fauxgl.Color
+	texture    fauxgl.Texture
+	textureImg *image.NRGBA
+	unlit      bool
 }
 
 // Validate checks the container before an attachment is published. Parse additionally
@@ -123,10 +128,14 @@ func Parse(data []byte) (*Model, error) {
 	return ParseContext(context.Background(), data)
 }
 
-// ParseContext accepts the lifetime of the preview window.
+// ParseContext accepts the lifetime of the preview window. OBJ text, such as
+// a quad remesher's result, is previewed with its polygon edges.
 func ParseContext(ctx context.Context, data []byte) (*Model, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if IsOBJ(data) {
+		return parseOBJModel(ctx, data)
 	}
 	doc, err := document(data)
 	if err != nil {
@@ -137,13 +146,56 @@ func ParseContext(ctx context.Context, data []byte) (*Model, error) {
 			return nil, fmt.Errorf("GLB preview does not support required extension %s", ext)
 		}
 	}
-	if len(doc.Nodes) > 10000 {
-		return nil, errors.New("too many GLB nodes")
-	}
 	m := &Model{}
 	textures := map[int]fauxgl.Texture{}
 	texturePixels := int64(0)
 	lo, hi := fauxgl.V(1e30, 1e30, 1e30), fauxgl.V(-1e30, -1e30, -1e30)
+	err = walkPrimitives(ctx, doc, func(primitive *gltf.Primitive, tr fauxgl.Matrix) error {
+		p, err := readPart(doc, primitive, textures, &texturePixels)
+		if err != nil {
+			return err
+		}
+		p.transform = tr
+		m.Faces += len(p.indices) / 3
+		if m.Faces > maxFaces {
+			return errors.New("GLB exceeds two million preview faces")
+		}
+		for i, pos := range p.positions {
+			if i%4096 == 0 {
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+			}
+			v := tr.MulPosition(vector(pos))
+			if !finite(v.X) || !finite(v.Y) || !finite(v.Z) {
+				return errors.New("non-finite GLB position")
+			}
+			lo = lo.Min(v)
+			hi = hi.Max(v)
+		}
+		m.parts = append(m.parts, p)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if m.Faces == 0 {
+		return nil, errors.New("GLB has no triangle geometry")
+	}
+	m.center = lo.Add(hi).MulScalar(.5)
+	m.radius = hi.Sub(lo).Length() / 2
+	if !finite(m.radius) || m.radius <= 0 {
+		return nil, errors.New("GLB has empty bounds")
+	}
+	return m, nil
+}
+
+// walkPrimitives visits the default scene's mesh primitives with their world
+// transforms. Preview parsing and geometry export share the same node rules.
+func walkPrimitives(ctx context.Context, doc *gltf.Document, visit func(*gltf.Primitive, fauxgl.Matrix) error) error {
+	if len(doc.Nodes) > 10000 {
+		return errors.New("too many GLB nodes")
+	}
 	active := map[int]bool{}
 	visits := 0
 	var walk func(int, fauxgl.Matrix) error
@@ -167,29 +219,9 @@ func ParseContext(ctx context.Context, data []byte) (*Model, error) {
 				return errors.New("invalid GLB mesh")
 			}
 			for _, primitive := range doc.Meshes[*n.Mesh].Primitives {
-				p, err := readPart(doc, primitive, textures, &texturePixels)
-				if err != nil {
+				if err := visit(primitive, tr); err != nil {
 					return err
 				}
-				p.transform = tr
-				m.Faces += len(p.indices) / 3
-				if m.Faces > 2000000 {
-					return errors.New("GLB exceeds two million preview faces")
-				}
-				for i, pos := range p.positions {
-					if i%4096 == 0 {
-						if err := ctx.Err(); err != nil {
-							return err
-						}
-					}
-					v := tr.MulPosition(vector(pos))
-					if !finite(v.X) || !finite(v.Y) || !finite(v.Z) {
-						return errors.New("non-finite GLB position")
-					}
-					lo = lo.Min(v)
-					hi = hi.Max(v)
-				}
-				m.parts = append(m.parts, p)
 			}
 		}
 		for _, child := range n.Children {
@@ -206,14 +238,14 @@ func ParseContext(ctx context.Context, data []byte) (*Model, error) {
 			scene = *doc.Scene
 		}
 		if scene < 0 || scene >= len(doc.Scenes) || doc.Scenes[scene] == nil {
-			return nil, errors.New("invalid GLB scene")
+			return errors.New("invalid GLB scene")
 		}
 		roots = doc.Scenes[scene].Nodes
 	} else {
 		children := map[int]bool{}
 		for _, n := range doc.Nodes {
 			if n == nil {
-				return nil, errors.New("invalid GLB node")
+				return errors.New("invalid GLB node")
 			}
 			for _, c := range n.Children {
 				children[c] = true
@@ -227,19 +259,12 @@ func ParseContext(ctx context.Context, data []byte) (*Model, error) {
 	}
 	for _, id := range roots {
 		if err := walk(id, fauxgl.Identity()); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	if m.Faces == 0 {
-		return nil, errors.New("GLB has no triangle geometry")
-	}
-	m.center = lo.Add(hi).MulScalar(.5)
-	m.radius = hi.Sub(lo).Length() / 2
-	if !finite(m.radius) || m.radius <= 0 {
-		return nil, errors.New("GLB has empty bounds")
-	}
-	return m, nil
+	return nil
 }
+
 func finite(f float64) bool             { return !math.IsNaN(f) && !math.IsInf(f, 0) }
 func vector(v [3]float32) fauxgl.Vector { return fauxgl.V(float64(v[0]), float64(v[1]), float64(v[2])) }
 func accessor(d *gltf.Document, id int) (*gltf.Accessor, error) {

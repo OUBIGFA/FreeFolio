@@ -125,6 +125,9 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 		}
 		return out
 	}
+	if role == whiteboard.AIRetopo {
+		return []editor.BoardAIModel{{Connection: "local-remesh", Model: "autoremesher", Name: "AutoRemesher"}}
+	}
 	if role == whiteboard.AIUpscale {
 		for _, model := range localresource.UpscaleModels {
 			label := model.Name
@@ -421,6 +424,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	r.Media = func(ctx context.Context, job editor.BoardAIJob, progress func(string)) ([]editor.BoardAIMedia, error) {
 		if job.Node.Role == whiteboard.AI3D {
 			return wa.generate3D(ctx, d, job, progress, find, comfyMgr, comfyCfg)
+		}
+		if job.Node.Role == whiteboard.AIRetopo {
+			return wa.remesh3D(ctx, d, job, progress, resourceDir)
 		}
 		if job.Node.Connection == "local-moss" {
 			options, err := localresource.MossNativeOptions(job.Node.Params.Native)

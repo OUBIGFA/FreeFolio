@@ -378,10 +378,12 @@ type gpuPart struct {
 	wireBuf     *wgpu.Buffer
 	wireCount   uint32
 	wireIndices []uint32
-	matBuf      *wgpu.Buffer
-	tex         *wgpu.Texture
-	texView     *wgpu.TextureView
-	bindGroup   *wgpu.BindGroup
+	// wireEdges are polygon sides that replace triangle sides when set.
+	wireEdges []uint32
+	matBuf    *wgpu.Buffer
+	tex       *wgpu.Texture
+	texView   *wgpu.TextureView
+	bindGroup *wgpu.BindGroup
 }
 
 func (gp *gpuPart) release() {
@@ -601,6 +603,9 @@ func (s *Session) uploadGPU(rt *gpuRuntime, usePreview bool) error {
 		}
 		gp.indexCount = uint32(len(indices))
 		gp.wireIndices = indices
+		if !(usePreview && p.preview != nil) {
+			gp.wireEdges = p.edges
+		}
 
 		var matData [32]byte
 		putFloat32(matData[0:], float32(p.color.R))
@@ -769,14 +774,17 @@ func (s *Session) ensureWireframeLocked() error {
 		if gp.wireBuf != nil || len(gp.wireIndices) < 3 {
 			continue
 		}
-		tris := len(gp.wireIndices) / 3
-		lines := make([]uint32, tris*6)
-		for t := range tris {
-			a, b, c := gp.wireIndices[t*3], gp.wireIndices[t*3+1], gp.wireIndices[t*3+2]
-			o := t * 6
-			lines[o], lines[o+1] = a, b
-			lines[o+2], lines[o+3] = b, c
-			lines[o+4], lines[o+5] = c, a
+		lines := gp.wireEdges
+		if len(lines) == 0 {
+			tris := len(gp.wireIndices) / 3
+			lines = make([]uint32, tris*6)
+			for t := range tris {
+				a, b, c := gp.wireIndices[t*3], gp.wireIndices[t*3+1], gp.wireIndices[t*3+2]
+				o := t * 6
+				lines[o], lines[o+1] = a, b
+				lines[o+2], lines[o+3] = b, c
+				lines[o+4], lines[o+5] = c, a
+			}
 		}
 		raw := unsafe.Slice((*byte)(unsafe.Pointer(&lines[0])), len(lines)*4)
 		buf, err := dev.CreateBuffer(&wgpu.BufferDescriptor{
