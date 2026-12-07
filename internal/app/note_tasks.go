@@ -49,6 +49,7 @@ type dailyEntry struct{ Space, Rel, Date, Text string }
 type noteTasksPanel struct {
 	host                                   noteTasksHost
 	open, busy, todayOnly, showDone, daily bool
+	popup                                  appFloatingState
 	items                                  []taskEntry
 	days                                   []dailyEntry
 	err                                    string
@@ -262,9 +263,9 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 	}
 	w, h := c.Size()
 	t := c.Theme()
-	panel := ui.Modal(c.Key("note-tasks"), &p.open, func() {
+	styledFloatingModal(c, "note-tasks", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "tasks-head", iconCheck, i18n.T("全部任务"), func() {
+			modalHeader(c, "tasks-head", iconCheck, i18n.T("全部任务"), drag, pin, func() {
 				if iconButton(c, "tasks-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), p.busy).Size(28, 28).Clicked() {
 					p.scan()
 				}
@@ -388,7 +389,6 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }
 
 func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {

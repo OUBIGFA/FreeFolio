@@ -57,6 +57,7 @@ type pdfExport struct {
 	writer                          *pdf.Writer
 	page                            int
 	open, printing, busy, cancelled bool
+	popup                           appFloatingState
 	next                            time.Time
 }
 
@@ -153,9 +154,14 @@ func (pe *pdfExportFeature) pdfExportView(c *ui.Context) {
 		return
 	}
 	if job.open {
-		ui.Modal(c.Key("pdf-export"), &job.open, func() {
+		styledFloatingModal(c, "pdf-export", &job.open, &job.popup, func(drag func(string, func()), pin func(string)) {
 			ui.Column(c).Width(300).Gap(20).Children(func() {
-				ui.Text(c, i18n.T("正在导出 PDF")).FontSize(18).FontWeight(600)
+				ui.Row(c.Key("pdf-export-head")).AlignItems(ui.Center).Gap(12).Children(func() {
+					drag("pdf-export-drag", func() {
+						ui.Text(c, i18n.T("正在导出 PDF")).FontSize(18).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+					})
+					pin("pdf-export-pin")
+				})
 				ui.Text(c, job.title).SingleLine().MinWidth(0).TextColor(c.Theme().TextMuted)
 				status := i18n.T("正在准备页面")
 				if job.tops != nil {

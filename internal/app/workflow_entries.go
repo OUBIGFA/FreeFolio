@@ -13,8 +13,9 @@ type workflowHost interface {
 	runWorkflowEntry(string)
 }
 type workflowPanel struct {
-	host workflowHost
-	open bool
+	host  workflowHost
+	open  bool
+	popup appFloatingState
 }
 
 var workflowActions = []struct{ id, label string }{{"tasks", "全部任务"}, {"daily", "每日回顾"}, {"assets", "附件素材库"}, {"import", "导入已有笔记"}, {"archive", "导入 AI 对话"}, {"audio", "音频转写"}, {"clipper", "浏览器剪藏"}, {"backup", "空间备份与恢复"}}
@@ -60,9 +61,9 @@ func (p *workflowPanel) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
-	panel := ui.Modal(c.Key("workflow-entries"), &p.open, func() {
+	styledFloatingModal(c, "workflow-entries", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(480, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "workflow-entries-head", iconPlugins, i18n.T("自定义常用入口"), nil, func() { p.open = false })
+			modalHeader(c, "workflow-entries-head", iconPlugins, i18n.T("自定义常用入口"), drag, pin, nil, func() { p.open = false })
 			items := p.items()
 			order := slices.Clone(items)
 			for _, action := range workflowActions {
@@ -105,5 +106,4 @@ func (p *workflowPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

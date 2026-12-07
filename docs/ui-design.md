@@ -178,7 +178,7 @@ spacing:
 
 ### 弹窗与文件浏览
 
-- 弹窗统一使用 `internal/app/modal_chrome.go` 的 `styleModalPanel`（`t.Background`、`{rounded.panel}`、`Padding(20)`、`1px t.Border`、`floatShadow`）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
+- 弹窗统一使用 `internal/app/floating_modal.go` 与 `internal/app/modal_chrome.go` 的 `floatingModal` / `styledFloatingModal`（`t.Background`、`{rounded.panel}`、`Padding(20)`、`1px t.Border`、`floatShadow`）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；全部弹窗与编辑器内浮动面板均支持拖动标题栏自由移动，并在关闭按钮左侧提供 Solar `pin` 置顶按钮：未置顶时点击外部自动关闭，置顶后保持显示、允许操作后方内容且仍可自由拖动。中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
 - 文件浏览模式的标签在可用空间足够时完整显示标题，宽度计算须包含选中字重、内边距、间距和关闭按钮；空间不足时保留横向滚动，打开文件按钮始终可见。
 
 ### 表面分层规则
@@ -431,7 +431,7 @@ components:
 - **AI 节点卡片**：白色底、1px 中性边框，选中或运行时为 2px 强调色边框，节点静止时不画阴影；标题栏和状态栏与卡片同色，不画色带和分割线；标题区为角色图标（强调色，不加底块）加标题（14/600）。所有节点类型共用一种强调色，端口和连线保留类型色（`aiTypeColor`）以区分文本、图片、视频和模型。
 - **AI 节点几何**：常量见 `internal/editor/board_ai_graph.go`（标题栏 44、端口行 24、状态栏 28、内边距 16、圆角 12；节点内控件行间距 8）。新节点的默认尺寸（`whiteboard.AINodeSize`）比最小高度多留一个端口行，保证连线后节点不长高。
 - **“全部设置”面板**：
-  - 标题栏：角色图标、类型名称（16/600）、“常用设置 / 模型参数”分段切换、关闭按钮。
+  - 标题栏：可拖动的角色图标与类型名称（16/600）、“常用设置 / 模型参数”分段切换、置顶图钉按钮、关闭按钮；未置顶时点击外部、失选或运行后自动关闭，置顶后保持显示且仍可自由拖动。
   - 中间：分栏表单，栏间距 32；每个字段由 `aiField` 生成，标签（13，次要色）在上、控件在下，间距 8，控件高 `aiFieldHeight`（32）；字段间距 16，分组间距 24，分组标题 14/600。
   - 底部操作栏：灰底，按钮右对齐，主操作“运行节点”放在最后。
   - 矮窗回退：窗口较矮时按高度依次收紧间距；高度低于 600 时改为标签在左、控件占 50%，并隐藏底部操作栏。

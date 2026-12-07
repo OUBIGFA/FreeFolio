@@ -30,6 +30,7 @@ type palette struct {
 	collapseOthers                   bool
 	folderPaths                      []string
 	open                             bool
+	popup                            appFloatingState
 	query                            string
 	lastQuery                        string
 	index                            int
@@ -870,7 +871,11 @@ func (a *App) paletteView(c *ui.Context) {
 		// Reserve space below that anchor for the input, padding and window edge.
 		resultHeight = min(resultHeight, max(80, winH-top-120))
 	}
-	panel := ui.Modal(c.Key("palette"), &p.open, func() {
+	panel, _ := floatingModal(c, "palette", &p.open, &p.popup, func(_, panel ui.Element, drag func(string, func()), pin func(string)) {
+		panel.Background(t.Surface).Radius(dialogRadius).Padding(16).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t))
+		if bounds.W > 0 {
+			panel.Absolute().Left(min(max(20, bounds.X+(bounds.W-width-40)/2), winW-width-60)).Top(top)
+		}
 		res := a.results()
 		// TextInput can change query later in this frame; headings must describe
 		// the result snapshot, not the next query's yet-unbuilt groups.
@@ -902,10 +907,19 @@ func (a *App) paletteView(c *ui.Context) {
 		}
 		ui.Column(c).Width(width).Gap(12).Children(func() {
 			var input ui.Element
-			ui.Row(c.Key("search-head")).Padding(4, 16).Gap(16).AlignItems(ui.Center).Children(func() {
+			head := ui.Row(c.Key("search-head")).Padding(4, 16).Gap(16).AlignItems(ui.Center).Cursor(ui.CursorGrab)
+			if dx, dy, held := head.Dragged(); held {
+				head.Cursor(ui.CursorGrabbing)
+				if dx != 0 || dy != 0 {
+					p.popup.dx += dx
+					p.popup.dy += dy
+				}
+			}
+			head.Children(func() {
 				ui.Icon(c, iconSearch).FontSize(18).TextColor(t.TextMuted)
 				input = ui.TextInputBase(c.Key("query"), &p.query).Placeholder(placeholder).
 					AutoFocus().Label(i18n.T("命令栏")).FontSize(16).Height(36).Grow(1).MinWidth(0)
+				pin("palette-pin")
 			})
 			if !p.folders && !p.bookmarks && p.pane == nil {
 				a.searchFiltersView(c)
@@ -1047,10 +1061,7 @@ func (a *App) paletteView(c *ui.Context) {
 			}
 		})
 	})
-	panel.Background(t.Surface).Radius(dialogRadius).Padding(16)
-	if bounds.W > 0 {
-		panel.Absolute().Left(min(max(20, bounds.X+(bounds.W-width-40)/2), winW-width-60)).Top(top)
-	}
+	_ = panel
 }
 
 // paletteKindIcon is the glyph standing for a result's kind.

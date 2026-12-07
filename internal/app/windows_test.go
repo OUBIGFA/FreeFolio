@@ -54,6 +54,21 @@ func TestDocumentInItsOwnWindow(t *testing.T) {
 	if !wt.HasText("Ideas") || !strings.Contains(moved.ed.Text(), "窗口里") {
 		t.Fatal(wt.Texts())
 	}
+	// The window pin icon toggles OS always-on-top for independent and quick-note windows.
+	if err := wt.Click("置顶窗口"); err != nil {
+		t.Fatalf("click window pin: %v", err)
+	}
+	wt.Frame()
+	if !a.windows[0].pinned || !made[0].alwaysOnTop {
+		t.Fatalf("expected pinned doc window: pinned=%v alwaysOnTop=%v", a.windows[0].pinned, made[0].alwaysOnTop)
+	}
+	if err := wt.Click("取消置顶"); err != nil {
+		t.Fatalf("click window unpin: %v", err)
+	}
+	wt.Frame()
+	if a.windows[0].pinned || made[0].alwaysOnTop {
+		t.Fatalf("expected unpinned doc window: pinned=%v alwaysOnTop=%v", a.windows[0].pinned, made[0].alwaysOnTop)
+	}
 	// Opening it from the main window brings its window forward.
 	a.open("Journal/Ideas.md")
 	if made[0].focused != 1 || a.doc == moved || len(made) != 1 {

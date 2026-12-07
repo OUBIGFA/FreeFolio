@@ -31,6 +31,7 @@ type fontsHost interface {
 type fontState struct {
 	host                                       fontsHost
 	sample                                     *editor.Editor
+	popup                                      appFloatingState
 	previewing                                 bool
 	list                                       ui.ListState
 	families                                   []ui.FontFamily
@@ -529,7 +530,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 	if f.targetUI {
 		activeFont = fs.host.preferences().InterfaceFont
 	}
-	ui.Modal(c.Key("font-picker"), &f.open, func() {
+	styledFloatingModal(c, "font-picker", &f.open, &f.popup, func(drag func(string, func()), pin func(string)) {
 		rows := fs.fontChoices()
 		if !f.selectionInitialized && f.loaded {
 			f.selectionInitialized = true
@@ -588,17 +589,20 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				activeLabel = i18n.T("跟随系统字体")
 			}
 			ui.Row(c.Key("font-picker-header")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, title).FontSize(17).FontWeight(600)
-				ui.Row(c).Padding(4, 12).Radius(8).Background(t.Surface).AlignItems(ui.Center).Shrink(0).Children(func() {
-					ui.Text(c, i18n.T("当前：")+activeLabel).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+				drag("font-picker-drag", func() {
+					ui.Text(c, title).FontSize(17).FontWeight(600)
+					ui.Row(c).Padding(4, 12).Radius(8).Background(t.Surface).AlignItems(ui.Center).Shrink(0).Children(func() {
+						ui.Text(c, i18n.T("当前：")+activeLabel).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+					})
+					ui.Spacer(c)
 				})
-				ui.Spacer(c)
 				if activeFont != "" {
 					if ui.Button(c.Key("font-reset"), i18n.T("恢复默认")).Clicked() {
 						fs.chooseFont("")
 						return
 					}
 				}
+				pin("font-picker-pin")
 				if ui.Button(c.Key("font-close"), i18n.T("取消预览")).Clicked() {
 					fs.closeFontPicker()
 				}

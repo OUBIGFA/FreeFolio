@@ -111,11 +111,18 @@ func (cg *chatGPTState) chatGPTWelcomeView(c *ui.Context) {
 		return
 	}
 	w, _ := c.Size()
-	panel := ui.DialogBase(c.Key("chatgpt-welcome"), &cg.welcome, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.3))
-		panel.Width(min(420, max(240, w-32))).Padding(36).Gap(24).Radius(16).Background(c.Theme().Surface).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Label(i18n.T("正在使用 ChatGPT 套餐"))
-		ui.Box(c).Size(42, 42).Radius(12).Background(white).Center().Children(func() { ui.Icon(c, chatGPTMark).Size(30, 30) })
-		ui.Text(c, i18n.T("正在使用 ChatGPT 套餐")).FontSize(18).FontWeight(500)
+	_, dismissed := floatingModal(c, "chatgpt-welcome", &cg.welcome, &cg.welcomePopup, func(backdrop, panel ui.Element, drag func(string, func()), pin func(string)) {
+		if !cg.welcomePopup.pinned {
+			backdrop.Background(ui.RGBA(0, 0, 0, 0.3))
+		}
+		panel.Width(min(420, max(240, w-32))).Padding(36).Gap(24).Radius(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Label(i18n.T("正在使用 ChatGPT 套餐"))
+		ui.Row(c.Key("chatgpt-welcome-head")).Gap(12).AlignItems(ui.Center).Children(func() {
+			drag("chatgpt-welcome-drag", func() {
+				ui.Box(c).Size(42, 42).Radius(12).Background(white).Center().Shrink(0).Children(func() { ui.Icon(c, chatGPTMark).Size(30, 30) })
+				ui.Text(c, i18n.T("正在使用 ChatGPT 套餐")).FontSize(18).FontWeight(500).Grow(1).MinWidth(0)
+			})
+			pin("chatgpt-welcome-pin")
+		})
 		ui.Text(c, i18n.T("OneBot 中符合条件的请求将使用你的 ChatGPT 套餐或点数；你可以随时在 ChatGPT 设置中查看用量和调整此应用的限额")).FontSize(13)
 		ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
 			if ui.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
@@ -128,7 +135,7 @@ func (cg *chatGPTState) chatGPTWelcomeView(c *ui.Context) {
 			}
 		})
 	})
-	if panel.Valid() && panel.Dismissed() {
+	if dismissed {
 		cg.host.preferences().AI.ChatGPTWelcomeSeen = true
 		cg.host.savePrefs()
 	}

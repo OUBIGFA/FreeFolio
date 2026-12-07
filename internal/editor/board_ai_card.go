@@ -714,7 +714,9 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				s.errorFocus = true
 				s.errorTitle = cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
 				s.errorText = fmt.Sprintf(i18n.T("节点：%s\n模型：%s\n%s"), s.errorTitle, n.Model, status)
-				s.panel = false
+				if !s.settingsPopup.pinned {
+					s.panel = false
+				}
 			}
 		}
 		disabled := b.ReadOnly || e.Locked

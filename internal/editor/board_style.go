@@ -98,12 +98,22 @@ func boardToolbarDivider(c *ui.Context, key string, st boardChrome) {
 	ui.Box(c.Key(key)).Width(1).Height(18).Margin(0, 4).Background(st.divider).AlignSelf(ui.Center)
 }
 
-func boardPanelHeader(c *ui.Context, st boardChrome, title, iconName, iconKind string, dark bool, onClose func()) {
-	ui.Row(c).AlignItems(ui.Center).Gap(12).Margin(0, 0, 4, 0).Children(func() {
-		if iconName != "" {
-			aiItemBadge(c, iconName, iconKind, dark)
+func boardPanelHeader(c *ui.Context, st boardChrome, title, iconName, iconKind string, dark bool, drag func(string, func()), pinned bool, onTogglePin, onClose func()) {
+	ui.Row(c).AlignItems(ui.Center).Gap(8).Margin(0, 0, 4, 0).Children(func() {
+		body := func() {
+			if iconName != "" {
+				aiItemBadge(c, iconName, iconKind, dark)
+			}
+			ui.Text(c, title).FontSize(14).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
 		}
-		ui.Text(c, title).FontSize(14).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+		if drag != nil {
+			drag("board-panel-drag", body)
+		} else {
+			body()
+		}
+		if onTogglePin != nil && floatingPinButton(c, "board-panel-pin", pinned).Clicked() {
+			onTogglePin()
+		}
 		if onClose != nil {
 			if boardIconButton(c, "close", "close", i18n.T("关闭"), false).Size(26, 26).Clicked() {
 				onClose()

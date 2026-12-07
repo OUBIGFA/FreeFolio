@@ -215,9 +215,12 @@ type boardAIState struct {
 	parameterPage         int
 	nativeText            map[string]*string
 	settingsAnchor        ui.Element
+	settingsPopup         floatingPopupState
+	barPopup              floatingPopupState
 	errorOpen             bool
 	errorFocus            bool
 	errorTitle, errorText string
+	errorPopup            floatingPopupState
 	// linkedOut marks elements whose output is linked, for the frame
 	// being painted.
 	linkedOut     map[string]bool
@@ -663,7 +666,9 @@ func (b *Board) insertAITemplate(key string, o BoardOptions) {
 // result unless force is set. Results are written as undoable edits as
 // each node finishes.
 func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
-	b.aiState().panel = false
+	if s := b.aiState(); !s.settingsPopup.pinned {
+		s.panel = false
+	}
 	if b.ReadOnly || o.AI == nil || o.AI.Prepare == nil {
 		return
 	}

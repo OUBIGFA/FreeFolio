@@ -82,6 +82,7 @@ type navigationPanel struct {
 	dragWidth, dragStartWidth float32
 	tagEditing                bool
 	tagFrom, tagTo, tagError  string
+	tagPopup                  appFloatingState
 	focusIndex                int
 }
 
@@ -758,9 +759,9 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 		return
 	}
 	w, _ := c.Size()
-	panel := ui.Modal(c.Key("navigation-tag"), &p.tagEditing, func() {
+	styledFloatingModal(c, "navigation-tag", &p.tagEditing, &p.tagPopup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(400, max(240, w-88))).Gap(16).Children(func() {
-			modalHeader(c, "tag-edit-head", iconHash, p.tagFrom, nil, func() { p.tagEditing = false })
+			modalHeader(c, "tag-edit-head", iconHash, p.tagFrom, drag, pin, nil, func() { p.tagEditing = false })
 			modalCard(c, "tag-edit-card").Children(func() {
 				ui.TextInput(c.Key("name"), &p.tagTo).Label(i18n.T("新的标签名"))
 				ui.Text(c, i18n.T("留空移除属性标签，正文与笔记保留")).FontSize(13).TextColor(c.Theme().TextMuted)
@@ -783,5 +784,4 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

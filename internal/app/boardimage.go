@@ -46,6 +46,7 @@ type boardImageWindow struct {
 	image                                          *editor.ImageAnnotation
 	editing, loading, saving, closed, confirmClose bool
 	pinned                                         bool
+	confirmPopup                                   appFloatingState
 	savedRevision                                  uint64
 	err, message                                   string
 }
@@ -480,13 +481,16 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 		})
 	})
 	if w.confirmClose {
-		ui.Modal(c.Key("annotation-unsaved"), &w.confirmClose, func() {
+		styledFloatingModal(c, "annotation-unsaved", &w.confirmClose, &w.confirmPopup, func(drag func(string, func()), pin func(string)) {
 			ui.Column(c).Width(380).Gap(20).Children(func() {
 				ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
-						ui.Icon(c, iconAlert).FontSize(17).TextColor(t.Warning)
+					drag("annotation-unsaved-drag", func() {
+						ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
+							ui.Icon(c, iconAlert).FontSize(17).TextColor(t.Warning)
+						})
+						ui.Text(c, i18n.T("标注尚未保存")).FontSize(16).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 					})
-					ui.Text(c, i18n.T("标注尚未保存")).FontSize(16).FontWeight(600)
+					pin("annotation-unsaved-pin")
 				})
 				ui.Text(c, i18n.T("保存为参考图后关闭，或放弃这次标注")).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
 				ui.Row(c).Gap(12).Justify(ui.End).Children(func() {

@@ -20,8 +20,9 @@ type writingHost interface {
 }
 
 type writingPanel struct {
-	host writingHost
-	open bool
+	host  writingHost
+	open  bool
+	popup appFloatingState
 }
 
 var writingActions = []struct{ id, label string }{
@@ -144,9 +145,9 @@ func (w *writingPanel) view(c *ui.Context) {
 		return
 	}
 	winW, h := c.Size()
-	panel := ui.Modal(c.Key("custom-toolbar"), &w.open, func() {
+	styledFloatingModal(c, "custom-toolbar", &w.open, &w.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(480, max(240, winW-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "custom-toolbar-head", iconPencil, i18n.T("自定义写作工具栏"), nil, func() { w.open = false })
+			modalHeader(c, "custom-toolbar-head", iconPencil, i18n.T("自定义写作工具栏"), drag, pin, nil, func() { w.open = false })
 			ui.Scroll(c.Key("items")).Grow(1).MinHeight(0).Children(func() {
 				modalCard(c, "custom-toolbar-list").Gap(0).Children(func() {
 					items := w.host.preferences().ToolbarItems
@@ -187,5 +188,4 @@ func (w *writingPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

@@ -62,6 +62,7 @@ type pdfPagesHost interface {
 type pdfPagesState struct {
 	host     pdfPagesHost
 	open     bool
+	popup    appFloatingState
 	doc      *document
 	op       string
 	pages    string
@@ -376,9 +377,14 @@ func (pp *pdfPagesState) pdfPagesView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Modal(c.Key("pdf-pages"), &s.open, func() {
+	styledFloatingModal(c, "pdf-pages", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c.Key("pdf-pages-body")).Width(420).Gap(20).Children(func() {
-			ui.Text(c, i18n.T("编辑 PDF 页面")).FontSize(16).FontWeight(600)
+			ui.Row(c.Key("pdf-pages-head")).AlignItems(ui.Center).Gap(12).Children(func() {
+				drag("pdf-pages-drag", func() {
+					ui.Text(c, i18n.T("编辑 PDF 页面")).FontSize(16).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+				})
+				pin("pdf-pages-pin")
+			})
 			if s.doc != nil {
 				ui.Text(c, s.doc.title()).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 			}

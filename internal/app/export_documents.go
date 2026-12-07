@@ -38,6 +38,7 @@ type documentExportHost interface {
 type documentExports struct {
 	host       documentExportHost
 	open, busy bool
+	popup      appFloatingState
 	err        string
 	files      []string
 	width      int
@@ -380,9 +381,9 @@ func (x *documentExports) view(c *ui.Context) {
 	if !x.busy {
 		closeFn = func() { x.open = false }
 	}
-	panel := ui.Modal(c.Key("document-export"), &x.open, func() {
+	styledFloatingModal(c, "document-export", &x.open, &x.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(440, max(240, w-88))).Gap(16).Children(func() {
-			modalHeader(c, "export-head", iconDownload, i18n.T("导出文档"), nil, closeFn)
+			modalHeader(c, "export-head", iconDownload, i18n.T("导出文档"), drag, pin, nil, closeFn)
 			if x.busy {
 				modalBanner(c, "export-busy", i18n.T("正在导出文档"), "accent", nil)
 				ui.Row(c).Justify(ui.End).Children(func() {
@@ -420,5 +421,4 @@ func (x *documentExports) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

@@ -17,6 +17,7 @@ import (
 
 type cleanupState struct {
 	open, busy, confirmed bool
+	popup                 appFloatingState
 	spaceID               string
 	items                 []assetcleanup.Candidate
 	selected              map[string]bool
@@ -207,23 +208,26 @@ func (a *App) cleanupView(c *ui.Context) {
 	}
 	w, h := c.Size()
 	t := c.Theme()
-	ui.Modal(c.Key("asset-cleanup"), &s.open, func() {
+	styledFloatingModal(c, "asset-cleanup", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(700, w-40)).MaxHeight(h - 56).Gap(20).Children(func() {
 			ui.Row(c.Key("cleanup-header")).Gap(20).AlignItems(ui.Center).Children(func() {
-				ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-					ui.Icon(c, iconTrash).FontSize(18).TextColor(t.Warning)
-				})
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, i18n.T("清理未使用附件")).FontSize(17).FontWeight(600)
-						if sp := a.state.Get(s.spaceID); sp != nil {
-							ui.Row(c).Padding(4, 12).Radius(8).Background(t.Surface).Shrink(0).Children(func() {
-								ui.Text(c, sp.Name).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
-							})
-						}
+				drag("cleanup-drag", func() {
+					ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
+						ui.Icon(c, iconTrash).FontSize(18).TextColor(t.Warning)
 					})
-					ui.Text(c, i18n.T("已核查正文、白板、历史版本、回收站和本机文件，移除前会再次检查引用")).FontSize(12.5).TextColor(t.TextMuted).LineHeight(1.45)
+					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, i18n.T("清理未使用附件")).FontSize(17).FontWeight(600)
+							if sp := a.state.Get(s.spaceID); sp != nil {
+								ui.Row(c).Padding(4, 12).Radius(8).Background(t.Surface).Shrink(0).Children(func() {
+									ui.Text(c, sp.Name).FontSize(11).FontWeight(500).TextColor(t.TextMuted).SingleLine()
+								})
+							}
+						})
+						ui.Text(c, i18n.T("已核查正文、白板、历史版本、回收站和本机文件，移除前会再次检查引用")).FontSize(12.5).TextColor(t.TextMuted).LineHeight(1.45)
+					})
 				})
+				pin("cleanup-pin")
 			})
 			if s.err != "" {
 				modalBanner(c, "cleanup-error", s.err, "danger", nil)

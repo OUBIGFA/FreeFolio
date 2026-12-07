@@ -26,6 +26,7 @@ import (
 // replaceState is the window of the find and replace across documents.
 type replaceState struct {
 	open       bool
+	popup      appFloatingState
 	find, with string
 	// everywhere searches every space, not only the active one.
 	everywhere bool
@@ -258,9 +259,14 @@ func (a *App) replaceView(c *ui.Context) {
 	}
 	t := c.Theme()
 	w, h := c.Size()
-	ui.Modal(c.Key("replace-all"), &r.open, func() {
+	styledFloatingModal(c, "replace-all", &r.open, &r.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c.Key("replace-body")).Size(min(620, w-80), min(520, h-80)).Gap(20).Children(func() {
-			ui.Text(c, i18n.T("在所有文档中查找和替换")).FontSize(16).FontWeight(600)
+			ui.Row(c.Key("replace-head")).AlignItems(ui.Center).Gap(12).Children(func() {
+				drag("replace-drag", func() {
+					ui.Text(c, i18n.T("在所有文档中查找和替换")).FontSize(16).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+				})
+				pin("replace-pin")
+			})
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T("查找")).Width(36).TextColor(t.TextMuted)
 				placeholder := i18n.T("要查找的文字")

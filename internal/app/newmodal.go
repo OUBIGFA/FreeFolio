@@ -16,6 +16,7 @@ import (
 
 type newModalState struct {
 	open      bool
+	popup     appFloatingState
 	dir       string
 	query     string
 	lastQuery string
@@ -282,9 +283,11 @@ func (a *App) newModalView(c *ui.Context) {
 	topPad = min(topPad, max(float32(36), winH-348))
 	pal := quickModalColors(a.paperDark, c.Theme().Accent)
 	dt := documentTheme(a.paperDark)
-	ui.DialogBase(c.Key("new-modal"), &m.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(pal.backdrop).
-			AlignItems(ui.Center).Justify(ui.Start).
+	floatingModal(c, "new-modal", &m.open, &m.popup, func(backdrop, panel ui.Element, drag func(string, func()), pin func(string)) {
+		if !m.popup.pinned {
+			backdrop.Background(pal.backdrop)
+		}
+		backdrop.AlignItems(ui.Center).Justify(ui.Start).
 			Padding(topPad, 36, 36, 36)
 		panel.Width(width).Background(pal.surface).Radius(dialogRadius).
 			Border(1, pal.outerBorder).Shadow(0, 8, 24, 0, pal.shadow).Clip()
@@ -317,7 +320,15 @@ func (a *App) newModalView(c *ui.Context) {
 				}
 
 				ui.Column(c).Width(width).Children(func() {
-					ui.Row(c.Key("new-modal-head")).Height(64).Padding(8, 24, 0, 28).Gap(16).AlignItems(ui.Center).Children(func() {
+					head := ui.Row(c.Key("new-modal-head")).Height(64).Padding(8, 24, 0, 28).Gap(16).AlignItems(ui.Center).Cursor(ui.CursorGrab)
+					if dx, dy, held := head.Dragged(); held {
+						head.Cursor(ui.CursorGrabbing)
+						if dx != 0 || dy != 0 {
+							m.popup.dx += dx
+							m.popup.dy += dy
+						}
+					}
+					head.Children(func() {
 						ui.Icon(c, iconSearch).FontSize(16).TextColor(pal.muted)
 						in := ui.TextInput(c.Key("new-modal-input"), &m.query).
 							Placeholder(i18n.T("输入名称，或选择要新建的类型…")).
@@ -345,6 +356,7 @@ func (a *App) newModalView(c *ui.Context) {
 								ui.Text(c, chipText).FontSize(12).FontWeight(600).TextColor(pal.accent).SingleLine()
 							})
 						}
+						pin("new-modal-pin")
 					})
 
 					ui.Scroll(c.Key("new-modal-list")).MaxHeight(min(float32(360), max(120, winH-topPad-120))).MinHeight(0).Padding(8, 16, 16, 16).Children(func() {

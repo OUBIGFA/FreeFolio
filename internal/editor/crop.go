@@ -22,6 +22,7 @@ type imageCropper struct {
 	bitmap  *ui.Bitmap
 	x0, y0  float32
 	x1, y1  float32
+	popup   floatingPopupState
 }
 
 // cropMin is the smallest frame, in the picture's pixels.
@@ -75,13 +76,21 @@ func (e *Editor) cropView(c *ui.Context) {
 	areaW, areaH := min(720, ww-80), min(460, wh-180)
 	scale := min(float32(1), areaW/float32(max(1, iw)), areaH/float32(max(1, ih)))
 	pw, ph := float32(iw)*scale, float32(ih)*scale
-	ui.DialogBase(c.Key("image-crop"), &k.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(e.page.Scrim)
-		panel.Padding(24).Gap(20).Radius(12).Background(t.Background).Label(i18n.T("裁剪图片"))
+	floatingDialog(c, "image-crop", &k.open, &k.popup, e.page.Scrim, func(backdrop, panel ui.Element, drag func(string, func())) {
+		panel.Padding(24).Gap(20).Radius(12).Background(t.Background).
+			Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).Label(i18n.T("裁剪图片"))
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("裁剪图片")).FontSize(15).FontWeight(600).Grow(1)
-			r := k.cropRect()
-			ui.Text(c, fmt.Sprintf("%d × %d", r.Dx(), r.Dy())).FontSize(12).TextColor(t.TextMuted)
+			drag("image-crop-drag", func() {
+				ui.Text(c, i18n.T("裁剪图片")).FontSize(15).FontWeight(600).Grow(1)
+				r := k.cropRect()
+				ui.Text(c, fmt.Sprintf("%d × %d", r.Dx(), r.Dy())).FontSize(12).TextColor(t.TextMuted)
+			})
+			if floatingPinButton(c, "image-crop-pin", k.popup.pinned).Clicked() {
+				k.popup.pinned = !k.popup.pinned
+			}
+			if floatingCloseButton(c, "image-crop-close").Clicked() {
+				k.open = false
+			}
 		})
 		stage := ui.Box(c.Key("crop-stage")).Size(pw, ph).AlignSelf(ui.Center)
 		stage.Draw(func(p *ui.Painter, r ui.Rect) {

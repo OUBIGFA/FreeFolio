@@ -222,8 +222,10 @@ func (b *Board) key(ev ui.InputEvent, o BoardOptions) bool {
 			b.ai.picker = nil
 		} else if b.ai.link != nil {
 			b.ai.link = nil
-		} else if b.panel != "" {
+		} else if b.panel != "" && !b.panelPopup.pinned {
 			b.panel = ""
+		} else if b.ai.bar && !b.ai.barPopup.pinned {
+			b.ai.bar = false
 		} else if b.linearEdit != "" {
 			b.linearEdit = ""
 		} else if b.isolatedGroup != "" {
@@ -379,7 +381,15 @@ func (b *Board) pointerDown(ev ui.InputEvent, o BoardOptions) bool {
 	b.hover = p
 	b.start = p
 	b.ai.picker = nil
-	b.panel = ""
+	if !b.panelPopup.pinned {
+		b.panel = ""
+	}
+	if b.ai.bar && !b.ai.barPopup.pinned {
+		b.ai.bar = false
+	}
+	if b.ai.panel && !b.ai.settingsPopup.pinned {
+		b.ai.panel = false
+	}
 	b.last = whiteboard.Point{float64(ev.X), float64(ev.Y)}
 	b.handle = -1
 	b.linearPoint = -1

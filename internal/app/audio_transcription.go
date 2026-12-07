@@ -33,6 +33,7 @@ type transcriptionHost interface {
 type transcriptionPanel struct {
 	host                        transcriptionHost
 	open, busy                  bool
+	popup                       appFloatingState
 	file, text, err, sourceName string
 	audio                       []byte
 	cancel                      context.CancelFunc
@@ -170,9 +171,9 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 	}
 	w, h := c.Size()
 	t := c.Theme()
-	panel := ui.Modal(c.Key("audio-transcription"), &p.open, func() {
+	styledFloatingModal(c, "audio-transcription", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(680, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "transcription-head", iconFile, i18n.T("音频转写"), nil, func() { p.open = false })
+			modalHeader(c, "transcription-head", iconFile, i18n.T("音频转写"), drag, pin, nil, func() { p.open = false })
 			ready := true
 			ui.Scroll(c.Key("transcription-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
 				method := 0
@@ -292,7 +293,6 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 	if !p.open && p.cancel != nil {
 		p.cancel()
 	}

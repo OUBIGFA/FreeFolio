@@ -10,17 +10,27 @@ func styleModalPanel(c *ui.Context, panel ui.Element) {
 	panel.Background(t.Background).Radius(panelRadius).Padding(20).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t))
 }
 
-func modalHeader(c *ui.Context, key string, icon *ui.SVG, title string, trailing func(), onClose func()) {
+func modalHeader(c *ui.Context, key string, icon *ui.SVG, title string, drag func(string, func()), pin func(string), trailing func(), onClose func()) {
 	t := c.Theme()
 	ui.Row(c.Key(key)).AlignItems(ui.Center).Gap(12).Shrink(0).Children(func() {
-		if icon != nil {
-			ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-				ui.Icon(c, icon).FontSize(16).TextColor(t.TextMuted)
-			})
+		body := func() {
+			if icon != nil {
+				ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
+					ui.Icon(c, icon).FontSize(16).TextColor(t.TextMuted)
+				})
+			}
+			ui.Text(c, title).FontSize(16).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 		}
-		ui.Text(c, title).FontSize(16).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+		if drag != nil {
+			drag(key+"-drag", body)
+		} else {
+			body()
+		}
 		if trailing != nil {
 			ui.Row(c).Shrink(0).Gap(4).AlignItems(ui.Center).Children(trailing)
+		}
+		if pin != nil {
+			pin(key + "-pin")
 		}
 		if onClose != nil {
 			if iconButton(c, key+"-close", iconX, i18n.T("关闭"), i18n.T("关闭"), false).Size(28, 28).Clicked() {

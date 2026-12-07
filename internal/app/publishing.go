@@ -39,6 +39,7 @@ type publishingHost interface {
 type publishingPanel struct {
 	host                                                               publishingHost
 	open, busy                                                         bool
+	popup                                                              appFloatingState
 	mode, template, title, subtitle, body, err, result, html, endpoint string
 	doc                                                                *model.Document
 	source                                                             *document
@@ -417,9 +418,9 @@ func (p *publishingPanel) view(c *ui.Context) {
 		titleText = i18n.T("带排版复制")
 		headIcon = iconCopy
 	}
-	panel := ui.Modal(c.Key("publishing"), &p.open, func() {
+	styledFloatingModal(c, "publishing", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(960, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "publishing-head", headIcon, titleText, nil, func() { p.open = false })
+			modalHeader(c, "publishing-head", headIcon, titleText, drag, pin, nil, func() { p.open = false })
 			ui.Scroll(c.Key("publishing-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
 				modalCard(c, "publishing-config").Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -547,7 +548,6 @@ func (p *publishingPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }
 
 func (p *publishingPanel) settingsKey() string {

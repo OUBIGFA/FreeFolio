@@ -23,6 +23,7 @@ type noteImportState struct {
 	cancel                         context.CancelFunc
 	done                           atomic.Int64
 	open, busy, discovering, offer bool
+	popup                          appFloatingState
 	found                          []noteimport.Found
 	source, spaceID, err           string
 	result                         *noteimport.Report
@@ -163,9 +164,9 @@ func (a *App) importGuideView(c *ui.Context) {
 	if !s.busy {
 		closeFn = func() { s.open = false }
 	}
-	panel := ui.Modal(c.Key("note-import"), &s.open, func() {
+	styledFloatingModal(c, "note-import", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(700, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "import-header", iconFileImport, i18n.T("导入已有笔记"), nil, closeFn)
+			modalHeader(c, "import-header", iconFileImport, i18n.T("导入已有笔记"), drag, pin, nil, closeFn)
 			ui.Scroll(c.Key("import-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
 				ui.Column(c.Key("import-source-card")).Background(t.Surface).Radius(12).Clip().Children(func() {
 					ui.Row(c).Padding(16, 20).AlignItems(ui.Center).Children(func() {
@@ -350,5 +351,4 @@ func (a *App) importGuideView(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

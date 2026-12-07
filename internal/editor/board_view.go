@@ -731,11 +731,13 @@ func (b *Board) panelTitle() string {
 
 func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 	if b.panel == "" {
+		b.panelPopup.reset()
 		return
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(64).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(20).Gap(16), st).Children(func() {
-		boardPanelHeader(c, st, b.panelTitle(), "", "", o.Theme.Dark, func() { b.panel = "" })
+	panel := boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(64).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(20).Gap(16), st)
+	floatingBoardPanel(c, panel, b.lastRect, &b.panelPopup, func(drag func(string, func()), togglePin func()) {
+		boardPanelHeader(c, st, b.panelTitle(), "", "", o.Theme.Dark, drag, b.panelPopup.pinned, togglePin, func() { b.panel = "" })
 		switch {
 		case b.panel == "search":
 			b.searchPanel(c)

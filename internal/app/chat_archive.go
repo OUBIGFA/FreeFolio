@@ -22,6 +22,7 @@ type chatArchiveHost interface {
 type chatArchivePanel struct {
 	host               chatArchiveHost
 	open, busy         bool
+	popup              appFloatingState
 	file, spaceID, err string
 	reportSpace        string
 	items              []chatarchive.Conversation
@@ -120,9 +121,9 @@ func (p *chatArchivePanel) view(c *ui.Context) {
 	if sp := p.host.spaces().Get(p.spaceID); sp != nil {
 		targetLabel = sp.Name
 	}
-	panel := ui.Modal(c.Key("chat-archive"), &p.open, func() {
+	styledFloatingModal(c, "chat-archive", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(720, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "archive-head", iconFileImport, i18n.T("导入 AI 对话"), nil, func() { p.open = false })
+			modalHeader(c, "archive-head", iconFileImport, i18n.T("导入 AI 对话"), drag, pin, nil, func() { p.open = false })
 			ui.Scroll(c.Key("archive-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
 				modalCard(c, "archive-source").Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -209,5 +210,4 @@ func (p *chatArchivePanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

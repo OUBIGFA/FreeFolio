@@ -67,6 +67,7 @@ var enCommon = map[string]string{
 	"全部替换":            "Replace All",
 	"公式":              "Formula",
 	"关闭":              "Close",
+	"置顶弹窗":            "Pin popup",
 	"减少缩进":            "Outdent",
 	"删除":              "Delete",
 	"删除行":             "Delete Row",

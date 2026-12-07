@@ -28,8 +28,9 @@ type windowHandle interface {
 
 // docWindow is a document shown in a window of its own.
 type docWindow struct {
-	win windowHandle
-	doc *document
+	win    windowHandle
+	doc    *document
+	pinned bool
 }
 
 // windowOf is the window showing the document at rel of the space with
@@ -207,6 +208,12 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 			} else if d.loadErr == nil {
 				a.documentCorner(c, d)
 				d.ed.WordButton(c)
+			}
+			if viewerPinButton(c, "window-pin", w.pinned).Clicked() {
+				w.pinned = !w.pinned
+				if w.win != nil {
+					w.win.SetAlwaysOnTop(w.pinned)
+				}
 			}
 			if iconButton(c, "window-main", iconWindowBack, i18n.T("在主窗口中打开"), i18n.T("在主窗口中打开"), false).Clicked() {
 				a.backToMain(w)

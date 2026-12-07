@@ -46,6 +46,7 @@ type mermaidViewer struct {
 	zoomAtTime time.Time
 	title      string
 	diag       mermaid.Diagram
+	popup      floatingPopupState
 }
 
 // watchMermaid tracks the Mermaid block currently under the caret so it opens
@@ -1017,18 +1018,25 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 		v.shownScale, v.shownPan = s, v.pan
 	}
 
-	ui.DialogBase(c.Key("mermaid-preview"), &v.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(e.page.Scrim).Transition(ui.ElementTransition{
-			Duration: 150 * time.Millisecond,
-			Enter:    &ui.Motion{Opacity: 0},
-		})
-		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).Label(i18n.T("图表预览")).
-			Transition(ui.ElementTransition{
+	floatingDialog(c, "mermaid-preview", &v.open, &v.popup, e.page.Scrim, func(backdrop, panel ui.Element, drag func(string, func())) {
+		if !v.popup.pinned {
+			backdrop.Transition(ui.ElementTransition{
+				Duration: 150 * time.Millisecond,
+				Enter:    &ui.Motion{Opacity: 0},
+			})
+		}
+		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).
+			Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, floatShadow(c.Theme().Dark)).Label(i18n.T("图表预览"))
+		if v.popup.dx == 0 && v.popup.dy == 0 {
+			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
 				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
 			})
+		}
 		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, v.title).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
+			drag("mermaid-preview-drag", func() {
+				ui.Text(c, v.title).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
+			})
 			fitLabel := i18n.T("适应窗口")
 			if v.fitAll && v.zoom == 0 {
 				fitLabel = i18n.T("原始大小")
@@ -1054,6 +1062,9 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("%.0f%%", v.scaleFor(vw, vh)*100)).FontSize(12).Width(44).TextAlign(ui.Center)
 			if ui.Button(c, "+").Label(i18n.T("放大图表")).Clicked() {
 				v.zoomAt(v.scaleFor(vw, vh)*1.2, vw/2, vh/2, vw, vh)
+			}
+			if floatingPinButton(c, "mermaid-preview-pin", v.popup.pinned).Clicked() {
+				v.popup.pinned = !v.popup.pinned
 			}
 			if ui.Button(c, i18n.T("关闭")).Tooltip(i18n.T("关闭 (Esc)")).Clicked() {
 				v.open = false

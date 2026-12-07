@@ -40,6 +40,7 @@ type chatGPTState struct {
 	epoch           uint64
 	cancel          context.CancelFunc
 	welcome         bool
+	welcomePopup    appFloatingState
 	openBrowser     func(string) error
 }
 

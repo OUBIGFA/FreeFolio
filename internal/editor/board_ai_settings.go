@@ -65,16 +65,17 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	case winH < 760:
 		pad, gap, sectionGap = 16, 12, 12
 	}
-	ui.PopoverBase(c.Key("board-ai-properties-popup"), s.settingsAnchor, &s.panel, func(popup ui.Element) {
+	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
 		boardSurface(popup, st).Width(width).Radius(16)
-		popup.AttachTo(s.settingsAnchor, ui.AnchorStart, ui.AnchorStart)
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
-			// Header: the node's icon and kind, the view switch, and close.
+			// Header: draggable icon and kind, the view switch, pin, and close.
 			ui.Row(c.Key("settings-heading")).Padding(pad-4, pad-8, gap, pad).Gap(12).AlignItems(ui.Center).Children(func() {
-				if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-					ui.Icon(c, icon).FontSize(18).TextColor(o.Theme.Accent).Shrink(0)
-				}
-				ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(16).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+				drag("settings-drag", func() {
+					if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
+						ui.Icon(c, icon).FontSize(18).TextColor(o.Theme.Accent).Shrink(0)
+					}
+					ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(16).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+				})
 				if n.Role == whiteboard.AI3D && n.Task3D != nil && winH < 600 {
 					if ui.Button(c.Key("3d-clear-task"), i18n.T("清除任务")).Disabled(disabled || b.AIRunning()).Tooltip(fmt.Sprintf(i18n.T("已保存任务：%s，运行将继续查询"), n.Task3D.ID) + "\n" + i18n.T("再次生成可能重新计费")).Clicked() {
 						b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Task3D = nil })
@@ -94,6 +95,9 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					}
 				} else {
 					s.parameterView = false
+				}
+				if floatingPinButton(c, "settings-pin", s.settingsPopup.pinned).Clicked() {
+					togglePin()
 				}
 				if boardIconButton(c, "close", "close", i18n.T("关闭"), false).Size(32, 32).Clicked() {
 					s.panel = false

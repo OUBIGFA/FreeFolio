@@ -26,6 +26,7 @@ type documentSyncHost interface {
 type documentSyncPanel struct {
 	host       documentSyncHost
 	open, busy bool
+	popup      appFloatingState
 	forDoc     *document
 	rows       []syncStatusRow
 	err        string
@@ -189,14 +190,16 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 	c.After(5 * time.Second)
 	t := c.Theme()
 	w, h := c.Size()
-	panel := ui.Modal(c.Key("document-sync-status"), &s.open, func() {
+	styledFloatingModal(c, "document-sync-status", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c.Key("document-sync-body")).Width(min(464, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			ui.Row(c.Key("document-sync-head")).AlignItems(ui.Center).Gap(12).Children(func() {
-				ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-					ui.Icon(c, iconDocSync).FontSize(17).TextColor(t.TextMuted)
+				drag("document-sync-drag", func() {
+					ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
+						ui.Icon(c, iconDocSync).FontSize(17).TextColor(t.TextMuted)
+					})
+					ui.Text(c, i18n.T("同步状态")).FontSize(16).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 				})
-				ui.Text(c, i18n.T("同步状态")).FontSize(16).FontWeight(600)
-				ui.Spacer(c)
+				pin("document-sync-pin")
 				if iconButton(c, "document-sync-close", iconX, i18n.T("关闭"), i18n.T("关闭"), false).Size(28, 28).Clicked() {
 					s.open = false
 				}
@@ -293,5 +296,4 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

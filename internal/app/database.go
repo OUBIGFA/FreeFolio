@@ -88,6 +88,7 @@ const untitledDatabase = "未命名数据库"
 
 type dbPeekState struct {
 	open           bool
+	popup          appFloatingState
 	mode           string // dbview.OpenSidePeek | dbview.OpenCenterPeek
 	pendingMode    string
 	dbDoc          *document
@@ -1172,7 +1173,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 			})
 		}
 		drawer.Children(func() {
-			df.databasePeekContent(c, d, sideW)
+			df.databasePeekContent(c, d, sideW, nil, nil)
 		})
 	})
 }
@@ -1191,29 +1192,36 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 	open := true
 	dt := documentTheme(df.host.paperIsDark())
 	modalSpring := ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
-	ui.DialogBase(c.Key("db-center-peek"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(black.Alpha(0.38)).Padding(44, 48)
+	floatingModal(c, "db-center-peek", &open, &df.dbPeek.popup, func(backdrop, panel ui.Element, drag func(string, func()), pin func(string)) {
+		if !df.dbPeek.popup.pinned {
+			backdrop.Background(black.Alpha(0.38))
+		}
+		backdrop.Padding(44, 48)
 		panel.Width(760).MaxWidthPercent(90).HeightPercent(86).MinHeight(360).
 			Background(dt.Background).Radius(16).
 			Border(1, dt.Border).
 			Shadow(0, 8, 24, 0, floatShadow(dt)).Clip()
 		if !df.host.motionReduced() {
-			backdrop.Transition(ui.ElementTransition{
-				Duration: 150 * time.Millisecond,
-				Enter:    &ui.Motion{Opacity: 0},
-				Exit:     &ui.Motion{Opacity: 0},
-			})
-			panel.Transition(ui.ElementTransition{
-				Animation:    &modalSpring,
-				ExitDuration: 130 * time.Millisecond,
-				Enter:        &ui.Motion{Y: 12, Scale: 0.96, Opacity: 0.85},
-				Exit:         &ui.Motion{Y: 10, Scale: 0.97, Opacity: 0},
-			})
+			if !df.dbPeek.popup.pinned {
+				backdrop.Transition(ui.ElementTransition{
+					Duration: 150 * time.Millisecond,
+					Enter:    &ui.Motion{Opacity: 0},
+					Exit:     &ui.Motion{Opacity: 0},
+				})
+			}
+			if df.dbPeek.popup.dx == 0 && df.dbPeek.popup.dy == 0 {
+				panel.Transition(ui.ElementTransition{
+					Animation:    &modalSpring,
+					ExitDuration: 130 * time.Millisecond,
+					Enter:        &ui.Motion{Y: 12, Scale: 0.96, Opacity: 0.85},
+					Exit:         &ui.Motion{Y: 10, Scale: 0.97, Opacity: 0},
+				})
+			}
 		}
 		panel.Children(func() {
 			ui.Themed(c.Key("db-center-peek-theme"), dt).Grow(1).MinWidth(0).MinHeight(0).
 				Background(ui.Transparent).Children(func() {
-				df.databasePeekContent(c, d, 760)
+				df.databasePeekContent(c, d, 760, drag, pin)
 			})
 		})
 	})
@@ -1222,7 +1230,7 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 	}
 }
 
-func (df *databaseFeature) databasePeekContent(c *ui.Context, dbDoc *document, width float32) {
+func (df *databaseFeature) databasePeekContent(c *ui.Context, dbDoc *document, width float32, drag func(string, func()), pin func(string)) {
 	if dbDoc == nil || !dbDoc.isDatabase() {
 		return
 	}
@@ -1245,7 +1253,13 @@ func (df *databaseFeature) databasePeekContent(c *ui.Context, dbDoc *document, w
 		if title == "" {
 			title = i18n.T("无标题")
 		}
-		ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+		if drag != nil {
+			drag("peek-drag", func() {
+				ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+			})
+		} else {
+			ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+		}
 
 		if iconButton(c, "peek-side", iconSidebar, i18n.T("侧边预览"), i18n.T("侧边预览"), df.dbPeek.mode == dbview.OpenSidePeek).Size(26, 26).Clicked() {
 			if df.dbPeek.mode != dbview.OpenSidePeek {
@@ -1263,6 +1277,9 @@ func (df *databaseFeature) databasePeekContent(c *ui.Context, dbDoc *document, w
 			if iconButton(c, "peek-full", iconMaximize2, i18n.T("打开为整页"), i18n.T("打开为整页"), false).Size(26, 26).Clicked() {
 				df.openRecordPeek(dbDoc, store, dbDoc.space, rec, dbview.OpenFullPage)
 			}
+		}
+		if pin != nil {
+			pin("peek-pin")
 		}
 		if iconButton(c, "peek-close", iconX, i18n.T("关闭预览"), i18n.T("关闭预览"), false).Size(26, 26).Clicked() {
 			df.closeRecordPeek()

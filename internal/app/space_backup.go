@@ -30,6 +30,7 @@ type backupHost interface {
 type backupPanel struct {
 	host                                                      backupHost
 	open, busy, encrypt                                       bool
+	popup                                                     appFloatingState
 	directory, password, source, parent, err, result, spaceID string
 	files                                                     []string
 	plan                                                      *spacebackup.Plan
@@ -257,9 +258,9 @@ func (p *backupPanel) view(c *ui.Context) {
 	if keepCount < 1 {
 		keepCount = 10
 	}
-	panel := ui.Modal(c.Key("space-backup"), &p.open, func() {
+	styledFloatingModal(c, "space-backup", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "backup-head", iconFileArchive, i18n.T("空间备份与恢复"), nil, func() { p.open = false })
+			modalHeader(c, "backup-head", iconFileArchive, i18n.T("空间备份与恢复"), drag, pin, nil, func() { p.open = false })
 			ui.Scroll(c.Key("body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
 				modalCard(c, "backup-create-card").Children(func() {
 					ui.Text(c, i18n.T("备份")).FontSize(14).FontWeight(600)
@@ -409,5 +410,4 @@ func (p *backupPanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

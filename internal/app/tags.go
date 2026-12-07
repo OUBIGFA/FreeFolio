@@ -20,6 +20,7 @@ import (
 // tagRename is the window renaming a tag.
 type tagRename struct {
 	open     bool
+	popup    appFloatingState
 	from, to string
 }
 
@@ -120,9 +121,14 @@ func (a *App) tagRenameView(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	ui.Modal(c.Key("tag-rename"), &r.open, func() {
+	styledFloatingModal(c, "tag-rename", &r.open, &r.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c.Key("tag-rename-body")).Width(380).Gap(20).Children(func() {
-			ui.Text(c, i18n.T("重命名标签 #")+r.from).FontSize(16).FontWeight(600)
+			ui.Row(c.Key("tag-rename-head")).AlignItems(ui.Center).Gap(12).Children(func() {
+				drag("tag-rename-drag", func() {
+					ui.Text(c, i18n.T("重命名标签 #")+r.from).FontSize(16).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+				})
+				pin("tag-rename-pin")
+			})
 			ui.Text(c, fmt.Sprintf(i18n.T("%d 篇文档使用这个标签；其下的标签（#%s/…）一起改名；代码中的不变"), a.tagCount(r.from), r.from)).
 				FontSize(12).TextColor(t.TextMuted)
 			in := ui.TextInput(c.Key("tag-rename-to"), &r.to).AutoFocus().Placeholder(i18n.T("新的标签名")).Label(i18n.T("新的标签名"))

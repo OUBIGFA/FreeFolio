@@ -513,12 +513,14 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 // text, image, framing, processing, video, audio, templates and exchange.
 func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	if !b.ai.bar || o.AI == nil || b.ReadOnly {
+		b.ai.barPopup.reset()
 		return
 	}
 	items, unavailable, descriptions := b.aiBarCatalog(o)
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(64).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-64-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
-		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, func() { b.ai.bar = false })
+	panel := boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(64).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-64-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点"))
+	floatingBoardPanel(c, panel, b.lastRect, &b.ai.barPopup, func(drag func(string, func()), togglePin func()) {
+		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, drag, b.ai.barPopup.pinned, togglePin, func() { b.ai.bar = false })
 		ui.Row(c).WidthPercent(100).Gap(16).Justify(ui.Start).Children(func() {
 			for _, source := range []struct{ label, connection string }{{"本地", "local"}, {"ComfyUI", "comfyui"}, {"供应商", "cloud"}} {
 				ui.Row(c.Key(source.connection)).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -653,16 +655,28 @@ func aiPropSection(c *ui.Context, o BoardOptions, title string) {
 // aiProperties is the selected node's panel, as Vibe-Workflow's Properties:
 // header, run controls, basic config, instruction/inputs, params, and output actions.
 func (b *Board) aiProperties(c *ui.Context, o BoardOptions) {
-	e, n := b.selectedAINode()
 	s := b.aiState()
+	e, n := b.selectedAINode()
+	if (e == nil || n == nil) && s.panel && s.settingsPopup.pinned && s.edit != "" {
+		if pinnedEl := b.Scene.ElementByID(s.edit); pinnedEl != nil && !pinnedEl.IsDeleted {
+			if pinnedNode := b.aiNode(pinnedEl); pinnedNode != nil {
+				e, n = pinnedEl, pinnedNode
+			}
+		}
+	}
 	if e == nil || o.AI == nil {
 		if s.edit != "" {
 			b.flushAIEdit()
 			s.edit = ""
 		}
+		s.panel = false
+		s.settingsPopup.reset()
 		return
 	}
-	if b.panel != "" || !s.panel {
+	if (b.panel != "" && !s.settingsPopup.pinned) || !s.panel {
+		if !s.panel {
+			s.settingsPopup.reset()
+		}
 		return
 	}
 	if s.edit != e.ID {
@@ -1237,7 +1251,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 		// room for, as ComfyUI's selection toolbox.
 		settingsButton := boardFlatButton(c, "board-ai-settings", i18n.T("全部设置"), s.panel, st).Height(26).Label(i18n.T("全部设置"))
 		s.settingsAnchor = settingsButton
-		if s.edit != "" && s.edit != e.ID {
+		if s.edit != "" && s.edit != e.ID && !s.settingsPopup.pinned {
 			s.panel = false
 		}
 		if settingsButton.Clicked() {

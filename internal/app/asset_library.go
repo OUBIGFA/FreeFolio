@@ -71,6 +71,7 @@ func (a *assetLibrary) insertBoard(d *document, file string) {
 type assetLibrary struct {
 	host               assetLibraryHost
 	open, busy         bool
+	popup              appFloatingState
 	query, kind, err   string
 	recent, duplicates bool
 	items              []assetlibrary.Item
@@ -195,9 +196,9 @@ func (a *assetLibrary) view(c *ui.Context) {
 			break
 		}
 	}
-	panel := ui.Modal(c.Key("asset-library"), &a.open, func() {
+	styledFloatingModal(c, "asset-library", &a.open, &a.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(modalW).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "asset-head", iconImage, i18n.T("附件素材库"), func() {
+			modalHeader(c, "asset-head", iconImage, i18n.T("附件素材库"), drag, pin, func() {
 				if iconButton(c, "asset-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), a.busy).Size(28, 28).Clicked() {
 					a.show()
 				}
@@ -312,7 +313,6 @@ func (a *assetLibrary) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 	if !a.open && a.cancel != nil {
 		a.cancel()
 	}

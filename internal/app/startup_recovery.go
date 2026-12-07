@@ -26,6 +26,7 @@ type startupRecovery struct {
 	host                        startupRecoveryHost
 	blocked, pending            bool
 	prompt, available, rendered bool
+	popup                       appFloatingState
 }
 
 func (r *startupRecovery) marker() string {
@@ -109,9 +110,9 @@ func (r *startupRecovery) view(c *ui.Context) {
 		return
 	}
 	w, _ := c.Size()
-	panel := ui.Modal(c.Key("startup-recovery"), &r.prompt, func() {
+	styledFloatingModal(c, "startup-recovery", &r.prompt, &r.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(400, max(240, w-88))).Gap(20).Children(func() {
-			modalHeader(c, "recovery-head", iconHistory, i18n.T("上次未完成恢复文档"), nil, nil)
+			modalHeader(c, "recovery-head", iconHistory, i18n.T("上次未完成恢复文档"), drag, pin, nil, nil)
 			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
 				if ui.Button(c.Key("dismiss"), i18n.T("稍后处理")).Clicked() {
 					r.prompt = false
@@ -122,7 +123,6 @@ func (r *startupRecovery) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }
 
 // Native controls clear their persisted override when following a supported OS

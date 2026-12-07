@@ -158,6 +158,7 @@ type imageViewer struct {
 	name         string
 	bitmap       *ui.Bitmap
 	scroll       ui.ScrollState
+	popup        floatingPopupState
 }
 
 // ReplaceImage preserves the current composition and makes the replacement a
@@ -714,18 +715,25 @@ func (e *Editor) imagePreview(c *ui.Context) {
 	}
 	w, h := c.Size()
 	w, h = max(200, w-48), max(160, h-48)
-	ui.DialogBase(c.Key("image-preview"), &v.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(e.page.Scrim).Transition(ui.ElementTransition{
-			Duration: 150 * time.Millisecond,
-			Enter:    &ui.Motion{Opacity: 0},
-		})
-		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).Label(i18n.T("图片预览")).
-			Transition(ui.ElementTransition{
+	floatingDialog(c, "image-preview", &v.open, &v.popup, e.page.Scrim, func(backdrop, panel ui.Element, drag func(string, func())) {
+		if !v.popup.pinned {
+			backdrop.Transition(ui.ElementTransition{
+				Duration: 150 * time.Millisecond,
+				Enter:    &ui.Motion{Opacity: 0},
+			})
+		}
+		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).
+			Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, floatShadow(c.Theme().Dark)).Label(i18n.T("图片预览"))
+		if v.popup.dx == 0 && v.popup.dy == 0 {
+			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
 				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
 			})
+		}
 		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, v.name).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
+			drag("image-preview-drag", func() {
+				ui.Text(c, v.name).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
+			})
 			label := i18n.T("原始大小")
 			if v.actual {
 				label = i18n.T("适应窗口")
@@ -742,6 +750,9 @@ func (e *Editor) imagePreview(c *ui.Context) {
 			ui.Text(c, fmt.Sprintf("%.0f%%", v.scaleFor(vw, vh)*100)).FontSize(12).Width(42)
 			if ui.Button(c, "+").Label(i18n.T("放大图片")).Clicked() {
 				v.zoomAt(v.scaleFor(vw, vh)*1.15, vw/2, vh/2, vw, vh)
+			}
+			if floatingPinButton(c, "image-preview-pin", v.popup.pinned).Clicked() {
+				v.popup.pinned = !v.popup.pinned
 			}
 			if ui.Button(c, i18n.T("关闭")).Tooltip(i18n.T("关闭 (Esc)")).Clicked() {
 				v.open = false

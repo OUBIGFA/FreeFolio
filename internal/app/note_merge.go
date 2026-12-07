@@ -24,6 +24,7 @@ type mergeHost interface {
 type mergePanel struct {
 	host                mergeHost
 	open, busy          bool
+	popup               appFloatingState
 	title, preview, err string
 	paths               []string
 	root, spaceID       string
@@ -124,9 +125,9 @@ func (p *mergePanel) view(c *ui.Context) {
 	}
 	w, h := c.Size()
 	t := c.Theme()
-	panel := ui.Modal(c.Key("merge-notes"), &p.open, func() {
+	styledFloatingModal(c, "merge-notes", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			modalHeader(c, "merge-head", iconFile, i18n.T("合并笔记"), nil, func() { p.open = false })
+			modalHeader(c, "merge-head", iconFile, i18n.T("合并笔记"), drag, pin, nil, func() { p.open = false })
 			ui.Scroll(c.Key("merge-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
 				modalCard(c, "merge-config").Children(func() {
 					ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("新笔记标题"))
@@ -172,5 +173,4 @@ func (p *mergePanel) view(c *ui.Context) {
 			})
 		})
 	})
-	styleModalPanel(c, panel)
 }

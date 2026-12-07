@@ -125,6 +125,7 @@ type Board struct {
 	imageLoads                                 int
 	err                                        error
 	panel                                      string
+	panelPopup                                 floatingPopupState
 	propertyInput                              string
 	mermaidInput                               string
 	outline                                    string
