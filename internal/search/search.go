@@ -79,6 +79,7 @@ type Index struct {
 	cachePath       string         // disk cache file backing entries with diskBacked==true
 	cacheGen        uint64         // header generation matching cachePath
 	totalText       int64          // total plain-text bytes across entries
+	legacyCache     bool           // rewrite old interleaved snapshots during background refresh
 	links           *linkIndex     // lazy inverted backlink index over immutable entries/order
 }
 
@@ -366,19 +367,19 @@ func RefreshToCache(prev *Index, roots []Root, cachePath string, extract Extract
 		return RefreshChangedWithFile(prev, roots, extract, extractFile)
 	}
 	docs := collectRootDocs(roots)
-	if docsMatchPrev(prev, docs) {
+	if docsMatchPrev(prev, docs) && !prev.legacyCache {
 		cacheValid := false
 		if prev.cachePath != "" {
 			if filepath.Clean(prev.cachePath) == filepath.Clean(cachePath) {
 				if cr := openCacheReader(cachePath, prev.cacheGen); cr != nil {
 					cr.close()
-					cacheValid = true
+					cacheValid = cr.version == cacheVersion
 				}
 			}
 		} else if prev.totalText <= inlineTextBudget {
 			if cr := openCacheReader(cachePath, 0); cr != nil {
 				cr.close()
-				cacheValid = true
+				cacheValid = cr.version == cacheVersion
 			}
 		}
 		if cacheValid {

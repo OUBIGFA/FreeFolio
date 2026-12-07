@@ -24,6 +24,18 @@ editor. `internal/layering_test.go` enforces these rules together with "no
 cgo" and "no MyGo rich text editor", so a change that crosses a layer fails
 `go test ./...`.
 
+## Startup cache
+
+The startup note list uses `internal/search`'s persisted snapshot before the
+first frame. Cache version 5 stores document bodies followed by contiguous
+metadata and a trailing metadata offset. Large snapshots load previews, tags,
+links and dates without reading body payloads or rebuilding previews. Full-text
+queries still read bodies on demand with a generation check. Version 4 remains
+readable and is rewritten during the background refresh, reusing unchanged
+cached text. The file is replaced atomically; invalid bounds or trailing data
+cause a normal rebuild. `TestCacheRestoreReadsOnlyMetadata` bounds actual bytes
+read so a warm disk cache cannot hide startup I/O regressions.
+
 ## Interface text
 
 `i18n.T` takes the Chinese message. Its English lives in one catalog per

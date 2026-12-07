@@ -13,10 +13,11 @@ import (
 )
 
 const (
-	cacheMagic          = "ARCMSCH\x01"
-	cacheVersion uint32 = 4                           // streamed bodies with separate property-tag provenance
-	cacheHeadLen        = len(cacheMagic) + 4 + 8 + 4 // magic(8) + ver(4) + gen(8) + count(4)
-	cacheMinRec         = 4*4 + 4 + 4 + 4 + 20 + 4    // 4 strs + linksCount + tagsCount + size/mod + textLen
+	cacheMagic                = "ARCMSCH\x01"
+	cacheVersion       uint32 = 5                           // contiguous bodies, then compact list metadata
+	legacyCacheVersion        = 4                           // metadata interleaved with bodies
+	cacheHeadLen              = len(cacheMagic) + 4 + 8 + 4 // magic(8) + ver(4) + gen(8) + count(4)
+	cacheMinRec               = 4*4 + 4 + 4 + 4 + 20 + 4    // 4 strs + linksCount + tagsCount + size/mod + textLen
 )
 
 // inlineTextBudget caps how many bytes of extracted document text an Index
@@ -52,11 +53,12 @@ func cacheLockFor(path string) *sync.RWMutex {
 }
 
 type cacheReader struct {
-	mu   *sync.RWMutex
-	f    *os.File
-	size int64
-	gen  uint64
-	buf  []byte
+	mu      *sync.RWMutex
+	f       *os.File
+	size    int64
+	gen     uint64
+	version uint32
+	buf     []byte
 }
 
 // openCacheReader opens path under its read lock and verifies that its header
@@ -84,8 +86,8 @@ func openCacheReader(path string, wantGen uint64) *cacheReader {
 		mu.RUnlock()
 		return nil
 	}
-	if string(head[:len(cacheMagic)]) != cacheMagic ||
-		binary.LittleEndian.Uint32(head[len(cacheMagic):]) != cacheVersion {
+	version := binary.LittleEndian.Uint32(head[len(cacheMagic):])
+	if string(head[:len(cacheMagic)]) != cacheMagic || (version != cacheVersion && version != legacyCacheVersion) {
 		_ = f.Close()
 		mu.RUnlock()
 		return nil
@@ -96,7 +98,34 @@ func openCacheReader(path string, wantGen uint64) *cacheReader {
 		mu.RUnlock()
 		return nil
 	}
-	return &cacheReader{mu: mu, f: f, size: info.Size(), gen: gen}
+	size := info.Size()
+	if version == cacheVersion {
+		var err error
+		size, err = cacheMetadataOffset(f, size)
+		if err != nil {
+			_ = f.Close()
+			mu.RUnlock()
+			return nil
+		}
+	}
+	return &cacheReader{mu: mu, f: f, size: size, gen: gen, version: version}
+}
+
+// The final offset locates metadata without reading bodies. Keeping both in
+// one atomically replaced file preserves the generation check for lazy reads.
+func cacheMetadataOffset(f io.ReaderAt, size int64) (int64, error) {
+	if size < int64(cacheHeadLen+8) {
+		return 0, errInvalidCache
+	}
+	var tail [8]byte
+	if _, err := f.ReadAt(tail[:], size-8); err != nil {
+		return 0, err
+	}
+	offset := binary.LittleEndian.Uint64(tail[:])
+	if offset < uint64(cacheHeadLen) || offset > uint64(size-8) {
+		return 0, errInvalidCache
+	}
+	return int64(offset), nil
 }
 
 func (cr *cacheReader) close() {
@@ -158,6 +187,7 @@ type cacheWriter struct {
 	pos     int64
 	scratch [8]byte
 	copyBuf []byte
+	entries []entry // metadata only; never retain extracted body strings
 	closed  bool
 }
 
@@ -269,65 +299,55 @@ func (cw *cacheWriter) writeStrSlice(items []string) error {
 // are streamed directly from src without allocating a Go string.
 func (cw *cacheWriter) writeEntry(e *entry, text string, src *cacheReader) (textOff int64, textLen uint32, err error) {
 	if e == nil {
-		for range 4 {
-			if err := cw.writeStr(""); err != nil {
-				return 0, 0, err
-			}
-		}
-		if err := cw.writeU32(0); err != nil {
-			return 0, 0, err
-		}
-		if err := cw.writeU32(0); err != nil {
-			return 0, 0, err
-		}
-		if err := cw.writeU32(0); err != nil {
-			return 0, 0, err
-		}
-		if err := cw.writeU64(0); err != nil {
-			return 0, 0, err
-		}
-		if err := cw.writeU64(0); err != nil {
-			return 0, 0, err
-		}
-		if err := cw.writeU32(0); err != nil {
-			return 0, 0, err
-		}
-		if err := cw.writeU32(0); err != nil {
-			return 0, 0, err
-		}
-		return cw.pos, 0, nil
+		e = &entry{}
 	}
-	for _, s := range []string{e.space, e.path, e.file, e.icon} {
-		if err := cw.writeStr(s); err != nil {
-			return 0, 0, err
-		}
+	textOff, textLen, err = cw.writeText(e, text, src)
+	if err != nil {
+		return 0, 0, err
 	}
-	links, tags := e.links, e.tags
+	meta := *e
+	meta.text = ""
+	meta.textOff, meta.textLen = textOff, textLen
 	if !e.metaReady && !e.diskBacked {
-		links, tags = extractEntryMeta(text)
+		meta.links, meta.tags = extractEntryMeta(text)
+		meta.snippet = summarySnippet(text)
 	}
-	if err := cw.writeStrSlice(links); err != nil {
-		return 0, 0, err
+	cw.entries = append(cw.entries, meta)
+	return textOff, textLen, nil
+}
+
+func (cw *cacheWriter) writeMetadata(e *entry) error {
+	for _, s := range []string{e.space, e.path, e.file, e.icon, e.snippet} {
+		if err := cw.writeStr(s); err != nil {
+			return err
+		}
 	}
-	if err := cw.writeStrSlice(tags); err != nil {
-		return 0, 0, err
+	if err := cw.writeStrSlice(e.links); err != nil {
+		return err
+	}
+	if err := cw.writeStrSlice(e.tags); err != nil {
+		return err
 	}
 	if err := cw.writeStrSlice(e.propertyTags); err != nil {
-		return 0, 0, err
+		return err
 	}
 	if err := cw.writeU64(uint64(e.size)); err != nil {
-		return 0, 0, err
+		return err
 	}
 	if err := cw.writeU64(uint64(e.mod.Unix())); err != nil {
-		return 0, 0, err
+		return err
 	}
 	if err := cw.writeU32(uint32(e.mod.Nanosecond())); err != nil {
-		return 0, 0, err
+		return err
 	}
+	if err := cw.writeU64(uint64(e.textOff)); err != nil {
+		return err
+	}
+	return cw.writeU32(e.textLen)
+}
+
+func (cw *cacheWriter) writeText(e *entry, text string, src *cacheReader) (textOff int64, textLen uint32, err error) {
 	if e.diskBacked {
-		if err := cw.writeU32(e.textLen); err != nil {
-			return 0, 0, err
-		}
 		textOff = cw.pos
 		textLen = e.textLen
 		if e.textLen == 0 {
@@ -362,9 +382,6 @@ func (cw *cacheWriter) writeEntry(e *entry, text string, src *cacheReader) (text
 		return 0, 0, errors.New("search: cache string too large")
 	}
 	textLen = uint32(len(text))
-	if err := cw.writeU32(textLen); err != nil {
-		return 0, 0, err
-	}
 	textOff = cw.pos
 	if _, err := cw.writeRawString(text); err != nil {
 		return 0, 0, err
@@ -379,6 +396,18 @@ func (cw *cacheWriter) commit(count uint32) error {
 	if cw == nil || cw.closed {
 		return errors.New("search: cache writer closed")
 	}
+	metadataOffset := cw.pos
+	for i := range cw.entries {
+		if err := cw.writeMetadata(&cw.entries[i]); err != nil {
+			cw.abort()
+			return err
+		}
+	}
+	if err := cw.writeU64(uint64(metadataOffset)); err != nil {
+		cw.abort()
+		return err
+	}
+	cw.entries = nil
 	if err := cw.w.Flush(); err != nil {
 		cw.abort()
 		return err
@@ -478,9 +507,61 @@ func LoadCache(path string) (*Index, error) {
 	}
 	defer f.Close()
 
-	r := bufio.NewReaderSize(f, 256<<10)
-	read := int64(0)
-	size := info.Size()
+	return loadCache(path, f, info.Size())
+}
+
+// cacheSource keeps byte accounting testable without substituting the parser.
+type cacheSource interface {
+	io.Reader
+	io.ReaderAt
+	io.Seeker
+}
+
+func loadCache(path string, f cacheSource, size int64) (*Index, error) {
+	if size < int64(cacheHeadLen) {
+		return nil, errInvalidCache
+	}
+	// Read the header exactly: buffering here would prefetch the first bodies
+	// before we can seek to the metadata required by the first frame.
+	var head [cacheHeadLen]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil || string(head[:len(cacheMagic)]) != cacheMagic {
+		return nil, errInvalidCache
+	}
+	ver := binary.LittleEndian.Uint32(head[len(cacheMagic):])
+	if ver != cacheVersion && ver != legacyCacheVersion {
+		return nil, errInvalidCache
+	}
+	gen := binary.LittleEndian.Uint64(head[len(cacheMagic)+4:])
+	count := binary.LittleEndian.Uint32(head[len(cacheMagic)+12:])
+	diskMode := size > inlineTextBudget
+	read := int64(cacheHeadLen)
+	bodyEnd := size
+	var inlineBodies []byte
+	minRecord := uint64(cacheMinRec)
+	if ver == cacheVersion {
+		var err error
+		bodyEnd, err = cacheMetadataOffset(f, size)
+		if err != nil {
+			return nil, err
+		}
+		read, size = bodyEnd, size-8
+		minRecord += 4 + 8 // preview length and body offset
+		if _, err := f.Seek(read, io.SeekStart); err != nil {
+			return nil, err
+		}
+	}
+	if uint64(count)*minRecord > uint64(size-read) {
+		return nil, errInvalidCache
+	}
+	if ver == cacheVersion && !diskMode && bodyEnd > int64(cacheHeadLen) {
+		// Small snapshots keep text in memory. Read the bounded body region
+		// once instead of issuing a separate disk call for every short note.
+		inlineBodies = make([]byte, bodyEnd-int64(cacheHeadLen))
+		if _, err := f.ReadAt(inlineBodies, int64(cacheHeadLen)); err != nil {
+			return nil, errInvalidCache
+		}
+	}
+	r := bufio.NewReaderSize(io.LimitReader(f, size-read), 256<<10)
 	readInto := func(dst []byte) bool {
 		if int64(len(dst)) > size-read {
 			return false
@@ -511,23 +592,6 @@ func LoadCache(path string) (*Index, error) {
 		}
 		r.Reset(f)
 		return true
-	}
-
-	if size < int64(cacheHeadLen) {
-		return nil, errInvalidCache
-	}
-	var head [cacheHeadLen]byte
-	if !readInto(head[:]) || string(head[:len(cacheMagic)]) != cacheMagic {
-		return nil, errInvalidCache
-	}
-	ver := binary.LittleEndian.Uint32(head[len(cacheMagic):])
-	if ver != cacheVersion {
-		return nil, errInvalidCache
-	}
-	gen := binary.LittleEndian.Uint64(head[len(cacheMagic)+4:])
-	count := binary.LittleEndian.Uint32(head[len(cacheMagic)+12:])
-	if uint64(count)*cacheMinRec > uint64(size-read) {
-		return nil, errInvalidCache
 	}
 
 	var fixedBuf [20]byte
@@ -581,21 +645,30 @@ func LoadCache(path string) (*Index, error) {
 		return out, true
 	}
 
-	diskMode := size > inlineTextBudget
 	ix := &Index{
-		entries: make(map[key]*entry, count),
-		order:   make([]key, 0, count),
-		links:   &linkIndex{},
+		entries:     make(map[key]*entry, count),
+		order:       make([]key, 0, count),
+		links:       &linkIndex{},
+		legacyCache: ver == legacyCacheVersion,
 	}
 	if diskMode {
 		ix.cachePath = path
 		ix.cacheGen = gen
 	}
+	nextBody := int64(cacheHeadLen)
 	for i := uint32(0); i < count; i++ {
 		space, ok1 := readStr()
 		relPath, ok2 := readStr()
 		file, ok3 := readStr()
 		icon, ok4 := readStr()
+		var text, snippet string
+		if ver == cacheVersion {
+			var ok bool
+			snippet, ok = readStr()
+			if !ok {
+				return nil, errInvalidCache
+			}
+		}
 		links, ok5 := readStrSlice()
 		tags, ok6 := readStrSlice()
 		propertyTags, ok7 := readStrSlice()
@@ -606,18 +679,31 @@ func LoadCache(path string) (*Index, error) {
 		entrySize := int64(binary.LittleEndian.Uint64(fixedBuf[:8]))
 		modSec := int64(binary.LittleEndian.Uint64(fixedBuf[8:16]))
 		modNsec := int32(binary.LittleEndian.Uint32(fixedBuf[16:20]))
+		if ver == cacheVersion {
+			if !readInto(fixedBuf[:8]) || binary.LittleEndian.Uint64(fixedBuf[:8]) != uint64(nextBody) {
+				return nil, errInvalidCache
+			}
+		}
 		if !readInto(fixedBuf[:4]) {
 			return nil, errInvalidCache
 		}
 		textLen := binary.LittleEndian.Uint32(fixedBuf[:4])
-		if int64(textLen) > size-read {
+		if ver == legacyCacheVersion && int64(textLen) > size-read {
 			return nil, errInvalidCache
 		}
 		textOff := read
-		var text, snippet string
-		if diskMode {
-			// Existing cache files already contain the preview prefix. Read only
-			// that prefix so the first list never scans entire cached bodies.
+		if ver == cacheVersion {
+			textOff = nextBody
+			if int64(textLen) > bodyEnd-nextBody {
+				return nil, errInvalidCache
+			}
+			nextBody += int64(textLen)
+			if !diskMode && textLen > 0 {
+				text = string(inlineBodies[textOff-int64(cacheHeadLen) : nextBody-int64(cacheHeadLen)])
+			}
+		} else if diskMode {
+			// Legacy records interleave previews with bodies; retain compatibility
+			// until the background refresh writes compact metadata once.
 			n := min(textLen, summaryPrefixBytes)
 			if !readInto(preview[:n]) || !skipBytes(int64(textLen-n)) {
 				return nil, errInvalidCache
@@ -670,7 +756,7 @@ func LoadCache(path string) (*Index, error) {
 		ix.order = append(ix.order, k)
 		ix.totalText += int64(textLen)
 	}
-	if read != size {
+	if read != size || ver == cacheVersion && nextBody != bodyEnd {
 		return nil, errInvalidCache
 	}
 	return ix, nil
