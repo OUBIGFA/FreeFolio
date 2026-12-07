@@ -15,6 +15,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/spacefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -525,13 +526,27 @@ func (a *App) insertBoardFiles(d *document, paths []string) {
 	if d == nil || d.board == nil || d.ed.ReadOnly {
 		return
 	}
+	var imagePaths, modelPaths []string
+	for _, p := range paths {
+		if model3d.FormatFromPath(p) != "" {
+			modelPaths = append(modelPaths, p)
+		} else {
+			imagePaths = append(imagePaths, p)
+		}
+	}
+	if len(modelPaths) > 0 {
+		a.boardAI.import3DFiles(d, "", modelPaths)
+	}
+	if len(imagePaths) == 0 {
+		return
+	}
 	type loaded struct {
 		data []byte
 		err  error
 	}
 	work := func() []loaded {
 		var files []loaded
-		for _, p := range paths {
+		for _, p := range imagePaths {
 			data, err := readBoardBytes(p, 32<<20)
 			files = append(files, loaded{data, err})
 		}

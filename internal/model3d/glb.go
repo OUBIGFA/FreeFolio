@@ -137,6 +137,9 @@ func ParseContext(ctx context.Context, data []byte) (*Model, error) {
 	if IsOBJ(data) {
 		return parseOBJModel(ctx, data)
 	}
+	if IsSTL(data) {
+		return parseSTLModel(ctx, data)
+	}
 	doc, err := document(data)
 	if err != nil {
 		return nil, err

@@ -187,7 +187,7 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		// Status footer, on the card itself.
 		fy := h - aiFooter
 		var meta string
-		if len(n.Outputs) > 0 {
+		if len(n.Outputs) > 0 && n.Role != whiteboard.AI3DInput {
 			cur := n.Current
 			if n.ImageHistory() {
 				cur = b.aiHistoryCurrent(e, n)
@@ -311,12 +311,209 @@ func (b *Board) paintAIWidgetValues(p *ui.Painter, e *whiteboard.Element, n *whi
 	if src := b.aiPromptSource(n); src != "" {
 		value, color = fmt.Sprintf(i18n.T("已连接：%s"), src), pal.muted
 	}
-	p.Fill(r, pal.mediaBg, 6)
+	p.Fill(r, pal.mediaBg, 8)
 	if n.Model != "" && n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat {
 		value = n.Model + "\n" + value
 	}
-	p.Clip(r, 6, func() {
+	p.Clip(r, 8, func() {
 		p.TextLayout(b.aiCardTextFont(e.ID+"#values", value, r.W-16, ui.Font{Size: 12.5, LineHeight: 1.4}), r.X+8, r.Y+6, color)
+	})
+}
+
+type ai3DMetric struct {
+	label, value string
+}
+
+func formatThousands(n int) string {
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	s := strconv.Itoa(n)
+	if len(s) <= 3 {
+		if neg {
+			return "-" + s
+		}
+		return s
+	}
+	var out strings.Builder
+	if neg {
+		out.WriteByte('-')
+	}
+	rem := len(s) % 3
+	if rem > 0 {
+		out.WriteString(s[:rem])
+		if rem < len(s) {
+			out.WriteByte(',')
+		}
+	}
+	for i := rem; i < len(s); i += 3 {
+		if i > rem {
+			out.WriteByte(',')
+		}
+		out.WriteString(s[i : i+3])
+	}
+	return out.String()
+}
+
+// parse3DMetrics turns stored Chinese or English mesh summary lines into
+// labeled tabular metrics for the card's dedicated metadata strip.
+func parse3DMetrics(text string) []ai3DMetric {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	parts := strings.FieldsFunc(text, func(r rune) bool { return r == '，' || r == ',' || r == '·' || r == '\n' })
+	var out []ai3DMetric
+	for _, raw := range parts {
+		part := strings.TrimSpace(raw)
+		if part == "" {
+			continue
+		}
+		var label string
+		var numStr string
+		switch {
+		case strings.HasPrefix(part, "四边面 "):
+			label, numStr = i18n.T("四边面"), strings.TrimSpace(strings.TrimPrefix(part, "四边面 "))
+		case strings.HasPrefix(part, "其他面 "):
+			label, numStr = i18n.T("其他面"), strings.TrimSpace(strings.TrimPrefix(part, "其他面 "))
+		case strings.HasPrefix(part, "三角面 "):
+			label, numStr = i18n.T("三角面"), strings.TrimSpace(strings.TrimPrefix(part, "三角面 "))
+		case strings.HasPrefix(part, "顶点 "):
+			label, numStr = i18n.T("顶点"), strings.TrimSpace(strings.TrimPrefix(part, "顶点 "))
+		case strings.HasSuffix(part, " quads"):
+			label, numStr = i18n.T("四边面"), strings.TrimSpace(strings.TrimSuffix(part, " quads"))
+		case strings.HasSuffix(part, " other faces"):
+			label, numStr = i18n.T("其他面"), strings.TrimSpace(strings.TrimSuffix(part, " other faces"))
+		case strings.HasSuffix(part, " triangles"):
+			label, numStr = i18n.T("三角面"), strings.TrimSpace(strings.TrimSuffix(part, " triangles"))
+		case strings.HasSuffix(part, " vertices"):
+			label, numStr = i18n.T("顶点"), strings.TrimSpace(strings.TrimSuffix(part, " vertices"))
+		}
+		if label == "" {
+			continue
+		}
+		if v, err := strconv.Atoi(strings.ReplaceAll(numStr, ",", "")); err == nil {
+			out = append(out, ai3DMetric{label: label, value: formatThousands(v)})
+		}
+	}
+	if len(out) < 2 {
+		return nil
+	}
+	return out
+}
+
+func ai3DFormatTag(rel string) string {
+	lower := strings.ToLower(rel)
+	if strings.HasSuffix(lower, ".obj.zip") {
+		return "OBJ"
+	}
+	ext := strings.TrimPrefix(strings.ToLower(path.Ext(rel)), ".")
+	if ext == "" {
+		return "3D"
+	}
+	return strings.ToUpper(ext)
+}
+
+// paintAI3DPreview separates the 3D render stage from its file header and
+// structured topology strip so metadata never collides with the model.
+func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, out *whiteboard.AIOutput, pal aiNodeColors, zoom float32) {
+	s := b.aiState()
+	metrics := parse3DMetrics(out.Text)
+	const fileRowH float32 = 24
+	var metricsH float32
+	if len(metrics) > 0 && r.H >= 148 {
+		metricsH = 48
+	} else if len(metrics) == 0 && strings.TrimSpace(out.Text) != "" && r.H >= 132 {
+		metricsH = 28
+	}
+	footerH := fileRowH
+	if metricsH > 0 {
+		footerH += 8 + metricsH
+	}
+	stageH := max(0, r.H-footerH-8)
+	stage := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: stageH}
+	if stage.H >= 28 {
+		p.Fill(stage, pal.mediaBg, 8)
+		p.Clip(stage, 8, func() {
+			if bm := s.media[out.Path]; bm != nil {
+				pad := float32(8)
+				availW, availH := max(1, stage.W-2*pad), max(1, stage.H-2*pad)
+				iw, ih := bm.natural()
+				scale := min(availW/iw, availH/ih)
+				dw, dh := iw*scale, ih*scale
+				p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: stage.X + (stage.W-dw)/2, Y: stage.Y + (stage.H-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
+				return
+			}
+			msg := i18n.T("正在生成 3D 预览")
+			if s.mediaErr[out.Path] != nil || !model3d.Previewable(out.Path) {
+				msg = i18n.T("无法预览此 3D 文件，可导出原文件")
+			}
+			ml := b.aiCardTextFont(e.ID+"#3d-state", msg, max(0, stage.W-24), ui.Font{Size: 12, LineHeight: 1.4})
+			mw, mh := ml.Size()
+			if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil && stage.H >= 72 {
+				paintBoardIcon(p, icon, ui.Rect{X: stage.X + (stage.W-20)/2, Y: stage.Y + stage.H/2 - 20, W: 20, H: 20}, pal.muted, zoom)
+				p.TextLayout(ml, stage.X+(stage.W-mw)/2, stage.Y+stage.H/2+6, pal.muted)
+			} else {
+				p.TextLayout(ml, stage.X+(stage.W-mw)/2, stage.Y+(stage.H-mh)/2, pal.muted)
+			}
+		})
+		p.Stroke(stage, pal.divider.Alpha(0.75), 8, 1)
+	}
+
+	fileY := stage.Y + stage.H + 8
+	if stage.H < 28 {
+		fileY = r.Y
+	}
+	badgeText := b.aiCardTextFont(e.ID+"#3d-fmt", ai3DFormatTag(out.Path), 0, ui.Font{Size: 11, Weight: 600})
+	bw, bh := badgeText.Size()
+	badgeW, badgeH := bw+16, float32(20)
+	badgeRect := ui.Rect{X: r.X, Y: fileY + (fileRowH-badgeH)/2, W: badgeW, H: badgeH}
+	p.Fill(badgeRect, pal.mediaBg, 999)
+	p.TextLayout(badgeText, badgeRect.X+8, badgeRect.Y+(badgeH-bh)/2, pal.secondary)
+
+	var actionW float32
+	if model3d.Previewable(out.Path) {
+		act := b.aiCardTextFont(e.ID+"#3d-act", i18n.T("预览 3D"), 0, ui.Font{Size: 12, Weight: 500})
+		aw, ah := act.Size()
+		actionW = aw + 8
+		p.TextLayout(act, r.X+r.W-aw, fileY+(fileRowH-ah)/2, pal.accent)
+	}
+	nameX := badgeRect.X + badgeRect.W + 8
+	nameMaxW := max(0, r.X+r.W-actionW-nameX)
+	if nameMaxW > 8 {
+		nl := b.aiCardTextFont(e.ID+"#3d-name", path.Base(out.Path), 0, ui.Font{Size: 12, Weight: 500})
+		_, nh := nl.Size()
+		p.Clip(ui.Rect{X: nameX, Y: fileY, W: nameMaxW, H: fileRowH}, 0, func() {
+			p.TextLayout(nl, nameX, fileY+(fileRowH-nh)/2, pal.ink)
+		})
+	}
+
+	if metricsH <= 0 {
+		return
+	}
+	strip := ui.Rect{X: r.X, Y: fileY + fileRowH + 8, W: r.W, H: metricsH}
+	p.Fill(strip, pal.mediaBg, 8)
+	if len(metrics) > 0 {
+		colW := strip.W / float32(len(metrics))
+		for i, m := range metrics {
+			cx := strip.X + float32(i)*colW
+			if i > 0 {
+				p.Fill(ui.Rect{X: cx, Y: strip.Y + 10, W: 1, H: strip.H - 20}, pal.divider.Alpha(0.55), 0)
+			}
+			ll := b.aiCardTextFont(fmt.Sprintf("%s#3d-ml-%d", e.ID, i), m.label, 0, ui.Font{Size: 11})
+			vl := b.aiCardTextFont(fmt.Sprintf("%s#3d-mv-%d", e.ID, i), m.value, 0, ui.Font{Size: 13, Weight: 600})
+			cellClip := ui.Rect{X: cx + 12, Y: strip.Y, W: max(0, colW-20), H: strip.H}
+			p.Clip(cellClip, 0, func() {
+				p.TextLayout(ll, cx+12, strip.Y+8, pal.muted)
+				p.TextLayout(vl, cx+12, strip.Y+24, pal.ink)
+			})
+		}
+		return
+	}
+	fl := b.aiCardTextFont(e.ID+"#3d-meta", out.Text, 0, ui.Font{Size: 11.5})
+	_, fh := fl.Size()
+	p.Clip(ui.Rect{X: strip.X + 12, Y: strip.Y, W: max(0, strip.W-24), H: strip.H}, 0, func() {
+		p.TextLayout(fl, strip.X+12, strip.Y+(strip.H-fh)/2, pal.secondary)
 	})
 }
 
@@ -386,6 +583,8 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			hint = i18n.T("运行后生成音频")
 		case whiteboard.AI3D:
 			hint = i18n.T("运行后生成 3D 模型")
+		case whiteboard.AI3DInput:
+			hint = i18n.T("点击选择或拖入 GLB / OBJ / STL")
 		case whiteboard.AIRetopo:
 			hint = i18n.T("请连接一个 3D 模型")
 		case whiteboard.AIVideo:
@@ -428,25 +627,7 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
 		drawBorder()
 	case "3d":
-		drawBox()
-		if bm := s.media[out.Path]; bm != nil {
-			iw, ih := bm.natural()
-			scale := min(r.W/iw, (r.H-32)/ih)
-			dw, dh := iw*scale, ih*scale
-			p.ImageRegion(bm.bm, ui.Rect{}, ui.Rect{X: r.X + (r.W-dw)/2, Y: r.Y + (r.H-32-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
-		}
-		label := path.Base(out.Path)
-		if out.Text != "" {
-			// A remesher's result keeps its face counts with the file.
-			label += "\n" + out.Text
-		}
-		if s.media[out.Path] == nil && s.mediaErr[out.Path] != nil {
-			// One text block, so the reason never overlaps the file name.
-			label = i18n.T("无法预览此 3D 文件，可导出原文件") + "\n" + label
-		}
-		text(e.ID+"#3d", label, pal.ink)
-		p.Text(r.X+12, r.Y+r.H-28, i18n.T("点击预览 3D"), 12, pal.muted)
-		drawBorder()
+		b.paintAI3DPreview(p, e, n, r, out, pal, zoom)
 	case "video", "audio":
 		p.Fill(r, ui.Hex("#161616"), 8)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2-12
@@ -454,7 +635,10 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		if icon := boardIcon("player-play"); icon != nil {
 			paintBoardIcon(p, icon, ui.Rect{X: cx - 8, Y: cy - 8, W: boardCompactIconSize, H: boardCompactIconSize}, ui.Hex("#FAFAFA"), zoom)
 		}
-		p.Text(r.X+12, r.Y+r.H-40, path.Base(out.Path), 12, ui.Hex("#EBEBEB"))
+		p.Clip(ui.Rect{X: r.X + 12, Y: r.Y + r.H - 44, W: max(0, r.W-24), H: 20}, 0, func() {
+			nl := b.aiCardTextFont(e.ID+"#media-name", path.Base(out.Path), 0, ui.Font{Size: 12})
+			p.TextLayout(nl, r.X+12, r.Y+r.H-40, ui.Hex("#EBEBEB"))
+		})
 		p.Text(r.X+12, r.Y+r.H-20, i18n.T("选中节点后播放"), 11, ui.Hex("#A0A0A0"))
 		drawBorder()
 	}
@@ -552,10 +736,15 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 			continue
 		}
-		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIRetopo) && n.Output() != nil && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
+		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AIRetopo) && n.Output() != nil && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
 			r := l.preview
-			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Label(i18n.T("预览 3D")).Clicked() {
+			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("预览 3D")).Tooltip(i18n.T("点击预览 3D")).Clicked() {
 				o.AI.Open3D(n.Output().Path)
+			}
+		} else if n.Role == whiteboard.AI3DInput && n.Output() == nil && !disabled && o.AI.Replace3D != nil {
+			r := l.preview
+			if ui.ButtonBase(c.Key("ai-3d-import-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("选择 3D 模型")).Clicked() {
+				o.AI.Replace3D(id)
 			}
 		}
 		b.aiHistoryImageControls(c, o, e, n, l, x, y, z)
@@ -597,8 +786,8 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							}
 							ui.Text(c, cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))).FontSize(13).FontWeight(600).TextColor(pal.ink).Grow(1).MinWidth(0).SingleLine()
 						})
-						ui.Column(c.Key("ai-inline-body-"+id)).Grow(1).Padding(0, 10, 10, 10).Children(func() {
-							ui.Column(c.Key("ai-inline-inset-"+id)).Grow(1).Radius(8).Background(pal.mediaBg).Padding(8, 10, 8, 10).Children(func() {
+						ui.Column(c.Key("ai-inline-body-"+id)).Grow(1).Padding(0, 12, 12, 12).Children(func() {
+							ui.Column(c.Key("ai-inline-inset-"+id)).Grow(1).Radius(8).Background(pal.mediaBg).Padding(8, 12, 8, 12).Children(func() {
 								el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).TextColor(pal.ink).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
 								if el.Hovered() {
 									s.hoverTextArea = true
@@ -608,7 +797,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						})
 					})
 				case fullWidgets:
-					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Radius(8).Background(pal.mediaBg).Padding(8, 10, 8, 10).Children(func() {
+					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Radius(8).Background(pal.mediaBg).Padding(8, 12, 8, 12).Children(func() {
 						el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).TextColor(pal.ink).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
 						if el.Hovered() {
 							s.hoverTextArea = true
@@ -709,47 +898,52 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					b.aiInlineParams(c, o, id, n, disabled)
 				})
 			default:
-				src := b.aiPromptSource(n)
-				if !n.AcceptsPrompt() {
-					empty := ""
-					note := i18n.T("当前模式无需提示词")
-					ui.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
-				} else if src != "" {
-					// Linked: the upstream text is the instruction. The
-					// field shows the source, never the hidden own value.
-					empty := ""
-					note := fmt.Sprintf(i18n.T("已连接：%s"), src)
-					ui.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
-				} else {
-					ph := i18n.T("输入指令或要求")
-					switch n.Role {
-					case whiteboard.AIImage:
-						ph = i18n.T("描述画面或输入提示词")
-					case whiteboard.AIOutpaint:
-						ph = i18n.T("可选：描述向外扩展区域的画面内容")
-					case whiteboard.AIReframe:
-						ph = i18n.T("可选：描述改比例后补全的背景内容")
-					case whiteboard.AIPromptRefine:
-						ph = i18n.T("输入简单想法，或接入参考图反推提示词")
-					case whiteboard.AIVideo:
-						ph = i18n.T("描述视频画面或动作")
+				effective := b.Scene.AIInputNode(n)
+				if aiInlineShowsPrompt(effective) {
+					src := b.aiPromptSource(n)
+					if !effective.AcceptsPrompt() {
+						empty := ""
+						note := i18n.T("当前模式无需提示词")
+						ui.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+					} else if src != "" {
+						// Linked: the upstream text is the instruction. The
+						// field shows the source, never the hidden own value.
+						empty := ""
+						note := fmt.Sprintf(i18n.T("已连接：%s"), src)
+						ui.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+					} else {
+						ph := i18n.T("输入指令或要求")
+						switch n.Role {
+						case whiteboard.AIImage:
+							ph = i18n.T("描述画面或输入提示词")
+						case whiteboard.AIOutpaint:
+							ph = i18n.T("可选：描述向外扩展区域的画面内容")
+						case whiteboard.AIReframe:
+							ph = i18n.T("可选：描述改比例后补全的背景内容")
+						case whiteboard.AIPromptRefine:
+							ph = i18n.T("输入简单想法，或接入参考图反推提示词")
+						case whiteboard.AIVideo:
+							ph = i18n.T("描述视频画面或动作")
+						}
+						// Match the reserved area, including the text area's native minimum.
+						el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
+						if el.Hovered() {
+							s.hoverTextArea = true
+						}
+						focus(el)
 					}
-					// Match the reserved area, including the text area's native minimum.
-					el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
-					if el.Hovered() {
-						s.hoverTextArea = true
-					}
-					focus(el)
 				}
 				ui.Column(c.Key("inline-cfg-" + id)).Gap(8).Children(func() {
-					if n.Role != whiteboard.AIReframe || n.Params.ReframeMode == "" || n.Params.ReframeMode == "ai" {
+					if aiInlineShowsModel(effective) {
 						ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 							b.aiInlineModelSelect(c, o, id, n, disabled)
 						})
 					}
-					ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
-						b.aiInlineParams(c, o, id, n, disabled)
-					})
+					if aiInlineHasParams(effective) {
+						ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
+							b.aiInlineParams(c, o, id, n, disabled)
+						})
+					}
 					if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
 						ui.Row(c.Key("inline-lora-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
 					}
@@ -804,7 +998,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 	n = b.Scene.AIInputNode(n)
 	if n.Role == whiteboard.AI3D {
 		if n.Connection != "comfyui-3d" {
-			ui.Text(c, i18n.T("云端生成可能计费")).FontSize(11.5)
+			ui.Text(c, i18n.T("云端生成可能计费")).FontSize(11.5).TextColor(boardChromeFor(o.Theme).muted)
 		}
 		return
 	}

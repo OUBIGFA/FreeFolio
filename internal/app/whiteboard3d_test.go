@@ -337,3 +337,94 @@ func TestTrellis3DPacksListedWithLicensesAndNodes(t *testing.T) {
 		savePNG(t, filepath.Join(dir, "pixal3d-pack.png"), tt)
 	}
 }
+
+func TestExternal3DModelImportDragDropReplaceAndRetopoFeed(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.newWhiteboard("")
+	tt.Frame()
+	d := a.doc
+	srcDir := t.TempDir()
+
+	glbData := cube3D(t)
+	glbPath := filepath.Join(srcDir, "hero.glb")
+	if err := os.WriteFile(glbPath, glbData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	objData := []byte("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n")
+	objPath := filepath.Join(srcDir, "quads.obj")
+	if err := os.WriteFile(objPath, objData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	stlData := []byte("solid tri\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid tri\n")
+	stlPath := filepath.Join(srcDir, "part.stl")
+	if err := os.WriteFile(stlPath, stlData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	badPath := filepath.Join(srcDir, "broken.glb")
+	if err := os.WriteFile(badPath, []byte("not-a-glb"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Sidebar "导入 3D 模型" via file picker imports GLB and preserves source file.
+	a.pickFiles = func(done func([]string)) { done([]string{glbPath}) }
+	o := a.boardOptionsWith(nil, d)
+	o.AI.Import3D()
+	if len(d.board.Scene.Elements) != 1 {
+		t.Fatalf("expected 1 imported 3D node, got %d", len(d.board.Scene.Elements))
+	}
+	nodeEl := d.board.Scene.Elements[0]
+	node := whiteboard.AINodeOf(nodeEl)
+	if node == nil || node.Role != whiteboard.AI3DInput || node.Output() == nil || node.Output().Kind != "3d" {
+		t.Fatalf("unexpected imported node: %+v", node)
+	}
+	if !strings.Contains(node.Output().Text, "三角面") || !strings.Contains(node.Output().Text, "顶点") {
+		t.Fatalf("missing GLB stats summary: %q", node.Output().Text)
+	}
+	got, err := o.AI.ReadFile(node.Output().Path)
+	if err != nil || !bytes.Equal(got, glbData) {
+		t.Fatalf("imported GLB copy mismatch: err=%v", err)
+	}
+
+	// 2. Replace3D swaps asset to OBJ with quad stats while keeping the same node.
+	a.pickFiles = func(done func([]string)) { done([]string{objPath}) }
+	o.AI.Replace3D(nodeEl.ID)
+	node = whiteboard.AINodeOf(d.board.Scene.ElementByID(nodeEl.ID))
+	if node.Output() == nil || !strings.HasSuffix(node.Output().Path, ".obj") || !strings.Contains(node.Output().Text, "四边面 1") {
+		t.Fatalf("Replace3D did not update to quad OBJ: %+v", node.Output())
+	}
+
+	// 3. Drag-and-drop STL onto the whiteboard creates another AI3DInput node.
+	a.insertBoardFiles(d, []string{stlPath})
+	if len(d.board.Scene.Elements) != 2 {
+		t.Fatalf("dropped STL did not create node, count=%d", len(d.board.Scene.Elements))
+	}
+	stlNode := whiteboard.AINodeOf(d.board.Scene.Elements[1])
+	if stlNode == nil || stlNode.Role != whiteboard.AI3DInput || !strings.HasSuffix(stlNode.Output().Path, ".stl") {
+		t.Fatalf("unexpected STL node: %+v", stlNode)
+	}
+
+	// 4. Corrupt 3D file is rejected without mutating the board.
+	a.insertBoardFiles(d, []string{badPath})
+	if len(d.board.Scene.Elements) != 2 {
+		t.Fatalf("corrupt GLB mutated board: count=%d", len(d.board.Scene.Elements))
+	}
+
+	// 5. Undo removes the dropped STL node cleanly.
+	if !d.board.Undo() || len(d.board.Scene.Elements) != 1 {
+		t.Fatalf("undo did not remove imported 3D node, count=%d", len(d.board.Scene.Elements))
+	}
+
+	// 6. Opening external OBJ and STL directly opens the native 3D preview window.
+	var opened []*fakeWindow
+	a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
+		w := &fakeWindow{title: title, view: view, close: close}
+		opened = append(opened, w)
+		return w
+	}
+	if !a.openSystemFile(objPath) || !a.openSystemFile(stlPath) || len(opened) != 2 {
+		t.Fatalf("OBJ/STL did not open in native 3D viewer: count=%d", len(opened))
+	}
+	for _, w := range opened {
+		w.close()
+	}
+}

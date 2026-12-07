@@ -10,14 +10,16 @@ import (
 
 type fakeWindow struct {
 	focused, closed int
+	alwaysOnTop     bool
 	title           string
 	view            func(*ui.Context)
 	close           func() bool
 }
 
-func (w *fakeWindow) Focus()            { w.focused++ }
-func (w *fakeWindow) Close()            { w.closed++ }
-func (w *fakeWindow) SetTitle(s string) { w.title = s }
+func (w *fakeWindow) Focus()                { w.focused++ }
+func (w *fakeWindow) Close()                { w.closed++ }
+func (w *fakeWindow) SetTitle(s string)     { w.title = s }
+func (w *fakeWindow) SetAlwaysOnTop(v bool) { w.alwaysOnTop = v }
 
 func TestDocumentInItsOwnWindow(t *testing.T) {
 	a, tt := newTestApp(t)

@@ -793,6 +793,7 @@ var enApp = map[string]string{
 	"编辑空间":           "Edit Space",
 	"置顶":             "Pin",
 	"置顶文档":           "Pin Document",
+	"置顶窗口":           "Pin Window on Top",
 	"自动更新 FreeFolio": "Update FreeFolio automatically",
 	"自然":             "Nature",
 	"范围":             "Scope",

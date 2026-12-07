@@ -199,3 +199,51 @@ func TestOBJWireframeOmitsTriangleDiagonals(t *testing.T) {
 		}
 	}
 }
+
+func TestSTLParseStatsAndPreviewable(t *testing.T) {
+	ascii := []byte(`solid cube
+facet normal 0 0 1
+  outer loop
+    vertex 0 0 0
+    vertex 1 0 0
+    vertex 1 1 0
+  endloop
+endfacet
+facet normal 0 0 1
+  outer loop
+    vertex 0 0 0
+    vertex 1 1 0
+    vertex 0 1 0
+  endloop
+endfacet
+endsolid cube
+`)
+	if !IsSTL(ascii) || !Previewable("mesh.stl") || FormatFromPath("mesh.STL") != "stl" {
+		t.Fatal("STL detection failed")
+	}
+	if err := ValidateAsset("stl", ascii); err != nil {
+		t.Fatalf("ValidateAsset STL failed: %v", err)
+	}
+	m, err := Parse(ascii)
+	if err != nil || m.Faces != 2 {
+		t.Fatalf("Parse STL: m=%+v err=%v", m, err)
+	}
+	stats, err := Stats(context.Background(), ascii)
+	if err != nil || stats.Faces != 2 || stats.Vertices != 4 || stats.Quads != 0 {
+		t.Fatalf("Stats STL: %+v err=%v", stats, err)
+	}
+	img, err := m.Render(context.Background(), View{Width: 120, Height: 120, Yaw: .45, Pitch: .2, Distance: 2.35})
+	if err != nil {
+		t.Fatalf("Render STL failed: %v", err)
+	}
+	nonEmpty := false
+	for i := 3; i < len(img.Pix); i += 4 {
+		if img.Pix[i] > 0 {
+			nonEmpty = true
+			break
+		}
+	}
+	if !nonEmpty {
+		t.Fatal("rendered STL image was empty")
+	}
+}

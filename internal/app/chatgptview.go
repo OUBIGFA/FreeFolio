@@ -110,26 +110,28 @@ func (cg *chatGPTState) chatGPTWelcomeView(c *ui.Context) {
 	if !cg.welcome {
 		return
 	}
-	ui.Overlay(c.Key("chatgpt-welcome"), func() {
-		w, _ := c.Size()
-		ui.Box(c).Absolute().Left(0).Top(0).Right(0).Bottom(0).Background(ui.RGBA(0, 0, 0, 0.3)).Center().Modal().Role(ui.RoleDialog).Label(i18n.T("正在使用 ChatGPT 套餐")).Children(func() {
-			ui.Column(c).Width(min(420, max(240, w-32))).Padding(36).Gap(24).Radius(16).Background(c.Theme().Surface).Children(func() {
-				ui.Box(c).Size(42, 42).Radius(12).Background(white).Center().Children(func() { ui.Icon(c, chatGPTMark).Size(30, 30) })
-				ui.Text(c, i18n.T("正在使用 ChatGPT 套餐")).FontSize(18).FontWeight(500)
-				ui.Text(c, i18n.T("OneBot 中符合条件的请求将使用你的 ChatGPT 套餐或点数；你可以随时在 ChatGPT 设置中查看用量和调整此应用的限额")).FontSize(13)
-				ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-					if ui.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
-						cg.openChatGPTUsage()
-					}
-					if ui.Button(c.Key("ok"), i18n.T("知道了")).Clicked() {
-						cg.host.preferences().AI.ChatGPTWelcomeSeen = true
-						cg.welcome = false
-						cg.host.savePrefs()
-					}
-				})
-			})
+	w, _ := c.Size()
+	panel := ui.DialogBase(c.Key("chatgpt-welcome"), &cg.welcome, func(backdrop, panel ui.Element) {
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.3))
+		panel.Width(min(420, max(240, w-32))).Padding(36).Gap(24).Radius(16).Background(c.Theme().Surface).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Label(i18n.T("正在使用 ChatGPT 套餐"))
+		ui.Box(c).Size(42, 42).Radius(12).Background(white).Center().Children(func() { ui.Icon(c, chatGPTMark).Size(30, 30) })
+		ui.Text(c, i18n.T("正在使用 ChatGPT 套餐")).FontSize(18).FontWeight(500)
+		ui.Text(c, i18n.T("OneBot 中符合条件的请求将使用你的 ChatGPT 套餐或点数；你可以随时在 ChatGPT 设置中查看用量和调整此应用的限额")).FontSize(13)
+		ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
+			if ui.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
+				cg.openChatGPTUsage()
+			}
+			if ui.Button(c.Key("ok"), i18n.T("知道了")).Clicked() {
+				cg.host.preferences().AI.ChatGPTWelcomeSeen = true
+				cg.welcome = false
+				cg.host.savePrefs()
+			}
 		})
 	})
+	if panel.Valid() && panel.Dismissed() {
+		cg.host.preferences().AI.ChatGPTWelcomeSeen = true
+		cg.host.savePrefs()
+	}
 }
 
 func chatGPTUsageLimit(err error) bool {

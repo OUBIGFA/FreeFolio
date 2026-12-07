@@ -137,3 +137,113 @@ func Test3DContinuousInputPublishesFrames(t *testing.T) {
 		t.Fatal("latest view did not finish after input stopped")
 	}
 }
+
+func Test3DViewerOutsideDismissPreservesExportAndInternalClicks(t *testing.T) {
+	for _, mode := range []string{"view", "loading", "pinned", "exporting", "closed"} {
+		t.Run(mode, func(t *testing.T) {
+			a, _ := newTestApp(t)
+			var window *fakeWindow
+			a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
+				window = &fakeWindow{title: title, view: view, close: close}
+				return window
+			}
+			mf := &model3DFeature{host: a}
+			mf.open("cube.glb", func() ([]byte, error) { return cube3D(t), nil })
+			w := mf.windows[0]
+			t.Cleanup(func() {
+				if !w.closed {
+					window.close()
+				}
+			})
+			w.loading = mode == "loading"
+			w.pinned = mode == "pinned"
+			w.exporting = mode == "exporting"
+			w.closed = mode == "closed"
+			mf.dismissOutside(w)
+			want := 0
+			if mode == "view" || mode == "loading" {
+				want = 1
+			}
+			if window.closed != want {
+				t.Fatalf("%s close count = %d, want %d", mode, window.closed, want)
+			}
+		})
+	}
+
+	// Internal clicks inside the 3D viewer must not dismiss the window.
+	a, _ := newTestApp(t)
+	var window *fakeWindow
+	a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
+		window = &fakeWindow{title: title, view: view, close: close}
+		return window
+	}
+	mf := &model3DFeature{host: a}
+	mf.open("cube.glb", func() ([]byte, error) { return cube3D(t), nil })
+	t.Cleanup(func() { window.close() })
+	tt := ui.NewTester(window.view, 900, 760)
+	tt.Frame()
+	tt.ClickAt(450, 400)
+	tt.Frame()
+	if window.closed != 0 {
+		t.Fatal("internal click closed the 3D viewer")
+	}
+}
+
+func Test3DViewerPinTogglesAlwaysOnTopAndOutsideDismiss(t *testing.T) {
+	a, _ := newTestApp(t)
+	var window *fakeWindow
+	a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
+		window = &fakeWindow{title: title, view: view, close: close}
+		return window
+	}
+	mf := &model3DFeature{host: a}
+	mf.open("cube.glb", func() ([]byte, error) { return cube3D(t), nil })
+	w := mf.windows[0]
+	t.Cleanup(func() {
+		if !w.closed {
+			window.close()
+		}
+	})
+	tt := ui.NewTester(window.view, 900, 760)
+	tt.Frame()
+	if !tt.HasText("cube.glb") {
+		t.Fatal("3D viewer header missing file name")
+	}
+	if err := tt.Click("置顶窗口"); err != nil {
+		t.Fatalf("pin button missing: %v", err)
+	}
+	tt.Frame()
+	if !w.pinned || !window.alwaysOnTop {
+		t.Fatalf("expected pinned 3D viewer: pinned=%v alwaysOnTop=%v", w.pinned, window.alwaysOnTop)
+	}
+	mf.dismissOutside(w)
+	if window.closed != 0 {
+		t.Fatal("outside click closed pinned 3D viewer")
+	}
+	if err := tt.Click("取消置顶"); err != nil {
+		t.Fatalf("unpin button missing: %v", err)
+	}
+	tt.Frame()
+	if w.pinned || window.alwaysOnTop {
+		t.Fatalf("expected unpinned 3D viewer: pinned=%v alwaysOnTop=%v", w.pinned, window.alwaysOnTop)
+	}
+	mf.dismissOutside(w)
+	if window.closed != 1 {
+		t.Fatalf("outside click did not close unpinned 3D viewer: closed=%d", window.closed)
+	}
+}
+
+func TestChatGPTWelcomeDismissesOnOutsideClick(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.chatgpt.welcome = true
+	tt.SetSize(1000, 700)
+	tt.Frame()
+	if !tt.HasText("正在使用 ChatGPT 套餐") {
+		t.Fatal("welcome modal did not open")
+	}
+	tt.ClickAt(12, 12)
+	tt.Frame()
+	if a.chatgpt.welcome || !a.prefs.AI.ChatGPTWelcomeSeen {
+		t.Fatalf("outside click did not dismiss welcome modal: welcome=%v seen=%v", a.chatgpt.welcome, a.prefs.AI.ChatGPTWelcomeSeen)
+	}
+}

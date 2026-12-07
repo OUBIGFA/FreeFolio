@@ -30,6 +30,24 @@ func IsOBJ(data []byte) bool {
 		(bytes.HasPrefix(data, []byte("f ")) || bytes.Contains(data, []byte("\nf ")))
 }
 
+// IsSTL reports whether data is a binary or ASCII STL mesh.
+func IsSTL(data []byte) bool {
+	if len(data) == 0 || len(data) > MaxBytes || bytes.HasPrefix(data, []byte("glTF")) || bytes.HasPrefix(data, []byte("PK")) {
+		return false
+	}
+	if len(data) >= 84 {
+		count := uint64(binary.LittleEndian.Uint32(data[80:84]))
+		if count > 0 && count*50+84 == uint64(len(data)) {
+			return true
+		}
+	}
+	head := data
+	if len(head) > 4096 {
+		head = head[:4096]
+	}
+	return bytes.HasPrefix(bytes.TrimSpace(head), []byte("solid")) && bytes.Contains(data, []byte("facet normal"))
+}
+
 // polyMesh keeps polygons flat: sizes[i] corners of face i follow the
 // previous faces' corners, which keeps two million faces compact.
 type polyMesh struct {
@@ -167,6 +185,30 @@ func parseOBJModel(ctx context.Context, data []byte) (*Model, error) {
 	return m, nil
 }
 
+func parseSTLModel(ctx context.Context, data []byte) (*Model, error) {
+	if len(data) == 0 || len(data) > MaxBytes {
+		return nil, errors.New("STL is empty or too large")
+	}
+	w := newWelder()
+	if err := w.addSTL(ctx, data); err != nil {
+		return nil, err
+	}
+	if len(w.triangles) == 0 {
+		return nil, errors.New("STL has no triangle geometry")
+	}
+	p := part{positions: w.positions, indices: w.triangles, transform: fauxgl.Identity(), color: fauxgl.Color{R: .72, G: .75, B: .79, A: 1}}
+	lo, hi := fauxgl.V(1e30, 1e30, 1e30), fauxgl.V(-1e30, -1e30, -1e30)
+	for _, pos := range p.positions {
+		v := vector(pos)
+		lo, hi = lo.Min(v), hi.Max(v)
+	}
+	m := &Model{Faces: len(p.indices) / 3, parts: []part{p}, center: lo.Add(hi).MulScalar(.5), radius: hi.Sub(lo).Length() / 2}
+	if !finite(m.radius) || m.radius <= 0 {
+		return nil, errors.New("STL has empty bounds")
+	}
+	return m, nil
+}
+
 // MeshStats counts an OBJ's polygons for result summaries.
 type MeshStats struct {
 	Vertices, Faces, Quads int
@@ -185,6 +227,35 @@ func StatsOBJ(ctx context.Context, data []byte) (MeshStats, error) {
 		}
 	}
 	return s, nil
+}
+
+// Stats counts vertices, faces and quads for any previewable 3D model.
+func Stats(ctx context.Context, data []byte) (MeshStats, error) {
+	if IsOBJ(data) {
+		return StatsOBJ(ctx, data)
+	}
+	m, err := ParseContext(ctx, data)
+	if err != nil {
+		return MeshStats{}, err
+	}
+	verts := 0
+	for _, p := range m.parts {
+		verts += len(p.positions)
+	}
+	return MeshStats{Vertices: verts, Faces: m.Faces}, nil
+}
+
+// FormatFromPath maps a supported external 3D model filename to its format key.
+func FormatFromPath(name string) string {
+	switch strings.ToLower(path.Ext(name)) {
+	case ".glb":
+		return "glb"
+	case ".obj":
+		return "obj"
+	case ".stl":
+		return "stl"
+	}
+	return ""
 }
 
 // TriangleOBJ converts a GLB, OBJ, zipped OBJ or STL model into one welded
@@ -445,5 +516,5 @@ func zippedOBJ(data []byte) ([]byte, error) {
 // Previewable reports files the native 3D preview can open by name.
 func Previewable(name string) bool {
 	ext := strings.ToLower(path.Ext(name))
-	return ext == ".glb" || ext == ".obj"
+	return ext == ".glb" || ext == ".obj" || ext == ".stl"
 }

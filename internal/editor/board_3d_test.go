@@ -207,3 +207,150 @@ func TestAI3DMultiViewSidebarItem(t *testing.T) {
 		t.Fatalf("inserted multi-view 3D node not configured: %+v", n)
 	}
 }
+
+func TestAI3DWidgetHeightsMatchRenderedControls(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	o := (&fakeAI{}).options(t)
+	o.AI.Models = func(role whiteboard.AIRole) []BoardAIModel {
+		if role == whiteboard.AI3D {
+			return []BoardAIModel{{Connection: "comfyui-3d", Model: "pixal3d", Name: "Pixal3D", Local: true}}
+		}
+		return nil
+	}
+
+	id := b.AddAINode(whiteboard.AI3D, whiteboard.Point{200, 300}, o)
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		n.Connection, n.Model = "comfyui-3d", "pixal3d"
+		n.Params.Geometry.Input = "multi"
+	})
+	e := b.Scene.ElementByID(id)
+	n := b.aiNode(e)
+	l := b.aiLayout(e, n)
+	// 30 (disabled prompt) + 8 (gap) + 26 (model) = 64, with no phantom params row.
+	if l.widgets.H != 64 {
+		t.Fatalf("multi-view local 3D widget height = %v, want 64", l.widgets.H)
+	}
+	if gap := l.preview.Y - (l.widgets.Y + l.widgets.H); gap != 12 {
+		t.Fatalf("gap between model and preview = %v, want 12", gap)
+	}
+
+	svgID := b.AddAINode(whiteboard.AISVG, whiteboard.Point{700, 300}, o)
+	b.updateAINode(o, svgID, func(n *whiteboard.AINode) {
+		n.Connection, n.Model = "comfyui-svg", "unlimited-svg"
+	})
+	se := b.Scene.ElementByID(svgID)
+	sl := b.aiLayout(se, b.aiNode(se))
+	// SVG has no prompt slot and no inline params: model selector only (26).
+	if sl.widgets.H != 26 {
+		t.Fatalf("SVG widget height = %v, want 26", sl.widgets.H)
+	}
+
+	if m := (BoardAIModel{Connection: "local-remesh", Model: "autoremesher"}).sourceColor(); m != (BoardAIModel{Connection: "local"}).sourceColor() {
+		t.Fatalf("local-remesh did not use local green dot color: %v", m)
+	}
+}
+
+func TestBoardPanelsAndDialogsDismissOnOutsideClick(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	o := (&fakeAI{}).options(t)
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1200, 800)
+	b.panel = "help"
+	tt.Frame()
+	if !tt.HasText(i18n.T("白板快捷键")) {
+		t.Fatal("help panel not shown")
+	}
+	// Click on the left canvas area outside the right-aligned help panel.
+	tt.ClickAt(200, 400)
+	tt.Frame()
+	if b.panel != "" {
+		t.Fatalf("help panel did not close on outside click: %q", b.panel)
+	}
+
+	// Error viewer dialog closes when clicking its outside backdrop.
+	s := b.aiState()
+	s.errorOpen = true
+	s.errorTitle = "3D 生成"
+	s.errorText = "test error"
+	tt.Frame()
+	if !tt.HasText(i18n.T("复制完整错误")) {
+		t.Fatal("error dialog not shown")
+	}
+	tt.ClickAt(8, 8)
+	tt.Frame()
+	if s.errorOpen {
+		t.Fatal("error dialog did not close on outside backdrop click")
+	}
+}
+
+func TestAI3DCardsLayoutSnapshot(t *testing.T) {
+	dir := os.Getenv("FREEFOLIO_SNAPSHOT")
+	if dir == "" {
+		t.Skip("set FREEFOLIO_SNAPSHOT to inspect 3D node cards")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	defer i18n.SetLanguage("zh-Hans")
+	quadOBJ := []byte("v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nv -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\nf 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 4 8 5 1\n")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		for _, dark := range []bool{false, true} {
+			i18n.SetLanguage(lang)
+			f := &fakeAI{}
+			o := f.options(t)
+			f.files["assets/generated-model-2.obj"] = quadOBJ
+			f.files["assets/remeshed-model.obj"] = quadOBJ
+			f.files["assets/external-part.obj"] = quadOBJ
+			o.AI.Models = func(role whiteboard.AIRole) []BoardAIModel {
+				switch role {
+				case whiteboard.AI3D:
+					return []BoardAIModel{{Connection: "comfyui-3d", ConnectionName: "ComfyUI", Model: "pixal3d", Name: "Pixal3D", Local: true}}
+				case whiteboard.AIRetopo:
+					return []BoardAIModel{{Connection: "local-remesh", Model: "autoremesher", Name: "AutoRemesher"}}
+				}
+				return nil
+			}
+			o.AI.Default = func(role whiteboard.AIRole) BoardAIModel {
+				if list := o.AI.Models(role); len(list) > 0 {
+					return list[0]
+				}
+				return BoardAIModel{}
+			}
+			b := NewBoard(whiteboard.NewScene())
+			b.Zoom = 1
+			b.fitted = true
+			mvID := b.AddAINode(whiteboard.AI3D, whiteboard.Point{230, 320}, o)
+			b.updateAINode(o, mvID, func(n *whiteboard.AINode) {
+				n.Title = i18n.T("多视图 3D")
+				n.Connection, n.Model = "comfyui-3d", "pixal3d"
+				n.Params.Geometry.Input = "multi"
+				n.AddOutputs([]whiteboard.AIOutput{{Kind: "3d", Path: "assets/generated-model-2.obj", MIME: "model/obj", Text: "三角面 12480，顶点 6242"}})
+			})
+			retopoID := b.AddAINode(whiteboard.AIRetopo, whiteboard.Point{640, 320}, o)
+			b.updateAINode(o, retopoID, func(n *whiteboard.AINode) {
+				n.AddOutputs([]whiteboard.AIOutput{{Kind: "3d", Path: "assets/remeshed-model.obj", MIME: "model/obj", Text: "四边面 31819，其他面 38，顶点 31864"}})
+			})
+			_ = b.connectAI(b.Scene.ElementByID(mvID), b.Scene.ElementByID(retopoID), false)
+			b.Insert3DNode("assets/external-part.obj", "model/obj", "四边面 6，其他面 0，顶点 8", "external-part", whiteboard.Point{1040, 320}, o)
+			b.Selected = map[string]bool{}
+
+			tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1280, 720)
+			tt.SetDark(dark)
+			tt.Frame()
+			tt.Advance(time.Second)
+			tt.Frame()
+			tt.Frame()
+			fOut, err := os.Create(filepath.Join(dir, fmt.Sprintf("3d-cards-%s-%t.png", lang, dark)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := png.Encode(fOut, tt.Image()); err != nil {
+				fOut.Close()
+				t.Fatal(err)
+			}
+			fOut.Close()
+			b.Close()
+		}
+	}
+}

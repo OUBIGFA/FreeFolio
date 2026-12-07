@@ -54,9 +54,10 @@ func TestBoardImageViewingKeepsInternalClicksAndPans(t *testing.T) {
 }
 
 func TestBoardImageOutsideDismissPreservesEditingAndSaving(t *testing.T) {
-	for _, mode := range []string{"view", "loading", "edit", "saving", "confirm", "closed"} {
+	for _, mode := range []string{"view", "loading", "pinned", "edit", "saving", "confirm", "closed"} {
 		t.Run(mode, func(t *testing.T) {
 			a, w, win, _ := boardImageFixture(t)
+			w.pinned = mode == "pinned"
 			w.editing = mode == "edit"
 			w.loading = mode == "loading"
 			w.saving = mode == "saving"
@@ -71,6 +72,35 @@ func TestBoardImageOutsideDismissPreservesEditingAndSaving(t *testing.T) {
 				t.Fatalf("close count = %d, want %d", win.closed, want)
 			}
 		})
+	}
+}
+
+func TestBoardImagePinTogglesAlwaysOnTopAndOutsideDismiss(t *testing.T) {
+	a, w, win, _ := boardImageFixture(t)
+	w.editing = false
+	tt := ui.NewTester(win.view, 900, 650)
+	tt.Frame()
+	if err := tt.Click("置顶窗口"); err != nil {
+		t.Fatalf("pin button missing: %v", err)
+	}
+	tt.Frame()
+	if !w.pinned || !win.alwaysOnTop {
+		t.Fatalf("expected pinned window: pinned=%v alwaysOnTop=%v", w.pinned, win.alwaysOnTop)
+	}
+	a.boardImages.dismissBoardImageOutside(w)
+	if win.closed != 0 {
+		t.Fatal("outside click closed pinned image viewer")
+	}
+	if err := tt.Click("取消置顶"); err != nil {
+		t.Fatalf("unpin button missing: %v", err)
+	}
+	tt.Frame()
+	if w.pinned || win.alwaysOnTop {
+		t.Fatalf("expected unpinned window: pinned=%v alwaysOnTop=%v", w.pinned, win.alwaysOnTop)
+	}
+	a.boardImages.dismissBoardImageOutside(w)
+	if win.closed != 1 {
+		t.Fatalf("outside click did not close unpinned image viewer: closed=%d", win.closed)
 	}
 }
 

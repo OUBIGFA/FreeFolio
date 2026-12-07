@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"path"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
@@ -36,6 +38,138 @@ func (wa *whiteboardAIFeature) save3DAsset(rel string, read func(string) ([]byte
 			}
 		}
 	})
+}
+
+func format3DSummary(s model3d.MeshStats) string {
+	if s.Quads > 0 {
+		return fmt.Sprintf(i18n.T("四边面 %d，其他面 %d，顶点 %d"), s.Quads, s.Faces-s.Quads, s.Vertices)
+	}
+	if s.Faces > 0 {
+		return fmt.Sprintf(i18n.T("三角面 %d，顶点 %d"), s.Faces, s.Vertices)
+	}
+	return ""
+}
+
+func mimeFor3D(format string) string {
+	switch format {
+	case "glb":
+		return "model/gltf-binary"
+	case "obj":
+		return "model/obj"
+	case "stl":
+		return "model/stl"
+	}
+	return "application/octet-stream"
+}
+
+type prepared3DImport struct {
+	name, format, mime, summary string
+	data                        []byte
+	err                         error
+}
+
+func prepare3DImport(src string) prepared3DImport {
+	name := filepath.Base(src)
+	format := model3d.FormatFromPath(name)
+	if format == "" {
+		return prepared3DImport{name: name, err: errors.New(i18n.T("仅支持导入 GLB、OBJ 或 STL 格式的 3D 模型"))}
+	}
+	data, err := readBoardBytes(src, model3d.MaxBytes)
+	if err != nil {
+		return prepared3DImport{name: name, err: err}
+	}
+	if err := model3d.ValidateAsset(format, data); err != nil {
+		return prepared3DImport{name: name, err: err}
+	}
+	var summary string
+	if stats, err := model3d.Stats(context.Background(), data); err == nil {
+		summary = format3DSummary(stats)
+	}
+	return prepared3DImport{name: name, format: format, mime: mimeFor3D(format), summary: summary, data: data}
+}
+
+func (wa *whiteboardAIFeature) apply3DImport(d *document, nodeID string, item prepared3DImport, offset float64) {
+	if d == nil || d.board == nil || d.closed.Load() || d.ed.ReadOnly {
+		return
+	}
+	if item.err != nil {
+		wa.host.notify("导入 3D 模型失败；%v", item.err)
+		return
+	}
+	rel, err := wa.host.writeAssetFor(d, path.Dir(d.rel), item.name, item.data)
+	if err != nil {
+		wa.host.notify("导入 3D 模型失败；%v", err)
+		return
+	}
+	title := strings.TrimSuffix(item.name, path.Ext(item.name))
+	o := wa.host.boardOptionsWith(nil, d)
+	before := d.board.Revision()
+	if nodeID != "" {
+		if err := d.board.Replace3DNode(nodeID, rel, item.mime, item.summary, title, o); err != nil {
+			wa.host.notify("更换 3D 模型失败；%v", err)
+			return
+		}
+	} else {
+		at := d.board.ViewCenter()
+		at[0] += offset
+		at[1] += offset
+		d.board.Insert3DNode(rel, item.mime, item.summary, title, at, o)
+	}
+	if d.board.Revision() != before {
+		wa.host.boardChanged(d)
+	}
+}
+
+func (wa *whiteboardAIFeature) import3DFiles(d *document, nodeID string, paths []string) {
+	if d == nil || d.board == nil || d.ed.ReadOnly || len(paths) == 0 {
+		return
+	}
+	if nodeID != "" && len(paths) > 1 {
+		paths = paths[:1]
+	}
+	wa.host.backgroundResult(func() func() {
+		items := make([]prepared3DImport, 0, len(paths))
+		for _, src := range paths {
+			items = append(items, prepare3DImport(src))
+		}
+		return func() {
+			for i, item := range items {
+				wa.apply3DImport(d, nodeID, item, float64(i)*32)
+			}
+		}
+	})
+}
+
+func (wa *whiteboardAIFeature) pickBoard3D(d *document, nodeID string) {
+	if d == nil || d.board == nil || d.ed.ReadOnly {
+		return
+	}
+	apply := func(paths []string) { wa.import3DFiles(d, nodeID, paths) }
+	if picker := wa.host.filePicker(); picker != nil {
+		picker(apply)
+		return
+	}
+	win := wa.host.window()
+	if win == nil {
+		return
+	}
+	title := i18n.T("导入 3D 模型")
+	multiple := true
+	if nodeID != "" {
+		title = i18n.T("更换 3D 模型")
+		multiple = false
+	}
+	go func() {
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{
+			Parent:   win,
+			Title:    title,
+			Multiple: multiple,
+			Filters:  []mygo.FileFilter{{Name: i18n.T("3D 模型"), Extensions: []string{"glb", "obj", "stl"}}},
+		})
+		if err == nil && len(paths) > 0 {
+			win.Update(func() { apply(paths) })
+		}
+	}()
 }
 
 func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job editor.BoardAIJob, progress func(string), settings func(whiteboard.AINode) (agent.Settings, error), mgr *localresource.ComfyManager, cfg localresource.ComfyConfig) ([]editor.BoardAIMedia, error) {
@@ -137,7 +271,13 @@ func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job 
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, editor.BoardAIMedia{Output: whiteboard.AIOutput{Kind: "3d", Path: rel, MIME: mime, Prompt: job.Prompt}, Data: f.Data})
+		var summary string
+		if model3d.Previewable(rel) {
+			if stats, err := model3d.Stats(ctx, f.Data); err == nil {
+				summary = format3DSummary(stats)
+			}
+		}
+		out = append(out, editor.BoardAIMedia{Output: whiteboard.AIOutput{Kind: "3d", Path: rel, MIME: mime, Text: summary, Prompt: job.Prompt}, Data: f.Data})
 	}
 	return out, nil
 }

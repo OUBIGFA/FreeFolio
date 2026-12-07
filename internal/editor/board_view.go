@@ -162,7 +162,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 		}
 		if b.err != nil {
 			st := boardChromeFor(o.Theme)
-			ui.Row(c.Key("board-error")).Absolute().Top(64).Right(14).MaxWidth(400).Padding(16, 20).Gap(12).AlignItems(ui.Center).Background(st.surface).Border(1, st.danger).Radius(12).Shadow(0, 8, 24, 0, st.shadow).Children(func() {
+			ui.Row(c.Key("board-error")).Absolute().Top(64).Right(12).MaxWidth(400).Padding(16, 20).Gap(12).AlignItems(ui.Center).Background(st.surface).Border(1, st.danger).Radius(12).Shadow(0, 8, 24, 0, floatShadow(o.Theme.Dark)).Children(func() {
 				ui.Text(c, b.err.Error()).FontSize(13).TextColor(st.danger).Grow(1)
 				if boardIconButton(c, "board-error-close", "close", i18n.T("关闭"), false).Size(24, 24).Clicked() {
 					b.err = nil
@@ -177,7 +177,7 @@ func boardButton(c *ui.Context, id, label string, active bool) ui.Element {
 }
 func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
-	ui.Row(c.Key("board-toolbar-wrap")).Absolute().Top(10).Left(8).Right(8).Justify(ui.Center).PassThrough().Children(func() {
+	ui.Row(c.Key("board-toolbar-wrap")).Absolute().Top(12).Left(8).Right(8).Justify(ui.Center).PassThrough().Children(func() {
 		boardSurface(ui.Row(c.Key("board-toolbar")).Padding(8).Gap(4).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
 			lock := "unlocked"
 			if b.ToolLocked {
@@ -374,7 +374,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 		e = b.Scene.ElementByID(ids[0])
 	}
 	st := boardChromeFor(o.Theme)
-	top := float32(62)
+	top := float32(64)
 	if b.lastRect.W < 600 {
 		boardSurface(ui.Row(c.Key("board-style-toggle")).Absolute().Left(8).Top(top).Padding(4), st).Children(func() {
 			if boardFlatButton(c, "toggle", i18n.T("图形样式"), b.compactStyleOpen, st).Clicked() {
@@ -734,7 +734,7 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 		return
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(66).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(20).Gap(16), st).Children(func() {
+	boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(64).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(20).Gap(16), st).Children(func() {
 		boardPanelHeader(c, st, b.panelTitle(), "", "", o.Theme.Dark, func() { b.panel = "" })
 		switch {
 		case b.panel == "search":

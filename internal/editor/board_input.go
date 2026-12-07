@@ -379,6 +379,7 @@ func (b *Board) pointerDown(ev ui.InputEvent, o BoardOptions) bool {
 	b.hover = p
 	b.start = p
 	b.ai.picker = nil
+	b.panel = ""
 	b.last = whiteboard.Point{float64(ev.X), float64(ev.Y)}
 	b.handle = -1
 	b.linearPoint = -1

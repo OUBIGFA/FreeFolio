@@ -19,6 +19,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/mdz"
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfdoc"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -543,7 +544,7 @@ func (mz *mdzFeature) mdzOpenLink(d *document, rawURL string) {
 			return
 		}
 		if res.Found {
-			if strings.EqualFold(path.Ext(res.Path), ".glb") {
+			if model3d.Previewable(res.Path) {
 				// Retain the archive read lock only while copying the original asset.
 				archive := m.archive
 				mz.host.modelWindows().open(res.Path, func() ([]byte, error) { return archive.ReadFile(res.Path) })

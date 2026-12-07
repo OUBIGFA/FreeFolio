@@ -23,6 +23,7 @@ type windowHandle interface {
 	Focus()
 	Close()
 	SetTitle(string)
+	SetAlwaysOnTop(bool)
 }
 
 // docWindow is a document shown in a window of its own.

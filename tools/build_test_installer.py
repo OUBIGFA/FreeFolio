@@ -72,6 +72,9 @@ def build():
     checksum.write_text(f"{sha}  {name}\n", encoding="ascii")
     record = BUILD / "build-info.json"
     record.write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    for stale in RELEASE.glob("FreeFolio-*-Setup.exe*"):
+        if stale.name not in (name, name + ".sha256"):
+            stale.unlink()
     for artifact in (staged, checksum, record):
         artifact.replace(RELEASE / artifact.name)
     print(RELEASE / name)

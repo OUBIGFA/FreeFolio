@@ -103,7 +103,7 @@ func (n *AINode) AcceptsPrompt() bool {
 // result is not passed on.
 func AIOutputType(role AIRole) string {
 	switch role {
-	case AI3D, AIRetopo:
+	case AI3D, AI3DInput, AIRetopo:
 		return AIType3D
 	case AIModel, AILoRA:
 		return AITypeModel

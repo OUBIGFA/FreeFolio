@@ -28,7 +28,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	st := boardChromeFor(o.Theme)
 	disabled := b.ReadOnly || e.Locked
 	effective := b.Scene.AIInputNode(n)
-	simple := n.Role == whiteboard.AIPrompt || n.Role == whiteboard.AIImageInput || n.Role == whiteboard.AINote || n.Role == whiteboard.AIModel || n.Role == whiteboard.AILoRA
+	simple := n.Role == whiteboard.AIPrompt || n.Role == whiteboard.AIImageInput || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AINote || n.Role == whiteboard.AIModel || n.Role == whiteboard.AILoRA
 	details := strings.HasPrefix(effective.Connection, "comfyui") && !simple && (effective.Connection != "comfyui" || n.Role == whiteboard.AICutout)
 	columns := 2
 	if simple {
@@ -119,7 +119,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 							}
 						})
 					})
-					if n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat && n.Role != whiteboard.AICompare && n.Role != whiteboard.AICrop && n.Role != whiteboard.AIResize && n.Role != whiteboard.AIAdjust && n.Role != whiteboard.AIComposite && !(n.Role == whiteboard.AIReframe && n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai") {
+					if n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AI3DInput && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat && n.Role != whiteboard.AICompare && n.Role != whiteboard.AICrop && n.Role != whiteboard.AIResize && n.Role != whiteboard.AIAdjust && n.Role != whiteboard.AIComposite && !(n.Role == whiteboard.AIReframe && n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai") {
 						ui.Column(c.Key("identity-model")).Grow(2).MinWidth(0).Children(func() { b.aiModelField(c, o, id, n) })
 					}
 				})

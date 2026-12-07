@@ -1,144 +1,443 @@
-# 界面设计规范
+---
+version: alpha
+name: FreeFolio
+description: Quiet, neutral desktop writing and knowledge-workspace design system for pure Go + MyGo.
+---
 
-本文件是 FreeFolio 全部界面的设计基准。新增或调整界面时，按本文件的令牌、组件和检查项实现，再用快照核对，并参考 [界面核查记录](../references/ui-review.md) 做增量登记。通用原则来自 `visual-design` 技能；本文件写明它在 FreeFolio 中的具体取值和例外。两者冲突时，以本文件和 `AGENTS.md` 为准。
+# FreeFolio 界面设计规范
 
-## 适用范围
+## Overview
 
-- 适用于所有界面：`internal/app`、`cmd/freefolio`、编辑器（`internal/editor`，含白板与 AI 节点）、数据库视图（`internal/editor/dbview`）和思维导图（`internal/mindmap`）。
-- 纸面主题（`documentTheme`、`pageStyle`）的灰阶和文字颜色与界面一致。文字颜色、高亮、标注块、单元格底色等文档语义色属于用户内容，保留各自色相，深色纸面另有一套对应值。
+FreeFolio 是一套克制、安静的中性桌面写作工作台与纸面系统，基于纯 Go 与 MyGo 构建。界面约 90% 的面积使用中性灰阶与纸面底色，让用户的笔记、白板和知识内容始终处于视觉前景；层级依靠色调层次和留白建立，不靠边框、阴影或装饰。
 
-## 设计令牌
+- **适用范围**：`internal/app`、`cmd/freefolio`、编辑器（`internal/editor`，含白板与 AI 节点）、数据库视图（`internal/editor/dbview`）和思维导图（`internal/mindmap`）。
+- **纸面与语义色**：纸面主题（`documentTheme`、`pageStyle`）的灰阶和文字颜色与界面一致；文字颜色、高亮、标注块、单元格底色等文档语义色属于用户内容，保留各自色相，深色纸面另有一套对应值。
+- **代码基准与核查**：所有界面令牌集中在 `internal/app/theme.go`，界面代码不直接写颜色值；需要新颜色时先在 `theme.go` 添加令牌。通用原则来自 `visual-design` 技能，冲突时以本文件与 `AGENTS.md` 为准；增量核查记录在 [界面核查记录](../references/ui-review.md)。
 
-所有令牌集中在 `internal/app/theme.go`。界面代码不直接写颜色值；需要新颜色时，先在 `theme.go` 加令牌。
+## Colors
 
-### 颜色
+界面采用去除了冷蓝偏色的纯中性灰阶，仅以当前空间颜色作为单一强调色。系统根据当前空间色经 `spaceAccent` 在 OKLCH 空间统一明度（浅色 `L=0.46`、深色 `L=0.66`；接近灰阶时回退为 `{colors.primary}`），保证所有空间在浅色与深色窗口底色上都满足可读对比度。
 
-界面约 90% 的面积使用中性色。强调色只有一种：当前空间的颜色，由 `spaceAccent` 换算成统一明度。强调色只用于核心操作（主按钮、开关）、当前选中项和关键数据。
+```yaml
+colors:
+  primary: "#2563EB"
+  light:
+    background: "#F5F5F5"
+    surface: "#FFFFFF"
+    surface-hover: "#EBEBEB"
+    surface-pressed: "#E0E0E0"
+    border: "#D6D6D6"
+    text: "#181818"
+    text-muted: "#6A6A6A"
+    chrome-text-muted: "#666666"
+    paper: "#FFFFFF"
+    primary: "#2563EB"
+    on-primary: "#FFFFFF"
+    danger: "#DC2626"
+    warning: "#D97706"
+    success: "#16A34A"
+  dark:
+    background: "#161616"
+    surface: "#232323"
+    surface-hover: "#2E2E2E"
+    surface-pressed: "#383838"
+    border: "#3A3A3A"
+    text: "#EDEDED"
+    text-muted: "#A0A0A0"
+    paper: "#1E1E1E"
+    primary: "#5B93FF"
+    danger: "#EF4444"
+    warning: "#F59E0B"
+    success: "#22C55E"
+```
 
 | 令牌（`neutralTheme`） | 浅色 | 深色 | 用途 |
 | --- | --- | --- | --- |
-| `Background` | `#F5F5F5` | `#161616` | 窗口底色（chrome） |
-| `Surface` | `#FFFFFF` | `#232323` | 设置面板、弹窗、卡片 |
-| `SurfaceHover` | `#EBEBEB` | `#2E2E2E` | 悬停、选中的中性底色 |
-| `SurfacePressed` | `#E0E0E0` | `#383838` | 按下 |
-| `Border` | `#D6D6D6` | `#3A3A3A` | 输入框、浮层的细边 |
-| `Text` | `#181818` | `#EDEDED` | 主文字 |
-| `TextMuted` | `#6A6A6A` | `#A0A0A0` | 次要文字 |
+| `Background` | `{colors.light.background}` | `{colors.dark.background}` | 窗口底色（chrome） |
+| `Surface` | `{colors.light.surface}` | `{colors.dark.surface}` | 设置面板、弹窗、卡片 |
+| `SurfaceHover` | `{colors.light.surface-hover}` | `{colors.dark.surface-hover}` | 悬停、选中的中性底色 |
+| `SurfacePressed` | `{colors.light.surface-pressed}` | `{colors.dark.surface-pressed}` | 按下 |
+| `Border` | `{colors.light.border}` | `{colors.dark.border}` | 输入框、浮层的细边 |
+| `Text` | `{colors.light.text}` | `{colors.dark.text}` | 主文字 |
+| `TextMuted` | `{colors.light.text-muted}` | `{colors.dark.text-muted}` | 次要文字 |
 
-- 浅色窗口底色上的次要文字用 `#666666`（`lookOf`）。原因：`#6A6A6A` 在灰底叠加选中色时低于 4.5:1，由 `TestSpaceChromeContrast` 检查。
-- 选中行的强调色底色不超过 10% 不透明度（`t.Accent.Alpha(0.10)`）。
-- `Danger`、`Warning`、`Success` 只用于表示状态，不作装饰。
-- 禁止渐变、毛玻璃、高饱和色和霓虹色。
+- **强调色克制**：强调色只用于核心操作（主按钮、开关）、当前选中项和关键数据；选中行的强调色底色在浅色下不超过 10% 不透明度（`t.Accent.Alpha(0.10)`）。
+- **浅色窗口次要文字**：浅色窗口底色上的次要文字使用 `{colors.light.chrome-text-muted}`（`lookOf`），因为 `{colors.light.text-muted}` 在灰底叠加选中色时对比度低于 4.5:1（由 `TestSpaceChromeContrast` 检查）。
+- **语义状态色与外观模式**：`Danger`、`Warning`、`Success` 只用于表示状态，不作装饰；设置 → 外观提供“跟随系统 / 浅色 / 深色”，默认跟随系统（`prefs.Appearance` 为空），界面与纸面均由 `appearanceTheme` 统一决定深浅。
 
-### 圆角
+## Typography
 
-| 常量 | 值 | 用途 |
-| --- | --- | --- |
-| `controlRadius` | 8 | 按钮、输入框、行、提示条 |
-| `panelRadius` | 16 | 面板、卡片、提示框、设置面板 |
-| `dialogRadius` | 24 | 命令栏、新建栏等浮动对话框 |
+字阶采用清晰的字号与字重对比：标题加粗加深使用 `{colors.light.text}` / `{colors.dark.text}`，正文保持常规字重，次要信息使用 `TextMuted`。最大字重不超过 600，不使用小于 11 的字号。
 
-圆角取值范围为 8–40；胶囊形用 `Radius(999)`。
+```yaml
+typography:
+  page-title:
+    fontFamily: system-ui
+    fontSize: 28px
+    fontWeight: 600
+    lineHeight: 1.25
+  modal-title:
+    fontFamily: system-ui
+    fontSize: 16px
+    fontWeight: 600
+    lineHeight: 1.35
+  section-title:
+    fontFamily: system-ui
+    fontSize: 15px
+    fontWeight: 600
+    lineHeight: 1.4
+  note-list-title:
+    fontFamily: system-ui
+    fontSize: 15.5px
+    fontWeight: 400
+    lineHeight: 1.35
+  card-title:
+    fontFamily: system-ui
+    fontSize: 14px
+    fontWeight: 600
+    lineHeight: 1.35
+  body:
+    fontFamily: system-ui
+    fontSize: 14px
+    fontWeight: 400
+    lineHeight: 1.45
+  caption:
+    fontFamily: system-ui
+    fontSize: 13px
+    fontWeight: 400
+    lineHeight: 1.45
+  badge:
+    fontFamily: system-ui
+    fontSize: 12px
+    fontWeight: 500
+    lineHeight: 1.2
+  meta:
+    fontFamily: system-ui
+    fontSize: 11.5px
+    fontWeight: 400
+    lineHeight: 1.2
+```
 
-### 阴影
+| 层级 | 字号 / 字重 | 颜色 | 对应角色 |
+| --- | --- | --- | --- |
+| 页面标题（`settingsHeading`） | 28 / 600 | `Text` | 设置页主标题 |
+| 弹窗标题（`modalHeader`） | 16 / 600 | `Text` | 弹窗与 AI 全部设置标题 |
+| 分组标题（`settingsSection`） | 15 / 600 | `Text` | 设置分组标题、搜索空间分组标题 |
+| 摘要列表标题 | 15.5 / 400 | `Text` | 笔记列表摘要模式标题 |
+| 卡片标题 | 14 / 600 | `Text` | AI 节点卡片标题、参数分组标题 |
+| 行标签、列表项 | 14 / 400 | `Text` | 设置行、列表项、搜索文件标题 |
+| 行内数据、说明 | 13 / 400 | `TextMuted` | 辅助说明、字段标签、搜索正文摘要 |
+| 徽标、计数 | 12 / 500 | 对应色 | 状态徽标、摘要模式正文摘录 |
+| 日期与标签 | 11.5 / 400 | `TextMuted` | 笔记列表日期与标签 |
 
-- 原位放置的卡片和面板不用阴影。
-- 只有浮在内容上方的元素用阴影：菜单、浮层、弹窗、拖动中的行和提示。写法统一为 `Shadow(0, 8, 24, 0, floatShadow(t))`，每个元素只有一层。
+- **字体粗细选择**：展示真实可用字重，预览与已保存选择分开；命名样式不同但 OS/2 字重相同的旧式中文字体分别选择实际字形。
 
-### 间距
+## Layout
 
-- 所有字面间距（`Padding*`、`Margin*`、`Gap`）取 4 的整数倍。
-- 按窗口尺寸计算的间距用 `grid4(...)` 向下取整到 4 的倍数。
-- FreeFolio 自己的间距是常规取值的 1.5 倍。常用档位：4、8、12、16、20、24、32、48。
-- MyGo 的 `Theme.Spacing` 保持默认值 4（`chromeSpacing`）。原因：MyGo 用同一单位决定复选框、滑块、取色器和表格行的尺寸，调大会放大控件本身，而不是控件周围的留白。
+FreeFolio 以 4px 为基本网格单位，采用常规界面 1.5 倍的宽松留白节奏；通过自适应分栏为写作正文保留充裕的阅读空间。
 
-### 字体
+```yaml
+spacing:
+  unit: 4px
+  xs: 4px
+  sm: 8px
+  md: 12px
+  lg: 16px
+  card-x: 20px
+  xl: 24px
+  2xl: 32px
+  3xl: 48px
+```
 
-| 层级 | 字号 / 字重 | 颜色 |
-| --- | --- | --- |
-| 页面标题（`settingsHeading`） | 24 / 600 | `Text` |
-| 分组标题（`settingsSection`） | 15 / 600 | `Text` |
-| 行标签、列表项 | 14 / 400 | `Text` |
-| 行内数据、说明 | 13 / 400 | `TextMuted` |
-| 徽标、计数 | 12 / 500 | 对应色 |
+### 网格与间距
 
-标题加粗、加深；正文用常规字重和更浅的颜色。字重不超过 600，不用小于 11 的字号。
+- 所有字面间距（`Padding*`、`Margin*`、`Gap`）取 `{spacing.unit}`（4）的整数倍；按窗口尺寸计算的间距用 `grid4(...)` 向下取整到 4 的倍数。
+- FreeFolio 常用留白档位为 4、8、12、16、20、24、32、48。
+- MyGo 的 `Theme.Spacing` 保持默认值 4（`chromeSpacing`）；MyGo 用同一单位决定复选框、滑块、取色器和表格行的尺寸，调大会放大控件本身而非控件周围留白。
 
-## 布局规则
+### 空间导航与笔记列表
 
-- 空间导航在可用宽度足够时采用分类、笔记列表、正文三栏，否则列表与文件树共用侧栏，保持两栏。三栏下可点击笔记列表右上角收起图标或向侧边栏方向拖过阈值（160 DIP）主动收起列表回到两栏，保留偏好宽度；展开按钮在侧栏工具栏恢复三栏。OneBot 与分屏先预留宽度，正文不得被固定三栏挤压。普通收起保留 48 DIP 窄导航，完整专注模式隐藏导航
-- 笔记列表默认宽 300 DIP，可调 240–960 DIP；空间侧栏最大 800 DIP，并为正文保留至少 400 DIP。摘要行 88 DIP（标题 15.5/400 主文字色，摘要 12/400 柔化次要色，日期与标签 11.5）、紧凑行 36 DIP；列表右键重命名在列表行内直接编辑；默认仅显示侧栏当前选中文件夹，顶部选择“全部文件夹”时显示全部文件
-- 侧边栏、笔记列表与正文之间的分界处不显示拖动指示条，保留调宽光标、键盘焦点和调宽操作；已置顶的笔记在日期前显示 14 DIP 的 Solar `pin` 图标，使用 `t.TextMuted`，摘要列表和紧凑列表一致
-- 侧边栏收起后，由窄导航栏的“展开导航栏”按钮恢复，普通文档与分屏标题栏不重复放置展开按钮。侧栏导航工具栏保留左右 20 DIP 内边距，“展开笔记列表”按钮固定 30×30 DIP；空间不足时“常用入口”文字缩短，完整名称保留悬停提示
-- 笔记列表收起/展开使用 Lucide `chevron-first`/`chevron-last`，文档目录收起/展开使用 Solar `alt-arrow-left`/`alt-arrow-right`；箭头指向面板去向：收起指向停靠边，展开指向正文。侧边栏仍用 `panel-left/right-close/open`
-- 笔记列表刷新时保留现有行和滚动位置，只在首次加载、尚无结果时显示加载状态；加载完成前不显示“没有符合搜索的项目”
-- 笔记列表相邻行保留 8 DIP 间距，使选中和悬停背景彼此分开；摘要与紧凑模式一致，行内点击区域不缩小
-- 代码块悬停时右上角依次为“自动换行”“复制”和仅图标的“剪切”（Solar `scissors`，24×22 DIP，悬停使用 `e.page.Hover` 底色）；剪切仅剪走代码正文并保留代码块结构与语言，只读页面不显示剪切。按下鼠标但未拖动时，代码块、表格、分栏等悬停控件保持显示，拖出选区后才隐藏
-- 字体粗细选择展示真实可用字重，预览与已保存选择分开。命名样式不同但 OS/2 字重相同的旧式中文字体应分别选择实际字形
-
-- 一个区域只有一层表面，不嵌套卡片。
-- 设置页：页面放在窗口灰底上，每组设置是一张白色卡片（`settingsCard`，`panelRadius`，`Padding(4, 20)`）。层级依次为页面标题（28/600）、分组标题（15/600）、卡片、行。卡片内各行之间用 `settingsSeparator` 画一条内缩细线，便于逐行浏览长列表。
-- 长设置页（云端同步、GitHub 同步）顶部用 `settingsOverview` 状态卡：大号标题、状态说明、主开关和主要操作。不常用的选项放在卡片末尾的 `settingsDisclosure`（“更多选项”）后面。
-- 侧边栏底部空间栏使用独立底板：`t.Surface` 底色、`t.Border` 细边、`panelRadius`，和侧边栏灰底明显区分。侧边栏收起为窄导航栏时，同一底板改为竖排空间切换与新建条，放在设置按钮上方，方便随时切换和新建空间。
+- 空间导航在可用宽度足够时采用分类、笔记列表、正文三栏，否则列表与文件树共用侧栏保持两栏；三栏下点击笔记列表右上角收起图标或向侧边栏方向拖过阈值（160 DIP）主动收起列表回到两栏，保留偏好宽度，展开按钮在侧栏工具栏恢复三栏。OneBot 与分屏先预留宽度，正文不得被固定三栏挤压。普通收起保留 48 DIP 窄导航，完整专注模式隐藏导航。
+- 笔记列表默认宽 300 DIP，可调 240–960 DIP；空间侧栏最大 800 DIP，并为正文保留至少 400 DIP。摘要行 88 DIP（标题 15.5/400 主文字色，摘要 12/400 柔化次要色，日期与标签 11.5），紧凑行 36 DIP；列表右键重命名在列表行内直接编辑；默认仅显示侧栏当前选中文件夹，顶部选择“全部文件夹”时显示全部文件。
+- 笔记列表相邻行保留 `{spacing.sm}`（8 DIP）间距，使选中和悬停背景彼此分开；摘要与紧凑模式一致，行内点击区域不缩小。
+- 侧边栏、笔记列表与正文之间的分界处不显示拖动指示条，保留调宽光标、键盘焦点和调宽操作；已置顶的笔记在日期前显示 14 DIP 的 Solar `pin` 图标，使用 `t.TextMuted`，摘要列表和紧凑列表一致。
+- 侧边栏收起后，由窄导航栏的“展开导航栏”按钮恢复，普通文档与分屏标题栏不重复放置展开按钮；侧栏导航工具栏保留左右 `{spacing.card-x}`（20 DIP）内边距，“展开笔记列表”按钮固定 30×30 DIP；空间不足时“常用入口”文字缩短，完整名称保留悬停提示。
+- 笔记列表刷新时保留现有行和滚动位置，只在首次加载、尚无结果时显示加载状态；加载完成前不显示“没有符合搜索的项目”。
+- 侧边栏底部空间栏使用独立底板：`t.Surface` 底色、`t.Border` 细边、`{rounded.panel}`，与侧边栏灰底区分；侧边栏收起为窄导航栏时，同一底板改为竖排空间切换与新建条，放在设置按钮上方。
 - 收藏网格最多占窗口高度的 30%，超出时在网格内滚动，不挤占空间标题、文件树和空间栏。
-- 弹窗：统一使用 `modal_chrome.go` 的 `styleModalPanel`（`t.Background`、`panelRadius`、`Padding(20)`、`1px t.Border`、`floatShadow`）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、圆角 12）与状态条 `modalBanner`，中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
-- 不嵌套卡片。弹窗内的分组用底色深浅区分，不再加边框。
+
+### 设置页
+
+- 页面放在窗口灰底上，每组设置是一张白色卡片（`settingsCard`，`{rounded.panel}`，`Padding(4, 20)`）。层级依次为页面标题（28/600）、分组标题（15/600）、卡片、行；卡片内各行之间用 `settingsSeparator` 画一条内缩细线。
+- 长设置页（云端同步、GitHub 同步）顶部用 `settingsOverview` 状态卡（大号标题、状态说明、主开关和主要操作），不常用选项放在卡片末尾的 `settingsDisclosure`（“更多选项”）后面。
+- 设置页的行与页面标题左对齐，不加左右内边距：
+  - `settingRow(c, key, label, note, control)`：常规行；`note` 只作为悬停提示和无障碍描述，不在页面上显示。
+  - `settingDetailRow(c, key, label, detail, control)`：标签下方常显一行，只用于数据（路径、账号、状态）、警示和控件不可用的原因。
+  - `toggleRow`：开关行，`note` 规则同 `settingRow`。
+- 有底色的提示条（`settingsBanner` 或带色条）使用 `{rounded.control}`，内边距为 `Padding(12, 16)`。
+
+### 弹窗与文件浏览
+
+- 弹窗统一使用 `internal/app/modal_chrome.go` 的 `styleModalPanel`（`t.Background`、`{rounded.panel}`、`Padding(20)`、`1px t.Border`、`floatShadow`）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
+- 文件浏览模式的标签在可用空间足够时完整显示标题，宽度计算须包含选中字重、内边距、间距和关闭按钮；空间不足时保留横向滚动，打开文件按钮始终可见。
+
+### 表面分层规则
+
+- 一个区域只有一层表面，不嵌套卡片；弹窗内的分组用底色深浅区分，不再加边框。
 - 有底色的元素不同时加边框；浮层和输入框除外。
 - 分组之间不加分割线，用留白和卡片区分；分割线只用于卡片内的行之间。
-- 文件浏览模式的标签在可用空间足够时完整显示标题，宽度计算须包含选中字重、内边距、间距和关闭按钮；空间不足时保留横向滚动，打开文件按钮始终可见。
-- 不用“底色方块 + 图标”的装饰图标块。图标直接放在 24×24 的透明区域中。
-- 设置页的行与页面标题左对齐，不加左右内边距：
-  - `settingRow(c, key, label, note, control)`：常规行。`note` 只作为悬停提示和无障碍描述，不在页面上显示。
-  - `settingDetailRow(c, key, label, detail, control)`：标签下方常显一行，只用于数据（路径、账号、状态）、警示和控件不可用的原因。
-  - `toggleRow`：开关行，`note` 的规则同 `settingRow`。
-- 有底色的提示条（`settingsBanner` 或带色条）使用 `controlRadius`，内边距为 `Padding(12, 16)`。
+- 不用“底色方块 + 图标”的装饰图标块；图标直接放在 24×24 的透明区域中。
 
-## 编辑器与白板
+## Elevation & Depth
 
-- 笔记属性使用紧凑的三列布局：类型图标、属性名、属性值。名称和值左对齐，悬停不改变内边距或高度。删除和移除项仅在悬停或聚焦时显示；日期值直接打开日历，标签区域直接打开候选列表。属性浮层宽 272 DIP，按窗口限制缩小，使用 12 DIP 内边距和 16 DIP 圆角。
-- 打开或切换笔记时，先完成属性区的实际高度测量，再一起显示属性与正文；正文首次显示后不因高度校准而跳动，焦点在显示后交给文档。
-- 搜索结果按空间、文件夹组织，空间用 15/600、文件夹用 13/400、文件标题用 14/400、正文摘要用 13/400。分组用留白，不套卡片；结果行不重复路径，完整路径保留悬停提示。选中底色直接落在结果行，键盘导航不选择分组标题。
+界面主要依靠色调分层（灰底窗口与纯白表面、纸面对比）建立静态深度，原位放置的卡片和面板不使用阴影，悬停状态与分段控件选中项也不用阴影。
 
-- 浮层统一使用编辑器包内的 `floatShadow(dark)`，写法为 `Shadow(0, 8, 24, 0, floatShadow(...))`。原位卡片、悬停状态和分段控件的选中项不用阴影，只有拖动中的元素可以有阴影。
-- 白板浮动面板（`boardSurface`）使用纸面白色、`t.Border` 细边、圆角 12。样式面板宽度为 `boardStylePanelW`（248），内边距 16，保证一行色块不溢出。
-- AI 节点卡片：
-  - 白色底、1px 中性边框，选中或运行时为 2px 强调色边框；节点静止时不画阴影。
-  - 标题栏和状态栏与卡片同色，不画色带和分割线。标题区是角色图标（强调色，不加底块）加标题（14/600）。
-  - 所有节点类型共用一种强调色。端口和连线保留类型色（`aiTypeColor`），用于区分文本、图片、视频和模型。
-  - 几何常量见 `board_ai_graph.go`：标题栏 44、端口行 24、状态栏 28、内边距 16、圆角 12；节点内控件行间距 8。新节点的默认尺寸（`whiteboard.AINodeSize`）要比最小高度多留一个端口行，保证连线后节点不长高。
-- “全部设置”面板分三部分：
+- **单一浮动阴影**：只有浮在内容上方的元素（菜单、浮层、弹窗、拖动中的行和提示）使用阴影，写法统一为 `Shadow(0, 8, 24, 0, floatShadow(t))`（浅色 `rgba(0,0,0,0.10)`、深色 `rgba(0,0,0,0.40)`；编辑器包内使用 `floatShadow(dark)`），每个元素只有一层。
+
+## Shapes
+
+圆角按控件、卡片、面板、对话框四级递增（取值范围 8–40px），胶囊形使用 `999px`。面板与工具栏的折叠方向图标统一指向面板移动的目标方向。
+
+```yaml
+rounded:
+  control: 8px
+  card: 12px
+  panel: 16px
+  dialog: 24px
+  full: 999px
+```
+
+| 常量 / 用途 | 令牌 | 值 | 适用对象 |
+| --- | --- | --- | --- |
+| `controlRadius` | `{rounded.control}` | 8px | 按钮、输入框、列表行、提示条 |
+| 卡片圆角 | `{rounded.card}` | 12px | `modalCard`、白板浮动面板、AI 节点卡片 |
+| `panelRadius` | `{rounded.panel}` | 16px | 设置卡片、空间栏底板、属性浮层、弹窗面板 |
+| `dialogRadius` | `{rounded.dialog}` | 24px | 命令栏、新建栏等浮动对话框 |
+| 胶囊圆角 | `{rounded.full}` | 999px | 胶囊标签、状态圆点 |
+
+- **方向性图标**：侧边栏收起/展开使用成对的 Lucide `panel-left-close/open` 或 `panel-right-close/open`；笔记列表收起/展开使用 Lucide `chevron-first/last`；文档目录收起/展开使用 Solar `alt-arrow-left/right`。箭头始终指向面板去向（收起指向停靠边，展开指向正文）。
+
+## Motion & Micro-interaction
+
+动效克制且干脆，仅用于传达焦点切换、悬停显露与通知进场；所有过渡时长控制在 120–250 ms，采用 `ui.EaseOut` 或线性曲线，避免弹跳和多余修饰。
+
+| 动效名称 | 代码常量 / 位置 | 时长 | 延迟 | 曲线 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `resize-grip` | `resizeGripFade` | 120ms | 0ms | `linear` | 分栏调宽指示条显隐 |
+| `intent-reveal` | `revealOnIntent` | 150ms | 0ms | `ease-out` | 悬停或焦点进入行内显露次要操作 |
+| `state-change` | 常规状态切换 | 180ms | 0ms | `ease-out` | 控件与选中状态过渡 |
+| `surface-enter` | `toastEnter`、`bannerEnter` | 200ms | 0ms | `ease-out` | 提示条与更新卡片进场 |
+
+- **克制与无障碍**：不使用弹簧回弹、放大弹出或悬停上浮；入场位移不超过 8 DIP，缩放不小于 0.96（参见 `toastEnter`、`bannerEnter`）；严格遵守系统的“减弱动态效果”设置（`motionReduced`）。
+- **按意图显露操作**：次要操作使用 `revealOnIntent(row, actions)`，指针悬停在行上或键盘焦点进入行内时才显示，控件仍保留在 Tab 焦点顺序中（例如空间列表的编辑、显示、移除按钮，空间库卡片的拖动和菜单，OneBot 历史中的删除按钮）。
+- **文档图片交互**：打开文档或指针悬停时不显示任何控件；用户点击图片或键盘聚焦到图片后，才显示尺寸手柄和“放大查看”；光标离开图片即收起（`imageChosen`）。
+- **代码块悬停控件**：悬停时右上角依次为“自动换行”“复制”和仅图标的“剪切”（Solar `scissors`，24×22 DIP，悬停使用 `e.page.Hover` 底色）；剪切仅剪走代码正文并保留代码块结构与语言，只读页面不显示剪切。按下鼠标但未拖动时，代码块、表格、分栏等悬停控件保持显示，拖出选区后才隐藏。
+- **工具栏按钮与多级菜单**：标题栏、列表栏和侧边栏工具栏的图标按钮为 30×30，彼此间距为 0；标准三点菜单使用 `iconButton(..., iconEllipsis, ...).Role(ui.RoleMenuButton)`，不在头栏混用带边框的 `"…"` 按钮；客户端窗口按钮间距为 8（`windowButtonsWidth`）。多级菜单使用 MyGo 的 `Menu.Submenu`（安全三角区与 300 ms `menuAimGrace` 保持打开；MyGo 当前未开启打开延时，在不修改依赖的前提下暂不实现）。
+
+## Voice & Content Strategy
+
+界面文案采用 ASD-STE100 受控表达原则，写清当前结论与可执行动作，不堆砌解释性背景。
+
+- **精简原则**：不写标语、副标题、页面说明、次级标签和键盘提示条；对理解有帮助的解释改为悬停提示，并用 `.Description(...)` 提供给辅助技术。
+- **必须保留的内容**：风险、限制、不可逆后果、错误原因、费用提示、隐私提示、控件不可用的原因，以及可选资源的用途、大小、依赖和限制（见 `AGENTS.md`）。
+- **空状态与标点**：空状态只显示一行状态文字和对应操作，不写引导段落。UI 文案（按钮、菜单、提示、说明、状态）中英文均不用句号：去掉句末标点，句内句号按语义改为逗号、分号或换行（网址、路径、版本号、小数中的点及用户文档内容不改写）。
+- **国际化与测试**：界面文字使用 `i18n.T("中文")`，英文补在所属领域的 `internal/i18n/en_<领域>.go`（共用放 `en_common.go`）；删除界面文字后同步删除译文，并运行 `gofmt` 与 `go test ./internal/i18n`。
+
+## Components
+
+```yaml
+components:
+  button-primary:
+    backgroundColor: "{colors.light.primary}"
+    textColor: "{colors.light.on-primary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "{spacing.sm}"
+    height: 32px
+  button-quiet:
+    backgroundColor: "{colors.light.surface-hover}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.badge}"
+    rounded: "{rounded.control}"
+    padding: "{spacing.sm}"
+    height: 28px
+  button-quiet-pressed:
+    backgroundColor: "{colors.light.surface-pressed}"
+    textColor: "{colors.light.text}"
+    rounded: "{rounded.control}"
+    height: 28px
+  button-quiet-dark:
+    backgroundColor: "{colors.dark.surface-hover}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.badge}"
+    rounded: "{rounded.control}"
+    height: 28px
+  button-quiet-pressed-dark:
+    backgroundColor: "{colors.dark.surface-pressed}"
+    textColor: "{colors.dark.text}"
+    rounded: "{rounded.control}"
+    height: 28px
+  button-icon:
+    size: 30px
+    rounded: "{rounded.control}"
+  sidebar-chrome:
+    backgroundColor: "{colors.light.background}"
+    textColor: "{colors.light.chrome-text-muted}"
+    typography: "{typography.body}"
+    padding: "{spacing.card-x}"
+  sidebar-chrome-dark:
+    backgroundColor: "{colors.dark.background}"
+    textColor: "{colors.dark.primary}"
+    typography: "{typography.body}"
+    padding: "{spacing.card-x}"
+  settings-card:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.panel}"
+    padding: "{spacing.card-x}"
+  settings-card-dark:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.body}"
+    rounded: "{rounded.panel}"
+    padding: "{spacing.card-x}"
+  settings-separator:
+    backgroundColor: "{colors.light.border}"
+    height: 1px
+  settings-separator-dark:
+    backgroundColor: "{colors.dark.border}"
+    height: 1px
+  modal-panel:
+    backgroundColor: "{colors.light.background}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.modal-title}"
+    rounded: "{rounded.panel}"
+    padding: "{spacing.card-x}"
+  modal-panel-dark:
+    backgroundColor: "{colors.dark.background}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.modal-title}"
+    rounded: "{rounded.panel}"
+    padding: "{spacing.card-x}"
+  modal-card:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.text-muted}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.lg}"
+  modal-card-dark:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.text-muted}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.lg}"
+  banner-info:
+    backgroundColor: "{colors.light.surface-hover}"
+    textColor: "{colors.light.text-muted}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.control}"
+    padding: "{spacing.md}"
+  banner-danger:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.danger}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.control}"
+    padding: "{spacing.md}"
+  banner-danger-dark:
+    backgroundColor: "{colors.dark.background}"
+    textColor: "{colors.dark.danger}"
+    typography: "{typography.caption}"
+    rounded: "{rounded.control}"
+    padding: "{spacing.md}"
+  status-warning:
+    backgroundColor: "{colors.light.warning}"
+    rounded: "{rounded.full}"
+    size: 8px
+  status-warning-dark:
+    backgroundColor: "{colors.dark.warning}"
+    rounded: "{rounded.full}"
+    size: 8px
+  status-success:
+    backgroundColor: "{colors.light.success}"
+    rounded: "{rounded.full}"
+    size: 8px
+  status-success-dark:
+    backgroundColor: "{colors.dark.success}"
+    rounded: "{rounded.full}"
+    size: 8px
+  editor-paper:
+    backgroundColor: "{colors.light.paper}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.body}"
+  editor-paper-dark:
+    backgroundColor: "{colors.dark.paper}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.body}"
+  ai-node-card:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.card-title}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.lg}"
+  ai-node-card-dark:
+    backgroundColor: "{colors.dark.surface}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.card-title}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.lg}"
+  board-style-panel:
+    backgroundColor: "{colors.light.surface}"
+    textColor: "{colors.light.text}"
+    rounded: "{rounded.card}"
+    padding: "{spacing.lg}"
+    width: 248px
+```
+
+新增或调整界面时直接复用下列标准原语，不重新拼接样式：
+
+| 文件 | 原语 / 组件 | 用途 |
+| --- | --- | --- |
+| `internal/app/modal_chrome.go` | `styleModalPanel`、`modalHeader`、`modalCard`、`modalBanner` | 弹窗面板、固定顶栏、无边框分组白卡与状态条 |
+| `internal/app/modal_chrome.go` | `quietTextButton`、`quietReorderButtons` | 弱化次要文字按钮与紧凑排序箭头按钮 |
+| `internal/app/settings.go` | `settingsHeading`、`settingsSection`、`settingsGroup`、`settingsCard`、`settingsSeparator`、`settingsOverview`、`settingsBanner`、`settingRow`、`settingDetailRow`、`toggleRow` | 设置页标题、分组、白卡、内缩分隔线与开关行 |
+| `internal/app/brand.go` | `quietButton`、`shellAction`、`iconButton` | 标题栏/侧边栏 30×30 静默图标按钮与标准三点菜单 |
+| `internal/editor/board_style.go` | `floatShadow`、`boardSurface`、`boardStylePanelW`、`boardSegmented`、`aiNodePalette` | 白板浮层阴影、面板底板、分段开关与 AI 节点中性配色 |
+| `internal/editor/board_ai_view.go` | `aiField`、`aiPropSection`、`aiFieldHeight` | 白板 AI 节点表单字段、分组标题与固定控件高度（32） |
+
+## Do's and Don'ts
+
+- **Do** 让 90% 的界面保持中性灰阶与纸面底色，仅将空间强调色用于核心操作、选中项与关键数据。
+- **Do** 在代码中使用 `internal/app/theme.go` 的设计令牌与现有 UI 原语，并保持全界面 ≥ 4.5:1 的对比度。
+- **Do** 用 4 的整数倍间距与色调层级组织画面，保留风险、限制、费用、隐私与不可用原因说明。
+- **Do** 遵守系统的“减弱动态效果”设置（`motionReduced`），并在悬停或键盘聚焦时才显露次要行操作。
+- **Don't** 使用渐变、毛玻璃、高饱和色、霓虹色或在界面代码中硬编码原始色值。
+- **Don't** 嵌套卡片、给原位卡片或悬停态加阴影，或给有底色的分组再加边框（浮层与输入框除外）。
+- **Don't** 在分组之间画分割线，或使用“底色方块 + 图标”的装饰图标块。
+- **Don't** 使用超过 600 的字重或小于 11 的字号，也不使用弹簧回弹、放大弹出或悬停上浮动画。
+- **Don't** 在 UI 文案中写宣传副标题、引导废话或在按钮、菜单、状态与说明末尾加句号。
+
+## Editor & Whiteboard
+
+### 笔记属性与搜索
+
+- **笔记属性**：使用紧凑的三列布局（类型图标、属性名、属性值），名称和值左对齐，悬停不改变内边距或高度。删除和移除项仅在悬停或聚焦时显示；日期值直接打开日历，标签区域直接打开候选列表。属性浮层宽 272 DIP，按窗口限制缩小，使用 12 DIP 内边距和 `{rounded.panel}`（16 DIP）圆角。
+- **显示时序**：打开或切换笔记时，先完成属性区的实际高度测量，再一起显示属性与正文；正文首次显示后不因高度校准而跳动，焦点在显示后交给文档。
+- **搜索结果**：按空间、文件夹组织，空间用 15/600、文件夹用 13/400、文件标题用 14/400、正文摘要用 13/400。分组用留白不套卡片；结果行不重复路径，完整路径保留悬停提示；选中底色直接落在结果行，键盘导航不选择分组标题。
+
+### 白板与 AI 节点
+
+- **浮动面板**：白板浮动面板（`boardSurface`）使用纸面白色、`t.Border` 细边、`{rounded.card}`（12 DIP）。样式面板宽度为 `boardStylePanelW`（248 DIP），内边距 16 DIP，保证一行色块不溢出。
+- **AI 节点卡片**：白色底、1px 中性边框，选中或运行时为 2px 强调色边框，节点静止时不画阴影；标题栏和状态栏与卡片同色，不画色带和分割线；标题区为角色图标（强调色，不加底块）加标题（14/600）。所有节点类型共用一种强调色，端口和连线保留类型色（`aiTypeColor`）以区分文本、图片、视频和模型。
+- **AI 节点几何**：常量见 `internal/editor/board_ai_graph.go`（标题栏 44、端口行 24、状态栏 28、内边距 16、圆角 12；节点内控件行间距 8）。新节点的默认尺寸（`whiteboard.AINodeSize`）比最小高度多留一个端口行，保证连线后节点不长高。
+- **“全部设置”面板**：
   - 标题栏：角色图标、类型名称（16/600）、“常用设置 / 模型参数”分段切换、关闭按钮。
-  - 中间：分栏表单，栏间距 32。每个字段由 `aiField` 生成，标签（13，次要色）在上、控件在下，间距 8，控件高 `aiFieldHeight`（32）；字段间距 16，分组间距 24，分组标题 14/600。
+  - 中间：分栏表单，栏间距 32；每个字段由 `aiField` 生成，标签（13，次要色）在上、控件在下，间距 8，控件高 `aiFieldHeight`（32）；字段间距 16，分组间距 24，分组标题 14/600。
   - 底部操作栏：灰底，按钮右对齐，主操作“运行节点”放在最后。
-  - 窗口较矮时按高度依次收紧间距；高度低于 600 时改为标签在左、控件占 50%，并隐藏底部操作栏。
+  - 矮窗回退：窗口较矮时按高度依次收紧间距；高度低于 600 时改为标签在左、控件占 50%，并隐藏底部操作栏。
+- **3D 节点与原生预览**：3D 节点的短窗口布局使用标签在上、控件全宽，避免三列中的英文标签逐字换行；多视图网址用 24 DIP 高输入框和 4 DIP 间隔，八个视角完整可达；高度低于 600 时，费用提示横跨三栏，任务清除位于标题栏；结果查看与导出沿用节点卡片和节点操作栏，不在短面板内重复展开历史。原生 3D 预览沿用窗口主题、`{rounded.panel}` 和 12/16 DIP 留白，工具栏可换行，画布支持鼠标与键盘操作；加载、失败和模型面数单独显示，解析失败时仍允许导出原文件。
 
-- 3D 节点的短窗口布局使用标签在上、控件全宽，避免三列中的英文标签逐字换行；多视图网址用 24 DIP 高输入框和 4 DIP 间隔，八个视角完整可达。高度低于 600 时，费用提示横跨三栏，任务清除位于标题栏；结果查看与导出沿用节点卡片和节点操作栏，不在短面板内重复展开历史。
-- 原生 3D 预览沿用窗口主题、`panelRadius` 和 12/16 DIP 留白；工具栏可换行，画布支持鼠标与键盘操作。加载、失败和模型面数单独显示，解析失败时仍允许导出原文件。
-
-## 文案
-
-- 不写标语、副标题、页面说明、次级标签和键盘提示条。
-- 下列内容保留在页面上：风险、限制、不可逆后果、错误原因、费用提示、隐私提示，以及控件不可用的原因。
-- 对理解有帮助的解释改为悬停提示，并用 `.Description(...)` 提供给辅助技术。
-- 空状态只显示一行状态文字和对应操作，不写引导段落。
-- 可选资源保留用途、大小、依赖和限制（见 `AGENTS.md`）。
-- 删除界面文字后，同步删除 `internal/i18n/en_*.go` 中的译文，并运行 `gofmt` 和 `go test ./internal/i18n`。
-
-## 交互
-
-- 次要操作按意图显示：用 `revealOnIntent(row, actions)`。指针悬停在行上或键盘焦点进入行内时才显示，控件仍保留在 Tab 焦点顺序中。现有示例：空间列表的编辑、显示、移除按钮，空间库卡片的拖动和菜单，OneBot 历史中的删除按钮。
-- 文档里的图片：打开文档或指针悬停时不显示任何控件。用户点击图片（或用键盘把焦点移到图片上）后，才显示尺寸手柄和“放大查看”；光标离开图片即收起（`imageChosen`）。
-- 外观模式：设置 → 外观提供“跟随系统 / 浅色 / 深色”，默认跟随系统（`prefs.Appearance` 为空）。界面和纸面都由 `appearanceTheme` 统一决定深浅。
-- 多级菜单使用 MyGo 的 `Menu.Submenu`。MyGo 已实现安全三角区，并在指针朝子菜单移动时保持子菜单打开 300 ms（`menuAimGrace`）。MyGo v0.10.0 没有开启延时；在不修改依赖的前提下，这一项暂不实现。
-- 标题栏、列表栏和侧边栏工具栏的图标按钮为 30×30，彼此间距为 0。标准三点菜单使用 `iconButton(..., iconEllipsis, ...).Role(ui.RoleMenuButton)`，不在头栏混用带边框的 `"…"` 按钮。客户端窗口按钮的间距为 8，宽度常量是 `windowButtonsWidth`。
-
-## 动效
-
-- 时长 150–250 ms，曲线为 `ui.EaseOut` 或线性。
-- 不用弹簧回弹、放大弹出或悬停上浮。入场位移不超过 8 DIP，缩放不小于 0.96（参见 `toastEnter`、`bannerEnter`）。
-- 遵守系统的“减弱动态效果”设置（`motionReduced`）。
-
-## 已知例外
+## Known Exceptions
 
 | 位置 | 例外 | 原因 |
 | --- | --- | --- |
@@ -152,12 +451,13 @@
 | 文档封面 | 渐变 | 用户选择的文档内容 |
 | 带排版复制的内容预览 | 固定浅色纸面 | 与发布副本的文字颜色一致，弹窗外观仍跟随应用 |
 
-## 验收
+## Verification
 
-1. 生成快照：把 `FREEFOLIO_SNAPSHOT` 设为仓库内 `_temp/shots` 的绝对路径，运行 `CGO_ENABLED=0 go test ./internal/app -run Snapshot`。
-2. 至少查看受影响界面的浅色、深色和窄窗口快照，逐项核对：
+1. **生成快照**：把 `FREEFOLIO_SNAPSHOT` 设为仓库内 `_temp/shots` 的绝对路径，运行 `CGO_ENABLED=0 go test ./internal/app -run Snapshot`。
+2. **目检核对**：至少查看受影响界面的浅色、深色和窄窗口快照，逐项核对：
    - 与页面标题左对齐，没有残留的旧内边距；
    - 没有文字被截断、换行异常或遮挡；
    - 没有套框、分割线或装饰图标块；
    - 强调色只出现在核心操作和选中项上。
-3. 标题栏、设置页和 OneBot 面板有几何断言测试，例如 `titlebar_test.go`、`TestFixedSettingsFitMinimumWindow`、`TestOneBotCardMatchesEditorCardHeight`。调整间距导致这些测试失败时，先判断是否违反了其约束（可达、居中、最小窗口可用）。只有确认是本次有意的间距变化时，才更新测试的取值。
+3. **几何断言测试**：标题栏、设置页和 OneBot 面板有几何断言测试（如 `titlebar_test.go`、`TestFixedSettingsFitMinimumWindow`、`TestOneBotCardMatchesEditorCardHeight`）。调整间距导致失败时，先判断是否违反了可达、居中或最小窗口可用约束；仅当确认是本次有意调整时，才更新测试取值。
+4. **设计文档校验**：修改本文件的令牌或章节结构后，运行 `bunx @google/design.md lint docs/ui-design.md`（或 `npx --package=@google/design.md designmd lint docs/ui-design.md`）确认 `errors: 0` 且 `warnings: 0`。

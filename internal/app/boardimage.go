@@ -45,8 +45,29 @@ type boardImageWindow struct {
 	nodeID                                         string
 	image                                          *editor.ImageAnnotation
 	editing, loading, saving, closed, confirmClose bool
+	pinned                                         bool
 	savedRevision                                  uint64
 	err, message                                   string
+}
+
+// viewerPinButton renders the always-on-top toggle shared by floating image
+// and 3D preview windows so both use the same size, spacing and accent state.
+func viewerPinButton(c *ui.Context, key string, pinned bool) ui.Element {
+	t := c.Theme()
+	label := i18n.T("置顶窗口")
+	if pinned {
+		label = i18n.T("取消置顶")
+	}
+	return quietButton(c, key, func(b ui.Element) ui.Element {
+		b = b.Size(30, 30).Padding(0).Center().Radius(controlRadius).
+			Label(label).Tooltip(label).Checked(pinned)
+		iconCol := t.TextMuted
+		if pinned {
+			b = b.Background(t.Accent.Alpha(0.10))
+			iconCol = t.Accent
+		}
+		return b.Children(func() { ui.Icon(c, iconPin).FontSize(16).TextColor(iconCol) })
+	})
 }
 
 func (bi *boardImageFeature) openBoardImage(d *document, id string, edit bool) {
@@ -115,7 +136,7 @@ func (bi *boardImageFeature) openBoardImageAt(d *document, id string, edit bool,
 	}
 	bi.windows = append(bi.windows, w)
 	w.win = bi.host.makeWindow(i18n.T("图片查看与标注"), func(c *ui.Context) { bi.boardImageView(c, w) }, func() bool { return bi.closeBoardImage(w) })
-	watchBoardImageOutsidePress(w.win, func() { bi.dismissBoardImageOutside(w) })
+	watchViewerOutsidePress(w.win, func() { bi.dismissBoardImageOutside(w) })
 	read := bi.host.boardFileReader(d)
 	bi.host.backgroundResult(func() func() {
 		var data []byte
@@ -182,9 +203,9 @@ func (bi *boardImageFeature) saveBoardImageAs(parent *mygo.Window, rel string, r
 }
 
 func (bi *boardImageFeature) dismissBoardImageOutside(w *boardImageWindow) {
-	// Only passive viewing dismisses automatically. Annotation and save
-	// sessions keep their window and the existing unsaved-changes protection.
-	if !w.closed && !w.editing && !w.saving && !w.confirmClose && w.win != nil {
+	// Only passive unpinned viewing dismisses automatically. Pinned windows,
+	// annotation and save sessions keep their window open.
+	if !w.closed && !w.pinned && !w.editing && !w.saving && !w.confirmClose && w.win != nil {
 		w.win.Close()
 	}
 }
@@ -337,6 +358,12 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 				}
 			})
 			ui.Row(c.Key("board-image-actions")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+				if viewerPinButton(c, "board-image-pin", w.pinned).Clicked() {
+					w.pinned = !w.pinned
+					if w.win != nil {
+						w.win.SetAlwaysOnTop(w.pinned)
+					}
+				}
 				if !w.editing {
 					if w.exportPath != "" && ui.Button(c.Key("save-image-as"), i18n.T("另存为")).Label(i18n.T("图片另存为")).Disabled(w.saving || w.loading).Clicked() {
 						w.saving, w.err = true, ""
@@ -363,6 +390,9 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 					}
 				}
 			})
+			if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {
+				windowButtons(c, win)
+			}
 		})
 
 		ui.Box(c.Key("board-image-stage")).Grow(1).MinHeight(0).Background(imageStageBg(t)).Clip().Children(func() {
@@ -407,7 +437,7 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 				case w.message != "":
 					borderCol = t.Success.Alpha(0.5)
 				}
-				ui.Row(c.Key("board-image-status")).Absolute().Top(12).Right(14).MaxWidth(380).Padding(12, 20).Gap(12).
+				ui.Row(c.Key("board-image-status")).Absolute().Top(12).Right(12).MaxWidth(380).Padding(12, 20).Gap(12).
 					AlignItems(ui.Center).Background(t.Surface).Border(1, borderCol).Radius(8).
 					Shadow(0, 8, 24, 0, floatShadow(t)).Children(func() {
 					switch {
@@ -432,7 +462,9 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 			}
 
 			hint := i18n.T("滚轮缩放 · 拖动查看 · 按 Esc 关闭")
-			if boardImageOutsidePressSupported {
+			if w.pinned {
+				hint = i18n.T("滚轮缩放 · 拖动查看 · 窗口已置顶 · 按 Esc 关闭")
+			} else if viewerOutsidePressSupported {
 				hint = i18n.T("滚轮缩放 · 拖动查看 · 点击窗口外或按 Esc 关闭")
 			}
 			if w.editing {
@@ -447,9 +479,6 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 			})
 		})
 	})
-	if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {
-		windowButtons(c, win)
-	}
 	if w.confirmClose {
 		ui.Modal(c.Key("annotation-unsaved"), &w.confirmClose, func() {
 			ui.Column(c).Width(380).Gap(20).Children(func() {

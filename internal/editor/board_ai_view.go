@@ -17,6 +17,7 @@ var (
 	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
 	aiRoleIcons   = map[whiteboard.AIRole]string{
 		whiteboard.AI3D:           "rectangle",
+		whiteboard.AI3DInput:      "rectangle",
 		whiteboard.AISVG:          "sloppiness-artist",
 		whiteboard.AIPrompt:       "text",
 		whiteboard.AIImageInput:   "image",
@@ -56,7 +57,7 @@ func aiRoleTone(role whiteboard.AIRole) string {
 		return "compose"
 	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
 		return "process"
-	case whiteboard.AI3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
+	case whiteboard.AI3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
 		return "model"
 	case whiteboard.AIVideo:
 		return "video"
@@ -88,6 +89,15 @@ func (b *Board) aiStatus(e *whiteboard.Element, n *whiteboard.AINode) (string, b
 			return i18n.T("正在加载图片"), false
 		}
 		return i18n.T("可作为参考图"), false
+	}
+	if n.Role == whiteboard.AI3DInput && n.Error == "" {
+		if out := n.Output(); out != nil && out.Kind == "3d" {
+			if b.aiState().mediaErr[out.Path] != nil {
+				return i18n.T("3D 模型无法预览"), false
+			}
+			return i18n.T("可连接到 3D 节点"), false
+		}
+		return i18n.T("未选择 3D 文件"), false
 	}
 	r := b.aiState().runs[e.ID]
 	if r != nil {
@@ -364,6 +374,13 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-enhance", "图片增强", "图片处理", "sparkles", "process", add(whiteboard.AIEnhance, "")},
 		{"ai-adjust", "调色滤镜", "图片处理", "sloppiness-artist", "process", add(whiteboard.AIAdjust, "")},
 		{"ai-layers", "图层拆分", "图片处理", "duplicate", "process", add(whiteboard.AILayers, "")},
+		{"ai-3d-import", "导入 3D 模型", "3D", "rectangle", "model", func() {
+			if o.AI != nil && o.AI.Import3D != nil {
+				o.AI.Import3D()
+				return
+			}
+			add(whiteboard.AI3DInput, "")()
+		}},
 		{"ai-3d", "3D 生成", "3D", "rectangle", "model", add(whiteboard.AI3D, "")},
 		{"ai-3d-multiview", "多视图 3D", "3D", "rectangle", "model", func() {
 			id := b.AddAINode(whiteboard.AI3D, b.viewCenter(), o)
@@ -500,12 +517,12 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	}
 	items, unavailable, descriptions := b.aiBarCatalog(o)
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(66).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-66-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
+	boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(64).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-64-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点")).Children(func() {
 		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, func() { b.ai.bar = false })
 		ui.Row(c).WidthPercent(100).Gap(16).Justify(ui.Start).Children(func() {
 			for _, source := range []struct{ label, connection string }{{"本地", "local"}, {"ComfyUI", "comfyui"}, {"供应商", "cloud"}} {
 				ui.Row(c.Key(source.connection)).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(6, 6).Radius(8).Background((BoardAIModel{Connection: source.connection}).sourceColor())
+					ui.Box(c).Size(8, 8).Radius(999).Background((BoardAIModel{Connection: source.connection}).sourceColor())
 					ui.Text(c, i18n.T(source.label)).FontSize(12).TextColor(st.muted)
 				})
 			}
@@ -525,7 +542,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 			if it.group != group {
 				group = it.group
 				if group != "" {
-					ui.Box(c).Height(2)
+					ui.Box(c).Height(4)
 				}
 				ui.Row(c.Key("g-"+group)).WidthPercent(100).Justify(ui.Start).Padding(8, 8, 4, 8).Children(func() {
 					boardSectionLabel(c, st, i18n.T(group))
@@ -671,6 +688,17 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	switch n.Role {
 	case whiteboard.AI3D:
 		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
+	case whiteboard.AI3DInput:
+		ui.Text(c, i18n.T("导入外部 GLB、OBJ 或 STL 模型，可预览并连接到四边面重拓扑节点")).FontSize(12).TextColor(o.Theme.TextMuted)
+		if !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
+			label := i18n.T("更换 3D 模型")
+			if n.Output() == nil {
+				label = i18n.T("选择 3D 模型")
+			}
+			if ui.Button(c.Key("replace-3d"), label).Disabled(b.AIRunning()).Clicked() {
+				o.AI.Replace3D(id)
+			}
+		}
 	case whiteboard.AISVG:
 		ui.Text(c, i18n.T("连接一张图片，生成完整 SVG 附件")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIRetopo:
@@ -1220,6 +1248,15 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AIRunning() {
 			if boardFlatButton(c, "board-ai-run-up", i18n.T("连同上游运行"), false, st).Height(26).Clicked() {
 				b.RunAI([]string{e.ID}, true, false, o)
+			}
+		}
+		if n.Role == whiteboard.AI3DInput && !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
+			label := i18n.T("更换 3D 模型")
+			if out == nil {
+				label = i18n.T("选择 3D 模型")
+			}
+			if boardFlatButton(c, "board-3d-replace", label, false, st).Height(26).Disabled(b.AIRunning()).Clicked() {
+				o.AI.Replace3D(e.ID)
 			}
 		}
 		if out != nil && out.Kind == "3d" && o.AI != nil {

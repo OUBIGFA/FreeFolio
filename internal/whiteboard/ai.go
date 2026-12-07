@@ -28,6 +28,8 @@ const (
 	AIPrompt AIRole = "prompt"
 	// AIImageInput supplies an imported picture without generating a new one.
 	AIImageInput AIRole = "image-input"
+	// AI3DInput supplies an imported external 3D model without running generation.
+	AI3DInput AIRole = "model3d-input"
 	// AICutout removes the background of a connected picture locally.
 	AICutout AIRole = "cutout"
 	// AIUpscale enlarges a connected picture via local or future remote upscalers.
@@ -77,7 +79,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIRetopo}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIRetopo}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -205,7 +207,7 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
-	case AI3D, AIRetopo:
+	case AI3D, AI3DInput, AIRetopo:
 		return "3d"
 	case AISVG:
 		return "svg"
@@ -320,8 +322,10 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 380, 528
 	case AI3D:
 		return 380, 528
+	case AI3DInput:
+		return 360, 380
 	case AIRetopo:
-		return 340, 392
+		return 360, 420
 	case AIVideo, AIAudio:
 		return 380, 480
 	case AIText, AIPromptRefine:

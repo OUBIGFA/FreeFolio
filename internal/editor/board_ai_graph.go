@@ -59,18 +59,18 @@ func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	case whiteboard.AILoRA:
 		return 26 + 8 + 26
 	case whiteboard.AINote:
-		return 30
+		return 28
 	case whiteboard.AICutout:
-		return 60
+		return 62
 	case whiteboard.AIUpscale, whiteboard.AIRetopo:
-		return 32
+		return 26
 	case whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
-		return 32
+		return 26
 	case whiteboard.AICompare:
-		return 30
+		return 26
 	case whiteboard.AIConcat:
 		return 68
-	case whiteboard.AIPrompt, whiteboard.AIImageInput:
+	case whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
 		return 0
 	}
 	// Prompt/instruction field (collapsed when linked), model row, and settings row.
@@ -89,10 +89,69 @@ func aiPromptHeightFor(n *whiteboard.AINode) float32 {
 	return aiPromptHeight
 }
 
+// aiInlineShowsPrompt reports whether a default-layout card renders an
+// instruction field or disabled prompt notice. Roles without a prompt slot
+// (such as SVG conversion) omit the field altogether.
+func aiInlineShowsPrompt(n *whiteboard.AINode) bool {
+	return n.Role != whiteboard.AISVG
+}
+
+// aiInlineShowsModel reports whether a default-layout card renders its model
+// selector row.
+func aiInlineShowsModel(n *whiteboard.AINode) bool {
+	return n.Role != whiteboard.AIReframe || n.Params.ReframeMode == "" || n.Params.ReframeMode == "ai"
+}
+
+// aiInlineHasParams reports whether aiInlineParams renders any controls for n.
+// Keeping layout height in sync with actual rows prevents empty voids between
+// controls and the preview area.
+func aiInlineHasParams(n *whiteboard.AINode) bool {
+	if n.Role == whiteboard.AI3D {
+		return n.Connection != "comfyui-3d"
+	}
+	if n.Connection == "local-moss" || n.Connection == "comfyui-media" {
+		return true
+	}
+	if n.Connection == "comfyui-svg" || n.Role == whiteboard.AISVG {
+		return false
+	}
+	switch n.Role {
+	case whiteboard.AILayers, whiteboard.AIEnhance, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIImage, whiteboard.AIVideo:
+		return true
+	}
+	return false
+}
+
 func aiNodeWidgetHeight(n *whiteboard.AINode, linkedPrompt bool) float32 {
-	h := aiWidgetHeightFor(n.Role, linkedPrompt)
-	if !linkedPrompt && aiImageBatchCount(n) > 1 {
-		h -= aiPromptHeight - aiPromptHeightFor(n)
+	switch n.Role {
+	case whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AICompare, whiteboard.AIConcat, whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
+		return aiWidgetHeightFor(n.Role, linkedPrompt)
+	}
+	var h float32
+	addRow := func(rowH float32) {
+		if rowH <= 0 {
+			return
+		}
+		if h > 0 {
+			h += 8
+		}
+		h += rowH
+	}
+	if aiInlineShowsPrompt(n) {
+		if !n.AcceptsPrompt() || linkedPrompt {
+			addRow(30)
+		} else {
+			addRow(aiPromptHeightFor(n))
+		}
+	}
+	if aiInlineShowsModel(n) {
+		addRow(26)
+	}
+	if aiInlineHasParams(n) {
+		addRow(26)
+	}
+	if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
+		addRow(26)
 	}
 	return h
 }
@@ -112,6 +171,10 @@ func aiPreviewMin(role whiteboard.AIRole) float32 {
 		return 100
 	case whiteboard.AIVideo:
 		return 150
+	case whiteboard.AI3D:
+		return 196
+	case whiteboard.AI3DInput, whiteboard.AIRetopo:
+		return 220
 	}
 	return 160
 }
@@ -130,10 +193,7 @@ func aiMinHeight(n *whiteboard.AINode) float64 {
 	rows := aiSlotRows(whiteboard.AISlots(n), whiteboard.AIOutputType(n.Role))
 	linkedPrompt := n.AcceptsPrompt() && n.LinkAt("prompt") != ""
 	wh := aiNodeWidgetHeight(n, linkedPrompt)
-	if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
-		wh += 8 + 26
-	}
-	previewGap := float32(10)
+	previewGap := float32(12)
 	if wh == 0 {
 		previewGap = 4
 	}
@@ -163,10 +223,8 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 	}
 	linkedPrompt := b.Scene.AILinkSource(n, "prompt") != nil
 	top := l.slotTop + float32(aiSlotRows(l.slots, l.out))*aiSlotRow + 6
-	wh := aiNodeWidgetHeight(n, linkedPrompt)
-	if n.Role == whiteboard.AIImage && n.Params.LoRAStrength != nil {
-		wh += 8 + 26
-	}
+	effective := b.Scene.AIInputNode(n)
+	wh := aiNodeWidgetHeight(effective, linkedPrompt)
 	l.widgets = ui.Rect{X: aiPad, Y: top, W: innerW, H: wh}
 	if n.Role == whiteboard.AIPrompt {
 		// A text node's field is its body.
@@ -174,7 +232,7 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 		l.preview = ui.Rect{X: aiPad, Y: top + l.widgets.H, W: innerW}
 		return l
 	}
-	outGap := float32(10)
+	outGap := float32(12)
 	if wh == 0 {
 		outGap = 4
 	}
@@ -711,7 +769,7 @@ func aiPickerRoles(pk *aiPicker) []whiteboard.AIRole {
 		}
 		return out
 	}
-	for _, r := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
+	for _, r := range []whiteboard.AIRole{whiteboard.AI3DInput, whiteboard.AI3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
 		if t := whiteboard.AIOutputType(r); t != "" && whiteboard.AIValidConnection(t, pk.typ) {
 			out = append(out, r)
 		}

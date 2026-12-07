@@ -36,8 +36,12 @@ import (
 // BoardAI is what the host lends the board to run AI nodes. A nil BoardAI
 // hides the AI tools.
 type BoardAI struct {
-	Open3D      func(rel string)
-	Save3D      func(rel string)
+	Open3D func(rel string)
+	Save3D func(rel string)
+	// Import3D picks an external 3D model file and adds an AI3DInput node.
+	Import3D func()
+	// Replace3D picks an external 3D model file for an existing AI3DInput node.
+	Replace3D   func(nodeID string)
 	NativeSpecs func() localresource.ComfyInputSpecs
 	// OpenImage opens an isolated viewer or annotation window for a node image.
 	OpenImage func(nodeID string, edit bool)
@@ -99,7 +103,7 @@ type BoardAIPreset struct {
 func (m BoardAIModel) label() string {
 	source := i18n.T("供应商模型")
 	switch m.Connection {
-	case "local", "local-ncnn", "local-moss", "local-remesh", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
+	case "local", "local-ncnn", "local-moss", "local-remesh", "comfyui-3d", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
 		source = i18n.T("本地模型")
 	}
 	if m.Local {
@@ -239,6 +243,7 @@ type boardAICardText struct {
 // aiRoleNames are the roles' names in the interface.
 var aiRoleNames = map[whiteboard.AIRole]string{
 	whiteboard.AI3D:           "3D 生成",
+	whiteboard.AI3DInput:      "3D 模型",
 	whiteboard.AISVG:          "图片转 SVG",
 	whiteboard.AIPrompt:       "文字节点",
 	whiteboard.AIImageInput:   "图片输入",
@@ -341,6 +346,60 @@ func (b *Board) updateAINode(o BoardOptions, id string, fn func(*whiteboard.AINo
 }
 
 // AddAINode adds a node of the role at a scene point (its center), with
+// Insert3DNode adds an external 3D model node centered at at as one undo step.
+func (b *Board) Insert3DNode(rel, mime, summary, title string, at whiteboard.Point, o BoardOptions) string {
+	if b.ReadOnly || rel == "" {
+		return ""
+	}
+	var id string
+	b.edit(o, func() {
+		e := whiteboard.NewAINode(whiteboard.AI3DInput, at[0], at[1])
+		n := whiteboard.AINodeOf(e)
+		if title != "" {
+			n.Title = title
+		}
+		n.AddOutputs([]whiteboard.AIOutput{{Kind: "3d", Path: rel, MIME: mime, Text: summary}})
+		_ = whiteboard.SetAINode(e, n)
+		e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
+		b.Scene.Elements = append(b.Scene.Elements, e)
+		b.selectIDs([]string{e.ID})
+		id = e.ID
+	})
+	return id
+}
+
+// Replace3DNode swaps the external 3D asset held by an editable AI3DInput node
+// without breaking downstream links.
+func (b *Board) Replace3DNode(id, rel, mime, summary, title string, o BoardOptions) error {
+	e := b.Scene.ElementByID(id)
+	if e == nil || e.IsDeleted || e.Locked || b.ReadOnly || b.AIRunning() {
+		return errors.New(i18n.T("当前节点不可修改"))
+	}
+	n := b.aiNode(e)
+	if n == nil || n.Role != whiteboard.AI3DInput {
+		return errors.New(i18n.T("当前节点不是 3D 模型节点"))
+	}
+	oldPath := ""
+	if out := n.Output(); out != nil {
+		oldPath = out.Path
+	}
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		if title != "" {
+			n.Title = title
+		}
+		n.Outputs = nil
+		n.Current = 0
+		n.Error = ""
+		n.AddOutputs([]whiteboard.AIOutput{{Kind: "3d", Path: rel, MIME: mime, Text: summary}})
+	})
+	if oldPath != "" && oldPath != rel {
+		s := b.aiState()
+		delete(s.media, oldPath)
+		delete(s.mediaErr, oldPath)
+	}
+	return nil
+}
+
 // the role's remembered model, and selects it.
 func (b *Board) AddAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOptions) string {
 	if b.ReadOnly {
@@ -779,6 +838,19 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		}
 		return &boardAIResult{}, nil
 	}
+	if n.Role == whiteboard.AI3DInput {
+		out := n.Output()
+		if out == nil || out.Kind != "3d" || out.Path == "" {
+			return nil, errors.New(i18n.T("请先导入 3D 模型"))
+		}
+		if o.AI == nil || o.AI.ReadFile == nil {
+			return nil, errors.New(i18n.T("无法读取上游 3D 模型"))
+		}
+		if _, err := o.AI.ReadFile(out.Path); err != nil {
+			return nil, err
+		}
+		return &boardAIResult{}, nil
+	}
 	var texts, labels, hashes []string
 	if modelFlow != nil {
 		// Upstream model settings must invalidate a downstream cached image.
@@ -1183,7 +1255,7 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 		r.status, r.err = "error", err
 		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Error = err.Error() })
 		return
-	case b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AIModel || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AILoRA || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AIImageInput || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AICompare:
+	case b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AIModel || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AILoRA || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AIImageInput || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AI3DInput || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AICompare:
 		r.status, r.err = "done", nil
 		if n := b.aiNode(b.Scene.ElementByID(id)); n.Error != "" {
 			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Error = "" })

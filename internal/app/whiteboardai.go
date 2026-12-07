@@ -32,7 +32,9 @@ import (
 type whiteboardAIHost interface {
 	backgroundResult(func() func())
 	boardChanged(*document)
+	boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	chatGPT() *chatGPTState
+	filePicker() func(done func(paths []string))
 	findNamedFrom(id, name string) (*space.Space, string, bool)
 	imageWindows() *boardImageFeature
 	modelWindows() *model3DFeature
@@ -311,6 +313,8 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 	}, Models: wa.boardAIModels, Unavailable: wa.boardRoleUnavailable, Presets: wa.boardEnhancementPresets, Default: wa.boardAIDefault, Remember: wa.rememberBoardAIModel, ReadFile: read}
 	ai.Open3D = func(rel string) { wa.host.modelWindows().open(rel, func() ([]byte, error) { return read(rel) }) }
 	ai.Save3D = func(rel string) { wa.save3DAsset(rel, read) }
+	ai.Import3D = func() { wa.pickBoard3D(d, "") }
+	ai.Replace3D = func(nodeID string) { wa.pickBoard3D(d, nodeID) }
 	ai.PickReferenceAudio = func(nodeID string) { wa.pickReferenceAudio(d, nodeID) }
 	ai.CopySVG = func(rel string, done func(string, error)) { wa.copySVG(d, rel, read, done) }
 	ai.ReplaceImage = func(nodeID string) { wa.host.pickBoardNodeImage(d, nodeID) }

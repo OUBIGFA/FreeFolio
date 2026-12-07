@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-const boardImageOutsidePressSupported = true
+const viewerOutsidePressSupported = true
 
 var (
 	boardImageKeyState   = user32.NewProc("GetAsyncKeyState")
@@ -16,7 +16,7 @@ var (
 	boardImageWindowRect = user32.NewProc("GetWindowRect")
 )
 
-func watchBoardImageOutsidePress(handle windowHandle, dismiss func()) {
+func watchViewerOutsidePress(handle windowHandle, dismiss func()) {
 	win, ok := handle.(*mygo.Window)
 	if !ok {
 		return

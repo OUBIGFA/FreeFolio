@@ -12,7 +12,7 @@ func (m BoardAIModel) sourceColor() ui.Color {
 	if strings.HasPrefix(m.Connection, "comfyui") {
 		return ui.Hex("#9159C7")
 	}
-	if m.Local || m.Connection == "local" || m.Connection == "local-ncnn" || m.Connection == "local-moss" {
+	if m.Local || m.Connection == "local" || m.Connection == "local-ncnn" || m.Connection == "local-moss" || m.Connection == "local-remesh" {
 		return ui.Hex("#27965B")
 	}
 	return ui.Hex("#397BC8")
@@ -57,7 +57,7 @@ func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *white
 		label = i18n.T("选择模型")
 	}
 	content := func(m BoardAIModel, text string) {
-		ui.Box(c).Size(7, 7).Radius(8).Background(m.sourceColor()).Shrink(0)
+		ui.Box(c).Size(8, 8).Radius(999).Background(m.sourceColor()).Shrink(0)
 		ui.Text(c, text).FontSize(11.5).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 	}
 	sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(8, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(st.surfaceMuted).Border(1, st.divider).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label).Tooltip(label).Children(func() {

@@ -39,6 +39,8 @@ type model3DWindow struct {
 	requested, rendering  model3d.View
 	cancel, cancelPreview context.CancelFunc
 	loading, busy, closed bool
+	exporting             bool
+	pinned                bool
 	preparing             bool
 	err                   string
 	width, height         int
@@ -74,6 +76,7 @@ func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
 		}
 		return true
 	})
+	watchViewerOutsidePress(w.win, func() { mf.dismissOutside(w) })
 	mf.host.backgroundResult(func() func() {
 		data, err := read()
 		var model *model3d.Model
@@ -137,6 +140,14 @@ func (mf *model3DFeature) prepare(w *model3DWindow) {
 func (mf *model3DFeature) redraw(w *model3DWindow) {
 	if win, ok := w.win.(*mygo.Window); ok {
 		win.Update(func() {})
+	}
+}
+
+func (mf *model3DFeature) dismissOutside(w *model3DWindow) {
+	// Clicking outside the preview window closes it automatically, while a
+	// pinned window or active export file dialog keeps the window alive.
+	if !w.closed && !w.pinned && !w.exporting && w.win != nil {
+		w.win.Close()
 	}
 }
 func (mf *model3DFeature) render(w *model3DWindow) {
@@ -233,9 +244,10 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 	w.now = c.Now()
 	c.Root().Font(mf.host.interfaceFont())
 	t := c.Theme()
-	top := c.TitleBar().Height
+	bar := c.TitleBar()
+	headerH := max(52, bar.Height)
 	if hasAppWindowControls() {
-		top = max(top, captionBand)
+		headerH = max(headerH, captionBand)
 	}
 	resetView := func() {
 		w.view.Yaw = .45
@@ -244,170 +256,207 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 		w.view.PanX = 0
 		w.view.PanY = 0
 	}
-	ui.Column(c.Key("model3d-view")).Grow(1).Padding(top+12, 16, 16, 16).Gap(12).Children(func() {
-		ui.Text(c, path.Base(strings.ReplaceAll(w.name, "\\", "/"))).FontSize(15).MinWidth(0).SingleLine()
-		ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-			button := func(key, label string, fn func()) {
-				if ui.Button(c.Key(key), i18n.T(label)).Disabled(w.model == nil).Clicked() {
-					fn()
-					mf.render(w)
+	ui.Column(c.Key("model3d-view")).Fill().Background(t.Background).Children(func() {
+		ui.Row(c.Key("model3d-header")).Height(headerH).Background(t.Surface).
+			Padding(0, bar.Right+16, 0, bar.Left+16).Gap(12).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Text(c, path.Base(strings.ReplaceAll(w.name, "\\", "/"))).FontSize(14).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+			ui.Row(c.Key("model3d-header-actions")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+				if viewerPinButton(c, "model3d-pin", w.pinned).Clicked() {
+					w.pinned = !w.pinned
+					if w.win != nil {
+						w.win.SetAlwaysOnTop(w.pinned)
+					}
 				}
-			}
-			button("zoom-in", "放大", func() { w.view.Distance = math.Max(1.25, w.view.Distance*.85) })
-			button("zoom-out", "缩小", func() { w.view.Distance = math.Min(12, w.view.Distance/.85) })
-			button("reset", "复位视角", resetView)
-			wire := w.view.Wireframe
-			if ui.Checkbox(c.Key("wireframe"), &wire, i18n.T("线框")).Disabled(w.model == nil).Changed() {
-				w.view.Wireframe = wire
-				mf.render(w)
-			}
-			if ui.Button(c.Key("export"), i18n.T("导出 GLB")).Disabled(len(w.data) == 0).Clicked() {
-				mf.export(w)
-			}
+				if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {
+					windowButtons(c, win)
+				}
+			})
 		})
-		if w.err != "" {
-			ui.Text(c, w.err).TextColor(t.Danger).FontSize(13)
-		}
-		canvas := ui.Box(c.Key("model3d-canvas")).Grow(1).MinHeight(160).Focusable().Label(i18n.T("3D 模型，拖动旋转，方向键旋转，加减键缩放")).Background(t.Surface).Radius(panelRadius)
-		canvas.HandleInput(func(ev ui.InputEvent) bool {
-			switch ev.Kind {
-			case ui.InputScroll:
-				w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance*math.Exp(float64(ev.DY)*.003)))
-				mf.render(w)
-				return true
-			case ui.InputZoom:
-				if ev.Scale > 0 {
-					w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance/float64(ev.Scale)))
+		ui.Column(c.Key("model3d-body")).Grow(1).MinHeight(0).Padding(12, 16, 16, 16).Gap(12).Children(func() {
+			ui.Row(c.Key("model3d-toolbar")).Gap(8).Wrap().AlignItems(ui.Center).DragWindow().Children(func() {
+				button := func(key, label string, fn func()) {
+					if ui.Button(c.Key(key), i18n.T(label)).Disabled(w.model == nil).Clicked() {
+						fn()
+						mf.render(w)
+					}
+				}
+				button("zoom-in", "放大", func() { w.view.Distance = math.Max(1.25, w.view.Distance*.85) })
+				button("zoom-out", "缩小", func() { w.view.Distance = math.Min(12, w.view.Distance/.85) })
+				button("reset", "复位视角", resetView)
+				wire := w.view.Wireframe
+				if ui.Checkbox(c.Key("wireframe"), &wire, i18n.T("线框")).Disabled(w.model == nil).Changed() {
+					w.view.Wireframe = wire
 					mf.render(w)
-					return true
 				}
-			case ui.InputPointerDown:
-				if ev.Button == 0 && ev.Clicks >= 2 {
-					resetView()
-					mf.render(w)
-					return true
+				if ui.Button(c.Key("export"), i18n.T("导出 3D 文件")).Disabled(len(w.data) == 0 || w.exporting).Clicked() {
+					mf.export(w)
 				}
-				if ev.Button == 1 || ev.Button == 2 || (ev.Button == 0 && ev.Mods&ui.Shift != 0) {
-					w.panDrag = true
-					w.panX, w.panY = ev.X, ev.Y
-					return true
-				}
-			case ui.InputPointerMove:
-				if w.panDrag {
-					dx := float64(ev.X - w.panX)
-					dy := float64(ev.Y - w.panY)
-					w.panX, w.panY = ev.X, ev.Y
-					scale := w.view.Distance / max(240., float64(max(w.width, w.height)))
-					w.view.PanX = math.Max(-4, math.Min(4, w.view.PanX-dx*scale))
-					w.view.PanY = math.Max(-4, math.Min(4, w.view.PanY+dy*scale))
-					mf.render(w)
-					return true
-				}
-			case ui.InputPointerUp:
-				if w.panDrag {
-					w.panDrag = false
-					return true
-				}
+			})
+			if w.err != "" {
+				ui.Text(c, w.err).TextColor(t.Danger).FontSize(13)
 			}
-			return false
-		})
-		canvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			w.width, w.height = max(1, int(r.W)), max(1, int(r.H))
-			w.pixelScale = max(float32(1), p.Scale())
-			if w.bitmap != nil {
-				bw, bh := w.bitmap.Size()
-				scale := min(r.W/float32(bw), r.H/float32(bh))
-				p.ImageRegion(w.bitmap, ui.Rect{}, ui.Rect{X: r.X + (r.W-float32(bw)*scale)/2, Y: r.Y + (r.H-float32(bh)*scale)/2, W: float32(bw) * scale, H: float32(bh) * scale}, ui.ImageOptions{})
-			}
-		})
-		dx, dy, held := canvas.Dragged()
-		if held || w.panDrag {
-			canvas.Cursor(ui.CursorGrabbing)
-		} else {
-			canvas.Cursor(ui.CursorGrab)
-		}
-		changed := false
-		if held && !w.panDrag && (dx != 0 || dy != 0) {
-			w.view.Yaw += float64(dx) * .01
-			w.view.Pitch = math.Max(-1.5, math.Min(1.5, w.view.Pitch+float64(dy)*.01))
-			changed = true
-		}
-		for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown} {
-			if canvas.Shortcut(0, key) {
-				switch key {
-				case ui.KeyLeft:
-					w.view.Yaw -= .15
-				case ui.KeyRight:
-					w.view.Yaw += .15
-				case ui.KeyUp:
-					w.view.Pitch -= .15
-				case ui.KeyDown:
-					w.view.Pitch += .15
+			canvas := ui.Box(c.Key("model3d-canvas")).Grow(1).MinHeight(160).Focusable().Label(i18n.T("3D 模型，拖动旋转，方向键旋转，加减键缩放")).Background(t.Surface).Radius(panelRadius)
+			canvas.HandleInput(func(ev ui.InputEvent) bool {
+				switch ev.Kind {
+				case ui.InputScroll:
+					w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance*math.Exp(float64(ev.DY)*.003)))
+					mf.render(w)
+					return true
+				case ui.InputZoom:
+					if ev.Scale > 0 {
+						w.view.Distance = math.Max(1.25, math.Min(12, w.view.Distance/float64(ev.Scale)))
+						mf.render(w)
+						return true
+					}
+				case ui.InputPointerDown:
+					if ev.Button == 0 && ev.Clicks >= 2 {
+						resetView()
+						mf.render(w)
+						return true
+					}
+					if ev.Button == 1 || ev.Button == 2 || (ev.Button == 0 && ev.Mods&ui.Shift != 0) {
+						w.panDrag = true
+						w.panX, w.panY = ev.X, ev.Y
+						return true
+					}
+				case ui.InputPointerMove:
+					if w.panDrag {
+						dx := float64(ev.X - w.panX)
+						dy := float64(ev.Y - w.panY)
+						w.panX, w.panY = ev.X, ev.Y
+						scale := w.view.Distance / max(240., float64(max(w.width, w.height)))
+						w.view.PanX = math.Max(-4, math.Min(4, w.view.PanX-dx*scale))
+						w.view.PanY = math.Max(-4, math.Min(4, w.view.PanY+dy*scale))
+						mf.render(w)
+						return true
+					}
+				case ui.InputPointerUp:
+					if w.panDrag {
+						w.panDrag = false
+						return true
+					}
 				}
+				return false
+			})
+			canvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				w.width, w.height = max(1, int(r.W)), max(1, int(r.H))
+				w.pixelScale = max(float32(1), p.Scale())
+				if w.bitmap != nil {
+					bw, bh := w.bitmap.Size()
+					scale := min(r.W/float32(bw), r.H/float32(bh))
+					p.ImageRegion(w.bitmap, ui.Rect{}, ui.Rect{X: r.X + (r.W-float32(bw)*scale)/2, Y: r.Y + (r.H-float32(bh)*scale)/2, W: float32(bw) * scale, H: float32(bh) * scale}, ui.ImageOptions{})
+				}
+			})
+			dx, dy, held := canvas.Dragged()
+			if held || w.panDrag {
+				canvas.Cursor(ui.CursorGrabbing)
+			} else {
+				canvas.Cursor(ui.CursorGrab)
+			}
+			changed := false
+			if held && !w.panDrag && (dx != 0 || dy != 0) {
+				w.view.Yaw += float64(dx) * .01
+				w.view.Pitch = math.Max(-1.5, math.Min(1.5, w.view.Pitch+float64(dy)*.01))
 				changed = true
 			}
-		}
-		if canvas.Shortcut(0, ui.KeyEqual) {
-			w.view.Distance = math.Max(1.25, w.view.Distance*.85)
-			changed = true
-		}
-		if canvas.Shortcut(0, ui.KeyMinus) {
-			w.view.Distance = math.Min(12, w.view.Distance/.85)
-			changed = true
-		}
-		if w.width > 0 && w.height > 0 {
-			pixelScale := float64(max(float32(1), w.pixelScale))
-			maxSide := 1000.
-			if w.session != nil && w.session.GPU() {
-				maxSide = 1600.
+			for _, key := range []ui.Key{ui.KeyLeft, ui.KeyRight, ui.KeyUp, ui.KeyDown} {
+				if canvas.Shortcut(0, key) {
+					switch key {
+					case ui.KeyLeft:
+						w.view.Yaw -= .15
+					case ui.KeyRight:
+						w.view.Yaw += .15
+					case ui.KeyUp:
+						w.view.Pitch -= .15
+					case ui.KeyDown:
+						w.view.Pitch += .15
+					}
+					changed = true
+				}
 			}
-			width := max(1, int(math.Round(float64(w.width)*pixelScale)))
-			height := max(1, int(math.Round(float64(w.height)*pixelScale)))
-			if float64(max(width, height)) > maxSide {
-				scale := maxSide / float64(max(width, height))
-				width = int(float64(width) * scale)
-				height = int(float64(height) * scale)
-			}
-			if width != w.view.Width || height != w.view.Height {
-				w.view.Width, w.view.Height = width, height
+			if canvas.Shortcut(0, ui.KeyEqual) {
+				w.view.Distance = math.Max(1.25, w.view.Distance*.85)
 				changed = true
 			}
-		}
-		if changed {
-			mf.render(w)
-		}
-		if !w.refineAt.IsZero() && w.model != nil {
-			if !held && !c.Now().Before(w.refineAt) {
-				w.refineAt = time.Time{}
-				mf.requestRender(w, w.view)
-			} else if !held {
-				c.After(w.refineAt.Sub(c.Now()))
+			if canvas.Shortcut(0, ui.KeyMinus) {
+				w.view.Distance = math.Min(12, w.view.Distance/.85)
+				changed = true
 			}
-		}
-		if w.loading || w.preparing || (w.busy && w.bitmap == nil) {
-			ui.Text(c, i18n.T("正在准备 3D 预览")).FontSize(12).TextColor(t.TextMuted)
-		} else if w.model != nil {
-			ui.Text(c, fmt.Sprintf(i18n.T("%d 个三角面，拖动旋转，右键平移，滚轮缩放"), w.model.Faces)).FontSize(12).TextColor(t.TextMuted)
-		}
+			if w.width > 0 && w.height > 0 {
+				pixelScale := float64(max(float32(1), w.pixelScale))
+				maxSide := 1000.
+				if w.session != nil && w.session.GPU() {
+					maxSide = 1600.
+				}
+				width := max(1, int(math.Round(float64(w.width)*pixelScale)))
+				height := max(1, int(math.Round(float64(w.height)*pixelScale)))
+				if float64(max(width, height)) > maxSide {
+					scale := maxSide / float64(max(width, height))
+					width = int(float64(width) * scale)
+					height = int(float64(height) * scale)
+				}
+				if width != w.view.Width || height != w.view.Height {
+					w.view.Width, w.view.Height = width, height
+					changed = true
+				}
+			}
+			if changed {
+				mf.render(w)
+			}
+			if !w.refineAt.IsZero() && w.model != nil {
+				if !held && !c.Now().Before(w.refineAt) {
+					w.refineAt = time.Time{}
+					mf.requestRender(w, w.view)
+				} else if !held {
+					c.After(w.refineAt.Sub(c.Now()))
+				}
+			}
+			if w.loading || w.preparing || (w.busy && w.bitmap == nil) {
+				ui.Text(c, i18n.T("正在准备 3D 预览")).FontSize(12).TextColor(t.TextMuted)
+			} else if w.model != nil {
+				hint := fmt.Sprintf(i18n.T("%d 个三角面，拖动旋转，右键平移，滚轮缩放"), w.model.Faces)
+				if w.pinned {
+					hint += i18n.T("，窗口已置顶，按 Esc 关闭")
+				} else if viewerOutsidePressSupported {
+					hint += i18n.T("，点击窗口外或按 Esc 关闭")
+				}
+				ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted)
+			}
+		})
 	})
-	if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {
-		windowButtons(c, win)
-	}
 	if c.Shortcut(0, ui.KeyEscape) && w.win != nil {
 		w.win.Close()
 	}
 }
 func (mf *model3DFeature) export(w *model3DWindow) {
+	if w.exporting || len(w.data) == 0 {
+		return
+	}
+	w.exporting = true
 	data := w.data
 	name := path.Base(strings.ReplaceAll(w.name, "\\", "/"))
+	parent, _ := w.win.(*mygo.Window)
+	ext := strings.TrimPrefix(strings.ToLower(path.Ext(name)), ".")
+	var filters []mygo.FileFilter
+	switch ext {
+	case "obj":
+		filters = []mygo.FileFilter{{Name: "OBJ", Extensions: []string{"obj"}}}
+	case "stl":
+		filters = []mygo.FileFilter{{Name: "STL", Extensions: []string{"stl"}}}
+	default:
+		filters = []mygo.FileFilter{{Name: "GLB", Extensions: []string{"glb"}}}
+	}
 	mf.host.backgroundResult(func() func() {
-		dest, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Title: i18n.T("导出 GLB"), DefaultPath: name, Filters: []mygo.FileFilter{{Name: "GLB", Extensions: []string{"glb"}}}})
+		dest, err := mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: parent, Title: i18n.T("导出 3D 文件"), DefaultPath: name, Filters: filters})
 		if err == nil && dest != "" {
 			err = fsutil.WriteFileAtomic(dest, data, 0644)
 		}
 		return func() {
+			w.exporting = false
 			if err != nil && !w.closed {
 				w.err = err.Error()
+			}
+			if !w.closed {
 				mf.redraw(w)
 			}
 		}

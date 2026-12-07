@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
@@ -24,7 +25,7 @@ func (a *App) openSystemFile(file string) bool {
 		return false
 	}
 	info, err := os.Stat(full)
-	if err == nil && info.Mode().IsRegular() && strings.EqualFold(filepath.Ext(full), ".glb") {
+	if err == nil && info.Mode().IsRegular() && model3d.Previewable(full) {
 		a.model3D.open(full, func() ([]byte, error) { return readBoardBytes(full, 256<<20) })
 		return true
 	}
@@ -89,7 +90,7 @@ func documentArguments(args []string, workingDir string) []string {
 				}
 			}
 		}
-		if !vault.IsDocument(file) && !strings.EqualFold(filepath.Ext(file), ".glb") {
+		if !vault.IsDocument(file) && !model3d.Previewable(file) {
 			continue
 		}
 		if !filepath.IsAbs(file) {
