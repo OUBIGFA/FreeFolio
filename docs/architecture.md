@@ -292,6 +292,13 @@ in a Markdown file read afresh. They live outside the document so marking a
 place never edits or converts it. Switching a space swaps the document list, the
 theme's accent and the chrome tint, and reopens the space's last document.
 
+Registry version 18 adds `Space.NoteListFolder`: an empty value selects all
+folders, `.` selects the root, and other values select a relative folder.
+All folder entry points save it through the existing navigation save queue.
+The first list frame restores it independently of the open document. Migration
+from older registries derives it once from `LastOpen`; subsequent loads retain
+explicit choices. Folder rename and deletion use the existing registry updates.
+
 ### Moving documents and links
 
 `relocate.go` moves files and folders with their local image and cover resources.

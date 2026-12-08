@@ -1304,14 +1304,14 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 		} else {
 			a.clearPicks(n.Path)
 			if n.Dir {
-				a.navigation.folder = n.Path
+				a.navigation.selectFolder(n.Path)
 				a.navigation.tagsMode = false
 				a.toggleFolder(n.Path)
 			} else {
 				if dir := parentDir(n.Path); dir != "" {
-					a.navigation.folder = dir
+					a.navigation.selectFolder(dir)
 				} else {
-					a.navigation.folder = "."
+					a.navigation.selectFolder(".")
 				}
 				a.navigation.tagsMode = false
 				a.open(n.Path)

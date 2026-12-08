@@ -32,6 +32,7 @@ const (
 type navigationHost interface {
 	preferences() *prefs.Prefs
 	savePrefs()
+	saveNavigationState()
 	liveIndex() *search.Index
 	backgroundResult(func() func())
 	navigationSpace() *space.Space
@@ -117,6 +118,19 @@ func (p *navigationPanel) expandColumn() {
 	p.host.savePrefs()
 }
 
+// Keep every folder entry point on the same per-space persistence path.
+func (p *navigationPanel) selectFolder(folder string) {
+	sp := p.host.navigationSpace()
+	if sp == nil {
+		return
+	}
+	p.folder = folder
+	if sp.NoteListFolder != folder {
+		sp.NoteListFolder = folder
+		p.host.saveNavigationState()
+	}
+}
+
 // toggleIcon points where the note list goes: toward the sidebar's edge to
 // collapse it, toward the page to expand it.
 func (p *navigationPanel) toggleIcon(expand bool) *ui.SVG {
@@ -137,6 +151,9 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 	if sp == nil {
 		return
 	}
+	// The registry owns the selection across launches, space switches and
+	// folder renames. Never infer it from whichever document is open.
+	p.folder = sp.NoteListFolder
 	ix := p.host.liveIndex()
 	key := sp.ID + "\x00" + p.query + "\x00" + p.folder + "\x00" + p.tag + "\x00" + p.filter + "\x00" + p.sort + fmt.Sprint(sp.Pins) + fmt.Sprintf("%p", p.host.navigationNodes())
 	if p.busy || p.index == ix && p.key == key {
@@ -153,12 +170,7 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 	}
 	p.pending = nil
 	if p.spaceID != sp.ID {
-		p.folder, p.tag = "", ""
-		if cur := p.host.navigationCurrent(); cur != "" {
-			if dir := parentDir(cur); dir != "" {
-				p.folder = dir
-			}
-		}
+		p.tag = ""
 		p.picked = nil
 		p.spaceID = sp.ID
 		p.all, p.items = nil, nil
@@ -398,7 +410,8 @@ func (p *navigationPanel) revealPending() {
 	}
 	if slices.ContainsFunc(p.all, func(s search.Summary) bool { return s.Path == p.reveal }) && (p.query != "" || p.folder != "" || p.tag != "" || p.filter != "") {
 		// The filters hide it: list everything, and locate it then.
-		p.query, p.folder, p.tag, p.filter = "", "", "", ""
+		p.query, p.tag, p.filter = "", "", ""
+		p.selectFolder("")
 		return
 	}
 	p.reveal = ""
@@ -464,10 +477,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(ink).Shrink(0)
 			}).Menu(func(m *ui.Menu) {
 				if m.Item(i18n.T("全部文件夹")).Checked(p.folder == "").Chosen() {
-					p.folder = ""
+					p.selectFolder("")
 				}
 				if m.Item(i18n.T("根目录")).Checked(p.folder == ".").Chosen() {
-					p.folder = "."
+					p.selectFolder(".")
 				}
 				folders := map[string]bool{}
 				for _, item := range p.all {
@@ -490,7 +503,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				}
 				for _, dir := range paths {
 					if m.Item(dir).Checked(p.folder == dir).Chosen() {
-						p.folder = dir
+						p.selectFolder(dir)
 					}
 				}
 			})

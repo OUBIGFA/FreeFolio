@@ -615,7 +615,7 @@ func TestNavigationListLocatesSearchResult(t *testing.T) {
 	a.refreshSearch()
 	settle(tt)
 	a.navigation.sort = "name"
-	a.navigation.folder = "Bulk"
+	a.navigation.selectFolder("Bulk")
 	settle(tt)
 	if _, ok := tt.Find("打开笔记 Target"); ok {
 		t.Fatal("the folder filter should hide the target")
@@ -722,7 +722,7 @@ func TestNavigationListFollowsSidebarFolderAndAllFolders(t *testing.T) {
 		}
 	}
 
-	a.navigation.folder = "."
+	a.navigation.selectFolder(".")
 	settle(tt)
 	if len(a.navigation.items) == 0 {
 		t.Fatal("expected root notes under root filter")
@@ -733,7 +733,7 @@ func TestNavigationListFollowsSidebarFolderAndAllFolders(t *testing.T) {
 		}
 	}
 
-	a.navigation.folder = ""
+	a.navigation.selectFolder("")
 	settle(tt)
 	if len(a.navigation.items) < 3 {
 		t.Fatalf("all folders should list root + Journal + Work notes, got %d", len(a.navigation.items))

@@ -67,6 +67,9 @@ type Space struct {
 	// reading picks up (version 12).
 	LastOpen string `json:"lastOpen,omitempty"`
 	LastAt   int    `json:"lastAt,omitempty"`
+	// NoteListFolder is the chosen list scope, independent of LastOpen:
+	// empty lists all folders, "." lists the root, otherwise a relative folder.
+	NoteListFolder string `json:"noteListFolder,omitempty"`
 	// Expanded lists the folders open in the sidebar.
 	Expanded []string `json:"expanded,omitempty"`
 	// Order is the order the sidebar shows each folder's files and
@@ -269,6 +272,7 @@ func (s *Space) Renamed(from, to string) {
 		s.Expanded[i] = re(p)
 	}
 	s.LastOpen = re(s.LastOpen)
+	s.NoteListFolder = re(s.NoteListFolder)
 }
 
 // IsPinned reports whether rel is pinned at the top of the space's list.
@@ -304,6 +308,9 @@ func (s *Space) Forget(rel string) {
 	s.Expanded = slices.DeleteFunc(s.Expanded, func(p string) bool { return under(p, rel) })
 	if under(s.LastOpen, rel) {
 		s.LastOpen = ""
+	}
+	if under(s.NoteListFolder, rel) {
+		s.NoteListFolder = ""
 	}
 }
 
@@ -448,6 +455,11 @@ func (st *State) migrate() {
 		if st.Version < 17 && s.LastOpen != "" && !s.IsExternal() {
 			st.RememberOpen(s.ID, s.LastOpen)
 		}
+		// Older registries did not retain the folder selection. Seed it once
+		// from the last document; later explicit choices, including all, win.
+		if st.Version < 18 && s.LastOpen != "" && !s.IsExternal() {
+			s.NoteListFolder = path.Dir(s.LastOpen)
+		}
 	}
 }
 
@@ -518,7 +530,8 @@ func (st *State) ClearRecent(spaceID string) {
 // Version 15 adds optional local attachment locations. Absent fields retain version 14 behavior.
 // Version 16 adds optional per-note assets; existing spaces retain their location.
 // Version 17 persists recent documents separately from navigation history.
-const CurrentVersion = 17
+// Version 18 persists the note list's selected folder in each space.
+const CurrentVersion = 18
 
 // ErrNotFound reports a space ID the state does not have.
 var ErrNotFound = errors.New("space: not found")
