@@ -12,8 +12,7 @@
   },
   "resources": [
     "LICENSE",
-    "third_party",
-    "internal/editor/boardfonts/Xiaolai-Regular.ttf.zlib"
+    "third_party"
   ],
   "fileAssociations": [
     {

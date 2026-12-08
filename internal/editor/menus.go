@@ -687,12 +687,12 @@ func (e *Editor) copyBlockContent(id string) bool {
 func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 	sel := e.Selection().Range
 	if !e.focused || sel.Start == sel.End || e.dragging || e.slashOpen || e.mark != nil || e.menuOpen || e.linkOpen {
-		e.annotatePanel = false
+		e.annotatePanel, e.colorPanel = false, false
 		return
 	}
 	if _, _, across := e.cellRange(); across {
 		// Cells selected across get the cell toolbar instead.
-		e.annotatePanel = false
+		e.annotatePanel, e.colorPanel = false, false
 		return
 	}
 	first, _, ok := e.BoundsForRange(ui.TextInputRange{Start: sel.Start, End: sel.Start})
@@ -701,8 +701,9 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 	}
 	last, _, _ := e.BoundsForRange(ui.TextInputRange{Start: sel.End, End: sel.End})
 	bounds := surface.Bounds()
-	// The marks and menus, then the separator and "more" menu (61).
-	width, height := float32(422+61), float32(42)
+	// The marks and menus, the color picker (56), then the separator and
+	// "more" menu (61).
+	width, height := float32(422+56+61), float32(42)
 	ai := o.EditWithAI != nil && !e.ReadOnly
 	if ai {
 		width += 52
@@ -727,6 +728,7 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 	}
 	leaf := e.Engine.LeafAt(e.Caret)
 	style := e.Engine.CurrentStyle()
+	colorX := x
 	ui.Overlay(c, func() {
 		bar := ui.Row(c.Key("selection-bar")).Absolute().Left(x).Top(y).Height(height).PaddingX(12).Gap(12).AlignItems(ui.Center)
 		e.popover(c, bar).Children(func() {
@@ -800,6 +802,9 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 			}
 			mark("float:`", iconCode, i18n.T("行内代码 (⌘E)\nMarkdown：`代码`"), "`", style.Code)
 			sep()
+			// The text's color and background, as AFFiNE's highlighter
+			// sets them, beside the hand-drawn marks.
+			colorX = e.textColorButton(c).Bounds().X
 			e.annotateSplit(c)
 			clearTip := i18n.T("清除格式")
 			if combo := e.binding("clear-format"); combo.Valid() {
@@ -821,6 +826,15 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 			px := max(8, min(x+width-annotationPanelWidth, windowW-annotationPanelWidth-8))
 			py = max(8, min(py, windowH-annotationPanelHeight-8))
 			e.annotationPanel(c, px, py)
+		}
+		if e.colorPanel {
+			// Under its button, or above the bar when the window ends first.
+			h := float32(textColorPanelHeight)
+			py := y + height + 4
+			if py+h > windowH-8 && y-h-4 > 8 {
+				py = y - h - 4
+			}
+			e.textColorPanel(c, colorX-8, max(8, min(py, windowH-h-8)))
 		}
 	})
 }

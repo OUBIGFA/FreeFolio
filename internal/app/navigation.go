@@ -518,11 +518,30 @@ func (p *navigationPanel) view(c *ui.Context) {
 			})
 		}
 		// Separate hover and selection fills without shrinking the row hit areas.
-		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).Gap(8).ItemKey(func(i int) any { return p.items[i].Path })
+		// Rows are parted by 8 of room with a faint hairline in its middle,
+		// which steps aside beside a filled row so the fill alone shows.
+		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).ItemKey(func(i int) any { return p.items[i].Path })
+		filledRow := -1
 		list.Rows(func(row ui.ListRow) {
 			item := p.items[row.Index]
 			title := strings.TrimSuffix(path.Base(item.Path), path.Ext(item.Path))
 			selected := p.host.navigationCurrent() == item.Path || p.picked[item.Path]
+			var divider ui.Element
+			if row.Index > 0 {
+				divider = ui.Box(c.Key("divider")).Height(1).Margin(4, 12, 3, 12)
+			}
+			// The row above is filled when picked, or when hovered as it was
+			// built just before; the line shows once this row is built.
+			above := row.Index > 0 && (filledRow == row.Index-1 || p.host.navigationCurrent() == p.items[row.Index-1].Path || p.picked[p.items[row.Index-1].Path])
+			filled := selected
+			defer func() {
+				if divider != (ui.Element{}) && !above && !filled {
+					divider.Background(listDivider(t))
+				}
+				if filled {
+					filledRow = row.Index
+				}
+			}()
 			compact := p.host.preferences().NoteListCompact
 			height := float32(88)
 			if compact {
@@ -564,6 +583,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				})
 			}
 			if renaming {
+				filled = true
 				ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(controlRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
 				return
 			}
@@ -572,6 +592,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				button.Background(t.Accent.Alpha(.10))
 			} else if button.Hovered() {
 				button.Background(t.SurfaceHover)
+				filled = true
 			}
 			button.Children(renderContent)
 			button.ContextMenu(func(m *ui.Menu) { p.host.navigationMenu(m, item.Path) })

@@ -30,6 +30,11 @@ type launch struct {
 	// finish, when set, finishes the launch in place of the window's own
 	// thread: tests answer it.
 	finish func()
+	// resumeSpace is set when the launch opened files in the browser
+	// instead of restoring the active space; leaving the browser restores
+	// it then, with firstRun as the launch saw it.
+	resumeSpace bool
+	firstRun    bool
 }
 
 // warmIcons renders the logo at the sizes the window and the tray take, on

@@ -63,7 +63,8 @@ func main() {
 	}
 	// Claim the single-instance lock before reading configuration or space trees
 	// so a second launch exits immediately instead of warming disk caches twice.
-	if wd, wdErr := os.Getwd(); wdErr == nil && app.TryActivateRunningInstance(cfg, os.Args[1:], wd) {
+	wd, wdErr := os.Getwd()
+	if wdErr == nil && app.TryActivateRunningInstance(cfg, os.Args[1:], wd) {
 		return
 	}
 	mygo.App.SetName("FreeFolio")
@@ -74,6 +75,7 @@ func main() {
 	cfg.DeferStartup = true
 	cfg.StartupGuard = true
 	cfg.InstanceLocked = true
+	cfg.LaunchArgs, cfg.LaunchDir = os.Args[1:], wd
 	if err := installCrashLog(cfg.ConfigDir); err != nil {
 		log.Printf("could not enable crash logging: %v", err)
 	}

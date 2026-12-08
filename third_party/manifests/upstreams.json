@@ -135,11 +135,6 @@
           "sha256": "d8d8c58fb98aafccf173ad8e62ff102e668309c85fddd14fba9706bf082f6fbb"
         },
         {
-          "path": "third_party/whiteboard/LICENSE-ComicShanns.txt",
-          "bytes": 1364,
-          "sha256": "1f5a7333362962f727f1dcce03ea26e2465fb11a16150de67f4bc6e195bd5c57"
-        },
-        {
           "path": "third_party/whiteboard/CC0.txt",
           "bytes": 7048,
           "sha256": "a2010f343487d3f7618affe54f789f5487602331c0a8d03f49e9a7c547cf0499"

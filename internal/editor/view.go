@@ -143,10 +143,12 @@ type Editor struct {
 	find                                           finder
 	revealAt                                       *ui.TextInputRange
 	// lastAnnotation is the hand-drawn mark the bar's pen applies;
-	// drawIn the new mark drawing itself; annotatePanel the mark picker.
+	// drawIn the new mark drawing itself; annotatePanel the mark picker;
+	// colorPanel the picker of the text's color and background.
 	lastAnnotation, lastAnnotationColor string
 	drawIn                              annotationReveal
 	annotatePanel, annotatePanelOpened  bool
+	colorPanel, colorPanelOpened        bool
 	reduceMotion                        bool
 	markPop                             markPopover
 	openReveal                          openReveal

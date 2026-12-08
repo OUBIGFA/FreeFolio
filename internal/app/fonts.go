@@ -463,6 +463,8 @@ func (fs *fontState) downloadFont(f fontlibrary.Font) {
 				fs.installed = map[string]bool{}
 			}
 			fs.installed[f.ID] = true
+			// Boards draw a downloaded Xiaolai from now on.
+			editor.ResetBoardFonts()
 			fs.families = ui.FontFamilies()
 			if fs.open && fs.targetUI == targetUI {
 				fs.chooseFont(f.Family)
@@ -499,6 +501,7 @@ func (fs *fontState) removeFont(f fontlibrary.Font) {
 				return
 			}
 			fs.installed[f.ID] = false
+			editor.ResetBoardFonts()
 			if fs.host.preferences().BodyFont == f.Family {
 				fs.host.preferences().BodyFont = ""
 			}

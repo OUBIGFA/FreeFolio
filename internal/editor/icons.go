@@ -34,6 +34,7 @@ var (
 	iconAlignLeft        = solar.Must("text-align-left")
 	iconAlignCenter      = solar.Must("text-align-center")
 	iconRemoveFormatting = solar.Must("eraser")
+	iconHighlighter      = solar.Must("highlighter")
 	// The read-only toggle: Lucide's lock and lock-open.
 	iconLocked     = solar.Must("lock")
 	iconUnlocked   = solar.Must("lock-unlocked")

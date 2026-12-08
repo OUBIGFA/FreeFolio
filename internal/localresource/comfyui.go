@@ -139,6 +139,10 @@ type ComfyManager struct {
 	client         *http.Client
 	caps           *ComfyCapabilities
 	schemas        map[string]comfyNodeSchema
+	// cancelStart ends the readiness wait of a start in progress, which
+	// holds startMu for up to two minutes: Stop must not wait it out, or
+	// quitting FreeFolio hangs and keeps the single-instance lock.
+	cancelStart context.CancelFunc
 }
 
 // NewComfyManager constructs a ComfyManager with sensible HTTP timeouts.
@@ -746,6 +750,12 @@ func (m *ComfyManager) Running() bool {
 
 // Stop terminates any FreeFolio-managed ComfyUI child process.
 func (m *ComfyManager) Stop() {
+	m.mu.Lock()
+	cancel := m.cancelStart
+	m.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
 	m.stopLocked()
@@ -919,6 +929,16 @@ func (m *ComfyManager) EnsureRunning(ctx context.Context, cfg ComfyConfig) (stri
 
 	m.startMu.Lock()
 	defer m.startMu.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	m.mu.Lock()
+	m.cancelStart = cancel
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.cancelStart = nil
+		m.mu.Unlock()
+		cancel()
+	}()
 
 	m.mu.Lock()
 	if m.cmd != nil && m.waitCh != nil && m.dir == dir && m.resourceDir == cfg.ResourceDir && m.baseURL != "" {

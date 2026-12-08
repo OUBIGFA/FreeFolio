@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio"
@@ -56,6 +57,11 @@ type Config struct {
 	// InstanceLocked reports that the caller already claimed MyGo's
 	// single-instance lock before calling New.
 	InstanceLocked bool
+	// LaunchArgs and LaunchDir are the command line, without argv[0], and
+	// the folder it was given in. Documents outside every space open in the
+	// file browser before the first frame (looseLaunchFiles).
+	LaunchArgs []string
+	LaunchDir  string
 }
 
 // DefaultConfig returns the user's usual places: the system's
@@ -405,6 +411,11 @@ type App struct {
 	agentBinCmd        string
 	agentSkillsChecked bool
 	controlExec        func(func() (any, error)) (any, error)
+
+	// handoffClosed is set from the start of a quit until it is canceled. A
+	// launch meanwhile must not hand its files to this ending process, which
+	// would drop them: it waits for the single-instance lock instead.
+	handoffClosed atomic.Bool
 }
 
 // trashItem moves the file or folder at p to the system's trash.
@@ -434,6 +445,11 @@ func New(cfg Config) (*App, error) {
 		library: library{frames: 1},
 	}
 	a.wirePanels()
+	// Boards bundle no fonts; a Xiaolai downloaded to the font library is
+	// their hand-drawn CJK face.
+	if cfg.ConfigDir != "" {
+		editor.SetBoardFontDir(filepath.Join(cfg.ConfigDir, "fonts"))
+	}
 	var (
 		loadedPrefs  *prefs.Prefs
 		prefsErr     error
@@ -518,8 +534,9 @@ func New(cfg Config) (*App, error) {
 		a.reloadPlugins()
 	}
 	a.recovery.prepare()
+	launchFiles := a.looseLaunchFiles(cfg.LaunchArgs, cfg.LaunchDir)
 	var prefetchCh chan startupDocPrefetch
-	if sp := a.state.ActiveSpace(); !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) && (sp.Split == nil || !sp.Split.Shown) {
+	if sp := a.state.ActiveSpace(); len(launchFiles) == 0 && !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) && (sp.Split == nil || !sp.Split.Shown) {
 		lastRel := sp.LastOpen
 		spCopy := *sp
 		prefetchCh = make(chan startupDocPrefetch, 1)
@@ -529,16 +546,42 @@ func New(cfg Config) (*App, error) {
 		}()
 	}
 	a.syncTree()
+	// A file opened from the file manager is what the first frame shows.
+	// The space's last document and split, which the browser covers, are
+	// neither read nor parsed until the browser is left (leaveFileMode).
+	for _, file := range launchFiles {
+		a.openLooseFile(file)
+	}
+	if a.files != nil {
+		a.launch.resumeSpace, a.launch.firstRun = true, first
+	} else {
+		a.resumeLaunchSpace(first, prefetchCh)
+	}
+	a.restoringStartup = false
+	// The tour shows until it was seen once. Preferences that cannot be
+	// saved could not remember that, and would show it at every launch.
+	if !a.prefs.TourSeen && !a.prefsBroken {
+		a.startTour()
+	}
+	formats.SetPluginConverter(a.convertWithPlugin)
+	return a, nil
+}
+
+// resumeLaunchSpace restores the active space as the last session left it.
+// A launch picks up reading where it stopped: the active space's last
+// document, scrolled to where it was read to, unless the preference starts
+// at the space's home page. The first run opens its welcome page. prefetch,
+// when set, delivers the last document read in parallel with the rest of
+// the launch.
+func (a *App) resumeLaunchSpace(first bool, prefetch <-chan startupDocPrefetch) {
+	a.restoringStartup = true
 	if !a.recovery.blocked {
 		a.restoreSplits()
 	}
-	if prefetchCh != nil {
-		p := <-prefetchCh
+	if prefetch != nil {
+		p := <-prefetch
 		a.startupPrefetch = &p
 	}
-	// A launch picks up reading where it stopped: the active space's last
-	// document, scrolled to where it was read to, unless the preference
-	// starts at the space's home page. The first run opens its welcome page.
 	if sp := a.state.ActiveSpace(); !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) {
 		at := sp.LastAt
 		if a.resumeSpace(); a.split == nil && a.doc != nil && a.doc.space == sp && a.doc.rel == sp.LastOpen {
@@ -549,13 +592,6 @@ func New(cfg Config) (*App, error) {
 	}
 	a.startupPrefetch = nil
 	a.restoringStartup = false
-	// The tour shows until it was seen once. Preferences that cannot be
-	// saved could not remember that, and would show it at every launch.
-	if !a.prefs.TourSeen && !a.prefsBroken {
-		a.startTour()
-	}
-	formats.SetPluginConverter(a.convertWithPlugin)
-	return a, nil
 }
 
 // firstRun makes the Personal space with a welcome document.
@@ -746,9 +782,13 @@ func (a *App) Run() error {
 		a.chatgpt.openBrowser = mygo.Shell.OpenExternal
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
 			a.quitting = true
+			a.handoffClosed.Store(true)
 			a.resources.stopComfyUI()
 		})
-		mygo.App.OnQuitCanceled(func() { a.quitting = false })
+		mygo.App.OnQuitCanceled(func() {
+			a.quitting = false
+			a.handoffClosed.Store(false)
+		})
 		if err := a.startAgentIPC(); err != nil {
 			a.notify("本地 Agent 接口启动失败；%v", err)
 		}

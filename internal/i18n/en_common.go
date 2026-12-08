@@ -159,6 +159,7 @@ var enCommon = map[string]string{
 	"重命名":             "Rename",
 	"重新选择图片":          "Choose Image Again",
 	"颜色":              "Color",
+	"背景":              "Background",
 	"黄色":              "Yellow",
 	"保存":              "Save",
 	"停止":              "Stop",

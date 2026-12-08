@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -1011,4 +1012,63 @@ func TestComfyManagerSeedVR2ZImageAndQwenImage(t *testing.T) {
 		t.Fatal("invalid Turbo configuration submitted")
 	}
 
+}
+
+// The test binary stands in for a ComfyUI that never starts listening. It
+// hangs before flag parsing, which would reject ComfyUI's arguments.
+func init() {
+	if os.Getenv("FREEFOLIO_COMFY_HANG") == "1" {
+		time.Sleep(time.Hour)
+	}
+}
+
+// TestComfyManagerStopInterruptsStartup covers quitting while ComfyUI is
+// still starting: Stop must end the readiness wait instead of blocking on it.
+func TestComfyManagerStopInterruptsStartup(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	exe, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	comfyDir := filepath.Join(root, "ComfyUI")
+	writeTestFile(t, filepath.Join(comfyDir, "main.py"), "# comfy")
+	python := filepath.Join(root, "python_embeded", "python.exe")
+	writeTestFile(t, python, "")
+	if err := os.WriteFile(python, exe, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FREEFOLIO_COMFY_HANG", "1")
+	m := NewComfyManager()
+	done := make(chan error, 1)
+	go func() {
+		_, err := m.EnsureRunning(context.Background(), ComfyConfig{Dir: comfyDir})
+		done <- err
+	}()
+	// Wait until the process is up and the start is waiting for readiness.
+	for deadline := time.Now().Add(10 * time.Second); ; {
+		m.mu.Lock()
+		started := m.cmd != nil
+		m.mu.Unlock()
+		if started {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("ComfyUI start did not begin")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	stopped := make(chan struct{})
+	go func() { m.Stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stop waited for the ComfyUI start to finish")
+	}
+	if err := <-done; !errors.Is(err, context.Canceled) {
+		t.Fatalf("EnsureRunning = %v, want context.Canceled", err)
+	}
 }

@@ -723,6 +723,7 @@ func (e *Editor) annotateSplit(c *ui.Context) {
 func (e *Editor) OpenAnnotations() {
 	e.annotatePanel = !e.annotatePanel
 	e.annotatePanelOpened = true
+	e.colorPanel = false
 }
 
 // annotationPanel picks a hand-drawn mark and its color: each mark is a

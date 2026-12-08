@@ -281,3 +281,45 @@ func TestLaunchContinuesReading(t *testing.T) {
 		t.Fatalf("home launch shows %v (%v)", c.doc, err)
 	}
 }
+
+// A launch from the file manager with a file outside the spaces shows that
+// file at once; the space's last document waits until the browser is left.
+func TestLaunchWithLooseFileDefersSpaceRestore(t *testing.T) {
+	a, _ := newTestApp(t)
+	if err := vault.Write(root(a), "Long.md", "# Long\n\nBody"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("Long.md")
+	a.saveState()
+	loose := filepath.Join(t.TempDir(), "Loose.md")
+	if err := os.WriteFile(loose, []byte("# Loose\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := a.cfg
+	cfg.LaunchArgs, cfg.LaunchDir = []string{"Loose.md"}, filepath.Dir(loose)
+	b, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.files == nil || b.doc == nil || filepath.Base(b.doc.fullPath()) != "Loose.md" {
+		t.Fatalf("launch shows %v, want the loose file in the browser", b.doc)
+	}
+	if d := b.residentDocument(b.state.ActiveSpace().ID, "Long.md"); d != nil {
+		t.Fatal("launch parsed the space's last document behind the browser")
+	}
+	// The file manager's OnOpenFile delivers the same file again.
+	if !b.openSystemFile(loose) || len(b.files.order) != 1 {
+		t.Fatalf("redelivered launch file: tabs %v", b.files.order)
+	}
+	if !b.leaveFileMode() || b.doc == nil || b.doc.rel != "Long.md" {
+		t.Fatalf("returning to the space shows %v, want Long.md", b.doc)
+	}
+
+	// A document inside a space is not loose: the launch restores as usual.
+	cfg.LaunchArgs, cfg.LaunchDir = []string{"Long.md"}, root(a)
+	c, err := New(cfg)
+	if err != nil || c.files != nil || c.doc == nil || c.doc.rel != "Long.md" {
+		t.Fatalf("space document launch shows %v (files %v, %v)", c.doc, c.files != nil, err)
+	}
+}

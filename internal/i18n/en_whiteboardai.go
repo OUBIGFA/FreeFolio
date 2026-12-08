@@ -643,7 +643,6 @@ var enWhiteboardAI = map[string]string{
 	"网格拼图":               "Grid",
 	"图层叠加":               "Overlay layers",
 	"间距":                 "Gap",
-	"背景":                 "Background",
 	"透明":                 "Transparent",
 	"白色":                 "White",
 	"黑色":                 "Black",

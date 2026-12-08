@@ -203,6 +203,12 @@ func separator(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.09), white.Alpha(0.12))
 }
 
+// listDivider is the faint hairline between the note list's rows, lighter
+// than separator so the rows read apart without drawing the eye.
+func listDivider(t *ui.Theme) ui.Color {
+	return pick(t, black.Alpha(0.05), white.Alpha(0.06))
+}
+
 // hoverFill is the fill of a row under the pointer on the chrome.
 func hoverFill(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.045), white.Alpha(0.07))

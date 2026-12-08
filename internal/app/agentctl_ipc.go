@@ -132,6 +132,10 @@ func (a *App) startAgentIPC() error {
 		if !checkAuth(w, r) {
 			return
 		}
+		if a.handoffClosed.Load() {
+			http.Error(w, "quitting", http.StatusServiceUnavailable)
+			return
+		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		var req activateRequest
 		if body, readErr := io.ReadAll(r.Body); readErr == nil && len(bytes.TrimSpace(body)) > 0 {

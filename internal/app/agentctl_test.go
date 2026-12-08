@@ -950,6 +950,18 @@ func TestTryActivateRunningInstance(t *testing.T) {
 		t.Fatalf("unexpected handoff payload: called=%v args=%v wd=%q", called, gotArgs, gotWD)
 	}
 
+	// A quitting instance refuses the handoff but keeps its IPC file, so the
+	// new launch waits for the single-instance lock rather than vanishing.
+	called = false
+	a.handoffClosed.Store(true)
+	if TryActivateRunningInstance(a.cfg, []string{"Welcome.md"}, "/work") || called {
+		t.Fatalf("quitting instance accepted the handoff: called=%v", called)
+	}
+	if _, err := os.Stat(agentIPCPath(a.cfg)); err != nil {
+		t.Fatalf("quitting instance lost its IPC file: %v", err)
+	}
+	a.handoffClosed.Store(false)
+
 	a.stopAgentIPC()
 	if TryActivateRunningInstance(a.cfg, nil, "") {
 		t.Fatal("expected activation handoff to fail cleanly after server stops")

@@ -36,25 +36,7 @@ func (a *App) openSystemFile(file string) bool {
 	if !a.flushForTask() {
 		return false
 	}
-	var target *space.Space
-	var rel string
-	depth := -1
-	for _, sp := range a.state.Spaces {
-		if sp.IsExternal() {
-			continue
-		}
-		root, err := filepath.EvalSymlinks(sp.Root)
-		if err != nil {
-			continue
-		}
-		r, err := filepath.Rel(root, full)
-		if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || filepath.IsAbs(r) {
-			continue
-		}
-		if len(root) > depth {
-			target, rel, depth = sp, filepath.ToSlash(r), len(root)
-		}
-	}
+	target, rel := a.owningSpace(full)
 	if target == nil {
 		return a.openLooseFile(full)
 	}
@@ -74,6 +56,57 @@ func (a *App) openSystemFile(file string) bool {
 		a.library.open, a.library.frames = false, 0
 	}
 	return true
+}
+
+// owningSpace is the deepest folder space holding full, a resolved path,
+// and full's path in it; nil when full lies outside every space.
+func (a *App) owningSpace(full string) (*space.Space, string) {
+	var target *space.Space
+	var rel string
+	depth := -1
+	for _, sp := range a.state.Spaces {
+		if sp.IsExternal() {
+			continue
+		}
+		root, err := filepath.EvalSymlinks(sp.Root)
+		if err != nil {
+			continue
+		}
+		r, err := filepath.Rel(root, full)
+		if err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) || filepath.IsAbs(r) {
+			continue
+		}
+		if len(root) > depth {
+			target, rel, depth = sp, filepath.ToSlash(r), len(root)
+		}
+	}
+	return target, rel
+}
+
+// looseLaunchFiles resolves the documents of a launch's command line when
+// each is a regular document outside every space, which openSystemFile
+// opens in the file browser; otherwise it returns nil and the launch
+// restores the space as usual, leaving the files to OnOpenFile.
+func (a *App) looseLaunchFiles(args []string, dir string) []string {
+	files := documentArguments(args, dir)
+	for i, file := range files {
+		full, err := filepath.Abs(file)
+		if err == nil {
+			full, err = filepath.EvalSymlinks(full)
+		}
+		if err != nil {
+			return nil
+		}
+		info, err := os.Stat(full)
+		if err != nil || !info.Mode().IsRegular() || !vault.IsDocument(full) || model3d.Previewable(full) {
+			return nil
+		}
+		if sp, _ := a.owningSpace(full); sp != nil {
+			return nil
+		}
+		files[i] = full
+	}
+	return files
 }
 
 // documentArguments accepts arguments without argv[0], as MyGo forwards them.

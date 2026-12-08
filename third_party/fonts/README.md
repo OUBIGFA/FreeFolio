@@ -1,7 +1,7 @@
 # Optional document fonts
 
-Fonts are downloaded only when selected. This feature does not add font binaries
-to the repository or installer. Existing board resources remain separately listed.
+Fonts are downloaded only when selected. The repository and installer bundle no
+document or whiteboard fonts; KaTeX math faces are listed separately.
 
 | Font | Fixed source | License | Verification |
 | --- | --- | --- | --- |

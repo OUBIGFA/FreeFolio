@@ -343,8 +343,8 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		}
 		e.tableSel = tableSelection{}
 	}
-	if (e.annotatePanel || e.markPop.open) && key == ui.KeyEscape {
-		e.annotatePanel, e.markPop.open = false, false
+	if (e.annotatePanel || e.colorPanel || e.markPop.open) && key == ui.KeyEscape {
+		e.annotatePanel, e.colorPanel, e.markPop.open = false, false, false
 		return true
 	}
 	if e.menuOpen && key == ui.KeyEscape {

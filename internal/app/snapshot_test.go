@@ -374,3 +374,29 @@ func savePNG(t *testing.T, file string, tt *ui.Tester) {
 		t.Fatal(err)
 	}
 }
+
+// TestSnapshotTextColorPanel renders the selection bar's color and
+// background picker over colored text.
+func TestSnapshotTextColorPanel(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render the text color picker")
+	a, tt := newTestApp(t)
+	md := "# 颜色与背景\n\n选中文字后，在悬浮工具栏中设置<span data-color=\"red\">文字颜色</span>和<span data-highlight=\"light-yellow\">背景</span>。\n"
+	if err := vault.Write(root(a), "Colors.md", md); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("Colors.md")
+	tt.SetSize(1280, 820)
+	ed := a.doc.ed
+	leaf, _ := ed.LeafByID(ed.Doc.Blocks[1].ID)
+	ed.RequestFocus = true
+	tt.Frame()
+	ed.SetSelection(leaf.Start, leaf.Start+6)
+	tt.Frame()
+	if err := tt.Click("颜色与背景"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	tt.Frame()
+	savePNG(t, filepath.Join(dir, "text-color-panel.png"), tt)
+}

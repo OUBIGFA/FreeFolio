@@ -50,7 +50,7 @@ Quiet.md 的 GPUI、vello_cpu 和平台补丁不进入 FreeFolio。移植其绘�
 | B14 | 界面和键盘 | 工具栏、属性面板、颜色/字体选择、右键菜单、缩放/撤销、帮助、快捷键和清空确认均可用；浅色/深色下可读 | `src/board/chrome/`、`src/board/keys.rs`、`src/board/overlay.rs` |
 | B15 | 绘制与生命周期 | 只绘制可见内容；复用未变元素的路径与文字；关闭白板释放缓存；缩略图在编辑区遮挡下不重复全图绘制 | `display.rs`、`src/board/render.rs`、`src/editor/board.rs` |
 
-字体以来源的字体编号和度量为契约。纳入 Excalifont、Virgil、Nunito、Lilita One、Cascadia、Comic Shanns、Assistant、Xiaolai 所需字库；系统字体的选择、中文回退、字体子集和授权须单独验证。不能用统一系统字体替代全部手绘字体后宣称完整移植。
+字体以来源的字体编号为契约。仓库和安装包不内置白板字体，各字体编号使用系统字体显示。用户在字体库下载“小赖手写体”后，手绘字体（编号 5）中它覆盖的字符改用小赖显示，SVG 导出嵌入这些字符的子集；未下载时 SVG 只写字体名。
 
 Quiet.md 已记录的缺口不能自动扩大为 FreeFolio 的承诺，例如画笔压感开关和未实现的网页元素交互。对已存在但不可编辑的外部对象，应保留数据并明确显示限制。
 

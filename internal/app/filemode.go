@@ -161,6 +161,10 @@ func (a *App) leaveFileMode() bool {
 	a.files = nil
 	a.palette.open = false
 	a.retireClosedDocuments(append(closed, old)...)
+	if a.launch.resumeSpace {
+		a.launch.resumeSpace = false
+		a.resumeLaunchSpace(a.launch.firstRun, nil)
+	}
 	return true
 }
 

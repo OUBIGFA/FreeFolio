@@ -2,6 +2,8 @@ package editor
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,29 +14,58 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-func TestBoardSVGEmbedsUsableSubsetFonts(t *testing.T) {
+// Boards bundle no fonts: without a downloaded Xiaolai they name system faces
+// and embed nothing. FREEFOLIO_XIAOLAI_TEST, the font library's verified
+// Xiaolai-Regular.ttf.zlib, also checks the downloaded face is drawn and subset.
+func TestBoardFontsUseDownloadedXiaolaiOnly(t *testing.T) {
+	t.Cleanup(func() { SetBoardFontDir("") })
 	s := whiteboard.NewScene()
 	e := whiteboard.NewElement(whiteboard.KindText, 0, 0, 200, 30)
 	e.Text = "Hello 中文"
 	e.OriginalText = e.Text
+	e.FontFamily = 5
 	s.Elements = append(s.Elements, e)
+	font := whiteboard.Font{Family: 5, Size: 20}
+
+	SetBoardFontDir(t.TempDir())
+	if css, err := BoardFontCSS(s); err != nil || css != "" {
+		t.Fatalf("export without fonts embeds %q (%v)", css, err)
+	}
+	if spans := boardFontSpans(e.Text, font); len(spans) != 1 || spans[0].Font != whiteboard.FontName(5) {
+		t.Fatalf("text without Xiaolai drawn as %+v", spans)
+	}
+	if _, err := BoardFontData(5); err == nil {
+		t.Fatal("board font data bundled")
+	}
+
+	source := os.Getenv("FREEFOLIO_XIAOLAI_TEST")
+	if source == "" {
+		return
+	}
+	dir := t.TempDir()
+	raw, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "xiaolai.ttf.zlib"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	SetBoardFontDir(dir)
+	spans := boardFontSpans("中文", font)
+	if len(spans) != 1 || spans[0].Font != "Xiaolai" {
+		t.Fatalf("downloaded Xiaolai not drawn: %+v", spans)
+	}
 	css, err := BoardFontCSS(s)
+	if err != nil || !strings.Contains(css, "font-family:'Xiaolai'") {
+		t.Fatalf("export css %q (%v)", css, err)
+	}
+	full, err := BoardFontData(100)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(css, "@font-face") || !strings.Contains(css, "Xiaolai") {
-		t.Fatal("portable fonts missing")
-	}
-	font, err := BoardFontData(100)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sub, err := whiteboard.SubsetFont(font, []rune("中文"), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(sub) >= len(font)/10 {
-		t.Fatal("Chinese font not subset")
+	sub, err := whiteboard.SubsetFont(full, []rune("中文"), false)
+	if err != nil || len(sub) >= len(full)/10 {
+		t.Fatalf("Chinese font not subset: %d of %d (%v)", len(sub), len(full), err)
 	}
 	f, err := sfnt.Parse(sub)
 	if err != nil {
@@ -42,8 +73,7 @@ func TestBoardSVGEmbedsUsableSubsetFonts(t *testing.T) {
 	}
 	var buf sfnt.Buffer
 	for _, r := range "中文" {
-		g, err := f.GlyphIndex(&buf, r)
-		if err != nil || g == 0 {
+		if g, err := f.GlyphIndex(&buf, r); err != nil || g == 0 {
 			t.Fatalf("subset lost %c", r)
 		}
 	}
