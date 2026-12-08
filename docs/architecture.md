@@ -332,12 +332,18 @@ keeps its links. Unopened native documents receive conflict-checked saves.
 
 ### System file opening
 
-MyGo's `OnOpenFile` handles installed file associations and Dock drops. A single
-instance forwards later opens to the existing window. Packaged and development
+MyGo's `OnOpenFile` handles installed file associations and Dock drops. One
+instance runs per configuration folder (`ClaimInstance`, `instance.go`): a later
+launch hands its command line to the running window over the authenticated
+loopback IPC, and otherwise waits on `instance.lock`, retrying the handoff. An
+instance refuses handoffs from the start of a quit and releases the lock once its
+own shutdown is done, not when Windows has destroyed the process, which a GPU
+driver thread can hold up for a minute; MyGo's `RequestSingleInstanceLock` is not
+used, as its socket takes launches until the event loop stops and its lock lasts
+until the process is gone. `lifecycle.log` in the configuration folder records
+each quit's steps and any wait of a launch. Packaged and development
 runs register supported document extensions with `SetOpenFileExtensions`, so
 MyGo delivers file events even for formats absent from the association manifest.
-MyGo v0.11.1 includes the Windows handover fix: read the forwarded JSON message
-without waiting for a connection EOF, and defer delivery until the app is ready.
 The installer registers `.excalidraw` as an editable whiteboard; compound
 `.excalidraw.svg` files open directly without claiming ordinary SVG files.
 The deepest matching Space owns an opened file, including favorites and opens

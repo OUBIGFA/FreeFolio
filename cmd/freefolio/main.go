@@ -61,17 +61,24 @@ func main() {
 	if code, handled := dispatchCLI(os.Args[1:], cfg, os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
 	}
-	// Claim the single-instance lock before reading configuration or space trees
-	// so a second launch exits immediately instead of warming disk caches twice.
-	wd, wdErr := os.Getwd()
-	if wdErr == nil && app.TryActivateRunningInstance(cfg, os.Args[1:], wd) {
+	// Claim the instance before reading configuration or space trees so a
+	// second launch hands over and exits instead of warming disk caches twice.
+	wd, _ := os.Getwd()
+	release, handedOff, err := app.ClaimInstance(cfg, os.Args[1:], wd)
+	if err != nil {
+		log.Fatal(err)
+	}
+	if handedOff {
 		return
 	}
+	// Given up as soon as FreeFolio's own shutdown is done, not when the
+	// system has destroyed the process, which a driver can hold up.
+	defer func() {
+		release()
+		app.LogLifecycle(cfg, "instance released")
+	}()
 	mygo.App.SetName("FreeFolio")
 	mygo.App.SetPath(mygo.PathUserData, cfg.ConfigDir)
-	if !mygo.App.RequestSingleInstanceLock() {
-		return
-	}
 	cfg.DeferStartup = true
 	cfg.StartupGuard = true
 	cfg.InstanceLocked = true

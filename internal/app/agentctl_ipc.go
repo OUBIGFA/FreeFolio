@@ -141,7 +141,7 @@ func (a *App) startAgentIPC() error {
 		if body, readErr := io.ReadAll(r.Body); readErr == nil && len(bytes.TrimSpace(body)) > 0 {
 			_ = json.Unmarshal(body, &req)
 		}
-		a.handleSecondInstance(req.Args, req.WorkingDir, true)
+		a.handleSecondInstance(req.Args, req.WorkingDir)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
 	})

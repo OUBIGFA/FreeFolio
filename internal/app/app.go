@@ -672,18 +672,14 @@ func (a *App) closeShownDoc() {
 func (a *App) Run() error {
 	if !a.cfg.InstanceLocked {
 		wd, _ := os.Getwd()
-		if TryActivateRunningInstance(a.cfg, os.Args[1:], wd) {
-			return nil
+		release, handedOff, err := ClaimInstance(a.cfg, os.Args[1:], wd)
+		if err != nil || handedOff {
+			return err
 		}
-		mygo.App.SetName("FreeFolio")
-		mygo.App.SetPath(mygo.PathUserData, a.cfg.ConfigDir)
-		if !mygo.App.RequestSingleInstanceLock() {
-			return nil
-		}
-	} else {
-		mygo.App.SetName("FreeFolio")
-		mygo.App.SetPath(mygo.PathUserData, a.cfg.ConfigDir)
+		defer release()
 	}
+	mygo.App.SetName("FreeFolio")
+	mygo.App.SetPath(mygo.PathUserData, a.cfg.ConfigDir)
 	// An installed app shares one taskbar button with its pinned
 	// shortcuts; a development run keeps the shell's own ID, apart.
 	if mygo.App.IsPackaged() {
@@ -708,9 +704,6 @@ func (a *App) Run() error {
 			return
 		}
 		a.win.Update(func() { open(file) })
-	})
-	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
-		a.handleSecondInstance(args, workingDir, false)
 	})
 	mygo.App.SetLanguages(i18n.Languages...)
 	a.systemLanguages = mygo.App.PreferredLanguages()
@@ -781,6 +774,7 @@ func (a *App) Run() error {
 		a.chatgpt.ensureChatGPT()
 		a.chatgpt.openBrowser = mygo.Shell.OpenExternal
 		mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) {
+			logLifecycle(a.cfg, "quit begins")
 			a.quitting = true
 			a.handoffClosed.Store(true)
 			a.resources.stopComfyUI()
@@ -812,6 +806,11 @@ func (a *App) Run() error {
 			if a.captureSplits() || a.noteReading() {
 				a.saveState()
 			}
+			if a.quitting || a.tray == nil {
+				// The window goes and the app with it: a launch from now
+				// on waits for the lock rather than hand its files here.
+				a.handoffClosed.Store(true)
+			}
 			if !a.quitting && a.tray != nil {
 				// Saved as on closing, the window only hides: the tray
 				// brings it back, and a running PDF export goes on.
@@ -830,16 +829,18 @@ func (a *App) Run() error {
 			a.resources.stopComfyUI()
 		})
 	})
+	defer logLifecycle(a.cfg, "shutdown done")
 	defer a.resources.stopComfyUI()
 	defer a.waitNavigationSave()
 	defer a.gitSync.waitGitShutdown()
 	defer a.stopAgentIPC()
+	defer logLifecycle(a.cfg, "event loop ended")
 	return mygo.App.Run()
 }
 
 // handleSecondInstance brings the existing window back to the foreground and
-// optionally opens any document paths forwarded from a second launch.
-func (a *App) handleSecondInstance(args []string, workingDir string, openFiles bool) {
+// opens the document paths a later launch handed over (ClaimInstance).
+func (a *App) handleSecondInstance(args []string, workingDir string) {
 	if a.activateHook != nil {
 		a.activateHook(args, workingDir)
 		return
@@ -850,7 +851,7 @@ func (a *App) handleSecondInstance(args []string, workingDir string, openFiles b
 	}
 	if len(files) == 0 {
 		a.win.Update(a.prepareWindowReopen)
-	} else if openFiles {
+	} else {
 		a.win.Update(func() {
 			for _, file := range files {
 				if a.openSystemFile(file) && a.files == nil {
