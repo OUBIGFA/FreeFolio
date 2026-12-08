@@ -32,6 +32,9 @@ type fontState struct {
 	host                                       fontsHost
 	sample                                     *editor.Editor
 	popup                                      appFloatingState
+	boardPopup                                 appFloatingState
+	boardOpen                                  bool
+	systemInstalled                            map[string]bool
 	previewing                                 bool
 	list                                       ui.ListState
 	families                                   []ui.FontFamily
@@ -216,6 +219,7 @@ func (fs *fontState) loadFonts() {
 	dir := filepath.Join(fs.host.appConfig().ConfigDir, "fonts")
 	fs.host.backgroundResult(func() func() {
 		installed := map[string]bool{}
+		systemInstalled := map[string]bool{}
 		var problems []string
 		for _, f := range fontlibrary.Catalog {
 			var data [][]byte
@@ -241,6 +245,11 @@ func (fs *fontState) loadFonts() {
 				}
 			}
 			installed[f.ID] = ready
+			if ready {
+				if f.BoardID != 0 {
+					systemInstalled[f.ID] = fontlibrary.SystemInstalled(dir, f)
+				}
+			}
 		}
 		var families []ui.FontFamily
 		if wantFamilies {
@@ -251,6 +260,7 @@ func (fs *fontState) loadFonts() {
 				fs.families = families
 			}
 			fs.installed = installed
+			fs.systemInstalled = systemInstalled
 			fs.loading = false
 			fs.loaded = true
 			fs.err = strings.Join(problems, "\n")
@@ -422,6 +432,10 @@ func (fs *fontState) fontChoices() []fontChoice {
 }
 
 func (fs *fontState) downloadFont(f fontlibrary.Font) {
+	fs.downloadAndInstallFont(f, false)
+}
+
+func (fs *fontState) downloadAndInstallFont(f fontlibrary.Font, forBoard bool) {
 	if fs.busy != "" {
 		return
 	}
@@ -439,7 +453,24 @@ func (fs *fontState) downloadFont(f fontlibrary.Font) {
 	targetUI := fs.targetUI
 	fs.host.backgroundResult(func() func() {
 		defer cancel()
-		err := fontlibrary.Download(ctx, nil, dir, f.Files, func(n, total int64) { progress.Store(n) })
+		// Reuse verified downloads from older versions when only system installation is missing.
+		cached := true
+		for _, file := range f.Files {
+			if _, err := fontlibrary.Read(dir, file); err != nil {
+				cached = false
+				break
+			}
+		}
+		var err error
+		if !cached {
+			err = fontlibrary.Download(ctx, nil, dir, f.Files, func(n, total int64) { progress.Store(n) })
+		}
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil && (forBoard || f.BoardID != 0) {
+			err = fontlibrary.Install(dir, f)
+		}
 		if err == nil {
 			for _, file := range f.Files {
 				b, e := fontlibrary.Read(dir, file)
@@ -449,6 +480,15 @@ func (fs *fontState) downloadFont(f fontlibrary.Font) {
 				if e != nil {
 					err = e
 					break
+				}
+			}
+		}
+		if err == nil && f.BoardID != 0 {
+			editor.ResetBoardFonts()
+			// Prepare optional font bytes on this worker before the next frame.
+			for _, entry := range fontlibrary.Catalog {
+				if entry.BoardID != 0 {
+					_, _ = editor.BoardFontData(entry.BoardID)
 				}
 			}
 		}
@@ -463,10 +503,12 @@ func (fs *fontState) downloadFont(f fontlibrary.Font) {
 				fs.installed = map[string]bool{}
 			}
 			fs.installed[f.ID] = true
-			// Boards draw a downloaded Xiaolai from now on.
-			editor.ResetBoardFonts()
+			if fs.systemInstalled == nil {
+				fs.systemInstalled = map[string]bool{}
+			}
+			fs.systemInstalled[f.ID] = forBoard || f.BoardID != 0
 			fs.families = ui.FontFamilies()
-			if fs.open && fs.targetUI == targetUI {
+			if !forBoard && fs.open && fs.targetUI == targetUI {
 				fs.chooseFont(f.Family)
 			}
 		}
@@ -753,7 +795,9 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 							}
 						}
 						if row.download != nil {
-							if f.installed[row.download.ID] {
+							if f.systemInstalled[row.download.ID] {
+								ui.Text(c, i18n.T("已安装")).FontSize(12).TextColor(t.TextMuted)
+							} else if f.installed[row.download.ID] {
 								if ui.Button(c.Key("remove"), i18n.T("移除字体")).Disabled(f.busy != "").Clicked() {
 									fs.removeFont(*row.download)
 								}

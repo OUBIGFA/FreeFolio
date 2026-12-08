@@ -3,7 +3,9 @@ package editor
 import (
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -11,25 +13,24 @@ import (
 	"golang.org/x/image/font/sfnt"
 )
 
-// Whiteboards bundle no fonts. Excalidraw's font IDs name system faces; the
-// one exception is Xiaolai, its hand-drawn CJK fallback, which boards use when
-// the user has downloaded it in the font library (fontlibrary.Catalog,
-// "xiaolai"), and leave to the system's fonts otherwise.
+// Whiteboards bundle no fonts. Verified optional downloads supply the original
+// faces and export subsets; missing downloads use the system's fallback.
 const boardCJKFont = 100
 
 var (
-	boardFontMu    sync.Mutex
-	boardFontDir   string
-	boardFontCache = map[int]loadedBoardFont{}
+	boardFontMu         sync.Mutex
+	boardFontDir        string
+	boardFontCache      = map[int]loadedBoardFont{}
+	boardFontGeneration atomic.Uint64
 )
 
-// SetBoardFontDir names the font library's folder, where a downloaded Xiaolai
-// is found. Called once at startup, before boards are opened.
+// SetBoardFontDir names the verified download cache, before boards are opened.
 func SetBoardFontDir(dir string) {
 	boardFontMu.Lock()
 	defer boardFontMu.Unlock()
 	boardFontDir = dir
 	clear(boardFontCache)
+	boardFontGeneration.Add(1)
 }
 
 // ResetBoardFonts forgets the fonts looked up, after the font library
@@ -38,6 +39,7 @@ func ResetBoardFonts() {
 	boardFontMu.Lock()
 	defer boardFontMu.Unlock()
 	clear(boardFontCache)
+	boardFontGeneration.Add(1)
 }
 
 type loadedBoardFont struct {
@@ -46,30 +48,32 @@ type loadedBoardFont struct {
 	err    error
 }
 
-// boardFont is the font of id that boards may draw with: only Xiaolai, when
-// downloaded. Every other id, and a Xiaolai not downloaded, has no data and
-// is drawn with a system face. Lookups are kept, failures too, so text drawn
-// in every frame does not touch the disk again.
+// Lookups are cached, failures too, so unchanged text does not reread files.
 func boardFont(id int) loadedBoardFont {
 	boardFontMu.Lock()
 	defer boardFontMu.Unlock()
-	if id != boardCJKFont || boardFontDir == "" {
+	if id == 0 {
+		id = 5 // Omitted font IDs use Excalifont, never a document-only catalog entry.
+	}
+	if boardFontDir == "" {
 		return loadedBoardFont{}
 	}
 	if f, ok := boardFontCache[id]; ok {
 		return f
 	}
 	var f loadedBoardFont
+	family := ""
 	for _, entry := range fontlibrary.Catalog {
-		if entry.ID == "xiaolai" && len(entry.Files) == 1 {
+		if entry.BoardID == id && len(entry.Files) == 1 {
 			f.data, f.err = fontlibrary.Read(boardFontDir, entry.Files[0])
+			family = entry.Family
 		}
 	}
 	if f.err == nil && len(f.data) > 0 {
 		f.parsed, f.err = sfnt.Parse(f.data)
 	}
 	if f.err == nil && f.parsed != nil {
-		f.err = ui.RegisterFont(f.data, "Xiaolai")
+		f.err = ui.RegisterFont(f.data, family)
 	}
 	if f.err != nil {
 		f = loadedBoardFont{err: f.err}
@@ -89,17 +93,21 @@ func (f loadedBoardFont) covers(buf *sfnt.Buffer, r rune) bool {
 
 func boardFontSpans(text string, font whiteboard.Font) []ui.Span {
 	family := whiteboard.FontName(font.Family)
-	// The hand-drawn face (5) draws what Xiaolai covers with it, when the
-	// user downloaded it; the rest falls back to the system's faces.
+	id := font.Family
+	if id == 0 {
+		id = 5
+	}
+	primary := boardFont(id)
+	// Xiaolai supplies missing glyphs without replacing Excalifont's Latin face.
 	var cjk loadedBoardFont
-	if font.Family == 5 {
+	if id == 5 {
 		cjk = boardFont(boardCJKFont)
 	}
 	var spans []ui.Span
 	var buf sfnt.Buffer
 	for _, r := range text {
 		use := family
-		if cjk.covers(&buf, r) {
+		if !primary.covers(&buf, r) && cjk.covers(&buf, r) {
 			use = "Xiaolai"
 		}
 		if len(spans) > 0 && spans[len(spans)-1].Font == use {
@@ -146,34 +154,33 @@ func BoardFontData(id int) ([]byte, error) {
 	return f.data, nil
 }
 
-// BoardFontCSS embeds the downloaded Xiaolai's glyphs the hand-drawn text of
-// this export draws with, subset so one short label does not embed the whole
-// font; without it the export names its faces and the viewer's fonts apply.
+// BoardFontCSS embeds only the downloaded glyphs actually used by each face.
 func BoardFontCSS(scene *whiteboard.Scene) (string, error) {
-	f := boardFont(boardCJKFont)
-	if f.parsed == nil {
-		return "", nil
-	}
-	var chars []rune
-	var buf sfnt.Buffer
+	chars := map[string][]rune{}
 	for _, e := range scene.Elements {
-		if e.IsDeleted || e.Kind != whiteboard.KindText || e.FontFamily != 5 && e.FontFamily != 0 {
+		if e.IsDeleted || e.Kind != whiteboard.KindText {
 			continue
 		}
-		for _, r := range e.Text {
-			if f.covers(&buf, r) {
-				chars = append(chars, r)
-			}
+		for _, span := range boardFontSpans(e.Text, whiteboard.Font{Family: e.FontFamily, Size: e.FontSize}) {
+			chars[span.Font] = append(chars[span.Font], []rune(span.Text)...)
 		}
 	}
-	if len(chars) == 0 {
-		return "", nil
+	var css strings.Builder
+	for _, entry := range fontlibrary.Catalog {
+		if entry.BoardID == 0 || len(chars[entry.Family]) == 0 {
+			continue
+		}
+		f := boardFont(entry.BoardID)
+		if f.parsed == nil {
+			continue
+		}
+		sub, err := whiteboard.SubsetFont(f.data, chars[entry.Family], false)
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&css, "@font-face{font-family:'%s';src:url(data:font/ttf;base64,%s) format('truetype');}\n", entry.Family, base64.StdEncoding.EncodeToString(sub))
 	}
-	sub, err := whiteboard.SubsetFont(f.data, chars, false)
-	if err != nil || len(sub) == 0 {
-		return "", err
-	}
-	return fmt.Sprintf("@font-face{font-family:'Xiaolai';src:url(data:font/ttf;base64,%s) format('truetype');}\n", base64.StdEncoding.EncodeToString(sub)), nil
+	return css.String(), nil
 }
 
 func BoardSVG(scene *whiteboard.Scene, o BoardOptions) (string, error) {

@@ -19,10 +19,12 @@ The scanline trig helper preserves fdlibm rounding because an ULP difference
 can change the number of dashes and all subsequent seeded paths. Its notice
 is [FDLIBM-NOTICE.txt](FDLIBM-NOTICE.txt).
 
-No whiteboard font is bundled. Font IDs match Excalidraw and draw with system
-faces. Xiaolai, downloaded only when the user selects it in the font library
-(`internal/fontlibrary`), draws the hand-drawn face's glyphs it covers and is
-subset for SVG exports; [OFL.txt](OFL.txt) keeps its notice.
+No whiteboard font is bundled. Font IDs match Excalidraw. The eight optional
+faces in `internal/fontlibrary` are downloaded from pinned Quiet.md sources,
+verified and installed into the user's system font directory only on request.
+Xiaolai supplies missing hand-drawn glyphs. Downloaded faces are subset for SVG
+exports; unavailable faces fall back to system fonts. [OFL.txt](OFL.txt) and
+[LICENSE-ComicShanns.txt](LICENSE-ComicShanns.txt) retain their notices.
 
 The SVG icons in `internal/editor/boardicons/` are the corresponding pinned
 Quiet.md files. Each retains the Excalidraw/Tabler source comment. No Nucleo

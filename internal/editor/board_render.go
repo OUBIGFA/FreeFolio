@@ -26,6 +26,7 @@ type boardPathCache struct {
 }
 type boardTextCache struct {
 	version, nonce int64
+	fonts          uint64
 	lines          []*ui.TextLayout
 }
 
@@ -131,10 +132,11 @@ func (b *Board) elementPaths(e *whiteboard.Element, scale float32) []boardPath {
 func (b *Board) elementText(e *whiteboard.Element) []*ui.TextLayout {
 	version, nonce := e.ShapeRevision()
 	c, ok := b.texts[e.ID]
-	if ok && c.version == version && c.nonce == nonce {
+	fonts := boardFontGeneration.Load()
+	if ok && c.version == version && c.nonce == nonce && c.fonts == fonts {
 		return c.lines
 	}
-	c = boardTextCache{version: version, nonce: nonce}
+	c = boardTextCache{version: version, nonce: nonce, fonts: fonts}
 	for _, line := range strings.Split(e.Text, "\n") {
 		c.lines = append(c.lines, boardShapeText(line, whiteboard.Font{Size: e.FontSize, Family: e.FontFamily}, e.W, e.TextAlign))
 	}
@@ -310,7 +312,7 @@ func (b *Board) paintScene(p *ui.Painter, viewport whiteboard.Box, dark bool, zo
 // padded coverage reuses pixels; changed content and scale rebuild it. This
 // is the same production painter, not a reduced-detail representation.
 func (b *Board) paintDenseScene(p *ui.Painter, r ui.Rect, dark bool, viewport whiteboard.Box) bool {
-	signature := uint64(len(b.Scene.Elements))
+	signature := uint64(len(b.Scene.Elements))*31 + boardFontGeneration.Load()
 	for _, ch := range b.Scene.AppState.ViewBackgroundColor {
 		signature = signature*31 + uint64(ch)
 	}

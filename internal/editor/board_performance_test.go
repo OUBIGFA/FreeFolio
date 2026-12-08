@@ -32,6 +32,23 @@ func TestPreparedBoardTextStillUpdatesAfterEditing(t *testing.T) {
 	}
 }
 
+func TestBoardFontChangeRefreshesPreparedTextWithoutEditing(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	e := whiteboard.NewElement(whiteboard.KindText, 0, 0, 300, 40)
+	e.Text = "Font download"
+	b.Scene.Elements = append(b.Scene.Elements, e)
+	before := b.elementText(e)[0]
+	version, nonce := e.ShapeRevision()
+	ResetBoardFonts()
+	if after := b.elementText(e)[0]; after == before {
+		t.Fatal("font change left the opened board using its old text layout")
+	}
+	if v, n := e.ShapeRevision(); v != version || n != nonce {
+		t.Fatal("font availability changed document content")
+	}
+}
+
 func TestBoardModelListsAreSharedWithinOneView(t *testing.T) {
 	b := NewBoard(nil)
 	defer b.Close()

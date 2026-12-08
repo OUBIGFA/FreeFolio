@@ -36,6 +36,7 @@ func (a *App) Content() *ui.Content { return ui.View(a.View) }
 
 // View builds the window from the state, every frame.
 func (a *App) View(c *ui.Context) {
+	defer a.fonts.boardFontsView(c)
 	defer a.writing.view(c)
 	defer a.exports.view(c)
 	defer a.docSync.view(c)

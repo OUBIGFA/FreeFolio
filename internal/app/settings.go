@@ -711,6 +711,12 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			}
 		}
 		settingsSeparator(c)
+		settingRow(c, "board-fonts", i18n.T("白板字体"), "", func() {
+			if ui.Button(c.Key("board-fonts"), i18n.T("下载白板字体")).Clicked() {
+				a.fonts.openBoardFonts()
+			}
+		})
+		settingsSeparator(c)
 		choice("page", i18n.T("页面宽度"), "", prefs.Pages, []string{i18n.T("窄"), i18n.T("标准"), i18n.T("宽"), i18n.T("全宽")}, &a.prefs.Page, a.setPageWidth)
 		settingsSeparator(c)
 		for i, item := range []struct {

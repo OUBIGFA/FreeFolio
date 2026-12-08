@@ -59,6 +59,7 @@ type BoardOptions struct {
 	DropFiles         func([]string)
 	Export            func(string)
 	History           func()
+	OpenFonts         func()
 	Dispatch          func(func())
 	ImageDecoded      func() // after each picture Dispatch's loads decode, on their goroutine
 	ResolveFile       func(*whiteboard.FileData) ([]byte, error)

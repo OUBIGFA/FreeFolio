@@ -462,6 +462,9 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 				n, _ := strconv.Atoi(strings.Fields(selected)[0])
 				b.ChangeProperty("font", n, o)
 			}
+			if o.OpenFonts != nil && boardFlatButton(c, "board-download-fonts", i18n.T("下载白板字体"), false, st).WidthPercent(100).Clicked() {
+				o.OpenFonts()
+			}
 			ui.Row(c).Gap(8).Children(func() {
 				for _, size := range []float64{16, 20, 28, 36} {
 					if boardFlatButton(c, fmt.Sprint("font", size), fmt.Sprint(size), e.FontSize == size, st).Grow(1).MinWidth(0).PaddingX(0).Clicked() {

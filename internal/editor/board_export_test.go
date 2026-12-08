@@ -8,11 +8,67 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
 	"github.com/OUBIGFA/FreeFolio/internal/pdf"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/sfnt"
 )
+
+// Optional real-file coverage uses the pinned downloads without installing
+// anything into the developer's system font collection.
+func TestBoardDownloadedFacesAndExportSubsets(t *testing.T) {
+	source := os.Getenv("FREEFOLIO_BOARD_FONTS_TEST")
+	if source == "" {
+		t.Skip("set FREEFOLIO_BOARD_FONTS_TEST to the verified font downloads")
+	}
+	dir := t.TempDir()
+	for _, entry := range fontlibrary.Catalog {
+		if entry.BoardID == 0 {
+			continue
+		}
+		for _, file := range entry.Files {
+			name := file.Name
+			if entry.ID == "xiaolai" {
+				name = "Xiaolai-Regular.ttf.zlib"
+			}
+			data, err := os.ReadFile(filepath.Join(source, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, file.Name), data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	SetBoardFontDir(dir)
+	t.Cleanup(func() { SetBoardFontDir("") })
+	defaultData, err := BoardFontData(0)
+	excalifontData, excaliErr := BoardFontData(5)
+	if err != nil || excaliErr != nil || !bytes.Equal(defaultData, excalifontData) {
+		t.Fatal("default font ID did not use Excalifont", err, excaliErr)
+	}
+	for _, entry := range fontlibrary.Catalog {
+		if entry.BoardID == 0 {
+			continue
+		}
+		data, err := BoardFontData(entry.BoardID)
+		if err != nil || len(data) == 0 {
+			t.Fatalf("%s: %v", entry.Name, err)
+		}
+		s := whiteboard.NewScene()
+		e := whiteboard.NewElement(whiteboard.KindText, 0, 0, 200, 40)
+		e.Text, e.FontFamily = "Hello", entry.BoardID
+		if entry.BoardID == boardCJKFont {
+			e.FontFamily, e.Text = 5, "中文"
+		}
+		s.Elements = append(s.Elements, e)
+		css, err := BoardFontCSS(s)
+		if err != nil || !strings.Contains(css, "font-family:'"+entry.Family+"'") {
+			t.Fatalf("%s export: %v %s", entry.Name, err, css)
+		}
+	}
+}
 
 // Boards bundle no fonts: without a downloaded Xiaolai they name system faces
 // and embed nothing. FREEFOLIO_XIAOLAI_TEST, the font library's verified

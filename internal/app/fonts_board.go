@@ -1,0 +1,60 @@
+package app
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/egoist/mygo/ui"
+)
+
+func (fs *fontState) openBoardFonts() {
+	fs.boardOpen = true
+	fs.loadFonts()
+}
+
+// Board font management does not preview or change interface/body preferences.
+func (fs *fontState) boardFontsView(c *ui.Context) {
+	if !fs.boardOpen {
+		return
+	}
+	w, h := c.Size()
+	styledFloatingModal(c, "board-font-downloads", &fs.boardOpen, &fs.boardPopup, func(drag func(string, func()), pin func(string)) {
+		ui.Column(c.Key("board-font-download-dialog")).Width(min(560, w-48)).MaxHeight(h - 48).Gap(16).Children(func() {
+			modalHeader(c, "board-font-head", iconDownload, i18n.T("白板字体"), drag, pin, nil, func() { fs.boardOpen = false })
+			ui.Text(c, i18n.T("安装到系统字体目录，其他软件也可使用；已打开的软件可能需要重启")).FontSize(13).TextColor(c.Theme().TextMuted)
+			if fs.err != "" {
+				modalBanner(c, "board-font-error", fs.err, "danger", nil)
+			}
+			ui.Scroll(c.Key("board-font-list")).MinHeight(0).Shrink(1).Gap(8).Children(func() {
+				for _, font := range fontlibrary.Catalog {
+					if font.BoardID == 0 {
+						continue
+					}
+					ui.Row(c.Key(font.ID)).Height(44).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, font.Name).FontSize(14).Grow(1).MinWidth(0).SingleLine()
+						var size int64
+						for _, file := range font.Files {
+							size += file.Bytes
+						}
+						ui.Text(c, fmt.Sprintf("%.2f MiB", float64(size)/(1<<20))).FontSize(12).TextColor(c.Theme().TextMuted)
+						if fs.systemInstalled[font.ID] {
+							ui.Text(c, i18n.T("已安装")).FontSize(13).TextColor(c.Theme().TextMuted)
+						} else if fs.busy == font.ID {
+							if fs.progress != nil && fs.total > 0 {
+								ui.Progress(c.Key("progress"), min(1, float64(fs.progress.Load())/float64(fs.total))).Width(72)
+							}
+							if ui.Button(c.Key("cancel"), i18n.T("取消")).Clicked() && fs.cancel != nil {
+								fs.cancel()
+							}
+							c.After(100 * time.Millisecond)
+						} else if ui.Button(c.Key("download"), i18n.T("下载并安装")).Disabled(fs.busy != "" || fs.loading).Clicked() {
+							fs.downloadAndInstallFont(font, true)
+						}
+					})
+				}
+			})
+		})
+	})
+}

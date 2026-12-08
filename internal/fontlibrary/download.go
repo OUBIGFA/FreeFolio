@@ -28,6 +28,8 @@ type File struct {
 type Font struct {
 	ID, Family, Name, Group, LicenseURL string
 	Files                               []File
+	// BoardID preserves Excalidraw's font IDs; 100 is the CJK fallback.
+	BoardID int
 }
 
 // Catalog pins the exact font bytes reviewed with Quiet.md dfdf6da. The
@@ -40,9 +42,26 @@ var Catalog = []Font{
 	{ID: "zhuque", Family: "Zhuque Fangsong (technical preview)", Name: "朱雀仿宋", Group: "宋体与衬线", LicenseURL: "https://github.com/TrionesType/zhuque/blob/v0.212/LICENSE.txt", Files: []File{
 		{Name: "zhuque.ttf", URL: "https://github.com/TrionesType/zhuque/releases/download/v0.212/ZhuqueFangsong-v0.212.zip", Member: "ZhuqueFangsong-Regular.ttf", SHA256: "558c62730844fe54ba220146ed62f859d4e2880188d92d985f8921c6e3743bc4", Bytes: 8824084},
 	}},
-	{ID: "xiaolai", Family: "Xiaolai", Name: "小赖手写体", Group: "楷体与手写", LicenseURL: "https://github.com/lxgw/kose-font/blob/master/OFL.txt", Files: []File{
+	{ID: "xiaolai", Family: "Xiaolai", Name: "小赖手写体", Group: "楷体与手写", BoardID: 100, LicenseURL: "https://github.com/lxgw/kose-font/blob/master/OFL.txt", Files: []File{
 		{Name: "xiaolai.ttf.zlib", URL: "https://raw.githubusercontent.com/s1dashu/quiet-md/dfdf6da369eb0432a7f6c9024ca4f5c7605de4da/assets/fonts/excalidraw/Xiaolai-Regular.ttf.zlib", SHA256: "630ab9f0e12f6115c65af0b1681b09321769178e0847254457ca91a159049dc1", Bytes: 14232970, Zlib: true},
 	}},
+	boardDownload(1, "virgil", "Virgil", "Virgil-Regular.ttf", 162684, "4e6726df0cff14feaef8845f166c3e1bc4d4132c487ac84b744387879a3c1a48"),
+	boardDownload(3, "cascadia", "Cascadia", "CascadiaCode-Regular.ttf", 221112, "427b94a13722314a42265e3aeb761fa18894443f216a5ab503ea457d04389199"),
+	boardDownload(5, "excalifont", "Excalifont", "Excalifont-Regular.ttf", 162328, "15b352172051a7e0c0e81e6c8f9ead5b13abf3f34055d5b26fb435389f36f651"),
+	boardDownload(6, "nunito", "Nunito", "Nunito-Medium.ttf", 137520, "3832bc06253c183016a45101729dba6f9602e6e384d72acd91e1622ac79fe131"),
+	boardDownload(7, "lilita", "Lilita One", "LilitaOne-Regular.ttf", 25716, "aeb4f7fc0167fe8ea47bf40f7bb539a014d1b8d04f33c3fa36a35791fae41464"),
+	boardDownload(8, "comic-shanns", "Comic Shanns", "ComicShanns-Regular.ttf", 52428, "f1e5eca66998d5a15ddd7103670fbd0ad094613cfb63a81670081a7c9b59f8a3"),
+	boardDownload(10, "assistant", "Assistant", "Assistant-Regular.ttf", 49348, "f8dc2911650ae49131d2130ae9172ed098cf0899cf14ccb6b5b1163854b9ac6a"),
+}
+
+func boardDownload(id int, key, family, filename string, size int64, hash string) Font {
+	const source = "https://raw.githubusercontent.com/s1dashu/quiet-md/dfdf6da369eb0432a7f6c9024ca4f5c7605de4da/assets/fonts/excalidraw/"
+	license := "OFL.txt"
+	if id == 8 {
+		license = "LICENSE-ComicShanns.txt"
+	}
+	return Font{ID: key, Family: family, Name: family, Group: "其他字体", BoardID: id, LicenseURL: source + license,
+		Files: []File{{Name: filename, URL: source + filename, Bytes: size, SHA256: hash}}}
 }
 
 func validFile(f File) bool {

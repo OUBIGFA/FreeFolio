@@ -3,10 +3,62 @@ package app
 import (
 	"fmt"
 	"math"
+	"path/filepath"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestSnapshotBoardFontDownloads(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render board font downloads")
+	defer i18n.SetLanguage("zh-Hans")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		for _, dark := range []bool{false, true} {
+			a, tt := newTestApp(t)
+			tt.SetDark(dark)
+			i18n.SetLanguage(lang)
+			a.fonts.loaded = true
+			a.fonts.openBoardFonts()
+			tt.SetSize(900, 700)
+			settle(tt)
+			savePNG(t, filepath.Join(dir, fmt.Sprintf("board-fonts-%s-%v.png", lang, dark)), tt)
+			tt.SetSize(640, 420)
+			settle(tt)
+			savePNG(t, filepath.Join(dir, fmt.Sprintf("board-fonts-narrow-%s-%v.png", lang, dark)), tt)
+			tt.Scroll(500, 300, 0, 800)
+			settle(tt)
+			if bounds, ok := tt.Find("Assistant"); !ok || bounds.Y+bounds.H > 420 {
+				t.Fatal("last font is unreachable in a short window")
+			}
+		}
+	}
+}
+
+func TestBoardFontDownloadsOpenWithoutChangingPreferences(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.newWhiteboard("")
+	e := whiteboard.NewElement(whiteboard.KindText, 300, 200, 200, 40)
+	e.Text = "Board fonts"
+	a.doc.board.Scene.Elements = append(a.doc.board.Scene.Elements, e)
+	a.doc.board.Selected = map[string]bool{e.ID: true}
+	a.fonts.loaded = true
+	a.prefs.BodyFont, a.prefs.InterfaceFont = "Body", "Interface"
+	settle(tt)
+	if err := tt.Click("下载白板字体"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	for _, name := range []string{"Excalifont", "小赖手写体", "Virgil", "Cascadia", "Nunito", "Lilita One", "Comic Shanns", "Assistant"} {
+		if _, ok := tt.Find(name); !ok {
+			t.Fatalf("missing optional board font %s", name)
+		}
+	}
+	if a.fonts.busy != "" || a.prefs.BodyFont != "Body" || a.prefs.InterfaceFont != "Interface" {
+		t.Fatal("opening the board fonts downloaded or changed a text preference")
+	}
+}
 
 func TestFontPreviewCancelAndCommit(t *testing.T) {
 	a, tt := newTestApp(t)
