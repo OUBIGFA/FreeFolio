@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
@@ -28,6 +29,9 @@ type searchState struct {
 	reveal      place // selected search result awaiting a visible sidebar row
 	index       *search.Index
 	cacheLoaded bool
+	// pending delivers the cache a launch was still reading when its first
+	// frame was due (New); refreshSearch takes it rather than read again.
+	pending <-chan *search.Index
 	// A pointer move or viewport resize does not change searchable text.
 	overlay      *search.Index
 	liveRevision uint64
@@ -275,6 +279,13 @@ func withPropertySearchText(text, raw string) string {
 	return text
 }
 
+// startupSearchWait is how long a launch's first frame waits for the
+// search cache, which normally arrives in a few milliseconds.
+const startupSearchWait = 150 * time.Millisecond
+
+// loadSearchCache reads the search cache at launch; tests slow it down.
+var loadSearchCache = search.LoadCache
+
 func (a *App) searchCachePath() string {
 	if a.cfg.ConfigDir == "" {
 		return ""
@@ -304,7 +315,9 @@ func (a *App) refreshSearch() {
 	}
 	prev := s.index
 	cachePath := a.searchCachePath()
-	loadCache := prev == nil && !s.cacheLoaded && cachePath != ""
+	pending := s.pending
+	s.pending = nil
+	loadCache := prev == nil && !s.cacheLoaded && cachePath != "" && pending == nil
 	s.busy = true
 	done := func(ix *search.Index, changed bool) {
 		unchanged := !changed && ix == prev && s.index == prev && prev != nil
@@ -322,8 +335,20 @@ func (a *App) refreshSearch() {
 	if post == nil && a.win != nil {
 		post = a.win.Update
 	}
+	// adopt shows the late startup cache at once, before the refresh that
+	// checks it against the files, which can take a while.
+	adopt := func(cached *search.Index) {
+		if cached != nil && s.index == nil {
+			s.index, s.cacheLoaded = cached, true
+			s.overlayReady = false
+			s.overlay, s.overlayBase, s.live, s.overlayBuilt, s.liveClean = nil, nil, nil, false, nil
+		}
+	}
 	if !s.async || post == nil {
-		if loadCache {
+		if pending != nil {
+			prev = <-pending
+			adopt(prev)
+		} else if loadCache {
 			if cached, err := search.LoadCache(cachePath); err == nil {
 				prev = cached
 			}
@@ -333,7 +358,11 @@ func (a *App) refreshSearch() {
 		return
 	}
 	go func() {
-		if loadCache {
+		if pending != nil {
+			prev = <-pending
+			cached := prev
+			post(func() { adopt(cached) })
+		} else if loadCache {
 			if cached, err := search.LoadCache(cachePath); err == nil {
 				prev = cached
 			}

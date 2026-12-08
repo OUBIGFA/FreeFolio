@@ -36,6 +36,13 @@ cached text. The file is replaced atomically; invalid bounds or trailing data
 cause a normal rebuild. `TestCacheRestoreReadsOnlyMetadata` bounds actual bytes
 read so a warm disk cache cannot hide startup I/O regressions.
 
+The first frame waits at most `startupSearchWait` (150 ms) for the snapshot.
+Reading it takes milliseconds, but opening the large file waits for the
+antivirus whenever its verdict went stale, after each signature update: a 50 MB
+cache measured 3.6–6.3 s. Past the wait the window shows the list loading;
+the deferred refresh takes the same read (`searchState.pending`), shows it at
+once and then checks it against the files. `lifecycle.log` records such a read.
+
 ## Interface text
 
 `i18n.T` takes the Chinese message. Its English lives in one catalog per

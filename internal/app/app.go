@@ -457,11 +457,13 @@ func New(cfg Config) (*App, error) {
 		spacesErr    error
 		loadedCloud  cloudsync.Config
 		cloudErr     error
-		loadedSearch *search.Index
 		searchPath   = a.searchCachePath()
+		searchLoad   = make(chan *search.Index, 1)
+		searchWait   = time.NewTimer(startupSearchWait)
 		wg           sync.WaitGroup
 	)
-	wg.Add(4)
+	defer searchWait.Stop()
+	wg.Add(3)
 	go func() {
 		defer wg.Done()
 		loadedPrefs, prefsErr = a.prefStore.Load()
@@ -474,14 +476,19 @@ func New(cfg Config) (*App, error) {
 		defer wg.Done()
 		loadedCloud, cloudErr = cloudsync.LoadConfig(cfg.ConfigDir)
 	}()
-	go func() {
-		defer wg.Done()
-		if searchPath != "" {
-			if cached, err := search.LoadCache(searchPath); err == nil {
-				loadedSearch = cached
+	if searchPath != "" {
+		go func() {
+			began := time.Now()
+			cached, err := loadSearchCache(searchPath)
+			if err != nil {
+				cached = nil
 			}
-		}
-	}()
+			if took := time.Since(began); took > startupSearchWait {
+				logLifecycle(cfg, "search cache took %s to read", took.Round(time.Millisecond))
+			}
+			searchLoad <- cached
+		}()
+	}
 	wg.Wait()
 	if prefsErr == nil {
 		a.prefs = loadedPrefs
@@ -511,11 +518,19 @@ func New(cfg Config) (*App, error) {
 			return nil, err
 		}
 	}
-	// Cached list metadata is needed by the first frame. Loading this single
-	// snapshot never scans spaces; live file verification stays deferred.
+	// Cached list metadata fills the first frame's note list. Loading this
+	// snapshot never scans spaces and takes milliseconds, but opening the
+	// large file waits for the antivirus to scan it whenever its verdict
+	// went stale (after a signature update, seconds): past
+	// startupSearchWait the window shows the list loading, and the cache
+	// comes in when read (search.pending, refreshSearch).
 	if searchPath != "" {
-		a.search.index = loadedSearch
-		a.search.cacheLoaded = true
+		select {
+		case cached := <-searchLoad:
+			a.search.index, a.search.cacheLoaded = cached, true
+		case <-searchWait.C:
+			a.search.pending = searchLoad
+		}
 	}
 	a.updates.startUpdates()
 	if cfg.DeferStartup {

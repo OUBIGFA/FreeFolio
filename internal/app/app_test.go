@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
 )
@@ -321,5 +322,46 @@ func TestLaunchWithLooseFileDefersSpaceRestore(t *testing.T) {
 	c, err := New(cfg)
 	if err != nil || c.files != nil || c.doc == nil || c.doc.rel != "Long.md" {
 		t.Fatalf("space document launch shows %v (files %v, %v)", c.doc, c.files != nil, err)
+	}
+}
+
+// A search cache slow to open (an antivirus scanning it after a signature
+// update) does not hold up the first frame: the launch goes on without it
+// and the deferred refresh takes it in once read, without opening it again.
+func TestLaunchDoesNotWaitForSlowSearchCache(t *testing.T) {
+	a, _ := newTestApp(t)
+	if err := vault.Write(root(a), "Cached.md", "# Cached\n\nbody"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshSearch()
+	if a.search.index == nil || a.search.index.Len() == 0 {
+		t.Fatal("no search cache written")
+	}
+	release := make(chan struct{})
+	reads := 0
+	loadSearchCache = func(path string) (*search.Index, error) {
+		reads++
+		<-release
+		return search.LoadCache(path)
+	}
+	t.Cleanup(func() { loadSearchCache = search.LoadCache })
+	start := time.Now()
+	b, err := New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := time.Since(start); took > 2*time.Second {
+		t.Fatalf("launch waited %s for the search cache", took)
+	}
+	if b.search.index != nil || b.search.pending == nil {
+		t.Fatalf("launch: index %v, pending %v", b.search.index != nil, b.search.pending != nil)
+	}
+	b.tour = tour{}
+	tt := ui.NewTester(b.View, 1200, 760)
+	tt.Frame()
+	close(release)
+	b.refreshSearch()
+	if b.search.index == nil || b.search.index.Len() == 0 || b.search.pending != nil || reads != 1 {
+		t.Fatalf("after refresh: index %v, pending %v, reads %d", b.search.index != nil, b.search.pending != nil, reads)
 	}
 }
