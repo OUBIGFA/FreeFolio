@@ -114,7 +114,7 @@ func TestCompactCacheRejectsInvalidBodyBounds(t *testing.T) {
 			case "truncated":
 				data = data[:len(data)-4]
 			}
-			if _, err := loadCache(file, bytes.NewReader(data), int64(len(data))); err == nil {
+			if _, err := loadCache(file, bytes.NewReader(data), int64(len(data)), false); err == nil {
 				t.Fatal("accepted corrupt cache")
 			}
 		})
@@ -151,7 +151,7 @@ func TestSmallCacheReadsBodiesInOneBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := &measuredCache{Reader: bytes.NewReader(raw)}
-	loaded, err := loadCache(file, source, int64(len(raw)))
+	loaded, err := loadCache(file, source, int64(len(raw)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestCacheRestoreReadsOnlyMetadata(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := &measuredCache{Reader: bytes.NewReader(raw)}
-	loaded, err := loadCache(file, source, int64(len(raw)))
+	loaded, err := loadCache(file, source, int64(len(raw)), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,5 +201,83 @@ func TestCacheRestoreReadsOnlyMetadata(t *testing.T) {
 	}
 	if got := loaded.Search("tail-needle", nil, count); len(got) != count {
 		t.Fatalf("full-text search returned %d results, want %d", len(got), count)
+	}
+}
+
+// A large cache's list comes from its list file: the launch never opens the
+// cache, which the antivirus scans in full whenever its verdict went stale.
+// Bodies still come from the cache, checked by its generation; a cache
+// written before list files gains one on its first load.
+func TestLargeCacheLoadsFromListFile(t *testing.T) {
+	oldBudget := inlineTextBudget
+	inlineTextBudget = 1 << 10
+	t.Cleanup(func() { inlineTextBudget = oldBudget })
+	text := "Preview 中文 [[Target]] #body\n" + strings.Repeat("text ", 600) + "tail-needle"
+	ix := &Index{entries: map[key]*entry{}}
+	for i := range 20 {
+		k := key{"work", fmt.Sprintf("Note-%02d.md", i)}
+		links, tags := extractEntryMeta(text)
+		ix.order = append(ix.order, k)
+		ix.entries[k] = &entry{space: k.space, path: k.path, file: k.path, text: text,
+			snippet: summarySnippet(text), links: links, tags: tags, metaReady: true,
+			size: int64(len(text)), mod: time.Unix(123, 456)}
+	}
+	file := filepath.Join(t.TempDir(), "search-cache.bin")
+	if err := SaveCache(file, ix); err != nil {
+		t.Fatal(err)
+	}
+	list := listCachePath(file)
+	cacheInfo, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listInfo, err := os.Stat(list)
+	if err != nil {
+		t.Fatalf("no list file: %v", err)
+	}
+	if listInfo.Size() >= cacheInfo.Size()/10 {
+		t.Fatalf("list file %d bytes of the cache's %d", listInfo.Size(), cacheInfo.Size())
+	}
+	loaded, err := LoadCache(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := loaded.Summaries("work"), ix.Summaries("work"); !reflect.DeepEqual(got, want) {
+		t.Fatal("list file changed list previews, dates or tags")
+	}
+	if got, ok := loaded.TextOf("work", "Note-07.md"); !ok || got != text {
+		t.Fatal("body read through the list file's index lost text")
+	}
+
+	// The list never reads the cache: one of the cache's size that is not a
+	// cache at all still lists, and only its bodies go missing.
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, make([]byte, len(raw)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	unread, err := LoadCache(file)
+	if err != nil || len(unread.Summaries("work")) != 20 {
+		t.Fatalf("list file read the cache: %v", err)
+	}
+	if _, ok := unread.TextOf("work", "Note-07.md"); ok {
+		t.Fatal("body read past a cache of another generation")
+	}
+
+	// A cache without a list file loads as before and gains one.
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadCache(file); err != nil {
+		t.Fatal(err)
+	}
+	again, err := loadListCache(file)
+	if err != nil || len(again.Summaries("work")) != 20 {
+		t.Fatalf("first load wrote no list file: %v", err)
 	}
 }

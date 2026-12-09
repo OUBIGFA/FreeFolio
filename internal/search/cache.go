@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -438,13 +439,94 @@ func (cw *cacheWriter) commit(count uint32) error {
 	}
 	mu := cacheLockFor(cw.dstPath)
 	mu.Lock()
-	err := os.Rename(cw.tmpPath, cw.dstPath)
-	mu.Unlock()
-	if err != nil {
+	defer mu.Unlock()
+	if err := os.Rename(cw.tmpPath, cw.dstPath); err != nil {
 		_ = os.Remove(cw.tmpPath)
 		return err
 	}
+	if f, err := os.Open(cw.dstPath); err == nil {
+		writeListCache(cw.dstPath, f, cw.gen, count, metadataOffset, cw.pos-8)
+		f.Close()
+	}
 	return nil
+}
+
+// A cache's list file holds its header and metadata alone, for the launch:
+// opening a file waits for the antivirus to scan all of it whenever its
+// verdict went stale, after every signature update, and the bodies make up
+// nearly all of a large cache (a 50 MB cache took 6.6 s to open, its 0.6 MB
+// of metadata none to speak of). Its layout is the cache's own header, the
+// metadata as the cache has it, and the cache's metadata offset, which the
+// body offsets are checked against. Bodies are read from the cache, whose
+// generation the reads check, so a list file left behind by an older write
+// only shows older metadata until the background refresh rewrites both.
+
+// listCachePath is the list file of the cache at path.
+func listCachePath(path string) string {
+	return strings.TrimSuffix(path, filepath.Ext(path)) + ".list"
+}
+
+// writeListCache replaces the list file of the cache at path with the
+// metadata [metaOff, metaEnd) of f, the cache, under the cache's lock. It
+// removes a list file it cannot write, which would be stale.
+func writeListCache(path string, f io.ReaderAt, gen uint64, count uint32, metaOff, metaEnd int64) {
+	list := listCachePath(path)
+	err := func() error {
+		tmp, err := os.CreateTemp(filepath.Dir(list), "."+filepath.Base(list)+".*.tmp")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(tmp.Name())
+		var head [cacheHeadLen + 8]byte
+		copy(head[:], cacheMagic)
+		binary.LittleEndian.PutUint32(head[len(cacheMagic):], cacheVersion)
+		binary.LittleEndian.PutUint64(head[len(cacheMagic)+4:], gen)
+		binary.LittleEndian.PutUint32(head[len(cacheMagic)+12:], count)
+		var tail [8]byte
+		binary.LittleEndian.PutUint64(tail[:], uint64(metaOff))
+		_, err = tmp.Write(head[:cacheHeadLen])
+		if err == nil {
+			_, err = io.Copy(tmp, io.NewSectionReader(f, metaOff, metaEnd-metaOff))
+		}
+		if err == nil {
+			_, err = tmp.Write(tail[:])
+		}
+		if err == nil {
+			err = tmp.Sync()
+		}
+		if cerr := tmp.Close(); err == nil {
+			err = cerr
+		}
+		if err == nil {
+			err = os.Chmod(tmp.Name(), 0o600)
+		}
+		if err == nil {
+			err = os.Rename(tmp.Name(), list)
+		}
+		return err
+	}()
+	if err != nil {
+		_ = os.Remove(list)
+	}
+}
+
+// loadListCache reads the index of the cache at path from its list file,
+// its text left on disk, without opening the cache itself.
+func loadListCache(path string) (*Index, error) {
+	list := listCachePath(path)
+	info, err := os.Lstat(list)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errInvalidCache
+	}
+	f, err := os.Open(list)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return loadCache(path, f, info.Size(), true)
 }
 
 // SaveCache atomically writes the pure disk index snapshot to path with 0600
@@ -501,13 +583,31 @@ func LoadCache(path string) (*Index, error) {
 	if !info.Mode().IsRegular() {
 		return nil, errInvalidCache
 	}
+	// A large cache keeps its text on disk: its list file has all the
+	// launch reads (listCachePath).
+	if info.Size() > inlineTextBudget {
+		if ix, err := loadListCache(path); err == nil {
+			return ix, nil
+		}
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 
-	return loadCache(path, f, info.Size())
+	ix, err := loadCache(path, f, info.Size(), false)
+	if err == nil && ix.cachePath != "" && !ix.legacyCache {
+		// A cache written before list files, or whose list file went
+		// missing: the next launch need not open it.
+		var head [cacheHeadLen]byte
+		if _, err := f.ReadAt(head[:], 0); err == nil {
+			if off, err := cacheMetadataOffset(f, info.Size()); err == nil {
+				writeListCache(path, f, ix.cacheGen, binary.LittleEndian.Uint32(head[len(cacheMagic)+12:]), off, info.Size()-8)
+			}
+		}
+	}
+	return ix, err
 }
 
 // cacheSource keeps byte accounting testable without substituting the parser.
@@ -517,7 +617,9 @@ type cacheSource interface {
 	io.Seeker
 }
 
-func loadCache(path string, f cacheSource, size int64) (*Index, error) {
+// loadCache parses the cache at path from f, of size bytes; list reports
+// that f is the cache's list file, whose text stays in the cache.
+func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error) {
 	if size < int64(cacheHeadLen) {
 		return nil, errInvalidCache
 	}
@@ -533,12 +635,33 @@ func loadCache(path string, f cacheSource, size int64) (*Index, error) {
 	}
 	gen := binary.LittleEndian.Uint64(head[len(cacheMagic)+4:])
 	count := binary.LittleEndian.Uint32(head[len(cacheMagic)+12:])
-	diskMode := size > inlineTextBudget
+	if list && ver != cacheVersion {
+		return nil, errInvalidCache
+	}
+	diskMode := list || size > inlineTextBudget
 	read := int64(cacheHeadLen)
 	bodyEnd := size
 	var inlineBodies []byte
 	minRecord := uint64(cacheMinRec)
-	if ver == cacheVersion {
+	if list {
+		// The trailer is the cache's metadata offset, the end of its bodies.
+		if size < int64(cacheHeadLen+8) {
+			return nil, errInvalidCache
+		}
+		var tail [8]byte
+		if _, err := f.ReadAt(tail[:], size-8); err != nil {
+			return nil, err
+		}
+		bodyEnd = int64(binary.LittleEndian.Uint64(tail[:]))
+		if bodyEnd < int64(cacheHeadLen) {
+			return nil, errInvalidCache
+		}
+		size -= 8
+		minRecord += 4 + 8
+		if _, err := f.Seek(read, io.SeekStart); err != nil {
+			return nil, err
+		}
+	} else if ver == cacheVersion {
 		var err error
 		bodyEnd, err = cacheMetadataOffset(f, size)
 		if err != nil {

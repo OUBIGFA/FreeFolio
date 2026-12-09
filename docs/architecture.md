@@ -36,12 +36,17 @@ cached text. The file is replaced atomically; invalid bounds or trailing data
 cause a normal rebuild. `TestCacheRestoreReadsOnlyMetadata` bounds actual bytes
 read so a warm disk cache cannot hide startup I/O regressions.
 
-The first frame waits at most `startupSearchWait` (150 ms) for the snapshot.
-Reading it takes milliseconds, but opening the large file waits for the
-antivirus whenever its verdict went stale, after each signature update: a 50 MB
-cache measured 3.6–6.3 s. Past the wait the window shows the list loading;
-the deferred refresh takes the same read (`searchState.pending`), shows it at
-once and then checks it against the files. `lifecycle.log` records such a read.
+Opening a file waits for the antivirus to scan all of it whenever its verdict
+went stale, after each signature update and after a restart: a 50 MB cache took
+3.6–6.6 s, though its list metadata is 0.6 MB. Each write therefore also writes
+`search-cache.list`, the header and metadata alone with the cache's metadata
+offset, and a large cache loads from it without opening the cache (2 ms for that
+cache); bodies are still read from the cache under its generation check, so a
+stale list file only shows older metadata until the background refresh. A cache
+without a list file gains one on its first load. As a guard the first frame
+waits at most `startupSearchWait` (150 ms); past it the window shows the list
+loading and the deferred refresh takes the same read (`searchState.pending`).
+`lifecycle.log` records such a read.
 
 ## Interface text
 
