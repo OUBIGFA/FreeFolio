@@ -38,6 +38,7 @@ type noteTasksHost interface {
 	openAnywhere(string, string) bool
 	activeDocument() *document
 	notify(string, ...any)
+	offerUndo(string, string, func())
 	appConfig() Config
 	qaFeature() *qaState
 }
@@ -219,19 +220,53 @@ func (p *noteTasksPanel) update(raw []byte) (any, error) {
 	return map[string]bool{"updated": true}, nil
 }
 func (p *noteTasksPanel) apply(entry taskEntry, m notetasks.Metadata, checked bool) {
+	p.applyWithUndo(entry, m, checked, true)
+}
+
+func (p *noteTasksPanel) applyWithUndo(entry taskEntry, m notetasks.Metadata, checked, offerUndo bool) {
+	// Optimistically update the matching row in memory before writing back to
+	// disk, rolling back if the write fails.
+	idx := -1
+	var prev taskEntry
+	for i := range p.items {
+		if p.items[i].Space == entry.Space && p.items[i].Rel == entry.Rel && p.items[i].Item.Ordinal == entry.Item.Ordinal {
+			idx = i
+			prev = p.items[i]
+			p.items[i].Item.Checked = checked
+			p.items[i].Item.Metadata = m
+			break
+		}
+	}
 	raw, _ := json.Marshal(struct {
 		Entry    taskEntry
 		Metadata notetasks.Metadata
 		Checked  bool
 	}{entry, m, checked})
 	if _, err := p.host.handleControl(ControlRequest{Action: "task.update", Params: raw}); err != nil {
+		if idx >= 0 && idx < len(p.items) {
+			p.items[idx] = prev
+		}
 		p.err = err.Error()
 		return
 	}
+	p.err = ""
 	p.editing = nil
 	if m.Reminder != "" && !p.host.preferences().TaskReminders {
 		p.host.preferences().TaskReminders = true
 		p.host.savePrefs()
+	}
+	if offerUndo && entry.Item.Checked != checked {
+		updated := entry
+		updated.Item.Checked = checked
+		updated.Item.Metadata = m
+		prevMeta, prevChecked := entry.Item.Metadata, entry.Item.Checked
+		title := i18n.T("已完成任务")
+		if !checked {
+			title = i18n.T("已重新打开任务")
+		}
+		p.host.offerUndo(title, entry.Item.Text, func() {
+			p.applyWithUndo(updated, prevMeta, prevChecked, false)
+		})
 	}
 	p.scan()
 }
@@ -281,7 +316,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 			if p.err != "" {
 				modalBanner(c, "tasks-err", p.err, "danger", nil)
 			}
-			if p.busy {
+			if p.busy && len(p.items) == 0 {
 				modalBanner(c, "tasks-busy", i18n.T("正在扫描任务"), "accent", nil)
 			}
 			ui.Scroll(c.Key("tasks-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
@@ -349,7 +384,8 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 							settingsSeparator(c)
 						}
 						shown++
-						ui.Row(c.Key(entry.Space+entry.Rel+fmt.Sprint(item.Ordinal))).MinHeight(44).Padding(4, 0).Gap(12).AlignItems(ui.Center).Children(func() {
+						row := ui.Row(c.Key(entry.Space+entry.Rel+fmt.Sprint(item.Ordinal))).MinHeight(44).Padding(4, 0).Gap(12).AlignItems(ui.Center)
+						row.Children(func() {
 							checked := item.Checked
 							if ui.Checkbox(c, &checked, item.Text).Grow(1).Changed() {
 								p.apply(entry, m, checked)
@@ -357,26 +393,36 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 							if m.Due != "" {
 								ui.Text(c, m.Due).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 							}
-							if quietTextButton(c, "source", i18n.T("原文")).Clicked() {
-								p.open = false
-								if p.host.openAnywhere(entry.Space, entry.Rel) {
-									d := p.host.activeDocument()
-									items := notetasks.Collect(d.committedForRead())
-									if item.Ordinal < len(items) {
-										d.ed.ScrollToBlock(items[item.Ordinal].ID)
+							actions := ui.Row(c.Key("task-actions")).Gap(4).AlignItems(ui.Center).Shrink(0)
+							revealOnIntent(row, actions)
+							actions.Children(func() {
+								if quietTextButton(c, "source", i18n.T("原文")).Clicked() {
+									p.open = false
+									if p.host.openAnywhere(entry.Space, entry.Rel) {
+										d := p.host.activeDocument()
+										items := notetasks.Collect(d.committedForRead())
+										if item.Ordinal < len(items) {
+											d.ed.ScrollToBlock(items[item.Ordinal].ID)
+										}
 									}
 								}
-							}
-							if quietTextButton(c, "edit", i18n.T("设置")).Clicked() {
-								copy := entry
-								p.editing = &copy
-								p.metadata = m
-							}
+								if quietTextButton(c, "edit", i18n.T("设置")).Clicked() {
+									copy := entry
+									p.editing = &copy
+									p.metadata = m
+								}
+							})
 						})
 					}
 					if shown == 0 && !p.busy {
-						ui.Box(c).Padding(20, 12).Center().Children(func() {
-							ui.Text(c, i18n.T("没有符合条件的任务")).FontSize(13).TextColor(t.TextMuted)
+						ui.Column(c).Padding(20, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Text(c, i18n.T("没有符合条件的任务")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
+							if len(p.items) > 0 && (p.todayOnly || !p.showDone) {
+								if ui.Button(c.Key("tasks-show-all"), i18n.T("显示全部任务")).Clicked() {
+									p.todayOnly = false
+									p.showDone = true
+								}
+							}
 						})
 					}
 				})

@@ -648,17 +648,33 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32) {
 		if d.converted {
 			loading = i18n.T("正在读取文件")
 		}
-		ui.Column(c).Grow(1).Center().Children(func() { ui.Text(c, loading).FontSize(14) })
+		ui.Column(c).Grow(1).Center().Gap(12).Children(func() {
+			ui.Spinner(c.Key("doc-loading")).Size(20, 20).TextColor(c.Theme().Accent).Label(loading)
+			ui.Text(c, loading).FontSize(14).TextColor(c.Theme().TextMuted)
+		})
 		return
 	}
 	if d.loadErr != nil {
-		ui.Column(c).Grow(1).Center().Gap(16).Children(func() {
-			ui.Text(c, i18n.T("文档无法打开")).FontSize(20)
-			ui.Text(c, d.loadErr.Error()).TextColor(c.Theme().Danger).MaxWidth(460)
-			if ui.Button(c, i18n.T("重新载入")).Clicked() {
-				a.activateDocument(d)
-				a.reload()
-			}
+		t := c.Theme()
+		ui.Column(c).Grow(1).Center().Padding(24).Gap(16).Children(func() {
+			ui.Box(c).Size(24, 24).Center().Children(func() {
+				ui.Icon(c, iconAlert).FontSize(20).TextColor(t.Danger)
+			})
+			ui.Text(c, i18n.T("文档无法打开")).FontSize(18).FontWeight(600)
+			ui.Text(c, d.loadErr.Error()).FontSize(13).TextColor(t.Danger).MaxWidth(460).TextAlign(ui.Center)
+			ui.Row(c).Gap(12).Wrap().Justify(ui.Center).Children(func() {
+				if ui.PrimaryButton(c.Key("load-err-reload"), i18n.T("重新载入")).Clicked() {
+					a.activateDocument(d)
+					a.reload()
+				}
+				if ui.Button(c.Key("load-err-reveal"), i18n.T("在文件管理器中显示文档")).Clicked() {
+					a.revealIn(d.space, d.rel)
+				}
+				if ui.Button(c.Key("load-err-close"), i18n.T("关闭文档")).Clicked() {
+					a.activateDocument(d)
+					a.closeShownDoc()
+				}
+			})
 		})
 		return
 	}
@@ -883,17 +899,35 @@ func (a *App) address(c *ui.Context) {
 			}
 			return
 		}
-		status, color, pill := "", t.TextMuted, ui.Transparent
+		status, color, pill, statusTip := "", t.TextMuted, ui.Transparent, ""
 		switch {
 		case a.doc.saveErr != nil:
 			status, color, pill = i18n.T("保存失败"), t.Danger, t.Danger.Alpha(0.10)
+			statusTip = i18n.T("点击重试保存")
+			if msg := errText(a.doc.saveErr); msg != "" {
+				statusTip = msg + " · " + statusTip
+			}
 		case a.doc.dirty():
 			status, color, pill = i18n.T("已修改"), t.TextMuted, t.Text.Alpha(0.06)
+			statusTip = a.withKey(i18n.T("点击立即保存"), "save")
 		}
 		saveStatus := func() {
 			if status != "" {
-				ui.Text(c, status).FontSize(11).FontWeight(500).TextColor(color).
-					Background(pill).Radius(8).Padding(4, 8).NoWrap().Tooltip(errText(a.doc.saveErr))
+				btn := ui.ButtonBase(c.Key("save-status")).Background(pill).Radius(8).Padding(4, 8).
+					Center().Focusable().Cursor(ui.CursorPointer).Label(status).Tooltip(statusTip)
+				if btn.Hovered() || btn.FocusVisible() {
+					if a.doc.saveErr != nil {
+						btn.Background(t.Danger.Alpha(0.18))
+					} else {
+						btn.Background(t.Text.Alpha(0.12))
+					}
+				}
+				btn.Children(func() {
+					ui.Text(c, status).FontSize(11).FontWeight(500).TextColor(color).NoWrap()
+				})
+				if btn.Clicked() {
+					a.flushCurrent()
+				}
 			}
 		}
 		ui.Column(c).MinWidth(0).Shrink(1).Gap(4).AlignItems(ui.Center).Children(func() {
@@ -1017,15 +1051,33 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 				}
 				switch {
 				case a.treeErr != nil:
-					ui.Text(c, i18n.T("读取空间文件夹失败")+" "+a.treeErr.Error()).TextColor(t.Danger).MaxWidth(420).TextAlign(ui.Center)
+					ui.Column(c).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Icon(c, iconAlert).FontSize(16).TextColor(t.Danger).Shrink(0)
+							ui.Text(c, i18n.T("读取空间文件夹失败")+" "+a.treeErr.Error()).FontSize(13).TextColor(t.Danger).MaxWidth(400).TextAlign(ui.Center)
+						})
+						ui.Row(c).Gap(8).Justify(ui.Center).Children(func() {
+							if ui.PrimaryButton(c.Key("empty-tree-retry"), i18n.T("重试读取")).Clicked() {
+								a.refreshTree()
+							}
+							if sp != nil && !sp.IsExternal() {
+								if ui.Button(c.Key("empty-tree-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
+									revealDir(sp.Root)
+								}
+							}
+						})
+					})
 				case a.treeLoading && len(a.docs) == 0:
-					ui.Text(c, i18n.T("正在读取空间文件夹")).TextColor(t.TextMuted).TextAlign(ui.Center)
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Spinner(c.Key("empty-tree-loading")).Size(16, 16).TextColor(t.Accent).Label(i18n.T("正在读取空间文件夹"))
+						ui.Text(c, i18n.T("正在读取空间文件夹")).FontSize(13).TextColor(t.TextMuted)
+					})
 				case len(a.docs) == 0 && !sp.IsExternal():
 					ui.Text(c, i18n.T("此空间暂无文档")).TextColor(t.TextMuted).TextAlign(ui.Center)
 				}
 				ui.Row(c).WidthPercent(100).Justify(ui.Center).Gap(12).Wrap().Children(func() {
 					if sp.IsExternal() {
-						if ui.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Clicked() {
+						if ui.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Tooltip(i18n.T("打开文件") + " (" + combo(ui.Cmd, ui.KeyO).Label() + ")").Clicked() {
 							activate()
 							a.chooseExternalFiles()
 						}
@@ -1035,7 +1087,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 							a.newDoc("")
 						}
 						// A whiteboard is the other kind of page a space starts with.
-						if ui.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.keyLabel("new-board")).Clicked() {
+						if ui.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.withKey(i18n.T("新建白板"), "new-board")).Clicked() {
 							activate()
 							a.newWhiteboard("")
 						}
@@ -1059,8 +1111,30 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 					ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
 						ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
 						if quietTextButton(c, "clear-recents", i18n.T("清空最近打开")).Clicked() {
+							spaceID, spaceName := sp.ID, sp.Name
+							prevRecent := make([]space.Favorite, 0, len(a.state.Recent))
+							prevRecent = append(prevRecent, a.state.Recent...)
 							a.state.ClearRecent(sp.ID)
 							a.saveState()
+							a.offerUndo(i18n.T("已清空最近记录"), spaceName, func() {
+								if a.state.Get(spaceID) == nil {
+									return
+								}
+								// Merge restored entries ahead of any newly opened ones without duplicates.
+								existing := make(map[space.Favorite]bool, len(a.state.Recent))
+								for _, f := range a.state.Recent {
+									existing[f] = true
+								}
+								restored := make([]space.Favorite, 0, len(prevRecent)+len(a.state.Recent))
+								for _, f := range prevRecent {
+									if f.Space == spaceID && !existing[f] {
+										restored = append(restored, f)
+									}
+								}
+								restored = append(restored, a.state.Recent...)
+								a.state.Recent = restored
+								a.saveState()
+							})
 						}
 					})
 					ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(4).Clip().Children(func() {

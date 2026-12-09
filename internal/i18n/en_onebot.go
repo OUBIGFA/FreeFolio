@@ -276,7 +276,6 @@ var enOneBot = map[string]string{
 	"无法打开历史对话：记录格式无效": "Couldn't open conversation: invalid record format",
 	"还没有历史对话":         "No conversations yet",
 	"搜索历史对话":          "Search history",
-	"清除搜索":            "Clear search",
 	"没有匹配的历史对话":       "No matching conversations",
 	"未命名对话":           "Untitled conversation",
 	"%s · %d 轮对话":     "%s · %d turns",

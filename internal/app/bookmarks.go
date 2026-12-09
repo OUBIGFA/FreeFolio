@@ -21,6 +21,7 @@ type bookmarksHost interface {
 	fileMarks() *space.State
 	keyLabel(id string) string
 	notify(format string, args ...any)
+	offerUndo(title, name string, undo func())
 	openAnywhere(id, rel string) bool
 	openPalette()
 	palettePanel() *palette
@@ -168,14 +169,31 @@ func (bk *bookmarkFeature) toggleBookmark(d *document, id string) {
 		return
 	}
 	st := bk.bookmarkState(d.space.ID)
-	if !st.RemoveBookmark(d.space.ID, d.rel, id) {
+	idx := st.BookmarkIndex(d.space.ID, d.rel, id)
+	if idx < 0 {
 		blk := topBlock(d, id)
 		if blk == nil {
 			return
 		}
 		st.AddBookmark(space.Bookmark{Space: d.space.ID, Path: d.rel, Block: id, Excerpt: editor.BlockExcerpt(blk), Created: time.Now()})
+		bk.bookmarksChanged()
+		return
 	}
+	removed := st.Bookmarks[idx]
+	st.RemoveBookmark(d.space.ID, d.rel, id)
 	bk.bookmarksChanged()
+	bk.offerBookmarkUndo(st, removed, idx)
+}
+
+func (bk *bookmarkFeature) offerBookmarkUndo(st *space.State, removed space.Bookmark, idx int) {
+	bk.host.offerUndo(i18n.T("已移除书签"), removed.Title(), func() {
+		if st.BookmarkIndex(removed.Space, removed.Path, removed.Block) >= 0 {
+			return
+		}
+		at := min(idx, len(st.Bookmarks))
+		st.Bookmarks = slices.Insert(st.Bookmarks, at, removed)
+		bk.bookmarksChanged()
+	})
 }
 
 // labelBookmark names the bookmark on the block of the document; an empty
@@ -302,8 +320,14 @@ func (bk *bookmarkFeature) openBookmark(b space.Bookmark) {
 
 // removeBookmark takes the bookmark away, wherever its document is.
 func (bk *bookmarkFeature) removeBookmark(b space.Bookmark) {
-	if live, ok := bk.liveBookmark(b); ok && bk.host.spaces().RemoveBookmark(live.Space, live.Path, live.Block) {
-		bk.bookmarksChanged()
+	st := bk.host.spaces()
+	if live, ok := bk.liveBookmark(b); ok {
+		idx := st.BookmarkIndex(live.Space, live.Path, live.Block)
+		removed := *live
+		if st.RemoveBookmark(live.Space, live.Path, live.Block) {
+			bk.bookmarksChanged()
+			bk.offerBookmarkUndo(st, removed, idx)
+		}
 	}
 }
 

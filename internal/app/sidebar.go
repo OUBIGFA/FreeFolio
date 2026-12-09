@@ -130,7 +130,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			if floating {
 				label = i18n.T("固定侧边栏")
 			}
-			if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, label, false).Clicked() {
+			if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
 				a.toggleSidebar()
 			}
 		})
@@ -223,7 +223,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
 			}
 			a.cloud.sidebarCloudActions(c)
-			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件"), false).Size(28, 28).Clicked() {
+			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Clicked() {
 				a.chooseExternalFiles()
 			}
 			if a.library.libraryFootButton(c).Size(28, 28).Clicked() {
@@ -645,8 +645,10 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			}
 		}
 		more := iconButton(c, "space-more", iconEllipsis, i18n.T("空间菜单"), i18n.T("空间菜单"), false).Size(24, 24).Shrink(0)
-		if !lit {
+		if !live {
 			more.Opacity(0)
+		} else {
+			revealOnIntent(h, more)
 		}
 		if live {
 			more.Menu(func(m *ui.Menu) { a.listMenu(m, sp) })
@@ -658,7 +660,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 		add := iconButton(c, "space-new", iconPlus, addLabel, addTip, false).Size(24, 24).Shrink(0).Margin(0, 0, 0, 4)
 		if !live {
 			add.Opacity(0)
-		} else if !lit && !add.Hovered() && !a.newModal.open {
+		} else if !lit && !h.FocusWithin() && !add.Hovered() && !add.FocusVisible() && !a.newModal.open {
 			add.Opacity(0.55)
 		}
 		if live && add.Clicked() {

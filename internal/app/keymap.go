@@ -307,55 +307,119 @@ func reservedCombos() []editor.Combo {
 // for it.
 func (a *App) settingsShortcuts(c *ui.Context) {
 	t := c.Theme()
+	hasCustom := a.prefs != nil && len(a.prefs.Keys) > 0
+	if !hasCustom {
+		a.shortcutCustomOnly = false
+	}
 	ui.Row(c).AlignItems(ui.Center).Gap(20).Children(func() {
 		ui.Column(c).Grow(1).Children(func() {
 			settingsHeading(c, i18n.T("快捷键"))
 		})
-		if ui.Button(c.Key("keys-reset-all"), i18n.T("全部恢复默认")).Disabled(a.prefs == nil || len(a.prefs.Keys) == 0).Clicked() {
+		if ui.Button(c.Key("keys-reset-all"), i18n.T("全部恢复默认")).Disabled(!hasCustom).Clicked() {
 			a.resetKeys("")
 			a.recording = ""
 		}
 	})
+	ui.Row(c.Key("shortcut-filter-row")).Gap(12).AlignItems(ui.Center).Children(func() {
+		ui.TextInput(c.Key("shortcut-filter"), &a.shortcutQuery).Placeholder(i18n.T("筛选快捷键")).Label(i18n.T("筛选快捷键")).Grow(1).MinWidth(0)
+		if a.shortcutQuery != "" {
+			if iconButton(c, "shortcut-filter-clear", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
+				a.shortcutQuery = ""
+			}
+		}
+		if hasCustom {
+			ui.Checkbox(c.Key("shortcut-custom-only"), &a.shortcutCustomOnly, i18n.T("仅显示已修改"))
+		}
+	})
+	q := strings.ToLower(strings.TrimSpace(a.shortcutQuery))
+	matchesQuery := func(parts ...string) bool {
+		if q == "" {
+			return true
+		}
+		for _, part := range parts {
+			if strings.Contains(strings.ToLower(part), q) {
+				return true
+			}
+		}
+		return false
+	}
+	var shownBindings []binding
+	for _, b := range bindings {
+		_, custom := a.prefs.Keys[b.id]
+		if a.shortcutCustomOnly && !custom {
+			continue
+		}
+		if !matchesQuery(b.label, i18n.T(b.label), b.id, a.keyLabel(b.id)) {
+			continue
+		}
+		shownBindings = append(shownBindings, b)
+	}
+	var shownFixed []struct{ keys, label string }
+	if !a.shortcutCustomOnly {
+		for _, s := range fixedShortcuts {
+			if matchesQuery(s.label, i18n.T(s.label), s.keys, i18n.T(s.keys)) {
+				shownFixed = append(shownFixed, s)
+			}
+		}
+	}
 	ui.Scroll(c.Key("shortcut-table")).Grow(1).MinHeight(0).Children(func() {
-		settingsGroup(c, "shortcut-list", func() {
-			for i, b := range bindings {
-				id := b.id
-				if i > 0 {
-					settingsSeparator(c)
-				}
-				row := ui.Row(c.Key("key-row:" + id)).Height(40).PaddingX(0).Gap(12).AlignItems(ui.Center)
-				row.Children(func() {
-					ui.Text(c, i18n.T(b.label)).FontSize(13).Grow(1).MinWidth(0)
-					_, custom := a.prefs.Keys[id]
-					if custom && a.recording != id {
-						reset := quietButton(c, "key-reset:"+id, func(btn ui.Element) ui.Element {
-							return btn.Label(i18n.T("恢复默认：") + i18n.T(b.label)).Children(func() {
-								ui.Text(c, i18n.T("恢复默认")).FontSize(12).TextColor(t.TextMuted)
-							})
-						})
-						if reset.Clicked() {
-							a.resetKeys(id)
-						}
+		if len(shownBindings) == 0 && len(shownFixed) == 0 {
+			settingsGroup(c, "shortcut-empty", func() {
+				ui.Column(c).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, i18n.T("没有匹配的快捷键")).FontSize(13).TextColor(t.TextMuted)
+					if ui.Button(c.Key("shortcut-empty-clear"), i18n.T("清除筛选")).Clicked() {
+						a.shortcutQuery = ""
+						a.shortcutCustomOnly = false
 					}
-					a.keyField(c, b)
 				})
-			}
-		})
-		ui.Box(c).Height(16)
-		settingsSection(c, i18n.T("固定快捷键"))
-		ui.Box(c).Height(8)
-		settingsGroup(c, "shortcut-fixed", func() {
-			for i, s := range fixedShortcuts {
-				if i > 0 {
-					settingsSeparator(c)
+			})
+			return
+		}
+		if len(shownBindings) > 0 {
+			settingsGroup(c, "shortcut-list", func() {
+				for i, b := range shownBindings {
+					id := b.id
+					if i > 0 {
+						settingsSeparator(c)
+					}
+					row := ui.Row(c.Key("key-row:" + id)).Height(40).PaddingX(0).Gap(12).AlignItems(ui.Center)
+					row.Children(func() {
+						ui.Text(c, i18n.T(b.label)).FontSize(13).Grow(1).MinWidth(0)
+						_, custom := a.prefs.Keys[id]
+						if custom && a.recording != id {
+							reset := quietButton(c, "key-reset:"+id, func(btn ui.Element) ui.Element {
+								return btn.Label(i18n.T("恢复默认：") + i18n.T(b.label)).Children(func() {
+									ui.Text(c, i18n.T("恢复默认")).FontSize(12).TextColor(t.TextMuted)
+								})
+							})
+							if reset.Clicked() {
+								a.resetKeys(id)
+							}
+						}
+						a.keyField(c, b)
+					})
 				}
-				row := ui.Row(c.Key(s.keys)).Height(36).PaddingX(0).AlignItems(ui.Center)
-				row.Children(func() {
-					ui.Text(c, i18n.T(s.label)).FontSize(13).Grow(1).MinWidth(0)
-					ui.Text(c, i18n.T(s.keys)).FontSize(12).TextColor(t.TextMuted).NoWrap()
-				})
+			})
+		}
+		if len(shownFixed) > 0 {
+			if len(shownBindings) > 0 {
+				ui.Box(c).Height(16)
 			}
-		})
+			settingsSection(c, i18n.T("固定快捷键"))
+			ui.Box(c).Height(8)
+			settingsGroup(c, "shortcut-fixed", func() {
+				for i, s := range shownFixed {
+					if i > 0 {
+						settingsSeparator(c)
+					}
+					row := ui.Row(c.Key(s.keys)).Height(36).PaddingX(0).AlignItems(ui.Center)
+					row.Children(func() {
+						ui.Text(c, i18n.T(s.label)).FontSize(13).Grow(1).MinWidth(0)
+						ui.Text(c, i18n.T(s.keys)).FontSize(12).TextColor(t.TextMuted).NoWrap()
+					})
+				}
+			})
+		}
 	})
 }
 

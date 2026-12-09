@@ -232,4 +232,5 @@ var enCommon = map[string]string{
 	"%d 行":            "%d rows",
 	"添加元数据":           "Add Frontmatter",
 	"编辑元数据":           "Edit Frontmatter",
+	"清除搜索":            "Clear search",
 }

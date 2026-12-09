@@ -17,10 +17,14 @@ const undoTimeout = 6 * time.Second
 // offerUndo shows a toast saying what a file operation did, title, to
 // name, with 撤销 to take it back; undo runs on the main thread.
 func (a *App) offerUndo(title, name string, undo func()) {
+	desc := ""
+	if name != "" {
+		desc = docName(vault.Title(name))
+	}
 	a.undos = append(a.undos, ui.Toast{
 		ID:          "undo:" + title + ":" + name,
 		Title:       title,
-		Description: docName(vault.Title(name)),
+		Description: desc,
 		Timeout:     undoTimeout,
 		Action:      i18n.T("撤销"),
 		OnAction:    undo,

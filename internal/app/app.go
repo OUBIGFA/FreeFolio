@@ -368,8 +368,10 @@ type App struct {
 	prefs       *prefs.Prefs
 	prefsBroken bool
 	// recording is the command whose new key the settings wait for.
-	recording   string
-	recordFocus bool
+	recording          string
+	recordFocus        bool
+	shortcutQuery      string
+	shortcutCustomOnly bool
 	// focus is focus mode; narrow whether the window is narrow enough to
 	// fold the sidebar away, narrowShown whether it is shown anyway
 	// (focus.go).
@@ -1611,6 +1613,13 @@ func (a *App) toggleSource() {
 // newDoc makes a document in the folder dir of the active space and
 // opens it.
 func (a *App) newDoc(dir string) {
+	a.newDocWithTitle(dir, "")
+}
+
+// newDocWithTitle creates a new Markdown document in dir; when initialTitle is
+// non-empty it becomes the file's stem and H1 heading so search-or-create flows
+// land directly in the body ready to write.
+func (a *App) newDocWithTitle(dir, initialTitle string) {
 	sp := a.state.ActiveSpace()
 	if sp == nil {
 		return
@@ -1619,17 +1628,24 @@ func (a *App) newDoc(dir string) {
 		a.notify("请在普通空间中新建文档")
 		return
 	}
+	initialTitle = strings.TrimSpace(initialTitle)
+	stem := untitled
+	if initialTitle != "" {
+		if cleaned := cleanDocFileName(initialTitle); cleaned != "" {
+			stem = cleaned
+		}
+	}
 	// An empty title to type, its placeholder showing, and the starter
 	// below; the file is named for the title once it has one.
 	doc := model.New()
-	title := model.NewBlock("heading", "")
+	title := model.NewBlock("heading", initialTitle)
 	title.Level = 1
 	doc.Blocks = []*model.Block{title, model.NewBlock("paragraph", "")}
-	if a.prefs.NoDefaultTitle {
+	if a.prefs.NoDefaultTitle && initialTitle == "" {
 		doc.Blocks = []*model.Block{model.NewBlock("paragraph", "")}
 	}
 	content := editor.ExportMarkdown(doc)
-	rel, err := vault.CreateFile(sp.Root, dir, untitled, ".md", content)
+	rel, err := vault.CreateFile(sp.Root, dir, stem, ".md", content)
 	if err != nil {
 		a.notify("新建文档失败；%v", err)
 		return
@@ -1641,9 +1657,25 @@ func (a *App) newDoc(dir string) {
 	a.open(rel)
 	if d := a.doc; d != nil && d.rel == rel && d.loadErr == nil {
 		d.ensureBodyParagraph()
-		d.ed.SetSelection(0, 0)
+		pos := 0
+		if initialTitle != "" && len(d.ed.Doc.Blocks) > 1 {
+			// Land in the body paragraph below the newly created title.
+			pos = model.Len(initialTitle) + 1
+		}
+		d.ed.SetSelection(pos, pos)
 		d.ed.RequestFocus = true
 	}
+}
+
+func cleanDocFileName(name string) string {
+	cleaned := strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, strings.TrimSpace(name))
+	cleaned = strings.Trim(cleaned, ". ")
+	return cleaned
 }
 
 // untitled is a new document's file name until its title names it.
@@ -2003,12 +2035,29 @@ func (a *App) switchSpaceAt(i int) {
 // toggleFavorite adds the document at rel of the space sp to the
 // favorites, out of the space's pins, or removes it.
 func (a *App) toggleFavorite(sp *space.Space, rel string) {
-	if sp != nil {
-		a.state.ToggleFavorite(sp.ID, rel)
-		if a.state.IsFavorite(sp.ID, rel) {
-			sp.Unpin(rel)
-		}
+	if sp == nil {
+		return
+	}
+	prevIdx := a.state.FavoriteIndex(sp.ID, rel)
+	a.state.ToggleFavorite(sp.ID, rel)
+	if a.state.IsFavorite(sp.ID, rel) {
+		sp.Unpin(rel)
 		a.saveState()
+		return
+	}
+	a.saveState()
+	if prevIdx >= 0 {
+		spaceID := sp.ID
+		a.offerUndo(i18n.T("已取消收藏"), path.Base(rel), func() {
+			target := a.state.Get(spaceID)
+			if target == nil || a.state.IsFavorite(spaceID, rel) {
+				return
+			}
+			a.state.ToggleFavorite(spaceID, rel)
+			target.Unpin(rel)
+			a.state.MoveFavorite(a.state.FavoriteIndex(spaceID, rel), prevIdx)
+			a.saveState()
+		})
 	}
 }
 

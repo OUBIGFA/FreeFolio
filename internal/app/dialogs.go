@@ -4,6 +4,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -207,6 +208,16 @@ func (a *App) removeSpace(id string) {
 	if id == space.ExternalID || len(a.state.Spaces) < 2 {
 		return
 	}
+	idx := slices.IndexFunc(a.state.Spaces, func(s *space.Space) bool { return s.ID == id })
+	if idx < 0 {
+		return
+	}
+	removedCopy := *a.state.Spaces[idx]
+	removedCopy.Expanded = slices.Clone(removedCopy.Expanded)
+	removedCopy.Pins = slices.Clone(removedCopy.Pins)
+	removedCopy.AttachmentReadRoots = slices.Clone(removedCopy.AttachmentReadRoots)
+	removedCopy.OriginalFiles = slices.Clone(removedCopy.OriginalFiles)
+	wasActive := a.state.Active == id
 	var spaceDocs []*document
 	for _, d := range a.residentDocuments() {
 		if d.space != nil && d.space.ID == id {
@@ -239,6 +250,20 @@ func (a *App) removeSpace(id string) {
 				a.open(sp.LastOpen)
 			}
 		}
+		a.offerUndo(i18n.T("已移除空间"), removedCopy.Name, func() {
+			if a.state.Get(removedCopy.ID) != nil {
+				return
+			}
+			restored := removedCopy
+			at := min(idx, len(a.state.Spaces))
+			a.state.Spaces = slices.Insert(a.state.Spaces, at, &restored)
+			a.saveState()
+			if wasActive {
+				a.switchSpace(restored.ID)
+			} else {
+				a.refreshTree()
+			}
+		})
 	}
 }
 

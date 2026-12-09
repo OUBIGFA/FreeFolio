@@ -239,8 +239,14 @@ func (a *assetLibrary) view(c *ui.Context) {
 				})
 			} else if len(filtered) == 0 {
 				modalCard(c, "asset-empty").Children(func() {
-					ui.Box(c).Padding(24, 12).Center().Children(func() {
-						ui.Text(c, i18n.T("没有符合条件的附件")).FontSize(13).TextColor(t.TextMuted)
+					hasFilter := strings.TrimSpace(a.query) != "" || a.kind != "" || a.recent || a.duplicates
+					ui.Column(c).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, i18n.T("没有符合条件的附件")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
+						if hasFilter {
+							if ui.Button(c.Key("asset-clear-filters"), i18n.T("清除筛选")).Clicked() {
+								a.query, a.kind, a.recent, a.duplicates = "", "", false, false
+							}
+						}
 					})
 				})
 			} else {

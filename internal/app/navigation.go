@@ -47,6 +47,10 @@ type navigationHost interface {
 	navigationAction(string)
 	navigationMenu(*ui.Menu, string)
 	navigationBatch(*ui.Menu, []string)
+	navigationNewDoc(string)
+	navigationFocusDocument()
+	navigationStartRename(string)
+	navigationTrash([]string)
 	mergeSource(string) (string, error)
 	navigationLiveSources([]string) map[string]string
 	navigationChangeTag(string, string) error
@@ -359,12 +363,15 @@ func (p *navigationPanel) rail(c *ui.Context) {
 			icon      *ui.SVG
 		}{{"expand", "展开导航栏", iconSidebar}, {"new", "新建文档", iconPlus}, {"notes", "笔记列表", iconFile}, {"tags", "标签", iconStar}, {"tasks", "全部任务", iconCheck}, {"assets", "附件素材库", iconLink}, {"templates", "模板", iconFile}, {"trash", "最近删除", iconTrash}} {
 			tip := i18n.T(item.label)
-			if item.id == "expand" {
+			switch item.id {
+			case "expand":
 				tip = p.host.withKey(tip, "sidebar")
 				item.icon = iconPanelRightOpen
 				if p.host.preferences().SidebarLeft {
 					item.icon = iconPanelLeftOpen
 				}
+			case "new":
+				tip = p.host.withKey(tip, "new-doc")
 			}
 			if item.id == "templates" {
 				iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(32, 32).Menu(p.host.navigationTemplateMenu)
@@ -380,10 +387,10 @@ func (p *navigationPanel) rail(c *ui.Context) {
 		}
 		ui.Spacer(c).MinHeight(4)
 		p.host.navigationSpaceRail(c)
-		if iconButton(c, "library", iconFolder, i18n.T("资料库"), i18n.T("资料库"), false).Size(32, 32).Clicked() {
+		if iconButton(c, "library", iconFolder, i18n.T("资料库"), p.host.withKey(i18n.T("资料库"), "library"), false).Size(32, 32).Clicked() {
 			p.host.navigationAction("library")
 		}
-		if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), i18n.T("设置"), false).Size(32, 32).Clicked() {
+		if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), p.host.withKey(i18n.T("设置"), "settings"), false).Size(32, 32).Clicked() {
 			p.host.navigationAction("settings")
 		}
 	})
@@ -453,7 +460,17 @@ func (p *navigationPanel) view(c *ui.Context) {
 				}
 			})
 		})
-		ui.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表"))
+		ui.Row(c.Key("note-list-search-row")).Gap(4).AlignItems(ui.Center).Children(func() {
+			ui.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表")).Grow(1).MinWidth(0)
+			if p.query != "" {
+				if iconButton(c, "clear-search", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
+					p.query = ""
+					if cur := p.host.navigationCurrent(); cur != "" {
+						p.locate(cur)
+					}
+				}
+			}
+		})
 		label := i18n.T("全部文件夹")
 		if p.folder == "." {
 			label = i18n.T("根目录")
@@ -507,12 +524,50 @@ func (p *navigationPanel) view(c *ui.Context) {
 					}
 				}
 			})
-			if p.tag != "" || p.filter != "" || p.query != "" {
+			if (p.tag != "" || p.filter != "" || p.query != "") && (len(p.items) > 0 || !p.loaded) {
 				if quietTextButton(c, "clear", i18n.T("清除筛选")).Clicked() {
 					p.query, p.tag, p.filter = "", "", ""
+					if cur := p.host.navigationCurrent(); cur != "" {
+						p.locate(cur)
+					}
 				}
 			}
 		})
+		if p.tag != "" || p.filter != "" {
+			ui.Row(c.Key("active-filters")).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+				chip := func(key, text string, onClear func()) {
+					b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 8).Radius(controlRadius).Gap(4).
+						AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Background(navigationFill(t)).
+						Label(i18n.T("清除筛选") + " " + text).Tooltip(i18n.T("清除筛选"))
+					if b.Hovered() || b.FocusVisible() {
+						b.Background(t.Accent.Alpha(0.18))
+					}
+					b.Children(func() {
+						ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
+						ui.Icon(c, iconX).FontSize(11).TextColor(t.Accent).Shrink(0)
+					})
+					if b.Clicked() {
+						onClear()
+						if cur := p.host.navigationCurrent(); cur != "" {
+							p.locate(cur)
+						}
+					}
+				}
+				if p.tag != "" {
+					chip("chip-tag", "#"+p.tag, func() { p.tag = "" })
+				}
+				if p.filter != "" {
+					filterLabel := map[string]string{
+						"pinned":   i18n.T("置顶"),
+						"tagged":   i18n.T("有标签"),
+						"untagged": i18n.T("无标签"),
+					}[p.filter]
+					if filterLabel != "" {
+						chip("chip-filter", filterLabel, func() { p.filter = "" })
+					}
+				}
+			})
+		}
 		if p.tagsMode {
 			p.tags(c)
 			return
@@ -526,8 +581,39 @@ func (p *navigationPanel) view(c *ui.Context) {
 			})
 		}
 		if len(p.items) == 0 && p.loaded {
-			ui.Box(c).Padding(24, 12).Center().Children(func() {
-				ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted)
+			hasFilter := p.query != "" || p.tag != "" || p.filter != ""
+			sp := p.host.navigationSpace()
+			canCreate := sp != nil && !sp.IsExternal()
+			ui.Column(c.Key("note-list-empty")).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+				switch {
+				case hasFilter:
+					ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
+					if ui.Button(c.Key("empty-clear-filter"), i18n.T("清除筛选")).Clicked() {
+						p.query, p.tag, p.filter = "", "", ""
+						if cur := p.host.navigationCurrent(); cur != "" {
+							p.locate(cur)
+						}
+					}
+				case p.folder != "":
+					ui.Text(c, i18n.T("当前文件夹暂无笔记")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
+					ui.Row(c).Gap(8).Wrap().Justify(ui.Center).Children(func() {
+						if canCreate {
+							if ui.PrimaryButton(c.Key("empty-folder-new"), i18n.T("新建文档")).Clicked() {
+								p.host.navigationNewDoc(p.folder)
+							}
+						}
+						if ui.Button(c.Key("empty-folder-all"), i18n.T("查看全部文件夹")).Clicked() {
+							p.selectFolder("")
+						}
+					})
+				default:
+					ui.Text(c, i18n.T("此空间暂无笔记")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
+					if canCreate {
+						if ui.PrimaryButton(c.Key("empty-space-new"), i18n.T("新建文档")).Clicked() {
+							p.host.navigationNewDoc("")
+						}
+					}
+				}
 			})
 		}
 		// Separate hover and selection fills without shrinking the row hit areas.
@@ -644,10 +730,39 @@ func (p *navigationPanel) view(c *ui.Context) {
 				p.focusIndex--
 				moved = true
 			}
+			if p.list.Shortcut(c, 0, ui.KeyHome) {
+				p.focusIndex = 0
+				moved = true
+			}
+			if p.list.Shortcut(c, 0, ui.KeyEnd) {
+				p.focusIndex = len(p.items) - 1
+				moved = true
+			}
 			p.focusIndex = min(len(p.items)-1, max(0, p.focusIndex))
 			if moved {
 				p.list.ScrollIntoView(p.focusIndex)
 				p.host.navigationOpen(p.items[p.focusIndex].Path)
+			}
+			if p.list.Shortcut(c, 0, ui.KeyEnter) {
+				p.host.navigationOpen(p.items[p.focusIndex].Path)
+				p.host.navigationFocusDocument()
+			}
+			if p.list.Shortcut(c, 0, ui.KeyF2) {
+				p.host.navigationStartRename(p.items[p.focusIndex].Path)
+			}
+			if p.list.Shortcut(c, ui.Cmd, ui.KeyBackspace) || p.list.Shortcut(c, 0, ui.KeyDelete) {
+				var targets []string
+				if len(p.picked) > 0 {
+					for _, item := range p.items {
+						if p.picked[item.Path] {
+							targets = append(targets, item.Path)
+						}
+					}
+					p.picked = nil
+				} else {
+					targets = []string{p.items[p.focusIndex].Path}
+				}
+				p.host.navigationTrash(targets)
 			}
 			if p.list.Shortcut(c, ui.Cmd, ui.KeyA) {
 				p.picked = map[string]bool{}
@@ -738,8 +853,10 @@ func (p *navigationPanel) tags(c *ui.Context) {
 	tags := p.host.liveIndex().PropertyTagsIn(sp.ID)
 	ui.Scroll(c.Key("tags")).Grow(1).MinHeight(0).Gap(4).Children(func() {
 		if len(tags) == 0 {
-			ui.Box(c).Padding(24, 12).Center().Children(func() {
-				ui.Text(c, i18n.T("空间内暂无标签")).FontSize(13).TextColor(t.TextMuted)
+			ui.Column(c).Padding(24, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconHash).FontSize(18).TextColor(t.TextMuted)
+				ui.Text(c, i18n.T("空间内暂无标签")).FontSize(13).FontWeight(500).TextColor(t.Text)
+				ui.Text(c, i18n.T("在文档属性中添加 tag 或 tags 后会显示在这里")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)
 			})
 			return
 		}
@@ -796,10 +913,23 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 	styledFloatingModal(c, "navigation-tag", &p.tagEditing, &p.tagPopup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(400, max(240, w-88))).Gap(16).Children(func() {
 			modalHeader(c, "tag-edit-head", iconHash, p.tagFrom, drag, pin, nil, func() { p.tagEditing = false })
+			var nameInput ui.Element
 			modalCard(c, "tag-edit-card").Children(func() {
-				ui.TextInput(c.Key("name"), &p.tagTo).Label(i18n.T("新的标签名"))
+				nameInput = ui.TextInput(c.Key("name"), &p.tagTo).AutoFocus().Label(i18n.T("新的标签名"))
 				ui.Text(c, i18n.T("留空移除属性标签，正文与笔记保留")).FontSize(13).TextColor(c.Theme().TextMuted)
 			})
+			applyTag := func() {
+				if err := p.host.navigationChangeTag(p.tagFrom, strings.TrimSpace(p.tagTo)); err != nil {
+					p.tagError = err.Error()
+				} else {
+					p.tagEditing = false
+					p.index = nil
+				}
+			}
+			if nameInput.Submitted() {
+				applyTag()
+				return
+			}
 			if p.tagError != "" {
 				modalBanner(c, "tag-edit-err", p.tagError, "danger", nil)
 			}
@@ -808,12 +938,7 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 					p.tagEditing = false
 				}
 				if ui.PrimaryButton(c, i18n.T("应用")).Clicked() {
-					if err := p.host.navigationChangeTag(p.tagFrom, strings.TrimSpace(p.tagTo)); err != nil {
-						p.tagError = err.Error()
-					} else {
-						p.tagEditing = false
-						p.index = nil
-					}
+					applyTag()
 				}
 			})
 		})

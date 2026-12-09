@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 	_ "golang.org/x/image/bmp"
@@ -60,6 +61,7 @@ type BoardOptions struct {
 	Export            func(string)
 	History           func()
 	OpenFonts         func()
+	OfferUndo         func(title, name string, undo func())
 	Dispatch          func(func())
 	ImageDecoded      func() // after each picture Dispatch's loads decode, on their goroutine
 	ResolveFile       func(*whiteboard.FileData) ([]byte, error)
@@ -583,13 +585,27 @@ func (b *Board) RunAction(action string, o BoardOptions) {
 		}
 		return
 	}
-	if action == "clear" {
-		b.panel = "clear"
-		return
-	}
 	if action == "crop" {
 		if len(ids) == 1 {
 			b.beginCrop(ids[0])
+		}
+		return
+	}
+	if action == "clear" || action == "clear-confirm" {
+		if len(b.Scene.Elements) == 0 && len(b.Scene.Files) == 0 {
+			b.panel = ""
+			return
+		}
+		b.edit(o, func() {
+			b.Scene.Elements = nil
+			b.Scene.Files = map[string]*whiteboard.FileData{}
+			b.Selected = map[string]bool{}
+			b.panel = ""
+		})
+		if o.OfferUndo != nil {
+			o.OfferUndo(i18n.T("已清空白板"), "", func() {
+				b.RunAction("undo", o)
+			})
 		}
 		return
 	}
@@ -604,11 +620,6 @@ func (b *Board) RunAction(action string, o BoardOptions) {
 		case "delete":
 			b.Scene.Delete(ids)
 			b.cleanSelection()
-		case "clear-confirm":
-			b.Scene.Elements = nil
-			b.Scene.Files = map[string]*whiteboard.FileData{}
-			b.Selected = map[string]bool{}
-			b.panel = ""
 		case "duplicate":
 			clip, err := b.Scene.Clipboard(ids)
 			if err != nil {

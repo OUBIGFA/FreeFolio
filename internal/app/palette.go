@@ -65,6 +65,13 @@ type paletteCacheKey struct {
 	doc             place
 	docReadOnly     bool
 	docSource       bool
+	docSaveErr      bool
+	docConflict     bool
+	docMissing      bool
+	picksLen        int
+	appearance      string
+	noteListHidden  bool
+	noteListCompact bool
 	treeGen         uint64
 	liveRev         uint64
 	cacheGen        uint64
@@ -99,6 +106,23 @@ type action struct {
 	// danger asks for a second Enter or click before running: what it
 	// cannot take back, as discarding edits.
 	danger bool
+	// urgent floats context-critical recovery/batch commands to the top of idle results.
+	urgent bool
+	// searchOnly hides low-frequency direct jumps from the compact idle list
+	// while keeping them immediately searchable and available in ">" mode.
+	searchOnly bool
+}
+
+// paletteCommandQuery reports whether q uses the ">" (or full-width "＞")
+// prefix to filter commands only, returning the stripped command query.
+func paletteCommandQuery(q string) (string, bool) {
+	trimmed := strings.TrimSpace(q)
+	for _, prefix := range []string{">", "＞"} {
+		if rest, ok := strings.CutPrefix(trimmed, prefix); ok {
+			return strings.TrimSpace(rest), true
+		}
+	}
+	return "", false
 }
 
 func (a *App) openPalette() {
@@ -254,8 +278,17 @@ func (a *App) actions() []action {
 	cmd := func(title, hint string, run func()) {
 		out = append(out, action{kind: i18n.T("命令"), title: title, hint: hint, run: run})
 	}
+	urgentCmd := func(title, hint string, run func()) {
+		out = append(out, action{kind: i18n.T("命令"), title: title, hint: hint, run: run, urgent: true})
+	}
+	searchCmd := func(title, hint string, run func()) {
+		out = append(out, action{kind: i18n.T("命令"), title: title, hint: hint, run: run, searchOnly: true})
+	}
+	if a.doc != nil && a.doc.saveErr != nil {
+		urgentCmd(i18n.T("重试保存当前文档"), a.keyLabel("save"), func() { a.flushCurrent() })
+	}
 	if a.recovery.available {
-		cmd(i18n.T("重新恢复"), "", a.recovery.retry)
+		urgentCmd(i18n.T("重新恢复"), "", a.recovery.retry)
 	}
 	danger := func(title, hint string, run func()) {
 		out = append(out, action{kind: i18n.T("命令"), title: title, hint: hint, run: run, danger: true})
@@ -298,11 +331,11 @@ func (a *App) actions() []action {
 		}
 		if !anyDir && len(docPaths) >= 2 && len(docPaths) <= splitLimit {
 			docs := slices.Clone(docPaths)
-			cmd(i18n.T("在分屏中打开已选文档"), "", func() { a.openPickedInSplit(sp, docs) })
+			urgentCmd(i18n.T("在分屏中打开已选文档"), "", func() { a.openPickedInSplit(sp, docs) })
 		}
 		g := slices.Clone(group)
-		cmd(fmt.Sprintf(i18n.T("复制已选 %d 项"), len(g)), "", func() { a.clipboard.copyEntries(sp, g) })
-		cmd(fmt.Sprintf(i18n.T("将已选 %d 项移到废纸篓"), len(g)), "", func() { a.trashGroup(g) })
+		urgentCmd(fmt.Sprintf(i18n.T("复制已选 %d 项"), len(g)), "", func() { a.clipboard.copyEntries(sp, g) })
+		urgentCmd(fmt.Sprintf(i18n.T("将已选 %d 项移到废纸篓"), len(g)), "", func() { a.trashGroup(g) })
 		cmd(i18n.T("取消侧边栏多选"), "Esc", func() { a.clearPicks("") })
 	}
 	if a.doc != nil {
@@ -353,7 +386,21 @@ func (a *App) actions() []action {
 		}
 	}
 	cmd(i18n.T("切换侧边栏"), a.keyLabel("sidebar"), a.toggleSidebar)
+	if a.navigation.roomForThree {
+		searchCmd(i18n.T("切换笔记列表"), "", func() {
+			if a.prefs.NoteListHidden {
+				a.navigation.expandColumn()
+			} else {
+				a.navigation.collapseColumn()
+			}
+		})
+	}
+	searchCmd(i18n.T("切换紧凑笔记列表"), "", func() {
+		a.prefs.NoteListCompact = !a.prefs.NoteListCompact
+		a.savePrefs()
+	})
 	cmd(i18n.T("资料库"), a.keyLabel("library"), a.library.toggleLibrary)
+	searchCmd(i18n.T("最近删除"), "", func() { a.library.openLibrary(libTrash) })
 	cmd(i18n.T("所有空间"), a.keyLabel("overview"), a.library.toggleOverview)
 	focus := i18n.T("进入专注模式")
 	if a.focus {
@@ -460,7 +507,7 @@ func (a *App) actions() []action {
 	cmd(i18n.T("OneBot：修改当前章节"), "", func() { a.qa.beginOneBotEdit("section") })
 	cmd(i18n.T("OneBot：修改整篇文档"), "", func() { a.qa.beginOneBotEdit("document") })
 	cmd(i18n.T("书签"), a.keyLabel("bookmarks"), a.bookmarks.openBookmarks)
-	cmd(i18n.T("本地 Agent 接入设置…"), "", func() { a.openSettings(tabAI) })
+	cmd(i18n.T("本地 Agent 接入设置…"), "", func() { a.openSettings(tabAgents) })
 	cmd(i18n.T("安装本地 Agent Skill"), "", a.installAgentSkillsAction)
 	cmd(i18n.T("按标签浏览"), "#", func() { a.openPalette(); a.palette.query = "#" })
 	cmd(i18n.T("最近删除"), "", a.library.openTrash)
@@ -519,10 +566,10 @@ func (a *App) actions() []action {
 		}
 		switch {
 		case a.doc.conflict:
-			cmd(i18n.T("保留我的修改"), "", a.keepMine)
+			urgentCmd(i18n.T("保留我的修改"), "", a.keepMine)
 			danger(i18n.T("使用磁盘上的版本（放弃我的修改）"), "⌘R", a.useDisk)
 		case a.doc.missing:
-			cmd(i18n.T("重新保存到原位置"), "", a.keepMine)
+			urgentCmd(i18n.T("重新保存到原位置"), "", a.keepMine)
 			danger(i18n.T("放弃修改并关闭"), "", a.useDisk)
 		}
 		formatDoc := a.doc.srcFile != nil || a.doc.converted
@@ -629,6 +676,30 @@ func (a *App) actions() []action {
 		cmd(i18n.T("导出 Word 文档"), "", func() { a.exports.start(a.doc, "docx") })
 		cmd(i18n.T("导出长图片"), "", func() { a.exports.start(a.doc, "png") })
 	}
+	for _, opt := range []struct {
+		value, label string
+	}{
+		{"", "外观模式：跟随系统"},
+		{"light", "外观模式：浅色"},
+		{"dark", "外观模式：深色"},
+	} {
+		if a.prefs != nil && a.prefs.Appearance == opt.value {
+			continue
+		}
+		mode := opt.value
+		searchCmd(i18n.T(opt.label), "", func() {
+			a.prefs.Appearance = mode
+			a.savePrefs()
+		})
+	}
+	for _, tab := range settingsTabs() {
+		switch tab.id {
+		case tabGeneral, tabAppearance, tabAI, tabShortcuts, tabAbout, tabAgents:
+			continue
+		}
+		id := tab.id
+		searchCmd(i18n.T("设置：")+tab.label, "", func() { a.openSettings(id) })
+	}
 	return out
 }
 
@@ -674,6 +745,12 @@ func (a *App) paletteKey() paletteCacheKey {
 		pluginsLen:      len(a.installed),
 		folderPathsLen:  len(p.folderPaths),
 		searchBusy:      a.search.busy,
+		picksLen:        len(a.picks),
+	}
+	if a.prefs != nil {
+		k.appearance = a.prefs.Appearance
+		k.noteListHidden = a.prefs.NoteListHidden
+		k.noteListCompact = a.prefs.NoteListCompact
 	}
 	if sp := a.state.ActiveSpace(); sp != nil {
 		k.spaceID = sp.ID
@@ -682,6 +759,9 @@ func (a *App) paletteKey() paletteCacheKey {
 		k.doc = place{a.doc.space.ID, a.doc.rel}
 		k.docReadOnly = a.doc.ed != nil && a.doc.ed.ReadOnly
 		k.docSource = a.doc.source
+		k.docSaveErr = a.doc.saveErr != nil
+		k.docConflict = a.doc.conflict
+		k.docMissing = a.doc.missing
 	}
 	if len(a.state.Recent) > 0 {
 		r := a.state.Recent[0]
@@ -700,6 +780,59 @@ func (a *App) computeResults() []action {
 	}
 	if strings.TrimSpace(q) == "" {
 		return a.idleResults()
+	}
+	if cmdQuery, cmdMode := paletteCommandQuery(q); cmdMode && a.palette.pane == nil {
+		all := a.actions()
+		if cmdQuery == "" {
+			var out []action
+			seen := map[string]bool{}
+			for _, act := range all {
+				if (act.kind == i18n.T("命令") || act.kind == i18n.T("插件")) && act.urgent {
+					out = append(out, act)
+					seen[act.title] = true
+				}
+			}
+			for _, title := range a.prefs.RecentCommands {
+				for _, act := range all {
+					if act.kind == i18n.T("命令") && act.title == title && !act.danger && !seen[act.title] {
+						act.hint = strings.TrimPrefix(act.hint+i18n.T(" · 最近使用"), " · ")
+						out = append(out, act)
+						seen[act.title] = true
+						break
+					}
+				}
+			}
+			for _, act := range all {
+				if (act.kind == i18n.T("命令") || act.kind == i18n.T("插件")) && !seen[act.title] {
+					out = append(out, act)
+				}
+			}
+			return out
+		}
+		type scored struct {
+			action
+			score int
+		}
+		var ms []scored
+		for _, act := range all {
+			if act.kind != i18n.T("命令") && act.kind != i18n.T("插件") {
+				continue
+			}
+			s, ok := fuzzy.Score(cmdQuery, act.title)
+			if !ok {
+				continue
+			}
+			if act.kind == i18n.T("命令") && slices.Contains(a.prefs.RecentCommands, act.title) {
+				s += recentBonus
+			}
+			ms = append(ms, scored{act, s})
+		}
+		slices.SortStableFunc(ms, func(x, y scored) int { return y.score - x.score })
+		out := make([]action, 0, len(ms))
+		for _, m := range ms {
+			out = append(out, m.action)
+		}
+		return out
 	}
 	if strings.HasPrefix(strings.TrimSpace(q), "#") {
 		return a.filterSearchResults(a.links.tagResults(q))
@@ -816,27 +949,36 @@ const recentLimit = 4
 // documents last shown, then commands, then the rest of the documents.
 func (a *App) idleResults() []action {
 	var out []action
+	all := a.actions()
+	seen := map[string]bool{}
+	// Context-critical actions (save retry, conflict resolution, active multi-select)
+	// float to the top so the user does not have to hunt for them.
+	for _, act := range all {
+		if act.urgent && !seen[act.title] {
+			out = append(out, act)
+			seen[act.title] = true
+		}
+	}
 	for _, p := range a.recentPlaces(recentLimit, "") {
 		id, rel := p.space, p.rel
 		out = append(out, action{kind: i18n.T("最近"), title: vault.Title(rel), hint: a.docHint(id, rel), doc: p,
 			run: func() { a.openAnywhere(id, rel) }})
 	}
-	all := a.actions()
 	// The commands used last come first.
-	recent := map[string]bool{}
 	for _, title := range a.prefs.RecentCommands {
 		for _, act := range all {
-			if act.kind == i18n.T("命令") && act.title == title && !act.danger {
+			if act.kind == i18n.T("命令") && act.title == title && !act.danger && !seen[act.title] {
 				act.hint = strings.TrimPrefix(act.hint+i18n.T(" · 最近使用"), " · ")
 				out = append(out, act)
-				recent[title] = true
+				seen[title] = true
 				break
 			}
 		}
 	}
 	for _, act := range all {
-		if act.kind == i18n.T("命令") && !recent[act.title] {
+		if act.kind == i18n.T("命令") && !act.searchOnly && !seen[act.title] {
 			out = append(out, act)
+			seen[act.title] = true
 		}
 	}
 	for _, act := range all {
@@ -857,8 +999,8 @@ func (a *App) paletteView(c *ui.Context) {
 	winW, winH := c.Size()
 	width := min(float32(840), winW-80)
 	resultHeight := max(float32(80), winH-160)
-	showCount := winH >= 460 && p.query != ""
-	if showCount {
+	showFooter := winH >= 460
+	if showFooter {
 		resultHeight -= 28
 	}
 	var top float32
@@ -877,18 +1019,27 @@ func (a *App) paletteView(c *ui.Context) {
 			panel.Absolute().Left(min(max(20, bounds.X+(bounds.W-width-40)/2), winW-width-60)).Top(top)
 		}
 		res := a.results()
+		_, cmdMode := paletteCommandQuery(p.query)
 		// TextInput can change query later in this frame; headings must describe
 		// the result snapshot, not the next query's yet-unbuilt groups.
-		grouped := strings.TrimSpace(p.query) != "" && !p.bookmarks
+		grouped := strings.TrimSpace(p.query) != "" && !p.bookmarks && !cmdMode
 		if p.query != p.lastQuery {
 			p.lastQuery, p.index, p.confirm, p.reveal = p.query, 0, "", true
 		}
-		if c.Shortcut(0, ui.KeyDown) {
+		if c.Shortcut(0, ui.KeyDown) || c.Shortcut(ui.Ctrl, ui.KeyN) {
 			p.index++
 			p.reveal = true
 		}
-		if c.Shortcut(0, ui.KeyUp) {
+		if c.Shortcut(0, ui.KeyUp) || c.Shortcut(ui.Ctrl, ui.KeyP) {
 			p.index--
+			p.reveal = true
+		}
+		if c.Shortcut(0, ui.KeyPageDown) {
+			p.index += 8
+			p.reveal = true
+		}
+		if c.Shortcut(0, ui.KeyPageUp) {
+			p.index -= 8
 			p.reveal = true
 		}
 		p.index = max(0, min(p.index, len(res)-1))
@@ -921,7 +1072,7 @@ func (a *App) paletteView(c *ui.Context) {
 					AutoFocus().Label(i18n.T("命令栏")).FontSize(16).Height(36).Grow(1).MinWidth(0)
 				pin("palette-pin")
 			})
-			if !p.folders && !p.bookmarks && p.pane == nil {
+			if !p.folders && !p.bookmarks && p.pane == nil && !cmdMode {
 				a.searchFiltersView(c)
 			}
 			if p.folders {
@@ -929,9 +1080,20 @@ func (a *App) paletteView(c *ui.Context) {
 					ui.Checkbox(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
 				})
 			}
-			if input.Submitted() && len(res) > 0 {
-				run(res[p.index])
-				return
+			trimmed := strings.TrimSpace(p.query)
+			canQuickCreate := len(res) == 0 && trimmed != "" && !p.folders && !p.bookmarks && p.pane == nil &&
+				!cmdMode && !strings.HasPrefix(trimmed, "#") &&
+				a.state.ActiveSpace() != nil && !a.state.ActiveSpace().IsExternal()
+			if input.Submitted() {
+				if len(res) > 0 {
+					run(res[p.index])
+					return
+				}
+				if canQuickCreate {
+					p.open = false
+					a.newDocWithTitle(a.currentDir(), trimmed)
+					return
+				}
 			}
 			if len(res) == 0 {
 				empty := i18n.T("没有匹配的结果")
@@ -941,7 +1103,27 @@ func (a *App) paletteView(c *ui.Context) {
 				case p.bookmarks:
 					empty = i18n.T("没有匹配的书签")
 				}
-				ui.Text(c, empty).TextColor(t.TextMuted).Padding(16, 20)
+				hasFilters := !p.folders && !p.bookmarks && p.pane == nil && !cmdMode &&
+					(p.matchField != "" || p.scopeSpace != "" || p.scopeDir != "" || p.includeExcluded)
+				ui.Column(c).Padding(16, 20).Gap(12).Children(func() {
+					ui.Text(c, empty).TextColor(t.TextMuted)
+					if hasFilters || canQuickCreate {
+						ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+							if canQuickCreate {
+								if ui.PrimaryButton(c.Key("palette-quick-create"), fmt.Sprintf(i18n.T("新建文档「%s」"), trimmed)).Clicked() {
+									p.open = false
+									a.newDocWithTitle(a.currentDir(), trimmed)
+								}
+							}
+							if hasFilters {
+								if ui.Button(c.Key("palette-clear-filters"), i18n.T("清除筛选")).Clicked() {
+									p.matchField, p.scopeSpace, p.scopeDir, p.includeExcluded = "", "", "", false
+									p.index = 0
+								}
+							}
+						})
+					}
+				})
 				return
 			}
 			// Bound the viewport, not the results; keep the input visible while
@@ -1054,9 +1236,19 @@ func (a *App) paletteView(c *ui.Context) {
 				}
 			})
 			p.reveal = false
-			if showCount {
-				ui.Row(c.Key("search-keys")).Justify(ui.End).Padding(4, 16).Children(func() {
-					ui.Text(c, fmt.Sprintf(i18n.T("%d 个结果"), len(res))).FontSize(12).TextColor(t.TextMuted)
+			if showFooter {
+				hintText := i18n.T("↑↓ 选择 · Enter 执行 · > 仅命令 · # 标签 · Esc 关闭")
+				switch {
+				case cmdMode:
+					hintText = i18n.T("仅显示命令 · ↑↓ 选择 · Enter 执行 · Esc 关闭")
+				case p.folders || p.bookmarks || p.pane != nil:
+					hintText = i18n.T("↑↓ 选择 · Enter 打开 · Esc 关闭")
+				}
+				ui.Row(c.Key("search-keys")).Padding(4, 16).Gap(12).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, hintText).FontSize(12).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
+					if p.query != "" {
+						ui.Text(c, fmt.Sprintf(i18n.T("%d 个结果"), len(res))).FontSize(12).TextColor(t.TextMuted).NoWrap().Shrink(0)
+					}
 				})
 			}
 		})

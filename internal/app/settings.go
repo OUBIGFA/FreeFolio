@@ -205,7 +205,12 @@ func (a *App) settingsView(c *ui.Context) {
 					})
 				}
 				if !a.updates.installing && a.recording == "" && c.Shortcut(0, ui.KeyEscape) {
-					a.settingsOpen = false
+					if a.settingsTab == tabShortcuts && (a.shortcutQuery != "" || a.shortcutCustomOnly) {
+						a.shortcutQuery = ""
+						a.shortcutCustomOnly = false
+					} else {
+						a.settingsOpen = false
+					}
 				}
 				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Margin(0, 12, 12, 0).Clip()
 				if compact {

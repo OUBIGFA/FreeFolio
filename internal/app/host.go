@@ -232,6 +232,28 @@ func (a *App) navigationMenu(m *ui.Menu, rel string) {
 		}
 	}
 }
+func (a *App) navigationNewDoc(dir string) {
+	if dir == "." {
+		dir = ""
+	}
+	a.newDoc(dir)
+}
+func (a *App) navigationFocusDocument() {
+	if a.doc != nil && a.doc.loadErr == nil && a.doc.ed != nil {
+		a.doc.ed.RequestFocus = true
+	}
+}
+func (a *App) navigationStartRename(rel string) {
+	if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() && rel != "" {
+		a.startRename(rel)
+		a.renameInList = true
+	}
+}
+func (a *App) navigationTrash(paths []string) {
+	if len(paths) > 0 {
+		a.trashGroup(paths)
+	}
+}
 func (a *App) navigationBatch(m *ui.Menu, paths []string) {
 	if m.Item(i18n.T("导出选中笔记包")).Chosen() {
 		if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() {

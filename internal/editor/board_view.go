@@ -267,7 +267,7 @@ func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 				}
 				m.Separator()
 				if m.Item(i18n.T("清空白板")).Chosen() {
-					b.panel = "clear"
+					b.RunAction("clear", o)
 				}
 			})
 		})
@@ -710,8 +710,6 @@ func (b *Board) panelTitle() string {
 		return i18n.T("搜索白板内容")
 	case b.panel == "outline":
 		return i18n.T("大纲转思维导图")
-	case b.panel == "clear":
-		return i18n.T("清空白板")
 	case b.panel == "help":
 		return i18n.T("白板快捷键")
 	case strings.HasPrefix(b.panel, "color:"):
@@ -746,11 +744,6 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 			b.searchPanel(c)
 		case b.panel == "outline":
 			b.outlinePanel(c, o)
-		case b.panel == "clear":
-			ui.Text(c, i18n.T("清空当前白板？可以撤销此操作")).FontSize(13).TextColor(st.text)
-			if ui.Button(c, i18n.T("清空白板")).Clicked() {
-				b.RunAction("clear-confirm", o)
-			}
 		case b.panel == "help":
 			shortcuts := [][2]string{
 				{"V / H", "选择与抓手"},
