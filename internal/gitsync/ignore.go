@@ -192,7 +192,10 @@ func (g *Git) SetExclusions(ctx context.Context, root string, paths []string, fi
 		return err
 	}
 	if repo.Pending != nil {
-		return ErrConflict
+		return repo.Pending.PendingError(repo.Head)
+	}
+	if err := repo.ExternalMergeError(); err != nil {
+		return err
 	}
 	data, _, start, end, err := readExclusions(root)
 	if err != nil {

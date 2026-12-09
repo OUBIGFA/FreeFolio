@@ -27,11 +27,11 @@ func (g *Git) ConfirmedFiles(ctx context.Context, root string, b Binding) (map[s
 	if _, err := g.check(ctx, root, b); err != nil {
 		return nil, err
 	}
-	line, err := g.text(ctx, root, "ls-remote", "--refs", b.Remote, "refs/heads/"+b.Branch)
+	line, err := g.remote(ctx, root, "ls-remote", "--refs", b.Remote, "refs/heads/"+b.Branch)
 	if err != nil {
 		return nil, err
 	}
-	fields := strings.Fields(line)
+	fields := strings.Fields(string(line))
 	if len(fields) != 2 {
 		return nil, fmt.Errorf("remote branch was not confirmed")
 	}

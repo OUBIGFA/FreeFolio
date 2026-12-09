@@ -146,8 +146,14 @@ func (gs *gitUIState) sidebarGitSyncItem(m *ui.Menu) bool {
 			gs.cancelGit()
 		}
 	}
-	if gs.failed && !gs.busy {
-		if m.Item(i18n.T("解决 Git 同步问题")).Subtitle(strings.SplitN(gs.message, "\n", 2)[0]).Danger().Chosen() {
+	if sp != nil && !gs.busy && (gs.repos[sp.ID].Pending != nil || gs.repos[sp.ID].ExternalMergeError() != nil || gs.failed && (gs.messageSpace == "" || gs.messageSpace == sp.ID)) {
+		note := gs.message
+		if p := gs.repos[sp.ID].Pending; p != nil {
+			note = p.PendingError(gs.repos[sp.ID].Head).Error()
+		}
+		if m.Item(i18n.T("解决 Git 同步问题")).Subtitle(strings.SplitN(note, "\n", 2)[0]).Danger().Chosen() {
+			gs.selected = sp.ID
+			gs.revealConflict = sp.ID
 			gs.host.openSettings(tabGit)
 		}
 	}
@@ -164,6 +170,9 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		s.selected = gs.host.spaces().Active
 	}
 	sp := gs.host.spaces().Get(s.selected)
+	repo, known := s.repos[s.selected]
+	locked := s.busy || s.broken || !s.loaded
+	blocked := repo.Pending != nil || repo.ExternalMergeError() != nil
 	settingsHeading(c, i18n.T("GitHub 仓库同步"))
 	if s.busy {
 		msg := s.message
@@ -175,7 +184,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				gs.cancelGit()
 			}
 		})
-	} else if s.message != "" {
+	} else if s.message != "" && (s.messageSpace == "" || s.messageSpace == s.selected) && (repo.Pending == nil || s.message != repo.Pending.PendingError(repo.Head).Error() && s.message != i18n.T("仓库检查完成")) {
 		tone := "success"
 		if s.failed {
 			tone = "danger"
@@ -184,6 +193,33 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			s.message = ""
 			s.failed = false
 		}, nil)
+	}
+	if sp != nil {
+		if !known && !locked && s.inspected != sp.ID && gs.gitSpaceConfig(sp.ID).Binding.Remote != "" {
+			s.inspected = sp.ID
+			gs.refreshGit(sp.ID)
+		}
+		if repo.Pending != nil {
+			gs.gitConflictsView(c, sp.ID, repo, locked, twoCol)
+		} else if err := repo.ExternalMergeError(); err != nil {
+			settingsSection(c, i18n.T("仓库内的合并"))
+			settingsGroup(c, "native-merge", func() {
+				ui.Text(c, err.Error()).TextColor(t.Danger).Padding(12, 0)
+				for _, change := range repo.Changes {
+					if change.Conflict {
+						ui.Text(c.Key(change.Path), change.Path).TextColor(t.Danger)
+					}
+				}
+				if ui.Button(c.Key("open"), i18n.T("打开仓库文件夹")).Clicked() {
+					mygo.Shell.OpenPath(sp.Root)
+				}
+			})
+		}
+		if path := s.archive[sp.ID]; path != "" {
+			if ui.Button(c.Key("archived-result"), i18n.T("打开旧合并副本")).Tooltip(path).Clicked() {
+				mygo.Shell.OpenPath(path)
+			}
+		}
 	}
 
 	settingsSection(c, i18n.T("GitHub 账号"))
@@ -234,12 +270,10 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 	})
 
 	settingsSection(c, i18n.T("仓库空间"))
-	repo, known := s.repos[s.selected]
 	cfg := (*gitsync.SpaceConfig)(nil)
 	if sp != nil {
 		cfg = gs.gitSpaceConfig(sp.ID)
 	}
-	locked := s.busy || s.broken || !s.loaded
 	settingsGroup(c, "git-space", func() {
 		label := i18n.T("选择空间")
 		if sp != nil {
@@ -268,7 +302,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 							s.selected = item.ID
 							s.commitMessage = ""
 							s.preview = ""
-							s.conflictPath = ""
+							s.inspected = ""
 						}
 					}
 				}).Disabled(s.busy)
@@ -299,16 +333,16 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				if len(repo.Changes) > 0 {
 					settingsBadge(c, fmt.Sprintf(i18n.T("%d 项改动"), len(repo.Changes)), "")
 				}
-				if repo.Pending != nil {
-					settingsBadge(c, fmt.Sprintf(i18n.T("%d 处冲突"), len(repo.Pending.Conflicts)), "danger")
+				if repo.Pending != nil && repo.Pending.Remaining() > 0 {
+					settingsBadge(c, fmt.Sprintf(i18n.T("%d 处冲突"), repo.Pending.Remaining()), "danger")
 				}
 			})
 			ui.Row(c.Key("git-repo-actions")).Padding(8, 0, 20, 0).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-				if ui.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked).Clicked() {
+				if ui.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || blocked).Clicked() {
 					gs.runGit(sp.ID, "sync", false)
 				}
 				for _, action := range []struct{ id, label string }{{"pull", "拉取"}, {"commit", "提交"}, {"push", "推送"}} {
-					if ui.Button(c.Key(action.id), i18n.T(action.label)).Disabled(locked).Clicked() {
+					if ui.Button(c.Key(action.id), i18n.T(action.label)).Disabled(locked || blocked).Clicked() {
 						gs.runGit(sp.ID, action.id, false)
 					}
 				}
@@ -343,9 +377,6 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		return
 	}
 
-	if known && repo.Pending != nil {
-		gs.gitConflictsView(c, sp.ID, repo.Pending, locked, twoCol)
-	}
 	if known {
 		gs.gitWorkspaceChangesView(c, sp.ID, repo, cfg, locked)
 	}
@@ -532,7 +563,13 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 
 	ui.Row(c.Key("git-save-bar")).Padding(8, 0, 20, 0).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
 		if ui.Button(c.Key("backups"), i18n.T("打开 Git 恢复备份")).Clicked() {
-			mygo.Shell.OpenPath(filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state"))
+			backup := repo.BackupDir
+			if backup == "" {
+				backup = filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state")
+			}
+			if err := mygo.Shell.OpenPath(backup); err != nil {
+				gs.gitError(err)
+			}
 		}
 		if !known {
 			if path, e := gitsync.GitHubRepository(cfg.Binding.URL); e == nil {
@@ -691,95 +728,5 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 				}
 			}
 		}).Disabled(locked || available == 0)
-	})
-}
-
-func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, p *gitsync.Merge, locked bool, twoCol bool) {
-	s := gs
-	t := c.Theme()
-	resolved := 0
-	for _, conflict := range p.Conflicts {
-		if conflict.Resolved {
-			resolved++
-		}
-	}
-	settingsSection(c, fmt.Sprintf(i18n.T("合并冲突（%d/%d 已解决）"), resolved, len(p.Conflicts)))
-	settingsGroup(c, "git-conflicts", func() {
-		ui.Text(c, i18n.T("原文件保持不变，选择冲突版本后完成合并")).FontSize(12.5).TextColor(t.TextMuted).Padding(16, 0)
-		for _, conflict := range p.Conflicts {
-			settingsSeparator(c)
-			row := ui.Row(c.Key("conflict:"+conflict.Path)).Padding(settingsRowInset(c), 0).Gap(12).AlignItems(ui.Center)
-			if conflict.Path == s.conflictPath {
-				row.Background(t.Accent.Alpha(0.06))
-			}
-			row.Children(func() {
-				ui.Text(c, conflict.Path).FontSize(13).Grow(1).MinWidth(0).SingleLine().Tooltip(conflict.Path)
-				if conflict.Resolved {
-					settingsBadge(c, i18n.T("已解决"), "success")
-					if ui.Button(c.Key("view"), i18n.T("重新查看")).Disabled(locked).Clicked() {
-						s.conflictPath = conflict.Path
-						gs.runGit(id, "versions", false)
-					}
-				} else {
-					settingsBadge(c, i18n.T("待解决"), "danger")
-					if ui.Button(c.Key("view"), i18n.T("查看并解决")).Disabled(locked).Clicked() {
-						s.conflictPath = conflict.Path
-						gs.runGit(id, "versions", false)
-					}
-				}
-			})
-		}
-		if s.conflictPath != "" {
-			settingsSeparator(c)
-			ui.Column(c.Key("conflict-detail")).Padding(16, 0).Gap(12).Children(func() {
-				ui.Text(c, s.conflictPath).FontSize(14)
-				if !s.versions.Binary {
-					ui.Text(c, i18n.T("共同版本")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-					base := s.versions.Base
-					ui.TextArea(c.Key("共同版本"), &base).ReadOnly(true).Height(84).Label(i18n.T("共同版本"))
-					if twoCol {
-						ui.Row(c.Key("conflict-sides")).Gap(16).Children(func() {
-							for _, v := range []struct{ label, value string }{{"本地版本", s.versions.Local}, {"远端版本", s.versions.Remote}} {
-								ui.Column(c.Key("col-" + v.label)).Grow(1).MinWidth(0).Gap(8).Children(func() {
-									ui.Text(c, i18n.T(v.label)).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-									text := v.value
-									ui.TextArea(c.Key(v.label), &text).ReadOnly(true).Height(120).Label(i18n.T(v.label))
-								})
-							}
-						})
-					} else {
-						for _, v := range []struct{ label, value string }{{"本地版本", s.versions.Local}, {"远端版本", s.versions.Remote}} {
-							ui.Text(c, i18n.T(v.label)).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-							text := v.value
-							ui.TextArea(c.Key(v.label), &text).ReadOnly(true).Height(100).Label(i18n.T(v.label))
-						}
-					}
-					ui.Text(c, i18n.T("编辑合并内容")).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-					ui.TextArea(c.Key("merged-text"), &s.conflictEdit).Height(150).Label(i18n.T("编辑合并内容")).Disabled(locked)
-				} else {
-					ui.Text(c, i18n.T("此文件为二进制或内容过大，请选择完整版本")).FontSize(12.5).TextColor(t.TextMuted)
-				}
-				ui.Row(c.Key("resolve-actions")).Gap(12).Wrap().Children(func() {
-					for _, v := range []struct{ id, label string }{{"local", "采用本地版本"}, {"remote", "采用远端版本"}, {"edit", "采用编辑内容"}} {
-						if v.id == "edit" && s.versions.Binary {
-							continue
-						}
-						if ui.Button(c.Key(v.id), i18n.T(v.label)).Disabled(locked).Clicked() {
-							gs.runGit(id, v.id, false)
-						}
-					}
-				})
-			})
-		}
-		all := resolved == len(p.Conflicts)
-		settingsSeparator(c)
-		ui.Row(c.Key("merge-actions")).Padding(16, 0).Gap(12).Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("abort"), i18n.T("取消合并")).Disabled(locked).Clicked() {
-				gs.runGit(id, "cancel-merge", false)
-			}
-			if ui.PrimaryButton(c.Key("finish"), i18n.T("完成合并")).Disabled(locked || !all).Clicked() {
-				gs.runGit(id, "finish", false)
-			}
-		})
 	})
 }

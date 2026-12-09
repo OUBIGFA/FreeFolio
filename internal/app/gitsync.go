@@ -43,7 +43,8 @@ type gitSyncHost interface {
 }
 
 type gitUIState struct {
-	host gitSyncHost
+	host           gitSyncHost
+	revealConflict string
 	// scheduleMore shows the schedule card's less used rows.
 	scheduleMore                              bool
 	creation                                  *gitRepositoryDraft
@@ -70,8 +71,10 @@ type gitUIState struct {
 	progress                                  chan gitsync.RuntimeProgress
 	guard                                     chan gitGuard
 	protected                                 map[*document]bool
-	conflictPath, conflictEdit                string
-	versions                                  gitsync.Versions
+	reviewPath                                map[string]string
+	reviews                                   map[string]map[string]*gitConflictFile
+	archive                                   map[string]string
+	inspected, messageSpace                   string
 }
 type gitGuard struct {
 	id    string
@@ -102,6 +105,9 @@ func (gs *gitUIState) initGitSync() {
 	s.schedules = map[string]*gitsync.Schedule{}
 	s.checked = map[string]map[string]bool{}
 	s.last = map[string]time.Time{}
+	s.reviewPath = map[string]string{}
+	s.reviews = map[string]map[string]*gitConflictFile{}
+	s.archive = map[string]string{}
 }
 func (gs *gitUIState) gitSpaceConfig(id string) *gitsync.SpaceConfig {
 	gs.initGitSync()
@@ -119,6 +125,7 @@ func (gs *gitUIState) gitWork(label string, work func(context.Context) func()) {
 	}
 	s.busy = true
 	s.failed = false
+	s.messageSpace = ""
 	s.message = i18n.T(label)
 	s.done = make(chan func(), 1)
 	s.progress = make(chan gitsync.RuntimeProgress, 1)
@@ -416,18 +423,27 @@ func (gs *gitUIState) refreshGit(id string) {
 		return
 	}
 	root := sp.Root
+	prefer := gs.reviewPath[id]
 	gs.gitWork("正在检查仓库", func(ctx context.Context) func() {
 		g, e := gs.gitEngine(ctx, id, root)
 		var repo gitsync.Repository
 		if e == nil {
 			repo, e = g.Inspect(ctx, root)
 		}
+		var file *gitConflictFile
+		if e == nil {
+			file, e = readGitConflict(ctx, g, repo, prefer)
+		}
 		return func() {
+			gs.messageSpace = id
+			if repo.Root != "" {
+				gs.applyGitRepo(id, repo)
+				gs.showGitConflict(id, file)
+			}
 			if e != nil {
 				gs.gitError(e)
 				return
 			}
-			gs.applyGitRepo(id, repo)
 			c := gs.gitSpaceConfig(id)
 			if c.Binding.Remote == "" {
 				remote := "origin"
@@ -444,6 +460,13 @@ func (gs *gitUIState) refreshGit(id string) {
 	})
 }
 func (gs *gitUIState) applyGitRepo(id string, repo gitsync.Repository) {
+	if repo.Pending != nil && gs.repos[id].Pending == nil {
+		gs.revealConflict = id
+	}
+	if repo.Pending == nil || gs.repos[id].Pending == nil || gs.repos[id].Pending.Head != repo.Pending.Head {
+		delete(gs.reviewPath, id)
+		delete(gs.reviews, id)
+	}
 	gs.repos[id] = repo
 	selected := map[string]bool{}
 	for _, change := range repo.Changes {
@@ -542,7 +565,16 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 	slices.Sort(paths)
 	manualMessage := s.commitMessage
 	messageFingerprint, messagePaths := s.messageFingerprint, slices.Clone(s.messagePaths)
-	conflictPath, choiceText := s.conflictPath, s.conflictEdit
+	conflictPath := s.reviewPath[id]
+	choiceText := ""
+	var seen [4]string
+	if file := s.reviews[id][conflictPath]; file != nil {
+		seen = file.v.IDs
+		if action == "edit" {
+			choiceText = file.draft()
+		}
+	}
+	viewedHead := s.repos[id].Head
 	account := gitsync.Account{}
 	for _, v := range s.accounts {
 		if v.ID == cfg.Account {
@@ -555,16 +587,30 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 		g, e := gs.gitEngine(ctx, id, root)
 		var repo gitsync.Repository
 		message, preview := "", ""
-		var versions gitsync.Versions
+		var review *gitConflictFile
+		var archive string
+		var pushed, committed bool
 		fallback := ""
 		if e == nil {
 			repo, e = g.Inspect(ctx, root)
 		}
 		initialFingerprint := repo.Fingerprint
-		if e == nil && !automatic && !quick && manualMessage != "" && messageFingerprint != "" && (action == "commit" || action == "sync" && cfg.Mode != "pull") && (messageFingerprint != repo.Fingerprint || !slices.Equal(paths, messagePaths)) {
+		resumePush := false
+		if e == nil && (action == "sync" || action == "commit" || action == "pull" || action == "push") {
+			e = repo.ExternalMergeError()
+			if p := repo.Pending; p != nil {
+				if action == "sync" && !automatic && p.Remaining() == 0 && !p.Stale(repo.Head) {
+					resumePush = cfg.Mode != "pull"
+					action = "finish"
+				} else {
+					e = p.PendingError(repo.Head)
+				}
+			}
+		}
+		if e == nil && len(paths) > 0 && !automatic && !quick && manualMessage != "" && messageFingerprint != "" && (action == "commit" || action == "sync" && cfg.Mode != "pull") && (messageFingerprint != repo.Fingerprint || !slices.Equal(paths, messagePaths)) {
 			e = errors.New(i18n.T("生成说明后改动已变化，请重新生成或清空说明"))
 		}
-		if e == nil && (automatic || quick) {
+		if e == nil && action == "sync" && (automatic || quick) {
 			paths = nil
 			for _, change := range repo.Changes {
 				if change.Staged && !change.ExcludedRemoval {
@@ -579,19 +625,32 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 				}
 			}
 		}
-		needsNetwork := action == "sync" || action == "push" || action == "pull"
-		if e == nil && needsNetwork && strings.HasPrefix(cfg.Binding.URL, "https://") {
-			var remote, token string
-			remote, e = gitsync.GitHubRepository(cfg.Binding.URL)
-			if e == nil {
-				token, e = client.Token(ctx, cfg.Account)
-			}
-			if e == nil {
-				var close func()
-				g.Env, close, e = gitsync.CredentialSession(ctx, remote, token)
-				if e == nil {
-					defer close()
+		if g != nil && strings.HasPrefix(cfg.Binding.URL, "https://") {
+			var release func()
+			defer func() {
+				if release != nil {
+					release()
 				}
+			}()
+			g.BeforeRemote = func() error {
+				if release != nil {
+					return nil
+				}
+				remote, err := gitsync.GitHubRepository(cfg.Binding.URL)
+				if err != nil {
+					return err
+				}
+				token, err := client.Token(ctx, cfg.Account)
+				if err != nil {
+					return err
+				}
+				env, close, err := gitsync.CredentialSession(ctx, remote, token)
+				if err != nil {
+					return err
+				}
+				g.Env = append(g.Env, env...)
+				release = close
+				return nil
 			}
 		}
 		if e == nil && account.Login != "" {
@@ -609,12 +668,30 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 				if e == nil {
 					message, e = gitsync.GenerateMessage(ctx, provider, preview, cfg.Language, cfg.Prompt)
 				}
-			case "versions":
-				versions, e = g.ConflictVersions(ctx, root, conflictPath)
 			case "local", "remote", "edit":
-				e = g.Resolve(ctx, root, conflictPath, action, choiceText)
+				e = g.ResolveReviewed(ctx, root, conflictPath, action, choiceText, seen)
+				if e == nil {
+					conflictPath = ""
+				}
 			case "finish":
+				resumePush = resumePush || repo.Pending != nil && repo.Pending.PushAfter
 				e = g.FinishMerge(ctx, root, cfg.Binding)
+				if e == nil && resumePush {
+					e = g.Push(ctx, root, cfg.Binding)
+					pushed = e == nil
+					if e != nil {
+						e = fmt.Errorf(i18n.T("已在本地完成合并，推送失败，可重试推送：%w"), e)
+					}
+				}
+			case "restart-merge":
+				archive, e = g.ArchiveMerge(ctx, root, cfg.Binding, viewedHead)
+				if e == nil {
+					var p *gitsync.Merge
+					p, e = g.Pull(ctx, root, cfg.Binding)
+					if e == nil && p != nil {
+						e = p.PendingError(p.Head)
+					}
+				}
 			case "cancel-merge":
 				e = g.CancelMerge(ctx, root)
 			default:
@@ -644,13 +721,18 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					}
 					if e == nil {
 						e = g.Commit(ctx, root, cfg.Binding, paths, message, repo.Fingerprint)
+						committed = e == nil
 					}
 				}
 				if e == nil && (action == "pull" || action == "sync" && cfg.Mode != "push") {
 					var merge *gitsync.Merge
-					merge, e = g.Pull(ctx, root, cfg.Binding)
+					if action == "sync" && cfg.Mode == "both" {
+						merge, e = g.PullForSync(ctx, root, cfg.Binding)
+					} else {
+						merge, e = g.Pull(ctx, root, cfg.Binding)
+					}
 					if e == nil && merge != nil {
-						e = gitsync.ErrConflict
+						e = merge.PendingError(merge.Head)
 					}
 				}
 				if e == nil && (action == "push" || action == "sync" && cfg.Mode != "pull") {
@@ -664,13 +746,18 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					e = gitsync.ErrChanged
 				}
 				repo = updated
+				var readErr error
+				review, readErr = readGitConflict(ctx, g, repo, conflictPath)
+				if readErr != nil {
+					e = errors.Join(e, readErr)
+				}
 			} else if e == nil {
 				e = inspectErr
 			}
 		}
-		if action == "push" || action == "pull" || action == "sync" || action == "finish" {
+		if action == "push" || action == "pull" || action == "sync" || action == "finish" || action == "restart-merge" {
 			var confirmed map[string]string
-			if e == nil && g != nil {
+			if e == nil && g != nil && (action != "finish" || pushed) {
 				confirmed, e = g.ConfirmedFiles(ctx, root, cfg.Binding)
 			}
 			if receiptErr := gitsync.SaveReceipt(filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state"), root, cfg.Binding, confirmed, e); receiptErr != nil {
@@ -678,13 +765,20 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 			}
 		}
 		return func() {
+			s.messageSpace = id
+			if archive != "" {
+				s.archive[id] = archive
+			}
 			if repo.Root != "" {
 				gs.applyGitRepo(id, repo)
+				gs.showGitConflict(id, review)
 			}
 			s.last[id] = gs.host.clock()
 			if sch := s.schedules[id]; sch != nil && automatic {
 				retry := gitRetryable(e)
 				sch.Finished(gs.host.clock(), e == nil, retry)
+			} else if sch != nil && e == nil && (action == "sync" || action == "finish" || action == "restart-merge" || action == "push") {
+				sch.Resume(gs.host.clock())
 			}
 			if e != nil {
 				gs.gitError(e)
@@ -699,20 +793,34 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					s.messageFingerprint = repo.Fingerprint
 					s.messagePaths = slices.Clone(paths)
 				}
-				if action == "versions" {
-					s.versions = versions
-					s.conflictEdit = versions.Local
+				switch action {
+				case "local", "remote", "edit":
+					s.message = ""
+				case "finish":
+					s.message = i18n.T("已在本地完成合并，可继续同步")
+					if pushed {
+						s.message = i18n.T("合并结果已推送")
+					}
+				case "restart-merge":
+					s.message = i18n.T("已按当前分支重新拉取")
 				}
 				if fallback != "" {
 					s.message = fmt.Sprintf(i18n.T("已使用提交模板，OneBot 生成失败：%s"), fallback)
 				}
 			}
-			if e == nil && !quick && (action == "commit" || action == "sync") {
+			// A later pull conflict or rejected push does not undo the commit
+			// that consumed this draft. Background runs never consume UI drafts.
+			if committed && !quick && !automatic {
 				s.commitMessage = ""
 				s.messageFingerprint = ""
 				s.messagePaths = nil
 			}
-			if action == "pull" || action == "sync" || action == "finish" {
+			if quick && !automatic && (repo.Pending != nil || repo.ExternalMergeError() != nil) {
+				s.selected = id
+				s.revealConflict = id
+				gs.host.openSettings(tabGit)
+			}
+			if action == "pull" || action == "sync" || action == "finish" || action == "restart-merge" {
 				gs.host.refreshTree()
 				for _, d := range gs.host.residentDocuments() {
 					if d.space.ID == id && !d.dirty() && !d.saving {

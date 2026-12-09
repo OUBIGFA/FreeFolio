@@ -34,6 +34,7 @@ type Git struct {
 	AllowLocal     bool
 	Trash          func(string) error
 	Guard          func([]string) error
+	BeforeRemote   func() error
 	mu             sync.Mutex
 }
 type Change struct {
@@ -42,11 +43,23 @@ type Change struct {
 	ExcludedRemoval      bool
 }
 type Repository struct {
-	Root, Branch, Head, Fingerprint string
-	Remotes                         map[string]string
-	Changes                         []Change
-	Ahead, Behind                   int
-	Pending                         *Merge
+	Root, Branch, Head, Fingerprint, BackupDir string
+	Remotes                                    map[string]string
+	Changes                                    []Change
+	Ahead, Behind                              int
+	Pending                                    *Merge
+	ExternalMerge                              bool
+}
+
+// Obtain HTTPS credentials only when a command actually needs the remote.
+// In particular a local merge must finish even if the following push fails.
+func (g *Git) remote(ctx context.Context, root string, args ...string) ([]byte, error) {
+	if g.BeforeRemote != nil {
+		if err := g.BeforeRemote(); err != nil {
+			return nil, err
+		}
+	}
+	return g.run(ctx, root, nil, nil, args...)
 }
 
 func (g *Git) run(ctx context.Context, root string, stdin []byte, extra []string, args ...string) ([]byte, error) {
@@ -163,6 +176,7 @@ func (g *Git) inspect(ctx context.Context, root string) (Repository, error) {
 		return s, errors.New(i18n.T("请选择 Git 仓库根目录作为空间"))
 	}
 	s.Root = abs
+	s.BackupDir = filepath.Join(g.mergeDir(root), "backups")
 	s.Branch, e = g.text(ctx, root, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if e != nil {
 		return s, errors.New(i18n.T("仓库未处于分支，请先选择分支"))
@@ -254,11 +268,32 @@ func (g *Git) inspect(ctx context.Context, root string) (Repository, error) {
 	if counts, e := g.text(ctx, root, "rev-list", "--left-right", "--count", "HEAD...@{upstream}"); e == nil {
 		fmt.Sscanf(counts, "%d %d", &s.Ahead, &s.Behind)
 	}
-	s.Pending, e = g.loadMerge(root)
+	s.Pending, e = g.pending(ctx, root)
 	if e != nil {
 		return s, e
 	}
+	// A native merge can start even while an isolated review is open. After
+	// the last git add its U entries disappear, but its MERGE_HEAD still owns
+	// the original index and must be completed by the tool that started it.
+	_, err := g.text(ctx, root, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		return s, err
+	}
+	s.ExternalMerge = err == nil
 	return s, nil
+}
+
+func (s Repository) ExternalMergeError() error {
+	for _, c := range s.Changes {
+		if c.Conflict {
+			return fmt.Errorf(i18n.T("%s 有冲突，请在发起合并的 Git 工具中处理"), c.Path)
+		}
+	}
+	if s.ExternalMerge {
+		return errors.New(i18n.T("请在发起合并的 Git 工具中完成合并"))
+	}
+	return nil
 }
 func (g *Git) Inspect(ctx context.Context, root string) (Repository, error) {
 	g.mu.Lock()
@@ -281,7 +316,10 @@ func (g *Git) check(ctx context.Context, root string, b Binding) (Repository, er
 			return s, e
 		}
 	}
-	return s, nil
+	if p := s.Pending; p != nil && (p.Binding.Remote != b.Remote || p.Binding.Branch != b.Branch || p.Binding.URL != b.URL) {
+		return s, ErrChanged
+	}
+	return s, s.ExternalMergeError()
 }
 func GitHubRepository(remote string) (string, error) {
 	p := ""
@@ -326,7 +364,7 @@ func (g *Git) Commit(ctx context.Context, root string, b Binding, paths []string
 		return ErrChanged
 	}
 	if s.Pending != nil {
-		return ErrConflict
+		return s.Pending.PendingError(s.Head)
 	}
 	if strings.TrimSpace(message) == "" || len(message) > 16000 {
 		return errors.New(i18n.T("请填写有效的提交说明"))
@@ -466,7 +504,7 @@ func (g *Git) Push(ctx context.Context, root string, b Binding) error {
 		return e
 	}
 	if s.Pending != nil {
-		return ErrConflict
+		return s.Pending.PendingError(s.Head)
 	}
 	pushURL, e := g.text(ctx, root, "remote", "get-url", "--push", "--all", b.Remote)
 	if e != nil {
@@ -479,12 +517,12 @@ func (g *Git) Push(ctx context.Context, root string, b Binding) error {
 		return e
 	}
 	if g.LFS {
-		if _, e = g.run(ctx, root, nil, nil, "lfs", "push", b.Remote, b.Branch); e != nil {
+		if _, e = g.remote(ctx, root, "lfs", "push", b.Remote, b.Branch); e != nil {
 			return e
 		}
 	}
 	// The verified remote name lets Git update its tracking ref after a
 	// successful push, so subsequent inspection reports the remaining work.
-	_, e = g.run(ctx, root, nil, nil, "-c", "remote."+b.Remote+".mirror=false", "push", "--porcelain", b.Remote, "HEAD:refs/heads/"+b.Branch)
+	_, e = g.remote(ctx, root, "-c", "remote."+b.Remote+".mirror=false", "push", "--porcelain", b.Remote, "HEAD:refs/heads/"+b.Branch)
 	return e
 }

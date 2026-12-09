@@ -197,6 +197,14 @@ func (s *Schedule) Finished(now time.Time, success, retryable bool) {
 		s.Next = now.Add(time.Duration(s.retries) * time.Minute)
 	}
 }
+
+// Resume only future jobs after a user repairs the reason for a pause.
+func (s *Schedule) Resume(now time.Time) {
+	if s.paused {
+		s.Configure(&s.config, now, false)
+	}
+}
+
 func Template(c SpaceConfig, now time.Time, count int) string {
 	return strings.NewReplacer("{date}", now.Format("2006-01-02 15:04"), "{count}", fmt.Sprint(count)).Replace(c.Template)
 }

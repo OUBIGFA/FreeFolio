@@ -10,9 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 )
@@ -27,6 +27,8 @@ type Merge struct {
 	Binding                                           Binding
 	Conflicts                                         []Conflict
 	Applied                                           bool
+	PushAfter                                         bool   `json:",omitempty"`
+	Archive                                           string `json:",omitempty"`
 }
 
 // Applying is persisted before each replacement, allowing safe recovery after
@@ -35,10 +37,36 @@ type AppliedFile struct {
 	Path, Before, After string
 	Existed, Deleted    bool
 }
-type Versions struct {
-	Base, Local, Remote                           string
-	BaseExists, LocalExists, RemoteExists, Binary bool
+
+// Remaining counts files still awaiting a decision. A prepared merge can
+// also be waiting to apply, or its original branch tip may have moved.
+func (p *Merge) Remaining() int {
+	n := 0
+	for _, c := range p.Conflicts {
+		if !c.Resolved {
+			n++
+		}
+	}
+	return n
 }
+
+func (p *Merge) Stale(head string) bool {
+	return p.Archive != "" || head != p.Head && head != p.Target && !p.Applied
+}
+
+func (p *Merge) PendingError(head string) error {
+	if p.Stale(head) {
+		return errMergeHeadChanged
+	}
+	for _, c := range p.Conflicts {
+		if !c.Resolved {
+			return fmt.Errorf("%w · %s", ErrConflict, c.Path)
+		}
+	}
+	return errors.New(i18n.T("合并结果待应用，请完成合并"))
+}
+
+var errMergeHeadChanged error = translatedError("分支提交已改变，请保留旧结果并重新拉取")
 
 func (g *Git) mergeDir(root string) string {
 	abs, _ := filepath.Abs(root)
@@ -63,6 +91,9 @@ func (g *Git) loadMerge(root string) (*Merge, error) {
 	if p.Root != root || p.Worktree != filepath.Join(g.mergeDir(root), "worktree") {
 		return nil, errors.New(i18n.T("合并恢复记录无效"))
 	}
+	if p.Archive != "" && filepath.Dir(p.Archive) != filepath.Join(g.mergeDir(root), "backups") {
+		return nil, errors.New(i18n.T("合并恢复记录无效"))
+	}
 	return &p, nil
 }
 func (g *Git) saveMerge(p *Merge) error {
@@ -77,6 +108,15 @@ func (g *Git) saveMerge(p *Merge) error {
 	return fsutil.WriteFileAtomic(filepath.Join(dir, "merge.json"), b, 0600)
 }
 func (g *Git) Pull(ctx context.Context, root string, b Binding) (*Merge, error) {
+	return g.pull(ctx, root, b, false)
+}
+
+// PullForSync remembers the interrupted push across application restarts.
+func (g *Git) PullForSync(ctx context.Context, root string, b Binding) (*Merge, error) {
+	return g.pull(ctx, root, b, true)
+}
+
+func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) (*Merge, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	release, e := g.operationLock(ctx, root)
@@ -104,7 +144,7 @@ func (g *Git) Pull(ctx context.Context, root string, b Binding) (*Merge, error) 
 	}
 	// Fetch by the verified remote name to refresh its tracking ref as well
 	// as FETCH_HEAD, including when the subsequent merge finds conflicts.
-	if _, e = g.run(ctx, root, nil, nil, "fetch", "--no-tags", b.Remote, "refs/heads/"+b.Branch); e != nil {
+	if _, e = g.remote(ctx, root, "fetch", "--no-tags", b.Remote, "refs/heads/"+b.Branch); e != nil {
 		return nil, e
 	}
 	remote, e := g.text(ctx, root, "rev-parse", "FETCH_HEAD")
@@ -114,31 +154,24 @@ func (g *Git) Pull(ctx context.Context, root string, b Binding) (*Merge, error) 
 	if _, e = g.run(ctx, root, nil, nil, "merge-base", "--is-ancestor", remote, "HEAD"); e == nil {
 		return nil, nil
 	}
-	p := &Merge{Root: root, Head: s.Head, Fingerprint: s.Fingerprint, Binding: b, Worktree: filepath.Join(g.mergeDir(root), "worktree")}
+	p := &Merge{Root: root, Head: s.Head, Fingerprint: s.Fingerprint, Binding: b, PushAfter: pushAfter, Worktree: filepath.Join(g.mergeDir(root), "worktree")}
 	if _, e = g.run(ctx, root, nil, nil, "merge-base", "--is-ancestor", "HEAD", remote); e == nil {
 		p.Target = remote
 	}
 	if e = os.MkdirAll(g.mergeDir(root), 0700); e != nil {
 		return nil, e
 	}
-	if _, e = g.run(ctx, root, nil, nil, "worktree", "add", "--detach", p.Worktree, s.Head); e != nil {
+	checkout := p.Head
+	if p.Target != "" {
+		checkout = p.Target
+	}
+	if _, e = g.run(ctx, root, nil, nil, "worktree", "add", "--detach", p.Worktree, checkout); e != nil {
 		return nil, e
 	}
 	if e = g.saveMerge(p); e != nil {
 		return nil, e
 	}
 	if p.Target != "" {
-		if _, e = g.run(ctx, p.Worktree, nil, nil, "reset", "--hard", p.Target); e != nil {
-			return p, e
-		}
-		if e = g.prepareLFS(ctx, p.Worktree); e != nil {
-			return p, e
-		}
-		if g.LFS {
-			if _, e = g.run(ctx, p.Worktree, nil, nil, "lfs", "pull", b.Remote); e != nil {
-				return p, e
-			}
-		}
 		if e = g.finish(ctx, p); e != nil {
 			return p, e
 		}
@@ -165,136 +198,10 @@ func (g *Git) Pull(ctx context.Context, root string, b Binding) (*Merge, error) 
 	if len(p.Conflicts) > 0 {
 		return p, nil
 	}
-	if e = g.prepareLFS(ctx, p.Worktree); e != nil {
-		return p, e
-	}
-	if g.LFS {
-		if _, e = g.run(ctx, p.Worktree, nil, nil, "lfs", "pull", b.Remote); e != nil {
-			return p, e
-		}
-	}
 	if e = g.finish(ctx, p); e != nil {
 		return p, e
 	}
 	return nil, nil
-}
-func (g *Git) ConflictVersions(ctx context.Context, root, path string) (Versions, error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	var v Versions
-	p, e := g.loadMerge(root)
-	if e != nil || p == nil {
-		return v, errors.New(i18n.T("没有待处理的合并"))
-	}
-	if _, e = validPath(root, path); e != nil {
-		return v, e
-	}
-	found := false
-	for _, c := range p.Conflicts {
-		if c.Path == path && !c.Resolved {
-			found = true
-		}
-	}
-	if !found {
-		return v, errors.New(i18n.T("冲突已改变，请刷新"))
-	}
-	read := func(stage string) (string, bool) {
-		b, e := g.run(ctx, p.Worktree, nil, nil, "show", stage+":"+path)
-		if e != nil {
-			return "", false
-		}
-		if len(b) > 1<<20 || !utf8.Valid(b) || strings.ContainsRune(string(b), '\x00') || isLFSPointer(b) {
-			v.Binary = true
-			return "", true
-		}
-		return string(b), true
-	}
-	v.Base, v.BaseExists = read(":1")
-	v.Local, v.LocalExists = read(":2")
-	v.Remote, v.RemoteExists = read(":3")
-	return v, nil
-}
-func (g *Git) Resolve(ctx context.Context, root, path, choice, text string) error {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	release, e := g.operationLock(ctx, root)
-	if e != nil {
-		return e
-	}
-	defer release()
-	p, e := g.loadMerge(root)
-	if e != nil {
-		return e
-	}
-	if p == nil {
-		return errors.New(i18n.T("没有待处理的合并"))
-	}
-	idx := -1
-	for i, c := range p.Conflicts {
-		if c.Path == path && !c.Resolved {
-			idx = i
-		}
-	}
-	if idx < 0 {
-		return errors.New(i18n.T("冲突已改变，请刷新"))
-	}
-	dest, e := validPath(p.Worktree, path)
-	if e != nil {
-		return e
-	}
-	var data []byte
-	missing := false
-	switch choice {
-	case "local", "remote":
-		stage := ":2:"
-		if choice == "remote" {
-			stage = ":3:"
-		}
-		data, e = g.run(ctx, p.Worktree, nil, nil, "show", stage+path)
-		if e != nil {
-			raw, err := g.run(ctx, p.Worktree, nil, nil, "ls-files", "--unmerged", "--", path)
-			if err != nil {
-				return err
-			}
-			want := " 2\t"
-			if choice == "remote" {
-				want = " 3\t"
-			}
-			if strings.Contains(string(raw), want) {
-				return e
-			}
-			missing = true
-		}
-	case "edit":
-		if len(text) > 1<<20 || strings.ContainsRune(text, '\x00') {
-			return errors.New(i18n.T("编辑后的冲突内容无效"))
-		}
-		data = []byte(text)
-	default:
-		return errors.New(i18n.T("请选择冲突版本"))
-	}
-	if missing {
-		if _, e = g.run(ctx, p.Worktree, nil, nil, "rm", "-f", "--", path); e != nil {
-			return e
-		}
-	} else {
-		if choice == "edit" {
-			if e = validateMergedFile(path, data); e != nil {
-				return e
-			}
-		}
-		if e = os.MkdirAll(filepath.Dir(dest), 0700); e != nil {
-			return e
-		}
-		if e = fsutil.WriteFileAtomic(dest, data, 0600); e != nil {
-			return e
-		}
-		if _, e = g.run(ctx, p.Worktree, nil, nil, "add", "--", path); e != nil {
-			return e
-		}
-	}
-	p.Conflicts[idx].Resolved = true
-	return g.saveMerge(p)
 }
 func (g *Git) FinishMerge(ctx context.Context, root string, b Binding) error {
 	g.mu.Lock()
@@ -304,22 +211,23 @@ func (g *Git) FinishMerge(ctx context.Context, root string, b Binding) error {
 		return e
 	}
 	defer release()
-	if _, e := g.check(ctx, root, b); e != nil {
-		return e
-	}
-	p, e := g.loadMerge(root)
+	s, e := g.check(ctx, root, b)
 	if e != nil {
 		return e
 	}
+	p := s.Pending
 	if p == nil {
 		return errors.New(i18n.T("没有待处理的合并"))
+	}
+	if p.Stale(s.Head) {
+		return errMergeHeadChanged
+	}
+	if p.Target != "" && s.Head == p.Target && len(p.Applying) == 0 {
+		return g.cleanup(ctx, p)
 	}
 	return g.finish(ctx, p)
 }
 func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
-	if e := g.prepareLFS(ctx, p.Worktree); e != nil {
-		return e
-	}
 	if len(p.Applying) > 0 {
 		if e := g.recoverApply(ctx, p); e != nil {
 			return e
@@ -328,12 +236,39 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 	if p.Applied {
 		return g.cleanup(ctx, p)
 	}
+	if e := g.prepareLFS(ctx, p.Worktree); e != nil {
+		return e
+	}
 	for _, c := range p.Conflicts {
 		if !c.Resolved {
-			return ErrConflict
+			return p.PendingError(p.Head)
 		}
 	}
+	tip, e := g.text(ctx, p.Worktree, "rev-parse", "HEAD")
+	if e != nil {
+		return e
+	}
+	if p.Target == "" && tip != p.Head {
+		// Git committed successfully, but the process exited before saving Target.
+		parents, err := g.text(ctx, p.Worktree, "show", "-s", "--format=%P", "HEAD")
+		if err != nil {
+			return err
+		}
+		ids := strings.Fields(parents)
+		if len(ids) != 2 || ids[0] != p.Head {
+			return ErrChanged
+		}
+		p.Target = tip
+		if e = g.saveMerge(p); e != nil {
+			return e
+		}
+	} else if p.Target != "" && tip != p.Target {
+		return errors.New(i18n.T("合并准备中断，请取消合并后重新拉取"))
+	}
 	if p.Target == "" {
+		if _, e = g.text(ctx, p.Worktree, "rev-parse", "--verify", "MERGE_HEAD"); e != nil {
+			return fmt.Errorf("%s: %w", i18n.T("合并准备中断，请取消合并后重新拉取"), e)
+		}
 		if _, e := g.run(ctx, p.Worktree, nil, nil, "commit", "--no-verify", "-m", "Merge remote notes"); e != nil {
 			return e
 		}
@@ -347,30 +282,43 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 		}
 	}
 	if g.LFS {
-		if _, e := g.run(ctx, p.Worktree, nil, nil, "lfs", "pull", p.Binding.Remote); e != nil {
+		if _, e := g.remote(ctx, p.Worktree, "lfs", "pull", p.Binding.Remote); e != nil {
 			return e
 		}
-	}
-	s, e := g.check(ctx, p.Root, p.Binding)
-	if e != nil {
-		return e
-	}
-	if s.Head != p.Head || s.Fingerprint != p.Fingerprint {
-		return ErrChanged
 	}
 	index, indexLock, releaseIndex, e := g.claimIndex(ctx, p.Root)
 	if e != nil {
 		return e
 	}
 	defer releaseIndex()
-	raw, e := g.run(ctx, p.Root, nil, nil, "diff", "--name-only", "--no-renames", "-z", p.Head, p.Target, "--")
+	s, e := g.check(ctx, p.Root, p.Binding)
+	if e != nil {
+		return e
+	}
+	if s.Head != p.Head {
+		return errMergeHeadChanged
+	}
+	// We replace the index, so even unrelated staged edits must survive.
+	// Unstaged edits outside the affected paths need not delay a resolution.
+	for _, change := range s.Changes {
+		if change.Staged {
+			return fmt.Errorf(i18n.T("请先处理已暂存文件 %s，再完成合并"), change.Path)
+		}
+	}
+	raw, e := g.run(ctx, p.Root, nil, nil, "diff", "--raw", "--no-abbrev", "--no-renames", "-z", p.Head, p.Target, "--")
 	if e != nil {
 		return e
 	}
 	var paths []string
-	for _, path := range strings.Split(string(raw), "\x00") {
-		if path == "" {
-			continue
+	beforeIDs := map[string]string{}
+	fields := strings.Split(string(raw), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		meta, path := strings.Fields(fields[i]), fields[i+1]
+		if len(meta) != 5 {
+			return errors.New(i18n.T("合并恢复记录无效"))
+		}
+		if strings.Trim(meta[2], "0") != "" {
+			beforeIDs[path] = meta[2]
 		}
 		if _, e = validPath(p.Root, path); e != nil {
 			return e
@@ -390,13 +338,13 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 			return e
 		}
 		if e = validateMergedFile(path, data); e != nil {
-			return e
+			return fmt.Errorf("%s: %w", path, e)
 		}
 	}
 	for _, change := range s.Changes {
 		for _, path := range paths {
 			if change.Path == path || strings.HasPrefix(path, change.Path+"/") || strings.HasPrefix(change.Path, path+"/") {
-				return errors.New(i18n.T("远端改动与未提交的本地文件重叠，请先提交或移开文件"))
+				return fmt.Errorf(i18n.T("合并会覆盖本地改动，请先备份或移开 %s"), change.Path)
 			}
 		}
 	}
@@ -409,21 +357,46 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 	if e = os.MkdirAll(p.Backup, 0700); e != nil {
 		return e
 	}
+	var hashPaths strings.Builder
+	var tracked []string
 	for _, path := range paths {
 		dest, _ := validPath(p.Root, path)
 		data, e := os.ReadFile(dest)
-		if errors.Is(e, os.ErrNotExist) {
-			continue
-		}
-		if e != nil {
+		missing := errors.Is(e, os.ErrNotExist)
+		if e != nil && !missing {
 			return e
 		}
+		// Status omits ignored, assume-unchanged and skip-worktree entries.
+		// Check the actual preimage as well as the porcelain change list.
+		if missing != (beforeIDs[path] == "") {
+			return fmt.Errorf(i18n.T("合并会覆盖本地改动，请先备份或移开 %s"), path)
+		}
+		if missing {
+			continue
+		}
+		hashPaths.WriteString(strconv.Quote(path) + "\n")
+		tracked = append(tracked, path)
 		backup := filepath.Join(p.Backup, filepath.FromSlash(path))
 		if e = os.MkdirAll(filepath.Dir(backup), 0700); e != nil {
 			return e
 		}
 		if e = fsutil.WriteFileAtomic(backup, data, 0600); e != nil {
 			return e
+		}
+	}
+	if len(tracked) > 0 {
+		blobs, err := g.run(ctx, p.Root, []byte(hashPaths.String()), nil, "hash-object", "--stdin-paths")
+		if err != nil {
+			return err
+		}
+		ids := strings.Fields(string(blobs))
+		if len(ids) != len(tracked) {
+			return ErrChanged
+		}
+		for i, path := range tracked {
+			if ids[i] != beforeIDs[path] {
+				return fmt.Errorf(i18n.T("合并会覆盖本地改动，请先备份或移开 %s"), path)
+			}
 		}
 	}
 	if e = g.saveMerge(p); e != nil {
@@ -567,9 +540,70 @@ func (g *Git) recoverApply(ctx context.Context, p *Merge) error {
 }
 func (g *Git) cleanup(ctx context.Context, p *Merge) error {
 	if _, e := g.run(ctx, p.Root, nil, nil, "worktree", "remove", "--force", p.Worktree); e != nil {
-		return e
+		// A previous cleanup may have removed the worktree just before exit.
+		if _, statErr := os.Lstat(p.Worktree); !errors.Is(statErr, os.ErrNotExist) {
+			return e
+		}
+		list, err := g.run(ctx, p.Root, nil, nil, "worktree", "list", "--porcelain", "-z")
+		if err != nil {
+			return err
+		}
+		for _, field := range strings.Split(string(list), "\x00") {
+			if path, ok := strings.CutPrefix(field, "worktree "); ok && filepath.Clean(path) == p.Worktree {
+				return e
+			}
+		}
 	}
 	return os.Remove(filepath.Join(g.mergeDir(p.Root), "merge.json"))
+}
+
+// ArchiveMerge keeps the complete detached worktree, its index and its commit
+// reachable. A new pull can then start at the current branch without applying
+// obsolete choices. The journal makes a retry after the move idempotent.
+func (g *Git) ArchiveMerge(ctx context.Context, root string, b Binding, expectedHead string) (string, error) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	release, err := g.operationLock(ctx, root)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	s, err := g.check(ctx, root, b)
+	if err != nil {
+		return "", err
+	}
+	p := s.Pending
+	if p == nil || !p.Stale(s.Head) || s.Head != expectedHead {
+		return "", ErrChanged
+	}
+	if len(p.Applying) != 0 {
+		return "", errors.New(i18n.T("上次合并尚有文件待恢复，请先检查恢复备份"))
+	}
+	if p.Archive == "" {
+		p.Archive = filepath.Join(g.mergeDir(root), "backups", "merge-"+time.Now().UTC().Format("20060102T150405.000000000"))
+		if err = os.MkdirAll(p.Archive, 0700); err != nil {
+			return "", err
+		}
+		if err = g.saveMerge(p); err != nil {
+			return "", err
+		}
+	}
+	dest := filepath.Join(p.Archive, "worktree")
+	if _, err := os.Stat(p.Worktree); err == nil {
+		if _, err = g.run(ctx, root, nil, nil, "worktree", "move", p.Worktree, dest); err != nil {
+			return "", err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
+	}
+	top, err := g.text(ctx, dest, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", err
+	}
+	if filepath.Clean(top) != dest {
+		return "", errors.New(i18n.T("合并恢复记录无效"))
+	}
+	return dest, os.Remove(filepath.Join(g.mergeDir(root), "merge.json"))
 }
 func (g *Git) CancelMerge(ctx context.Context, root string) error {
 	g.mu.Lock()
