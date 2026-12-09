@@ -24,6 +24,7 @@ type Receipt struct {
 // ConfirmedFiles reads the remote branch tip, then compares each tracked
 // working file with that commit's Git object. Local-only commits cannot confirm.
 func (g *Git) ConfirmedFiles(ctx context.Context, root string, b Binding) (map[string]string, error) {
+	ctx = bindNetwork(ctx, b)
 	if _, err := g.check(ctx, root, b); err != nil {
 		return nil, err
 	}

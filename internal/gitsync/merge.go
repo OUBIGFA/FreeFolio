@@ -117,6 +117,7 @@ func (g *Git) PullForSync(ctx context.Context, root string, b Binding) (*Merge, 
 }
 
 func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) (*Merge, error) {
+	ctx = bindNetwork(ctx, b)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	release, e := g.operationLock(ctx, root)
@@ -204,6 +205,7 @@ func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) 
 	return nil, nil
 }
 func (g *Git) FinishMerge(ctx context.Context, root string, b Binding) error {
+	ctx = bindNetwork(ctx, b)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	release, e := g.operationLock(ctx, root)

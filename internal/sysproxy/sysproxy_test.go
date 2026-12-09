@@ -7,6 +7,15 @@ import (
 	"time"
 )
 
+// UseSystemProxyForTest replaces only this test process's OS lookup. External
+// package tests exercise the production Git launcher without changing the OS.
+func UseSystemProxyForTest(t *testing.T, cfg Config) {
+	t.Helper()
+	old := defaultResolver
+	defaultResolver = &resolver{now: time.Now, ttl: defaultCacheTTL, load: func() Config { return cfg }}
+	t.Cleanup(func() { defaultResolver = old })
+}
+
 func mustProxy(t *testing.T, fn func(*url.URL) (*url.URL, error), raw string) string {
 	t.Helper()
 	u, err := url.Parse(raw)

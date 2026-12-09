@@ -263,6 +263,7 @@ func (g *Git) resolve(ctx context.Context, root, path, choice, text string, seen
 		return errors.New(i18n.T("没有待处理的合并"))
 	}
 	i := slices.IndexFunc(p.Conflicts, func(c Conflict) bool { return c.Path == path && !c.Resolved })
+	ctx = bindNetwork(ctx, p.Binding)
 	if i < 0 {
 		return errors.New(i18n.T("冲突已改变，请刷新"))
 	}

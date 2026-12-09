@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -14,6 +15,17 @@ import (
 	"testing"
 	"time"
 )
+
+func TestGitTransportFailuresKeepScheduledRetry(t *testing.T) {
+	for _, msg := range []string{"Git fetch: Failed to connect to github.com port 443 after 21000 ms: Could not connect to server", "Git push: Could not resolve proxy: fixture.invalid"} {
+		if !gitRetryable(errors.New(msg)) {
+			t.Errorf("recoverable network error paused the schedule: %s", msg)
+		}
+	}
+	if gitRetryable(errors.New("Git push: authentication failed")) {
+		t.Fatal("authentication failure retried as a network error")
+	}
+}
 
 func TestGitSaveSyncSwitchControlsDelay(t *testing.T) {
 	a, _ := newTestApp(t)
@@ -194,6 +206,93 @@ func TestGitSettingsEnglish(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("GitHub Repository Sync") || !tt.HasText("Connect GitHub") {
 		t.Fatal(tt.Texts())
+	}
+}
+
+func TestGitConnectionStartsWithSystem(t *testing.T) {
+	a, _ := newTestApp(t)
+	gs := &a.gitSync
+	gs.initGitSync()
+	gs.loaded = true
+	tt := ui.NewTester(func(c *ui.Context) { ui.Scroll(c).Fill().Children(func() { gs.settingsGitSync(c) }) }, 900, 1300)
+	tt.Frame()
+	if !tt.HasText("连接方式") || !tt.HasText("系统") {
+		t.Fatal("GitHub connection mode must be available and default to System")
+	}
+	choose := func(label string) {
+		t.Helper()
+		if err := tt.Click("选择 GitHub 连接方式"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.ChooseMenuItem(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	save := func() {
+		t.Helper()
+		if err := tt.Click("保存连接设置"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	enter := func(text string) {
+		t.Helper()
+		field, ok := tt.AccessByRole(ui.RoleTextField, "代理地址")
+		if !ok {
+			t.Fatal("missing proxy field", tt.Texts())
+		}
+		tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+		tt.Type(text)
+		tt.Frame()
+	}
+	space := gs.gitSpaceConfig(a.state.Active)
+	space.DailyTime = "unfinished"
+	choose("HTTP(S)")
+	save()
+	if !gs.failed || gs.config.Proxy.SelectedMode() != gitsync.ProxySystem {
+		t.Fatal("invalid endpoint replaced working connection")
+	}
+	enter("https://proxy.example:8443")
+	save()
+	if gs.failed {
+		t.Fatal(gs.message)
+	}
+	choose("SOCKS5")
+	enter("proxy.example:1080")
+	save()
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		a.openSettings(tabGit)
+		for _, v := range []struct {
+			name string
+			w, h int
+			dark bool
+		}{{"light", 1152, 800, false}, {"dark", 1152, 800, true}, {"narrow", 640, 760, false}} {
+			window := ui.NewTester(a.View, v.w, v.h)
+			window.SetDark(v.dark)
+			settle(window)
+			savePNG(t, filepath.Join(dir, "git-network-"+v.name+".png"), window)
+		}
+	}
+	choose("无（直连）")
+	save()
+	got, err := gitsync.LoadConfig(a.cfg.ConfigDir)
+	if err != nil || got.Proxy.SelectedMode() != gitsync.ProxyDirect || got.Proxy.HTTPAddress != "https://proxy.example:8443" || got.Proxy.SOCKSAddress != "proxy.example:1080" || got.Spaces[a.state.Active] != nil || gs.busy {
+		t.Fatal("connection save affected space or lost endpoints", got, err)
+	}
+	host := gs.host
+	*gs = gitUIState{host: host}
+	gs.loadGitSync()
+	finishGitCreationWork(t, gs)
+	tt.Frame()
+	if !tt.HasText("无（直连）") || gs.proxyDraft != got.Proxy {
+		t.Fatal("connection mode did not survive restart")
+	}
+	choose("系统")
+	save()
+	if gs.config.Proxy.Mode != gitsync.ProxySystem {
+		t.Fatal(gs.config.Proxy)
 	}
 }
 

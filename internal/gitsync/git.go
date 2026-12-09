@@ -95,6 +95,9 @@ func (g *Git) runCommand(ctx context.Context, root string, stdin []byte, extra [
 	if g.LFS {
 		base = append(base, "-c", "filter.lfs.clean=git-lfs clean -- %f", "-c", "filter.lfs.smudge=git-lfs smudge -- %f", "-c", "filter.lfs.process=git-lfs filter-process", "-c", "filter.lfs.required=true")
 	}
+	b, _ := ctx.Value(bindingKey{}).(Binding)
+	network := networkFor(ctx)
+	base = append(base, network.gitOptions(b)...)
 	cmd := exec.CommandContext(ctx, p, append(base, args...)...)
 	hideCommand(cmd)
 	env := os.Environ()
@@ -111,6 +114,7 @@ func (g *Git) runCommand(ctx context.Context, root string, stdin []byte, extra [
 	}
 	cmd.Env = append(cmd.Env, g.Env...)
 	cmd.Env = append(cmd.Env, extra...)
+	cmd.Env = network.processEnv(cmd.Env, b.URL, false)
 	cmd.Stdin = bytes.NewReader(stdin)
 	var out, errs bytes.Buffer
 	cmd.Stdout = &out
@@ -123,6 +127,9 @@ func (g *Git) runCommand(ctx context.Context, root string, stdin []byte, extra [
 		msg := strings.TrimSpace(errs.String())
 		if len(msg) > 3000 {
 			msg = msg[:3000]
+		}
+		for len(args) > 2 && args[0] == "-c" {
+			args = args[2:]
 		}
 		return out.Bytes(), fmt.Errorf("Git %s: %s (%w)", args[0], msg, e)
 	}
@@ -344,6 +351,7 @@ func GitHubRepository(remote string) (string, error) {
 	return p, nil
 }
 func (g *Git) Commit(ctx context.Context, root string, b Binding, paths []string, message, fingerprint string) error {
+	ctx = bindNetwork(ctx, b)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	release, e := g.operationLock(ctx, root)
@@ -492,6 +500,7 @@ func (g *Git) Commit(ctx context.Context, root string, b Binding, paths []string
 	return nil
 }
 func (g *Git) Push(ctx context.Context, root string, b Binding) error {
+	ctx = bindNetwork(ctx, b)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	release, e := g.operationLock(ctx, root)

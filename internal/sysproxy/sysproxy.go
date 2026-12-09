@@ -61,6 +61,7 @@ type resolver struct {
 	now     func() time.Time
 	load    func() Config
 	expires time.Time
+	config  Config
 	fn      func(*url.URL) (*url.URL, error)
 }
 
@@ -77,17 +78,17 @@ func (r *resolver) proxyFor(req *http.Request) (*url.URL, error) {
 	if hasEnvProxy() {
 		return http.ProxyFromEnvironment(req)
 	}
-	fn := r.cachedFunc()
+	_, fn := r.cachedSystem()
 	return fn(req.URL)
 }
 
-func (r *resolver) cachedFunc() func(*url.URL) (*url.URL, error) {
+func (r *resolver) cachedSystem() (Config, func(*url.URL) (*url.URL, error)) {
 	now := r.now()
 	r.mu.Lock()
 	if r.fn != nil && now.Before(r.expires) {
-		fn := r.fn
+		cfg, fn := r.config, r.fn
 		r.mu.Unlock()
-		return fn
+		return cfg, fn
 	}
 	r.mu.Unlock()
 
@@ -95,10 +96,11 @@ func (r *resolver) cachedFunc() func(*url.URL) (*url.URL, error) {
 	fn := cfg.ProxyFunc()
 
 	r.mu.Lock()
+	r.config = cfg
 	r.fn = fn
 	r.expires = r.now().Add(r.ttl)
 	r.mu.Unlock()
-	return fn
+	return cfg, fn
 }
 
 func hasEnvProxy() bool {
@@ -109,6 +111,10 @@ func hasEnvProxy() bool {
 	}
 	return false
 }
+
+// SystemConfig returns the same cached OS settings used by the HTTP client.
+// Native HTTP clients need them in their own environment at process launch.
+func SystemConfig() Config { cfg, _ := defaultResolver.cachedSystem(); return cfg }
 
 // Proxy returns the proxy URL for req, honoring HTTP_PROXY/HTTPS_PROXY
 // environment variables first and falling back to OS proxy settings.

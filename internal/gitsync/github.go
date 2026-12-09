@@ -64,7 +64,7 @@ type RemoteRepository struct {
 }
 
 func NewGitHub(dir string) *GitHub {
-	c := &GitHub{dir: dir, api: "https://api.github.com", client: &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	c := &GitHub{dir: dir, api: "https://api.github.com", client: &http.Client{Transport: jobTransport{}, Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.ensureManager = func(ctx context.Context, progress func(RuntimeProgress)) (*credentialManager, error) {
 		return ensureCredentialManager(ctx, dir, progress)
 	}

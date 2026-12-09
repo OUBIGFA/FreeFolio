@@ -28,7 +28,12 @@ type SpaceConfig struct {
 }
 type Config struct {
 	Version int
+	Proxy   ProxySettings
 	Spaces  map[string]*SpaceConfig
+}
+
+func DefaultConfig() Config {
+	return Config{Version: 2, Proxy: ProxySettings{Mode: ProxySystem}, Spaces: map[string]*SpaceConfig{}}
 }
 
 func DefaultSpace() *SpaceConfig {
@@ -65,7 +70,7 @@ func (c SpaceConfig) Validate() error {
 	return nil
 }
 func LoadConfig(dir string) (Config, error) {
-	c := Config{Version: 1, Spaces: map[string]*SpaceConfig{}}
+	c := DefaultConfig()
 	b, e := os.ReadFile(filepath.Join(dir, "git-sync.json"))
 	if errors.Is(e, os.ErrNotExist) {
 		return c, nil
@@ -76,8 +81,16 @@ func LoadConfig(dir string) (Config, error) {
 	if e = json.Unmarshal(b, &c); e != nil {
 		return c, e
 	}
-	if c.Version != 1 {
+	if c.Version == 1 {
+		c.Version = 2
+		c.Proxy = ProxySettings{Mode: ProxySystem}
+	}
+	if c.Version != 2 {
 		return c, errors.New(i18n.T("不支持的 Git 同步设置版本"))
+	}
+	c.Proxy.Mode = c.Proxy.SelectedMode()
+	if _, err := c.Proxy.selectedEndpoint(); err != nil {
+		return c, err
 	}
 	if c.Spaces == nil {
 		c.Spaces = map[string]*SpaceConfig{}
@@ -93,7 +106,11 @@ func LoadConfig(dir string) (Config, error) {
 	return c, nil
 }
 func SaveConfig(dir string, c Config) error {
-	c.Version = 1
+	c.Version = 2
+	c.Proxy.Mode = c.Proxy.SelectedMode()
+	if _, err := c.Proxy.selectedEndpoint(); err != nil {
+		return err
+	}
 	for _, s := range c.Spaces {
 		if s == nil {
 			return errors.New(i18n.T("Git 同步空间设置无效"))

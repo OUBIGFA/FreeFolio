@@ -93,7 +93,7 @@ func runtimeArchive(ctx context.Context, parent, name, address, digest string, t
 		if offset > 0 {
 			req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
 		}
-		client := &http.Client{Timeout: 15 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		client := &http.Client{Transport: jobTransport{}, Timeout: 15 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Scheme != "https" || len(via) > 10 {
 				return errors.New(i18n.T("Git 下载重定向无效"))
 			}

@@ -73,6 +73,14 @@ func TestCommitSelectionPreservesOtherStagedChanges(t *testing.T) {
 	}
 }
 
+func TestGitFailureNamesTheOperation(t *testing.T) {
+	g := &Git{Env: []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}}
+	_, err := g.run(t.Context(), t.TempDir(), nil, nil, "-c", "core.quotepath=false", "rev-parse", "--verify", "HEAD")
+	if err == nil || !strings.HasPrefix(err.Error(), "Git rev-parse:") {
+		t.Fatalf("missing failing operation: %v", err)
+	}
+}
+
 func TestCommitRejectsChangedFilesAndRemoteBinding(t *testing.T) {
 	root, _, g, b := repository(t)
 	put(t, root, "note.md", "one\n")

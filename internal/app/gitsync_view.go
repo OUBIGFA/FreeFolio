@@ -222,6 +222,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		}
 	}
 
+	gs.gitNetworkSettings(c, locked)
 	settingsSection(c, i18n.T("GitHub 账号"))
 	settingsGroup(c, "git-account", func() {
 		settingRow(c, "git-auth-row", i18n.T("授权账号"), i18n.T("在浏览器中登录并授权即可，首次连接会自动准备所需组件"), func() {

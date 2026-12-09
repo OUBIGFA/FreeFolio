@@ -44,6 +44,8 @@ type gitSyncHost interface {
 
 type gitUIState struct {
 	host           gitSyncHost
+	network        *gitsync.Network
+	proxyDraft     gitsync.ProxySettings
 	revealConflict string
 	// scheduleMore shows the schedule card's less used rows.
 	scheduleMore                              bool
@@ -87,11 +89,12 @@ func (gs *gitUIState) initGitSync() {
 	if s.client != nil {
 		return
 	}
-	s.config = gitsync.Config{Version: 1, Spaces: map[string]*gitsync.SpaceConfig{}}
+	s.config = gitsync.DefaultConfig()
+	s.proxyDraft = s.config.Proxy
 	s.saved = map[string]gitsync.SpaceConfig{}
 	s.client = gitsync.NewGitHub(filepath.Join(gs.host.appConfig().ConfigDir, "credentials"))
-	s.avatars = newRemoteImages(filepath.Join(gs.host.appConfig().ConfigDir, "cache", "github-avatars"))
-	s.avatars.maxAge = 24 * time.Hour
+	initial, _ := s.config.Proxy.Network()
+	s.setGitNetwork(initial)
 	s.createRemote = s.client.CreatePrivateRepository
 	s.signIn = func(ctx context.Context, progress func(gitsync.RuntimeProgress)) (gitsync.Account, []gitsync.Account, error) {
 		account, e := s.client.Login(ctx, progress)
@@ -131,6 +134,7 @@ func (gs *gitUIState) gitWork(label string, work func(context.Context) func()) {
 	s.progress = make(chan gitsync.RuntimeProgress, 1)
 	s.guard = make(chan gitGuard)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Minute)
+	ctx = gs.network.Context(ctx)
 	s.cancel = cancel
 	done := s.done
 	win := gs.host.window()
@@ -162,7 +166,15 @@ func (gs *gitUIState) loadGitSync() {
 				gs.gitError(e)
 				return
 			}
+			network, err := cfg.Proxy.Network()
+			if err != nil {
+				s.broken = true
+				gs.gitError(err)
+				return
+			}
 			s.config = cfg
+			s.proxyDraft = cfg.Proxy
+			s.setGitNetwork(network)
 			s.accounts = accounts
 			for id, c := range cfg.Spaces {
 				s.saved[id] = *c
@@ -188,8 +200,7 @@ func (gs *gitUIState) saveGitSync() bool {
 	if s.busy || s.broken {
 		return false
 	}
-	if e := gitsync.SaveConfig(gs.host.appConfig().ConfigDir, s.config); e != nil {
-		gs.gitError(e)
+	if !gs.writeGitConfig(s.config) {
 		return false
 	}
 	for id, c := range s.config.Spaces {
@@ -837,7 +848,7 @@ func gitRetryable(e error) bool {
 		return false
 	}
 	text := strings.ToLower(e.Error())
-	for _, word := range []string{"无法连接", "could not resolve host", "connection", "network", "timeout", "timed out", "rpc failed"} {
+	for _, word := range []string{"无法连接", "could not resolve host", "could not resolve proxy", "could not connect to", "failed to connect to", "connection", "network", "timeout", "timed out", "rpc failed"} {
 		if strings.Contains(text, word) {
 			return true
 		}

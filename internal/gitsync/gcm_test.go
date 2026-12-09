@@ -33,6 +33,11 @@ func TestCredentialManagerProcess(t *testing.T) {
 		os.Exit(2)
 	}
 	args = args[1:]
+	if len(args) == 1 && args[0] == "fixture-proxy" {
+		fmt.Fprintln(os.Stdout, os.Getenv("https_proxy"))
+		fmt.Fprintln(os.Stdout, os.Getenv("no_proxy"))
+		os.Exit(0)
+	}
 	dir := os.Getenv("FREEFOLIO_TEST_GCM_DIR")
 	namespace := os.Getenv("GCM_NAMESPACE")
 	if !strings.HasPrefix(namespace, "freefolio-") {

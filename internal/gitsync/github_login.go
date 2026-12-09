@@ -30,7 +30,7 @@ func (c *GitHub) Login(ctx context.Context, progress func(RuntimeProgress)) (Acc
 	keep := false
 	defer func() {
 		if !keep {
-			manager.discard(namespace)
+			manager.discard(ctx, namespace)
 		}
 	}()
 	token, e := manager.Token(ctx, namespace, login)
@@ -60,7 +60,7 @@ func (c *GitHub) Login(ctx context.Context, progress func(RuntimeProgress)) (Acc
 	}
 	keep = true
 	if previous.Namespace != "" && previous.Namespace != namespace {
-		manager.discard(previous.Namespace)
+		manager.discard(ctx, previous.Namespace)
 	}
 	return account, nil
 }

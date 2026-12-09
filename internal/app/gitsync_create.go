@@ -98,11 +98,7 @@ func (gs *gitUIState) createGitRepository(id string) {
 	}
 	// Persist the binding before upload, so a failed push can use the normal
 	// retry controls without creating another remote or enabling a schedule.
-	saved := gitsync.Config{Version: 1, Spaces: map[string]*gitsync.SpaceConfig{}}
-	for key, value := range gs.saved {
-		copy := value
-		saved.Spaces[key] = &copy
-	}
+	saved := gs.persistedGitConfig()
 	gs.gitWork("正在创建私有仓库并上传", func(ctx context.Context) func() {
 		g, err := gs.gitEngine(ctx, id, root)
 		var repo gitsync.Repository

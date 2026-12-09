@@ -76,7 +76,7 @@ func (m *credentialManager) run(ctx context.Context, namespace string, interacti
 	if base == nil {
 		base = os.Environ()
 	}
-	cmd.Env = m.filterEnvironment(base, namespace, interactive)
+	cmd.Env = networkFor(ctx).processEnv(m.filterEnvironment(base, namespace, interactive), "https://github.com", true)
 	cmd.Stdin = strings.NewReader(input)
 	cmd.WaitDelay = 3 * time.Second
 	var out, diagnostic bytes.Buffer
@@ -98,17 +98,17 @@ func (m *credentialManager) Login(ctx context.Context) (string, string, error) {
 	namespace := "freefolio-" + hex.EncodeToString(nonce[:])
 	_, e := m.run(ctx, namespace, true, "", "github", "login", "--url", "https://github.com", "--browser", "--force")
 	if e != nil {
-		m.discard(namespace)
+		m.discard(ctx, namespace)
 		return "", "", e
 	}
 	raw, e := m.run(ctx, namespace, false, "", "github", "list", "--url", "https://github.com")
 	if e != nil {
-		m.discard(namespace)
+		m.discard(ctx, namespace)
 		return "", "", e
 	}
 	names := strings.Fields(string(raw))
 	if len(names) != 1 || !githubLoginPattern.MatchString(names[0]) {
-		m.discard(namespace)
+		m.discard(ctx, namespace)
 		return "", "", errors.New(i18n.T("无法确认已登录的 GitHub 账号，请重新连接"))
 	}
 	return namespace, names[0], nil
@@ -158,8 +158,8 @@ func (m *credentialManager) Logout(ctx context.Context, namespace, login string)
 	_, e = m.run(ctx, namespace, false, "", "github", "logout", login, "--url", "https://github.com")
 	return e
 }
-func (m *credentialManager) discard(namespace string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+func (m *credentialManager) discard(parent context.Context, namespace string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
 	defer cancel()
 	raw, e := m.run(ctx, namespace, false, "", "github", "list", "--url", "https://github.com")
 	if e != nil {
