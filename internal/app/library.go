@@ -655,7 +655,7 @@ func (lb *library) trashRow(c *ui.Context, it trashbin.Item, now time.Time) {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 				ui.Text(c, docName(title)).FontSize(14).TextColor(ink.Alpha(0.82)).SingleLine()
 				ui.Text(c, where+" · "+strings.TrimSpace(ago(it.Deleted, now))+i18n.T("删除")).FontSize(12).
-					TextColor(ink.Alpha(0.55)).SingleLine()
+					TextColor(ink.Alpha(0.55)).SingleLine().Tooltip(it.Deleted.Format(time.DateTime))
 			})
 			forget := lb.trashButton(c, "forget", iconTrash, i18n.T("从列表移除 ")+name, i18n.T("只移除 FreeFolio 保留的副本，系统废纸篓中的原件不受影响"), hovered)
 			if forget.Clicked() {
@@ -699,11 +699,10 @@ func dayLabel(t, now time.Time) string {
 	day := time.Date(y1, m1, d1, 0, 0, 0, 0, t.Location())
 	switch {
 	case day.Equal(today):
-		return i18n.T("今天")
+		return i18n.T("今天") + " · " + t.Format(time.DateOnly)
 	case day.Equal(today.AddDate(0, 0, -1)):
-		return i18n.T("昨天")
-	case y1 == y2:
-		return t.Format(i18n.T("1月2日"))
+		return i18n.T("昨天") + " · " + t.Format(time.DateOnly)
+
 	}
 	return t.Format(i18n.T("2006年1月2日"))
 }

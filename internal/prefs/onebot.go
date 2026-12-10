@@ -10,6 +10,7 @@ import (
 // AI starts a new OneBot configuration; legacy single-provider fields are not
 // decoded. Credentials remain in the dedicated secret store, keyed by ID.
 type AI struct {
+	Assistants  []Assistant    `json:"assistants,omitempty"`
 	Active      string         `json:"active,omitempty"`
 	Connections []AIConnection `json:"connections,omitempty"`
 	Direct      bool           `json:"direct,omitempty"`
@@ -22,6 +23,24 @@ type AI struct {
 	// Whiteboard holds the connection and model each kind of whiteboard AI
 	// node last used, which new nodes of the kind start with.
 	Whiteboard map[string]AIModelRef `json:"whiteboard,omitempty"`
+}
+
+// Assistant is a reusable local role. The connection and document permissions
+// remain properties of the current conversation.
+type Assistant struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Prompt string `json:"prompt"`
+	Avatar string `json:"avatar,omitempty"`
+}
+
+func (a AI) Assistant(id string) *Assistant {
+	for _, profile := range a.Assistants {
+		if profile.ID == id {
+			return &profile
+		}
+	}
+	return nil
 }
 
 // AutoAttachOpenDoc reports whether opening OneBot while a document is open
@@ -69,6 +88,13 @@ func (c *AIConnection) CurrentModel() *agent.ModelInfo {
 // Validate prevents two connections from accidentally sharing credential
 // identities, and rejects corrupt configuration rather than discarding it.
 func (a *AI) Validate() error {
+	profiles := map[string]bool{}
+	for _, p := range a.Assistants {
+		if p.ID == "" || profiles[p.ID] || strings.TrimSpace(p.Name) == "" || strings.TrimSpace(p.Prompt) == "" {
+			return fmt.Errorf("OneBot: invalid assistant profile %q", p.ID)
+		}
+		profiles[p.ID] = true
+	}
 	ids := map[string]bool{}
 	for _, c := range a.Connections {
 		if strings.TrimSpace(c.ID) == "" || ids[c.ID] {

@@ -395,7 +395,7 @@ func (ob *qaState) attachOneBotTask(task *oneBotTask) {
 			return
 		}
 	}
-	s.turns = append(s.turns, &qaTurn{model: ob.qaSettings().Model, start: len(s.history), question: task.Instruction, edit: task})
+	s.turns = append(s.turns, &qaTurn{assistant: task.Assistant, model: ob.qaSettings().Model, start: len(s.history), question: task.Instruction, edit: task})
 	s.list.ScrollToEnd()
 	ob.saveOneBotConversation(task.SpaceID, s)
 }

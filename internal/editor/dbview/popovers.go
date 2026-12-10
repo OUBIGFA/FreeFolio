@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
+	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -304,8 +305,11 @@ func dateCellPopover(
 			startIn := ui.TextInput(c.Key("date-start"), &st.EditDateStart).
 				Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期")).
 				Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
-			if startIn.Focused() {
+			if startIn.Focused() && st.EditDateEditingEnd {
 				st.EditDateEditingEnd = false
+				if at, _, ok := database.ParseDateString(st.EditDateStart, now.Location()); ok {
+					st.EditDateCursor = at
+				}
 			}
 			if startIn.Submitted() {
 				commitDate()
@@ -315,8 +319,11 @@ func dateCellPopover(
 				endIn := ui.TextInput(c.Key("date-end"), &st.EditDateEnd).
 					Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期")).
 					Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
-				if endIn.Focused() {
+				if endIn.Focused() && !st.EditDateEditingEnd {
 					st.EditDateEditingEnd = true
+					if at, _, ok := database.ParseDateString(st.EditDateEnd, now.Location()); ok {
+						st.EditDateCursor = at
+					}
 				}
 				if endIn.Submitted() {
 					commitDate()
@@ -324,14 +331,22 @@ func dateCellPopover(
 			}
 		})
 
-		cal := ui.Calendar(c.Key("date-cal"), &st.EditDateCursor)
-		if cal.Changed() {
-			chosen := st.EditDateCursor.Format("2006-01-02")
+		jumped := dateinput.YearMonth(c.Key("year-month"), &st.EditDateCursor)
+		cal := ui.Calendar(c.Key("date-cal"), &st.EditDateCursor).Browse()
+		if jumped || cal.Changed() {
+			target := &st.EditDateStart
 			if st.EditDateHasEnd && st.EditDateEditingEnd {
-				st.EditDateEnd = chosen
-			} else {
-				st.EditDateStart = chosen
+				target = &st.EditDateEnd
 			}
+			chosen := st.EditDateCursor.Format(time.DateOnly)
+			if st.EditDateIncludeTime {
+				if _, timed, ok := database.ParseDateString(*target, now.Location()); ok && timed && len(*target) > len(time.DateOnly) {
+					chosen += (*target)[len(time.DateOnly):]
+				} else {
+					chosen += st.EditDateCursor.Format("T15:04")
+				}
+			}
+			*target = chosen
 			commitDate()
 		}
 

@@ -63,7 +63,8 @@ func parseProperties(fm string) []property {
 		}
 		folded = folded[:0]
 	}
-	for i, line := range strings.Split(fm, "\n") {
+	lines := strings.Split(fm, "\n")
+	for i, line := range lines {
 		line = strings.TrimRight(line, "\r")
 		trimmed := strings.TrimSpace(line)
 		indented := line != "" && (line[0] == ' ' || line[0] == '\t')
@@ -143,6 +144,16 @@ func parseProperties(fm string) []property {
 		}
 	}
 	flush()
+	// Protected YAML still has readable scalar tags. Display them separately
+	// while leaving comments, aliases, and nested content intact on disk.
+	for j := range props {
+		p := &props[j]
+		if p.fixed && wiki.IsTagProperty(p.key) {
+			if values, ok := wiki.AssignedTags(strings.Join(lines[p.start:p.end], "\n")); ok && len(values) > 0 {
+				p.values, p.list = values, true
+			}
+		}
+	}
 	return props
 }
 
@@ -277,7 +288,7 @@ func (e *Editor) RenameTag(from, to string) bool {
 		props := parseProperties(fm)
 		for i := len(props) - 1; i >= 0; i-- {
 			p := props[i]
-			if p.fixed || (p.key != "tags" && p.key != "tag") {
+			if p.fixed || !wiki.IsTagProperty(p.key) {
 				continue
 			}
 			values := make([]string, 0, len(p.values))
@@ -314,7 +325,7 @@ func (e *Editor) ChangePropertyTag(from, to string) bool {
 	changed := false
 	for i := len(props) - 1; i >= 0; i-- {
 		p := props[i]
-		if p.fixed || (p.key != "tags" && p.key != "tag") {
+		if p.fixed || !wiki.IsTagProperty(p.key) {
 			continue
 		}
 		var values []string
@@ -651,7 +662,7 @@ func (e *Editor) propertyValue(c *ui.Context, i int, p property, editable bool) 
 		case len(p.values) == 0:
 			ui.Text(c, i18n.T("空")).PaddingStart(12).FontSize(13).TextColor(pg.Caption.Alpha(0.7))
 		case p.list:
-			ui.Row(c).Gap(8).Shrink(1).MinWidth(0).Clip().AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Wrap().Gap(4).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 				for j, v := range p.values {
 					tagChip(c.Key(j), v, nil)
 					e.propertyLinkButton(c.Key(j), v)
@@ -761,12 +772,7 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 	for _, v := range strings.Split(pending, ",") {
 		v = strings.TrimSpace(v)
 		if e.propertyType(p) == "tags" {
-			v = strings.TrimPrefix(v, "#")
-			if v != "" && !wiki.ValidTag(v) {
-				ps.err = i18n.T("标签不能包含空格，且必须含有非数字字符")
-				ps.drafts[id] = pending
-				return
-			}
+			v = wiki.PropertyTag(v)
 		}
 		if v != "" && !slices.ContainsFunc(values, func(old string) bool {
 			if e.propertyType(p) == "tags" {
@@ -795,9 +801,9 @@ func tagChip(c *ui.Context, text string, remove func()) ui.Element {
 	if remove != nil {
 		end = 3
 	}
-	chip := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 8).Radius(8).Background(t.Text.Alpha(0.06)).Shrink(0)
+	chip := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 8).Radius(8).Background(t.Text.Alpha(0.06)).MaxWidthPercent(100).Shrink(0).Tooltip(text)
 	chip.Children(func() {
-		ui.Text(c, text).FontSize(13).TextColor(t.Text).NoWrap()
+		ui.Text(c, text).FontSize(13).TextColor(t.Text).MinWidth(0).Shrink(1).Wrap()
 		if remove == nil {
 			return
 		}

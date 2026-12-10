@@ -20,14 +20,14 @@ type measuredCache struct {
 
 // This fixture writes the previous public cache layout independently of the
 // current writer. Migration must retain text without reopening source notes.
-func TestLegacyCacheMigratesWithoutReextractingNotes(t *testing.T) {
+func TestLegacyCacheMigratesWithoutReextractingUnchangedPDF(t *testing.T) {
 	oldBudget := inlineTextBudget
 	inlineTextBudget = 256
 	t.Cleanup(func() { inlineTextBudget = oldBudget })
 	root, cache := t.TempDir(), filepath.Join(t.TempDir(), "search-cache.bin")
 	text := "Cached 中文 [[Target]] #body\n" + strings.Repeat("body ", 100)
-	write(t, root, "Note.md", text)
-	file := filepath.Join(root, "Note.md")
+	write(t, root, "Note.pdf", text)
+	file := filepath.Join(root, "Note.pdf")
 	info, err := os.Stat(file)
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestLegacyCacheMigratesWithoutReextractingNotes(t *testing.T) {
 	put(uint32(4))
 	put(uint64(123))
 	put(uint32(1))
-	for _, s := range []string{"work", "Note.md", file, "📄"} {
+	for _, s := range []string{"work", "Note.pdf", file, "📄"} {
 		str(s)
 	}
 	for _, s := range []string{"Target", "body", "chosen"} {
@@ -61,7 +61,7 @@ func TestLegacyCacheMigratesWithoutReextractingNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := loaded.TextOf("work", "Note.md"); !ok || got != text {
+	if got, ok := loaded.TextOf("work", "Note.pdf"); !ok || got != text {
 		t.Fatal("previous cache cannot supply full text before migration")
 	}
 	roots := []Root{{Space: "work", Path: root}}
@@ -80,7 +80,7 @@ func TestLegacyCacheMigratesWithoutReextractingNotes(t *testing.T) {
 	if got, want := current.Summaries("work"), loaded.Summaries("work"); !reflect.DeepEqual(got, want) {
 		t.Fatal("migration changed list metadata")
 	}
-	if got, ok := current.TextOf("work", "Note.md"); !ok || got != text {
+	if got, ok := current.TextOf("work", "Note.pdf"); !ok || got != text {
 		t.Fatal("migration changed body text")
 	}
 	if same, changed := RefreshToCache(current, roots, cache, extract, nil); changed || same != current {

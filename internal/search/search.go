@@ -52,6 +52,7 @@ type key struct{ space, path string }
 const maxPDFIndexSize = 32 << 20
 
 type entry struct {
+	refreshTags  bool // Older snapshots filtered explicit tags using inline hashtag syntax.
 	propertyTags []string
 	file         string
 	text         string
@@ -175,6 +176,7 @@ type rootDoc struct {
 // frontmatter must not keep the entire source file alive after indexing.
 func (d rootDoc) entryMetadata(ex Extracted) *entry {
 	links, tags := extractEntryMeta(ex.Text)
+	tags = mergeTagNames(tags, ex.PropertyTags)
 	return &entry{
 		file:         d.fullFile,
 		propertyTags: ownTags(ex.PropertyTags),
@@ -280,7 +282,7 @@ func docsMatchPrev(prev *Index, docs []rootDoc) bool {
 			return false
 		}
 		e, ok := prev.entries[d.k]
-		if !ok || e == nil || e.file != d.fullFile || e.size != d.size || !e.mod.Equal(d.mod) {
+		if !ok || e == nil || e.refreshTags || e.file != d.fullFile || e.size != d.size || !e.mod.Equal(d.mod) {
 			return false
 		}
 	}
@@ -330,7 +332,7 @@ func RefreshChangedWithFile(prev *Index, roots []Root, extract Extract, extractF
 	changed := false
 	for _, d := range docs {
 		if prev != nil {
-			if e, ok := prev.entries[d.k]; ok && e != nil && e.file == d.fullFile && e.size == d.size && e.mod.Equal(d.mod) && (!e.diskBacked || prevReader != nil) {
+			if e, ok := prev.entries[d.k]; ok && e != nil && !e.refreshTags && e.file == d.fullFile && e.size == d.size && e.mod.Equal(d.mod) && (!e.diskBacked || prevReader != nil) {
 				next.entries[d.k] = e
 				next.order = append(next.order, d.k)
 				if e.diskBacked {
@@ -417,7 +419,7 @@ func RefreshToCache(prev *Index, roots []Root, cachePath string, extract Extract
 
 	for _, d := range docs {
 		if prev != nil {
-			if old, ok := prev.entries[d.k]; ok && old != nil && old.file == d.fullFile && old.size == d.size && old.mod.Equal(d.mod) && (!old.diskBacked || prevReader != nil) {
+			if old, ok := prev.entries[d.k]; ok && old != nil && !old.refreshTags && old.file == d.fullFile && old.size == d.size && old.mod.Equal(d.mod) && (!old.diskBacked || prevReader != nil) {
 				links, tags := old.links, old.tags
 				if !old.metaReady && !old.diskBacked {
 					links, tags = extractEntryMeta(old.text)
@@ -1048,7 +1050,7 @@ func (ix *Index) EntryTags(space, path string) ([]string, bool) {
 	}
 	k := key{space, path}
 	if over, ok := ix.overlay[k]; ok {
-		return wiki.TagNames(over), true
+		return mergeTagNames(wiki.TagNames(over), ix.propertyOverlay[k]), true
 	}
 	e, ok := ix.entries[k]
 	if !ok || e == nil || !e.metaReady {
@@ -1202,10 +1204,7 @@ func (ix *Index) Tagged(tag string, live *Live) []Hit {
 		return nil
 	}
 	var hits []Hit
-	scanText := func(space, path, text string) {
-		if !strings.Contains(text, "#") {
-			return
-		}
+	scanText := func(space, path, text string, assigned []string) {
 		count, first, n := 0, -1, 0
 		for _, t := range wiki.Tags(text) {
 			name := strings.ToLower(t.Name)
@@ -1218,6 +1217,12 @@ func (ix *Index) Tagged(tag string, live *Live) []Hit {
 			count++
 		}
 		if count == 0 {
+			for _, name := range assigned {
+				if entryHasTag([]string{name}, tag) {
+					hits = append(hits, Hit{Space: space, Path: path, Count: 1, Snippet: name})
+					break
+				}
+			}
 			return
 		}
 		snippet, match := snip(text, first, n)
@@ -1235,11 +1240,11 @@ func (ix *Index) Tagged(tag string, live *Live) []Hit {
 			}
 			if live != nil && live.Space == e.space && live.Path == e.path {
 				seenLive = true
-				scanText(e.space, e.path, live.Text)
+				scanText(e.space, e.path, live.Text, live.PropertyTags)
 				continue
 			}
 			if over, ok := ix.overlay[k]; ok {
-				scanText(e.space, e.path, over)
+				scanText(e.space, e.path, over, ix.propertyOverlay[k])
 				continue
 			}
 			if e.metaReady {
@@ -1252,23 +1257,23 @@ func (ix *Index) Tagged(tag string, live *Live) []Hit {
 					cr = openCacheReader(ix.cachePath, ix.cacheGen)
 				}
 				if txt, ok := cr.readString(e.textOff, e.textLen); ok {
-					scanText(e.space, e.path, txt)
+					scanText(e.space, e.path, txt, e.propertyTags)
 				}
 				continue
 			}
-			scanText(e.space, e.path, e.text)
+			scanText(e.space, e.path, e.text, e.propertyTags)
 		}
 		for _, k := range ix.extra {
 			if live != nil && live.Space == k.space && live.Path == k.path {
 				seenLive = true
-				scanText(k.space, k.path, live.Text)
+				scanText(k.space, k.path, live.Text, live.PropertyTags)
 				continue
 			}
-			scanText(k.space, k.path, ix.overlay[k])
+			scanText(k.space, k.path, ix.overlay[k], ix.propertyOverlay[k])
 		}
 	}
 	if live != nil && !seenLive {
-		scanText(live.Space, live.Path, live.Text)
+		scanText(live.Space, live.Path, live.Text, live.PropertyTags)
 	}
 	return hits
 }
@@ -1294,11 +1299,8 @@ func (ix *Index) Tags(live *Live) []TagCount {
 			counts[k].Count++
 		}
 	}
-	addText := func(text string) {
-		if !strings.Contains(text, "#") {
-			return
-		}
-		addNames(wiki.TagNames(text))
+	addText := func(text string, assigned []string) {
+		addNames(mergeTagNames(wiki.TagNames(text), assigned))
 	}
 
 	seenLive := false
@@ -1310,30 +1312,30 @@ func (ix *Index) Tags(live *Live) []TagCount {
 			}
 			if live != nil && live.Space == e.space && live.Path == e.path {
 				seenLive = true
-				addText(live.Text)
+				addText(live.Text, live.PropertyTags)
 				continue
 			}
 			if over, ok := ix.overlay[k]; ok {
-				addText(over)
+				addText(over, ix.propertyOverlay[k])
 				continue
 			}
 			if e.metaReady {
 				addNames(e.tags)
 				continue
 			}
-			addText(e.text)
+			addText(e.text, e.propertyTags)
 		}
 		for _, k := range ix.extra {
 			if live != nil && live.Space == k.space && live.Path == k.path {
 				seenLive = true
-				addText(live.Text)
+				addText(live.Text, live.PropertyTags)
 				continue
 			}
-			addText(ix.overlay[k])
+			addText(ix.overlay[k], ix.propertyOverlay[k])
 		}
 	}
 	if live != nil && !seenLive {
-		addText(live.Text)
+		addText(live.Text, live.PropertyTags)
 	}
 
 	out := make([]TagCount, 0, len(order))
@@ -1372,6 +1374,7 @@ func (ix *Index) WithLive(live []Live) *Index {
 		next.links = ix.links
 		for k, v := range ix.overlay {
 			next.overlay[k] = v
+			next.propertyOverlay[k] = ix.propertyOverlay[k]
 		}
 		if len(ix.extra) > 0 {
 			next.extra = slices.Clone(ix.extra)
@@ -1416,6 +1419,16 @@ func (ix *Index) SearchMatcher(m *textfind.Matcher, live *Live, limit int) []Hit
 // each adapts streamed bytes for callers that need string-based matchers.
 func (ix *Index) each(live *Live, fn func(space, path, text string)) {
 	ix.eachScan(live, fn, func(space, path string, text []byte) { fn(space, path, string(text)) })
+}
+
+// mergeTagNames keeps explicit names whole when combining them with inline hashtags.
+func mergeTagNames(names, assigned []string) []string {
+	for _, tag := range assigned {
+		if !slices.ContainsFunc(names, func(v string) bool { return strings.EqualFold(v, tag) }) {
+			names = append(names, strings.Clone(tag))
+		}
+	}
+	return names
 }
 
 func ownTags(tags []string) []string {

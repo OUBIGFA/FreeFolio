@@ -531,6 +531,21 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 	}
 }
 
+func TestNoteListShowsFullFileDate(t *testing.T) {
+	a, tt := newTestApp(t)
+	at := time.Date(2011, 3, 7, 12, 0, 0, 0, time.Local)
+	if err := os.Chtimes(filepath.Join(root(a), "Welcome.md"), at, at); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.refreshSearch()
+	tt.SetSize(1600, 850)
+	settle(tt)
+	if !tt.HasText("2011-03-07") {
+		t.Fatal("missing year on the note row")
+	}
+}
+
 func TestNavigationCachedListVerifiesChangesWithoutBlanking(t *testing.T) {
 	seed, _ := newTestApp(t)
 	if err := writeNative(root(seed), "Cached.md", "---\ntags: [before]\n---\n\nCached body"); err != nil {

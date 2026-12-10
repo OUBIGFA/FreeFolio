@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/notetasks"
@@ -444,7 +445,9 @@ func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {
 			if iconButton(c, "prev-month", iconBack, i18n.T("上个月"), i18n.T("上个月"), false).Size(28, 28).Clicked() {
 				p.month = p.month.AddDate(0, -1, 0)
 			}
-			ui.Text(c, p.month.Format("2006-01")).FontSize(14).FontWeight(600).Grow(1).TextAlign(ui.Center)
+			ui.Spacer(c)
+			dateinput.YearMonth(c.Key("year-month"), &p.month)
+			ui.Spacer(c)
 			if iconButton(c, "next-month", iconForward, i18n.T("下个月"), i18n.T("下个月"), false).Size(28, 28).Clicked() {
 				p.month = p.month.AddDate(0, 1, 0)
 			}
@@ -461,7 +464,7 @@ func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {
 			for day := 1; day <= p.month.AddDate(0, 1, -1).Day(); day++ {
 				date := p.month.AddDate(0, 0, day-1).Format("2006-01-02")
 				inRange := (p.from != "" && p.to != "" && date >= p.from && date <= p.to) || (p.from == date && p.to == "") || (p.to == date && p.from == "")
-				cell := ui.ButtonBase(c.Key(date)).Height(28).Radius(controlRadius).Center().Focusable().Cursor(ui.CursorPointer).Label(fmt.Sprint(day))
+				cell := ui.ButtonBase(c.Key(date)).Height(28).Radius(controlRadius).Center().Focusable().Cursor(ui.CursorPointer).Label(fmt.Sprint(day)).Tooltip(date)
 				ink := t.Text
 				if inRange {
 					cell.Background(t.Accent.Alpha(0.14))

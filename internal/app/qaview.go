@@ -101,8 +101,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				head.Padding(0, bar.Right, 0, 12).DragWindow()
 			}
 			head.Children(func() {
-				ui.Icon(c, iconAsk).FontSize(15).TextColor(t.Accent.Alpha(0.88))
-				ui.Text(c, i18n.T("OneBot")).FontSize(13.5).FontWeight(600).NoWrap()
+				ob.assistantSelector(c, s)
 				ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(0.55)).NoWrap()
 				ui.Text(c, name).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
 				ui.Spacer(c)
@@ -493,6 +492,10 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 			})
 			ui.Spacer(c)
 			if turn.model != "" {
+				if turn.assistant != nil {
+					ob.assistantAvatar(c, turn.assistant, 18)
+					ui.Text(c, turn.assistant.Name).FontSize(11).SingleLine().MinWidth(0).Tooltip(turn.assistant.Name)
+				}
 				ui.Text(c, turn.model).FontSize(11).TextColor(t.TextMuted.Alpha(0.68)).SingleLine().Shrink(1).MinWidth(0).Tooltip(turn.model)
 			}
 		})

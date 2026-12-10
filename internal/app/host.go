@@ -597,7 +597,7 @@ func (a *App) chatGPTTokenSource(id string) *chatgpt.TokenSource {
 func (a *App) appConfig() Config         { return a.cfg }
 func (a *App) preferences() *prefs.Prefs { return a.prefs }
 
-func (a *App) savePropertyPreferences() error {
+func (a *App) persistPreferences() error {
 	if a.prefsBroken {
 		return fmt.Errorf("%s", i18n.T("偏好设置文件无法读取，修改不会保存"))
 	}

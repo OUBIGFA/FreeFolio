@@ -27,12 +27,13 @@ cgo" and "no MyGo rich text editor", so a change that crosses a layer fails
 ## Startup cache
 
 The startup note list uses `internal/search`'s persisted snapshot before the
-first frame. Cache version 5 stores document bodies followed by contiguous
+first frame. Cache versions 5 and 6 store document bodies followed by contiguous
 metadata and a trailing metadata offset. Large snapshots load previews, tags,
 links and dates without reading body payloads or rebuilding previews. Full-text
-queries still read bodies on demand with a generation check. Version 4 remains
-readable and is rewritten during the background refresh, reusing unchanged
-cached text. The file is replaced atomically; invalid bounds or trailing data
+queries still read bodies on demand with a generation check. Versions 4 and 5
+remain readable. The first background refresh reindexes Markdown and native
+notes to recover explicit property tags that older versions discarded. It
+reuses unchanged entries for other formats. The file is replaced atomically. Invalid bounds or trailing data
 cause a normal rebuild. `TestCacheRestoreReadsOnlyMetadata` bounds actual bytes
 read so a warm disk cache cannot hide startup I/O regressions.
 

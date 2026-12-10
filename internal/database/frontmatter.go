@@ -86,6 +86,25 @@ func (f *FrontmatterDoc) Get(key string) (FMValue, bool) {
 	return FMValue{}, false
 }
 
+// PropertyTags reads even protected YAML fields without making them editable.
+// If an unrelated field is malformed, recover the independently readable tags.
+func (f *FrontmatterDoc) PropertyTags() []string {
+	if f == nil || !slices.ContainsFunc(f.entries, func(e fmEntry) bool { return wiki.IsTagProperty(e.key) }) {
+		return nil
+	}
+	if tags, ok := wiki.AssignedTags(f.Format()); ok {
+		return tags
+	}
+	var tags []string
+	for _, e := range f.entries {
+		if wiki.IsTagProperty(e.key) {
+			values, _ := wiki.AssignedTags(strings.Join(e.rawLines, "\n"))
+			tags = append(tags, values...)
+		}
+	}
+	return tags
+}
+
 // Set updates an existing top-level key in place or appends a new entry.
 func (f *FrontmatterDoc) Set(key string, val FMValue) {
 	if f == nil || strings.TrimSpace(key) == "" {

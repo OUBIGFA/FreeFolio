@@ -15,6 +15,7 @@ import (
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -24,6 +25,7 @@ const (
 )
 
 type oneBotConversation struct {
+	AssistantID  string            `json:"assistantId,omitempty"`
 	Version      int               `json:"version"`
 	ID           string            `json:"id"`
 	SpaceID      string            `json:"space"`
@@ -38,6 +40,7 @@ type oneBotConversation struct {
 }
 
 type oneBotSavedTurn struct {
+	Assistant    *prefs.Assistant        `json:"assistant,omitempty"`
 	Model        string                  `json:"model,omitempty"`
 	Question     string                  `json:"question"`
 	Quotes       []oneBotQuote           `json:"quotes,omitempty"`
@@ -225,6 +228,7 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 	savedTurns := make([]oneBotSavedTurn, len(s.turns))
 	for i, turn := range s.turns {
 		st := oneBotSavedTurn{
+			Assistant:    turn.assistant,
 			Model:        turn.model,
 			Question:     turn.question,
 			Quotes:       append([]oneBotQuote(nil), turn.quotes...),
@@ -256,6 +260,7 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 	}
 
 	conv := oneBotConversation{
+		AssistantID:  s.assistantID,
 		Version:      oneBotConversationVersion,
 		ID:           s.id,
 		SpaceID:      spaceID,
@@ -455,6 +460,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	turns := make([]*qaTurn, len(conv.Turns))
 	for i, st := range conv.Turns {
 		turn := &qaTurn{
+			assistant:         st.Assistant,
 			model:             st.Model,
 			question:          st.Question,
 			quotes:            append([]oneBotQuote(nil), st.Quotes...),
@@ -487,6 +493,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	}
 
 	loaded := &qaSession{
+		assistantID:  conv.AssistantID,
 		id:           conv.ID,
 		spaceID:      spaceID,
 		created:      conv.Created,
@@ -797,7 +804,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 						if item.Preview != "" {
 							ui.Text(c, item.Preview).FontSize(11.5).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						}
-						meta := fmt.Sprintf(i18n.T("%s · %d 轮对话"), versionTime(item.Updated, c.Now()), item.TurnCount)
+						meta := fmt.Sprintf(i18n.T("%s · %d 轮对话"), item.Updated.Format(time.DateTime), item.TurnCount)
 						ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted.Alpha(0.8)).SingleLine()
 					})
 					if body.Clicked() {

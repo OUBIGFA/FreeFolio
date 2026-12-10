@@ -630,8 +630,9 @@ func renderTimelineRecordRow(
 					}
 
 					// Center draggable bar body.
+					rangeText := dispStart.Format(time.DateOnly) + " → " + dispEnd.Format(time.DateOnly)
 					body := ui.Row(c.Key("tlbody")).Grow(1).MinWidth(0).Height(30).Padding(0, 8).Gap(8).
-						AlignItems(ui.Center).Cursor(ui.CursorPointer)
+						AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(rangeText)
 					if !readOnlyDate {
 						body.Cursor(ui.CursorGrab)
 					}
@@ -648,9 +649,8 @@ func renderTimelineRecordRow(
 							title = i18n.T("未命名")
 						}
 						ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
-						if draggingThis && barW >= 120 {
-							rangeTxt := fmt.Sprintf("%s → %s", dispStart.Format("01-02"), dispEnd.Format("01-02"))
-							ui.Text(c, rangeTxt).FontSize(11).TextColor(pal.TextMuted).NoWrap()
+						if draggingThis && barW >= 200 {
+							ui.Text(c, rangeText).FontSize(11).TextColor(pal.TextMuted).NoWrap()
 						}
 					})
 					if body.Clicked() && !wasMoved && opts.OnOpenRecord != nil {

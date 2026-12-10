@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -510,10 +511,10 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		}
 		var meta []string
 		if sch := s.schedules[sp.ID]; sch != nil && !sch.Next.IsZero() {
-			meta = append(meta, fmt.Sprintf(i18n.T("下次同步：%s"), sch.Next.Format("01-02 15:04:05")))
+			meta = append(meta, fmt.Sprintf(i18n.T("下次同步：%s"), sch.Next.Format(time.DateTime)))
 		}
 		if last := s.last[sp.ID]; !last.IsZero() {
-			meta = append(meta, fmt.Sprintf(i18n.T("上次操作：%s"), last.Format("01-02 15:04:05")))
+			meta = append(meta, fmt.Sprintf(i18n.T("上次操作：%s"), last.Format(time.DateTime)))
 		}
 		if len(meta) > 0 {
 			settingsSeparator(c)

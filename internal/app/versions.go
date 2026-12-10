@@ -253,7 +253,7 @@ func (v *versionsPanel) restoreVersion() {
 		}
 		doc.dbDirtySnapshot = true
 		v.open = false
-		v.host.notify("已恢复到 %s 的版本，可用 ⌘Z 撤销", versionTime(at, time.Now()))
+		v.host.notify("已恢复到 %s 的版本，可用 ⌘Z 撤销", at.Format(time.DateTime))
 		return
 	}
 	doc.ed.Engine.ReplaceDocument(v.doc)
@@ -264,7 +264,7 @@ func (v *versionsPanel) restoreVersion() {
 		doc.ed.RequestFocus = true
 	}
 	v.open = false
-	v.host.notify("已恢复到 %s 的版本，可用 ⌘Z 撤销", versionTime(at, time.Now()))
+	v.host.notify("已恢复到 %s 的版本，可用 ⌘Z 撤销", at.Format(time.DateTime))
 }
 
 func (v *versionsPanel) createMilestone() {
@@ -329,21 +329,6 @@ func (v *versionsPanel) toggleMilestonesFilter(only bool) {
 			return
 		}
 	}
-}
-
-// versionTime says when a version was taken, as people say it.
-func versionTime(at, now time.Time) string {
-	y1, m1, d1 := at.Date()
-	y2, m2, d2 := now.Date()
-	switch {
-	case y1 == y2 && m1 == m2 && d1 == d2:
-		return i18n.T("今天 ") + at.Format("15:04")
-	case y1 == y2 && m1 == m2 && d1 == d2-1:
-		return i18n.T("昨天 ") + at.Format("15:04")
-	case y1 == y2:
-		return fmt.Sprintf(i18n.T("%d月%d日 %s"), m1, d1, at.Format("15:04"))
-	}
-	return fmt.Sprintf(i18n.T("%d年%d月%d日 %s"), y1, m1, d1, at.Format("15:04"))
 }
 
 // view draws the history window.
@@ -490,7 +475,7 @@ func (v *versionsPanel) view(c *ui.Context) {
 							})
 							rowWrap.Children(func() {
 								row := ui.ButtonBase(c.Key("version:"+ver.File)).Grow(1).MinWidth(0).Padding(8, 8).Radius(8).Gap(4).
-									Label(i18n.T("版本 ") + versionTime(ver.Time, now)).Cursor(ui.CursorPointer).Justify(ui.Start)
+									Label(i18n.T("版本 ") + ver.Time.Format(time.DateTime)).Cursor(ui.CursorPointer).Justify(ui.Start)
 								row.Children(func() {
 									ui.Column(c).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Start).Children(func() {
 										if ver.Label != "" {
@@ -499,7 +484,7 @@ func (v *versionsPanel) view(c *ui.Context) {
 												ui.Text(c, ver.Label).FontSize(11).FontWeight(600).TextColor(t.Accent).SingleLine().MinWidth(0)
 											})
 										}
-										ui.Text(c, versionTime(ver.Time, now)).FontSize(13).FontWeight(500)
+										ui.Text(c, ver.Time.Format(time.DateTime)).FontSize(13).FontWeight(500)
 										note := strings.TrimSpace(ago(ver.Time, now))
 										if ver.Kept && ver.Label == "" {
 											note += i18n.T(" · 打开时的版本")

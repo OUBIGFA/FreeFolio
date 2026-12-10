@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
+	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -490,8 +491,10 @@ func renderMiniCalendar(
 				onMonthChange(-1)
 			}
 
-			ui.Text(c, fmt.Sprintf(i18n.T("%d 年 %d 月"), monthCursor.Year(), int(monthCursor.Month()))).
-				FontSize(12.5).FontWeight(600).TextColor(pal.Text).SingleLine()
+			chosen := monthCursor
+			if dateinput.YearMonth(c.Key("choose-month"), &chosen) && onMonthChange != nil {
+				onMonthChange((chosen.Year()-monthCursor.Year())*12 + int(chosen.Month()-monthCursor.Month()))
+			}
 
 			next := ui.Box(c.Key("mini-next:"+scopeKey)).Size(22, 22).Radius(8).Center().
 				Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("mini-next:" + scopeKey)
@@ -607,7 +610,7 @@ func renderCalendarHeader(
 		offset := (int(cursor.Weekday()) - ws + 7) % 7
 		wStart := cursor.AddDate(0, 0, -offset)
 		wEnd := wStart.AddDate(0, 0, 6)
-		titleText = fmt.Sprintf("%s – %s", wStart.Format("2006-01-02"), wEnd.Format("01-02"))
+		titleText = fmt.Sprintf("%s – %s", wStart.Format("2006-01-02"), wEnd.Format(time.DateOnly))
 	case "year":
 		titleText = fmt.Sprintf(i18n.T("%d 年"), cursor.Year())
 	case "agenda":
@@ -678,7 +681,19 @@ func renderCalendarHeader(
 			}
 		}
 
-		ui.Text(c, titleText).FontSize(17.5).FontWeight(600).TextColor(pal.Text).SingleLine()
+		heading := ui.ButtonBase(c.Key("calendar-period")).Height(30).Radius(8).AlignItems(ui.Center).Focusable().Label(titleText).Tooltip(i18n.T("选择年月"))
+		heading.Children(func() { ui.Text(c, titleText).FontSize(17.5).FontWeight(600).TextColor(pal.Text).SingleLine() })
+		jump := ui.Local(heading, "open", func() bool { return false })
+		if heading.Clicked() {
+			*jump = !*jump
+		}
+		ui.PopoverBase(c.Key("choose-period"), heading, jump, func(panel ui.Element) {
+			panel.Padding(8).Radius(8).Background(pal.Paper).Border(1, pal.Border)
+			if dateinput.YearMonth(c.Key("period"), &st.CalendarCursor) {
+				d := st.CalendarCursor
+				st.CalendarMiniMonth = time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, loc)
+			}
+		})
 
 		ui.Spacer(c)
 
@@ -1379,7 +1394,7 @@ func renderCalendarEventChip(
 					title = i18n.T("未命名")
 				}
 				ui.Text(c, title).FontSize(12).FontWeight(500).TextColor(fg).SingleLine().Grow(1).MinWidth(0)
-				ui.Text(c, formatEventTimeRange(ev)).FontSize(11).TextColor(fg.Alpha(0.75)).NoWrap()
+				ui.Text(c, formatEventTimeRange(ev)).FontSize(11).TextColor(fg.Alpha(0.75)).SingleLine().Tooltip(fullEventRange(ev))
 			})
 		})
 	})

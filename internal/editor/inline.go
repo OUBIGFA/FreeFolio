@@ -54,8 +54,11 @@ type inlineObject struct {
 
 type textLayout struct {
 	*ui.TextLayout
-	objects []inlineObject
+	objects    []inlineObject
+	imageLines []imageLineOffset
 }
+
+type imageLineOffset struct{ top, bottom, x float32 }
 
 func inlineTokens(s string) []inlineToken {
 	return scanInlineTokens(s, nil)
@@ -554,7 +557,81 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 			}
 		}
 	}
+	if b.Kind == "paragraph" && b.Align == "" && shape.Align != ui.Center && len(l.objects) > 0 && strings.ContainsAny(text, "\n\u2028") {
+		l.centerImageLines(text, shape.Width)
+	}
 	return l
+}
+
+// A Markdown soft break can put an image on its own line inside a paragraph
+// of prose. Align that line's objects, caret and selection together; a line
+// produced only by wrapping ordinary prose retains its inline layout.
+func (l *textLayout) centerImageLines(text string, width float32) {
+	if width <= 0 {
+		return
+	}
+	imageOnly := make(map[int]bool)
+	base, first := 0, 0
+	for len(text) > 0 && first < len(l.objects) {
+		end := strings.IndexAny(text, "\n\u2028")
+		if end < 0 {
+			end = len(text)
+		}
+		line := text[:end]
+		limit := base + document.Len(line)
+		i, pos, only := first, 0, true
+		for i < len(l.objects) && l.objects[i].start < limit {
+			o := l.objects[i]
+			start := document.ByteOffset(line, o.start-base)
+			only = only && o.image && strings.TrimSpace(line[pos:start]) == ""
+			pos = document.ByteOffset(line, o.end-base)
+			i++
+		}
+		if only && strings.TrimSpace(line[pos:]) == "" {
+			for j := first; j < i; j++ {
+				imageOnly[l.objects[j].index] = true
+			}
+		}
+		first = i
+		if end == len(text) {
+			break
+		}
+		_, n := utf8.DecodeRuneInString(text[end:])
+		text = text[end+n:]
+		base = limit + 1
+	}
+	if len(imageOnly) == 0 {
+		return
+	}
+	first = 0
+	for _, line := range l.TextLayout.Lines() {
+		end := first
+		for end < len(l.objects) && l.objects[end].index < line.End {
+			end++
+		}
+		if first < end && imageOnly[l.objects[first].index] {
+			left, right := l.objects[first].rect.X, l.objects[first].rect.X
+			for _, o := range l.objects[first:end] {
+				left = min(left, o.rect.X)
+				right = max(right, o.rect.X+o.rect.W)
+			}
+			dx := (width - left - right) / 2
+			for j := first; j < end; j++ {
+				l.objects[j].rect.X += dx
+			}
+			l.imageLines = append(l.imageLines, imageLineOffset{line.Rect.Y, line.Rect.Y + line.Rect.H, dx})
+		}
+		first = end
+	}
+}
+
+func (l *textLayout) imageLineX(y float32) float32 {
+	for _, line := range l.imageLines {
+		if y >= line.top && y < line.bottom {
+			return line.x
+		}
+	}
+	return 0
 }
 
 // inlineImage is the object an image within text shows as: the picture
@@ -813,7 +890,11 @@ func (l *textLayout) model(at int) int {
 	return at + delta
 }
 
-func (l *textLayout) Caret(at int) ui.Rect { return l.TextLayout.Caret(l.visual(at, false)) }
+func (l *textLayout) Caret(at int) ui.Rect {
+	r := l.TextLayout.Caret(l.visual(at, false))
+	r.X += l.imageLineX(r.Y + r.H/2)
+	return r
+}
 
 func (l *textLayout) IndexAt(p ui.Point) int {
 	for _, o := range l.objects {
@@ -827,11 +908,16 @@ func (l *textLayout) IndexAt(p ui.Point) int {
 			return o.start + 1
 		}
 	}
+	p.X -= l.imageLineX(p.Y)
 	return l.model(l.TextLayout.IndexAt(p))
 }
 
 func (l *textLayout) SelectionRects(r ui.TextInputRange) []ui.Rect {
-	return l.TextLayout.SelectionRects(ui.TextInputRange{Start: l.visual(r.Start, false), End: l.visual(r.End, true)})
+	rects := l.TextLayout.SelectionRects(ui.TextInputRange{Start: l.visual(r.Start, false), End: l.visual(r.End, true)})
+	for i, r := range rects {
+		rects[i].X += l.imageLineX(r.Y + r.H/2)
+	}
+	return rects
 }
 
 func (l *textLayout) NextBoundary(at int) int {
@@ -865,6 +951,7 @@ func (l *textLayout) PreviousBoundary(at int) int {
 func (l *textLayout) Lines() []ui.TextLine {
 	lines := l.TextLayout.Lines()
 	for i := range lines {
+		lines[i].Rect.X += l.imageLineX(lines[i].Rect.Y + lines[i].Rect.H/2)
 		lines[i].Start = l.model(lines[i].Start)
 		lines[i].End = l.model(lines[i].End)
 	}

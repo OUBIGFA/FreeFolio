@@ -915,7 +915,7 @@ func (cs *cloudState) cloudSummary() string {
 		return i18n.T("已启用 · 请在下方选择至少一个同步空间")
 	}
 	if !s.last.IsZero() {
-		return fmt.Sprintf(i18n.T("上次同步 %s · 已选 %d 个空间"), s.last.Format("15:04:05"), selected)
+		return fmt.Sprintf(i18n.T("上次同步 %s · 已选 %d 个空间"), s.last.Format(time.DateTime), selected)
 	}
 	return fmt.Sprintf(i18n.T("已启用 · 已选 %d 个空间"), selected)
 }
@@ -964,7 +964,7 @@ func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 	} else if p := cs.cloudProblem(); p != "" {
 		syncTip += " · " + p
 	} else if !s.last.IsZero() {
-		syncTip = fmt.Sprintf(i18n.T("立即同步 · 上次 %s"), s.last.Format("15:04:05"))
+		syncTip = fmt.Sprintf(i18n.T("立即同步 · 上次 %s"), s.last.Format(time.DateTime))
 	}
 	syncBtn := iconButton(c, "sidebar-cloud-sync", iconCloudSync, syncLabel, syncTip, false).Size(28, 28).Role(ui.RoleMenuButton)
 	if s.busy {

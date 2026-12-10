@@ -57,7 +57,8 @@ import (
 // Version 33 adds NoteListHidden so users can collapse the three-column note list
 // back to two columns on wide windows; absent keeps the automatic three-column layout.
 // Version 34 adds PropertiesCollapsed so collapsing note properties persists across restarts.
-const CurrentVersion = 34
+// Version 35 adds optional OneBot assistants. Older preferences start with none.
+const CurrentVersion = 35
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.

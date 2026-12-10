@@ -180,8 +180,8 @@ func extractText(name, content string) (search.Extracted, error) {
 	text, icon := editor.ExtractMarkdownText(content)
 	var tags []string
 	if fm, _, hasFM, _ := database.SplitFrontmatter(content); hasFM && fm != nil && !fm.IsEmpty() {
-		tags = frontmatterTags(fm)
-		if fmText := extractFrontmatterSearchText(fm); fmText != "" {
+		tags = fm.PropertyTags()
+		if fmText := extractFrontmatterSearchText(fm, tags); fmText != "" {
 			if text != "" {
 				text += "\n" + fmText
 			} else {
@@ -192,43 +192,26 @@ func extractText(name, content string) (search.Extracted, error) {
 	return search.Extracted{Text: text, Icon: icon, PropertyTags: tags}, nil
 }
 
-// frontmatterTags keeps the origin of assigned tags for property completion.
-func frontmatterTags(fm *database.FrontmatterDoc) []string {
-	var out []string
-	for _, key := range []string{"tags", "tag"} {
-		if value, ok := fm.Get(key); ok {
-			values := value.List
-			if value.Kind != database.FMList {
-				values = []string{value.Scalar}
-			}
-			for _, tag := range values {
-				tag = strings.TrimPrefix(strings.TrimSpace(tag), "#")
-				if wiki.ValidTag(tag) {
-					out = append(out, tag)
-				}
-			}
-		}
-	}
-	return out
-}
-
 func rawPropertyTags(raw string) []string {
 	if raw == "" {
 		return nil
 	}
 	fm, _, _, _ := database.SplitFrontmatter("---\n" + raw + "\n---\n")
-	return frontmatterTags(fm)
+	return fm.PropertyTags()
 }
 
-func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
+func extractFrontmatterSearchText(fm *database.FrontmatterDoc, tags []string) string {
 	if fm == nil || fm.IsEmpty() {
 		return ""
 	}
 	var out []string
 	// Assigned tags remain searchable alongside inline tags, while completion
 	// reads their separately retained provenance.
-	for _, tag := range frontmatterTags(fm) {
-		out = append(out, "#"+tag)
+	for _, tag := range tags {
+		if wiki.ValidTag(tag) {
+			tag = "#" + tag
+		}
+		out = append(out, tag)
 	}
 	skipKey := false
 	for _, rawLine := range strings.Split(fm.Format(), "\n") {
@@ -239,8 +222,8 @@ func extractFrontmatterSearchText(fm *database.FrontmatterDoc) string {
 		if len(rawLine) > 0 && rawLine[0] != ' ' && rawLine[0] != '\t' {
 			if k, v, ok := strings.Cut(trimmed, ":"); ok {
 				key := strings.TrimSpace(k)
-				switch key {
-				case "icon", "cover", "coverY", "goal", "tags", "tag":
+				switch {
+				case key == "icon", key == "cover", key == "coverY", key == "goal", wiki.IsTagProperty(key):
 					skipKey = true
 					continue
 				default:
@@ -273,7 +256,7 @@ func withPropertySearchText(text, raw string) string {
 		return text
 	}
 	fm, _, _, _ := database.SplitFrontmatter("---\n" + raw + "\n---\n")
-	if extra := extractFrontmatterSearchText(fm); extra != "" {
+	if extra := extractFrontmatterSearchText(fm, fm.PropertyTags()); extra != "" {
 		return text + "\n" + extra
 	}
 	return text
@@ -619,7 +602,7 @@ func (a *App) liveIndex() *search.Index {
 		var tags []string
 		if d.sourceHasPendingEdits() {
 			fm, _, _, _ := database.SplitFrontmatter(d.preview)
-			tags = frontmatterTags(fm)
+			tags = fm.PropertyTags()
 		} else if d.ed != nil {
 			tags = rawPropertyTags(d.ed.Committed().Frontmatter)
 		}

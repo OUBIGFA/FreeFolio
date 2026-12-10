@@ -69,6 +69,46 @@ func TestPropertyDatePickerCommitsAndUndoes(t *testing.T) {
 	}
 }
 
+func TestPropertyDateChoosesAndTypesYear(t *testing.T) {
+	e, tt := newTester("---\nwhen: 2024-02-29T18:45:12.345+08:00\n---\n\nBody")
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	click("when")
+	click("年份")
+	click("2023")
+	if !strings.Contains(e.Doc.Frontmatter, "2023-02-28T18:45:12.345+08:00") {
+		t.Fatal("year choice lost the date or time", e.Doc.Frontmatter)
+	}
+	click("年份")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("1984")
+	tt.Frame()
+	if !strings.Contains(e.Doc.Frontmatter, "2023-02-28") {
+		t.Fatal("typing committed before year confirmation", e.Doc.Frontmatter)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !strings.Contains(e.Doc.Frontmatter, "1984-02-28T18:45:12.345+08:00") {
+		t.Fatal("typed year", e.Doc.Frontmatter)
+	}
+	click("月份")
+	click("11月")
+	if !strings.Contains(e.Doc.Frontmatter, "1984-11-28T18:45:12.345+08:00") {
+		t.Fatal("month choice", e.Doc.Frontmatter)
+	}
+	e.Undo()
+	e.Undo()
+	if !strings.Contains(e.Doc.Frontmatter, "2023-02-28T18:45:12.345+08:00") {
+		t.Fatal("year undo", e.Doc.Frontmatter)
+	}
+}
+
 func TestPropertyConversionPreservesValuesAndQuotedText(t *testing.T) {
 	e, tt := newTester("---\nitems: [one, two]\nquoted: \"false\"\n# keep\ncommented: value # explanation\n---\n\nBody")
 	tt.Frame()

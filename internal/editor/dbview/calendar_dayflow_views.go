@@ -537,7 +537,7 @@ func renderDayRightPanel(
 		})
 
 		ui.Column(c.Key("cal-day-agenda")).Grow(1).MinHeight(0).Padding(20, 20).Gap(12).Children(func() {
-			dayHdr := fmt.Sprintf(i18n.T("%d 月 %d 日 %s"), int(cursor.Month()), cursor.Day(), weekdayFull[int(cursor.Weekday())])
+			dayHdr := cursor.Format(time.DateOnly) + " " + weekdayFull[int(cursor.Weekday())]
 			ui.Text(c, dayHdr).FontSize(14).FontWeight(600).TextColor(pal.Text).SingleLine()
 
 			if len(dayEvents) == 0 {
@@ -577,7 +577,7 @@ func renderDayRightPanel(
 								title = i18n.T("未命名")
 							}
 							ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(fg).SingleLine()
-							ui.Text(c, formatEventTimeRange(item)).FontSize(11).TextColor(subFg).SingleLine()
+							ui.Text(c, formatEventTimeRange(item)).FontSize(11).TextColor(subFg).SingleLine().Tooltip(fullEventRange(item))
 						})
 						if card.DoubleClicked() {
 							st.CalendarDetailOpen = false
@@ -967,7 +967,7 @@ func renderTimedEventBlock(
 			}
 			if hPx >= 36 {
 				timeTxt := fmt.Sprintf("%s – %s", dispStart.Format("15:04"), dispEnd.Format("15:04"))
-				ui.Text(c, timeTxt).FontSize(11).TextColor(fg.Alpha(0.82)).SingleLine()
+				ui.Text(c, timeTxt).FontSize(11).TextColor(fg.Alpha(0.82)).SingleLine().Tooltip(dispStart.Format(time.DateTime) + " → " + dispEnd.Format(time.DateTime))
 			}
 		})
 
@@ -1435,7 +1435,7 @@ func renderAgendaView(
 				ui.Column(c.Key("agday:" + dKey)).Gap(8).Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Padding(0, 4, 8, 4).
 						BorderWidth(0, 0, 1, 0).BorderColor(df.gridLine).Children(func() {
-						label := fmt.Sprintf(i18n.T("%d 月 %d 日 · %s"), int(d.Month()), d.Day(), weekdayFull[int(d.Weekday())])
+						label := d.Format(time.DateOnly) + " · " + weekdayFull[int(d.Weekday())]
 						ui.Text(c, label).FontSize(13.5).FontWeight(600).TextColor(pal.Text)
 						if isToday {
 							ui.Box(c).Padding(4, 12).Radius(8).Background(df.todayBg).Children(func() {
@@ -1460,7 +1460,7 @@ func renderAgendaView(
 									}
 									ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(evCol.text).SingleLine()
 									if item.endDay.After(item.startDay) {
-										ui.Text(c, fmt.Sprintf("%s → %s", item.startDay.Format("01/02"), item.endDay.Format("01/02"))).
+										ui.Text(c, fmt.Sprintf("%s → %s", item.startDay.Format(time.DateOnly), item.endDay.Format(time.DateOnly))).
 											FontSize(11).TextColor(evCol.text.Alpha(0.75)).NoWrap()
 									}
 								})
@@ -1490,7 +1490,7 @@ func renderAgendaView(
 						attachRecordContextMenu(row, st, item.rec, opts)
 						row.Children(func() {
 							ui.Box(c).Width(3).Height(18).Radius(8).Background(evCol.line).Shrink(0)
-							ui.Text(c, formatEventTimeRange(item)).FontSize(12).FontWeight(500).TextColor(pal.TextMuted).Width(94).NoWrap()
+							ui.Text(c, formatEventTimeRange(item)).FontSize(12).FontWeight(500).TextColor(pal.TextMuted).Width(94).SingleLine().Tooltip(fullEventRange(item))
 							title := strings.TrimSpace(item.rec.Title)
 							if title == "" {
 								title = i18n.T("未命名")

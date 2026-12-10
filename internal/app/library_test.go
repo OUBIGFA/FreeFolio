@@ -163,9 +163,9 @@ func TestLibraryTrash(t *testing.T) {
 func TestDayLabel(t *testing.T) {
 	now := time.Date(2026, 11, 9, 15, 0, 0, 0, time.Local)
 	for at, want := range map[time.Time]string{
-		now.Add(-time.Hour):      "今天",
-		now.Add(-20 * time.Hour): "昨天",
-		now.AddDate(0, -1, 0):    "10月9日",
+		now.Add(-time.Hour):      "今天 · 2026-11-09",
+		now.Add(-20 * time.Hour): "昨天 · 2026-11-08",
+		now.AddDate(0, -1, 0):    "2026年10月9日",
 		now.AddDate(-1, 0, 0):    "2025年11月9日",
 	} {
 		if got := dayLabel(at, now); got != want {

@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const oneBotAssistantsTab = 3
+
 // settingsAI owns native provider configuration and persistent model choices.
 func (ob *qaState) settingsAI(c *ui.Context) {
 	t := c.Theme()
@@ -73,17 +75,20 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 	})
 	conn = ob.host.preferences().AI.Current()
 	if conn == nil {
+		ob.assistantSettings(c)
 		return
 	}
 	ob.dropStaleModels()
 
-	ui.Tabs(c.Key("onebot-tabs"), &ob.settingsTab, i18n.T("模型"), i18n.T("生成参数"), i18n.T("供应商与连接")).Label(i18n.T("OneBot 设置分类"))
+	ui.Tabs(c.Key("onebot-tabs"), &ob.settingsTab, i18n.T("模型"), i18n.T("生成参数"), i18n.T("供应商与连接"), i18n.T("自定义助手")).Label(i18n.T("OneBot 设置分类"))
 
 	switch ob.settingsTab {
 	case 1:
 		ob.settingsAIParamsTab(c, conn)
 	case 2:
 		ob.settingsAIProviderTab(c, conn)
+	case oneBotAssistantsTab:
+		ob.assistantSettings(c)
 	default:
 		ob.settingsAIModelsTab(c, conn)
 	}

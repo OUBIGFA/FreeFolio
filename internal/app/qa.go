@@ -54,6 +54,10 @@ type secretStore interface {
 // oneBotHost is what OneBot needs from the window: documents and spaces,
 // trash and undo, the shared chrome and the ChatGPT connection.
 type oneBotHost interface {
+	asyncPost() func(func())
+	importSpaceIcon(string) (string, error)
+	spaceIconImage(string) *ui.Bitmap
+	persistPreferences() error
 	activeDocument() *document
 	activeTree() []*vault.Node
 	appConfig() Config
@@ -94,6 +98,11 @@ type oneBotHost interface {
 }
 
 type qaState struct {
+	assistantDraft      *prefs.Assistant
+	assistantURL        string
+	assistantURLMode    bool
+	assistantError      string
+	assistantAvatars    *remoteImages
 	host                oneBotHost
 	editOptionsOpen     bool
 	attachments         []oneBotAttachmentItem
@@ -189,6 +198,7 @@ type qaState struct {
 
 // qaSession is one space's conversation.
 type qaSession struct {
+	assistantID  string
 	id           string
 	spaceID      string
 	created      time.Time
@@ -211,6 +221,7 @@ func (s *qaSession) running() bool {
 
 // qaTurn is a question and what was done to answer it.
 type qaTurn struct {
+	assistant    *prefs.Assistant
 	edit         *oneBotTask
 	model        string
 	finishReason string
@@ -759,7 +770,7 @@ func (ob *qaState) askQA() {
 		task.Parts = parts
 		task.Quotes = oneBotQuotePrompt(quotes)
 		s := ob.qaSession(task.SpaceID)
-		turn := &qaTurn{model: ob.qaSettings().Model, start: len(s.history), question: text, quotes: quotes, attachments: badges, parts: parts, edit: task}
+		turn := &qaTurn{assistant: ob.host.preferences().AI.Assistant(s.assistantID), model: ob.qaSettings().Model, start: len(s.history), question: text, quotes: quotes, attachments: badges, parts: parts, edit: task}
 		s.turns = append(s.turns, turn)
 		s.list.ScrollToEnd()
 		ob.saveOneBotConversation(task.SpaceID, s)
@@ -807,6 +818,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	ob.loaderSeed++
 	settings := ob.qaSettings()
 	turn := &qaTurn{
+		assistant:   ob.host.preferences().AI.Assistant(s.assistantID),
 		model:       settings.Model,
 		question:    question,
 		quotes:      quotes,
@@ -843,6 +855,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	if ob.provider != nil {
 		provider = ob.provider(settings)
 	}
+	provider = assistantProviderFor(provider, turn.assistant)
 	open := ""
 	if scopeDoc != "" {
 		open = scopeDoc
@@ -1201,6 +1214,7 @@ func (ob *qaState) forkOneBotFromTurn(spaceID string, target *qaTurn) {
 	for i := 0; i <= idx; i++ {
 		src := s.turns[i]
 		cp := &qaTurn{
+			assistant:         src.assistant,
 			edit:              src.edit,
 			model:             src.model,
 			finishReason:      src.finishReason,
@@ -1229,11 +1243,12 @@ func (ob *qaState) forkOneBotFromTurn(spaceID string, target *qaTurn) {
 		turns[i] = cp
 	}
 	fork := &qaSession{
-		spaceID: spaceID,
-		source:  s.source,
-		history: sanitizeOneBotHistoryMessages(s.history[:histEnd]),
-		turns:   turns,
-		list:    ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth},
+		assistantID: s.assistantID,
+		spaceID:     spaceID,
+		source:      s.source,
+		history:     sanitizeOneBotHistoryMessages(s.history[:histEnd]),
+		turns:       turns,
+		list:        ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth},
 	}
 	recomputeContextStart(fork)
 	ob.sessions[spaceID] = fork

@@ -11,14 +11,17 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 const (
-	cacheMagic                = "ARCMSCH\x01"
-	cacheVersion       uint32 = 5                           // contiguous bodies, then compact list metadata
-	legacyCacheVersion        = 4                           // metadata interleaved with bodies
-	cacheHeadLen              = len(cacheMagic) + 4 + 8 + 4 // magic(8) + ver(4) + gen(8) + count(4)
-	cacheMinRec               = 4*4 + 4 + 4 + 4 + 20 + 4    // 4 strs + linksCount + tagsCount + size/mod + textLen
+	cacheMagic                 = "ARCMSCH\x01"
+	cacheVersion        uint32 = 6                           // contiguous bodies, then compact list metadata
+	compactCacheVersion        = 5                           // first version with separate metadata
+	legacyCacheVersion         = 4                           // metadata interleaved with bodies
+	cacheHeadLen               = len(cacheMagic) + 4 + 8 + 4 // magic(8) + ver(4) + gen(8) + count(4)
+	cacheMinRec                = 4*4 + 4 + 4 + 4 + 20 + 4    // 4 strs + linksCount + tagsCount + size/mod + textLen
 )
 
 // inlineTextBudget caps how many bytes of extracted document text an Index
@@ -88,7 +91,7 @@ func openCacheReader(path string, wantGen uint64) *cacheReader {
 		return nil
 	}
 	version := binary.LittleEndian.Uint32(head[len(cacheMagic):])
-	if string(head[:len(cacheMagic)]) != cacheMagic || (version != cacheVersion && version != legacyCacheVersion) {
+	if string(head[:len(cacheMagic)]) != cacheMagic || (version < legacyCacheVersion || version > cacheVersion) {
 		_ = f.Close()
 		mu.RUnlock()
 		return nil
@@ -100,7 +103,7 @@ func openCacheReader(path string, wantGen uint64) *cacheReader {
 		return nil
 	}
 	size := info.Size()
-	if version == cacheVersion {
+	if version >= compactCacheVersion {
 		var err error
 		size, err = cacheMetadataOffset(f, size)
 		if err != nil {
@@ -630,12 +633,12 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 		return nil, errInvalidCache
 	}
 	ver := binary.LittleEndian.Uint32(head[len(cacheMagic):])
-	if ver != cacheVersion && ver != legacyCacheVersion {
+	if ver < legacyCacheVersion || ver > cacheVersion {
 		return nil, errInvalidCache
 	}
 	gen := binary.LittleEndian.Uint64(head[len(cacheMagic)+4:])
 	count := binary.LittleEndian.Uint32(head[len(cacheMagic)+12:])
-	if list && ver != cacheVersion {
+	if list && ver < compactCacheVersion {
 		return nil, errInvalidCache
 	}
 	diskMode := list || size > inlineTextBudget
@@ -661,7 +664,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 		if _, err := f.Seek(read, io.SeekStart); err != nil {
 			return nil, err
 		}
-	} else if ver == cacheVersion {
+	} else if ver >= compactCacheVersion {
 		var err error
 		bodyEnd, err = cacheMetadataOffset(f, size)
 		if err != nil {
@@ -676,7 +679,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 	if uint64(count)*minRecord > uint64(size-read) {
 		return nil, errInvalidCache
 	}
-	if ver == cacheVersion && !diskMode && bodyEnd > int64(cacheHeadLen) {
+	if ver >= compactCacheVersion && !diskMode && bodyEnd > int64(cacheHeadLen) {
 		// Small snapshots keep text in memory. Read the bounded body region
 		// once instead of issuing a separate disk call for every short note.
 		inlineBodies = make([]byte, bodyEnd-int64(cacheHeadLen))
@@ -772,7 +775,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 		entries:     make(map[key]*entry, count),
 		order:       make([]key, 0, count),
 		links:       &linkIndex{},
-		legacyCache: ver == legacyCacheVersion,
+		legacyCache: ver < cacheVersion,
 	}
 	if diskMode {
 		ix.cachePath = path
@@ -785,7 +788,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 		file, ok3 := readStr()
 		icon, ok4 := readStr()
 		var text, snippet string
-		if ver == cacheVersion {
+		if ver >= compactCacheVersion {
 			var ok bool
 			snippet, ok = readStr()
 			if !ok {
@@ -802,7 +805,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 		entrySize := int64(binary.LittleEndian.Uint64(fixedBuf[:8]))
 		modSec := int64(binary.LittleEndian.Uint64(fixedBuf[8:16]))
 		modNsec := int32(binary.LittleEndian.Uint32(fixedBuf[16:20]))
-		if ver == cacheVersion {
+		if ver >= compactCacheVersion {
 			if !readInto(fixedBuf[:8]) || binary.LittleEndian.Uint64(fixedBuf[:8]) != uint64(nextBody) {
 				return nil, errInvalidCache
 			}
@@ -815,7 +818,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 			return nil, errInvalidCache
 		}
 		textOff := read
-		if ver == cacheVersion {
+		if ver >= compactCacheVersion {
 			textOff = nextBody
 			if int64(textLen) > bodyEnd-nextBody {
 				return nil, errInvalidCache
@@ -863,6 +866,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 			links:        links,
 			tags:         tags,
 			propertyTags: propertyTags,
+			refreshTags:  ver < cacheVersion && (vault.IsMarkdown(relPath) || vault.IsDatabase(relPath) || strings.EqualFold(filepath.Ext(relPath), ".arcmd")),
 			diskBacked:   diskMode,
 			metaReady:    true,
 			textOff:      textOff,
@@ -879,7 +883,7 @@ func loadCache(path string, f cacheSource, size int64, list bool) (*Index, error
 		ix.order = append(ix.order, k)
 		ix.totalText += int64(textLen)
 	}
-	if read != size || ver == cacheVersion && nextBody != bodyEnd {
+	if read != size || ver >= compactCacheVersion && nextBody != bodyEnd {
 		return nil, errInvalidCache
 	}
 	return ix, nil

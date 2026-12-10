@@ -667,7 +667,10 @@ func (a *App) folderPreview(c *ui.Context) {
 				ui.Box(rc).Width(previewTextX - previewIconCenter - 8)
 				ui.Column(rc).Grow(1).MinWidth(0).PaddingEnd(16).Children(func() {
 					ui.Text(rc, docName(it.title)).FontSize(13).TextColor(p.col.title).SingleLine()
-					ui.Text(rc, i18n.T("修改于")+ago(it.changed, now)).FontSize(11).TextColor(p.col.muted).NoWrap()
+					date := ui.Text(rc, i18n.T("修改于")+ago(it.changed, now)).FontSize(11).TextColor(p.col.muted).NoWrap()
+					if !it.changed.IsZero() {
+						date.Tooltip(it.changed.Format(time.DateTime))
+					}
 				})
 			})
 		})
@@ -755,7 +758,10 @@ func (a *App) docPreview(c *ui.Context) {
 			if !p.thumbMod.IsZero() {
 				where += i18n.T(" · 修改于") + ago(p.thumbMod, time.Now())
 			}
-			ui.Text(c, where).FontSize(11).TextColor(p.col.muted).SingleLine()
+			meta := ui.Text(c, where).FontSize(11).TextColor(p.col.muted).SingleLine()
+			if !p.thumbMod.IsZero() {
+				meta.Tooltip(p.thumbMod.Format(time.DateTime))
+			}
 		})
 	})
 }

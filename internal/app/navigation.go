@@ -809,7 +809,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 								date = item.Created
 							}
 							if !date.IsZero() {
-								ui.Text(c, date.Format("01-02")).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format("2006-01-02 15:04"))
+								ui.Text(c, date.Format(time.DateOnly)).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format(time.DateTime))
 							}
 						}
 					})

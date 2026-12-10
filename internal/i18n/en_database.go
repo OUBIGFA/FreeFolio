@@ -399,8 +399,6 @@ var enDatabase = map[string]string{
 	"%d 年":              "%d",
 	"%d 年 %d 月 %d 日":    "%d-%02d-%02d",
 	"%d 年 %d 月 · 日程":    "%d-%02d · Agenda",
-	"%d 月 %d 日 %s":      "%02d/%02d %s",
-	"%d 月 %d 日 · %s":    "%02d/%02d · %s",
 	"事件标题":              "Event title",
 	"全天":                "All day",
 	"全部显示":              "Show all",

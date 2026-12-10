@@ -2,6 +2,27 @@ package i18n
 
 // enOneBot translates OneBot conversations, AI connections and ChatGPT sign-in.
 var enOneBot = map[string]string{
+	"选择助手":        "Choose assistant",
+	"默认助手":        "Default assistant",
+	"管理助手":        "Manage assistants",
+	"自定义助手":       "Custom assistants",
+	"添加助手":        "Add assistant",
+	"编辑助手":        "Edit assistant",
+	"助手名称":        "Assistant name",
+	"助手提示词":       "Assistant instructions",
+	"内置头像":        "Built-in avatar",
+	"本地图片":        "Local image",
+	"图片网址":        "Image URL",
+	"头像网址":        "Avatar URL",
+	"请输入有效的图片网址":  "Enter a valid image URL",
+	"请填写助手名称和提示词": "Enter an assistant name and instructions",
+	"助手名称已被使用":    "This assistant name is already in use",
+	"保存助手":        "Save assistant",
+	"删除助手":        "Delete assistant",
+	"已删除助手":       "Assistant deleted",
+	"代码":          "Code",
+	"灵感":          "Inspiration",
+
 	"ChatGPT 请求失败：": "ChatGPT request failed: ",
 	"请求编号：":         "Request ID: ",
 	"模型能力：":         "Model capabilities: ",

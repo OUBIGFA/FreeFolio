@@ -300,7 +300,7 @@ func (up *updateState) updateOverview(c *ui.Context) {
 					ui.Text(c, i18n.T("当前版本 ")+Version).FontSize(12).TextColor(t.TextMuted)
 					if !u.lastCheck.IsZero() {
 						ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted)
-						ui.Text(c, i18n.T("上次检查：")+u.lastCheck.Format(i18n.T("1月2日 15:04"))).FontSize(12).TextColor(t.TextMuted)
+						ui.Text(c, i18n.T("上次检查：")+u.lastCheck.Format(time.DateTime)).FontSize(12).TextColor(t.TextMuted)
 					}
 				})
 			})

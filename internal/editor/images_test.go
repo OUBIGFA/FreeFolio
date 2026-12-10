@@ -268,3 +268,57 @@ func TestMarkdownImagesCenterByDefaultAndHonorExplicitAlign(t *testing.T) {
 		t.Fatalf("raw HTML image with explicit align=left not left-aligned: %+v", rawLeftImgs)
 	}
 }
+
+func TestImageLineCentersWithoutBlankLineOrEnter(t *testing.T) {
+	const source = "Before\n![](photo.png)\nAfter"
+	for _, mode := range []string{"open", "type", "soft break"} {
+		t.Run(mode, func(t *testing.T) {
+			e := New("")
+			if mode == "open" {
+				e = New(source)
+			}
+			bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 120, 40)))
+			tt := ui.NewTester(func(c *ui.Context) {
+				w, _ := c.Size()
+				View(c, e, Options{Width: w, Theme: c.Theme(), LoadImage: func(string) ImageResource { return ImageResource{Bitmap: bmp, Width: 120, Height: 40} }})
+			}, 900, 650)
+			tt.Frame()
+			if mode != "open" {
+				if mode == "soft break" {
+					e.ReplaceText(nil, "Before\u2028")
+				}
+				for _, char := range "![](photo.png)" {
+					e.ReplaceText(nil, string(char))
+					tt.Frame()
+				}
+			}
+			for _, r := range e.rows {
+				if r.picture != nil {
+					if math.Abs(float64(r.picture.bounds.X+r.picture.bounds.W/2-r.rect.X-r.rect.W/2)) > 1 {
+						t.Fatal("picture is off center", r.picture.bounds, r.rect)
+					}
+					return
+				}
+				if r.layout == nil {
+					continue
+				}
+				for _, o := range r.layout.objects {
+					if o.image {
+						if math.Abs(float64(o.rect.X+o.rect.W/2-r.rect.W/2)) > 1 {
+							t.Fatalf("image at x=%g width=%g in a %g column, text %q", o.rect.X, o.rect.W, r.rect.W, r.leaf.Block.Text())
+						}
+						if at := r.layout.IndexAt(ui.Point{X: o.rect.X + o.rect.W/2, Y: o.rect.Y + o.rect.H/2}); at != o.start+1 {
+							t.Fatalf("centered image hit at %d, want %d", at, o.start+1)
+						}
+						rects := r.layout.SelectionRects(ui.TextInputRange{Start: o.start, End: o.end})
+						if len(rects) != 1 || math.Abs(float64(rects[0].X-o.rect.X)) > 1 {
+							t.Fatalf("selection %v, picture %v", rects, o.rect)
+						}
+						return
+					}
+				}
+			}
+			t.Fatal("no image on the first frame after completing the syntax")
+		})
+	}
+}

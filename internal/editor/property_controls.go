@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"github.com/egoist/mygo/ui"
@@ -250,13 +251,20 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 		propertyPopover(c, panel)
 		ui.Column(c).Gap(12).Children(func() {
 			input := ui.TextInput(c.Key("date-text"), &ps.query).Label(i18n.T("日期值")).Placeholder("YYYY-MM-DD").FontSize(13)
-			if input.Submitted() {
+			submit := func() {
 				if err := validatePropertyValue(e.propertyType(p), ps.query); err != "" {
 					ps.err = err
 				} else {
 					e.commitPropertyValue(i, p, ps.query)
 					open = false
 				}
+			}
+			if input.Submitted() {
+				submit()
+			}
+			if dateinput.YearMonth(c.Key("year-month"), &ps.date) {
+				ps.query = ps.date.Format(ps.dateLayout)
+				e.commitPropertyValue(i, p, ps.query)
 			}
 			if ui.Calendar(c.Key("calendar"), &ps.date).Browse().AutoFocus().AlignSelf(ui.Center).Changed() {
 				e.commitPropertyValue(i, p, ps.date.Format(ps.dateLayout))
@@ -292,7 +300,7 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 				}
 				ui.Spacer(c)
 				if ui.PrimaryButton(c, i18n.T("完成")).Clicked() {
-					open = false
+					submit()
 				}
 			})
 		})
@@ -313,17 +321,23 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 		propertyPopover(c, panel)
 		ui.Column(c).Gap(8).Children(func() {
 			input := ui.TextInput(c.Key("filter"), &ps.query).Placeholder(i18n.T("搜索或新增标签")).Label(i18n.T("搜索或新增标签")).AutoFocus()
-			query := strings.TrimPrefix(strings.TrimSpace(ps.query), "#")
+			query := wiki.PropertyTag(ps.query)
 			all := e.propertyTags()
-			all = append(slices.Clone(all), p.values...)
-			if input.Submitted() && wiki.ValidTag(query) {
+			all = slices.Clone(all)
+			for _, value := range p.values {
+				if name := wiki.PropertyTag(value); name != "" {
+					all = append(all, name)
+				}
+			}
+			matches := func(value, name string) bool { return strings.EqualFold(wiki.PropertyTag(value), name) }
+			if input.Submitted() && query != "" {
 				for _, tag := range all {
 					if strings.EqualFold(query, tag) {
 						query = tag
 						break
 					}
 				}
-				if !slices.ContainsFunc(p.values, func(v string) bool { return strings.EqualFold(v, query) }) {
+				if !slices.ContainsFunc(p.values, func(v string) bool { return matches(v, query) }) {
 					e.setProperty(i, append(slices.Clone(p.values), query), true)
 				}
 				ps.query = ""
@@ -340,9 +354,9 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 					if !strings.Contains(key, strings.ToLower(query)) {
 						continue
 					}
-					on := slices.ContainsFunc(p.values, func(v string) bool { return strings.EqualFold(v, tag) })
+					on := slices.ContainsFunc(p.values, func(v string) bool { return matches(v, tag) })
 					if ui.Checkbox(c.Key(tag), &on, tag).Label(tag).MinHeight(32).PaddingX(4).Changed() {
-						values := slices.DeleteFunc(slices.Clone(p.values), func(v string) bool { return strings.EqualFold(v, tag) })
+						values := slices.DeleteFunc(slices.Clone(p.values), func(v string) bool { return matches(v, tag) })
 						if on {
 							values = append(values, tag)
 						}
@@ -352,7 +366,7 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 				}
 			})
 			if query != "" && !seen[strings.ToLower(query)] {
-				if ui.Button(c, fmt.Sprintf(i18n.T("添加标签 %s"), query)).Disabled(!wiki.ValidTag(query)).Clicked() {
+				if ui.Button(c, fmt.Sprintf(i18n.T("添加标签 %s"), query)).Clicked() {
 					e.setProperty(i, append(slices.Clone(p.values), query), true)
 					ps.query = ""
 				}

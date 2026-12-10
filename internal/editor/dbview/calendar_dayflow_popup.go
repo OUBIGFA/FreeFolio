@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/database"
+	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -335,19 +336,10 @@ func renderDayflowInlineDateTimePicker(
 	ui.Column(c.Key("cdp-picker")).Padding(16).Radius(12).Gap(12).
 		Background(pal.Paper).Border(1, pal.BorderStrong).Shadow(0, 8, 24, 0, pal.ShadowEdge).Children(func() {
 		ui.Row(c).Gap(16).AlignItems(ui.Stretch).Children(func() {
-			// Left: Mini Month Calendar with << < YYYY年M月 > >>
+			// The month arrows flank direct year and month selection.
 			ui.Column(c.Key("cdp-cal")).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Row(c).Height(22).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				ui.Row(c).Height(28).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Row(c).Gap(4).Children(func() {
-						prevY := ui.Box(c.Key("cdp-py")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-py")
-						if prevY.Hovered() {
-							prevY.Background(pal.RowHover)
-						}
-						prevY.Children(func() { ui.Icon(c, iconChevronsLeft).FontSize(11).TextColor(pal.TextMuted) })
-						if prevY.Clicked() {
-							st.CalendarDetailPickerMonth = monthCur.AddDate(-1, 0, 0)
-						}
-
 						prevM := ui.Box(c.Key("cdp-pm")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-pm")
 						if prevM.Hovered() {
 							prevM.Background(pal.RowHover)
@@ -358,8 +350,7 @@ func renderDayflowInlineDateTimePicker(
 						}
 					})
 
-					ui.Text(c, fmt.Sprintf(i18n.T("%d 年 %d 月"), monthCur.Year(), int(monthCur.Month()))).
-						FontSize(12).FontWeight(600).TextColor(pal.Text).NoWrap()
+					dateinput.YearMonth(c.Key("choose-month"), &st.CalendarDetailPickerMonth)
 
 					ui.Row(c).Gap(4).Children(func() {
 						nextM := ui.Box(c.Key("cdp-nm")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-nm")
@@ -371,14 +362,6 @@ func renderDayflowInlineDateTimePicker(
 							st.CalendarDetailPickerMonth = monthCur.AddDate(0, 1, 0)
 						}
 
-						nextY := ui.Box(c.Key("cdp-ny")).Size(20, 20).Radius(8).Center().Cursor(ui.CursorPointer).Role(ui.RoleButton).Label("cdp-ny")
-						if nextY.Hovered() {
-							nextY.Background(pal.RowHover)
-						}
-						nextY.Children(func() { ui.Icon(c, iconChevronsRight).FontSize(11).TextColor(pal.TextMuted) })
-						if nextY.Clicked() {
-							st.CalendarDetailPickerMonth = monthCur.AddDate(1, 0, 0)
-						}
 					})
 				})
 

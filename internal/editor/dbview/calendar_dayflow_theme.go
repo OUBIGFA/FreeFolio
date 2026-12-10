@@ -166,12 +166,25 @@ func formatEventShortTime(ev calEvent) string {
 	return ev.startTime.Format("15:04")
 }
 
+// The compact event label shares its date with the calendar heading. Its
+// tooltip provides both endpoints even when the narrow label is clipped.
+func fullEventRange(ev calEvent) string {
+	start, end, layout := ev.startDay, ev.endDay, time.DateOnly
+	if ev.hasTime {
+		start, end, layout = ev.startTime, ev.endTime, time.DateTime
+	}
+	if start.Equal(end) {
+		return start.Format(layout)
+	}
+	return start.Format(layout) + " → " + end.Format(layout)
+}
+
 func formatEventTimeRange(ev calEvent) string {
 	if ev.hasTime && !ev.isAllDay {
 		return fmt.Sprintf("%s – %s", ev.startTime.Format("15:04"), ev.endTime.Format("15:04"))
 	}
 	if ev.endDay.After(ev.startDay) {
-		return fmt.Sprintf("%s → %s", ev.startDay.Format("01/02"), ev.endDay.Format("01/02"))
+		return fmt.Sprintf("%s → %s", ev.startDay.Format(time.DateOnly), ev.endDay.Format(time.DateOnly))
 	}
 	return i18n.T("全天")
 }

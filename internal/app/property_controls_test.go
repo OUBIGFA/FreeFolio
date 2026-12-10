@@ -121,6 +121,34 @@ func TestPropertyTagPickerUsesOwningSpace(t *testing.T) {
 	}
 }
 
+func TestReuseCustomPropertyTagsAcrossNotes(t *testing.T) {
+	a, tt := newTestApp(t)
+	id := addSpace(t, a, "Work", map[string]string{
+		"Source.md": "---\nTags: [\"客户 A\", C++, 2026, \"a,b\"]\ntag:\n  - '旧 标签' # keep\n---\nBody #inline",
+		"Target.md": "---\ntag: []\n---\nBody",
+	})
+	a.switchSpace(id)
+	a.open("Target.md")
+	a.refreshSearch()
+	settle(tt)
+	if err := tt.Click("tag"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	for _, value := range []string{"客户 A", "C++", "2026", "a,b", "旧 标签"} {
+		if !tt.HasText(value) {
+			t.Errorf("picker missing %q", value)
+		}
+	}
+	if err := tt.Click("客户 A"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if got := rawPropertyTags(a.doc.ed.Committed().Frontmatter); !slices.Equal(got, []string{"客户 A"}) {
+		t.Fatalf("reused tag = %q", got)
+	}
+}
+
 func TestPropertyTagsRenameAndUndoWithProse(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.prefs.NoAutosave = true

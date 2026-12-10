@@ -23,7 +23,7 @@ import (
 // linksHost is what wiki links, tags and the page footer need from the window.
 type linksHost interface {
 	preferences() *prefs.Prefs
-	savePropertyPreferences() error
+	persistPreferences() error
 	activateDocument(d *document) bool
 	activeDocument() *document
 	activeTree() []*vault.Node
@@ -90,7 +90,7 @@ func (lk *linkFeature) setPropertyTypeFor(d *document, name, kind string) error 
 	}
 	types[name] = kind
 	p.PropertyTypes[d.space.ID] = types
-	if err := lk.host.savePropertyPreferences(); err != nil {
+	if err := lk.host.persistPreferences(); err != nil {
 		p.PropertyTypes = previous
 		return err
 	}

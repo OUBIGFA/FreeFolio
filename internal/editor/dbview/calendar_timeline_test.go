@@ -78,24 +78,24 @@ func TestCalendarMonthWeekNavigationAndDragReschedule(t *testing.T) {
 	if got := state.ActiveView().Calendar.Mode; got != "week" {
 		t.Fatalf("Calendar.Mode = %q, want week", got)
 	}
-	if !tt.HasText("2026-11-23 – 11-29") {
-		t.Fatalf("expected week header 2026-11-23 – 11-29, texts=%v", tt.Texts())
+	if !tt.HasText("2026-11-23 – 2026-11-29") {
+		t.Fatalf("expected week header 2026-11-23 – 2026-11-29, texts=%v", tt.Texts())
 	}
 
 	if err := tt.Click("下一周期"); err != nil {
 		t.Fatalf("next week failed: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("2026-11-30 – 12-06") {
-		t.Fatalf("expected next week header 2026-11-30 – 12-06, texts=%v", tt.Texts())
+	if !tt.HasText("2026-11-30 – 2026-12-06") {
+		t.Fatalf("expected next week header 2026-11-30 – 2026-12-06, texts=%v", tt.Texts())
 	}
 
 	if err := tt.Click("今天"); err != nil {
 		t.Fatalf("jump to today failed: %v", err)
 	}
 	tt.Frame()
-	if !tt.HasText("2026-11-23 – 11-29") {
-		t.Fatalf("expected jump back to today week 2026-11-23 – 11-29, texts=%v", tt.Texts())
+	if !tt.HasText("2026-11-23 – 2026-11-29") {
+		t.Fatalf("expected jump back to today week 2026-11-23 – 2026-11-29, texts=%v", tt.Texts())
 	}
 }
 

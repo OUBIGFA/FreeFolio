@@ -20,6 +20,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
@@ -55,6 +56,7 @@ type oneBotCandidate struct {
 	Complete bool            `json:"complete"`
 }
 type oneBotTask struct {
+	Assistant *prefs.Assistant `json:"assistant,omitempty"`
 	// Quotes are the rendered selections quoted with the instruction:
 	// read-only context, not edit targets.
 	Quotes       string                        `json:"-"`
@@ -462,6 +464,8 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 	if ob.provider != nil {
 		provider = ob.provider(settings)
 	}
+	task.Assistant = ob.host.preferences().AI.Assistant(ob.qaSession(task.SpaceID).assistantID)
+	provider = assistantProviderFor(provider, task.Assistant)
 	var prior string
 	if follow && task.Selected < len(task.Candidates) {
 		for _, ch := range task.Candidates[task.Selected].Changes {

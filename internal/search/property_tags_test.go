@@ -58,3 +58,45 @@ func TestPropertyTagsSurviveCacheAndLiveReplacement(t *testing.T) {
 		t.Fatal("old cache without tag provenance accepted")
 	}
 }
+
+func TestVersionFiveCacheRefreshesAssignedTagsOnce(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "Note.md", "---\ntags: [C++]\n---\nBody")
+	cache := filepath.Join(t.TempDir(), "search-cache.bin")
+	roots := []Root{{Space: "work", Path: root}}
+	RefreshToCache(nil, roots, cache, func(_, _ string) (Extracted, error) { return Extracted{Text: "Body"}, nil }, nil)
+	for _, path := range []string{cache, listCachePath(cache)} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		binary.LittleEndian.PutUint32(data[len(cacheMagic):], 5)
+		if err = os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, large := range []bool{false, true} {
+		old := inlineTextBudget
+		if large {
+			inlineTextBudget = 1
+		}
+		ix, err := LoadCache(cache)
+		inlineTextBudget = old
+		if err != nil || len(ix.Summaries("work")) != 1 {
+			t.Fatal("old startup list", err)
+		}
+		calls := 0
+		extract := func(_, _ string) (Extracted, error) {
+			calls++
+			return Extracted{Text: "Body", PropertyTags: []string{"C++"}}, nil
+		}
+		fresh := filepath.Join(t.TempDir(), "search-cache.bin")
+		ix, changed := RefreshToCache(ix, roots, fresh, extract, nil)
+		if !changed || calls != 1 || !reflect.DeepEqual(ix.PropertyTagsIn("work"), []TagCount{{Name: "C++", Count: 1}}) {
+			t.Fatal("did not upgrade", large, changed, calls)
+		}
+		if _, changed = RefreshToCache(ix, roots, fresh, extract, nil); changed || calls != 1 {
+			t.Fatal("repeated upgrade", large, calls)
+		}
+	}
+}
