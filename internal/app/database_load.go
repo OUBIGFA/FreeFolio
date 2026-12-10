@@ -12,17 +12,28 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// databaseLoad is a database read off the main thread for the sidebar,
+// embedded views and relations. pending holds only until the first read
+// arrives: a change on disk marks the entry stale, and it keeps what it read
+// until the new read replaces it, so that what shows it does not empty for a
+// frame after every save in the space. gen discards a read overtaken by a
+// later change.
 type databaseLoad struct {
 	store   *database.Store
 	state   *dbview.State
 	err     error
 	pending bool
+	stale   bool
+	gen     int
 }
 
+// databaseCatalog is the space's database list, kept like databaseLoad.
 type databaseCatalog struct {
 	items   []database.SpaceDBInfo
 	err     error
 	pending bool
+	stale   bool
+	gen     int
 }
 
 // databaseCatalogFor loads filesystem metadata once, outside native frames.
@@ -33,16 +44,20 @@ func (df *databaseFeature) databaseCatalogFor(sp *space.Space) []database.SpaceD
 	if df.dbCatalog == nil {
 		df.dbCatalog = map[string]*databaseCatalog{}
 	}
-	if cached := df.dbCatalog[sp.ID]; cached != nil {
-		return cached.items
+	entry := df.dbCatalog[sp.ID]
+	if entry == nil {
+		entry = &databaseCatalog{pending: true, stale: true}
+		df.dbCatalog[sp.ID] = entry
 	}
-	entry := &databaseCatalog{pending: true}
-	df.dbCatalog[sp.ID] = entry
-	root, id := sp.Root, sp.ID
+	if !entry.stale {
+		return entry.items
+	}
+	entry.stale = false
+	root, id, gen := sp.Root, sp.ID, entry.gen
 	df.host.backgroundResult(func() func() {
 		items, err := database.ListSpaceDatabases(root)
 		return func() {
-			if df.dbCatalog[id] != entry {
+			if df.dbCatalog[id] != entry || entry.gen != gen {
 				return
 			}
 			entry.items, entry.err, entry.pending = items, err, false
@@ -59,22 +74,35 @@ func (df *databaseFeature) cachedDatabase(sp *space.Space, rel string) *database
 		df.dbLoads = map[string]*databaseLoad{}
 	}
 	key := sp.ID + "\x00" + rel
-	if found := df.dbLoads[key]; found != nil {
-		return found
+	entry := df.dbLoads[key]
+	if entry == nil {
+		entry = &databaseLoad{pending: true, stale: true}
+		df.dbLoads[key] = entry
 	}
-	entry := &databaseLoad{pending: true}
-	df.dbLoads[key] = entry
-	root := sp.Root
+	if !entry.stale {
+		return entry
+	}
+	entry.stale = false
+	root, gen := sp.Root, entry.gen
 	live := df.liveDocsForSpace(sp)
 	df.host.backgroundResult(func() func() {
 		store, err := database.Open(root, rel, live)
 		return func() {
-			if df.dbLoads[key] != entry {
+			if df.dbLoads[key] != entry || entry.gen != gen {
 				return
 			}
 			entry.store, entry.err, entry.pending = store, err, false
-			if store != nil {
+			switch {
+			case store == nil:
+				entry.state = nil
+			case entry.state == nil:
 				entry.state = dbview.NewState(store)
+			default:
+				// The view keeps its open panels and selection across a
+				// reread, as an open database does (followDatabaseRecordMove).
+				entry.state.Store = store
+			}
+			if store != nil {
 				df.host.attachRelationHost(sp, store)
 			}
 			for _, d := range df.host.residentDocuments() {

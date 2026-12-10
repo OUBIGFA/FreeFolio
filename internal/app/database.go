@@ -655,14 +655,17 @@ func (df *databaseFeature) clearDBThumbCache(spaceID string) {
 }
 
 func (df *databaseFeature) invalidatePageDBCache(spaceID string) {
-	for id := range df.dbCatalog {
+	// Read again on next use, showing the last read meanwhile (databaseLoad).
+	for id, entry := range df.dbCatalog {
 		if spaceID == "" || id == spaceID {
-			delete(df.dbCatalog, id)
+			entry.stale = true
+			entry.gen++
 		}
 	}
-	for key := range df.dbLoads {
+	for key, entry := range df.dbLoads {
 		if spaceID == "" || strings.HasPrefix(key, spaceID+"\x00") {
-			delete(df.dbLoads, key)
+			entry.stale = true
+			entry.gen++
 		}
 	}
 	df.clearDBThumbCache(spaceID)
