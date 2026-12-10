@@ -16,6 +16,7 @@ __pycache__/
 # Reusable local inputs and generated outputs
 .local/
 **/output/
+/Example/
 
 # Removed upstream promo media, performance dumps, and ArcMD release automation
 /docs/images/

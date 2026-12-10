@@ -26,6 +26,7 @@
 | `/.github/workflows/build.yml` | 移除跟踪并忽略 | 上游 ArcMD 发布签名与发版工作流，不直接复用其发布密钥 | `.gitignore` + `tools/check_repo.py` 禁止 |
 | `**/AGENTS.md`、`**/CLAUDE.md`、`**/.agents/`、`**/.claude/` | 移除跟踪并忽略 | 本地代理指令与会话状态，不进入公开主分支 | `.gitignore` + `tools/check_repo.py` 禁止 |
 | `.local/`（按需创建） | 忽略，不提交 | 本地下载包、上游快照对比、工具链与私有测试输入 | `.gitignore` + `tools/check_repo.py` 探针 |
+| `/Example/` | 忽略，不提交 | 本地示例空间，用于界面快照与手动验收，含应用写入的编辑历史 | `.gitignore` |
 | `dist/`、`**/output/`、`bin/`、`build/` | 忽略，不提交 | 编译产物、打包输出与本地发布包（含原 `dist/FreeFolio-logo.png`） | `.gitignore` + `tools/check_repo.py` 探针 |
 | `**/_temp/` | 忽略，最终生效规则 | 一次性测试仓库与临时产物，必须位于 `.gitignore` 最后一条有效规则 | `.gitignore` + `tools/check_repo.py` |
 
