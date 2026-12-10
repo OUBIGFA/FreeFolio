@@ -1786,9 +1786,12 @@ func TestDatabaseAutosaveSkipsUnchangedFile(t *testing.T) {
 		if async {
 			a.runAsync = func(func()) {}
 		}
-		tt.Advance(2 * autosaveDelay)
-		tt.Frame()
-		if async && !a.doc.saving {
+		// The frame that first sees the change starts the autosave delay.
+		for i := 0; i < 3 && !a.doc.saving && a.doc.dirty(); i++ {
+			tt.Advance(2 * autosaveDelay)
+			tt.Frame()
+		}
+		if async && !a.doc.saving && a.doc.dirty() {
 			t.Fatal("no async save started")
 		}
 		a.doc.waitAsyncSave()

@@ -620,20 +620,30 @@ func (p *navigationPanel) view(c *ui.Context) {
 			label = p.folder
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			fb := ui.ButtonBase(c.Key("folder")).Height(28).Grow(1).MinWidth(0).Padding(0, 8).Radius(controlRadius).
-				Gap(6).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label)
+			// The list's scope, not a note: a caption line with no fill, a muted
+			// "文件夹" before the folder's name, its chevron right after the
+			// name, and a hairline under it parting it from the rows.
+			fb := ui.ButtonBase(c.Key("folder")).Height(30).Grow(1).MinWidth(0).Padding(0, 4).
+				Gap(6).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label).
+				BorderWidth(0, 0, 1, 0).BorderColor(listDivider(t))
 			ink := t.TextMuted
 			if p.folder != "" {
-				fb.Background(navigationFill(t))
-				ink = t.Accent
-			} else if fb.Hovered() || fb.FocusVisible() {
-				fb.Background(hoverFill(t))
 				ink = t.Text
 			}
+			if fb.Hovered() || fb.FocusVisible() {
+				ink = t.Accent
+			}
 			fb.Children(func() {
-				ui.Icon(c, iconFolder).FontSize(14).TextColor(ink).Shrink(0)
-				ui.Text(c, label).FontSize(12.5).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
-				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(ink).Shrink(0)
+				ui.Icon(c, iconFolder).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+				ui.Text(c, i18n.T("文件夹")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
+				// After the "文件夹" caption, all folders read as "全部".
+				shown := label
+				if p.folder == "" {
+					shown = i18n.T("全部")
+				}
+				ui.Text(c, shown).FontSize(12.5).FontWeight(600).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
+				ui.Icon(c, iconChevronDown).FontSize(11).TextColor(ink).Shrink(0)
+				ui.Spacer(c)
 			}).Menu(func(m *ui.Menu) {
 				if m.Item(i18n.T("全部文件夹")).Checked(p.folder == "").Chosen() {
 					p.selectFolder("")
@@ -769,135 +779,147 @@ func (p *navigationPanel) view(c *ui.Context) {
 			selected := p.host.navigationCurrent() == item.Path || p.picked[item.Path]
 			sp := p.host.navigationSpace()
 			pinned := sp != nil && sp.IsPinned(item.Path)
-			// Pinned notes come first, tinted; a firmer line with more room
-			// below the last of them starts the other notes.
-			if row.Index > 0 && !pinned && sp != nil && sp.IsPinned(p.items[row.Index-1].Path) {
+			pinnedAt := func(i int) bool { return sp != nil && i >= 0 && i < len(p.items) && sp.IsPinned(p.items[i].Path) }
+			// Pinned notes come first and share one tinted block, rounded only
+			// at its ends, so they read as a group rather than as many cards;
+			// a firmer line with more room below starts the other notes.
+			if row.Index > 0 && !pinned && pinnedAt(row.Index-1) {
 				ui.Box(c.Key("pinned-divider")).Height(1).Margin(10, 4, 9, 4).Background(pinnedDivider(t))
 			}
-			var divider ui.Element
-			if row.Index > 0 && (pinned || sp == nil || !sp.IsPinned(p.items[row.Index-1].Path)) {
-				divider = ui.Box(c.Key("divider")).Height(1).Margin(4, 12, 3, 12)
-			}
-			// The row above is filled when picked, or when hovered as it was
-			// built just before; the line shows once this row is built.
-			above := row.Index > 0 && (filledRow == row.Index-1 || p.host.navigationCurrent() == p.items[row.Index-1].Path || p.picked[p.items[row.Index-1].Path])
-			filled := selected
-			defer func() {
-				if divider != (ui.Element{}) && !above && !filled {
-					divider.Background(listDivider(t))
+			group := ui.Column(c.Key("row-group"))
+			if pinned {
+				top, bottom := float32(0), float32(0)
+				if !pinnedAt(row.Index - 1) {
+					top = panelRadius
 				}
-				if filled {
-					filledRow = row.Index
+				if !pinnedAt(row.Index + 1) {
+					bottom = panelRadius
 				}
-			}()
-			compact := p.host.preferences().NoteListCompact
-			height := float32(88)
-			if compact {
-				height = 36
+				group.Background(pinnedFill(t)).Radius(top, top, bottom, bottom)
 			}
-			renaming := p.host.navigationRenaming(item.Path)
-			renderContent := func() {
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						if renaming {
-							p.host.navigationRenameField(c)
-						} else if compact {
-							// Regular, as the summary rows: Segoe UI has no 500, so a
-							// medium weight drew Latin titles semibold beside regular
-							// Chinese ones.
-							ui.Text(c, title).FontSize(14).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
-						} else {
-							ui.Text(c, title).FontSize(15.5).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
-						}
-						// Use the live pin state so the marker follows pin/unpin immediately.
-						if !renaming {
-							if sp := p.host.navigationSpace(); sp != nil && sp.IsPinned(item.Path) {
-								ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
+			group.Children(func() {
+				var divider ui.Element
+				if row.Index > 0 && (pinned || sp == nil || !sp.IsPinned(p.items[row.Index-1].Path)) {
+					divider = ui.Box(c.Key("divider")).Height(1).Margin(4, 12, 3, 12)
+				}
+				// The row above is filled when picked, or when hovered as it was
+				// built just before; the line shows once this row is built.
+				above := row.Index > 0 && (filledRow == row.Index-1 || p.host.navigationCurrent() == p.items[row.Index-1].Path || p.picked[p.items[row.Index-1].Path])
+				filled := selected
+				defer func() {
+					if divider != (ui.Element{}) && !above && !filled {
+						divider.Background(listDivider(t))
+					}
+					if filled {
+						filledRow = row.Index
+					}
+				}()
+				compact := p.host.preferences().NoteListCompact
+				height := float32(88)
+				if compact {
+					height = 36
+				}
+				renaming := p.host.navigationRenaming(item.Path)
+				renderContent := func() {
+					ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							if renaming {
+								p.host.navigationRenameField(c)
+							} else if compact {
+								// Regular, as the summary rows: Segoe UI has no 500, so a
+								// medium weight drew Latin titles semibold beside regular
+								// Chinese ones.
+								ui.Text(c, title).FontSize(14).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+							} else {
+								ui.Text(c, title).FontSize(15.5).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 							}
-							date := item.Modified
-							if order := p.effectiveSort(p.host.navigationSpace()); order == "created" || order == "created-oldest" {
-								date = item.Created
+							// Use the live pin state so the marker follows pin/unpin immediately.
+							if !renaming {
+								if sp := p.host.navigationSpace(); sp != nil && sp.IsPinned(item.Path) {
+									ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
+								}
+								date := item.Modified
+								if order := p.effectiveSort(p.host.navigationSpace()); order == "created" || order == "created-oldest" {
+									date = item.Created
+								}
+								if !date.IsZero() {
+									ui.Text(c, date.Format(time.DateOnly)).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format(time.DateTime))
+								}
 							}
-							if !date.IsZero() {
-								ui.Text(c, date.Format(time.DateOnly)).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(0).Tooltip(date.Format(time.DateTime))
+						})
+						if !compact {
+							if item.Snippet != "" {
+								ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted).SingleLine().Opacity(0.78)
+							}
+							if len(item.Tags) > 0 {
+								ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Opacity(0.72)
 							}
 						}
 					})
-					if !compact {
-						if item.Snippet != "" {
-							ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted).SingleLine().Opacity(0.78)
-						}
-						if len(item.Tags) > 0 {
-							ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Opacity(0.72)
-						}
-					}
-				})
-			}
-			if renaming {
-				filled = true
-				ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(controlRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
-				return
-			}
-			button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Focusable().Cursor(ui.CursorPointer)
-			if sp := p.host.navigationSpace(); sp != nil {
-				button.Drag(dragged{sp.ID, item.Path})
-				if button.Dragging() {
-					if len(p.picked) > 0 && !p.picked[item.Path] {
-						p.picked = nil
-					}
-					p.host.navigationTrackDrag(c, sp, item.Path, title, button.Bounds())
-					button.Opacity(0.45)
 				}
-			}
-			if selected {
-				button.Background(t.Accent.Alpha(.10))
-			} else if button.Hovered() {
-				button.Background(t.SurfaceHover)
-				filled = true
-			} else if pinned {
-				button.Background(pinnedFill(t))
-				filled = true
-			}
-			button.Children(renderContent)
-			button.ContextMenu(func(m *ui.Menu) { p.host.navigationMenu(m, item.Path) })
-			if button.Clicked() {
-				p.focusIndex = row.Index
-				mods := button.ClickModifiers()
-				if mods&(ui.Cmd|ui.Ctrl|ui.Shift) != 0 {
-					if len(p.picked) == 0 {
-						if cur := p.host.navigationCurrent(); cur != "" {
-							for idx, it := range p.items {
-								if it.Path == cur {
-									p.picked = map[string]bool{cur: true}
-									if p.anchor < 0 || p.anchor >= len(p.items) {
-										p.anchor = idx
+				if renaming {
+					filled = true
+					ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(controlRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
+					return
+				}
+				button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Focusable().Cursor(ui.CursorPointer)
+				if sp := p.host.navigationSpace(); sp != nil {
+					button.Drag(dragged{sp.ID, item.Path})
+					if button.Dragging() {
+						if len(p.picked) > 0 && !p.picked[item.Path] {
+							p.picked = nil
+						}
+						p.host.navigationTrackDrag(c, sp, item.Path, title, button.Bounds())
+						button.Opacity(0.45)
+					}
+				}
+				if selected {
+					button.Background(t.Accent.Alpha(.10))
+				} else if button.Hovered() {
+					button.Background(t.SurfaceHover)
+					filled = true
+				}
+				button.Children(renderContent)
+				button.ContextMenu(func(m *ui.Menu) { p.host.navigationMenu(m, item.Path) })
+				if button.Clicked() {
+					p.focusIndex = row.Index
+					mods := button.ClickModifiers()
+					if mods&(ui.Cmd|ui.Ctrl|ui.Shift) != 0 {
+						if len(p.picked) == 0 {
+							if cur := p.host.navigationCurrent(); cur != "" {
+								for idx, it := range p.items {
+									if it.Path == cur {
+										p.picked = map[string]bool{cur: true}
+										if p.anchor < 0 || p.anchor >= len(p.items) {
+											p.anchor = idx
+										}
+										break
 									}
-									break
 								}
 							}
 						}
-					}
-					if p.picked == nil {
-						p.picked = map[string]bool{}
-					}
-					if mods&ui.Shift != 0 {
-						for i := min(min(p.anchor, len(p.items)-1), row.Index); i <= max(min(p.anchor, len(p.items)-1), row.Index); i++ {
-							p.picked[p.items[i].Path] = true
+						if p.picked == nil {
+							p.picked = map[string]bool{}
+						}
+						if mods&ui.Shift != 0 {
+							for i := min(min(p.anchor, len(p.items)-1), row.Index); i <= max(min(p.anchor, len(p.items)-1), row.Index); i++ {
+								p.picked[p.items[i].Path] = true
+							}
+						} else {
+							if p.picked[item.Path] {
+								delete(p.picked, item.Path)
+							} else {
+								p.picked[item.Path] = true
+							}
+							p.anchor = row.Index
 						}
 					} else {
-						if p.picked[item.Path] {
-							delete(p.picked, item.Path)
-						} else {
-							p.picked[item.Path] = true
-						}
+						p.picked = nil
 						p.anchor = row.Index
+						p.host.navigationOpen(item.Path)
 					}
-				} else {
-					p.picked = nil
-					p.anchor = row.Index
-					p.host.navigationOpen(item.Path)
 				}
-			}
+			})
 		})
 		if p.list.FocusWithin(c) && !c.FocusTakesText() && len(p.items) > 0 {
 			moved := false
