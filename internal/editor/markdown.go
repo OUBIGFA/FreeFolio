@@ -2438,11 +2438,11 @@ func needsExplicitLeft(b *document.Block) bool {
 	if b.Kind != "paragraph" {
 		return false
 	}
-	if isImageOnlyBlock(b) || isWebLinkOnlyBlock(b) {
+	if isImageOnlyBlock(b) {
 		return true
 	}
 	s := b.Text()
-	return strings.ContainsAny(s, "\n\u2028") && (strings.Contains(s, "![") || hasWebLink(b))
+	return strings.ContainsAny(s, "\n\u2028") && strings.Contains(s, "![")
 }
 
 // Keep ordinary prose's historical equivalence between default and left. In

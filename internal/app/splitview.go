@@ -197,6 +197,13 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 			options := iconButton(c, "options", iconEllipsis, fmt.Sprintf(i18n.T("分屏 %d 选项"), index+1), i18n.T("分屏选项"), false).Size(26, 26)
 			options.PopoverMenuButton(func(m *ui.Menu) { a.splitMenu(m, index) })
 		}
+		// The split's panes replace the toolbar, so the active one keeps the
+		// way back to the file browser's tabs.
+		if a.files == nil && a.filesAway != nil && s.active == index {
+			if iconButton(c, "return-files", iconBack, i18n.T("返回文件浏览"), a.withKey(i18n.T("返回文件浏览"), "file-mode"), false).Size(26, 26).Clicked() {
+				run(func() { a.returnToFileMode() })
+			}
+		}
 		if iconButton(c, "close", iconX, fmt.Sprintf(i18n.T("关闭分屏 %d"), index+1), a.withKey(i18n.T("关闭此分屏"), "split-close"), false).Size(26, 26).Clicked() {
 			a.closePane(index)
 		}

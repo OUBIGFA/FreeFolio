@@ -61,20 +61,19 @@ func TestMediaTableLoadsVisibleCellsAndUpdatesWithoutInput(t *testing.T) {
 	}
 }
 
-func TestWebLinkLineInsideProseCentersAndKeepsHitTargets(t *testing.T) {
+// A web link alone on its line inside prose keeps the prose's alignment, as
+// a link is text, not media.
+func TestWebLinkLineInsideProseKeepsTextAlignment(t *testing.T) {
 	e, tt := newTester("Before\n[Article](https://example.org)\nAfter")
 	tt.Frame()
-	r := e.rows[0]
-	lines := r.layout.Lines()
-	if len(lines) != 3 || lines[0].Rect.X != 0 || lines[2].Rect.X != 0 {
+	lines := e.rows[0].layout.Lines()
+	if len(lines) != 3 {
 		t.Fatalf("prose lines %+v", lines)
 	}
-	line := lines[1]
-	if math.Abs(float64(line.Rect.X+line.Rect.W/2-r.rect.W/2)) > 1 {
-		t.Fatalf("link at %+v in %+v", line.Rect, r.rect)
-	}
-	if at := r.layout.IndexAt(ui.Point{X: line.Rect.X + line.Rect.W/2, Y: line.Rect.Y + line.Rect.H/2}); at <= line.Start || at >= line.End {
-		t.Fatalf("link hit at %d outside %d..%d", at, line.Start, line.End)
+	for _, line := range lines {
+		if line.Rect.X != 0 {
+			t.Fatalf("line moved off the text's start: %+v", lines)
+		}
 	}
 }
 
@@ -83,7 +82,7 @@ func TestStandaloneWebLinksAndTableMediaRespectAlignment(t *testing.T) {
 		src      string
 		centered bool
 	}{
-		{"https://example.org/article", true}, {"[An article](https://example.org/article)", true},
+		{"https://ccode.si/docs/plans/free-plan", false}, {"[An article](https://example.org/article)", false},
 		{"See [an article](https://example.org/article)", false}, {"`https://example.org/article`", false},
 		{"<p align=\"left\"><a href=\"https://example.org\">source</a></p>", false},
 		{"| ![](video.mp4) |\n| --- |\n| text |", true}, {"| ![](photo.png) |\n| :--- |\n| text |", false},

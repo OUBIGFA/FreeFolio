@@ -8,7 +8,7 @@ OneBot 在原问答侧栏中提供对话、文档修改和方案审阅。文件�
 
 拖动 OneBot 与编辑器之间的分隔线可以调整宽度，松开后自动保存。双击分隔线恢复默认宽度；分隔线获得焦点后，左右方向键可微调。窗口变窄时会暂时限制宽度，重新放大后恢复用户设置。
 
-输入框始终固定在对话侧栏底部。新对话的标题、说明和示例问题在输入框上方的可用区域居中；窗口较矮时，可以滚动查看示例，输入框不会跟着移动。输入区从一行开始，随文字换行增长，超过六行后在框内滚动。按 Enter 发送，按 Shift+Enter 换行。只有添加附件或引用时才显示附件和引用列表；列表过长时可在列表内滚动，移除最后一项后不留空位。输入布局参考 [OpenCode 桌面输入框](https://github.com/anomalyco/opencode/blob/85951cb08614dfe6443905552cae49d59d2d6615/packages/app/src/composer/editor/editor.tsx)。
+输入框始终固定在对话侧栏底部。新对话的标题、说明和示例问题在输入框上方的可用区域居中；窗口较矮时，可以滚动查看示例，输入框不会跟着移动。输入区从一行开始，随文字换行增长，超过六行后在框内滚动。按 Enter 发送，按 Shift+Enter 换行。输入框为空时，只要已添加附件或引用，也可以直接发送；编辑文档仍需填写要求。只有添加附件或引用时才显示附件和引用列表；列表过长时可在列表内滚动，移除最后一项后不留空位。输入布局参考 [OpenCode 桌面输入框](https://github.com/anomalyco/opencode/blob/85951cb08614dfe6443905552cae49d59d2d6615/packages/app/src/composer/editor/editor.tsx)。
 
 ## 配置和切换模型
 
@@ -33,16 +33,18 @@ OneBot 的连接也用于白板 AI 节点生成图片和视频。可以只为绘
 2. 填写服务地址和 API Key。OpenAI 官方使用 `https://api.openai.com/v1`；new-api、one-api 等中转填写其 `/v1` 地址。
 3. 点击「获取模型」，勾选绘画或视频模型，例如 `gpt-image-1`、`sora-2`。
 
-使用 Gemini 生图时，选择「Google Gemini」常用服务，填写 API Key 后获取并勾选账号可用的图像模型，例如 `gemini-3-pro-image`。白板的「图像生成」节点和 OneBot 的生图工具共用该连接。白板可设置画幅比例、1K/2K/4K 分辨率和生成数量，也可连接图片输入节点作为参考图。具体分辨率支持以所选模型为准。若能力目录暂时不可用，可点击「更新模型能力」重试，或在模型能力中将输出模态设为 `text, image`。
+使用 Gemini 生图时，选择「Google Gemini」常用服务，填写 API Key 后获取并勾选账号可用的图像模型，例如 `gemini-3-pro-image`。白板的「图像生成」节点和 OneBot 的生图工具共用该连接。白板可设置画幅比例、1K/2K/4K 分辨率和生成数量，也可连接图片输入节点作为参考图。具体分辨率支持以所选模型为准。
 
-Gemini 的能力信息复用 [models.dev](https://models.dev) 目录，包含其 `type: image` 记录。原生请求保留 `generateContent` 接口，对照 [Google Gen AI Go SDK v1.79.1](https://github.com/googleapis/go-genai/tree/c2b979819c3b57022841db6a1ac6057b38726268)（Apache-2.0）中的 `ImageConfig`、`responseModalities` 与 `inlineData` 标准字段，沿用现有 HTTP、密钥与附件保存实现。模型范围另核对 [Google 官方图像生成说明](https://ai.google.dev/gemini-api/docs/image-generation)（2026-11-25）；未引入 SDK 依赖或复制其源码。
+Nano Banana 3（`gemini-nano-banana-3`）另外提供 8K 分辨率，并支持遮罩编辑：图片扩图、修改比例和遮罩输入只修改遮罩区域，其他像素保持不变。其他 Gemini 图像模型不接受遮罩，会直接报错。切换到不支持当前分辨率的模型时，分辨率恢复为「跟随输入图」。8K 生成较慢，费用也更高。若能力目录暂时不可用，可点击「更新模型能力」重试，或在模型能力中将输出模态设为 `text, image`。
+
+Gemini 的能力信息复用 [models.dev](https://models.dev) 目录，包含其 `type: image` 记录。原生请求保留 `generateContent` 接口，对照 [Google Gen AI Go SDK v1.79.1](https://github.com/googleapis/go-genai/tree/c2b979819c3b57022841db6a1ac6057b38726268)（Apache-2.0）中的 `ImageConfig`、`responseModalities` 与 `inlineData` 标准字段，沿用现有 HTTP、密钥与附件保存实现。模型范围另核对 [Google 官方图像生成说明](https://ai.google.dev/gemini-api/docs/image-generation)和 [Nano Banana 3 模型页](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3)（2026-12-09）。models.dev 收录 Nano Banana 3 之前，FreeFolio 按该模型页补充这一个模型的能力；收录后以 models.dev 为准。遮罩按接口的 `imageMetadata.referenceType`（`BASE_IMAGE`、`MASK`）发送，第一张输入图是被编辑的图片；FreeFolio 的透明区域遮罩转为接口要求的黑白 PNG（白色可编辑）；未引入 SDK 依赖或复制其源码。
 
 | 协议 | 图片 | 视频 |
 | --- | --- | --- |
 | OpenAI 兼容图像/视频 | `/images/generations`；有图片输入时用 `/images/edits`（多图与遮罩） | `/videos` 提交任务、轮询并下载 |
 | OpenAI Responses | 内置 `image_generation` 工具 | 输出模态含 video 时使用同地址 `/videos` |
 | OpenAI Chat Completions | 模型输出模态含 image 时使用同地址 `/images/*`；OpenRouter 使用 `modalities` | 输出模态含 video 时使用 `/videos` |
-| Google Gemini | 图像模型的原生图片输出；`imagen-*` 使用 `predict` | Veo 长任务轮询并下载 |
+| Google Gemini | 图像模型的原生图片输出（Nano Banana 3 支持遮罩）；`imagen-*` 使用 `predict` | Veo 长任务轮询并下载 |
 
 模型列表按能力筛选：图像/视频协议的模型默认可用；其他协议需要「输出模态」包含 `image` 或 `video`，可在模型能力中手动校正。图像/视频供应商不会出现在对话的模型菜单中。ChatGPT 套餐、Anthropic 和 Ollama 不提供图片或视频生成。
 

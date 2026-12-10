@@ -703,7 +703,9 @@ func (ob *qaState) askQA() {
 			return
 		}
 	}
-	if text == "" && (ob.editMode || len(ob.attachments) == 0) {
+	// Quoted text or attachments make a message on their own; an edit still
+	// needs its instruction.
+	if text == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0) {
 		return
 	}
 	if ob.editMode {

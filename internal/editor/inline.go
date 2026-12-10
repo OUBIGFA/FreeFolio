@@ -545,9 +545,10 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 		visible = row
 	}
 	// Markdown paragraphs containing only image(s) center by default unless an
-	// explicit alignment was set on the block.
+	// explicit alignment was set on the block. Web links, alone on their line
+	// or not, keep the text's alignment, as prose does.
 	defaultMediaAlign := (b.Kind == "paragraph" || b.Kind == "cell") && b.Align == ""
-	if defaultMediaAlign && (imagesOnly(text, l.objects) || isWebLinkOnlyBlock(b)) {
+	if defaultMediaAlign && imagesOnly(text, l.objects) {
 		shape.Align = ui.Center
 	}
 	visible = e.shapeTabsAndCodeIndent(b, visible, font, shape)
@@ -560,58 +561,10 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 			}
 		}
 	}
-	if defaultMediaAlign && shape.Align != ui.Center && strings.ContainsAny(text, "\n\u2028") {
-		if len(l.objects) > 0 {
-			l.centerImageLines(text, shape.Width)
-		}
-		if hasWebLink(b) {
-			l.centerWebLinkLines(b, text, shape.Width)
-		}
+	if defaultMediaAlign && shape.Align != ui.Center && len(l.objects) > 0 && strings.ContainsAny(text, "\n\u2028") {
+		l.centerImageLines(text, shape.Width)
 	}
 	return l
-}
-
-// Centre only hard lines consisting of web links. Wrapping an inline link in
-// prose does not turn it into a standalone link. Native shaping retains bidi,
-// selection and link styling, including when a long URL wraps across lines.
-func (l *textLayout) centerWebLinkLines(b *document.Block, text string, width float32) {
-	var ranges []ui.TextInputRange
-	for start := 0; text != ""; {
-		i := strings.IndexAny(text, "\n\u2028")
-		if i < 0 {
-			i = len(text)
-		}
-		end := start + document.Len(text[:i])
-		if end > start && onlyWebLinks(document.SliceRuns(b.Runs, start, end)) {
-			ranges = append(ranges, ui.TextInputRange{Start: start, End: end})
-		}
-		if i == len(text) {
-			break
-		}
-		_, n := utf8.DecodeRuneInString(text[i:])
-		text = text[i+n:]
-		start = end + 1
-	}
-	if len(ranges) == 0 {
-		return
-	}
-	for _, line := range l.TextLayout.Lines() {
-		pos := l.model(line.Start)
-		r := line.Rect
-		for len(ranges) > 0 && pos >= ranges[0].End {
-			ranges = ranges[1:]
-		}
-		dx := float32(0)
-		if len(ranges) > 0 && pos >= ranges[0].Start && l.imageLineX(r.Y+r.H/2) == 0 {
-			dx = (width-r.W)/2 - r.X
-			l.imageLines = append(l.imageLines, imageLineOffset{r.Y, r.Y + r.H, dx})
-		}
-		if n := len(l.textBands); n > 0 && l.textBands[n-1].x == dx {
-			l.textBands[n-1].bottom = r.Y + r.H
-		} else {
-			l.textBands = append(l.textBands, imageLineOffset{r.Y, r.Y + r.H, dx})
-		}
-	}
 }
 
 func (l *textLayout) paintText(p *ui.Painter, bounds ui.Rect, x, y float32, ink ui.Color) {
@@ -791,43 +744,6 @@ func isImageOnlyBlock(b *document.Block) bool {
 		pos = tok.end
 	}
 	return images >= 1 && strings.TrimSpace(text[pos:]) == ""
-}
-
-// A standalone web link may have a caption or consist of the URL just typed.
-// Code spans, relative note links and prose around a link keep their text alignment.
-func isWebLinkOnlyBlock(b *document.Block) bool {
-	if b == nil || (b.Kind != "paragraph" && b.Kind != "cell") {
-		return false
-	}
-	return onlyWebLinks(b.Runs)
-}
-
-func hasWebLink(b *document.Block) bool {
-	return slices.ContainsFunc(b.Runs, func(r document.Run) bool {
-		return r.Style.Link != "" || strings.Contains(r.Text, "://") || strings.Contains(r.Text, "www.")
-	})
-}
-
-func onlyWebLinks(runs []document.Run) bool {
-	linked := false
-	for _, run := range runs {
-		text := strings.TrimSpace(run.Text)
-		if text == "" {
-			continue
-		}
-		if run.Style.Code || run.Style.Kbd {
-			return false
-		}
-		if run.Style.Link != "" {
-			if !strings.HasPrefix(run.Style.Link, "https://") && !strings.HasPrefix(run.Style.Link, "http://") {
-				return false
-			}
-		} else if end, ok := scanMarkdownBareURL(text, 0); !ok || end != len(text) {
-			return false
-		}
-		linked = true
-	}
-	return linked
 }
 
 func labelHeight(l *ui.TextLayout) float32 {

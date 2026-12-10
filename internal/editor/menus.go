@@ -620,7 +620,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 						case "indent":
 							if b.Kind != "code" && b.Kind != "callout" && b.Kind != "rule" && b.Kind != "table" && b.Kind != "columns" {
 								defaultAlign := "left"
-								if b.Kind == "image" || isImageOnlyBlock(b) || isWebLinkOnlyBlock(b) {
+								if b.Kind == "image" || isImageOnlyBlock(b) {
 									defaultAlign = "center"
 								}
 								for _, a := range []struct{ key, label, value string }{{"al-l", i18n.T("左对齐"), "left"}, {"al-c", i18n.T("居中对齐"), "center"}, {"al-r", i18n.T("右对齐"), "right"}} {
@@ -779,7 +779,7 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 			})
 			sep()
 			defaultAlign := "left"
-			if leaf.Block.Kind == "image" || isImageOnlyBlock(leaf.Block) || isWebLinkOnlyBlock(leaf.Block) {
+			if leaf.Block.Kind == "image" || isImageOnlyBlock(leaf.Block) {
 				defaultAlign = "center"
 			}
 			curAlign := leaf.Block.Align

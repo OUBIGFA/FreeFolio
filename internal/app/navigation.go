@@ -767,8 +767,15 @@ func (p *navigationPanel) view(c *ui.Context) {
 			item := p.items[row.Index]
 			title := strings.TrimSuffix(path.Base(item.Path), path.Ext(item.Path))
 			selected := p.host.navigationCurrent() == item.Path || p.picked[item.Path]
+			sp := p.host.navigationSpace()
+			pinned := sp != nil && sp.IsPinned(item.Path)
+			// Pinned notes come first, tinted; a firmer line with more room
+			// below the last of them starts the other notes.
+			if row.Index > 0 && !pinned && sp != nil && sp.IsPinned(p.items[row.Index-1].Path) {
+				ui.Box(c.Key("pinned-divider")).Height(1).Margin(10, 4, 9, 4).Background(pinnedDivider(t))
+			}
 			var divider ui.Element
-			if row.Index > 0 {
+			if row.Index > 0 && (pinned || sp == nil || !sp.IsPinned(p.items[row.Index-1].Path)) {
 				divider = ui.Box(c.Key("divider")).Height(1).Margin(4, 12, 3, 12)
 			}
 			// The row above is filled when picked, or when hovered as it was
@@ -795,7 +802,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 						if renaming {
 							p.host.navigationRenameField(c)
 						} else if compact {
-							ui.Text(c, title).FontSize(14).FontWeight(500).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+							// Regular, as the summary rows: Segoe UI has no 500, so a
+							// medium weight drew Latin titles semibold beside regular
+							// Chinese ones.
+							ui.Text(c, title).FontSize(14).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 						} else {
 							ui.Text(c, title).FontSize(15.5).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 						}
@@ -843,6 +853,9 @@ func (p *navigationPanel) view(c *ui.Context) {
 				button.Background(t.Accent.Alpha(.10))
 			} else if button.Hovered() {
 				button.Background(t.SurfaceHover)
+				filled = true
+			} else if pinned {
+				button.Background(pinnedFill(t))
 				filled = true
 			}
 			button.Children(renderContent)

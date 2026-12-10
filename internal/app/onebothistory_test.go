@@ -375,3 +375,23 @@ func TestOneBotHistorySnapshot(t *testing.T) {
 		})
 	}
 }
+
+// A quote alone is a message: the send button is enabled and sending it
+// starts a turn carrying the quote, with no typed text.
+func TestOneBotSendsQuoteWithoutText(t *testing.T) {
+	a, tt := qaApp(t, &scripted{steps: []func(agent.Request) agent.Message{reply("已读取引用。")}})
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	sp := a.state.ActiveSpace()
+	a.qa.quotes = []oneBotQuote{{SpaceID: sp.ID, Path: "Welcome.md", Text: "引用的一段文字"}}
+	tt.Frame()
+	if err := tt.Click("发送 (Enter)"); err != nil {
+		t.Fatal(err)
+	}
+	s := a.qa.qaSession(sp.ID)
+	if len(s.turns) != 1 || len(s.turns[0].quotes) != 1 || a.qa.quotes != nil {
+		t.Fatalf("quote-only message not sent: turns=%d quotes=%v", len(s.turns), a.qa.quotes)
+	}
+	qaSettle(t, tt, s.turns[0])
+}

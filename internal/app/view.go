@@ -809,6 +809,20 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 			a.qa.toggleQA()
 		}
 		a.moreMenu(c)
+		// Where the file browser has "返回空间", the space offers the way back
+		// to the tabs it left, while it keeps them.
+		if a.filesAway != nil {
+			tip := a.withKey(i18n.T("返回文件浏览"), "file-mode")
+			var back ui.Element
+			if toolbar.LayoutBounds().W >= 560 {
+				back = shellAction(c, "return-files", iconBack, i18n.T("返回文件浏览")).Tooltip(tip)
+			} else {
+				back = iconButton(c, "return-files", iconBack, i18n.T("返回文件浏览"), tip, false)
+			}
+			if back.Shrink(0).Clicked() {
+				a.returnToFileMode()
+			}
+		}
 		// Closing the document, at the page's top-right corner, shows the
 		// space's home page; a split closes its panes from their own bars.
 		if a.doc != nil {

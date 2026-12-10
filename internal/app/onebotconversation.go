@@ -251,7 +251,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					}
 					ui.Text(c, ctxLabel).FontSize(11).TextColor(t.TextMuted.Alpha(0.68)).NoWrap().Padding(0, 8, 0, 0)
 				}
-				sendDisabled := strings.TrimSpace(ob.input) == "" && (ob.editMode || len(ob.attachments) == 0)
+				sendDisabled := strings.TrimSpace(ob.input) == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0)
 				if busy {
 					if qaRoundButton(c, "qa-stop", iconStop, i18n.T("停止"), false).Clicked() {
 						if task := ob.editTask; task != nil && (task.Running || task.Applying) {

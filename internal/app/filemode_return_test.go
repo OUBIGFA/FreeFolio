@@ -55,6 +55,18 @@ func TestFileModeShortcutReturnsToTabs(t *testing.T) {
 	if a.files != nil || a.doc != spaceDoc {
 		t.Fatal("the shortcut in the browser did not go back to the space")
 	}
+	// Where the browser shows "返回空间", the space shows the way back.
+	if err := tt.Click("返回文件浏览"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if a.files == nil || a.fileTabShown() != order[1] {
+		t.Fatalf("the button did not return to the tabs: shown %q", a.fileTabShown())
+	}
+	if err := tt.Click("返回空间"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
 	// A file opened from the system joins the kept tabs.
 	if !a.openSystemFile(externalFile(t, "丁.md", "# 丁\n")) || len(a.files.order) != 4 {
 		t.Fatalf("a newly opened file did not join the kept tabs: %v", a.files.order)
