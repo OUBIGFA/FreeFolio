@@ -19,6 +19,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfdoc"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
@@ -33,6 +34,7 @@ type documentExportHost interface {
 	backgroundResult(func() func())
 	refreshTree()
 	cachedRemoteImagePath(string) string
+	exportWatermark() watermark.Settings
 }
 
 type documentExports struct {
@@ -81,6 +83,12 @@ func (x *documentExports) start(d *document, kind string) {
 	x.cancel = cancel
 	copyTo := x.copyTo
 	x.copyTo = nil
+	// Image files carry the export watermark; a copy to the clipboard does
+	// not, as copies of board pictures do not.
+	mark := x.host.exportWatermark()
+	if copyTo != nil {
+		mark = watermark.Settings{}
+	}
 	x.open, x.busy, x.err, x.files = true, true, "", nil
 	var board *whiteboard.Scene
 	if d.board != nil {
@@ -302,7 +310,10 @@ func (x *documentExports) start(d *document, kind string) {
 						err = docx.ErrCancelled
 						break
 					}
-					im := plan.RenderPart(i)
+					var im image.Image = plan.RenderPart(i)
+					if im, err = editor.ApplyWatermark(im, mark); err != nil {
+						break
+					}
 					var out bytes.Buffer
 					ext := ".png"
 					if kind == "jpeg" {

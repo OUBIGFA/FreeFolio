@@ -815,6 +815,20 @@ func (b *Board) aiParamsFields(c *ui.Context, o BoardOptions, id string, n *whit
 	b.aiMainParamsFields(c, o, id, n)
 	b.aiLyricsField(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
 	b.aiComfySamplingParams(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+	b.aiPlacementField(c, o, id, n)
+}
+
+// aiPlacementField offers where an image node's finished results go: only
+// into the node, or also spread on the board beside it, grouped.
+func (b *Board) aiPlacementField(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
+	if !n.ImageHistory() {
+		return
+	}
+	aiPropSection(c, o, "结果放置")
+	value := strconv.FormatBool(n.Params.AutoSpread)
+	if v := aiChoiceControl(c, o, "auto-spread", "完成后自动铺开到白板", value, []string{"false", "true"}, translated("关闭", "开启"), b.ReadOnly || b.Scene.ElementByID(id).Locked); v != value {
+		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.AutoSpread = v == "true" })
+	}
 }
 
 func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
@@ -1162,6 +1176,9 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 		if (out.Kind == "text" || out.Kind == "image") && ui.Button(c.Key("place"), i18n.T("放到白板")).Clicked() {
 			b.placeAIOutput(id, o)
 		}
+		if out.Kind == "image" && len(n.BatchImages()) > 1 && ui.Button(c.Key("spread"), i18n.T("全部铺开")).Tooltip(i18n.T("把本次生成的全部图片放到白板并组合")).Disabled(b.ReadOnly).Clicked() {
+			b.spreadAIBatch(id, o)
+		}
 		if out.Kind == "audio" && out.Path != "" && o.AI.OpenFile != nil && ui.Button(c.Key("play-audio"), i18n.T("播放音频")).Clicked() {
 			o.AI.OpenFile(out.Path)
 		}
@@ -1314,6 +1331,9 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			}
 			if !b.ReadOnly && boardFlatButton(c, "board-ai-place", i18n.T("放到白板"), false, st).Height(26).Clicked() {
 				b.placeAIOutput(e.ID, o)
+			}
+			if out.Kind == "image" && !b.ReadOnly && len(n.BatchImages()) > 1 && boardFlatButton(c, "board-ai-spread", i18n.T("全部铺开"), false, st).Height(26).Tooltip(i18n.T("把本次生成的全部图片放到白板并组合")).Clicked() {
+				b.spreadAIBatch(e.ID, o)
 			}
 		}
 	})

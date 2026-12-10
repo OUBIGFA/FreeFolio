@@ -188,7 +188,11 @@ func BoardSVG(scene *whiteboard.Scene, o BoardOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return whiteboard.ExportSVG(scene, whiteboard.SVGOptions{EmbedScene: true, FontCSS: css, ResolveImage: func(f *whiteboard.FileData) (string, error) {
+	overlay, err := watermarkSVG(o.Watermark)
+	if err != nil {
+		return "", err
+	}
+	return whiteboard.ExportSVG(scene, whiteboard.SVGOptions{EmbedScene: true, FontCSS: css, Overlay: overlay, ResolveImage: func(f *whiteboard.FileData) (string, error) {
 		if f.DataURL != "" {
 			return f.DataURL, nil
 		}

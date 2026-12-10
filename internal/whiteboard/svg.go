@@ -13,6 +13,9 @@ type SVGOptions struct {
 	Padding      float64
 	ResolveImage func(*FileData) (string, error)
 	FontCSS      string
+	// Overlay returns markup drawn over the whole drawing, given its view
+	// box, such as an export watermark.
+	Overlay func(x, y, w, h float64) string
 }
 
 func FontName(id int) string {
@@ -205,6 +208,10 @@ func ExportSVG(s *Scene, o SVGOptions) (string, error) {
 		if e.FrameID != "" {
 			out.WriteString("</g>")
 		}
+	}
+	if o.Overlay != nil {
+		// Drawn last, over every element, as an export watermark.
+		out.WriteString(o.Overlay(b.X, b.Y, b.W, b.H))
 	}
 	out.WriteString("</svg>")
 	return out.String(), nil

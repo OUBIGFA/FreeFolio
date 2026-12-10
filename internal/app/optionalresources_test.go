@@ -374,3 +374,37 @@ func TestSettingsTabsHaveIcons(t *testing.T) {
 		}
 	}
 }
+
+// Resource rows mark whether they suit this machine from the detected GPU
+// and the resource folder's free space; the overview shows memory and disk.
+func TestResourceRowsMarkMachineFit(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 1600)
+	a.resources.gpuChecked, a.resources.gpuDone, a.resources.gpuFound = true, true, true
+	a.resources.gpu = localresource.GPUInfo{Name: "NVIDIA GeForce RTX 4060", VRAMMiB: 8188}
+	a.openSettings(tabResources)
+	a.resources.tab = 1
+	settle(tt)
+	if !a.resources.machineKnown {
+		t.Fatal("memory and disk were not read with the inspection")
+	}
+	if !tt.HasText("内存与磁盘") {
+		t.Fatalf("overview misses memory and disk: %q", tt.Texts())
+	}
+	if got := hostSummary(localresource.HostInfo{RAMBytes: 32 << 30, DiskFreeBytes: 120 << 30, DiskKnown: true}); got != "内存 32 GB · 资源目录剩余 120.00 GiB" {
+		t.Fatalf("summary %q", got)
+	}
+	if got := hostSummary(localresource.HostInfo{}); got != "内存未知 · 资源目录剩余空间未知" {
+		t.Fatalf("unknown summary %q", got)
+	}
+	a.resources.machine = localresource.HostInfo{RAMBytes: 32 << 30, DiskFreeBytes: 500 << 30, DiskKnown: true}
+	tt.Frame()
+	if !tt.HasText("适合本机") || !tt.HasText("显存不足") {
+		t.Fatalf("8 GB card should fit some image models and not others: %q", tt.Texts())
+	}
+	a.resources.machine.DiskFreeBytes = 1 << 20
+	tt.Frame()
+	if !tt.HasText("磁盘空间不足") {
+		t.Fatal("a full disk is not marked")
+	}
+}

@@ -427,6 +427,7 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	}
 	// Board pictures decode whole before shrinking: memTrim returns that.
 	o.OpenFonts = a.fonts.openBoardFonts
+	o.ExportImages = a.exportBoardImages
 	o.ImageDecoded = func() { imageDecodesDone.Add(1) }
 	// Only a board document owns its results' paths; a Markdown document's
 	// embedded preview gets no AI tools.
@@ -687,14 +688,16 @@ func (a *App) exportBoard(d *document, format string) {
 		return
 	}
 	scene := d.board.Scene.Clone()
+	// Exported pictures carry the watermark set in the settings.
+	marked := editor.BoardOptions{Watermark: a.prefs.Watermark}
 	work := func() ([]byte, error) {
 		if format == "canvas" {
 			return whiteboard.ExportCanvas(scene)
 		}
 		if format == "png" {
-			return editor.BoardPNG(scene, editor.BoardOptions{})
+			return editor.BoardPNG(scene, marked)
 		}
-		text, err := editor.BoardSVG(scene, editor.BoardOptions{})
+		text, err := editor.BoardSVG(scene, marked)
 		return []byte(text), err
 	}
 	done := func(data []byte, err error) {

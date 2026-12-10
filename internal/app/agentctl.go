@@ -70,7 +70,13 @@ func decodeParams(raw json.RawMessage, dst any) error {
 	return json.Unmarshal(trimmed, dst)
 }
 
+// handleControl runs one control request; a write with a requestId runs
+// once however often the agent retries it (runControlOnce).
 func (a *App) handleControl(req ControlRequest) (any, error) {
+	return a.runControlOnce(req, func() (any, error) { return a.dispatchControl(req) })
+}
+
+func (a *App) dispatchControl(req ControlRequest) (any, error) {
 	a.controlRead = make(map[place]string)
 	defer func() { a.controlRead = nil }()
 	switch strings.TrimSpace(req.Action) {

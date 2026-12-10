@@ -592,9 +592,15 @@ func (b *Board) contextMenu(m *ui.Menu, o BoardOptions) {
 		items(sub, [][2]string{{"copy-style", "复制样式"}}, false)
 		items(sub, [][2]string{{"paste-style", "粘贴样式"}, {"bind-text", "绑定文字"}, {"unbind-text", "解除文字绑定"}, {"wrap-text", "添加文字容器"}, {"auto-text", "文字自动宽度"}, {"edit-line", "编辑折点"}, {"crop", "裁剪图片"}, {"frame", "由选区创建画框"}, {"remove-frame", "移出画框"}}, true)
 		items(sub, [][2]string{{"select-frame", "选择画框内容"}}, false)
+		b.gridMenu(sub, o)
 	})
 	m.Submenu(i18n.T("复制与导出"), func(sub *ui.Menu) {
 		items(sub, [][2]string{{"copy-svg", "复制为 SVG"}, {"copy-png", "复制为 PNG"}, {"copy-text", "复制文字"}}, false)
+		if o.ExportImages != nil {
+			if n := len(b.exportableImages(o)); n > 0 && sub.Item(fmt.Sprintf(i18n.T("导出所选图片（%d）"), n)).Chosen() {
+				b.ExportSelectedImages(o)
+			}
+		}
 	})
 	if o.AI != nil && !b.ReadOnly {
 		m.Submenu(i18n.T("添加 AI 节点"), func(sub *ui.Menu) { b.aiNodeGroupsContextMenu(sub, o) })

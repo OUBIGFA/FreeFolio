@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"image"
 	"image/png"
 	"math"
 	"strconv"
@@ -523,9 +524,13 @@ func BoardPNG(scene *whiteboard.Scene, o BoardOptions) ([]byte, error) {
 	b.Zoom = scale
 	b.PanX = -bounds.X * scale
 	b.PanY = -bounds.Y * scale
-	img := ui.Render(func(c *ui.Context) {
+	var img image.Image = ui.Render(func(c *ui.Context) {
 		ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) { b.paint(p, r, false, false) })
 	}, w, h, 1)
+	img, err := ApplyWatermark(img, o.Watermark)
+	if err != nil {
+		return nil, err
+	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return nil, err

@@ -45,6 +45,8 @@ type whiteboardAIHost interface {
 	providerFactory() func(agent.Settings) agent.Provider
 	readAIKeys() (aiKeyring, error)
 	savePrefs()
+	trashItem(p string) error
+	voiceLibrary() *voiceLibraryState
 	window() *mygo.Window
 	writeAssetFor(d *document, dir, name string, data []byte) (string, error)
 }
@@ -316,6 +318,7 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 	ai.Import3D = func() { wa.pickBoard3D(d, "") }
 	ai.Replace3D = func(nodeID string) { wa.pickBoard3D(d, nodeID) }
 	ai.PickReferenceAudio = func(nodeID string) { wa.pickReferenceAudio(d, nodeID) }
+	wa.wireVoices(d, ai)
 	ai.CopySVG = func(rel string, done func(string, error)) { wa.copySVG(d, rel, read, done) }
 	ai.ReplaceImage = func(nodeID string) { wa.host.pickBoardNodeImage(d, nodeID) }
 	ai.OpenImage = func(id string, edit bool) { wa.host.imageWindows().openBoardImage(d, id, edit) }

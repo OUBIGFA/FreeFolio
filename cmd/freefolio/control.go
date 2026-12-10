@@ -28,6 +28,9 @@ const cliUsage = `Usage:
   freefolio skill [print|install|mcp]      Print or install SKILL.md and MCP config for local AI agents
   freefolio mcp                            Run stdio Model Context Protocol (MCP) server
   freefolio ask [flags] "question"         Ask the read-only Space QA agent a question
+
+Write commands of space, doc, board and db accept -request-id <id>: a retry
+with the same id and flags returns the first result instead of writing again.
 `
 
 func dispatchCLI(args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Writer) (int, bool) {
@@ -58,16 +61,55 @@ func dispatchCLI(args []string, cfg app.Config, stdin io.Reader, stdout, stderr 
 		return runSkill(args[1:], stdout, stderr), true
 	case "status":
 		return runStatus(args[1:], cfg, stdout, stderr), true
-	case "space", "spaces":
-		return runSpace(args[1:], cfg, stdout, stderr), true
-	case "doc", "docs":
-		return runDoc(args[1:], cfg, stdin, stdout, stderr), true
-	case "board", "whiteboard":
-		return runBoard(args[1:], cfg, stdin, stdout, stderr), true
-	case "db", "database":
-		return runDB(args[1:], cfg, stdin, stdout, stderr), true
+	case "space", "spaces", "doc", "docs", "board", "whiteboard", "db", "database":
+		rest, id, err := takeRequestID(args[1:])
+		if err != nil {
+			fmt.Fprintln(stderr, "freefolio:", err)
+			return 2, true
+		}
+		cliRequestID = id
+		return runResource(args[0], rest, cfg, stdin, stdout, stderr), true
 	default:
 		return 0, false
+	}
+}
+
+// cliRequestID is the -request-id of the current write command, sent with
+// its params so that a retried write runs once (see app.runControlOnce).
+var cliRequestID string
+
+// takeRequestID removes -request-id / --request-id, with "=value" or the next
+// argument as its value, from args.
+func takeRequestID(args []string) (rest []string, id string, err error) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		name, val, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") || name != "request-id" {
+			rest = append(rest, a)
+			continue
+		}
+		if !hasVal {
+			if i+1 >= len(args) {
+				return nil, "", errors.New("-request-id needs a value")
+			}
+			i++
+			val = args[i]
+		}
+		id = val
+	}
+	return rest, id, nil
+}
+
+func runResource(name string, args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Writer) int {
+	switch name {
+	case "space", "spaces":
+		return runSpace(args, cfg, stdout, stderr)
+	case "doc", "docs":
+		return runDoc(args, cfg, stdin, stdout, stderr)
+	case "board", "whiteboard":
+		return runBoard(args, cfg, stdin, stdout, stderr)
+	default:
+		return runDB(args, cfg, stdin, stdout, stderr)
 	}
 }
 
@@ -929,6 +971,9 @@ func runDB(args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Wri
 }
 
 func execAndPrint(cfg app.Config, action string, params any, asJSON bool, stdout, stderr io.Writer) int {
+	if m, ok := params.(map[string]any); ok && cliRequestID != "" {
+		m["requestId"] = cliRequestID
+	}
 	res, live, err := app.ExecuteControl(context.Background(), cfg, app.ControlRequest{
 		Action: action,
 		Params: mustJSON(params),

@@ -15,6 +15,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -29,6 +30,7 @@ type boardImageHost interface {
 	makeWindow(title string, view func(*ui.Context), close func() bool) windowHandle
 	markSelfWrite(full string)
 	retireClosedDocuments(candidates ...*document)
+	exportWatermark() watermark.Settings
 }
 
 // boardImageFeature keeps the whiteboard image viewer and annotator windows.
@@ -181,8 +183,17 @@ func (bi *boardImageFeature) redrawBoardImage(w *boardImageWindow) {
 	}
 }
 
-func saveBoardImageCopy(rel string, read func(string) ([]byte, error), choose func(string) (string, error)) error {
-	dest, err := choose(path.Base(unescapeImagePath(rel)))
+// saveBoardImageCopy saves the original picture, or with the export
+// watermark when one is set: a marked JPEG stays JPEG and anything else
+// becomes PNG, so the suggested name takes the extension it will have.
+func saveBoardImageCopy(rel string, read func(string) ([]byte, error), choose func(string) (string, error), mark watermark.Settings) error {
+	name := path.Base(unescapeImagePath(rel))
+	if mark.Active() {
+		if ext := strings.ToLower(path.Ext(name)); ext != ".png" && ext != ".jpg" && ext != ".jpeg" {
+			name = strings.TrimSuffix(name, path.Ext(name)) + ".png"
+		}
+	}
+	dest, err := choose(name)
 	if err != nil || dest == "" {
 		return err
 	}
@@ -190,15 +201,19 @@ func saveBoardImageCopy(rel string, read func(string) ([]byte, error), choose fu
 	if err != nil {
 		return err
 	}
+	if data, _, err = editor.WatermarkFile(data, mark); err != nil {
+		return err
+	}
 	return fsutil.WriteFileAtomic(dest, data, 0644)
 }
 
 func (bi *boardImageFeature) saveBoardImageAs(parent *mygo.Window, rel string, read func(string) ([]byte, error), done func(error)) {
 	title := i18n.T("图片另存为")
+	mark := bi.host.exportWatermark()
 	bi.host.backgroundResult(func() func() {
 		err := saveBoardImageCopy(rel, read, func(name string) (string, error) {
 			return mygo.Dialog.Save(mygo.SaveDialogOptions{Parent: parent, Title: title, DefaultPath: name})
-		})
+		}, mark)
 		return func() { done(err) }
 	})
 }

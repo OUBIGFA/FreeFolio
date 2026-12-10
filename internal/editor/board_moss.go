@@ -3,6 +3,7 @@ package editor
 import (
 	"fmt"
 	"path"
+	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -20,8 +21,26 @@ func (b *Board) SetAIReferenceAudio(id, rel string) error {
 	if n == nil || n.Connection != "local-moss" {
 		return fmt.Errorf("select a MOSS speech node")
 	}
-	b.updateAINode(b.options, id, func(n *whiteboard.AINode) { n.Params.ReferenceAudio = rel })
+	b.updateAINode(b.options, id, func(n *whiteboard.AINode) { n.Params.ReferenceAudio, n.Params.ReferenceVoice = rel, "" })
 	return nil
+}
+
+// SetAIReferenceVoice makes rel, the board's copy of the library voice
+// name, the node's reference audio in one undoable edit.
+func (b *Board) SetAIReferenceVoice(id, rel, name string) error {
+	if err := b.SetAIReferenceAudio(id, rel); err != nil {
+		return err
+	}
+	b.updateAINode(b.options, id, func(n *whiteboard.AINode) { n.Params.ReferenceVoice = name })
+	return nil
+}
+
+// NameAIReferenceVoice records that the node's reference audio is now the
+// library voice name, as after saving it there. The recording is unchanged.
+func (b *Board) NameAIReferenceVoice(id, name string) {
+	if e := b.Scene.ElementByID(id); e != nil && !e.Locked && !b.ReadOnly {
+		b.updateAINode(b.options, id, func(n *whiteboard.AINode) { n.Params.ReferenceVoice = name })
+	}
 }
 
 func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, inline, disabled bool) {
@@ -43,7 +62,9 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 			return
 		}
 		ui.Column(c).Gap(8).Children(func() {
-			if n.Params.ReferenceAudio != "" {
+			if n.Params.ReferenceVoice != "" {
+				ui.Text(c, fmt.Sprintf(i18n.T("音色库：%s"), n.Params.ReferenceVoice)).FontSize(12).SingleLine()
+			} else if n.Params.ReferenceAudio != "" {
 				ui.Text(c, path.Base(n.Params.ReferenceAudio)).FontSize(12).SingleLine()
 			}
 			ui.Row(c).Gap(8).Wrap().Children(func() {
@@ -57,7 +78,72 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 			ui.Text(c, i18n.T("参考音频支持 WAV、FLAC、MP3，最长 60 秒；长文本自动分段")).FontSize(12).TextColor(o.Theme.TextMuted)
 		})
 	})
+	b.aiVoiceLibrary(c, o, id, n, disabled)
 	b.aiLocalSeed(c, o, id, n, disabled)
+}
+
+// aiVoiceLibrary lets a speech node reuse a saved voice by name, play it,
+// remove it, or save its current reference audio under a name. A linked
+// reference audio wins over both, as it does over the presets.
+func (b *Board) aiVoiceLibrary(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+	if o.AI == nil || o.AI.Voices == nil || n.LinkAt("reference") != "" {
+		return
+	}
+	s := b.aiState()
+	voices := o.AI.Voices()
+	aiField(c, "voice-library", "音色库", func(bool) {
+		ui.Column(c).Gap(8).WidthPercent(100).Children(func() {
+			if len(voices) == 0 {
+				ui.Text(c, i18n.T("还没有保存的音色，选择参考音频后可保存到音色库")).FontSize(12).TextColor(o.Theme.TextMuted)
+			} else {
+				ids, labels := make([]string, len(voices)), make([]string, len(voices))
+				picked := voices[0].ID
+				for i, v := range voices {
+					ids[i] = v.ID
+					labels[i] = fmt.Sprintf(i18n.T("%s（%.0f 秒）"), v.Name, v.Seconds)
+					if v.ID == s.voice {
+						picked = v.ID
+					}
+				}
+				s.voice = picked
+				if v := aiParamChoice(c, o, "voice-pick", "已保存的音色", picked, ids, labels, false); v != picked {
+					s.voice = v
+				}
+				ui.Row(c).Gap(8).Wrap().Children(func() {
+					if o.AI.UseVoice != nil && ui.Button(c.Key("voice-use"), i18n.T("使用此音色")).Disabled(disabled).Clicked() {
+						o.AI.UseVoice(id, s.voice)
+					}
+					if o.AI.PreviewVoice != nil && ui.Button(c.Key("voice-play"), i18n.T("试听")).Clicked() {
+						o.AI.PreviewVoice(s.voice)
+					}
+					if o.AI.DeleteVoice != nil && ui.Button(c.Key("voice-delete"), i18n.T("从音色库删除")).Tooltip(i18n.T("录音移到系统回收站，已使用此音色的白板不受影响")).Clicked() {
+						o.AI.DeleteVoice(s.voice)
+						s.voice = ""
+					}
+				})
+			}
+			if n.Params.ReferenceAudio == "" || n.Params.ReferenceVoice != "" || o.AI.SaveVoice == nil {
+				return
+			}
+			ui.Row(c).Gap(8).AlignItems(ui.Center).WidthPercent(100).Children(func() {
+				ui.TextInput(c.Key("voice-name"), &s.voiceName).Placeholder(i18n.T("音色名称，如「旁白」")).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("音色名称"))
+				if ui.Button(c.Key("voice-save"), i18n.T("保存到音色库")).Disabled(disabled || strings.TrimSpace(s.voiceName) == "").Clicked() {
+					name := s.voiceName
+					s.voiceErr = ""
+					o.AI.SaveVoice(id, name, func(err error) {
+						if err != nil {
+							s.voiceErr = err.Error()
+							return
+						}
+						s.voiceName = ""
+					})
+				}
+			})
+			if s.voiceErr != "" {
+				ui.Text(c, s.voiceErr).FontSize(12).TextColor(o.Theme.Danger)
+			}
+		})
+	})
 }
 func (b *Board) aiLocalSeed(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	seed := -1.0

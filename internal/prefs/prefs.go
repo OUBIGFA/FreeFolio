@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 )
 
 // CurrentVersion is the version of prefs.json this FreeFolio writes.
@@ -60,7 +61,9 @@ import (
 // Version 35 adds optional OneBot assistants. Older preferences start with none.
 // Version 36 adds Files.NoWheelTabs; zero keeps the wheel over the file
 // browser's title bar switching tabs, so version 35 migrates unchanged.
-const CurrentVersion = 36
+// Version 37 adds Watermark; zero leaves exports unmarked, so version 36
+// migrates unchanged.
+const CurrentVersion = 37
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -211,6 +214,8 @@ type Prefs struct {
 	// Files are the file browser's choices, the mode of loose files opened
 	// outside any space.
 	Files Files `json:"files,omitzero"`
+	// Watermark marks exported pictures; off unless the user turns it on.
+	Watermark watermark.Settings `json:"watermark,omitzero"`
 }
 
 // Files are named so that their zero values are the defaults: the browser

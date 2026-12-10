@@ -48,8 +48,26 @@ var toolAction = map[string]string{
 	"database_records":       "database.records",
 }
 
+// writeTools change Spaces, documents, whiteboards or databases; they take
+// an optional requestId so that a retried call runs once.
+var writeTools = map[string]bool{
+	"space_create": true, "space_update": true, "space_switch": true, "space_remove": true,
+	"doc_create": true, "doc_edit": true, "doc_organize": true, "doc_delete": true,
+	"whiteboard_write": true, "database_schema": true, "database_records": true,
+}
+
 // Tools returns the full list of MCP tools exposed by FreeFolio.
 func Tools() []Tool {
+	tools := baseTools()
+	for _, t := range tools {
+		if writeTools[t.Name] {
+			t.InputSchema["properties"].(map[string]any)["requestId"] = strProp("Optional unique id for this call, such as a UUID. Retrying after a timeout or dropped connection with the same requestId and arguments returns the first result, marked replayed, instead of writing again. Reusing it with different arguments fails.")
+		}
+	}
+	return tools
+}
+
+func baseTools() []Tool {
 	return []Tool{
 		{
 			Name:        "freefolio_status",

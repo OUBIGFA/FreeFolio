@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"image"
@@ -35,6 +36,7 @@ type publishingHost interface {
 	appConfig() Config
 	cachedRemoteImagePath(string) string
 	trashItem(string) error
+	exportWatermark() watermark.Settings
 }
 type publishingPanel struct {
 	host                                                               publishingHost
@@ -365,10 +367,16 @@ func (p *publishingPanel) save(kind string) {
 			return
 		}
 		var out bytes.Buffer
-		if kind == "jpg" {
-			err = jpeg.Encode(&out, p.image, &jpeg.Options{Quality: 95})
-		} else {
-			err = png.Encode(&out, p.image)
+		// The saved picture carries the export watermark; the preview
+		// shows the card as it is.
+		img, markErr := editor.ApplyWatermark(p.image, p.host.exportWatermark())
+		switch {
+		case markErr != nil:
+			err = markErr
+		case kind == "jpg":
+			err = jpeg.Encode(&out, img, &jpeg.Options{Quality: 95})
+		default:
+			err = png.Encode(&out, img)
 		}
 		data = out.Bytes()
 	}

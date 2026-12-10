@@ -143,10 +143,14 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						}
 						if simple {
 							b.aiMainParamsFields(c, o, id, n)
+							b.aiPlacementField(c, o, id, n)
 						}
 					})
 					if !simple {
-						column("settings-parameters", func() { b.aiMainParamsFields(c, o, id, n) })
+						column("settings-parameters", func() {
+							b.aiMainParamsFields(c, o, id, n)
+							b.aiPlacementField(c, o, id, n)
+						})
 						if details {
 							column("settings-details", func() {
 								if n.Role == whiteboard.AI3D {

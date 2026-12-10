@@ -260,6 +260,10 @@ EOF
 ` + cmd + ` db embed -space "研发规范" -db "任务看板.db.md" -view "状态看板" -doc "Q4 规划.md"
 ` + "```" + `
 
+### Safe Retries
+
+Give every write a fresh ` + "`requestId`" + ` (MCP argument) or ` + "`-request-id`" + ` (CLI flag), such as a UUID. After a timeout or dropped connection, check the real state or retry with the same id and arguments: FreeFolio returns the first result marked ` + "`\"replayed\": true`" + ` instead of writing twice. Ids are kept for 24 hours; reusing one with different arguments fails.
+
 ---
 
 `)

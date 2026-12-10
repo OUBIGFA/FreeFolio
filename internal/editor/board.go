@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 	_ "golang.org/x/image/bmp"
@@ -63,12 +64,18 @@ type BoardOptions struct {
 	OpenFonts         func()
 	OfferUndo         func(title, name string, undo func())
 	Dispatch          func(func())
-	ImageDecoded      func() // after each picture Dispatch's loads decode, on their goroutine
-	ResolveFile       func(*whiteboard.FileData) ([]byte, error)
-	UserLibrary       func() []whiteboard.LibraryItem
-	SaveLibrary       func([]whiteboard.LibraryItem)
-	ImportLibrary     func(func([]whiteboard.LibraryItem, error))
-	ExportLibrary     func([]whiteboard.LibraryItem)
+	// ExportImages saves the selected pictures, as the board read them, to
+	// a place the user picks; nil hides "导出所选图片".
+	ExportImages func([]BoardExportImage)
+	// Watermark marks pictures exported with BoardPNG and BoardSVG; the
+	// zero value adds none, as for copies to the clipboard.
+	Watermark     watermark.Settings
+	ImageDecoded  func() // after each picture Dispatch's loads decode, on their goroutine
+	ResolveFile   func(*whiteboard.FileData) ([]byte, error)
+	UserLibrary   func() []whiteboard.LibraryItem
+	SaveLibrary   func([]whiteboard.LibraryItem)
+	ImportLibrary func(func([]whiteboard.LibraryItem, error))
+	ExportLibrary func([]whiteboard.LibraryItem)
 	// AI runs the board's AI nodes; nil hides the AI tools.
 	AI *BoardAI
 }

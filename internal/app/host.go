@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"image"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -485,8 +487,24 @@ func (a *App) chatGPT() *chatGPTState    { return &a.chatgpt }
 func (a *App) activeTree() []*vault.Node { return a.tree }
 func (a *App) docNodes() []*vault.Node   { return a.docs }
 func (a *App) trashBin() *trashbin.Bin   { return &a.bin }
-func (a *App) windowWidth() float32      { return a.winW }
-func (a *App) consumeDragGrab()          { a.dragGrab.consumed = true }
+
+// exportWatermark is the watermark exported pictures get.
+func (a *App) exportWatermark() watermark.Settings {
+	if a.prefs == nil {
+		return watermark.Settings{}
+	}
+	return a.prefs.Watermark
+}
+
+// voiceLibrary is the voice library in the configuration directory.
+func (a *App) voiceLibrary() *voiceLibraryState {
+	if a.voices.lib.Dir == "" {
+		a.voices.lib.Dir = filepath.Join(a.cfg.ConfigDir, "voices")
+	}
+	return &a.voices
+}
+func (a *App) windowWidth() float32 { return a.winW }
+func (a *App) consumeDragGrab()     { a.dragGrab.consumed = true }
 
 // filePicker is the test hook that replaces the system file dialog.
 func (a *App) filePicker() func(done func(paths []string)) { return a.pickFiles }

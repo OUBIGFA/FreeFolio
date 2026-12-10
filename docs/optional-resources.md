@@ -4,6 +4,9 @@
 
 「硬件与保存位置」位于页面顶部，由七个标签页共用：
 
+页面顶部显示本机显卡、内存与资源目录所在磁盘的剩余空间。显卡显存达到资源标注的最低显存时，资源行标为「适合本机」，不足时标为「显存不足」；尚需下载的文件（含未下载的底模与依赖）超过剩余空间时标为「磁盘空间不足」。标记只依据检测到的 NVIDIA 显存（经 `nvidia-smi`）和下载体积，不推断速度或画质；未检测到显卡或资源未标注显存时不显示显存标记。下载、删除或更换目录后重新检测磁盘空间。
+
+
 - **本地模型**：无需 ComfyUI 的抠图模型、运行库、Real-ESRGAN Vulkan 和 [AutoRemesher 四边面重拓扑](retopology.md)。
 - **ComfyUI 模型**：引擎设置下方按「图像生成 / 抠图 / 图层拆分 / 图片转 SVG / 3D 生成」分组，点击标签只显示对应用途的模型。3D 生成包含 [Hunyuan3D 2.1 几何模型](hunyuan3d.md)，以及 [TRELLIS.2 和 Pixal3D](trellis2.md) 带贴图模型。
 - **ComfyUI 增强**：SeedVR2 7B Sharp / 3B INT8 与 ComfyUI 原生 Real-ESRGAN Anime 6B。

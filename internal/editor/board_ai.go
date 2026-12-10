@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -51,7 +52,20 @@ type BoardAI struct {
 	ReplaceImage       func(nodeID string)
 	SaveImage          func(rel string)
 	PickReferenceAudio func(nodeID string)
-	CopySVG            func(rel string, done func(string, error))
+	// Voices lists the voice library for speech nodes that clone a voice,
+	// newest first; nil hides the library.
+	Voices func() []BoardVoice
+	// UseVoice copies a library voice into the board's attachments and makes
+	// it the node's reference audio.
+	UseVoice func(nodeID, voiceID string)
+	// SaveVoice adds the node's reference audio to the library under name;
+	// done reports the outcome on the main thread.
+	SaveVoice func(nodeID, name string, done func(error))
+	// PreviewVoice plays a library voice in the system's player.
+	PreviewVoice func(voiceID string)
+	// DeleteVoice moves a library voice's recording to the system's trash.
+	DeleteVoice func(voiceID string)
+	CopySVG     func(rel string, done func(string, error))
 	// Models are the models that can run a node of the role.
 	Models func(role whiteboard.AIRole) []BoardAIModel
 	// Unavailable explains why a model-backed sidebar node cannot be inserted.
@@ -234,6 +248,15 @@ type boardAIState struct {
 	inlineFocused    string
 	focusInstruction bool
 	hoverTextArea    bool
+	// voice is the voice-library row the speech settings have picked, and
+	// voiceName the name typed to save the node's reference audio.
+	voice, voiceName, voiceErr string
+}
+
+// BoardVoice is a voice-library entry as the board lists it.
+type BoardVoice struct {
+	ID, Name string
+	Seconds  float64
 }
 
 type boardAICardText struct {
@@ -1294,6 +1317,11 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 			b.writeAIText(e, &n, res.text)
 		}
 	})
+	if n.Params.AutoSpread && len(n.BatchImages()) > 0 {
+		// A separate step: undo takes the spread pictures back first and
+		// leaves the result in the node.
+		b.spreadAIBatch(id, o)
+	}
 }
 
 // writeAIText also puts a text node's result where its settings say: over
@@ -1368,6 +1396,77 @@ func (b *Board) placeAIOutput(id string, o BoardOptions) {
 			whiteboard.Touch(img)
 		})
 	}
+}
+
+// aiSpreadCell is the longest side, in scene units, of one picture of a
+// spread batch; aiSpreadGap the space between them.
+const (
+	aiSpreadCell = 480
+	aiSpreadGap  = 24
+)
+
+// spreadAIBatch places every image of the shown run on the board to the
+// right of the node, in a near-square grid in their order, as ordinary
+// pictures embedded in the scene. Two or more are grouped and named after
+// the run. It is one undo step, and the node's results stay as they are.
+func (b *Board) spreadAIBatch(id string, o BoardOptions) {
+	node := b.Scene.ElementByID(id)
+	n := b.aiNode(node)
+	if n == nil || b.ReadOnly || o.AI == nil || o.AI.ReadFile == nil {
+		return
+	}
+	batch := n.BatchImages()
+	if len(batch) == 0 {
+		return
+	}
+	type picture struct {
+		data []byte
+		mime string
+		w, h float64
+	}
+	pics := make([]picture, 0, len(batch))
+	for _, i := range batch {
+		data, err := o.AI.ReadFile(n.Outputs[i].Path)
+		if err != nil {
+			b.err = err
+			return
+		}
+		cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			b.err = err
+			return
+		}
+		mime := "image/" + format
+		scale := math.Min(1, aiSpreadCell/math.Max(float64(cfg.Width), float64(cfg.Height)))
+		pics = append(pics, picture{data: data, mime: mime, w: float64(cfg.Width) * scale, h: float64(cfg.Height) * scale})
+	}
+	cols := int(math.Ceil(math.Sqrt(float64(len(pics)))))
+	var cellW, cellH float64
+	for _, p := range pics {
+		cellW, cellH = math.Max(cellW, p.w), math.Max(cellH, p.h)
+	}
+	run := n.Outputs[batch[0]].Run
+	x0, y0 := node.X+node.W+100, node.Y
+	b.edit(o, func() {
+		ids := make([]string, 0, len(pics))
+		for i, p := range pics {
+			// Each picture is centred in its cell, so mixed sizes still line up.
+			x := x0 + float64(i%cols)*(cellW+aiSpreadGap) + (cellW-p.w)/2
+			y := y0 + float64(i/cols)*(cellH+aiSpreadGap) + (cellH-p.h)/2
+			fileID := digest(p.data)
+			e := whiteboard.NewElement(whiteboard.KindImage, x, y, p.w, p.h)
+			e.FileID, e.Status = fileID, "saved"
+			b.Scene.Files[fileID] = &whiteboard.FileData{ID: fileID, MIMEType: p.mime, DataURL: "data:" + p.mime + ";base64," + base64.StdEncoding.EncodeToString(p.data)}
+			b.Scene.Elements = append(b.Scene.Elements, e)
+			ids = append(ids, e.ID)
+		}
+		if len(ids) > 1 {
+			if g := b.Scene.Group(ids); g != "" {
+				b.Scene.RenameGroup(g, fmt.Sprintf(i18n.T("第 %d 次生成"), run))
+			}
+		}
+		b.selectIDs(ids)
+	})
 }
 
 // flushAIEdit ends the properties panel's typing session as one undo step.

@@ -68,6 +68,10 @@ type resourceState struct {
 	gpuDone    bool
 	gpuFound   bool
 	gpu        localresource.GPUInfo
+	// machine is memory and free disk space, read with each inspection so the
+	// space left follows downloads and removals; hostKnown once read.
+	machine      localresource.HostInfo
+	machineKnown bool
 
 	comfy        *localresource.ComfyManager
 	comfyURL     string
@@ -284,6 +288,7 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 	packs := append(append([]localresource.ResourcePack(nil), localresource.ComfyPacks...), localresource.ASRModels...)
 	engineDir := rs.host.preferences().ComfyUI.Dir
 	rs.host.backgroundResult(func() func() {
+		host := localresource.DetectHost(root)
 		installed := map[string]bool{}
 		for _, item := range items {
 			installed[item.ID] = localresource.Present(root, item)
@@ -311,6 +316,7 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 		return func() {
 			if state.dir == root && state.inspection == inspection {
 				state.installed = installed
+				state.machine, state.machineKnown = host, true
 			}
 		}
 	})
@@ -487,6 +493,20 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 	})
 }
 
+// hostSummary describes memory and the free space of the resource folder's
+// disk, naming what could not be read.
+func hostSummary(h localresource.HostInfo) string {
+	ram := i18n.T("内存未知")
+	if h.RAMBytes > 0 {
+		ram = fmt.Sprintf(i18n.T("内存 %d GB"), (h.RAMBytes+1<<29)>>30)
+	}
+	disk := i18n.T("资源目录剩余空间未知")
+	if h.DiskKnown {
+		disk = fmt.Sprintf(i18n.T("资源目录剩余 %s"), formatResourceBytes(int64(h.DiskFreeBytes)))
+	}
+	return ram + " · " + disk
+}
+
 func formatResourceBytes(n int64) string {
 	if n >= 1<<30 {
 		return fmt.Sprintf("%.2f GiB", float64(n)/(1<<30))
@@ -577,6 +597,9 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 					if badgeText != "" {
 						resourceStatusBadge(c, badgeText, badgeAccent)
 					}
+					if text, tone := rs.packFitBadge(pack, installed); text != "" {
+						settingsBadge(c, text, tone)
+					}
 					if installed {
 						resourceStatusBadge(c, i18n.T("已下载"), true)
 					}
@@ -621,6 +644,47 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 			settingsBanner(c, "err", job.err.Error(), "danger", nil)
 		}
 	})
+}
+
+// packFitBadge marks whether the pack suits this machine: its stated VRAM
+// against the detected GPU, and what is left to download against the free
+// space of the resource folder. Nothing is shown before detection finishes
+// or when the pack states no need the machine can be measured against.
+func (rs *resourceState) packFitBadge(pack localresource.ResourcePack, installed bool) (text, tone string) {
+	if !rs.gpuDone || !rs.machineKnown {
+		return "", ""
+	}
+	switch pack.Fit(rs.gpu, rs.gpuFound, rs.machine, rs.packDownloadNeed(pack, installed)) {
+	case localresource.FitGood:
+		return i18n.T("适合本机"), "success"
+	case localresource.FitLowVRAM:
+		return i18n.T("显存不足"), "danger"
+	case localresource.FitLowDisk:
+		return i18n.T("磁盘空间不足"), "danger"
+	}
+	return "", ""
+}
+
+// packDownloadNeed is the bytes a download of pack still writes: its files
+// and dependencies, and its base model when that is missing. Shared files
+// already present are counted too, so the estimate errs on the safe side.
+func (rs *resourceState) packDownloadNeed(pack localresource.ResourcePack, installed bool) int64 {
+	if installed {
+		return 0
+	}
+	need := pack.TotalSize()
+	for _, f := range pack.Dependencies {
+		need += f.Size
+	}
+	if pack.BaseModel != "" && !rs.installed[pack.BaseModel] {
+		if base, ok := localresource.ComfyPack(pack.BaseModel); ok {
+			need += base.TotalSize()
+			for _, f := range base.Dependencies {
+				need += f.Size
+			}
+		}
+	}
+	return need
 }
 
 // packDetailAndBadge describes a pack. Its own size is already the row's size
@@ -770,6 +834,12 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 				resourceStatusBadge(c, gpuBadge, true)
 			}
 		})
+		settingsSeparator(c)
+		hostDesc := i18n.T("正在检测内存与磁盘")
+		if s.machineKnown {
+			hostDesc = hostSummary(s.machine)
+		}
+		settingRow(c, "host-info", i18n.T("内存与磁盘"), hostDesc, func() {})
 		settingsSeparator(c)
 		settingRow(c, "path", i18n.T("资源目录"), shortPath(root)+" · "+i18n.T("更改位置会迁移已下载资源"), func() {
 			if s.busy == resourceBusyMigrate {

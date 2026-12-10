@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"image"
 	"image/png"
 	"net/http"
@@ -260,10 +261,10 @@ func TestSaveBoardImageCopyKeepsOriginalEncoding(t *testing.T) {
 			t.Fatalf("wrong name %q", name)
 		}
 		return "", nil
-	}); err != nil || reads != 0 {
+	}, watermark.Settings{}); err != nil || reads != 0 {
 		t.Fatal("cancelling changed a file")
 	}
-	if err := saveBoardImageCopy("assets/a%20b.webp", read, func(string) (string, error) { return dest, nil }); err != nil {
+	if err := saveBoardImageCopy("assets/a%20b.webp", read, func(string) (string, error) { return dest, nil }, watermark.Settings{}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(dest)

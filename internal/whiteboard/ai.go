@@ -92,6 +92,14 @@ type AIParams struct {
 	// Remesh holds a quad remeshing node's AutoRemesher controls.
 	Remesh         model3d.RemeshOptions `json:"remesh,omitzero"`
 	ReferenceAudio string                `json:"referenceAudio,omitempty"`
+	// ReferenceVoice names the voice-library voice ReferenceAudio is a copy
+	// of, for display. The recording itself is hashed, so the name is left
+	// out of AIHash.
+	ReferenceVoice string `json:"referenceVoice,omitempty"`
+	// AutoSpread places every image of a finished run on the board beside
+	// the node, grouped. It only decides where results go, so it is left
+	// out of AIHash and toggling it keeps the cached result.
+	AutoSpread bool `json:"autoSpread,omitempty"`
 	// Layers and LayerResolution control decomposition independently of image batches.
 	Layers          int `json:"layers,omitempty"`
 	LayerResolution int `json:"layerResolution,omitempty"`
@@ -196,6 +204,22 @@ func (n *AINode) Output() *AIOutput {
 	}
 	i := max(0, min(n.Current, len(n.Outputs)-1))
 	return &n.Outputs[i]
+}
+
+// BatchImages are the indexes of the images the shown output's run
+// returned, in order: the batch a multi-image generation produced.
+func (n *AINode) BatchImages() []int {
+	out := n.Output()
+	if out == nil {
+		return nil
+	}
+	var idx []int
+	for i, o := range n.Outputs {
+		if o.Run == out.Run && o.Kind == "image" && o.Path != "" {
+			idx = append(idx, i)
+		}
+	}
+	return idx
 }
 
 // Kind is the data a node supplies downstream.
@@ -573,12 +597,14 @@ func (s *Scene) AIPlan(targets []string, upstream bool) ([]string, map[string][]
 // run again unless forced.
 func AIHash(n *AINode, inputs []string) string {
 	h := sha256.New()
+	params := n.Params
+	params.AutoSpread, params.ReferenceVoice = false, ""
 	cfg, _ := json.Marshal(struct {
 		Role                           AIRole
 		Connection, Model, Instruction string
 		Note                           string
 		Params                         AIParams
-	}{n.Role, n.Connection, n.Model, n.Instruction, n.Note, n.Params})
+	}{n.Role, n.Connection, n.Model, n.Instruction, n.Note, params})
 	h.Write(cfg)
 	for _, in := range inputs {
 		h.Write([]byte{0})
