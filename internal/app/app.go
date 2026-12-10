@@ -190,7 +190,10 @@ type App struct {
 	readTreesAsync bool
 
 	files *fileSession
-	doc   *document
+	// filesAway is the file browser left for the spaces, kept with its tabs
+	// so that the file-mode shortcut shows it again where it was left.
+	filesAway *fileSession
+	doc       *document
 	// split owns the visible panes; doc and history follow its focused pane.
 	split           *splitGroup
 	paneNavigation  bool

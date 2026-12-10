@@ -267,3 +267,27 @@ func TestFrontmatterAddButtonWithCoverAndIcon(t *testing.T) {
 		t.Fatalf("clicking 添加元数据 did not enter edit mode: editing=%v rect=%+v", e.header.fmEditing, e.header.fmRect)
 	}
 }
+
+// Turning the source card off hands the place back to the properties: the
+// card's box from the previous layout must not stay painted beneath them.
+func TestFrontmatterSourceToggleLeavesNoStaleCard(t *testing.T) {
+	e, tt := newTester("---\ntags:\n  - 任务管理\n---\n\n# 周计划\n")
+	tt.Move(e.padding+20, 30)
+	tt.Frame()
+	if err := tt.Click("元数据源码"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if e.header.fmRect.H <= 0 || e.header.propsRect.H != 0 {
+		t.Fatalf("source on: card=%+v properties=%+v", e.header.fmRect, e.header.propsRect)
+	}
+	tt.Move(e.padding+20, 30)
+	tt.Frame()
+	if err := tt.Click("元数据源码"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if e.header.fmRect.H != 0 || e.header.fmLayout != nil || e.header.propsRect.H <= 0 {
+		t.Fatalf("source off: stale card=%+v layout=%v properties=%+v", e.header.fmRect, e.header.fmLayout != nil, e.header.propsRect)
+	}
+}

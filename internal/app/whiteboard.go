@@ -83,6 +83,13 @@ func (d *document) contentVersion() uint64 {
 	if d.board != nil {
 		return d.boardGen
 	}
+	// A database's content lives in its view state, not in the placeholder
+	// editor: the async save compares this version with the view's, and the
+	// editor's never matched, so each save left the snapshot pending and
+	// started the next one.
+	if d.isDatabase() {
+		return d.dbView.Version()
+	}
 	return d.ed.Version()
 }
 

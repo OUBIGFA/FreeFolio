@@ -402,6 +402,9 @@ func (a *App) actions() []action {
 	cmd(i18n.T("资料库"), a.keyLabel("library"), a.library.toggleLibrary)
 	searchCmd(i18n.T("最近删除"), "", func() { a.library.openLibrary(libTrash) })
 	cmd(i18n.T("所有空间"), a.keyLabel("overview"), a.library.toggleOverview)
+	if a.files == nil && a.filesAway != nil {
+		cmd(i18n.T("返回文件浏览"), a.keyLabel("file-mode"), func() { a.returnToFileMode() })
+	}
 	focus := i18n.T("进入专注模式")
 	if a.focus {
 		focus = i18n.T("退出专注模式")

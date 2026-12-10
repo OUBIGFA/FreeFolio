@@ -1670,7 +1670,10 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 			total = e.mathRow(&row, h)
 			row.rect.H = total
 		}
-		if b.Kind == "raw" {
+		// A linked database view is raw Markdown too, but shows as the live
+		// view alone: rendering its snapshot as HTML would draw the table's
+		// source under and past the view and take over the row's height.
+		if b.Kind == "raw" && !row.dbEmbed {
 			if t := e.htmlRow(&row, o); t > 0 {
 				total = t + gap
 				row.rect.H = total

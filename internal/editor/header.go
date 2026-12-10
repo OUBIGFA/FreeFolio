@@ -92,10 +92,10 @@ func (e *Editor) layoutHeader(o Options) float32 {
 		h.iconRect = ui.Rect{X: e.padding - 4, Y: top, W: iconSize + 8, H: iconSize + 8}
 		y = top + iconSize + 24
 	}
-	if o.HideFrontmatter {
-		e.header.fmRect = ui.Rect{}
-		e.header.fmLayout = nil
-	}
+	// The source card and the properties share one place: each layout keeps
+	// only the one shown, or the other's box from an earlier layout would
+	// still be painted and hit beneath it.
+	h.fmRect, h.fmLayout, h.propsRect = ui.Rect{}, nil, ui.Rect{}
 	if !o.HideFrontmatter {
 		if e.header.fmVisible || e.header.fmEditing {
 			y = e.layoutFrontmatter(o, y)

@@ -58,7 +58,9 @@ import (
 // back to two columns on wide windows; absent keeps the automatic three-column layout.
 // Version 34 adds PropertiesCollapsed so collapsing note properties persists across restarts.
 // Version 35 adds optional OneBot assistants. Older preferences start with none.
-const CurrentVersion = 35
+// Version 36 adds Files.NoWheelTabs; zero keeps the wheel over the file
+// browser's title bar switching tabs, so version 35 migrates unchanged.
+const CurrentVersion = 36
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -234,6 +236,8 @@ type Files struct {
 	// NoRememberPlace opens a file at its top rather than where it was
 	// read to the last time.
 	NoRememberPlace bool `json:"noRememberPlace,omitempty"`
+	// NoWheelTabs keeps the wheel over the title bar from switching tabs.
+	NoWheelTabs bool `json:"noWheelTabs,omitempty"`
 }
 
 // Store reads and writes prefs.json.

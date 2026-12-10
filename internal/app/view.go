@@ -487,6 +487,8 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.library.toggleOverview()
 	case a.pressed(c, "library"):
 		a.library.toggleLibrary()
+	case a.pressed(c, "file-mode"):
+		a.returnToFileMode()
 	case a.pressed(c, "mindmap"):
 		a.toggleActiveDocumentMap()
 	case a.pressed(c, "outline"):

@@ -151,6 +151,10 @@ func (e *Editor) layoutNoteSection(r *row, options Options, gap float32) float32
 		child.loadDatabase, child.databaseSnapshot = childOptions.LoadDatabase, childOptions.DatabaseSnapshot
 		child.boardHostOptions = childOptions.BoardOptions
 		child.boardHostOptions.ReadOnly = true
+		// The card is laid out and painted here, never by View, which is where
+		// an editor takes its page colors: without the host's, list markers,
+		// checkboxes and the other page-colored marks drew transparent.
+		child.page = e.page
 		child.layout(childOptions)
 		child.viewport = child.contentEnd
 		cached.options = childOptions
@@ -175,7 +179,7 @@ func (e *Editor) paintNoteSection(painter *ui.Painter, bounds ui.Rect, r row, th
 			painter.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 36}, e.page.CodeFill, 0)
 		}
 		painter.Line(box.X, box.Y+35.5, box.X+box.W, box.Y+35.5, 1, e.page.CodeBorder)
-		label := ui.ShapeText(r.leaf.Block.URL, ui.Font{Family: "system-ui", Size: 12}, max(20, box.W-140))
+		label := ui.ShapeText(noteSectionTitle(r.leaf.Block), ui.Font{Family: "system-ui", Size: 12}, max(20, box.W-140))
 		_, lh := label.Size()
 		painter.TextLayout(label, box.X+12, box.Y+(36-lh)/2, theme.TextMuted)
 		if r.noteSection.err != "" {
@@ -194,6 +198,15 @@ func (e *Editor) paintNoteSection(painter *ui.Painter, bounds ui.Rect, r row, th
 	})
 	painter.Stroke(box, e.page.CodeBorder, 8, 1)
 	return true
+}
+
+// noteSectionTitle heads a section card: the label written after "|" in
+// ![[note#heading|label]], else the reference itself.
+func noteSectionTitle(block *document.Block) string {
+	if label := strings.TrimSpace(block.Text()); label != "" {
+		return label
+	}
+	return block.URL
 }
 
 func (e *Editor) pruneNoteSections() {

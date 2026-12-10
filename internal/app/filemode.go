@@ -46,7 +46,20 @@ type fileSession struct {
 	// posted, so frames still draw until it lands; they draw nothing rather
 	// than flash the empty browser the user did not ask to keep.
 	closing bool
+	// shown and place are the tab shown when the browser was left for the
+	// spaces and where it was read to, kept even when places are not
+	// remembered across launches, since going back continues the session.
+	shown    string
+	place    filePlace
+	hasPlace bool
+	// wheel gathers a touchpad's vertical scrolling over the title bar until
+	// it amounts to one tab.
+	wheel float32
 }
+
+// fileTabWheelStep is how far a touchpad scrolls over the title bar to move
+// one tab; a mouse wheel moves one tab a notch.
+const fileTabWheelStep = 48
 
 func (a *App) openLooseFile(full string) bool {
 	if a.doc != nil && a.doc.fullPath() == full && a.files != nil {
@@ -54,6 +67,11 @@ func (a *App) openLooseFile(full string) bool {
 		return true
 	}
 	f := a.files
+	if f == nil && a.filesAway != nil {
+		// The browser left for the spaces comes back with its tabs.
+		f = a.filesAway
+		f.previous, f.split = a.doc, a.split
+	}
 	if f == nil {
 		f = &fileSession{locations: &space.Space{ID: space.ExternalID, Name: i18n.T("文件浏览"), AttachmentReadRoots: a.prefs.LooseAttachmentReadRoots, OriginalFiles: a.prefs.LooseOriginalFiles, SharedAttachments: a.prefs.Files.SharedAttachments, BesideNote: a.prefs.Files.BesideNote, PerDocAssets: a.prefs.Files.PerDocAssets}, previous: a.doc, split: a.split, readOnly: map[string]bool{}}
 	}
@@ -78,7 +96,7 @@ func (a *App) openLooseFile(full string) bool {
 	}
 	if a.files == nil {
 		a.suspendSplit()
-		a.files = f
+		a.files, a.filesAway = f, nil
 	}
 	shown := a.fileTabShown()
 	if !slices.Contains(f.order, name) {
@@ -156,14 +174,81 @@ func (a *App) leaveFileMode() bool {
 		}
 	}
 	a.noteFilePlace(a.doc)
+	f := a.files
+	f.shown, f.hasPlace = a.fileTabShown(), false
+	if f.shown != "" {
+		f.readOnly[f.shown] = a.doc.ed.ReadOnly
+		f.place, f.hasPlace = placeOf(a.doc)
+	}
 	old := a.doc
-	a.doc, a.split = a.files.previous, a.files.split
-	a.files = nil
+	a.doc, a.split = f.previous, f.split
+	// Kept for the file-mode shortcut, without the space's documents it held.
+	f.previous, f.split, f.wheel = nil, nil, 0
+	a.files, a.filesAway = nil, nil
+	if len(f.order) > 0 {
+		a.filesAway = f
+	}
 	a.palette.open = false
 	a.retireClosedDocuments(append(closed, old)...)
 	if a.launch.resumeSpace {
 		a.launch.resumeSpace = false
 		a.resumeLaunchSpace(a.launch.firstRun, nil)
+	}
+	return true
+}
+
+// returnToFileMode shows again the file browser left for the spaces: its
+// tabs as they were, the tab then shown at the place it was read to.
+func (a *App) returnToFileMode() bool {
+	f := a.filesAway
+	if a.files != nil {
+		return true
+	}
+	if f == nil {
+		a.notify("没有可返回的文件浏览标签页")
+		return false
+	}
+	shown := f.shown
+	if !slices.Contains(f.order, shown) {
+		shown = f.order[0]
+	}
+	if !a.flushForTask() || !a.openLooseFile(f.locations.ExternalFiles[shown]) {
+		return false
+	}
+	if f.hasPlace && shown == f.shown {
+		applyFilePlace(a.doc, f.place)
+	}
+	return true
+}
+
+// wheelFileTab switches tabs by the vertical scrolling over the title bar:
+// a tab a notch of a mouse wheel, down to the right; sideways scrolling is
+// left to the tab strip. It reports whether it took the event.
+func (a *App) wheelFileTab(f *fileSession, ev ui.InputEvent) bool {
+	if a.prefs.Files.NoWheelTabs || ev.Kind != ui.InputScroll || len(f.order) < 2 || abs32(ev.DY) <= abs32(ev.DX) {
+		return false
+	}
+	if ev.Momentum {
+		return true // a touchpad's coasting moves no further tabs
+	}
+	if !ev.Precise {
+		f.wheel = 0
+		if ev.DY > 0 {
+			a.stepFileTab(1)
+		} else {
+			a.stepFileTab(-1)
+		}
+		return true
+	}
+	f.wheel += ev.DY
+	for abs32(f.wheel) >= fileTabWheelStep {
+		if f.wheel > 0 {
+			f.wheel -= fileTabWheelStep
+			a.stepFileTab(1)
+		} else {
+			f.wheel += fileTabWheelStep
+			a.stepFileTab(-1)
+		}
 	}
 	return true
 }
@@ -400,6 +485,8 @@ func (a *App) fileView(c *ui.Context) {
 			a.stepFileTab(1)
 		case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab):
 			a.stepFileTab(-1)
+		case a.pressed(c, "file-mode"):
+			a.leaveFileMode()
 		case a.pressed(c, "split-add"):
 			a.addSplitPane()
 		case a.pressed(c, "split-close"):
@@ -474,7 +561,8 @@ func (a *App) fileView(c *ui.Context) {
 // the way back. Its free stretch drags the window; files dropped on it open.
 func (a *App) fileBar(c *ui.Context, f *fileSession) {
 	bar := a.titleBar(c)
-	row := ui.Row(c.Key("file-toolbar")).Height(max(bar.Height, fileBarHeight)).Shrink(0).Gap(8).AlignItems(ui.Center).DragWindow()
+	row := ui.Row(c.Key("file-toolbar")).Height(max(bar.Height, fileBarHeight)).Shrink(0).Gap(8).AlignItems(ui.Center).DragWindow().
+		HandleInput(func(ev ui.InputEvent) bool { return a.files == f && a.wheelFileTab(f, ev) })
 	for _, file := range row.DroppedFiles() {
 		a.openSystemFile(file)
 	}
@@ -508,7 +596,7 @@ func (a *App) fileBar(c *ui.Context, f *fileSession) {
 				a.qa.toggleQA()
 			}
 			a.fileMenu(c, f)
-			if shellAction(c, "return", iconBack, i18n.T("返回空间")).Clicked() {
+			if shellAction(c, "return", iconBack, i18n.T("返回空间")).Tooltip(a.withKey(i18n.T("返回空间"), "file-mode")).Clicked() {
 				a.leaveFileMode()
 			}
 		})

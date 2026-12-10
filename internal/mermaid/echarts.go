@@ -308,10 +308,12 @@ func (c *chart) pie(s map[string]any) {
 }
 
 // axes draws bar, line and scatter series on a category axis and a value
-// axis; a category yAxis turns the bars sideways.
+// axis; a category yAxis turns the bars sideways, and a value xAxis places
+// each [x, y] point by its x, as scatter plots do.
 func (c *chart) axes(series []map[string]any) error {
 	xa, ya := firstAxis(c.opt["xAxis"]), firstAxis(c.opt["yAxis"])
 	horizontal := jsonString(ya["type"]) == "category"
+	xValue := !horizontal && jsonString(xa["type"]) == "value"
 	cat := xa
 	if horizontal {
 		cat = ya
@@ -325,19 +327,27 @@ func (c *chart) axes(series []map[string]any) error {
 		}
 	}
 	values := make([][]float64, len(series))
+	// xs are the points' x values on a value xAxis: a pair's first number,
+	// else the point's index, as ECharts takes it.
+	xs := make([][]float64, len(series))
 	lo, hi := 0.0, 0.0
+	xlo, xhi := 0.0, 0.0
 	for i, s := range series {
-		for _, v := range jsonList(s["data"]) {
-			f := jsonFloat(v)
+		for k, v := range jsonList(s["data"]) {
+			f, x := jsonFloat(v), float64(k)
 			if m, ok := v.(map[string]any); ok {
 				f = jsonFloat(m["value"])
 			}
 			if arr, ok := v.([]any); ok && len(arr) >= 2 {
-				f = jsonFloat(arr[1])
+				f, x = jsonFloat(arr[1]), jsonFloat(arr[0])
 			}
 			values[i] = append(values[i], f)
+			xs[i] = append(xs[i], x)
 			if !math.IsNaN(f) {
 				lo, hi = min(lo, f), max(hi, f)
+			}
+			if !math.IsNaN(x) {
+				xlo, xhi = min(xlo, x), max(xhi, x)
 			}
 		}
 		for len(cats) < len(values[i]) {
@@ -377,6 +387,17 @@ func (c *chart) axes(series []map[string]any) error {
 		}
 		return left + band*(float32(i)+0.5)
 	}
+	_, xticks := niceTicks(xlo, xhi)
+	xAt := func(v float64) float32 {
+		return left + (right-left)*float32((v-xticks[0])/(xticks[len(xticks)-1]-xticks[0]))
+	}
+	// at is where the series' point k stands along the category or x axis.
+	at := func(i, k int) float32 {
+		if xValue {
+			return xAt(xs[i][k])
+		}
+		return catAt(k)
+	}
 	// Split lines and value labels.
 	for _, tv := range ticks {
 		p := valueAt(tv)
@@ -398,6 +419,14 @@ func (c *chart) axes(series []map[string]any) error {
 		c.d.Paths = append(c.d.Paths, PathOp{Points: [][2]float32{{left, top}, {left, bottom}}, Role: RoleGrid})
 	} else {
 		c.d.Paths = append(c.d.Paths, PathOp{Points: [][2]float32{{left, bottom}, {right, bottom}}, Role: RoleGrid})
+	}
+	if xValue {
+		cats = nil // the x values label the axis instead
+		for _, tv := range xticks {
+			p := xAt(tv)
+			c.d.Paths = append(c.d.Paths, PathOp{Points: [][2]float32{{p, top}, {p, bottom}}, Role: RoleGrid})
+			c.label(strconv.FormatFloat(tv, 'f', -1, 64), p, bottom+8, 12, false, 0, styleColor(axisLabelStyle(xa), ""))
+		}
 	}
 	for i, name := range cats {
 		p := catAt(i)
@@ -430,7 +459,7 @@ func (c *chart) axes(series []map[string]any) error {
 				if math.IsNaN(v) {
 					continue
 				}
-				p, q := catAt(k)+off, valueAt(v)
+				p, q := at(i, k)+off, valueAt(v)
 				r := ShapeOp{Kind: ShapeRect, Role: RoleChart, Fill: col, Radius: 2}
 				if horizontal {
 					r.X, r.Y, r.W, r.H = min(zero, q), p, abs32(q-zero), barW*0.92
@@ -442,10 +471,10 @@ func (c *chart) axes(series []map[string]any) error {
 		case "line", "scatter":
 			var pts [][2]float32
 			for k, v := range values[i] {
-				if math.IsNaN(v) {
+				if math.IsNaN(v) || math.IsNaN(xs[i][k]) {
 					continue
 				}
-				pt := [2]float32{catAt(k), valueAt(v)}
+				pt := [2]float32{at(i, k), valueAt(v)}
 				if horizontal {
 					pt = [2]float32{valueAt(v), catAt(k)}
 				}

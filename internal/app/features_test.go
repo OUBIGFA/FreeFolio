@@ -336,8 +336,8 @@ func TestRebindShortcuts(t *testing.T) {
 	if err != nil || b.prefs.Keys["palette"] != "Cmd+Shift+J" {
 		t.Fatalf("prefs %+v %v", b.prefs, err)
 	}
-	// The editor's bold on ⇧⌘B.
-	sb := editor.Combo{Mods: ui.Cmd | ui.Shift, Key: ui.KeyB}
+	// The editor's bold on ⇧⌘U.
+	sb := editor.Combo{Mods: ui.Cmd | ui.Shift, Key: ui.KeyU}
 	if !a.rebind("bold", &sb) {
 		t.Fatal("bold rebind refused")
 	}
@@ -348,9 +348,9 @@ func TestRebindShortcuts(t *testing.T) {
 	if a.doc.ed.Engine.CurrentStyle().Bold {
 		t.Error("⌘B still bolds")
 	}
-	tt.Key(ui.Cmd|ui.Shift, ui.KeyB)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyU)
 	if !a.doc.ed.Engine.CurrentStyle().Bold {
-		t.Error("⇧⌘B does not bold")
+		t.Error("⇧⌘U does not bold")
 	}
 	// Recorded in the settings.
 	a.openSettings(tabShortcuts)

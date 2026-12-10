@@ -173,3 +173,24 @@ func TestHTMLBlockImagesFlowInline(t *testing.T) {
 		}
 	}
 }
+
+// A linked database view is a raw block too, but it shows as the live view
+// only: its Markdown snapshot must not also show as HTML text beneath and
+// after the view, nor stretch the row past the view's own height.
+func TestDatabaseEmbedDoesNotShowAsHTML(t *testing.T) {
+	embed := FormatDatabaseEmbed(DatabaseEmbedSpec{Target: "tasks.db.md", ViewID: "v_table", Height: 360},
+		"| 标题 | 状态 |\n| --- | --- |\n| [需求](%E9%9C%80%E6%B1%82.md) | 进行中 |")
+	e, tt := newTester("# 周报\n\n" + embed + "\n\n之后的段落\n")
+	tt.Frame()
+	b := e.Doc.Blocks[1]
+	if !isDatabaseBlock(b) {
+		t.Fatalf("embed imported as %s %q", b.Kind, b.Text())
+	}
+	r := htmlRowOf(t, e, b.ID)
+	if r.html != nil || !r.dbEmbed {
+		t.Fatalf("database embed laid out as HTML: html=%v db=%v", r.html != nil, r.dbEmbed)
+	}
+	if want := r.dbRect.H + 2*dbMargin; r.rect.H < want || r.rect.H > want+40 {
+		t.Fatalf("row height %v does not follow the view's %v", r.rect.H, want)
+	}
+}

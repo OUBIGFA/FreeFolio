@@ -583,6 +583,13 @@ func (a *App) settingsFiles(c *ui.Context) {
 			a.savePrefs()
 		}
 		settingsSeparator(c)
+		wheel := !f.NoWheelTabs
+		toggleRow(c, "tab-wheel", i18n.T("在标题栏滚动鼠标滚轮切换标签页"), i18n.T("向下滚动切换到右侧标签页，向上滚动切换到左侧标签页"), &wheel, nil)
+		if wheel == f.NoWheelTabs {
+			f.NoWheelTabs = !wheel
+			a.savePrefs()
+		}
+		settingsSeparator(c)
 		at := 0
 		if f.TabAfterCurrent {
 			at = 1

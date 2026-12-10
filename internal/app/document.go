@@ -1333,6 +1333,11 @@ func (d *document) startAsyncDatabaseAutosave(post func(func())) {
 			res.missing = true
 		case err != nil:
 			res.err = err
+		case disk == outText:
+			// Already on disk: writing it again only makes the watcher echo
+			// a change, whose refresh keeps the snapshot pending and starts
+			// the next identical save.
+			res.modTime = fileModTime(&spClone, rel)
 		case disk != expectedDisk:
 			res.conflict, res.diskNow = true, disk
 		default:

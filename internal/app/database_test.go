@@ -1752,3 +1752,52 @@ func TestDatabaseSidebarRecordOpenDoesNotExpandAndCollapseControls(t *testing.T)
 		t.Fatalf("expected closing pinned database to collapse views (%v) and data folder (%v)", sp.IsExpanded(dbRel), sp.IsExpanded(mdirRel))
 	}
 }
+
+// Choosing a view in the sidebar marks the database's snapshot for saving.
+// When the file already holds what it would write, the autosave must not
+// write it again: the watcher's echo of that write refreshes the open stores,
+// which keeps the snapshot pending, and the next save wrote again, so the
+// file was rewritten every frame and the sidebar and note list kept moving.
+func TestDatabaseAutosaveSkipsUnchangedFile(t *testing.T) {
+	a, tt := newTestApp(t)
+	_, dbRel := seedAppDatabase(t, a, "迭代")
+	a.refreshTree()
+	a.open(dbRel)
+	settle(tt)
+	if a.doc == nil || !a.doc.isDatabase() {
+		t.Fatalf("database not open: %+v", a.doc)
+	}
+	if err := a.doc.writeDatabase(true); err != nil {
+		t.Fatal(err)
+	}
+	full := filepath.Join(root(a), dbRel)
+	past := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(full, past, past); err != nil {
+		t.Fatal(err)
+	}
+	a.doc.savedMod = fileModTime(a.doc.space, dbRel)
+	for _, async := range []bool{true, false} {
+		a.databases.openDatabaseView(a.state.ActiveSpace(), dbRel, a.doc.dbView.ActiveViewID())
+		if !a.doc.dirty() {
+			t.Fatal("choosing a view did not mark the snapshot for saving")
+		}
+		a.search.async = async
+		a.runAsync = nil
+		if async {
+			a.runAsync = func(func()) {}
+		}
+		tt.Advance(2 * autosaveDelay)
+		tt.Frame()
+		if async && !a.doc.saving {
+			t.Fatal("no async save started")
+		}
+		a.doc.waitAsyncSave()
+		tt.Frame()
+		if info, err := os.Stat(full); err != nil || !info.ModTime().Equal(past) {
+			t.Fatalf("async=%v: unchanged database written again: %v %v", async, info.ModTime(), err)
+		}
+		if a.doc.dirty() {
+			t.Fatalf("async=%v: database still dirty after saving unchanged text", async)
+		}
+	}
+}

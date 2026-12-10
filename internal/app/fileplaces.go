@@ -128,10 +128,14 @@ func (a *App) restoreFilePlace(d *document) {
 	if a.prefs.Files.NoRememberPlace || d == nil || d.loadErr != nil || d.boardLoading || d.board != nil {
 		return
 	}
-	place, ok := a.filePlaceStore().places[placeKey(d.fullPath())]
-	if !ok {
-		return
+	if place, ok := a.filePlaceStore().places[placeKey(d.fullPath())]; ok {
+		applyFilePlace(d, place)
 	}
+}
+
+// applyFilePlace scrolls d to place, a page of a PDF or a block and how far
+// into it of any other document.
+func applyFilePlace(d *document, place filePlace) {
 	if d.isPDF() {
 		if d.pdf != nil && place.Page > 0 {
 			d.pdf.GoToPage(place.Page, true)

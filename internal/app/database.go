@@ -194,8 +194,10 @@ func (d *document) writeDatabase(force bool) error {
 		d.saveErr = nil
 		return nil
 	}
+	disk := ""
 	if !force {
-		disk, err := readFile(d.space, d.rel)
+		var err error
+		disk, err = readFile(d.space, d.rel)
 		switch {
 		case isMissingDocFile(d.space, d.rel, err):
 			d.missing = true
@@ -209,7 +211,9 @@ func (d *document) writeDatabase(force bool) error {
 		}
 	}
 	text, err := d.dbView.Store.EncodeMarkdown(time.Now())
-	if err == nil {
+	// The same text already on disk is not written again, so that no
+	// watcher echo refreshes the stores and starts another save.
+	if err == nil && (force || text != disk) {
 		err = writeFile(d.space, d.rel, text)
 	}
 	if err != nil {

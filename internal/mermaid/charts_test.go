@@ -1,6 +1,7 @@
 package mermaid
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -154,5 +155,41 @@ func TestGanttNamesShrinkIntoTheirBars(t *testing.T) {
 	}
 	if names[0].Size >= 12 || names[9].Size >= names[0].Size || names[4].Size != 12 {
 		t.Fatalf("only names that do not fit should shrink: %v, %v, %v", names[0].Size, names[9].Size, names[4].Size)
+	}
+}
+
+// A value xAxis places each [x, y] point by its x, as ECharts does for
+// scatter plots, instead of spacing the points by their order: two series
+// with different x values must not line up on the same columns.
+func TestEChartsValueXAxisPlacesPointsByX(t *testing.T) {
+	d, err := ParseECharts(`{"xAxis":{"type":"value"},"yAxis":{"type":"value"},
+		"series":[{"name":"A","type":"scatter","data":[[10,20],[40,80]]},{"name":"B","type":"scatter","data":[[20,30],[30,50]]}]}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertDiagramBounds(t, d)
+	var xs []float32
+	for _, s := range d.Shapes {
+		if s.Kind == ShapeCircle && s.Role == RoleChart {
+			xs = append(xs, s.X+s.W/2)
+		}
+	}
+	if len(xs) != 4 {
+		t.Fatalf("got %d points, want 4", len(xs))
+	}
+	// A at x=10 and 40, B at 20 and 30: evenly spaced by value, in order.
+	a0, a1, b0, b1 := xs[0], xs[1], xs[2], xs[3]
+	if !(a0 < b0 && b0 < b1 && b1 < a1) {
+		t.Fatalf("points not placed by x: A %v %v, B %v %v", a0, a1, b0, b1)
+	}
+	if step := b0 - a0; abs32(b1-b0-step) > 0.5 || abs32(a1-b1-step) > 0.5 {
+		t.Fatalf("points not spaced by value: %v", xs)
+	}
+	var labels []string
+	for _, l := range d.Labels {
+		labels = append(labels, l.Text)
+	}
+	if !slices.Contains(labels, "40") || slices.Contains(labels, "1") {
+		t.Fatalf("value axis labels missing or category indexes shown: %v", labels)
 	}
 }
