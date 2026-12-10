@@ -1288,13 +1288,7 @@ func (e *Editor) layout(o Options) {
 	e.laidProps = e.propsKey()
 	// The text column is 820 wide unless the reader picked another, or
 	// spans the page with only its margins (FullColumn).
-	col := o.Column
-	if o.FullWidth {
-		col = FullColumn
-	} else if col != FullColumn && z > 1 {
-		col = columnWidth(col) * z
-	}
-	e.column = pageColumn(o.Width, col)
+	e.column = pageColumn(o.Width, zoomedColumn(o, z))
 	e.padding, e.rightPadding = pagePadding(o.Width, e.column, e.printing)
 	width := e.bodyWidth()
 	clear(e.rows)
@@ -3080,8 +3074,25 @@ func (e *Editor) UnfoldAll() {
 	e.sync()
 }
 
-// columnWidth is the text column's width: the reader's, kept between 560
-// and 1200, or 820.
+// zoomedColumn is the Options.Column a page lays out at zoom z: full width
+// spans the page, and a zoom above 1 widens a fixed column with its text.
+func zoomedColumn(o Options, z float32) float32 {
+	col := o.Column
+	if o.FullWidth {
+		col = FullColumn
+	} else if col != FullColumn && z > 1 {
+		col = columnWidth(col) * z
+	}
+	return col
+}
+
+// TextMargins are the left and right margins around the text column of a
+// page View lays out with o, o.Width wide. Markdown source mode sets its
+// text in the same column, so switching modes keeps the text in place.
+func TextMargins(o Options) (left, right float32) {
+	return pagePadding(o.Width, pageColumn(o.Width, zoomedColumn(o, clampPageZoom(o.Zoom))), false)
+}
+
 // TextPadding is the margin either side of the text column in a page
 // width wide, column as Options.Column: Markdown source mode sets its text
 // where the rich text was.
@@ -3118,6 +3129,8 @@ func pageColumn(width, column float32) float32 {
 	return columnWidth(column)
 }
 
+// columnWidth is the text column's width: the reader's, kept between 560
+// and 1200, or 820.
 func columnWidth(w float32) float32 {
 	if w <= 0 {
 		return 820

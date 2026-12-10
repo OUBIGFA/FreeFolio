@@ -1132,6 +1132,7 @@ var enApp = map[string]string{
 	"源码模式：开启分栏预览":                   "Source Mode: Open Split Preview",
 	"源码模式：关闭分栏预览":                   "Source Mode: Close Split Preview",
 	"源码模式：对调左右分栏":                   "Source Mode: Swap Left and Right Panes",
+	"富文本与源码双屏对照":                    "Rich Text and Source Side by Side",
 	"返回富文本":                         "Rich Text",
 	"第 %d 行 · 第 %d 列 · %d 行 · %d 字": "Ln %d, Col %d · %d lines · %d chars",
 	"在源码中查找…":                       "Find in source…",

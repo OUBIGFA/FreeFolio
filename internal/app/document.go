@@ -136,7 +136,9 @@ type document struct {
 	sourcePreviewText   string
 	sourcePreviewAt     time.Time
 	sourcePreviewDirty  bool
-	sourcePreviewLine   int
+	// sourceSync keeps the split preview scrolled to the place the source
+	// shows, and the source to the preview's when the preview scrolls.
+	sourceSync sourceScrollSync
 	// conflict is set when the file changed elsewhere while the document
 	// has unsaved edits, diskNow holding what the file says; missing when
 	// the file went. Saving waits for the user either way (conflictBar).
@@ -1377,7 +1379,7 @@ func (d *document) releaseSourcePreview() {
 	d.sourcePreviewText = ""
 	d.sourcePreviewDirty = false
 	d.sourcePreviewAt = time.Time{}
-	d.sourcePreviewLine = 0
+	d.sourceSync = sourceScrollSync{}
 }
 
 // releaseShownImagePixels drops retained CPU RGBA buffers once GPU upload has

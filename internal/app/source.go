@@ -163,8 +163,6 @@ func (sm *sourceFeature) toggleSourceSplit(d *document) {
 	d.sourceSplit = !d.sourceSplit
 	if !d.sourceSplit {
 		d.releaseSourcePreview()
-	} else {
-		d.sourcePreviewLine = 0
 	}
 }
 
@@ -332,20 +330,11 @@ func (sm *sourceFeature) syncSourcePreview(c *ui.Context, d *document) {
 		d.sourcePreviewDirty = false
 	}
 
-	if d.sourcePreviewEd != nil {
-		curLine, _ := lineColAtRune(d.preview, d.sourceCaret)
-		if updated || curLine != d.sourcePreviewLine {
-			d.sourcePreviewLine = curLine
-			if d.sourceCaret <= 0 || curLine <= 1 {
-				d.sourcePreviewEd.Scroll.Y = 0
-			} else if id, first := markdownBlockAtRuneOffsetWithFirst(d.sourcePreviewEd.Doc, d.sourcePreviewText, d.sourceCaret); id != "" {
-				if first && d.sourcePreviewEd.Doc.Frontmatter != "" {
-					d.sourcePreviewEd.Scroll.Y = 0
-				} else {
-					d.sourcePreviewEd.ScrollToBlock(id)
-				}
-			}
-		}
+	if updated {
+		// The preview's blocks moved: map them again and bring the preview
+		// to the place the source shows.
+		d.sourceSync.lines = nil
+		d.sourceSync.lead = true
 	}
 }
 
@@ -364,10 +353,11 @@ func (sm *sourceFeature) sourcePreviewOptions(c *ui.Context, d *document, width 
 
 func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.Page, cardWidth float32) {
 	if !d.sourceSplit {
-		sm.sourceEditorBody(c, d, pg)
+		sm.sourceEditorBody(c, d, pg, cardWidth)
 		return
 	}
 	sm.syncSourcePreview(c, d)
+	d.syncSourceScroll()
 	if d.sourceSplitFrac == 0 {
 		d.sourceSplitFrac = 0.50
 	}
@@ -383,9 +373,9 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 			}
 		})
 	}
-	renderSource := func() {
+	renderSource := func(w float32) {
 		ui.Column(c.Key("source-editor-pane:" + d.viewKey())).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
-			sm.sourceEditorBody(c, d, pg)
+			sm.sourceEditorBody(c, d, pg, w)
 		})
 	}
 
@@ -396,7 +386,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 			topPane := ui.Column(c.Key("source-split-top")).HeightPercent(d.sourceSplitVFrac * 100).MinWidth(0).MinHeight(0).Clip()
 			topPane.Children(func() {
 				if swapped {
-					renderSource()
+					renderSource(max(1, cardWidth))
 				} else {
 					renderPreview(max(1, cardWidth))
 				}
@@ -438,7 +428,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 				if swapped {
 					renderPreview(max(1, cardWidth))
 				} else {
-					renderSource()
+					renderSource(max(1, cardWidth))
 				}
 			})
 		})
@@ -454,7 +444,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 	ui.Row(c.Key("source-split-workspace")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Clip().Children(func() {
 		ui.Column(c.Key("source-split-left")).Width(leftW).Shrink(0).MinHeight(0).Clip().Children(func() {
 			if swapped {
-				renderSource()
+				renderSource(leftW)
 			} else {
 				renderPreview(leftW)
 			}
@@ -494,7 +484,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 			if swapped {
 				renderPreview(rightW)
 			} else {
-				renderSource()
+				renderSource(rightW)
 			}
 		})
 	})
@@ -661,7 +651,11 @@ func (sm *sourceFeature) sourceFindBar(c *ui.Context, d *document, pg editor.Pag
 	})
 }
 
-func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.Page) {
+// sourceEditorBody is the source editor of a pane width wide. Its text
+// sits in the column the rich page sets its text in, with the line
+// numbers just left of it, so that switching modes or comparing the split
+// panes keeps the text where it was.
+func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.Page, width float32) {
 	t := c.Theme()
 	fontSize := max(float32(12), sm.host.preferences().ReadingSize()-2)
 	const (
@@ -679,10 +673,20 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 	if winH <= 0 {
 		winH = 800
 	}
+	page := editor.Options{Width: width}
+	if p := sm.host.preferences(); p != nil {
+		page.Column, page.Zoom = p.Column(), p.Zoom()
+	}
+	left, right := editor.TextMargins(page)
+	// The text area spans the pane, so the wheel scrolls it anywhere, and
+	// pads its text into the rich page's column; the gutter floats over the
+	// left padding.
+	textLeft := max(left, gutterW+padLeft)
+	textRight := max(padRight, right)
 
 	ui.Row(c.Key("source-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 		// Synchronized line-number gutter painted directly from d.sourceLines & d.previewScroll.
-		gutter := ui.Box(c.Key("source-gutter")).Width(gutterW).Shrink(0).
+		gutter := ui.Box(c.Key("source-gutter")).Absolute().Left(textLeft-padLeft-gutterW).Top(0).Bottom(0).Width(gutterW).
 			BorderWidth(0, 1, 0, 0).BorderColor(t.Border.Alpha(0.45)).Clip()
 		gutter.Draw(func(p *ui.Painter, b ui.Rect) {
 			lines := &d.sourceLines
@@ -722,7 +726,7 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 			Grow(1).MinWidth(0).MinHeight(0).
 			Font("monospace").FontSize(fontSize).LineHeight(lineHeightMult).
 			TextColor(pg.CodeText).Background(ui.Transparent).Border(0, ui.Transparent).
-			Padding(padTop, padRight, padBottom, padLeft).FocusRing(false).
+			Padding(padTop, textRight, padBottom, textLeft).FocusRing(false).
 			ReadOnly(!d.sourceEditable()).
 			TrackScroll(&d.previewScroll).
 			TrackLines(&d.sourceLines).

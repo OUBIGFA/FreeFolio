@@ -266,6 +266,16 @@ func (a *App) actions() []action {
 			label = i18n.T("源码模式：关闭分栏预览")
 		}
 		out = append(out, action{kind: i18n.T("命令"), title: label, run: func() { a.sourceMode.toggleSourceSplit(d) }}, action{kind: i18n.T("命令"), title: i18n.T("源码模式：对调左右分栏"), run: a.sourceMode.swapSourceSplit})
+	} else if d != nil && d.board == nil && !d.isPDF() && d.srcFile == nil && !d.converted && !d.isMDZ() && !d.isDatabase() {
+		// From rich text, one step to the rendered page and its source side
+		// by side, scrolled together. Listed when searched, so the default
+		// list keeps its room for the commands at hand.
+		out = append(out, action{kind: i18n.T("命令"), title: i18n.T("富文本与源码双屏对照"), searchOnly: true, run: func() {
+			d.toggleMode()
+			if d.source && !d.sourceSplit {
+				a.sourceMode.toggleSourceSplit(d)
+			}
+		}})
 	}
 
 	for _, s := range a.state.Spaces {
