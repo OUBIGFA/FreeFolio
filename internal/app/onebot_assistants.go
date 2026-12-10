@@ -63,10 +63,74 @@ func (ob *qaState) assistantAvatar(c *ui.Context, profile *prefs.Assistant, size
 		}
 	}
 	if bitmap != nil {
-		ui.Image(c, bitmap).Size(size, size).Radius(size / 2).Shrink(0).Label(profile.Name)
+		ui.Avatar(c, profile.Name, bitmap).Size(size, size).Radius(size / 2)
 	} else {
-		ui.Icon(c, icon).FontSize(size).Shrink(0).TextColor(c.Theme().Accent)
+		name := i18n.T("OneBot")
+		if profile != nil && profile.Name != "" {
+			name = profile.Name
+		}
+		ui.Box(c).Size(size, size).Radius(size / 2).Shrink(0).Clip().Center().Role(ui.RoleImage).Label(name).
+			Background(c.Theme().Accent.Alpha(0.12)).Children(func() {
+			ui.Icon(c, icon).FontSize(size * 0.68).TextColor(c.Theme().Accent)
+		})
 	}
+}
+
+// Keep the draft and its editing control mounted while the corner is dragged.
+// A zero width follows the form across window sizes until the first resize.
+func (ob *qaState) assistantPromptField(c *ui.Context, p *prefs.Assistant) {
+	const defaultHeight = 192
+	field := ui.Box(c.Key("prompt-field")).WidthPercent(100).MaxWidthPercent(100).AlignSelf(ui.Start).Shrink(0)
+	if ob.promptSize.X > 0 {
+		field.Width(ob.promptSize.X)
+	}
+	h := ob.promptSize.Y
+	if h == 0 {
+		h = defaultHeight
+	}
+	field.Height(h).Children(func() {
+		ui.TextArea(c.Key("role"), &p.Prompt).Fill().Label(i18n.T("助手提示词")).Placeholder(i18n.T("助手提示词"))
+		label := i18n.T("调整提示词输入框大小")
+		handle := ui.Box(c.Key("resize-prompt")).Absolute().Right(2).Bottom(2).Size(20, 20).Focusable().Role(ui.RoleSplitter).
+			Label(label).Tooltip(label).Cursor(ui.CursorResizeNWSE)
+		dx, dy, held := handle.Dragged()
+		switch {
+		case handle.DoubleClicked() || handle.Shortcut(0, ui.KeyEnter):
+			ob.promptSize = ui.Point{}
+			c.After(0)
+		default:
+			switch {
+			case handle.Shortcut(0, ui.KeyLeft):
+				dx = -12
+			case handle.Shortcut(0, ui.KeyRight):
+				dx = 12
+			case handle.Shortcut(0, ui.KeyUp):
+				dy = -12
+			case handle.Shortcut(0, ui.KeyDown):
+				dy = 12
+			}
+			if dx != 0 || dy != 0 {
+				w := field.Bounds().W
+				if held && ob.promptDragging && ob.promptSize.X > 0 {
+					w = ob.promptSize.X
+					h = ob.promptSize.Y
+				}
+				windowW, windowH := c.Size()
+				ob.promptSize = ui.Point{X: max(144, min(windowW, w+dx)), Y: max(96, min(max(defaultHeight, windowH), h+dy))}
+				c.After(0)
+			}
+		}
+		ob.promptDragging = held
+		ink := c.Theme().TextMuted
+		if held || handle.FocusVisible() || handle.Hovered() {
+			ink = c.Theme().Accent
+		}
+		handle.Draw(func(p *ui.Painter, r ui.Rect) {
+			x, y := r.X+r.W-4, r.Y+r.H-4
+			p.Line(x-9, y, x, y-9, 1.5, ink)
+			p.Line(x-4, y, x, y-4, 1.5, ink)
+		})
+	})
 }
 
 func (ob *qaState) assistantSelector(c *ui.Context, s *qaSession) {
@@ -220,7 +284,7 @@ func (ob *qaState) assistantSettings(c *ui.Context) {
 		settingsSeparator(c)
 		ui.Column(c.Key(p.ID+"-form")).Gap(8).Padding(12, 0).Children(func() {
 			ui.TextInput(c.Key("name"), &p.Name).Placeholder(i18n.T("助手名称")).Label(i18n.T("助手名称"))
-			ui.TextArea(c.Key("role"), &p.Prompt).Height(96).Label(i18n.T("助手提示词")).Placeholder(i18n.T("助手提示词"))
+			ob.assistantPromptField(c, p)
 			ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 				ob.assistantAvatar(c, p, 28)
 				ui.MenuButton(c.Key("builtin"), i18n.T("内置头像"), func(m *ui.Menu) {

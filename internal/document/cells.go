@@ -158,9 +158,6 @@ func (e *Engine) ClearCells(id string, r CellRange) {
 // AlignCells aligns the text of the cells of r in table id: "left",
 // "center" or "right".
 func (e *Engine) AlignCells(id string, r CellRange, align string) {
-	if align == "left" {
-		align = ""
-	}
 	e.Edit(func() {
 		table := e.table(id)
 		if table == nil {

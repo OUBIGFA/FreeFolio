@@ -12,6 +12,18 @@ import re
 
 
 KNOWN_LICENSES = {
+    "codeberg.org/readeck/go-readability/v2": "MIT",
+    "github.com/andybalholm/cascadia": "BSD-2-Clause",
+    "github.com/davecgh/go-spew": "ISC",
+    "github.com/go-shiori/dom": "MIT",
+    "github.com/gogs/chardet": "MIT AND ICU",
+    "github.com/google/go-cmp": "BSD-3-Clause",
+    "github.com/itlightning/dateparse": "MIT",
+    "github.com/pmezard/go-difflib": "BSD-3-Clause",
+    "github.com/sergi/go-diff": "MIT AND Apache-2.0",
+    "github.com/stretchr/testify": "MIT",
+    "golang.org/x/telemetry": "BSD-3-Clause",
+    "gopkg.in/yaml.v3": "MIT AND Apache-2.0",
     "github.com/go-test/deep": "MIT",
     "github.com/fogleman/fauxgl": "MIT",
     "github.com/fogleman/simplify": "MIT",

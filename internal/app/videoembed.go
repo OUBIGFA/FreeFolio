@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
@@ -171,6 +172,8 @@ func tweetToken(id string) string {
 // videoSidecar is where the address a cached poster plays is kept.
 func (r *remoteImages) videoSidecar(url string) string { return r.cachePath(url) + ".video" }
 
+var errTweetUnavailable = errors.New("post unavailable for embedding")
+
 // cachedEmbed is the cached resource of an embedded post or video, for
 // the session or a later launch without the network.
 func (r *remoteImages) cachedEmbed(url string) (editor.ImageResource, bool) {
@@ -179,6 +182,11 @@ func (r *remoteImages) cachedEmbed(url string) (editor.ImageResource, bool) {
 	}
 	data, err := os.ReadFile(r.cachePath(url))
 	if err != nil {
+		// Only X's explicit tombstone is cached. Offline and service errors
+		// remain retryable, and a later change in availability can recover.
+		if info, e := os.Stat(r.cachePath(url) + ".unavailable"); e == nil && time.Since(info.ModTime()) < time.Hour {
+			return editor.ImageResource{Problem: editor.ImageEmbed}, true
+		}
 		return editor.ImageResource{}, false
 	}
 	res := decodeImageData(data, false)
@@ -196,12 +204,18 @@ func (r *remoteImages) cachedEmbed(url string) (editor.ImageResource, bool) {
 // tombstone and no media) or cannot be reached is ImageEmbed: the editor
 // shows a notice, not a picture to choose again.
 func (r *remoteImages) fetchEmbed(url string) editor.ImageResource {
-	if res, ok := r.cachedEmbed(url); ok {
-		return res
+	imageDecodeSem <- struct{}{}
+	cached, ok := r.cachedEmbed(url)
+	<-imageDecodeSem
+	if ok {
+		return cached
 	}
 	id, nth, _ := tweetEmbed(url)
 	media, err := r.tweetMedia(id)
 	if err != nil {
+		if errors.Is(err, errTweetUnavailable) && os.MkdirAll(r.dir, 0755) == nil {
+			_ = fsutil.WriteFileAtomic(r.cachePath(url)+".unavailable", nil, 0644)
+		}
 		return editor.ImageResource{Problem: editor.ImageEmbed}
 	}
 	poster, video, err := pickTweetMedia(media, nth)
@@ -212,7 +226,7 @@ func (r *remoteImages) fetchEmbed(url string) editor.ImageResource {
 	if err != nil {
 		return editor.ImageResource{Problem: editor.ImageEmbed}
 	}
-	res := decodeImageData(data, false)
+	res := decodeRemoteImage(data)
 	if res.Bitmap == nil {
 		return editor.ImageResource{Problem: editor.ImageUnsupported}
 	}
@@ -229,6 +243,8 @@ func (r *remoteImages) fetchEmbed(url string) editor.ImageResource {
 
 // tweetMedia reads the media of post id from X's embed service.
 func (r *remoteImages) tweetMedia(id string) ([]tweetMedia, error) {
+	remoteRequestSem <- struct{}{}
+	defer func() { <-remoteRequestSem }()
 	endpoint := r.tweetEndpoint
 	if endpoint == "" {
 		endpoint = "https://cdn.syndication.twimg.com/tweet-result"
@@ -247,10 +263,14 @@ func (r *remoteImages) tweetMedia(id string) ([]tweetMedia, error) {
 		return nil, fmt.Errorf("post: %s", resp.Status)
 	}
 	var post struct {
+		Type         string       `json:"__typename"`
 		MediaDetails []tweetMedia `json:"mediaDetails"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&post); err != nil {
 		return nil, err
+	}
+	if post.Type == "TweetTombstone" {
+		return nil, errTweetUnavailable
 	}
 	return post.MediaDetails, nil
 }

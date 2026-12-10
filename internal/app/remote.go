@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -52,7 +52,7 @@ type remoteImages struct {
 }
 
 type remoteImage struct {
-	retired        atomic.Bool
+	retryAfter     time.Time // A later view can retry a failed request without polling the open note.
 	pixelsReleased bool
 	resource       editor.ImageResource
 	loading        bool
@@ -75,12 +75,20 @@ func (r *remoteImages) cachePath(url string) string {
 // shows as loading meanwhile. Without post, as for thumbnails and PDF
 // export, only what is already in memory or on disk shows.
 func (r *remoteImages) resource(url string, post func(func()), redraw func(), owner ...string) editor.ImageResource {
-	r.touch(url)
 	key := "default"
 	if len(owner) > 0 {
 		key = owner[0]
 	}
+	if e := r.entries[url]; e != nil && post != nil && !e.retryAfter.IsZero() && !time.Now().Before(e.retryAfter) {
+		delete(r.entries, url)
+		if i := slices.Index(r.order, url); i >= 0 {
+			r.order = slices.Delete(r.order, i, i+1)
+		}
+	}
 	if e := r.entries[url]; e != nil {
+		if !e.loading {
+			r.touch(url)
+		}
 		if e.loading && redraw != nil {
 			if e.waiting == nil {
 				e.waiting = map[string]func(){}
@@ -93,12 +101,16 @@ func (r *remoteImages) resource(url string, post func(func()), redraw func(), ow
 		// A video file plays from its address: nothing to fetch first.
 		res := videoFileResource(url)
 		r.entries[url] = &remoteImage{resource: res}
+		r.touch(url)
 		return res
 	}
 	if post == nil {
 		if isVideoEmbed(url) {
 			if res, ok := r.cachedEmbed(url); ok {
-				r.entries[url] = &remoteImage{resource: res}
+				if res.Bitmap != nil {
+					r.entries[url] = &remoteImage{resource: res}
+					r.touch(url)
+				}
 				return res
 			}
 			return editor.ImageResource{Problem: editor.ImageEmbed}
@@ -107,6 +119,7 @@ func (r *remoteImages) resource(url string, post func(func()), redraw func(), ow
 			res := decodeImageData(data, false)
 			if res.Bitmap != nil {
 				r.entries[url] = &remoteImage{resource: res}
+				r.touch(url)
 				return res
 			}
 		}
@@ -121,30 +134,16 @@ func (r *remoteImages) resource(url string, post func(func()), redraw func(), ow
 	}
 	r.entries[url] = e
 	go func() {
-		// Share the local-image decode bound. Evicted jobs never resurrect an
-		// entry or retain editor callbacks after completing a stale request.
-		if e.retired.Load() {
-			return
-		}
-		imageDecodeSem <- struct{}{}
-		if e.retired.Load() {
-			<-imageDecodeSem
-			return
-		}
 		res := r.fetch(url)
-		<-imageDecodeSem
 		imageDecodesDone.Add(1)
-		if e.retired.Load() {
-			return
-		}
 		post(func() {
-			if e.retired.Load() {
-				return
-			}
 			if res.Bitmap != nil {
 				res.LoadedAt = time.Now()
+			} else {
+				e.retryAfter = time.Now().Add(time.Minute)
 			}
 			e.resource, e.loading = res, false
+			r.touch(url)
 			waiting := e.waiting
 			e.waiting = nil
 			for _, fn := range waiting {
@@ -164,7 +163,7 @@ func (r *remoteImages) fetch(url string) editor.ImageResource {
 	path := r.cachePath(url)
 	var cached editor.ImageResource
 	if data, err := os.ReadFile(path); err == nil {
-		cached = decodeImageData(data, false)
+		cached = decodeRemoteImage(data)
 		if cached.Bitmap != nil {
 			if r.maxAge <= 0 {
 				return cached
@@ -181,7 +180,7 @@ func (r *remoteImages) fetch(url string) editor.ImageResource {
 		}
 		return editor.ImageResource{Problem: editor.ImageRemote}
 	}
-	res := decodeImageData(data, false)
+	res := decodeRemoteImage(data)
 	if res.Bitmap == nil {
 		if cached.Bitmap != nil {
 			return cached
@@ -195,7 +194,18 @@ func (r *remoteImages) fetch(url string) editor.ImageResource {
 	return res
 }
 
+// Slow web requests must not occupy the slots used to decode disk hits.
+var remoteRequestSem = make(chan struct{}, 4)
+
+func decodeRemoteImage(data []byte) editor.ImageResource {
+	imageDecodeSem <- struct{}{}
+	defer func() { <-imageDecodeSem }()
+	return decodeImageData(data, false)
+}
+
 func (r *remoteImages) download(url string) ([]byte, error) {
+	remoteRequestSem <- struct{}{}
+	defer func() { <-remoteRequestSem }()
 	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -283,7 +293,8 @@ func decodeSVGData(data []byte, local bool) editor.ImageResource {
 	return editor.ImageResource{Bitmap: ui.NewBitmap(img), Width: max(1, int(w+0.5)), Height: max(1, int(h+0.5)), Local: local}
 }
 
-// touch bounds retained network bitmaps; live editors retain their own resources.
+// Only settled entries join the LRU. Every in-flight request keeps its redraw
+// subscribers until it completes, even when another view requests more images.
 func (r *remoteImages) touch(url string) {
 	for i, key := range r.order {
 		if key == url {
@@ -295,9 +306,6 @@ func (r *remoteImages) touch(url string) {
 	for len(r.order) > 64 {
 		old := r.order[0]
 		r.order = r.order[1:]
-		if entry := r.entries[old]; entry != nil {
-			entry.retired.Store(true)
-		}
 		delete(r.entries, old)
 	}
 }

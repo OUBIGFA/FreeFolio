@@ -907,7 +907,11 @@ func (e *Editor) cellToolbar(c *ui.Context, bounds ui.Rect, id string, r documen
 func (e *Editor) tableAlignButton(c *ui.Context, key, id string, r document.CellRange) {
 	current := ""
 	if table := e.blockByID(id); table != nil && r.Row0 < len(table.Children) && r.Col0 < len(table.Children[r.Row0].Children) {
-		current = table.Children[r.Row0].Children[r.Col0].Align
+		cell := table.Children[r.Row0].Children[r.Col0]
+		current = cell.Align
+		if current == "" && (isImageOnlyBlock(cell) || isWebLinkOnlyBlock(cell)) {
+			current = "center"
+		}
 	}
 	icon := map[string]*ui.SVG{"center": iconAlignCenter, "right": iconAlignRight}[current]
 	if icon == nil {

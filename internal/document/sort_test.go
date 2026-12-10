@@ -78,8 +78,8 @@ func TestTableLineTools(t *testing.T) {
 		}
 	}
 	e.AlignCells(table.ID, CellRange{Row0: 0, Col0: 2, Row1: 3, Col1: 2}, "left")
-	if e.Doc.Blocks[0].Children[0].Children[2].Align != "" {
-		t.Fatal("left is the default, stored empty")
+	if e.Doc.Blocks[0].Children[0].Children[2].Align != "left" || e.Doc.Blocks[0].Children[0].Children[0].Align != "" {
+		t.Fatal("an explicit left alignment must remain distinct from automatic media alignment")
 	}
 	e.Undo()
 	e.Undo()

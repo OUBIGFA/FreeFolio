@@ -385,6 +385,20 @@ func (e *Editor) syncVisibleImages(c *ui.Context, o Options) bool {
 	changed := false
 	for i := range e.visibleRows(1) {
 		r := e.indexedRow(i)
+		if r.layout != nil {
+			for _, obj := range r.layout.objects {
+				if !obj.deferred {
+					continue
+				}
+				if _, requested := e.images[obj.source]; !requested {
+					e.images[obj.source] = o.LoadImage(obj.source)
+				}
+				// Replace the chip even for an immediate memory/disk hit, for
+				// which there will be no asynchronous completion notification.
+				delete(e.cache, r.leaf.Block.ID)
+				changed = true
+			}
+		}
 		if r.picture == nil || r.leaf.Block == nil || !r.picture.resource.Deferred {
 			continue
 		}
@@ -393,8 +407,10 @@ func (e *Editor) syncVisibleImages(c *ui.Context, o Options) bool {
 		e.images[url] = resource
 		r.picture.resource = resource
 		// Errors also replace the loading placeholder with recovery actions.
-		e.ready = false
 		changed = true
+	}
+	if changed {
+		e.ready = false
 		c.After(0)
 	}
 	return changed
@@ -891,5 +907,5 @@ func (e *Editor) ClearImages() {
 	clear(e.images)
 	clear(e.htmls)
 	clear(e.cache)
-	e.images = nil
+	e.ready = false
 }

@@ -7,9 +7,43 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
+
+func TestTweetTombstoneCacheExpiresAndTemporaryErrorsCanRetry(t *testing.T) {
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		if r.URL.Query().Get("id") == "2" {
+			http.Error(w, "temporarily unavailable", 503)
+			return
+		}
+		fmt.Fprint(w, `{"__typename":"TweetTombstone","tombstone":{}}`)
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	open := func() *remoteImages { r := newRemoteImages(dir); r.tweetEndpoint = srv.URL; return r }
+	const gone = "https://x.com/i/status/1"
+	r := open()
+	r.fetch(gone)
+	open().fetch(gone)
+	if hits != 1 {
+		t.Fatalf("reopening fetched a confirmed tombstone %d times", hits)
+	}
+	old := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(r.cachePath(gone)+".unavailable", old, old); err != nil {
+		t.Fatal(err)
+	}
+	open().fetch(gone)
+	open().fetch("https://x.com/i/status/2")
+	open().fetch("https://x.com/i/status/2")
+	if hits != 4 {
+		t.Fatalf("expected an expired result and both temporary failures to be checked, hits %d", hits)
+	}
+}
 
 func TestVideoEmbedAddresses(t *testing.T) {
 	for _, c := range []struct {

@@ -2,6 +2,9 @@ package i18n
 
 // enOneBot translates OneBot conversations, AI connections and ChatGPT sign-in.
 var enOneBot = map[string]string{
+	"读取网页":        "Read web page",
+	"正在读取网页":      "Reading web page",
+	"调整提示词输入框大小":  "Resize assistant instructions",
 	"选择助手":        "Choose assistant",
 	"默认助手":        "Default assistant",
 	"管理助手":        "Manage assistants",

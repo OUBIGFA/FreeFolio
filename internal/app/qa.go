@@ -103,6 +103,8 @@ type qaState struct {
 	assistantURLMode    bool
 	assistantError      string
 	assistantAvatars    *remoteImages
+	promptSize          ui.Point
+	promptDragging      bool
 	host                oneBotHost
 	editOptionsOpen     bool
 	attachments         []oneBotAttachmentItem
@@ -915,6 +917,8 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 					overview += "\nCurrent document excerpt (read-only):\n" + text
 				}
 			}
+		} else {
+			tools = append(tools, agent.WebTool())
 		}
 		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", Now: now})
 		if board != nil && settings.Capabilities.Tools != agent.Unsupported {
@@ -1536,6 +1540,7 @@ func stepMeta(call agent.ToolCall) qaStepMeta {
 		Query   string `json:"query"`
 		Pattern string `json:"pattern"`
 		Path    string `json:"path"`
+		URL     string `json:"url"`
 		Start   int    `json:"start_line"`
 		End     int    `json:"end_line"`
 		Offset  int    `json:"offset"`
@@ -1543,6 +1548,8 @@ func stepMeta(call agent.ToolCall) qaStepMeta {
 	}
 	_ = json.Unmarshal([]byte(call.Args), &args)
 	switch call.Name {
+	case agent.ToolWebFetch:
+		return qaStepMeta{verb: i18n.T("读取网页"), active: i18n.T("正在读取网页"), subject: args.URL}
 	case agent.ToolSearch:
 		return qaStepMeta{
 			verb:    i18n.T("检索"),

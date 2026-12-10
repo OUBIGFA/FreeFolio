@@ -1350,13 +1350,15 @@ func parseBlockAlign(n *html.Node) string {
 func parseCellAlign(n *html.Node, props map[string]string) string {
 	if len(props) > 0 {
 		switch cleanCSSValue(props["text-align"]) {
-		case "center", "right":
+		case "left", "center", "right":
 			return cleanCSSValue(props["text-align"])
-		case "left":
-			return ""
 		}
 	}
-	return parseBlockAlign(n)
+	a, explicit := parseBlockAlignExplicit(n)
+	if explicit && a == "" {
+		return "left"
+	}
+	return a
 }
 
 func parseCellBackgroundProps(n *html.Node, props map[string]string) string {

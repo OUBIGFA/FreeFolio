@@ -436,7 +436,7 @@ func extraBlankLines(gap string) int {
 // isBlankLine reports a block written as a blank line of its own: an empty
 // paragraph at the left, as extra blank lines between blocks import.
 func isBlankLine(b *document.Block) bool {
-	return b.Kind == "paragraph" && b.Text() == "" && b.Indent == 0 && normCellAlign(b.Align) == "" && len(b.Children) == 0
+	return b.Kind == "paragraph" && b.Text() == "" && b.Indent == 0 && semanticAlign(b) == "" && len(b.Children) == 0
 }
 
 // joinMarkdownItem writes the separator before an item: a blank line, a
@@ -457,7 +457,7 @@ func joinMarkdownItem(out *strings.Builder, prevList, prevBlank, list bool, prev
 // quoteDepth is how many ">" a quote paragraph is written under, 0 for
 // anything else (an aligned quote is wrapped in HTML of its own).
 func quoteDepth(b *document.Block) int {
-	if b.Kind != "quote" || normCellAlign(b.Align) != "" {
+	if b.Kind != "quote" || semanticAlign(b) != "" {
 		return 0
 	}
 	return b.Indent + 1
@@ -1080,7 +1080,7 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 		}
 		if explicit && align == "" && explicitLeft != nil {
 			explicitLeft[b] = true
-			if b.Kind == "paragraph" && isImageOnlyBlock(b) {
+			if needsExplicitLeft(b) {
 				b.Align = "left"
 			}
 		}
@@ -1995,7 +1995,7 @@ func hasTrailingBlankBody(blocks []*document.Block) bool {
 	last := blocks[len(blocks)-1]
 	prev := blocks[len(blocks)-2]
 	return prev.Kind == "heading" && last.Kind == "paragraph" && last.Text() == "" &&
-		normCellAlign(last.Align) == "" && last.Indent == 0 && len(last.Children) == 0
+		semanticAlign(last) == "" && last.Indent == 0 && len(last.Children) == 0
 }
 
 func exportFreshMarkdown(doc *document.Document) string {
@@ -2262,7 +2262,7 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 		text = "[^" + b.NoteLabel + "]: " + strings.ReplaceAll(inline, "\n", "\n    ")
 	case "paragraph":
 		paraAlign := align
-		if b.Align == "left" && isImageOnlyBlock(b) {
+		if b.Align == "left" && needsExplicitLeft(b) {
 			paraAlign = "left"
 		}
 		if paraAlign != "" || b.Indent > 0 {
@@ -2425,10 +2425,33 @@ func exportImageMarkdown(b *document.Block, align string) string {
 }
 
 func normCellAlign(a string) string {
-	if a == "center" || a == "right" {
+	if a == "left" || a == "center" || a == "right" {
 		return a
 	}
 	return ""
+}
+
+func needsExplicitLeft(b *document.Block) bool {
+	if b.Kind == "cell" || b.Kind == "image" {
+		return true
+	}
+	if b.Kind != "paragraph" {
+		return false
+	}
+	if isImageOnlyBlock(b) || isWebLinkOnlyBlock(b) {
+		return true
+	}
+	s := b.Text()
+	return strings.ContainsAny(s, "\n\u2028") && (strings.Contains(s, "![") || hasWebLink(b))
+}
+
+// Keep ordinary prose's historical equivalence between default and left. In
+// media rows that distinction changes layout and must survive a Markdown save.
+func semanticAlign(b *document.Block) string {
+	if b.Align == "left" && !needsExplicitLeft(b) {
+		return ""
+	}
+	return normCellAlign(b.Align)
 }
 
 func isSimpleMarkdownTable(b *document.Block) bool {
@@ -3596,7 +3619,7 @@ func sameBlockSliceSemantics(a, b []*document.Block) bool {
 func sameBlockSemantics(a, b *document.Block) bool {
 	if a.Kind != b.Kind || a.Level != b.Level || a.Indent != b.Indent ||
 		a.Checked != b.Checked || a.Language != b.Language || a.URL != b.URL ||
-		normCellAlign(a.Align) != normCellAlign(b.Align) ||
+		semanticAlign(a) != semanticAlign(b) ||
 		a.Color != b.Color || a.Emoji != b.Emoji ||
 		a.Background != b.Background || a.ColSpan != b.ColSpan || a.RowSpan != b.RowSpan ||
 		a.ImageWidth != b.ImageWidth || a.NoteLabel != b.NoteLabel {
@@ -3696,7 +3719,7 @@ func blockSemanticHash(b *document.Block) uint64 {
 	}
 	h = fnvMixString(h, b.Language)
 	h = fnvMixString(h, b.URL)
-	h = fnvMixString(h, normCellAlign(b.Align))
+	h = fnvMixString(h, semanticAlign(b))
 	h = fnvMixString(h, b.Color)
 	h = fnvMixString(h, b.Emoji)
 	h = fnvMixString(h, b.Background)

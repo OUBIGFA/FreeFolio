@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -16,6 +17,68 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 )
+
+func TestRemoteBurstKeepsSubscribersAndCachedImagesBypassSlowDownloads(t *testing.T) {
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 3, 2))); err != nil {
+		t.Fatal(err)
+	}
+	started, release := make(chan struct{}, 90), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started <- struct{}{}
+		<-release
+		_, _ = w.Write(pic.Bytes())
+	}))
+	defer srv.Close()
+	defer func() {
+		select {
+		case <-release:
+		default:
+			close(release)
+		}
+	}()
+	r := newRemoteImages(t.TempDir())
+	posted := make(chan func(), 96)
+	post := func(f func()) { posted <- f }
+	completed := 0
+	for i := range 80 {
+		r.resource(fmt.Sprintf("%s/%d", srv.URL, i), post, func() { completed++ })
+	}
+	for range 4 {
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("downloads did not start")
+		}
+	}
+	url := srv.URL + "/on-disk"
+	if err := os.WriteFile(r.cachePath(url), pic.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.resource(url, post, nil)
+	select {
+	case apply := <-posted:
+		apply()
+	case <-time.After(2 * time.Second):
+		t.Fatal("disk hit waited for unrelated network downloads")
+	}
+	if res := r.resource(url, post, nil); res.Bitmap == nil {
+		t.Fatal("disk hit did not display")
+	}
+	close(release)
+	deadline := time.After(5 * time.Second)
+	for completed < 80 {
+		select {
+		case apply := <-posted:
+			apply()
+		case <-deadline:
+			t.Fatalf("only %d of 80 completion notifications delivered", completed)
+		}
+	}
+	if len(r.entries) > 64 {
+		t.Fatal("completed image cache exceeded its bound")
+	}
+}
 
 func TestRemoteAvatarCacheRefreshAndOfflineFallback(t *testing.T) {
 	var picture bytes.Buffer

@@ -500,10 +500,13 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 		prompt += "\nPrevious draft to revise (not yet saved):\n" + prior
 	}
 	var readTools []agent.Tool
-	if settings.Capabilities.Tools != agent.Unsupported && task.Scope != "selection" {
-		if fs := ob.qaSpace(task.SpaceID); fs != nil {
-			readTools = agent.SpaceTools(fs)
+	if settings.Capabilities.Tools != agent.Unsupported {
+		if task.Scope != "selection" {
+			if fs := ob.qaSpace(task.SpaceID); fs != nil {
+				readTools = agent.SpaceTools(fs)
+			}
 		}
+		readTools = append(readTools, agent.WebTool())
 	}
 	deliver := func(f func()) { f() }
 	if !ob.sync && ob.host.window() != nil {

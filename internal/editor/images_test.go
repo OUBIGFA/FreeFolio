@@ -8,8 +8,106 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestMediaTableLoadsVisibleCellsAndUpdatesWithoutInput(t *testing.T) {
+	var md strings.Builder
+	md.WriteString("| media |\n| --- |\n")
+	for i := range 90 {
+		fmt.Fprintf(&md, "| ![](https://example.com/%d.png)<br> |\n", i)
+	}
+	e := New(md.String())
+	picture := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 60, 40)))
+	loaded := map[string]bool{}
+	ready := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		View(c, e, Options{Width: 900, Theme: c.Theme(), ProbeImage: func(string) ImageResource {
+			return ImageResource{Loading: true, Deferred: true}
+		}, LoadImage: func(src string) ImageResource {
+			loaded[src] = true
+			if !ready {
+				return ImageResource{Loading: true}
+			}
+			return ImageResource{Bitmap: picture, Width: 60, Height: 40}
+		}})
+	}, 900, 600)
+	tt.Frame()
+	first, last := "https://example.com/0.png", "https://example.com/89.png"
+	if !loaded[first] || loaded[last] || len(loaded) > 20 {
+		t.Fatalf("first frame requested %d of 90 media, first=%v last=%v", len(loaded), loaded[first], loaded[last])
+	}
+	ready = true
+	e.InvalidateImage(first)
+	tt.Frame()
+	cell := e.rows[1]
+	obj := cell.layout.objects[0]
+	if obj.picture != picture || math.Abs(float64(cell.x+obj.rect.X+obj.rect.W/2-cell.rect.X-cell.rect.W/2)) > 1 {
+		t.Fatalf("completed table media at %+v in %+v", obj.rect, cell.rect)
+	}
+	e.Scroll.Y = e.height - e.viewport
+	tt.Frame()
+	if !loaded[last] {
+		t.Fatal("scrolling to the last row did not load it")
+	}
+	e.ClearImages() // A dormant document can become visible again in the same editor.
+	tt.Frame()
+	if len(e.images) == 0 {
+		t.Fatal("clearing dormant pixels prevented the next visible load")
+	}
+	if out := ExportMarkdown(e.Doc); out != md.String() {
+		t.Fatal("viewing the media rewrote the note")
+	}
+}
+
+func TestWebLinkLineInsideProseCentersAndKeepsHitTargets(t *testing.T) {
+	e, tt := newTester("Before\n[Article](https://example.org)\nAfter")
+	tt.Frame()
+	r := e.rows[0]
+	lines := r.layout.Lines()
+	if len(lines) != 3 || lines[0].Rect.X != 0 || lines[2].Rect.X != 0 {
+		t.Fatalf("prose lines %+v", lines)
+	}
+	line := lines[1]
+	if math.Abs(float64(line.Rect.X+line.Rect.W/2-r.rect.W/2)) > 1 {
+		t.Fatalf("link at %+v in %+v", line.Rect, r.rect)
+	}
+	if at := r.layout.IndexAt(ui.Point{X: line.Rect.X + line.Rect.W/2, Y: line.Rect.Y + line.Rect.H/2}); at <= line.Start || at >= line.End {
+		t.Fatalf("link hit at %d outside %d..%d", at, line.Start, line.End)
+	}
+}
+
+func TestStandaloneWebLinksAndTableMediaRespectAlignment(t *testing.T) {
+	for _, tc := range []struct {
+		src      string
+		centered bool
+	}{
+		{"https://example.org/article", true}, {"[An article](https://example.org/article)", true},
+		{"See [an article](https://example.org/article)", false}, {"`https://example.org/article`", false},
+		{"<p align=\"left\"><a href=\"https://example.org\">source</a></p>", false},
+		{"| ![](video.mp4) |\n| --- |\n| text |", true}, {"| ![](photo.png) |\n| :--- |\n| text |", false},
+	} {
+		e, tt := newTester(tc.src)
+		tt.Frame()
+		r := e.rows[0]
+		line := r.layout.Lines()[0].Rect
+		centered := math.Abs(float64(r.x+line.X+line.W/2-r.rect.X-r.rect.W/2)) < 2
+		if centered != tc.centered {
+			t.Errorf("%s: line %+v in %+v at x=%g", tc.src, line, r.rect, r.x)
+		}
+	}
+}
+
+func TestExplicitLeftMediaCellSurvivesMarkdownSave(t *testing.T) {
+	e := New("| Media |\n| --- |\n| ![](a.png) |\n| ![](b.png) |\n")
+	e.Engine.AlignCells(e.Doc.Blocks[0].ID, document.CellRange{Row0: 1, Row1: 1, Col0: 0, Col1: 0}, "left")
+	reopened := New(ExportMarkdown(e.Doc))
+	table := reopened.Doc.Blocks[0]
+	if table.Kind != "table" || table.Children[1].Children[0].Align != "left" || table.Children[2].Children[0].Align != "" {
+		t.Fatalf("explicit and automatic alignment merged on save: %s", ExportMarkdown(e.Doc))
+	}
+}
 
 func imageTester(markdown string, width int, resource ImageResource, choose func(string, string), reveal func(string)) (*Editor, *ui.Tester) {
 	e := New(markdown)

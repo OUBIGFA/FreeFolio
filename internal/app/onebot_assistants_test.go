@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,6 +61,11 @@ func TestOneBotAssistantSelectionReachesRequest(t *testing.T) {
 	a.qa.runOneBotEdit(task, "Review this", 1, false)
 	if len(provider.reqs) != 2 || !strings.Contains(provider.reqs[1].System, agent.EditSystem) || !strings.Contains(provider.reqs[1].System, "Keep the author's voice") {
 		t.Fatal("edit did not use both role and review instructions")
+	}
+	for _, req := range provider.reqs {
+		if !slices.ContainsFunc(req.Tools, func(s agent.ToolSpec) bool { return s.Name == "web_fetch" }) {
+			t.Fatal("public web reader missing from chat or edit request")
+		}
 	}
 	selectAssistant("默认助手")
 	a.qa.ask(id, "Continue", nil)
@@ -154,5 +160,46 @@ func TestAssistantSettingsPersistLocalAndURLAvatars(t *testing.T) {
 	stored, err = a.prefStore.Load()
 	if err != nil || len(stored.AI.Assistants) != 0 {
 		t.Fatal("profile deletion", err)
+	}
+}
+
+func TestAssistantPromptResizesInBothDirections(t *testing.T) {
+	a, _ := newTestApp(t)
+	tt := ui.NewTester(func(c *ui.Context) { ui.Column(c).Fill().Padding(16).Children(func() { a.qa.assistantSettings(c) }) }, 800, 700)
+	tt.Frame()
+	if err := tt.Click("添加助手"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Frame()
+	before, ok := tt.Find("助手提示词")
+	if !ok || before.H < 160 {
+		t.Fatalf("initial prompt box %+v", before)
+	}
+	handle, ok := tt.Find("调整提示词输入框大小")
+	if !ok {
+		t.Fatal("missing resize handle")
+	}
+	a.qa.assistantDraft.Prompt = "Keep this draft"
+	x, y := handle.X+handle.W/2, handle.Y+handle.H/2
+	tt.Press(x, y)
+	tt.Move(x-96, y+64)
+	tt.Frame()
+	tt.Release(x-96, y+64)
+	tt.Frame()
+	tt.Frame()
+	after, _ := tt.Find("助手提示词")
+	if after.W > before.W-80 || after.H < before.H+50 || a.qa.assistantDraft.Prompt != "Keep this draft" {
+		t.Fatalf("drag from %+v to %+v", before, after)
+	}
+	if err := tt.Click("调整提示词输入框大小"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	tt.Frame()
+	reset, _ := tt.Find("助手提示词")
+	if reset.W != before.W || reset.H != before.H {
+		t.Fatalf("reset to %+v", reset)
 	}
 }
