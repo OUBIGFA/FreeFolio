@@ -7,6 +7,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	_ "image/jpeg"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -42,7 +46,7 @@ type MediaRequest struct {
 	Prompt string
 	Images []ContentPart
 	Mask   *ContentPart
-	// Size is OpenAI's "WxH"/"auto" or Gemini's "1K"/"2K"/"4K";
+	// Size is OpenAI's "WxH"/"auto" or a Gemini tier from GeminiImageSizes;
 	// AspectRatio ("16:9") is what Gemini and Veo take. Empty uses defaults.
 	Size, AspectRatio string
 	Count             int
@@ -609,6 +613,63 @@ func (s Settings) chatImage(ctx context.Context, req MediaRequest) (MediaResult,
 	return out, nil
 }
 
+// GeminiNanoBanana3 is Google's Nano Banana 3 image model. Its model page
+// (https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3) adds
+// 8K output and hard-mask edits to the generateContent image route.
+const GeminiNanoBanana3 = "gemini-nano-banana-3"
+
+// GeminiImageSizes lists the imageConfig.imageSize tiers a Gemini image
+// model accepts, per Google's model pages.
+func GeminiImageSizes(model string) []string {
+	if strings.TrimPrefix(model, "models/") == GeminiNanoBanana3 {
+		return []string{"1K", "2K", "4K", "8K"}
+	}
+	return []string{"1K", "2K", "4K"}
+}
+
+// geminiMask turns an edit mask into the binary PNG Gemini expects: white
+// pixels are editable. FreeFolio's masks follow OpenAI, where transparent
+// pixels are editable; an opaque mask is read as black and white instead.
+func geminiMask(part ContentPart) (string, error) {
+	_, data, err := dataPart(part)
+	if err != nil {
+		return "", err
+	}
+	raw, _ := base64.StdEncoding.DecodeString(data)
+	src, _, err := image.Decode(bytes.NewReader(raw))
+	if err != nil {
+		return "", fmt.Errorf("cannot read the edit mask: %w", err)
+	}
+	b := src.Bounds()
+	byAlpha := false
+	for y := b.Min.Y; y < b.Max.Y && !byAlpha; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			if _, _, _, a := src.At(x, y).RGBA(); a < 0x8000 {
+				byAlpha = true
+				break
+			}
+		}
+	}
+	out := image.NewGray(image.Rect(0, 0, b.Dx(), b.Dy()))
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			_, _, _, a := src.At(x, y).RGBA()
+			edit := a < 0x8000
+			if !byAlpha {
+				edit = color.GrayModel.Convert(src.At(x, y)).(color.Gray).Y > 127
+			}
+			if edit {
+				out.SetGray(x-b.Min.X, y-b.Min.Y, color.Gray{Y: 255})
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, out); err != nil {
+		return "", err
+	}
+	return base64.StdEncoding.EncodeToString(buf.Bytes()), nil
+}
+
 func (s Settings) geminiModel() string {
 	return s.base() + "/models/" + url.PathEscape(strings.TrimPrefix(s.Model, "models/"))
 }
@@ -616,16 +677,32 @@ func (s Settings) geminiModel() string {
 // geminiImage uses a Gemini image model's native output: text and source
 // pictures in, responseModalities TEXT and IMAGE, pictures as inlineData.
 func (s Settings) geminiImage(ctx context.Context, req MediaRequest) (MediaResult, error) {
-	if req.Mask != nil {
-		return MediaResult{}, errors.New("Gemini image generation does not accept an edit mask; use reference images and describe the edit")
+	sizes := GeminiImageSizes(s.Model)
+	if req.Mask != nil && strings.TrimPrefix(s.Model, "models/") != GeminiNanoBanana3 {
+		return MediaResult{}, errors.New("this Gemini image model does not accept an edit mask; use reference images and describe the edit")
+	}
+	if req.Mask != nil && len(req.Images) == 0 {
+		return MediaResult{}, errors.New("a Gemini masked edit needs the image to edit")
 	}
 	parts := []any{map[string]any{"text": req.Prompt}}
-	for _, part := range req.Images {
+	for i, part := range req.Images {
 		mime, data, err := dataPart(part)
 		if err != nil {
 			return MediaResult{}, err
 		}
-		parts = append(parts, map[string]any{"inlineData": map[string]any{"mimeType": mime, "data": data}})
+		p := map[string]any{"inlineData": map[string]any{"mimeType": mime, "data": data}}
+		// The first source is the edited picture, as in OpenAI's edit route.
+		if i == 0 && req.Mask != nil {
+			p["imageMetadata"] = map[string]any{"referenceType": "BASE_IMAGE"}
+		}
+		parts = append(parts, p)
+	}
+	if req.Mask != nil {
+		data, err := geminiMask(*req.Mask)
+		if err != nil {
+			return MediaResult{}, err
+		}
+		parts = append(parts, map[string]any{"inlineData": map[string]any{"mimeType": "image/png", "data": data}, "imageMetadata": map[string]any{"referenceType": "MASK"}})
 	}
 	config := map[string]any{"responseModalities": []string{"TEXT", "IMAGE"}}
 	// Match Google Gen AI Go SDK's ImageConfig. Keep advanced image options
@@ -634,12 +711,12 @@ func (s Settings) geminiImage(ctx context.Context, req MediaRequest) (MediaResul
 	for k, v := range object(req.Extra["imageConfig"]) {
 		imageConfig[k] = v
 	}
-	switch req.Size {
-	case "", "auto":
-	case "1K", "2K", "4K":
+	switch {
+	case req.Size == "", req.Size == "auto":
+	case slices.Contains(sizes, req.Size):
 		imageConfig["imageSize"] = req.Size
 	default:
-		return MediaResult{}, errors.New("Gemini image size must be 1K, 2K or 4K; use aspect ratio to set the shape")
+		return MediaResult{}, fmt.Errorf("Gemini image size must be %s; use aspect ratio to set the shape", strings.Join(sizes, ", "))
 	}
 	if req.AspectRatio != "" {
 		imageConfig["aspectRatio"] = req.AspectRatio

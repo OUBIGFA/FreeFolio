@@ -946,3 +946,23 @@ func TestBoardAIUpscaleNodeConnectsAndRuns(t *testing.T) {
 		t.Fatalf("upscale did not record image output: %+v", upNode.Outputs)
 	}
 }
+
+func TestSwitchingModelDropsUnsupportedImageTier(t *testing.T) {
+	nb3 := BoardAIModel{Connection: "google", Model: "gemini-nano-banana-3", ImageSizes: []string{"1K", "2K", "4K", "8K"}}
+	pro := BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", ImageSizes: []string{"1K", "2K", "4K"}}
+	o := BoardOptions{AI: &BoardAI{Models: func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{nb3, pro} }, Default: func(whiteboard.AIRole) BoardAIModel { return nb3 }}}
+	for size, want := range map[string]string{"8K": "", "2K": "2K"} {
+		b := NewBoard(whiteboard.NewScene())
+		id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{}, o)
+		el := b.Scene.ElementByID(id)
+		n := whiteboard.AINodeOf(el)
+		n.Params.Size = size
+		if err := whiteboard.SetAINode(el, n); err != nil {
+			t.Fatal(err)
+		}
+		b.chooseAIModel(o, id, n, pro)
+		if got := whiteboard.AINodeOf(b.Scene.ElementByID(id)).Params.Size; got != want {
+			t.Fatalf("%s after switch = %q, want %q", size, got, want)
+		}
+	}
+}

@@ -188,6 +188,7 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 	docs := a.residentDocuments()
 	touched := map[*document]bool{}
 	structural := false
+	refreshSearch := false
 	resetImages := attachmentsMoved
 	var treeNodes []*vault.Node
 	treeLoaded := false
@@ -204,13 +205,18 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 		} else if e.Path == "." || !vault.IsText(e.Path) {
 			resetImages = true
 		}
+		matchedResident := false
 		for _, d := range docs {
 			if d.space != sp {
 				continue
 			}
 			if e.Path == "." || within(d.rel, e.Path) || e.Op == mygo.FileRename && within(d.rel, e.OldPath) {
 				touched[d] = true
+				matchedResident = true
 			}
+		}
+		if e.Path == "." || (!matchedResident && (vault.IsDocument(e.Path) || e.Op == mygo.FileRename && vault.IsDocument(e.OldPath))) {
+			refreshSearch = true
 		}
 		if e.Op == mygo.FileRename && e.OldPath != "" && !strings.HasPrefix(path.Base(e.OldPath), ".") {
 			a.moved(sp, e.OldPath, e.Path)
@@ -261,6 +267,9 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 	if len(events) > 0 {
 		a.databases.invalidatePageDBCache(id)
 		a.databases.refreshOpenDatabases(id)
+		if structural || refreshSearch {
+			a.refreshSearch()
+		}
 	}
 
 }

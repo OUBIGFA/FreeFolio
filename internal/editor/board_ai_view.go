@@ -1219,6 +1219,10 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 		if node.Role == whiteboard.AIImage && wasNative != (len(model.ImageSizes) > 0) {
 			node.Params.Size, node.Params.Quality = "", ""
 		}
+		// A tier only some models offer (8K) falls back to the default.
+		if node.Role == whiteboard.AIImage && len(model.ImageSizes) > 0 && node.Params.Size != "" && !slices.Contains(model.ImageSizes, node.Params.Size) {
+			node.Params.Size = ""
+		}
 	})
 	if o.AI.Remember != nil {
 		o.AI.Remember(n.Role, model)

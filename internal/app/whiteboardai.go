@@ -218,7 +218,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
 				if role == whiteboard.AIImage && c.Protocol == agent.Gemini && !strings.HasPrefix(strings.TrimPrefix(m.ID, "models/"), "imagen") {
-					item.ImageSizes = []string{"1K", "2K", "4K"}
+					item.ImageSizes = agent.GeminiImageSizes(m.ID)
 				}
 				out = append(out, item)
 			}
@@ -909,7 +909,7 @@ func (wa *whiteboardAIFeature) chatImageTool(d *document) *agent.Tool {
 	rel := d.rel
 	sizeHelp := "size is WxH or auto."
 	if len(m.ImageSizes) > 0 {
-		sizeHelp = "size is 1K, 2K or 4K; aspect_ratio sets the shape, for example 16:9. Omit either for the model default."
+		sizeHelp = "size is " + strings.Join(m.ImageSizes, ", ") + "; aspect_ratio sets the shape, for example 16:9. Omit either for the model default."
 	}
 	return &agent.Tool{
 		Spec:    agent.ToolSpec{Name: "generate_image", Description: "Generate a picture with the user's image model (" + m.Model + ") and save it beside the open document " + rel + ". Returns a Markdown image reference relative to that document, which the edit tools can insert. " + sizeHelp, Parameters: schema(`"prompt":{"type":"string"},"size":{"type":"string"},"aspect_ratio":{"type":"string"}`, "prompt")},

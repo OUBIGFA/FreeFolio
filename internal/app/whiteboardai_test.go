@@ -70,7 +70,7 @@ func TestGeminiCatalogFeedsWhiteboardAndOneBotImages(t *testing.T) {
 		t.Fatalf("discover: %v %v", models, err)
 	}
 	catalog, err := agent.ParseCatalog([]byte(`{"google":{"models":{"gemini-3-pro-image":{"type":"image","modalities":{"input":["text","image"],"output":["text","image"]}}}}}`), "google")
-	if err != nil || len(catalog) != 1 {
+	if err != nil || len(catalog) == 0 || catalog[0].ID != "gemini-3-pro-image" {
 		t.Fatalf("catalog: %v %v", catalog, err)
 	}
 	models[0] = agent.MergeModelInfo(models[0], catalog[0])

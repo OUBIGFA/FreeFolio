@@ -1,11 +1,15 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -68,12 +72,55 @@ func TestGeminiImageRejectsUnsupportedControls(t *testing.T) {
 	mask := pngPart()
 	for _, req := range []MediaRequest{
 		{Kind: MediaImage, Prompt: "test", Size: "1024x1024"},
-		{Kind: MediaImage, Prompt: "test", Mask: &mask},
+		{Kind: MediaImage, Prompt: "test", Size: "8K"},
+		{Kind: MediaImage, Prompt: "test", Images: []ContentPart{pngPart()}, Mask: &mask},
 	} {
 		_, err := s.GenerateMedia(context.Background(), req, nil)
 		if err == nil || !strings.Contains(err.Error(), "Gemini") {
 			t.Fatalf("unsupported control was silently ignored: %v", err)
 		}
+	}
+}
+
+func TestGeminiNanoBanana3SendsHardMaskAnd8K(t *testing.T) {
+	// FreeFolio masks mark editable pixels as transparent, as OpenAI does.
+	src := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	src.SetNRGBA(0, 0, color.NRGBA{A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+	mask := ContentPart{Type: "image", Data: "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1beta/models/gemini-nano-banana-3:generateContent" {
+			t.Errorf("wrong Gemini request: %s", r.URL.Path)
+		}
+		body := decodeBody(t, r)
+		if size := object(object(body["generationConfig"])["imageConfig"])["imageSize"]; size != "8K" {
+			t.Errorf("8K tier lost: %v", size)
+		}
+		parts := array(object(array(body["contents"])[0])["parts"])
+		if len(parts) != 3 || object(object(parts[1])["imageMetadata"])["referenceType"] != "BASE_IMAGE" || object(object(parts[2])["imageMetadata"])["referenceType"] != "MASK" {
+			t.Fatalf("mask roles lost: %+v", parts)
+		}
+		raw, _ := base64.StdEncoding.DecodeString(str(object(object(parts[2])["inlineData"])["data"]))
+		got, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g := color.GrayModel.Convert(got.At(0, 0)).(color.Gray).Y; g != 0 {
+			t.Errorf("kept pixel became editable: %d", g)
+		}
+		if g := color.GrayModel.Convert(got.At(1, 0)).(color.Gray).Y; g != 255 {
+			t.Errorf("transparent pixel is not editable: %d", g)
+		}
+		fmt.Fprintf(w, `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"inlineData":{"data":%q,"mimeType":"image/png"}}]}}]}`, base64.StdEncoding.EncodeToString(pngBytes))
+	}))
+	defer srv.Close()
+	s := Settings{Protocol: Gemini, BaseURL: srv.URL + "/v1beta", Model: "models/gemini-nano-banana-3", APIKey: "k"}
+	out, err := s.GenerateMedia(context.Background(), MediaRequest{Kind: MediaImage, Prompt: "edit", Images: []ContentPart{pngPart()}, Mask: &mask, Size: "8K", Count: 1}, nil)
+	if err != nil || len(out.Assets) != 1 {
+		t.Fatalf("masked edit: %+v %v", out, err)
 	}
 }
 

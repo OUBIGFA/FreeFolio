@@ -29,9 +29,10 @@ func boardReferenceImageSize(s agent.Settings, req *agent.MediaRequest, images [
 	model := strings.ToLower(strings.TrimPrefix(s.Model, "models/"))
 	if s.Protocol == agent.Gemini {
 		// Gemini documents input-sized output when size/aspect are omitted.
+		// Larger inputs use the model's top tier (8K on Nano Banana 3).
 		req.Size = ""
-		if max(w, h) > 4096 && !strings.Contains(model, "2.5-flash") {
-			req.Size = "4K"
+		if sizes := agent.GeminiImageSizes(model); max(w, h) > 4096 && !strings.Contains(model, "2.5-flash") {
+			req.Size = sizes[len(sizes)-1]
 		}
 		return nil
 	}

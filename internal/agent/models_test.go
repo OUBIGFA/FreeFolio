@@ -52,6 +52,20 @@ func TestModelCatalogDoesNotInventUnknownCapabilities(t *testing.T) {
 	}
 }
 
+func TestModelCatalogAddsNanoBanana3UntilModelsDevListsIt(t *testing.T) {
+	models, err := ParseCatalog([]byte(`{"google":{"models":{}}}`), "google")
+	if err != nil || len(models) != 1 || models[0].ID != GeminiNanoBanana3 || !SupportsMedia(Gemini, "google", models[0].Capabilities, MediaImage) {
+		t.Fatalf("Nano Banana 3 missing: %+v, %v", models, err)
+	}
+	models, err = ParseCatalog([]byte(`{"google":{"models":{"gemini-nano-banana-3":{"type":"image","name":"listed","modalities":{"output":["text","image"]}}}}}`), "google")
+	if err != nil || len(models) != 1 || models[0].Source != "https://models.dev" {
+		t.Fatalf("models.dev record did not take over: %+v, %v", models, err)
+	}
+	if models, _ := ParseCatalog([]byte(`{"openai":{"models":{}}}`), "openai"); len(models) != 0 {
+		t.Fatalf("Gemini model added to another vendor: %+v", models)
+	}
+}
+
 func TestModelCatalogKeepsGeminiImageModels(t *testing.T) {
 	// models.dev now gives native image models their own type, alongside chat.
 	data := []byte(`{"google":{"models":{
@@ -60,11 +74,12 @@ func TestModelCatalogKeepsGeminiImageModels(t *testing.T) {
 		"embedding":{"id":"embedding","type":"embedding","modalities":{"output":["embedding"]}}
 	}}}`)
 	models, err := ParseCatalog(data, "google")
-	if err != nil || len(models) != 2 {
+	// Nano Banana 3 comes from Google's model page while models.dev lacks it.
+	if err != nil || len(models) != 3 {
 		t.Fatalf("image catalog entries lost: %+v, %v", models, err)
 	}
 	for _, m := range models {
-		if got := SupportsMedia(Gemini, "google", m.Capabilities, MediaImage); got != (m.ID == "gemini-3-pro-image") {
+		if got := SupportsMedia(Gemini, "google", m.Capabilities, MediaImage); got != (m.ID == "gemini-3-pro-image" || m.ID == GeminiNanoBanana3) {
 			t.Fatalf("wrong image capability: %+v", m)
 		}
 	}

@@ -1691,6 +1691,7 @@ func (a *App) newDocWithTitle(dir, initialTitle string) {
 		sp.SetExpanded(dir, true)
 	}
 	a.refreshTree()
+	a.refreshSearch()
 	a.open(rel)
 	if d := a.doc; d != nil && d.rel == rel && d.loadErr == nil {
 		d.ensureBodyParagraph()

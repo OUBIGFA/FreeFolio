@@ -439,6 +439,12 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 		}
 		out = append(out, ModelInfo{ID: id, Name: str(m["name"]), Capabilities: c, Source: "https://models.dev", Updated: str(m["last_updated"])})
 	}
+	// models.dev has no Nano Banana 3 record yet. Use Google's model page
+	// for that exact ID only; a models.dev record takes over once published.
+	if vendor == "google" && !slices.ContainsFunc(out, func(m ModelInfo) bool { return m.ID == GeminiNanoBanana3 }) {
+		c := Capabilities{Tools: Unsupported, Reasoning: Supported, StructuredOutput: Unsupported, Input: []string{"text", "image", "video"}, Output: []string{"text", "image"}, Context: 131072, MaxOutput: 65536, Efforts: []string{"minimal", "medium", "high"}}
+		out = append(out, ModelInfo{ID: GeminiNanoBanana3, Name: "Nano Banana 3", Capabilities: c, Source: "https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3", Updated: "2026-12"})
+	}
 	return normalizeModels(out), nil
 }
 

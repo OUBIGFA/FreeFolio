@@ -101,7 +101,7 @@
 | 新增「OpenAI 兼容图像/视频」 | `/images/generations`、`/images/edits`（多图、遮罩） | `/videos` 提交、轮询、下载 |
 | OpenAI Responses | 内置 `image_generation` 工具 | 同服务地址的 `/videos` |
 | OpenAI Chat Completions | 同服务地址的 `/images/*`；OpenRouter 使用 `modalities` | 同服务地址的 `/videos` |
-| Google Gemini | `responseModalities: ["TEXT","IMAGE"]`；`imagen-*` 使用 `:predict` | Veo `:predictLongRunning` 轮询并下载 |
+| Google Gemini | `responseModalities: ["TEXT","IMAGE"]`；Nano Banana 3 用 `imageMetadata` 传遮罩；`imagen-*` 使用 `:predict` | Veo `:predictLongRunning` 轮询并下载 |
 | ChatGPT 套餐、Anthropic、Ollama | 不支持，明确报错 | 不支持 |
 
 下载结果限制大小，只接受 http(s)；鉴权头不转发给其他主机。错误沿用现有密钥脱敏。

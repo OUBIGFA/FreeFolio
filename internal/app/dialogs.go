@@ -149,6 +149,7 @@ func (a *App) submitSpace() {
 	f.open = false
 	a.saveState()
 	a.switchSpace(s.ID)
+	a.refreshSearch()
 }
 
 // spacesFromFolders makes a space of each folder dropped on the space bar's
@@ -242,6 +243,7 @@ func (a *App) removeSpace(id string) {
 		delete(a.sessions, id)
 		a.saveState()
 		a.refreshTree()
+		a.refreshSearch()
 		if sp := a.state.ActiveSpace(); sp != nil {
 			a.restoreSpaceSplit(sp)
 			if session := a.session(sp.ID); a.doc == nil && session.splitShown && session.split != nil {
@@ -263,6 +265,7 @@ func (a *App) removeSpace(id string) {
 			} else {
 				a.refreshTree()
 			}
+			a.refreshSearch()
 		})
 	}
 }
