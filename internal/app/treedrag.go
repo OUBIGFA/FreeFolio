@@ -155,7 +155,7 @@ func arrangeNodes(sp *space.Space, dir string, nodes []*vault.Node) {
 			if x.Dir != y.Dir {
 				return b2i(y.Dir) - b2i(x.Dir)
 			}
-			if c := y.Modified.Compare(x.Modified); c != 0 {
+			if c := compareModifiedFiles(x.Path, x.Modified, y.Path, y.Modified, false); c != 0 {
 				return c
 			}
 			return byName(x, y)

@@ -396,13 +396,8 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 				return compareNoteTitles(a.Path, b.Path)
 			case "name-desc":
 				return compareNoteTitles(b.Path, a.Path)
-			case "oldest":
-				if c := a.Modified.Compare(b.Modified); c != 0 {
-					return c
-				}
-				return compareNoteTitles(a.Path, b.Path)
 			}
-			if c := b.Modified.Compare(a.Modified); c != 0 {
+			if c := compareModifiedFiles(a.Path, a.Modified, b.Path, b.Modified, order == "oldest"); c != 0 {
 				return c
 			}
 			return compareNoteTitles(a.Path, b.Path)
