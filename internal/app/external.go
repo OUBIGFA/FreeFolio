@@ -6,6 +6,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -119,6 +120,26 @@ func writeFile(sp *space.Space, rel, text string) error {
 		return errFormatReadOnly
 	}
 	return vault.Write(root, name, text)
+}
+
+// fileModTime reads the saved document's current filesystem modification time.
+func fileModTime(sp *space.Space, rel string) time.Time {
+	if sp == nil || rel == "" {
+		return time.Time{}
+	}
+	root, name, err := fileLocation(sp, rel)
+	if err != nil {
+		return time.Time{}
+	}
+	full, err := vault.Resolve(root, name)
+	if err != nil {
+		return time.Time{}
+	}
+	info, err := os.Stat(full)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
 }
 
 // errPDFReadOnly guards PDFs, which FreeFolio only reads. Its text is

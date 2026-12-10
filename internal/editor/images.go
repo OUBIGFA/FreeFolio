@@ -191,6 +191,28 @@ func imageName(src string) string {
 	return i18n.T("未命名图片")
 }
 
+// effectiveImageAlign centers Markdown images unless an explicit left or right
+// alignment was set on the block.
+func effectiveImageAlign(align string) string {
+	switch align {
+	case "left", "right":
+		return align
+	default:
+		return "center"
+	}
+}
+
+func alignedBoxX(x, colW, boxW float32, align string) float32 {
+	switch effectiveImageAlign(align) {
+	case "left":
+		return x
+	case "right":
+		return x + max(0, colW-boxW)
+	default:
+		return x + (colW-boxW)/2
+	}
+}
+
 func (p ImageProblem) text() string {
 	switch p {
 	case ImageMissing:
@@ -262,7 +284,7 @@ func (e *Editor) layoutImage(r *row, o Options) float32 {
 			scale = min(scale, 850/float32(max(1, ih)))
 		}
 		pw, ph := min(w, float32(iw)*scale), float32(ih)*scale
-		f.bounds = ui.Rect{X: x + (w-pw)/2, Y: y, W: pw, H: ph}
+		f.bounds = ui.Rect{X: alignedBoxX(x, w, pw, b.Align), Y: y, W: pw, H: ph}
 		r.x, r.y = x, y+ph+8
 		bottom := y + ph
 		if e.captionVisible(b) {
@@ -300,7 +322,7 @@ func (e *Editor) layoutImage(r *row, o Options) float32 {
 	}
 	cardW := min(w, max(natural(title, headFont)+22, natural(alt, altFont), natural(f.resource.Problem.text(), reasonFont), 250)+28)
 	cardW = min(cardW, 640)
-	f.bounds = ui.Rect{X: x + (w-cardW)/2, Y: y, W: cardW}
+	f.bounds = ui.Rect{X: alignedBoxX(x, w, cardW, b.Align), Y: y, W: cardW}
 	inner := max(1, cardW-28)
 	f.title = ui.ShapeText(title, headFont, max(1, inner-22))
 	_, headH := f.title.Size()

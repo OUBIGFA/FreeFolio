@@ -862,8 +862,17 @@ func (e *Editor) shapeBlock(b *document.Block, key shapeStyle, shapeWidth float3
 	if b.Align == "right" {
 		align = ui.End
 	}
-	if b.Kind == "math" || b.Kind == "image" {
+	if b.Kind == "math" {
 		align = ui.Center
+	} else if b.Kind == "image" {
+		switch effectiveImageAlign(b.Align) {
+		case "left":
+			align = ui.Start
+		case "right":
+			align = ui.End
+		default:
+			align = ui.Center
+		}
 	}
 	layoutWidth := shapeWidth
 	if key.noWrap {

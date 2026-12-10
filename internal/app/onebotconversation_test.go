@@ -296,7 +296,7 @@ func TestOneBotClearContextUndoSlashAndPersistence(t *testing.T) {
 	a.qa.input = "/new"
 	a.qa.askQA()
 	tt.Frame()
-	if len(a.qa.qaSession(sp).turns) != 0 || !tt.HasText("向「Personal」提问") {
+	if len(a.qa.qaSession(sp).turns) != 0 || !tt.HasText("向「Welcome」提问") {
 		t.Fatalf("/new slash command did not reset session: %q", tt.Texts())
 	}
 }
@@ -358,7 +358,7 @@ func TestOneBotForkDeleteAndInsertToDocument(t *testing.T) {
 		t.Fatalf("%v; menu=%q", err, tt.Menu())
 	}
 	tt.Frame()
-	if len(a.qa.qaSession(sp).turns) != 0 || !tt.HasText("向「Personal」提问") {
+	if len(a.qa.qaSession(sp).turns) != 0 || !tt.HasText("向「Welcome」提问") {
 		t.Fatalf("delete turn 1 did not reset session: turns=%d", len(a.qa.qaSession(sp).turns))
 	}
 }

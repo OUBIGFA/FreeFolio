@@ -53,6 +53,7 @@ func TestOneBotDraftFitsItsContents(t *testing.T) {
 func TestOneBotWelcomeCenteredAboveDockedDraft(t *testing.T) {
 	app, tester := newTestApp(t)
 	setupOneBot(app, "key")
+	app.showSpaceHome()
 	app.qa.toggleQA()
 	settle(tester)
 	bounds := func(label string) ui.Rect {
@@ -108,6 +109,7 @@ func TestOneBotWelcomeCenteredAboveDockedDraft(t *testing.T) {
 
 func TestOneBotPresetRowsStayUnfilled(t *testing.T) {
 	app, tester := qaApp(t, &scripted{steps: []func(agent.Request) agent.Message{reply("收到")}})
+	app.showSpaceHome()
 	app.qa.toggleQA()
 	settle(tester)
 	for _, question := range qaExamples {

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"path"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ var fileQAExamples = []string{
 func (ob *qaState) oneBotSpaceName(sp *space.Space) string {
 	if sp != nil && sp == ob.host.fileLocations() {
 		return i18n.T("已打开的文件")
+	}
+	if docRel := ob.activeScopeDoc(sp); docRel != "" {
+		return vault.Title(path.Base(docRel))
 	}
 	return sp.Name
 }
@@ -300,7 +304,7 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 		}
 		ui.Column(c).Gap(8).AlignItems(ui.Stretch).WidthPercent(100).Children(func() {
 			examples := qaExamples
-			if ob.host.fileLocations() != nil {
+			if ob.host.fileLocations() != nil || ob.activeScopeDoc(ob.qaActiveSpace()) != "" {
 				examples = fileQAExamples
 			}
 			for i, ex := range examples {

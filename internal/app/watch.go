@@ -226,8 +226,18 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 		}
 	}
 	// Sorted newest first, a write moves the file, and its folders, up.
-	if !structural && len(events) > 0 && sp.SortBy == "modified" {
-		structural = true
+	if !structural && len(events) > 0 {
+		if sp.SortBy == "modified" {
+			structural = true
+		} else {
+			for _, e := range events {
+				if e.Path == "." {
+					structural = true
+					break
+				}
+				a.noteSavedModTime(sp, e.Path, fileModTime(sp, e.Path))
+			}
+		}
 	}
 	if resetImages || structural {
 		a.invalidateResolvedImages()

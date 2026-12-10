@@ -879,8 +879,12 @@ func parseSingleImgTag(raw, align string) (*document.Block, bool) {
 	b.ImageWidth = parseHTMLWidth(img)
 	if align != "" {
 		b.Align = align
-	} else if a := parseBlockAlign(img); a != "" {
-		b.Align = a
+	} else if a, explicit := parseBlockAlignExplicit(img); explicit {
+		if a == "" {
+			b.Align = "left"
+		} else {
+			b.Align = a
+		}
 	}
 	return b, true
 }
@@ -1042,7 +1046,11 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 		align, explicit := parseBlockAlignExplicit(el)
 		ind, hasInd := parseBlockIndent(el)
 		if img := singleChildImg(el); img != nil && el.DataAtom == atom.P {
-			if b, ok := imgNodeToBlock(img, align); ok {
+			imgAlign := align
+			if explicit && imgAlign == "" {
+				imgAlign = "left"
+			}
+			if b, ok := imgNodeToBlock(img, imgAlign); ok {
 				b.Indent = min(12, baseIndent+ind)
 				if explicit && align == "" && explicitLeft != nil {
 					explicitLeft[b] = true
@@ -1072,6 +1080,9 @@ func nativeHTMLBlocks(raw string, baseIndent int, explicitLeft map[*document.Blo
 		}
 		if explicit && align == "" && explicitLeft != nil {
 			explicitLeft[b] = true
+			if b.Kind == "paragraph" && isImageOnlyBlock(b) {
+				b.Align = "left"
+			}
 		}
 		return []*document.Block{b}, true
 	}
@@ -1286,8 +1297,12 @@ func imgNodeToBlock(img *xhtml.Node, align string) (*document.Block, bool) {
 	b.ImageWidth = parseHTMLWidth(img)
 	if align != "" {
 		b.Align = align
-	} else if a := parseBlockAlign(img); a != "" {
-		b.Align = a
+	} else if a, explicit := parseBlockAlignExplicit(img); explicit {
+		if a == "" {
+			b.Align = "left"
+		} else {
+			b.Align = a
+		}
 	}
 	return b, true
 }
@@ -2246,8 +2261,12 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 	case "footnote":
 		text = "[^" + b.NoteLabel + "]: " + strings.ReplaceAll(inline, "\n", "\n    ")
 	case "paragraph":
-		if align != "" || b.Indent > 0 {
-			text = formatAlignedBlockHTML("p", align, b.Indent, exportHTMLRunsWithComments(b.Runs, b.Comments, true))
+		paraAlign := align
+		if b.Align == "left" && isImageOnlyBlock(b) {
+			paraAlign = "left"
+		}
+		if paraAlign != "" || b.Indent > 0 {
+			text = formatAlignedBlockHTML("p", paraAlign, b.Indent, exportHTMLRunsWithComments(b.Runs, b.Comments, true))
 		} else {
 			text = inline
 		}
@@ -2323,7 +2342,11 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 			}
 			break
 		}
-		text = exportImageMarkdown(b, align)
+		imgAlign := align
+		if b.Align == "left" {
+			imgAlign = "left"
+		}
+		text = exportImageMarkdown(b, imgAlign)
 	case "rule":
 		text = "---"
 	case "raw":

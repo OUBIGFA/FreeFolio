@@ -185,3 +185,86 @@ func TestAnimatedFrameAt(t *testing.T) {
 		t.Fatal("still")
 	}
 }
+
+func TestMarkdownImagesCenterByDefaultAndHonorExplicitAlign(t *testing.T) {
+	bmp := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 120, 40)))
+	load := func(string) ImageResource { return ImageResource{Bitmap: bmp, Width: 120, Height: 40} }
+	makeEditor := func(src string) *Editor {
+		e := New(src)
+		tt := ui.NewTester(func(c *ui.Context) {
+			w, _ := c.Size()
+			View(c, e, Options{Width: w, Theme: c.Theme(), LoadImage: load})
+		}, 900, 650)
+		tt.Frame()
+		return e
+	}
+
+	// 1. Plain Markdown block image centers by default.
+	eDefault := makeEditor("![alt](photo.png)\n")
+	rDefault := eDefault.rows[0]
+	if rDefault.picture == nil {
+		t.Fatal("missing picture on default block image")
+	}
+	wantCenter := rDefault.rect.X + (rDefault.rect.W-rDefault.picture.bounds.W)/2
+	if math.Abs(float64(rDefault.picture.bounds.X-wantCenter)) > 1 {
+		t.Fatalf("default image X=%g, want centered %g", rDefault.picture.bounds.X, wantCenter)
+	}
+
+	// 2. Explicit left/right alignment on block image is honored and round-trips.
+	eLeft := makeEditor(`<p align="left"><img src="photo.png" alt="alt"></p>` + "\n")
+	rLeft := eLeft.rows[0]
+	if eLeft.Doc.Blocks[0].Align != "left" || math.Abs(float64(rLeft.picture.bounds.X-rLeft.rect.X)) > 1 {
+		t.Fatalf("explicit left image: align=%q X=%g rect.X=%g", eLeft.Doc.Blocks[0].Align, rLeft.picture.bounds.X, rLeft.rect.X)
+	}
+	eLeft.Doc.ImportSource = ""
+	if out := ExportMarkdown(eLeft.Doc); !strings.Contains(out, `align="left"`) {
+		t.Fatalf("exported explicit left image lost align: %q", out)
+	}
+	if htmlOut := ExportHTMLPage(eLeft.Doc, testHTMLTheme()); !strings.Contains(htmlOut, `text-align:left`) {
+		t.Fatalf("HTML export of left image lost align: %q", htmlOut)
+	}
+
+	eRight := makeEditor(`<p align="right"><img src="photo.png" alt="alt"></p>` + "\n")
+	rRight := eRight.rows[0]
+	wantRight := rRight.rect.X + rRight.rect.W - rRight.picture.bounds.W
+	if eRight.Doc.Blocks[0].Align != "right" || math.Abs(float64(rRight.picture.bounds.X-wantRight)) > 1 {
+		t.Fatalf("explicit right image: align=%q X=%g want %g", eRight.Doc.Blocks[0].Align, rRight.picture.bounds.X, wantRight)
+	}
+
+	// 3. Linked/image-only paragraph centers by default; text+image stays left.
+	eLinked := makeEditor("[![badge](badge.png)](https://example.com)\n")
+	objs := eLinked.rows[0].layout.Objects()
+	if len(objs) != 1 || objs[0].Rect.X < 200 {
+		t.Fatalf("linked image paragraph not centered: %+v", objs)
+	}
+	eMixed := makeEditor("Prefix ![badge](badge.png)\n")
+	mixedObjs := eMixed.rows[0].layout.Objects()
+	if len(mixedObjs) != 1 || mixedObjs[0].Rect.X > 150 {
+		t.Fatalf("mixed text+image paragraph should stay left-aligned: %+v", mixedObjs)
+	}
+
+	// 4. Raw HTML block with <img> centers by default unless explicitly aligned.
+	eRawCenter := makeEditor("<div><a href=\"x\"><img src=\"a.png\" alt=\"A\"></a></div>\n\nafter\n")
+	rawCenterBox := htmlRowOf(t, eRawCenter, eRawCenter.Doc.Blocks[0].ID).html
+	var rawCenterImgs []ui.Rect
+	for _, op := range rawCenterBox.ops {
+		if op.kind == htmlImage {
+			rawCenterImgs = append(rawCenterImgs, op.r)
+		}
+	}
+	if len(rawCenterImgs) != 1 || rawCenterImgs[0].X < 200 {
+		t.Fatalf("raw HTML image without align not centered: %+v", rawCenterImgs)
+	}
+
+	eRawLeft := makeEditor("<div align=\"left\"><a href=\"x\"><img src=\"a.png\" alt=\"A\"></a></div>\n\nafter\n")
+	rawLeftBox := htmlRowOf(t, eRawLeft, eRawLeft.Doc.Blocks[0].ID).html
+	var rawLeftImgs []ui.Rect
+	for _, op := range rawLeftBox.ops {
+		if op.kind == htmlImage {
+			rawLeftImgs = append(rawLeftImgs, op.r)
+		}
+	}
+	if len(rawLeftImgs) != 1 || rawLeftImgs[0].X > 20 {
+		t.Fatalf("raw HTML image with explicit align=left not left-aligned: %+v", rawLeftImgs)
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -425,5 +426,115 @@ func TestOneBotClipboardPasteImageFilesAndText(t *testing.T) {
 	qaSettle(t, tt, a.qa.qaSession(sp.ID).turns[0])
 	if len(model.reqs) != 1 || len(model.reqs[0].Messages[0].Parts) != 3 {
 		t.Fatalf("attachment-only send failed: %+v", model.reqs)
+	}
+}
+
+func TestOneBotNoteListDragSingleMultiAndFolderMove(t *testing.T) {
+	a, tt := qaApp(t, &scripted{})
+	tt.SetSize(1650, 900)
+	sp := a.state.ActiveSpace()
+	if err := vault.Write(sp.Root, "Alpha.md", "# Alpha\n\nA"); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(sp.Root, "Beta.md", "# Beta\n\nB"); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(sp.Root, "Gamma.md", "# Gamma\n\nG"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.navigation.selectFolder("")
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	tt.Frame()
+	if !a.navigation.three {
+		t.Fatalf("expected three-column note list to be visible at 1650x900")
+	}
+
+	qaBox, ok := tt.Find("问题")
+	if !ok {
+		t.Fatal("OneBot input not found")
+	}
+	dstX, dstY := qaBox.X+20, qaBox.Y+20
+
+	// Drag a single note from the note list directly into OneBot input.
+	alphaRect, ok := tt.Find("Alpha")
+	if !ok {
+		t.Fatalf("Alpha note list row not found; texts=%q", tt.Texts())
+	}
+	tt.Press(alphaRect.X+alphaRect.W/2, alphaRect.Y+alphaRect.H/2)
+	tt.Move(alphaRect.X+alphaRect.W/2+10, alphaRect.Y+alphaRect.H/2)
+	tt.Frame()
+	tt.Move(dstX, dstY)
+	tt.Frame()
+	if !a.qa.dropHover {
+		t.Fatal("expected OneBot dropHover when dragging from note list")
+	}
+	tt.Release(dstX, dstY)
+	tt.Frame()
+	if len(a.qa.attachments) != 1 || a.qa.attachments[0].RelPath != "Alpha.md" {
+		t.Fatalf("single note list drag failed: %+v", a.qa.attachments)
+	}
+
+	// Multi-select Alpha + Beta in note list and drag both into OneBot input.
+	a.qa.attachments = nil
+	if err := tt.Click("Alpha"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	alphaRect, ok = tt.Find("Alpha")
+	if !ok {
+		t.Fatal("Alpha row not found for multi-drag")
+	}
+	tt.Press(alphaRect.X+alphaRect.W/2, alphaRect.Y+alphaRect.H/2)
+	tt.Move(alphaRect.X+alphaRect.W/2+10, alphaRect.Y+alphaRect.H/2)
+	tt.Frame()
+	tt.Move(dstX, dstY)
+	tt.Frame()
+	tt.Release(dstX, dstY)
+	tt.Frame()
+	var rels []string
+	for _, item := range a.qa.attachments {
+		rels = append(rels, item.RelPath)
+	}
+	if len(rels) != 2 || !slices.Contains(rels, "Alpha.md") || !slices.Contains(rels, "Beta.md") {
+		t.Fatalf("multi-select note list drag got %v", rels)
+	}
+
+	// Drag Gamma from the note list onto the sidebar Journal folder to move it.
+	gammaRect, ok := tt.Find("Gamma")
+	if !ok {
+		t.Fatal("Gamma note list row not found")
+	}
+	folderRect, ok := tt.Find("Journal")
+	if !ok {
+		t.Fatal("Journal sidebar folder not found")
+	}
+	tt.Press(gammaRect.X+gammaRect.W/2, gammaRect.Y+gammaRect.H/2)
+	tt.Move(gammaRect.X+gammaRect.W/2+10, gammaRect.Y+gammaRect.H/2)
+	tt.Frame()
+	tt.Move(folderRect.X+folderRect.W/2, folderRect.Y+folderRect.H/2)
+	tt.Frame()
+	// Dragging over an empty pinned section opens the pin drop placeholder above folders,
+	// shifting Journal down; let the rows settle and aim at Journal's live row center.
+	tt.Advance(time.Second)
+	tt.Frame()
+	tt.Frame()
+	for _, r := range a.rows {
+		if r.rel == "Journal" {
+			folderRect = r.r
+			break
+		}
+	}
+	tt.Move(folderRect.X+folderRect.W/2, folderRect.Y+folderRect.H/2)
+	tt.Frame()
+	tt.Release(folderRect.X+folderRect.W/2, folderRect.Y+folderRect.H/2)
+	tt.Frame()
+	if _, err := os.Stat(filepath.Join(sp.Root, "Journal", "Gamma.md")); err != nil {
+		t.Fatalf("dragging Gamma from note list to Journal folder did not move file: %v", err)
 	}
 }

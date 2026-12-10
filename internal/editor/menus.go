@@ -619,8 +619,12 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 						switch e.menuSub {
 						case "indent":
 							if b.Kind != "code" && b.Kind != "callout" && b.Kind != "rule" && b.Kind != "table" && b.Kind != "columns" {
+								defaultAlign := "left"
+								if b.Kind == "image" || isImageOnlyBlock(b) {
+									defaultAlign = "center"
+								}
 								for _, a := range []struct{ key, label, value string }{{"al-l", i18n.T("左对齐"), "left"}, {"al-c", i18n.T("居中对齐"), "center"}, {"al-r", i18n.T("右对齐"), "right"}} {
-									on := b.Align == a.value || a.value == "left" && b.Align == ""
+									on := b.Align == a.value || a.value == defaultAlign && b.Align == ""
 									icon := map[string]*ui.SVG{"left": iconAlignLeft, "center": iconAlignCenter, "right": iconAlignRight}[a.value]
 									if e.menuRow(c, a.key, icon, e.page.CodeText, a.label, "", on).Clicked() {
 										act(func() { e.Engine.FocusBlock(id); e.Engine.Align(a.value) })()
@@ -774,13 +778,21 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 				}
 			})
 			sep()
-			align := map[string]*ui.SVG{"center": iconAlignCenter, "right": iconAlignRight}[leaf.Block.Align]
+			defaultAlign := "left"
+			if leaf.Block.Kind == "image" || isImageOnlyBlock(leaf.Block) {
+				defaultAlign = "center"
+			}
+			curAlign := leaf.Block.Align
+			if curAlign == "" {
+				curAlign = defaultAlign
+			}
+			align := map[string]*ui.SVG{"center": iconAlignCenter, "right": iconAlignRight}[curAlign]
 			if align == nil {
 				align = iconAlignLeft
 			}
 			drop("float:align", i18n.T("对齐方式"), align, func(m *ui.Menu) {
 				for _, a := range []struct{ name, value string }{{i18n.T("左对齐"), "left"}, {i18n.T("居中对齐"), "center"}, {i18n.T("右对齐"), "right"}} {
-					if m.Item(a.name).Checked(leaf.Block.Align == a.value || a.value == "left" && leaf.Block.Align == "").Chosen() {
+					if m.Item(a.name).Checked(curAlign == a.value).Chosen() {
 						e.Engine.Align(a.value)
 						e.RequestFocus = true
 					}

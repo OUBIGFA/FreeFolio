@@ -1932,6 +1932,9 @@ func (a *App) sortButton(c *ui.Context, sp *space.Space) {
 func (a *App) setSort(sp *space.Space, mode string) {
 	sp.SetSort(mode)
 	a.saveState()
+	if sp == a.state.ActiveSpace() {
+		a.navigation.sort = ""
+	}
 	delete(a.pageTrees, sp.ID)
 	a.refreshTree()
 }

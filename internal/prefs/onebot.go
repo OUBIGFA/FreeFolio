@@ -16,10 +16,17 @@ type AI struct {
 	Candidates  int            `json:"candidates,omitempty"`
 	// ChatGPTWelcomeSeen records the first-use plan disclosure, never identity.
 	ChatGPTWelcomeSeen bool `json:"chatGPTWelcomeSeen,omitempty"`
+	// NoAutoAttachOpenDoc keeps whole-space scope when OneBot opens with a
+	// document open; zero (false) auto-associates the open document by default.
+	NoAutoAttachOpenDoc bool `json:"noAutoAttachOpenDoc,omitempty"`
 	// Whiteboard holds the connection and model each kind of whiteboard AI
 	// node last used, which new nodes of the kind start with.
 	Whiteboard map[string]AIModelRef `json:"whiteboard,omitempty"`
 }
+
+// AutoAttachOpenDoc reports whether opening OneBot while a document is open
+// scopes it to that document instead of the whole space.
+func (a AI) AutoAttachOpenDoc() bool { return !a.NoAutoAttachOpenDoc }
 
 // AIModelRef names a model of a connection.
 type AIModelRef struct {

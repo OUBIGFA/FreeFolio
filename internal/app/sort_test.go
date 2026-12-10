@@ -171,3 +171,94 @@ func TestSidebarSortButtonSortsRoot(t *testing.T) {
 		t.Fatal("space sorted by name", sp.SortBy)
 	}
 }
+
+// The note list inherits the sidebar's sort selection and uses current disk
+// modification times rather than stale startup search cache timestamps.
+func TestNoteListInheritsSidebarSortAndLiveModTimes(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1600, 850)
+	sp := a.state.ActiveSpace()
+	base := time.Now().Add(-2 * time.Hour).Truncate(time.Second)
+	writeAt := func(rel, body string, offset time.Duration) {
+		t.Helper()
+		if err := writeNative(sp.Root, rel, body); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(sp.Root, filepath.FromSlash(rel))
+		at := base.Add(offset)
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeAt("Writing/Alpha.md", "# Alpha\n\nfirst\n", 10*time.Minute)
+	writeAt("Writing/Beta.md", "# Beta\n\nsecond\n", 20*time.Minute)
+	writeAt("Writing/Gamma.md", "# Gamma\n\nthird\n", 30*time.Minute)
+	a.refreshTree()
+	a.refreshSearch()
+	a.navigation.selectFolder("Writing")
+	settle(tt)
+
+	gotPaths := func() string {
+		out := ""
+		for _, item := range a.navigation.items {
+			out += item.Path + ","
+		}
+		return out
+	}
+
+	// Default sidebar manual sort is inherited by the note list.
+	if got := gotPaths(); got != "Writing/Alpha.md,Writing/Beta.md,Writing/Gamma.md," {
+		t.Fatalf("manual order = %s", got)
+	}
+	sp.Place("Writing", []string{"Alpha.md", "Beta.md", "Gamma.md"}, "Gamma.md", 0)
+	a.refreshTree()
+	settle(tt)
+	if got := gotPaths(); got != "Writing/Gamma.md,Writing/Alpha.md,Writing/Beta.md," {
+		t.Fatalf("custom manual order = %s", got)
+	}
+
+	// Switching sidebar sort to newest-modified updates the note list too.
+	a.setSort(sp, "modified")
+	settle(tt)
+	if got := gotPaths(); got != "Writing/Gamma.md,Writing/Beta.md,Writing/Alpha.md," {
+		t.Fatalf("modified order = %s", got)
+	}
+
+	// Explicit note-list override works and clears when sidebar sort changes.
+	a.navigation.sort = "oldest"
+	settle(tt)
+	if got := gotPaths(); got != "Writing/Alpha.md,Writing/Beta.md,Writing/Gamma.md," {
+		t.Fatalf("oldest override = %s", got)
+	}
+	a.setSort(sp, "name")
+	settle(tt)
+	if a.navigation.sort != "" || gotPaths() != "Writing/Alpha.md,Writing/Beta.md,Writing/Gamma.md," {
+		t.Fatalf("sidebar name sort did not replace override: sort=%q got=%s", a.navigation.sort, gotPaths())
+	}
+	a.setSort(sp, "modified")
+	settle(tt)
+
+	// Updating Alpha on disk (without refreshing the search index) moves it
+	// to the top of both the sidebar and the note list.
+	writeAt("Writing/Alpha.md", "# Alpha\n\nupdated externally\n", 50*time.Minute)
+	a.filesChanged(sp.ID, []mygo.FileEvent{{Op: mygo.FileWrite, Path: "Writing/Alpha.md"}})
+	settle(tt)
+	if got := gotPaths(); got != "Writing/Alpha.md,Writing/Gamma.md,Writing/Beta.md," {
+		t.Fatalf("external write kept stale search-index modtime: %s", got)
+	}
+
+	// Saving inside the editor updates both sidebar and note list immediately,
+	// even without a watcher callback or search index refresh.
+	a.open("Writing/Beta.md")
+	settle(tt)
+	a.doc.ed.SetSelection(0, 0)
+	a.doc.ed.ReplaceText(nil, "Edited ")
+	if err := a.doc.write(false); err != nil {
+		t.Fatal(err)
+	}
+	a.documentSaved(a.doc)
+	settle(tt)
+	if got := gotPaths(); got != "Writing/Beta.md,Writing/Alpha.md,Writing/Gamma.md," {
+		t.Fatalf("in-app save did not move Beta to top: %s", got)
+	}
+}

@@ -163,12 +163,10 @@ func TestNavigationListSelectionKeepsRowGap(t *testing.T) {
 				tt.SetDark(dark)
 				a.prefs.NoteListCompact = compact
 				settle(tt)
-				for _, title := range []string{"Ideas", "Welcome"} {
-					if err := tt.ClickWith(ui.Ctrl, "打开笔记 "+title); err != nil {
-						t.Fatal(err)
-					}
-					settle(tt)
+				if err := tt.ClickWith(ui.Ctrl, "打开笔记 Ideas"); err != nil {
+					t.Fatal(err)
 				}
+				settle(tt)
 				first, firstOK := tt.Find("打开笔记 Ideas")
 				second, secondOK := tt.Find("打开笔记 Welcome")
 				if !firstOK || !secondOK || !a.navigation.picked["Journal/Ideas.md"] || !a.navigation.picked["Welcome.md"] {

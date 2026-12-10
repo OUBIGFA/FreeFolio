@@ -2,10 +2,12 @@ package app
 
 import (
 	"fmt"
+	"path"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
@@ -115,6 +117,17 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					ui.Text(c, i18n.T("松开以引用到 OneBot（支持多文件、图片）")).FontSize(12).FontWeight(500).TextColor(t.Accent)
 				})
 			}
+			if docRel := ob.activeScopeDoc(ob.qaActiveSpace()); docRel != "" && !ob.editMode {
+				docTitle := vault.Title(path.Base(docRel))
+				ui.Row(c.Key("scope-doc")).Gap(8).Padding(6, 8, 6, 12).Radius(8).AlignItems(ui.Center).
+					Background(t.Accent.Alpha(0.07)).Children(func() {
+					ui.Icon(c, iconFile).FontSize(13).TextColor(t.Accent).Shrink(0)
+					ui.Text(c, docTitle).FontSize(12).FontWeight(500).TextColor(t.Text.Alpha(0.86)).SingleLine().Grow(1).MinWidth(0).Tooltip(docRel)
+					if quietOneBotAction(c, "clear-scope-doc", "×").Height(22).Label(i18n.T("切换到整个空间")).Tooltip(i18n.T("切换到整个空间")).Clicked() {
+						ob.scopeSpace, ob.scopeDoc = "", ""
+					}
+				})
+			}
 			if task := ob.editTask; ob.editMode && task != nil && len(task.Targets) > 0 {
 				label := task.Targets[0].Path
 				if len(task.Targets) > 1 {
@@ -183,6 +196,17 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(28, 28).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
 					if m.Item(i18n.T("添加附件")).Chosen() {
 						ob.pickOneBotAttachments()
+					}
+					if sp := ob.qaActiveSpace(); sp != nil && ob.host.fileLocations() == nil {
+						if ob.activeScopeDoc(sp) != "" {
+							if m.Item(i18n.T("切换到整个空间")).Chosen() {
+								ob.scopeSpace, ob.scopeDoc = "", ""
+							}
+						} else if d := ob.host.activeDocument(); d != nil && d.space == sp && d.loadErr == nil {
+							if m.Item(i18n.T("关联当前文档")).Chosen() {
+								ob.scopeSpace, ob.scopeDoc = sp.ID, d.rel
+							}
+						}
 					}
 					m.Separator()
 					for _, scope := range []string{"selection", "section", "document"} {

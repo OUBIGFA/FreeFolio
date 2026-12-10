@@ -539,6 +539,11 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 		}
 		visible = row
 	}
+	// Markdown paragraphs containing only image(s) center by default unless an
+	// explicit alignment was set on the block.
+	if b.Kind == "paragraph" && b.Align == "" && imagesOnly(text, l.objects) {
+		shape.Align = ui.Center
+	}
 	visible = e.shapeTabsAndCodeIndent(b, visible, font, shape)
 	l.TextLayout = ui.ShapeRichTextWith(visible, font, shape)
 	for _, o := range l.TextLayout.Objects() {
@@ -595,6 +600,47 @@ func imageRow(text string, objects []inlineObject) bool {
 		images, pos = images+1, o.end
 	}
 	return images >= 2 && blank(pos, document.Len(text))
+}
+
+// imagesOnly reports whether text holds one or more inline images with only
+// white space around and between them.
+func imagesOnly(text string, objects []inlineObject) bool {
+	blank := func(a, z int) bool {
+		return strings.TrimSpace(text[document.ByteOffset(text, a):document.ByteOffset(text, z)]) == ""
+	}
+	images, pos := 0, 0
+	for _, o := range objects {
+		if !o.image || !blank(pos, o.start) {
+			return false
+		}
+		images, pos = images+1, o.end
+	}
+	return images >= 1 && blank(pos, document.Len(text))
+}
+
+// isImageOnlyBlock reports whether a paragraph block holds only Markdown
+// inline image token(s) and white space.
+func isImageOnlyBlock(b *document.Block) bool {
+	if b == nil || b.Kind != "paragraph" {
+		return false
+	}
+	text := b.Text()
+	tokens := inlineTokensInBlock(b, text)
+	if len(tokens) == 0 {
+		return false
+	}
+	images, pos := 0, 0
+	for _, tok := range tokens {
+		if tok.image == "" {
+			return false
+		}
+		if strings.TrimSpace(text[pos:tok.start]) != "" {
+			return false
+		}
+		images++
+		pos = tok.end
+	}
+	return images >= 1 && strings.TrimSpace(text[pos:]) == ""
 }
 
 func labelHeight(l *ui.TextLayout) float32 {

@@ -110,7 +110,7 @@ func TestQALongAnswerScrollAndStreaming(t *testing.T) {
 	}
 	a.qa.clearQA()
 	tt.Frame()
-	if !tt.HasText("向「Personal」提问") {
+	if !tt.HasText("向「Welcome」提问") {
 		t.Fatal("new conversation kept the old rows or scroll position")
 	}
 }

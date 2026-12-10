@@ -70,6 +70,11 @@ func (a *App) wirePanels() {
 
 func (a *App) navigationSpace() *space.Space  { return a.state.ActiveSpace() }
 func (a *App) navigationNodes() []*vault.Node { return a.docs }
+func (a *App) navigationTreeVersion() uint64  { return a.treeVersion }
+func (a *App) navigationTreeReady() bool {
+	sp := a.state.ActiveSpace()
+	return sp != nil && a.treeFor == sp.ID && !a.treeLoading && a.treeErr == nil
+}
 func (a *App) navigationLoading() bool {
 	return a.search.index == nil && (a.treeLoading || a.launch.deferSearch || a.search.busy)
 }
@@ -253,6 +258,36 @@ func (a *App) navigationTrash(paths []string) {
 	if len(paths) > 0 {
 		a.trashGroup(paths)
 	}
+}
+func (a *App) navigationTrackDrag(c *ui.Context, sp *space.Space, rel, title string, rowRect ui.Rect) {
+	a.sees(dragged{sp.ID, rel})
+	px, py, _ := c.Root().PointerPosition()
+	rh := a.sidebarRowHeight()
+	cardW := rowRect.W
+	if cardW <= 0 {
+		cardW = a.navigation.width - 32
+	}
+	if !a.dragGrab.active || a.dragGrab.space != sp.ID || a.dragGrab.rel != rel {
+		gx := min(max(px-rowRect.X, 8), max(8, cardW-8))
+		gy := min(max(py-rowRect.Y, 4), rh-4)
+		a.dragGrab = dragGrab{
+			active:  true,
+			space:   sp.ID,
+			rel:     rel,
+			count:   len(a.dragGroup(sp.ID, rel)),
+			title:   title,
+			grabX:   gx,
+			grabY:   gy,
+			cardW:   cardW,
+			x:       px - gx,
+			y:       py - gy,
+			started: c.Now(),
+		}
+		return
+	}
+	a.dragGrab.x = px - a.dragGrab.grabX
+	a.dragGrab.y = py - a.dragGrab.grabY
+	a.dragGrab.count = len(a.dragGroup(sp.ID, rel))
 }
 func (a *App) navigationBatch(m *ui.Menu, paths []string) {
 	if m.Item(i18n.T("导出选中笔记包")).Chosen() {
@@ -530,6 +565,9 @@ func (a *App) savePrefsAfterLaunch() {
 // documentSaved tells the sync features a document was written: Git first,
 // then cloud sync, each scheduling its own save-triggered run.
 func (a *App) documentSaved(d *document) {
+	if d.justSaved {
+		a.noteSavedModTime(d.space, d.rel, d.savedMod)
+	}
 	a.gitSync.gitSaved(d)
 	a.cloud.cloudSaved(d)
 }

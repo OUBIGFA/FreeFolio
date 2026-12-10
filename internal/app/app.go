@@ -182,8 +182,11 @@ type App struct {
 	// main thread; treeGen tells a read still wanted from one overtaken by
 	// a later read or a switch. readTreesAsync reads folders so, as the
 	// running app does; tests read them at once.
-	treeLoading    bool
-	treeGen        uint64
+	treeLoading bool
+	treeGen     uint64
+	// treeVersion increments whenever the active tree or any node's
+	// modification time changes so dependent lists refresh reliably.
+	treeVersion    uint64
 	readTreesAsync bool
 
 	files *fileSession
@@ -1224,6 +1227,7 @@ func (a *App) loadTreeAsync(sp *space.Space, post func(func()), keep bool) {
 func (a *App) setTree(sp *space.Space, nodes []*vault.Node, err error) {
 	a.treeLoading = false
 	a.tree, a.treeErr = nodes, err
+	a.treeVersion++
 	if a.treeErr == nil {
 		// Pins of what is gone go with it.
 		kept := pinnedNodes(sp, a.tree)
@@ -1237,6 +1241,36 @@ func (a *App) setTree(sp *space.Space, nodes []*vault.Node, err error) {
 	}
 	a.collectDocs()
 	a.prunePicks(sp, a.tree)
+}
+
+// noteSavedModTime updates a known document's modification time in the active
+// tree without rescanning the disk, keeping both sidebar and note list current.
+func (a *App) noteSavedModTime(sp *space.Space, rel string, mod time.Time) {
+	if sp == nil || rel == "" || mod.IsZero() {
+		return
+	}
+	delete(a.pageTrees, sp.ID)
+	if sp != a.state.ActiveSpace() || a.treeFor != sp.ID || a.treeErr != nil {
+		return
+	}
+	if a.treeNodes == nil {
+		a.treeNodes = indexTreeNodes(a.tree)
+	}
+	n := a.treeNodes[rel]
+	if n == nil || n.Modified.Equal(mod) {
+		return
+	}
+	n.Modified = mod
+	for dir := path.Dir(rel); dir != "." && dir != "" && dir != "/"; dir = path.Dir(dir) {
+		if parent := a.treeNodes[dir]; parent != nil && mod.After(parent.Modified) {
+			parent.Modified = mod
+		}
+	}
+	if sp.SortBy == "modified" {
+		arrangeNodes(sp, "", a.tree)
+		a.collectDocs()
+	}
+	a.treeVersion++
 }
 
 // collectDocs lists the documents of the tree in tree order.

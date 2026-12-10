@@ -128,6 +128,10 @@ type qaState struct {
 	// spaces are the read-only views of the spaces, by ID, kept so their
 	// rendered pages are reused between questions.
 	spaces map[string]*spacefs.FS
+	// scopeDoc, when non-empty, scopes OneBot to this single document in
+	// scopeSpace instead of the whole space.
+	scopeSpace string
+	scopeDoc   string
 	// focusInput puts the caret in the question field next frame.
 	focusInput bool
 	// copiedKey and copiedUntil provide transient check feedback on copy/insert.
@@ -574,10 +578,97 @@ func (ob *qaState) qaSpace(spaceID string) *spacefs.FS {
 	return fs
 }
 
+// activeScopeDoc returns the single document OneBot is currently scoped to in
+// sp, or "" when OneBot covers the whole space (or runs in file mode).
+func (ob *qaState) activeScopeDoc(sp *space.Space) string {
+	if sp == nil || ob.host.fileLocations() != nil || ob.scopeDoc == "" || ob.scopeSpace != sp.ID {
+		return ""
+	}
+	if d := ob.host.activeDocument(); d != nil && d.space == sp && d.rel == ob.scopeDoc && d.loadErr == nil {
+		return ob.scopeDoc
+	}
+	if ob.host.isDocOf(dragged{sp.ID, ob.scopeDoc}) {
+		return ob.scopeDoc
+	}
+	return ""
+}
+
+// syncScopeOnOpen sets OneBot's initial scope when opened or reset: if a
+// document is open and the preference is enabled, scope to that document;
+// from the space home page (or when disabled), scope to the whole space.
+func (ob *qaState) syncScopeOnOpen() {
+	if ob.host.fileLocations() != nil {
+		ob.scopeSpace, ob.scopeDoc = "", ""
+		return
+	}
+	if ob.host.preferences().AI.AutoAttachOpenDoc() {
+		if d := ob.host.activeDocument(); d != nil && d.space != nil && d.loadErr == nil {
+			ob.scopeSpace, ob.scopeDoc = d.space.ID, d.rel
+			return
+		}
+	}
+	ob.scopeSpace, ob.scopeDoc = "", ""
+}
+
+// qaScopedSpace returns a read-only view restricted to docRel (plus any
+// explicitly attached extraRels) when docRel is set, or the full space view.
+func (ob *qaState) qaScopedSpace(spaceID, docRel string, extraRels []string) *spacefs.FS {
+	if docRel == "" {
+		return ob.qaSpace(spaceID)
+	}
+	sp := ob.qaSpaceByID(spaceID)
+	if sp == nil {
+		return nil
+	}
+	files := map[string]string{}
+	addRel := func(rel string) {
+		if rel == "" {
+			return
+		}
+		if _, ok := files[rel]; ok {
+			return
+		}
+		root, name, err := fileLocation(sp, rel)
+		if err != nil {
+			return
+		}
+		full, err := vault.Resolve(root, name)
+		if err != nil {
+			return
+		}
+		files[rel] = full
+	}
+	addRel(docRel)
+	for _, rel := range extraRels {
+		addRel(rel)
+	}
+	fs := spacefs.New(sp.Root, QAPage)
+	fs.SetFiles(files)
+	live := map[string]*spacefs.Page{}
+	for _, d := range ob.host.residentDocuments() {
+		if d.space != sp || d.loadErr != nil {
+			continue
+		}
+		if _, ok := files[d.rel]; !ok {
+			continue
+		}
+		if d.isDatabase() {
+			live[d.rel] = pageOfDatabaseStore(d.rel, d.dbView.Store)
+		} else if d.dirty() {
+			live[d.rel] = d.qaPage()
+		}
+	}
+	fs.SetLive(live)
+	return fs
+}
+
 // toggleQA opens or closes the panel; opening puts the caret in it.
 func (ob *qaState) toggleQA() {
 	ob.open = !ob.open
 	ob.focusInput = ob.open
+	if ob.open {
+		ob.syncScopeOnOpen()
+	}
 }
 
 // askQA asks the active space the question typed.
@@ -733,7 +824,15 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		ob.saveOneBotConversation(spaceID, s)
 		return
 	}
-	fs := ob.qaSpace(spaceID)
+	sp := ob.qaSpaceByID(spaceID)
+	scopeDoc := ob.activeScopeDoc(sp)
+	var extraRels []string
+	for _, b := range badges {
+		if b.SpaceID == spaceID && b.RelPath != "" {
+			extraRels = append(extraRels, b.RelPath)
+		}
+	}
+	fs := ob.qaScopedSpace(spaceID, scopeDoc, extraRels)
 	if fs == nil {
 		turn.running, turn.err = false, errors.New(i18n.T("空间已不存在"))
 		ob.saveOneBotConversation(spaceID, s)
@@ -745,10 +844,15 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		provider = ob.provider(settings)
 	}
 	open := ""
-	if ob.host.activeDocument() != nil && ob.host.activeDocument().space.ID == spaceID && ob.host.activeDocument().loadErr == nil {
+	if scopeDoc != "" {
+		open = scopeDoc
+	} else if ob.host.activeDocument() != nil && ob.host.activeDocument().space.ID == spaceID && ob.host.activeDocument().loadErr == nil {
 		open = ob.host.activeDocument().rel
 	}
-	name := ob.qaSpaceByID(spaceID).Name
+	name := sp.Name
+	if scopeDoc != "" {
+		name = vault.Title(path.Base(scopeDoc))
+	}
 	now := ob.host.clock()
 	if s.source != "" && s.source != settings.Signature() {
 		s.history = agent.NeutralHistory(s.history)
@@ -773,16 +877,20 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	var writableAll []string
 	// An open whiteboard is edited through its own tools, never as JSON.
 	var board *document
-	if ob.host.activeDocument() != nil && ob.host.activeDocument().space.ID == spaceID && ob.host.activeDocument().board != nil && !ob.host.activeDocument().ed.ReadOnly && ob.host.activeDocument().loadErr == nil {
-		board = ob.host.activeDocument()
-	} else if ob.host.activeDocument() != nil && ob.host.activeDocument().space.ID == spaceID && !ob.host.activeDocument().ed.ReadOnly && !ob.host.activeDocument().ed.Composing() {
-		writableAll = append(writableAll, ob.host.activeDocument().rel)
+	activeDoc := ob.host.activeDocument()
+	inScopeActive := activeDoc != nil && activeDoc.space.ID == spaceID && (scopeDoc == "" || activeDoc.rel == scopeDoc)
+	if inScopeActive && activeDoc.board != nil && !activeDoc.ed.ReadOnly && activeDoc.loadErr == nil {
+		board = activeDoc
+	} else if inScopeActive && !activeDoc.ed.ReadOnly && !activeDoc.ed.Composing() {
+		writableAll = append(writableAll, activeDoc.rel)
+	} else if scopeDoc != "" {
+		writableAll = append(writableAll, scopeDoc)
 	}
 	writableAll = append(writableAll, writableRels...)
 	editTask := ob.captureOneBotEditableDocs(spaceID, writableAll)
 	var imageTool *agent.Tool
-	if ob.host.activeDocument() != nil && ob.host.activeDocument().space.ID == spaceID {
-		imageTool = ob.host.chatImageTool(ob.host.activeDocument())
+	if inScopeActive {
+		imageTool = ob.host.chatImageTool(activeDoc)
 	}
 	run := func() {
 		overview, _ := fs.Overview(6000)
@@ -795,7 +903,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 				}
 			}
 		}
-		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, Now: now})
+		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", Now: now})
 		if board != nil && settings.Capabilities.Tools != agent.Unsupported {
 			system += "\n" + boardAgentSystem
 			tools = append(tools, ob.host.boardAgentTools(board, deliver)...)
@@ -1301,6 +1409,7 @@ func (ob *qaState) clearQA() {
 	ob.editFollow = false
 	ob.attachments = nil
 	ob.quotes = nil
+	ob.syncScopeOnOpen()
 }
 
 // openCitation opens the cited document of the space at the cited block.

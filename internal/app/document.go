@@ -63,6 +63,7 @@ type document struct {
 	// Save completion drives attachment invalidation and delayed cloud sync.
 	savedWrites uint64
 	justSaved   bool
+	savedMod    time.Time
 	space       *space.Space
 	rel         string
 	// named is the name this session gave the file from its title; the file
@@ -596,6 +597,7 @@ type asyncSaveResult struct {
 	err              error
 	version          uint64
 	revision         uint64
+	modTime          time.Time
 }
 
 type cachedImage struct {
@@ -774,6 +776,7 @@ func (d *document) applyAsyncSave(res asyncSaveResult) {
 		if res.source {
 			d.diskText, d.saveErr = res.text, nil
 			d.savedWrites++
+			d.savedMod = res.modTime
 			if res.historyRecorded {
 				d.historyStarted = true
 			}
@@ -788,6 +791,7 @@ func (d *document) applyAsyncSave(res asyncSaveResult) {
 		}
 		if res.db {
 			d.diskText, d.dbBaseline, d.saveErr = res.text, res.baseline, nil
+			d.savedMod = res.modTime
 			if res.historyRecorded {
 				d.historyStarted = true
 			}
@@ -814,6 +818,7 @@ func (d *document) applyAsyncSave(res asyncSaveResult) {
 		}
 		d.diskText, d.baseline, d.saveErr = res.text, res.baseline, nil
 		d.savedWrites++
+		d.savedMod = res.modTime
 		d.justSaved = true
 		if res.baselineRuns != nil {
 			d.baselineRuns = res.baselineRuns
@@ -951,6 +956,7 @@ func (d *document) write(force bool) error {
 	}
 	d.diskText, d.baseline, d.saveErr = text, baseline, nil
 	d.savedWrites++
+	d.savedMod = fileModTime(d.space, d.rel)
 	if d.source && d.sourceInit && !d.sourceHasPendingEdits() {
 		if !arcmd {
 			d.preview = text
@@ -1008,6 +1014,7 @@ func (d *document) writeSource(force bool) error {
 	before := d.diskText
 	d.diskText, d.saveErr = text, nil
 	d.savedWrites++
+	d.savedMod = fileModTime(d.space, d.rel)
 	d.sourceBaselineStale = true
 	if arcmd {
 		d.sourceSavedText = rawSource
@@ -1168,6 +1175,7 @@ func (d *document) startAsyncAutosave(post func(func())) {
 			if wErr := writeFile(&spClone, rel, outText); wErr != nil {
 				res.err = wErr
 			} else {
+				res.modTime = fileModTime(&spClone, rel)
 				res.baselineRuns = computeBaselineRuns(snapshot, nil, nil)
 				res.baselineSkeleton = snapshot.SkeletonDigest()
 				if !historyOff {
@@ -1252,12 +1260,15 @@ func (d *document) startAsyncSourceAutosave(post func(func())) {
 			}
 			if wErr := writeFile(&spClone, rel, outText); wErr != nil {
 				res.err = wErr
-			} else if !historyOff {
-				if needInitialHistory {
-					_ = history.Record(spClone.Root, rel, expectedDisk, initialAt, true)
+			} else {
+				res.modTime = fileModTime(&spClone, rel)
+				if !historyOff {
+					if needInitialHistory {
+						_ = history.Record(spClone.Root, rel, expectedDisk, initialAt, true)
+					}
+					_ = history.Record(spClone.Root, rel, outText, time.Now(), false)
+					res.historyRecorded = true
 				}
-				_ = history.Record(spClone.Root, rel, outText, time.Now(), false)
-				res.historyRecorded = true
 			}
 		}
 		ch <- res
@@ -1334,12 +1345,15 @@ func (d *document) startAsyncDatabaseAutosave(post func(func())) {
 			}
 			if wErr := writeFile(&spClone, rel, outText); wErr != nil {
 				res.err = wErr
-			} else if !historyOff {
-				if needInitialHistory {
-					_ = history.Record(spClone.Root, rel, expectedDisk, initialAt, true)
+			} else {
+				res.modTime = fileModTime(&spClone, rel)
+				if !historyOff {
+					if needInitialHistory {
+						_ = history.Record(spClone.Root, rel, expectedDisk, initialAt, true)
+					}
+					_ = history.Record(spClone.Root, rel, outText, time.Now(), false)
+					res.historyRecorded = true
 				}
-				_ = history.Record(spClone.Root, rel, outText, time.Now(), false)
-				res.historyRecorded = true
 			}
 		}
 		ch <- res

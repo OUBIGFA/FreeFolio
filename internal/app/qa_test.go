@@ -87,7 +87,7 @@ func TestQAPanelOpensAndAsksToSetUp(t *testing.T) {
 	if !a.qa.open {
 		t.Fatal("⌘J did not open the panel")
 	}
-	if !tt.HasText("向「Personal」提问") || !tt.HasText("设置模型") || !tt.HasText("请先添加供应商") {
+	if !tt.HasText("向「Welcome」提问") || !tt.HasText("设置模型") || !tt.HasText("请先添加供应商") {
 		t.Fatalf("panel: %q", tt.Texts())
 	}
 	if !tt.Focused("问题") {
@@ -123,6 +123,7 @@ func TestQAAnswersWithCitationsThatOpenTheBlock(t *testing.T) {
 	}}
 	a, tt := qaApp(t, model)
 	os.WriteFile(filepath.Join(root(a), "计划.md"), []byte("# 计划\n\n## 决定\n\n决定延期发布，原因是支付联调。\n\n证书还没下来。\n"), 0o644)
+	a.showSpaceHome()
 	a.qa.toggleQA()
 	tt.Frame()
 	tt.Advance(slide)
@@ -213,6 +214,7 @@ func TestQASearchToolStepJumpAndLiveToggle(t *testing.T) {
 	os.WriteFile(filepath.Join(root(a), "项目/发布计划.md"), []byte("# 发布计划\n\n## 风险\n\n安全证书审批延迟。\n"), 0o644)
 	os.WriteFile(filepath.Join(root(a), "项目/周报.md"), []byte("# 周报\n\n已同步证书进度。\n"), 0o644)
 
+	a.showSpaceHome()
 	a.qa.toggleQA()
 	tt.Frame()
 	tt.Advance(slide)
@@ -346,7 +348,7 @@ func TestQAStopAndRetry(t *testing.T) {
 	// A new conversation starts empty.
 	tt.Click("新对话")
 	tt.Frame()
-	if len(a.qa.qaSession(sp).turns) != 0 || !tt.HasText("向「Personal」提问") {
+	if len(a.qa.qaSession(sp).turns) != 0 || !tt.HasText("向「Welcome」提问") {
 		t.Fatalf("new: %q", tt.Texts())
 	}
 }
@@ -406,6 +408,121 @@ func TestQAPageMapsBlocks(t *testing.T) {
 	}
 	if _, err := QAPage("bad.arcmd", "{"); err == nil {
 		t.Fatal("a broken document rendered")
+	}
+}
+
+func TestOneBotAutoAssociatesOpenDocumentAndSetting(t *testing.T) {
+	model := &scripted{steps: []func(agent.Request) agent.Message{
+		call(agent.ToolGrep, `{"pattern":"SCOPE_MARKER"}`),
+		reply("仅看到当前文档"),
+		call(agent.ToolGrep, `{"pattern":"SCOPE_MARKER"}`),
+		reply("看到整个空间"),
+		call(agent.ToolGrep, `{"pattern":"SCOPE_MARKER"}`),
+		reply("关闭默认关联后看到整个空间"),
+	}}
+	a, tt := qaApp(t, model)
+	if err := os.WriteFile(filepath.Join(root(a), "Welcome.md"), []byte("# Welcome\n\nSCOPE_MARKER 当前文档\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root(a), "Sibling.md"), []byte("# Sibling\n\nSCOPE_MARKER 其他文档\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("Welcome.md")
+	tt.Frame()
+
+	// Default preference enables auto-associating the open document.
+	if !a.prefs.AI.AutoAttachOpenDoc() {
+		t.Fatal("AutoAttachOpenDoc should default to true")
+	}
+
+	// Opening OneBot while Welcome.md is open scopes to Welcome.md only.
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	tt.Frame()
+	if !tt.HasText("向「Welcome」提问") || !tt.HasText("切换到整个空间") {
+		t.Fatalf("expected document-scoped OneBot UI, got %q", tt.Texts())
+	}
+	a.qa.input = "列出可用文档"
+	a.qa.askQA()
+	sp := a.state.ActiveSpace()
+	qaSettle(t, tt, a.qa.qaSession(sp.ID).turns[0])
+	if len(model.reqs) < 2 {
+		t.Fatalf("expected tool round-trip, got %d requests", len(model.reqs))
+	}
+	if !strings.Contains(model.reqs[0].System, "Only this document and any files explicitly attached") {
+		t.Fatalf("scoped system prompt missing single-doc guidance:\n%s", model.reqs[0].System)
+	}
+	toolOut := model.reqs[1].Messages[len(model.reqs[1].Messages)-1].Text
+	if !strings.Contains(toolOut, "Welcome.md") || strings.Contains(toolOut, "Sibling.md") {
+		t.Fatalf("document-scoped list leaked sibling file: %s", toolOut)
+	}
+
+	// Clicking the scope chip switches to whole-space scope.
+	if err := tt.Click("切换到整个空间"); err != nil {
+		t.Fatalf("click switch-to-space: %v; texts=%q", err, tt.Texts())
+	}
+	tt.Frame()
+	if a.qa.activeScopeDoc(sp) != "" {
+		t.Fatalf("scope doc = %q, want empty after switching to whole space", a.qa.activeScopeDoc(sp))
+	}
+	a.qa.input = "再列出文档"
+	a.qa.askQA()
+	qaSettle(t, tt, a.qa.qaSession(sp.ID).turns[1])
+	toolOut2 := model.reqs[3].Messages[len(model.reqs[3].Messages)-1].Text
+	if !strings.Contains(toolOut2, "Sibling.md") {
+		t.Fatalf("whole-space list missing Sibling.md: %s", toolOut2)
+	}
+
+	// Closing and reopening OneBot from the space home page scopes to the whole space.
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	a.showSpaceHome()
+	a.qa.clearQA()
+	tt.Frame()
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	tt.Frame()
+	if a.qa.activeScopeDoc(sp) != "" || !tt.HasText("向「Personal」提问") {
+		t.Fatalf("opening OneBot from home should scope to whole space, scope=%q texts=%q", a.qa.activeScopeDoc(sp), tt.Texts())
+	}
+
+	// Disabling the setting keeps whole-space scope even when a document is open.
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	a.open("Welcome.md")
+	a.qa.clearQA()
+	tt.Frame()
+	a.openSettings(tabAI)
+	tt.Frame()
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, "默认关联当前文档")
+	if !ok {
+		t.Fatalf("missing AutoAttachOpenDoc switch; texts=%q", tt.Texts())
+	}
+	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.Frame()
+	if a.prefs.AI.AutoAttachOpenDoc() || !a.prefs.AI.NoAutoAttachOpenDoc {
+		t.Fatalf("setting did not persist off: %+v", a.prefs.AI)
+	}
+	a.settingsOpen = false
+	tt.Frame()
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	tt.Frame()
+	if a.qa.activeScopeDoc(sp) != "" || !tt.HasText("向「Personal」提问") {
+		t.Fatalf("with setting off, OneBot should stay whole-space: scope=%q texts=%q", a.qa.activeScopeDoc(sp), tt.Texts())
+	}
+	a.qa.input = "验证全空间"
+	a.qa.askQA()
+	qaSettle(t, tt, a.qa.qaSession(sp.ID).turns[0])
+	toolOut3 := model.reqs[5].Messages[len(model.reqs[5].Messages)-1].Text
+	if !strings.Contains(toolOut3, "Sibling.md") {
+		t.Fatalf("whole-space list after disabling setting missing Sibling.md: %s", toolOut3)
 	}
 }
 

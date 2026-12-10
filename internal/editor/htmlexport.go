@@ -184,11 +184,17 @@ func exportHTML(doc *document.Document, theme *HTMLTheme) string {
 				continue
 			case "image":
 				if safeHTMLURL(b.URL) {
-					out.WriteString("<img src=\"" + html.EscapeString(b.URL) + "\" alt=\"" + html.EscapeString(b.Text()) + "\"")
+					var img strings.Builder
+					img.WriteString("<img src=\"" + html.EscapeString(b.URL) + "\" alt=\"" + html.EscapeString(b.Text()) + "\"")
 					if b.ImageWidth > 0 {
-						fmt.Fprintf(&out, " width=\"%.0f\"", b.ImageWidth)
+						fmt.Fprintf(&img, " width=\"%.0f\"", b.ImageWidth)
 					}
-					out.WriteString(">")
+					img.WriteString(">")
+					if theme != nil {
+						out.WriteString(`<p style="text-align:` + effectiveImageAlign(b.Align) + `">` + img.String() + `</p>`)
+					} else {
+						out.WriteString(img.String())
+					}
 				}
 				continue
 			case "table":

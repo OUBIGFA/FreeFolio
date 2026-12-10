@@ -27,6 +27,9 @@ func (a *App) clearPicks(anchor string) {
 	if len(a.picks) > 0 {
 		clear(a.picks)
 	}
+	if anchor == "" && len(a.navigation.picked) > 0 {
+		a.navigation.picked = nil
+	}
 	a.pickAnchor = anchor
 	if anchor != "" {
 		if sp := a.state.ActiveSpace(); sp != nil {
@@ -221,6 +224,22 @@ func (a *App) pickRow(sp *space.Space, rel string, spanRange bool) {
 // rawGroupFor returns every picked path of spID in sidebar order when rel is
 // one of several picks, or just [rel] otherwise.
 func (a *App) rawGroupFor(spID, rel string) []string {
+	if a.navigation.spaceID == spID && len(a.navigation.picked) > 1 && a.navigation.picked[rel] {
+		var out []string
+		for _, item := range a.navigation.items {
+			if a.navigation.picked[item.Path] {
+				out = append(out, item.Path)
+			}
+		}
+		for p := range a.navigation.picked {
+			if !slices.Contains(out, p) {
+				out = append(out, p)
+			}
+		}
+		if len(out) > 1 {
+			return out
+		}
+	}
 	if a.picksSpace != spID || len(a.picks) <= 1 || !a.picks[rel] {
 		return []string{rel}
 	}

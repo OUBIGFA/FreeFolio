@@ -227,6 +227,7 @@ func (d *document) writeDatabase(force bool) error {
 	d.conflict, d.missing, d.diskNow = false, false, ""
 	d.dirtyRev, d.dirtyKnown, d.dirtyNow = d.dbView.Store.Revision(), true, false
 	d.dirtyVersion = d.dbView.Version()
+	d.savedMod = fileModTime(d.space, d.rel)
 	d.justSaved = true
 	return nil
 }

@@ -57,6 +57,7 @@ type htmlStyle struct {
 	hasColor, hasBg                 bool
 	link                            string
 	align                           ui.Align
+	explicitAlign                   bool
 	shift                           float32
 	preserve                        bool // pre: keep spaces and newlines
 	family                          string
@@ -72,6 +73,7 @@ type htmlLayout struct {
 	box     *htmlBox
 	spans   []ui.Span
 	spanAl  ui.Align
+	spanExp bool
 	spanX   float32
 	spanW   float32
 	y       float32
@@ -185,7 +187,7 @@ func (l *htmlLayout) node(n *xhtml.Node, st htmlStyle, x, w float32) {
 func (l *htmlLayout) inline(n *xhtml.Node, st htmlStyle, x, w float32) {
 	switch n.DataAtom {
 	case atom.Br:
-		l.text("\n", htmlStyle{size: st.size, weight: st.weight, family: st.family, lineHeight: st.lineHeight, align: st.align, preserve: true}, x, w)
+		l.text("\n", htmlStyle{size: st.size, weight: st.weight, family: st.family, lineHeight: st.lineHeight, align: st.align, explicitAlign: st.explicitAlign, preserve: true}, x, w)
 		return
 	case atom.Img:
 		l.image(n, st, x, w)
@@ -212,7 +214,7 @@ func (l *htmlLayout) text(s string, st htmlStyle, x, w float32) {
 		}
 	}
 	if len(l.spans) == 0 {
-		l.spanAl, l.spanX, l.spanW = st.align, x, w
+		l.spanAl, l.spanExp, l.spanX, l.spanW = st.align, st.explicitAlign, x, w
 	}
 	var color ui.Color
 	switch {
@@ -252,7 +254,11 @@ func (l *htmlLayout) flush() {
 		last.Text += "\u200b"
 	}
 	font := l.base
-	layout := ui.ShapeRichTextWith(l.spans, font, ui.TextShape{Width: max(1, l.spanW), Align: l.spanAl})
+	align := l.spanAl
+	if !l.spanExp && len(l.images) > 0 && htmlSpansOnlyImages(l.spans) {
+		align = ui.Center
+	}
+	layout := ui.ShapeRichTextWith(l.spans, font, ui.TextShape{Width: max(1, l.spanW), Align: align})
 	_, h := layout.Size()
 	l.y += l.pending
 	l.pending = 0
@@ -271,6 +277,22 @@ func (l *htmlLayout) flush() {
 	l.y += h
 	l.spans = l.spans[:0]
 	l.images = l.images[:0]
+	l.spanExp = false
+}
+
+func htmlSpansOnlyImages(spans []ui.Span) bool {
+	hasImg := false
+	for _, sp := range spans {
+		if sp.ObjectWidth > 0 {
+			hasImg = true
+			continue
+		}
+		cleaned := strings.TrimSpace(strings.ReplaceAll(sp.Text, "\u200b", ""))
+		if cleaned != "" {
+			return false
+		}
+	}
+	return hasImg
 }
 
 func spanText(spans []ui.Span) string {
@@ -290,12 +312,14 @@ func (l *htmlLayout) block(n *xhtml.Node, st htmlStyle, x, w float32) {
 	css := parseCSS(attr(n, "style"))
 	if a := htmlAlign(attr(n, "align"), css["text-align"]); a >= 0 {
 		st.align = ui.Align(a)
+		st.explicitAlign = true
 	}
 	top, bottom := float32(0), float32(0)
 	pad := cssBox(css, "padding", em)
 	switch n.DataAtom {
 	case atom.Center:
 		st.align = ui.Center
+		st.explicitAlign = true
 	case atom.P, atom.Dl, atom.Figure:
 		top, bottom = em*0.5, em*0.5
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
@@ -477,6 +501,10 @@ func (l *htmlLayout) image(n *xhtml.Node, st htmlStyle, x, w float32) {
 		l.box.loading = true
 	}
 	css := parseCSS(attr(n, "style"))
+	if a := htmlAlign(attr(n, "align"), firstOf(css["text-align"], css["float"])); a >= 0 {
+		st.align = ui.Align(a)
+		st.explicitAlign = true
+	}
 	iw := cssLength(firstOf(css["width"], attr(n, "width")), st.size, w)
 	ih := cssLength(firstOf(css["height"], attr(n, "height")), st.size, w)
 	if res.Bitmap == nil {
@@ -503,7 +531,7 @@ func (l *htmlLayout) image(n *xhtml.Node, st htmlStyle, x, w float32) {
 	// An img is inline, as in the browser: pictures side by side flow in
 	// the line and wrap, a <br> or a block starts the next line.
 	if len(l.spans) == 0 {
-		l.spanAl, l.spanX, l.spanW = st.align, x, w
+		l.spanAl, l.spanExp, l.spanX, l.spanW = st.align, st.explicitAlign, x, w
 	}
 	l.images = append(l.images, htmlInlineImage{at: document.Len(spanText(l.spans)), bitmap: res.Bitmap})
 	l.spans = append(l.spans, ui.Span{Text: "\ufffc", ObjectWidth: iw, ObjectHeight: ih})

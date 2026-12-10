@@ -312,4 +312,8 @@ var enOneBot = map[string]string{
 	"OpenAI 绘画与视频": "OpenAI Images and Videos",
 	"供应商与连接":       "Provider & connection",
 	"OneBot 设置分类":  "OneBot settings sections",
+	"默认关联当前文档":     "Attach active document by default",
+	"已打开文档时打开 OneBot 仅关联该文档，在首页打开时关联整个空间": "Opening OneBot with an open document scopes it to that document; opening it from Home scopes it to the whole space",
+	"切换到整个空间": "Switch to whole space",
+	"关联当前文档":  "Scope to active document",
 }

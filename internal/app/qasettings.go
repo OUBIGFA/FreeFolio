@@ -62,6 +62,15 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 			})
 		}
 	})
+	settingsGroup(c, "onebot-context-group", func() {
+		autoDoc := ob.host.preferences().AI.AutoAttachOpenDoc()
+		settingRow(c, "auto-attach-open-doc", i18n.T("默认关联当前文档"), i18n.T("已打开文档时打开 OneBot 仅关联该文档，在首页打开时关联整个空间"), func() {
+			if ui.Switch(c.Key("switch"), &autoDoc).Label(i18n.T("默认关联当前文档")).Changed() {
+				ob.host.preferences().AI.NoAutoAttachOpenDoc = !autoDoc
+				ob.host.savePrefs()
+			}
+		})
+	})
 	conn = ob.host.preferences().AI.Current()
 	if conn == nil {
 		return

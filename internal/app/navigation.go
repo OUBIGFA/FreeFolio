@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strings"
@@ -37,6 +38,8 @@ type navigationHost interface {
 	backgroundResult(func() func())
 	navigationSpace() *space.Space
 	navigationNodes() []*vault.Node
+	navigationTreeVersion() uint64
+	navigationTreeReady() bool
 	navigationLoading() bool
 	navigationFolders() []string
 	navigationRenaming(string) bool
@@ -51,6 +54,7 @@ type navigationHost interface {
 	navigationFocusDocument()
 	navigationStartRename(string)
 	navigationTrash([]string)
+	navigationTrackDrag(*ui.Context, *space.Space, string, string, ui.Rect)
 	mergeSource(string) (string, error)
 	navigationLiveSources([]string) map[string]string
 	navigationChangeTag(string, string) error
@@ -65,7 +69,8 @@ type navigationPanel struct {
 	busy                                    bool
 	// loaded is set once a result for the space came in. Until then the list
 	// shows that it loads; afterwards a refresh keeps the rows it has.
-	loaded                           bool
+	loaded bool
+	// sort holds an explicit note-list override; empty inherits sp.SortBy.
 	query, folder, tag, filter, sort string
 	spaceID                          string
 	index                            *search.Index
@@ -144,6 +149,84 @@ func (p *navigationPanel) toggleIcon(expand bool) *ui.SVG {
 	return iconChevronFirst
 }
 
+func inheritedNoteSort(sortBy string) string {
+	switch sortBy {
+	case "modified":
+		return "modified"
+	case "name":
+		return "name"
+	default:
+		return "manual"
+	}
+}
+
+func (p *navigationPanel) effectiveSort(sp *space.Space) string {
+	if p.sort != "" {
+		return p.sort
+	}
+	if sp == nil {
+		return "manual"
+	}
+	return inheritedNoteSort(sp.SortBy)
+}
+
+// manualPathCompare orders two document paths identically to the sidebar's
+// manual tree (vault.Tree + Space.Arrange), so warm-start cache rows match
+// the loaded tree without rebuilding.
+func manualPathCompare(order map[string][]string, aPath, bPath string) int {
+	aParts := strings.Split(aPath, "/")
+	bParts := strings.Split(bPath, "/")
+	dir := ""
+	for i := 0; i < len(aParts) && i < len(bParts); i++ {
+		if aParts[i] == bParts[i] {
+			if dir == "" {
+				dir = aParts[i]
+			} else {
+				dir += "/" + aParts[i]
+			}
+			continue
+		}
+		aSeg, bSeg := aParts[i], bParts[i]
+		if list := order[dir]; len(list) > 0 {
+			ai := slices.Index(list, aSeg)
+			bi := slices.Index(list, bSeg)
+			if ai >= 0 || bi >= 0 {
+				if ai < 0 {
+					return 1
+				}
+				if bi < 0 {
+					return -1
+				}
+				if ai != bi {
+					return ai - bi
+				}
+			}
+		}
+		aDir := i < len(aParts)-1
+		bDir := i < len(bParts)-1
+		if aDir != bDir {
+			if aDir {
+				return -1
+			}
+			return 1
+		}
+		if c := strings.Compare(strings.ToLower(aSeg), strings.ToLower(bSeg)); c != 0 {
+			return c
+		}
+		return strings.Compare(aSeg, bSeg)
+	}
+	return len(aParts) - len(bParts)
+}
+
+func compareNoteTitles(aPath, bPath string) int {
+	aTitle := strings.ToLower(vault.Title(path.Base(aPath)))
+	bTitle := strings.ToLower(vault.Title(path.Base(bPath)))
+	if c := strings.Compare(aTitle, bTitle); c != 0 {
+		return c
+	}
+	return strings.Compare(strings.ToLower(aPath), strings.ToLower(bPath))
+}
+
 // refresh lists the space's notes again when what they are listed by
 // changed. The live index changes with the text of open documents only when
 // that text changes (App.liveIndex), and such a change waits for typing to
@@ -158,8 +241,14 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 	// The registry owns the selection across launches, space switches and
 	// folder renames. Never infer it from whichever document is open.
 	p.folder = sp.NoteListFolder
+	if p.spaceID != sp.ID {
+		p.sort = ""
+	}
+	order := p.effectiveSort(sp)
+	treeVer := p.host.navigationTreeVersion()
+	treeReady := p.host.navigationTreeReady()
 	ix := p.host.liveIndex()
-	key := sp.ID + "\x00" + p.query + "\x00" + p.folder + "\x00" + p.tag + "\x00" + p.filter + "\x00" + p.sort + fmt.Sprint(sp.Pins) + fmt.Sprintf("%p", p.host.navigationNodes())
+	key := fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%v\x00%d:%t", sp.ID, p.query, p.folder, p.tag, p.filter, order, sp.Pins, treeVer, treeReady)
 	if p.busy || p.index == ix && p.key == key {
 		return
 	}
@@ -179,7 +268,7 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		p.spaceID = sp.ID
 		p.all, p.items = nil, nil
 		p.loaded = false
-		key = sp.ID + "\x00" + p.query + "\x00" + p.folder + "\x00" + p.tag + "\x00" + p.filter + "\x00" + p.sort + fmt.Sprint(sp.Pins) + fmt.Sprintf("%p", p.host.navigationNodes())
+		key = fmt.Sprintf("%s\x00%s\x00%s\x00%s\x00%s\x00%s\x00%v\x00%d:%t", sp.ID, p.query, p.folder, p.tag, p.filter, order, sp.Pins, treeVer, treeReady)
 	}
 	// Without a cache, the restored document and bare tree rows are partial.
 	// A cached index can supply the complete list before file verification.
@@ -187,32 +276,61 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		return
 	}
 	p.index, p.key, p.busy = ix, key, true
-	query, folder, tag, filter, order := strings.ToLower(strings.TrimSpace(p.query)), p.folder, p.tag, p.filter, p.sort
+	query, folder, tag, filter := strings.ToLower(strings.TrimSpace(p.query)), p.folder, p.tag, p.filter
 	spaceID := sp.ID
 	spaceCopy := *sp
+	spaceCopy.ExternalFiles = maps.Clone(sp.ExternalFiles)
+	manualOrder := make(map[string][]string, len(sp.Order))
+	for dir, names := range sp.Order {
+		manualOrder[dir] = slices.Clone(names)
+	}
 	pinned := slices.Clone(sp.Pins)
 	var nodes []vault.Node
 	for _, node := range p.host.navigationNodes() {
 		nodes = append(nodes, *node)
 	}
 	work := func() func() {
-		all := ix.Summaries(spaceID)
-		byPath := make(map[string]search.Summary, len(all))
-		for _, item := range all {
-			byPath[item.Path] = item
+		nodeByPath := make(map[string]vault.Node, len(nodes))
+		for _, node := range nodes {
+			nodeByPath[node.Path] = node
+		}
+		raw := ix.Summaries(spaceID)
+		all := make([]search.Summary, 0, max(len(raw), len(nodes)))
+		byPath := make(map[string]bool, max(len(raw), len(nodes)))
+		for _, item := range raw {
+			if node, ok := nodeByPath[item.Path]; ok {
+				if !node.Modified.IsZero() {
+					item.Modified = node.Modified
+				}
+			} else if treeReady {
+				continue
+			}
+			all = append(all, item)
+			byPath[item.Path] = true
 		}
 		for _, node := range nodes {
-			if _, ok := byPath[node.Path]; !ok {
+			if !byPath[node.Path] {
 				all = append(all, search.Summary{Space: spaceID, Path: node.Path, Modified: node.Modified})
 			}
 		}
 		candidates := all
 		if query != "" {
-			candidates = ix.Browse(spaceID, query)
+			browsed := ix.Browse(spaceID, query)
+			candidates = make([]search.Summary, 0, len(browsed))
+			for _, item := range browsed {
+				if node, ok := nodeByPath[item.Path]; ok {
+					if !node.Modified.IsZero() {
+						item.Modified = node.Modified
+					}
+				} else if treeReady {
+					continue
+				}
+				candidates = append(candidates, item)
+			}
 		}
-		pinnedSet := make(map[string]bool, len(pinned))
-		for _, path := range pinned {
-			pinnedSet[path] = true
+		pinIndex := make(map[string]int, len(pinned))
+		for i, p := range pinned {
+			pinIndex[p] = i
 		}
 		needCreated := order == "created" || order == "created-oldest"
 		var resolvedDirs map[string]string
@@ -231,7 +349,8 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 			if tag != "" && !slices.ContainsFunc(item.Tags, func(v string) bool { return strings.EqualFold(v, tag) }) {
 				continue
 			}
-			if filter == "tagged" && len(item.Tags) == 0 || filter == "untagged" && len(item.Tags) > 0 || filter == "pinned" && !pinnedSet[item.Path] {
+			_, isPinned := pinIndex[item.Path]
+			if filter == "tagged" && len(item.Tags) == 0 || filter == "untagged" && len(item.Tags) > 0 || filter == "pinned" && !isPinned {
 				continue
 			}
 			if needCreated {
@@ -242,14 +361,20 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 			items = append(items, item)
 		}
 		slices.SortStableFunc(items, func(a, b search.Summary) int {
-			ap, bp := pinnedSet[a.Path], pinnedSet[b.Path]
+			ai, ap := pinIndex[a.Path]
+			bi, bp := pinIndex[b.Path]
 			if ap != bp {
 				if ap {
 					return -1
 				}
 				return 1
 			}
+			if ap && bp && order == "manual" {
+				return ai - bi
+			}
 			switch order {
+			case "manual":
+				return manualPathCompare(manualOrder, a.Path, b.Path)
 			case "created", "created-oldest":
 				if a.Created.IsZero() != b.Created.IsZero() {
 					if a.Created.IsZero() {
@@ -257,18 +382,30 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 					}
 					return -1
 				}
+				var c int
 				if order == "created-oldest" {
-					return a.Created.Compare(b.Created)
+					c = a.Created.Compare(b.Created)
+				} else {
+					c = b.Created.Compare(a.Created)
 				}
-				return b.Created.Compare(a.Created)
+				if c != 0 {
+					return c
+				}
+				return compareNoteTitles(a.Path, b.Path)
 			case "name":
-				return strings.Compare(strings.ToLower(a.Path), strings.ToLower(b.Path))
+				return compareNoteTitles(a.Path, b.Path)
 			case "name-desc":
-				return strings.Compare(strings.ToLower(b.Path), strings.ToLower(a.Path))
+				return compareNoteTitles(b.Path, a.Path)
 			case "oldest":
-				return a.Modified.Compare(b.Modified)
+				if c := a.Modified.Compare(b.Modified); c != 0 {
+					return c
+				}
+				return compareNoteTitles(a.Path, b.Path)
 			}
-			return b.Modified.Compare(a.Modified)
+			if c := b.Modified.Compare(a.Modified); c != 0 {
+				return c
+			}
+			return compareNoteTitles(a.Path, b.Path)
 		})
 		return func() {
 			p.busy = false
@@ -435,9 +572,19 @@ func (p *navigationPanel) view(c *ui.Context) {
 			ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
 				iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
 					m.Submenu(i18n.T("排序方式"), func(sub *ui.Menu) {
-						for _, v := range []struct{ id, label string }{{"", "最近修改"}, {"oldest", "最早修改"}, {"created", "最近创建"}, {"created-oldest", "最早创建"}, {"name", "标题 A–Z"}, {"name-desc", "标题 Z–A"}} {
-							if sub.Item(i18n.T(v.label)).Checked(p.sort == v.id).Chosen() {
-								p.sort = v.id
+						sp := p.host.navigationSpace()
+						current := p.effectiveSort(sp)
+						inherited := ""
+						if sp != nil {
+							inherited = inheritedNoteSort(sp.SortBy)
+						}
+						for _, v := range []struct{ id, label string }{{"manual", "手动排序"}, {"modified", "最近修改"}, {"oldest", "最早修改"}, {"created", "最近创建"}, {"created-oldest", "最早创建"}, {"name", "标题 A–Z"}, {"name-desc", "标题 Z–A"}} {
+							if sub.Item(i18n.T(v.label)).Checked(current == v.id).Chosen() {
+								if v.id == inherited {
+									p.sort = ""
+								} else {
+									p.sort = v.id
+								}
 							}
 						}
 					})
@@ -663,7 +810,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 								ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
 							}
 							date := item.Modified
-							if p.sort == "created" || p.sort == "created-oldest" {
+							if order := p.effectiveSort(p.host.navigationSpace()); order == "created" || order == "created-oldest" {
 								date = item.Created
 							}
 							if !date.IsZero() {
@@ -687,6 +834,16 @@ func (p *navigationPanel) view(c *ui.Context) {
 				return
 			}
 			button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Focusable().Cursor(ui.CursorPointer)
+			if sp := p.host.navigationSpace(); sp != nil {
+				button.Drag(dragged{sp.ID, item.Path})
+				if button.Dragging() {
+					if len(p.picked) > 0 && !p.picked[item.Path] {
+						p.picked = nil
+					}
+					p.host.navigationTrackDrag(c, sp, item.Path, title, button.Bounds())
+					button.Opacity(0.45)
+				}
+			}
 			if selected {
 				button.Background(t.Accent.Alpha(.10))
 			} else if button.Hovered() {
@@ -699,6 +856,19 @@ func (p *navigationPanel) view(c *ui.Context) {
 				p.focusIndex = row.Index
 				mods := button.ClickModifiers()
 				if mods&(ui.Cmd|ui.Ctrl|ui.Shift) != 0 {
+					if len(p.picked) == 0 {
+						if cur := p.host.navigationCurrent(); cur != "" {
+							for idx, it := range p.items {
+								if it.Path == cur {
+									p.picked = map[string]bool{cur: true}
+									if p.anchor < 0 || p.anchor >= len(p.items) {
+										p.anchor = idx
+									}
+									break
+								}
+							}
+						}
+					}
 					if p.picked == nil {
 						p.picked = map[string]bool{}
 					}
@@ -716,6 +886,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 					}
 				} else {
 					p.picked = nil
+					p.anchor = row.Index
 					p.host.navigationOpen(item.Path)
 				}
 			}

@@ -297,6 +297,7 @@ func saveBoardSnapshot(sp *space.Space, rel string, s *whiteboard.Scene, expecte
 	if r.err != nil {
 		return r
 	}
+	r.modTime = fileModTime(sp, rel)
 	if !historyOff {
 		if initial && expected != "" {
 			_ = history.Record(sp.Root, rel, expected, time.Now().Add(-time.Second), true)
@@ -331,6 +332,7 @@ func (d *document) applyWhiteboardSave(r asyncSaveResult) {
 		d.missing = false
 		d.diskNow = ""
 		d.savedWrites++
+		d.savedMod = r.modTime
 		d.justSaved = true
 		if r.historyRecorded {
 			d.historyStarted = true
