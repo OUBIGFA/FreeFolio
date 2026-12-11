@@ -1120,7 +1120,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 			if sp == nil || a.treeErr != nil || a.treeLoading {
 				return
 			}
-			const homeRecentLimit = 6
+			const homeRecentLimit = 10
 			// One extra eligible file tells the home whether its list is truncated.
 			if recent := a.recentPlaces(homeRecentLimit+1, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
 				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
@@ -1154,16 +1154,26 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 						}
 					})
 					ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(4).Clip().Children(func() {
-						for i, entry := range recent[:min(homeRecentLimit, len(recent))] {
+						shown := recent[:min(homeRecentLimit, len(recent))]
+						prevFilled := false
+						for i, entry := range shown {
+							var sep ui.Element
 							if i > 0 {
-								ui.Box(c).PaddingX(12).Children(func() { settingsSeparator(c) })
+								sep = ui.Box(c.Key("sep:"+entry.rel)).Height(1).Shrink(0).Margin(0, 12)
 							}
 							button := ui.ButtonBase(c.Key(entry.rel)).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel).Tooltip(entry.rel)
+							filled := false
 							if button.Pressed() {
 								button.Background(t.SurfacePressed)
+								filled = true
 							} else if button.Hovered() {
 								button.Background(t.SurfaceHover)
+								filled = true
 							}
+							if sep != (ui.Element{}) && !prevFilled && !filled {
+								sep.Background(t.Border.Alpha(0.6))
+							}
+							prevFilled = filled
 							button.Children(func() {
 								ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
 									ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted)
@@ -1179,7 +1189,10 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 							}
 						}
 						if len(recent) > homeRecentLimit {
-							ui.Box(c).PaddingX(12).Children(func() { settingsSeparator(c) })
+							sep := ui.Box(c.Key("sep:more")).Height(1).Shrink(0).Margin(0, 12)
+							if !prevFilled {
+								sep.Background(t.Border.Alpha(0.6))
+							}
 							ui.Row(c.Key("space-home-recent-more")).Height(40).Center().Children(func() {
 								ui.Text(c, "…").FontSize(14).TextColor(t.TextMuted).Label(i18n.T("还有其他最近打开的文件"))
 							})

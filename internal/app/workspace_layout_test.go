@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -254,6 +255,135 @@ func TestWorkspaceHomeClearRecentsStaysQuiet(t *testing.T) {
 	}
 }
 
+func TestWorkspaceHomeRecentLimitTenAndOverflow(t *testing.T) {
+	app, tester := newTestApp(t)
+	app.prefs.ShowRecentDocuments = true
+	app.state.ClearRecent(app.state.ActiveSpace().ID)
+	for i := 1; i <= 12; i++ {
+		rel := fmt.Sprintf("Notes/Item %02d.md", i)
+		if err := vault.Write(root(app), rel, "# Item\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app.refreshTree()
+
+	// Exactly 10 eligible files: all 10 shown without overflow ellipsis.
+	for i := 1; i <= 10; i++ {
+		app.open(fmt.Sprintf("Notes/Item %02d.md", i))
+	}
+	app.closeShownDoc()
+	tester.SetSize(1200, 1100)
+	settle(tester)
+	for i := 1; i <= 10; i++ {
+		label := fmt.Sprintf("继续打开：Notes/Item %02d.md", i)
+		if _, ok := tester.Find(label); !ok {
+			t.Fatalf("missing recent row %q when 10 files exist", label)
+		}
+	}
+	if _, overflow := tester.Find("还有其他最近打开的文件"); overflow {
+		t.Fatal("unexpected overflow ellipsis when only 10 files exist")
+	}
+
+	// 12 eligible files: only the 10 newest appear, plus the overflow ellipsis.
+	app.open("Notes/Item 11.md")
+	app.open("Notes/Item 12.md")
+	app.closeShownDoc()
+	settle(tester)
+	for i := 3; i <= 12; i++ {
+		label := fmt.Sprintf("继续打开：Notes/Item %02d.md", i)
+		if _, ok := tester.Find(label); !ok {
+			t.Fatalf("missing recent row %q among newest 10", label)
+		}
+	}
+	for i := 1; i <= 2; i++ {
+		label := fmt.Sprintf("继续打开：Notes/Item %02d.md", i)
+		if _, ok := tester.Find(label); ok {
+			t.Fatalf("stale recent row %q should be truncated past 10", label)
+		}
+	}
+	if _, overflow := tester.Find("还有其他最近打开的文件"); !overflow {
+		t.Fatal("missing overflow ellipsis when more than 10 recent files exist")
+	}
+}
+
+func TestWorkspaceHomeRecentHoverHidesAdjacentSeparators(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			app, tester := newTestApp(t)
+			app.prefs.ShowRecentDocuments = true
+			for i := 1; i <= 11; i++ {
+				rel := fmt.Sprintf("Notes/Hover %02d.md", i)
+				if err := vault.Write(root(app), rel, "# Hover\n"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			app.refreshTree()
+			for i := 1; i <= 11; i++ {
+				app.open(fmt.Sprintf("Notes/Hover %02d.md", i))
+			}
+			app.closeShownDoc()
+			tester.SetDark(dark)
+			tester.SetSize(1200, 1200)
+			tester.Move(10, 10)
+			settle(tester)
+
+			rows := make([]ui.Rect, 10)
+			for i := range 10 {
+				label := fmt.Sprintf("继续打开：Notes/Hover %02d.md", 11-i)
+				r, ok := tester.Find(label)
+				if !ok {
+					t.Fatalf("missing recent row %q", label)
+				}
+				rows[i] = r
+			}
+			moreRow, ok := tester.Find("还有其他最近打开的文件")
+			if !ok {
+				t.Fatal("missing overflow ellipsis row")
+			}
+
+			// Card surface sample from inside the first row while not hovered.
+			restImg := tester.Image()
+			sampleX := int(rows[0].X + rows[0].W/2)
+			surface := restImg.RGBAAt(sampleX, int(rows[0].Y+rows[0].H/2))
+
+			sepY := func(i int) int {
+				// Separator sits in the 1px gap immediately above row i+1 (or moreRow for i==9).
+				return int(rows[i].Y + rows[i].H)
+			}
+			// At rest, all separators between rows (0..8) and before ellipsis (9) are visible.
+			for i := range 10 {
+				got := restImg.RGBAAt(sampleX, sepY(i))
+				if got == surface {
+					t.Fatalf("separator %d is invisible at rest: got=%v surface=%v (moreRow=%+v)", i, got, surface, moreRow)
+				}
+			}
+
+			checkHover := func(hoverIdx int, hidden ...int) {
+				tester.Move(rows[hoverIdx].X+rows[hoverIdx].W/2, rows[hoverIdx].Y+rows[hoverIdx].H/2)
+				tester.Frame()
+				img := tester.Image()
+				for i := range 10 {
+					r, ok := tester.Find(fmt.Sprintf("继续打开：Notes/Hover %02d.md", 11-i))
+					if !ok || r.Y != rows[i].Y {
+						t.Fatalf("hovering row %d shifted row %d: was %v now %v", hoverIdx, i, rows[i].Y, r.Y)
+					}
+					got := img.RGBAAt(sampleX, sepY(i))
+					wantHidden := slices.Contains(hidden, i)
+					if wantHidden && got != surface {
+						t.Fatalf("hovering row %d did not hide separator %d: got=%v surface=%v", hoverIdx, i, got, surface)
+					}
+					if !wantHidden && got == surface {
+						t.Fatalf("hovering row %d unexpectedly hid separator %d: got=%v", hoverIdx, i, got)
+					}
+				}
+			}
+			checkHover(0, 0)
+			checkHover(1, 0, 1)
+			checkHover(9, 8, 9)
+		})
+	}
+}
+
 func TestWorkspaceHomeSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render space home")
 	for _, tc := range []struct {
@@ -266,7 +396,7 @@ func TestWorkspaceHomeSnapshot(t *testing.T) {
 		{name: "home-light", width: 1200, h: 760, extra: 9},
 		{name: "home-dark", dark: true, width: 1200, h: 760, extra: 9},
 		{name: "home-narrow", width: 640, h: 420, extra: 9},
-		{name: "home-six", width: 1200, h: 760, extra: 3},
+		{name: "home-ten", width: 1200, h: 1000, extra: 7},
 		{name: "home-few", width: 1200, h: 760},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

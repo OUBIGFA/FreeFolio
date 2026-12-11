@@ -12,7 +12,12 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-const oneBotAssistantsTab = 3
+const (
+	oneBotModelsTab     = 0
+	oneBotParamsTab     = 1
+	oneBotProviderTab   = 2
+	oneBotAssistantsTab = 3
+)
 
 // settingsAI owns native provider configuration and persistent model choices.
 func (ob *qaState) settingsAI(c *ui.Context) {
@@ -95,9 +100,9 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 	ui.Tabs(c.Key("onebot-tabs"), &ob.settingsTab, i18n.T("模型"), i18n.T("生成参数"), i18n.T("供应商与连接"), i18n.T("自定义助手")).Label(i18n.T("OneBot 设置分类"))
 
 	switch ob.settingsTab {
-	case 1:
+	case oneBotParamsTab:
 		ob.settingsAIParamsTab(c, conn)
-	case 2:
+	case oneBotProviderTab:
 		ob.settingsAIProviderTab(c, conn)
 	case oneBotAssistantsTab:
 		ob.assistantSettings(c)
@@ -216,7 +221,7 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 			if errors.Is(ob.modelsErr, agent.ErrNoKey) {
 				action = func() {
 					if quietOneBotAction(c, "go-provider-key", i18n.T("前往填写 API Key")).Clicked() {
-						ob.settingsTab = 2
+						ob.settingsTab = oneBotProviderTab
 					}
 				}
 			}
@@ -425,7 +430,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 					if strings.TrimSpace(ob.keyInput) != "" {
 						_ = ob.saveAIKey()
 					}
-					ob.settingsTab = 0
+					ob.settingsTab = oneBotModelsTab
 				}
 				return
 			}

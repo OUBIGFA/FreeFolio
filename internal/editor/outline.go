@@ -22,7 +22,8 @@ const (
 	outlineMinWidth = 136
 	outlineGutter   = 40
 	// outlineRow is the height of an entry.
-	outlineRow = 28
+	outlineRow    = 28
+	outlineRowGap = 4
 	// outlineAll is how many headings the outline builds every row for;
 	// a longer one builds those in view and outlineSpare on either side.
 	outlineAll   = 36
@@ -507,13 +508,14 @@ func (e *Editor) outlineList(c *ui.Context) {
 	// thousands of headings, and building each one every frame was most of
 	// a frame. Spacers keep the rows out of view taking their room.
 	s := &e.outlineState
+	rowStep := s.rowHeight + outlineRowGap
 	from, to := 0, len(e.outline)
 	if len(e.outline) > outlineAll {
 		// Y may be set past the end (the container clamps it as it lays
 		// out); MaxY is how far the last frame let it go.
 		y := max(0, min(s.list.Y, s.list.MaxY))
-		from = min(len(e.outline), max(0, int(y/s.rowHeight)-outlineSpare))
-		to = min(len(e.outline), from+int(e.viewport/s.rowHeight)+2*outlineSpare)
+		from = min(len(e.outline), max(0, int(y/rowStep)-outlineSpare))
+		to = min(len(e.outline), from+int(e.viewport/rowStep)+2*outlineSpare)
 	}
 	dragAt := -1
 	if s.dragging != "" {
@@ -525,7 +527,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 		}
 	}
 	dragging := ""
-	ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).TrackScroll(&s.list).Children(func() {
+	ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).Gap(outlineRowGap).TrackScroll(&s.list).Children(func() {
 		// Keep the offscreen drag source at its original keyed position, with
 		// spacers for everything between it and the visible rows.
 		cursor := 0
@@ -534,7 +536,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 				return
 			}
 			if a > cursor {
-				ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(a-cursor) * s.rowHeight)
+				ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(a-cursor)*rowStep - outlineRowGap)
 			}
 			for i := a; i < z; i++ {
 				item := *e.indexedOutline(i)
@@ -545,7 +547,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 				if item.id != title {
 					row.Drag(outlineDrag{item.id})
 				}
-				if row.Hovered() {
+				if !on && row.Hovered() {
 					row.Background(t.Text.Alpha(.05))
 				}
 				// A section dragged onto a heading goes before it.
@@ -560,7 +562,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 				}
 				if over {
 					row.Draw(func(p *ui.Painter, r ui.Rect) {
-						p.Fill(ui.Rect{X: r.X, Y: r.Y - 1, W: r.W, H: 2}, t.Accent, 1)
+						p.Fill(ui.Rect{X: r.X, Y: r.Y - 3, W: r.W, H: 2}, t.Accent, 1)
 					})
 				}
 				color, weight := t.Text.Alpha(.72), 400
@@ -569,7 +571,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 				}
 				row.Children(func() {
 					if on {
-						slidingPill(c, outlinePillMatch{e}, t.Accent.Alpha(0.08), 6)
+						slidingPill(c, outlinePillMatch{e}, t.Accent.Alpha(0.08), 8)
 					}
 					ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
 						if om := e.outlineMathRow(item, weight); om != nil {
@@ -594,7 +596,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 			rows(dragAt, dragAt+1)
 		}
 		if cursor < len(e.outline) {
-			ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(len(e.outline)-cursor) * s.rowHeight)
+			ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(len(e.outline)-cursor)*rowStep - outlineRowGap)
 		}
 		// Below the last heading: the end of the document.
 		end := ui.Box(c.Key("outline-end")).Height(16)

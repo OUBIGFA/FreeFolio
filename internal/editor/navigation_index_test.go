@@ -98,7 +98,7 @@ func TestVirtualOutlineDragAcrossOffscreenRows(t *testing.T) {
 			if e.outlineState.dragging != source {
 				t.Fatal("drag did not start")
 			}
-			tt.Scroll(x, 400, 0, 7000)
+			tt.Scroll(x, 400, 0, float32(250*(outlineRow+outlineRowGap)))
 			tt.Frame()
 			if e.outlineState.dragging != source {
 				t.Fatal("offscreen drag source was removed")

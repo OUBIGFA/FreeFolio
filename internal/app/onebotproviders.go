@@ -209,6 +209,7 @@ func (ob *qaState) addAIConnection(preset string) {
 	}
 	ob.host.preferences().AI.Connections = append(ob.host.preferences().AI.Connections, c)
 	ob.selectAIConnection(c.ID)
+	ob.settingsTab = oneBotProviderTab
 }
 
 func (ob *qaState) selectAIConnection(id string) {

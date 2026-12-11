@@ -243,3 +243,71 @@ func TestOneBotSettingsTabsOrderAndSwitching(t *testing.T) {
 		t.Fatalf("provider tab missing controls: %v", tt.Texts())
 	}
 }
+
+func TestOneBotAddProviderSwitchesToProviderTab(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.qa.secrets = memSecrets{}
+	a.openSettings(tabAI)
+	tt.SetSize(1200, 900)
+	tt.Frame()
+
+	// From empty state (no providers), clicking "添加供应商" lands on "供应商与连接".
+	if err := tt.Click("添加供应商"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.qa.settingsTab != oneBotProviderTab {
+		t.Fatalf("settingsTab after adding first provider = %d, want %d", a.qa.settingsTab, oneBotProviderTab)
+	}
+	if !tt.HasText("服务地址") || !tt.HasText("粘贴 API Key") {
+		t.Fatalf("provider tab controls not shown after adding provider: %v", tt.Texts())
+	}
+
+	// Switch to Models tab, then add another provider via "添加供应商" -> jumps back to Provider tab.
+	if err := tt.Click("模型"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.qa.settingsTab != oneBotModelsTab {
+		t.Fatalf("settingsTab = %d, want %d", a.qa.settingsTab, oneBotModelsTab)
+	}
+	firstID := a.prefs.AI.Active
+	if err := tt.Click("添加供应商"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.qa.settingsTab != oneBotProviderTab {
+		t.Fatalf("settingsTab after adding second provider = %d, want %d", a.qa.settingsTab, oneBotProviderTab)
+	}
+	if a.prefs.AI.Active == firstID {
+		t.Fatal("expected newly added provider to become active")
+	}
+
+	// Switch to Assistants tab, then add a preset (e.g. ChatGPT) -> jumps to Provider tab.
+	if err := tt.Click("自定义助手"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.qa.settingsTab != oneBotAssistantsTab {
+		t.Fatalf("settingsTab = %d, want %d", a.qa.settingsTab, oneBotAssistantsTab)
+	}
+	a.qa.addAIConnection("chatgpt")
+	tt.Frame()
+	if a.qa.settingsTab != oneBotProviderTab {
+		t.Fatalf("settingsTab after adding preset provider = %d, want %d", a.qa.settingsTab, oneBotProviderTab)
+	}
+	if !tt.HasText("使用 ChatGPT 继续") {
+		t.Fatalf("expected ChatGPT provider controls after adding preset: %v", tt.Texts())
+	}
+
+	// Switching between existing providers preserves the currently selected tab.
+	if err := tt.Click("模型"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	a.qa.selectAIConnection(firstID)
+	tt.Frame()
+	if a.qa.settingsTab != oneBotModelsTab {
+		t.Fatalf("selecting an existing provider changed settingsTab to %d, want %d", a.qa.settingsTab, oneBotModelsTab)
+	}
+}
