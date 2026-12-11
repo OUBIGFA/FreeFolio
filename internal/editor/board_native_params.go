@@ -94,95 +94,95 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 			node.Params.Native[key] = value
 		})
 	}
-	ui.Row(c.Key("native-navigation")).Gap(12).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c.Key("native-reset"), i18n.T("恢复模型参数默认值")).Height(aiFieldHeight).Disabled(disabled).Clicked() {
-			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Native = nil })
-			s.nativeText = nil
-		}
-		if pages > 1 {
-			if ui.Button(c.Key("native-previous"), i18n.T("上一页")).Disabled(s.parameterPage == 0).Clicked() {
-				s.parameterPage--
-			}
-			ui.Text(c, fmt.Sprintf("%d / %d", s.parameterPage+1, pages))
-			if ui.Button(c.Key("native-next"), i18n.T("下一页")).Disabled(s.parameterPage == pages-1).Clicked() {
-				s.parameterPage++
-			}
-		}
-	})
-	begin := s.parameterPage * perPage
-	end := min(begin+perPage, len(controls))
-	ui.Row(c.Key("native-columns")).Gap(32).AlignItems(ui.Start).Children(func() {
-		for col := 0; col < columns; col++ {
-			columnRows := (end - begin + columns - 1) / columns
-			first := begin + col*columnRows
-			last := min(first+columnRows, end)
-			if first >= last {
-				break
-			}
-			ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).MinWidth(0).Gap(16).Children(func() {
-				for _, field := range controls[first:last] {
-					fieldDisabled := disabled || !field.Enabled(effectiveValues)
-					value, exists := n.Params.Native[field.Key]
-					if !exists {
-						value, exists = inherited[field.Key]
+	aiSettingsCard(c, o.Theme, "native-card", func() {
+		aiCardHeader(c, o.Theme, "模型参数", func() {
+			ui.Row(c.Key("native-navigation")).Gap(8).AlignItems(ui.Center).Children(func() {
+				if pages > 1 {
+					if aiGhostAction(c, o.Theme, "native-previous", "上一页", nil, s.parameterPage == 0).Clicked() {
+						s.parameterPage--
 					}
-					if !exists {
-						value = field.Default
-					}
-					key := id + ":" + field.Key
-					switch field.Kind {
-					case "FLOAT", "INT":
-						v, _ := value.(float64)
-						aiParamNumber(c, key, field.Label, v, field.Min, field.Max, field.Step, fieldDisabled, func(v float64) { set(field.Key, v) })
-					case "COMBO":
-						v, _ := value.(string)
-						if next := aiParamChoice(c, o, key, field.Label, v, field.Choices, field.Choices, fieldDisabled); next != v {
-							set(field.Key, next)
-						}
-					case "BOOLEAN":
-						v, _ := value.(bool)
-						current := "false"
-						if v {
-							current = "true"
-						}
-						if next := aiParamChoice(c, o, key, field.Label, current, []string{"false", "true"}, translated("关闭", "开启"), fieldDisabled); next != current {
-							set(field.Key, next == "true")
-						}
-					case "STRING":
-						v, _ := value.(string)
-						if s.nativeText == nil {
-							s.nativeText = map[string]*string{}
-						}
-						buf := s.nativeText[key]
-						if buf == nil {
-							buf = new(string)
-							*buf = v
-							s.nativeText[key] = buf
-						} else if *buf != v {
-							// Undo and upstream edits replace saved state while the
-							// settings stay open; reflect that state in the text widget.
-							*buf = v
-						}
-						changed := false
-						aiField(c, "native-field-"+key, field.Label, func(compact bool) {
-							in := ui.TextInput(c.Key("native-text-"+key), buf).Disabled(fieldDisabled).Label(i18n.T(field.Label))
-							if compact {
-								in.WidthPercent(50).Height(28)
-							} else {
-								in.WidthPercent(100).Height(aiFieldHeight)
-							}
-							changed = in.Changed()
-						})
-						if changed {
-							set(field.Key, *buf)
-						}
-					}
-					if err := field.Validate(value); err != nil {
-						ui.Text(c, i18n.T("参数值超出模型支持范围")).FontSize(12).TextColor(o.Theme.Danger)
+					ui.Text(c, fmt.Sprintf("%d / %d", s.parameterPage+1, pages)).FontSize(12).FontFeatures("tnum").TextColor(boardChromeFor(o.Theme).muted)
+					if aiGhostAction(c, o.Theme, "native-next", "下一页", nil, s.parameterPage == pages-1).Clicked() {
+						s.parameterPage++
 					}
 				}
+				if aiGhostAction(c, o.Theme, "native-reset", "恢复模型参数默认值", iconRefreshCW, disabled).Clicked() {
+					b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Native = nil })
+					s.nativeText = nil
+				}
 			})
-		}
+		})
+		begin := s.parameterPage * perPage
+		end := min(begin+perPage, len(controls))
+		ui.Row(c.Key("native-columns")).WidthPercent(100).Gap(20).AlignItems(ui.Start).Children(func() {
+			for col := 0; col < columns; col++ {
+				columnRows := (end - begin + columns - 1) / columns
+				first := begin + col*columnRows
+				last := min(first+columnRows, end)
+				if first >= last {
+					break
+				}
+				ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).MinWidth(0).Gap(12).Children(func() {
+					for _, field := range controls[first:last] {
+						fieldDisabled := disabled || !field.Enabled(effectiveValues)
+						value, exists := n.Params.Native[field.Key]
+						if !exists {
+							value, exists = inherited[field.Key]
+						}
+						if !exists {
+							value = field.Default
+						}
+						key := id + ":" + field.Key
+						switch field.Kind {
+						case "FLOAT", "INT":
+							v, _ := value.(float64)
+							aiParamNumber(c, key, field.Label, v, field.Min, field.Max, field.Step, fieldDisabled, func(v float64) { set(field.Key, v) })
+						case "COMBO":
+							v, _ := value.(string)
+							if next := aiParamChoice(c, o, key, field.Label, v, field.Choices, field.Choices, fieldDisabled); next != v {
+								set(field.Key, next)
+							}
+						case "BOOLEAN":
+							v, _ := value.(bool)
+							if next, changed := aiSwitchRow(c, o.Theme, "native-bool-"+key, field.Label, v, fieldDisabled); changed {
+								set(field.Key, next)
+							}
+						case "STRING":
+							v, _ := value.(string)
+							if s.nativeText == nil {
+								s.nativeText = map[string]*string{}
+							}
+							buf := s.nativeText[key]
+							if buf == nil {
+								buf = new(string)
+								*buf = v
+								s.nativeText[key] = buf
+							} else if *buf != v {
+								// Undo and upstream edits replace saved state while the
+								// settings stay open; reflect that state in the text widget.
+								*buf = v
+							}
+							changed := false
+							aiField(c, "native-field-"+key, field.Label, func(compact bool) {
+								in := ui.TextInput(c.Key("native-text-"+key), buf).Disabled(fieldDisabled).Label(i18n.T(field.Label))
+								if compact {
+									in.WidthPercent(50).Height(28)
+								} else {
+									in.WidthPercent(100).Height(aiFieldHeight)
+								}
+								changed = in.Changed()
+							})
+							if changed {
+								set(field.Key, *buf)
+							}
+						}
+						if err := field.Validate(value); err != nil {
+							ui.Text(c, i18n.T("参数值超出模型支持范围")).FontSize(12).TextColor(o.Theme.Danger)
+						}
+					}
+				})
+			}
+		})
 	})
 }
 

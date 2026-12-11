@@ -59,20 +59,22 @@ func (b *Board) aiRemeshFields(c *ui.Context, o BoardOptions, id string, n *whit
 	_, height := c.Size()
 	field := func(key, label, hint string, value float64, r model3d.RemeshRange, step float64, fn func(float64)) {
 		if height >= 600 {
-			aiParamNumber(c, "remesh-"+key, label, value, r.Min, r.Max, step, disabled, fn)
-			ui.Text(c, i18n.T(hint)).FontSize(12).TextColor(muted)
+			ui.Column(c.Key("remesh-grp-" + key)).WidthPercent(100).Gap(4).Children(func() {
+				aiParamNumber(c, "remesh-"+key, label, value, r.Min, r.Max, step, disabled, fn)
+				if height >= 760 {
+					ui.Text(c, i18n.T(hint)).FontSize(11.5).TextColor(muted)
+				}
+			})
 			return
 		}
-		x := value
-		threeDField(c, "remesh-"+key, label, func() {
-			ui.NumberInput(c.Key("remesh-"+key+"-value"), &x, r.Min, r.Max, step).Height(28).WidthPercent(100).Disabled(disabled).Label(i18n.T(label))
-		})
-		if x != value && !disabled {
-			fn(x)
-		}
+		aiParamNumber(c, "remesh-"+key, label, value, r.Min, r.Max, step, disabled, fn)
 	}
 	if details {
-		aiPropSection(c, o, "表面细节")
+		aiCardHeader(c, o.Theme, "表面细节", func() {
+			if aiGhostAction(c, o.Theme, "remesh-defaults", "恢复默认参数", iconRefreshCW, disabled || p == (model3d.RemeshOptions{})).Clicked() {
+				set(func(p *model3d.RemeshOptions) { *p = model3d.RemeshOptions{} })
+			}
+		})
 		field("smooth", "平滑法线角度", "0 按面片计算，数值越大表面越平滑", v.SmoothNormal, model3d.RemeshSmoothNormal, 1, func(x float64) {
 			set(func(p *model3d.RemeshOptions) { p.SmoothNormal = x })
 		})
@@ -82,12 +84,9 @@ func (b *Board) aiRemeshFields(c *ui.Context, o BoardOptions, id string, n *whit
 		field("anisotropy", "各向异性", "0 为方形，1 时沿平坦方向拉长", v.Anisotropy, model3d.RemeshAnisotropy, .05, func(x float64) {
 			set(func(p *model3d.RemeshOptions) { p.Anisotropy = &x })
 		})
-		if ui.Button(c.Key("remesh-defaults"), i18n.T("恢复默认参数")).Disabled(disabled || p == (model3d.RemeshOptions{})).Clicked() {
-			set(func(p *model3d.RemeshOptions) { *p = model3d.RemeshOptions{} })
-		}
 		return
 	}
-	aiPropSection(c, o, "重拓扑参数")
+	aiCardHeader(c, o.Theme, "重拓扑参数", nil)
 	field("quads", "目标四边面数", "结果面数接近此值", float64(v.TargetQuads), model3d.RemeshTargetQuads, 1000, func(x float64) {
 		set(func(p *model3d.RemeshOptions) { p.TargetQuads = int(x) })
 	})

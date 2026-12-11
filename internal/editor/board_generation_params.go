@@ -9,18 +9,8 @@ import (
 )
 
 func aiParamNumber(c *ui.Context, key, label string, value, lo, hi, step float64, disabled bool, change func(float64)) {
-	v := value
-	aiField(c, "number-"+key, label, func(compact bool) {
-		in := ui.NumberInput(c.Key("parameter-"+key), &v, lo, hi, step).Disabled(disabled).Label(i18n.T(label))
-		if compact {
-			in.WidthPercent(50).Height(28)
-		} else {
-			in.WidthPercent(100).Height(aiFieldHeight)
-		}
-	})
-	if v != value && !disabled {
-		change(v)
-	}
+	isSeed := strings.Contains(key, "seed") && lo == -1
+	aiNumberControl(c, c.Theme(), key, label, value, lo, hi, step, disabled, aiSliderFriendly(key, lo, hi, step), isSeed, change)
 }
 
 func aiParamChoice(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
@@ -65,6 +55,7 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 		return aiParamChoice(c, o, key, label, current, values, labels, disabled)
 	}
 	if n.Connection == "comfyui-sa2va" {
+		aiCardHeader(c, o.Theme, "生成细节", nil)
 		value := .5
 		if p.MaskThreshold != nil {
 			value = *p.MaskThreshold
@@ -73,6 +64,7 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 		return
 	}
 	if n.Connection == "comfyui" && n.Role == whiteboard.AICutout {
+		aiCardHeader(c, o.Theme, "生成细节", nil)
 		value := 1.0
 		if p.Sensitivity != nil {
 			value = *p.Sensitivity
@@ -131,20 +123,21 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 			guidance = 5
 		}
 	}
-	aiPropSection(c, o, "生成细节")
-	if ui.Button(c.Key("reset-generation"), i18n.T("恢复生成细节默认值")).Height(aiFieldHeight).AlignSelf(ui.Start).Disabled(disabled).Clicked() {
-		set(func(p *whiteboard.AIParams) {
-			p.Seed = nil
-			p.Steps = 0
-			p.Guidance = nil
-			p.NegativePrompt = nil
-			p.ColorCorrection = ""
-			p.Native = nil
-		})
-		fresh := *n
-		fresh.Params.NegativePrompt = nil
-		b.ai.buf.negative = defaultNegativePrompt(&fresh)
-	}
+	aiCardHeader(c, o.Theme, "生成细节", func() {
+		if aiGhostAction(c, o.Theme, "reset-generation", "恢复生成细节默认值", iconRefreshCW, disabled).Clicked() {
+			set(func(p *whiteboard.AIParams) {
+				p.Seed = nil
+				p.Steps = 0
+				p.Guidance = nil
+				p.NegativePrompt = nil
+				p.ColorCorrection = ""
+				p.Native = nil
+			})
+			fresh := *n
+			fresh.Params.NegativePrompt = nil
+			b.ai.buf.negative = defaultNegativePrompt(&fresh)
+		}
+	})
 	seed := -1.0
 	if n.Connection == "comfyui-seedvr2" || n.Connection == "comfyui-rmbg3" {
 		seed = 42
@@ -182,7 +175,7 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 		}
 		number("steps", "采样步数", float64(value), 1, 10000, 1, func(v float64) { set(func(p *whiteboard.AIParams) { p.Steps = int(v) }) })
 	} else {
-		ui.Text(c, i18n.T("Turbo 使用固定 8 步采样")).FontSize(12).TextColor(o.Theme.TextMuted)
+		aiHintStrip(c, o.Theme, i18n.T("Turbo 使用固定 8 步采样"))
 		if p.Steps != 0 && p.Steps != 8 {
 			ui.Text(c, i18n.T("已保存的步数不适用，请恢复生成细节默认值")).FontSize(12).TextColor(o.Theme.Danger)
 		}
@@ -193,10 +186,12 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 	number("guidance", "提示词引导强度", guidance, 0, 100, .1, func(v float64) { set(func(p *whiteboard.AIParams) { p.Guidance = &v }) })
 	negative := n.Connection == "comfyui-layers" && base == "qwen-image-layered-fp8" || n.Connection == "comfyui-zimage" || n.Connection == "comfyui-qwen-image" || n.Connection == "comfyui-media" && (n.Model == "stable-audio3" || n.Model == "wan22-5b")
 	if negative {
-		ui.Text(c, i18n.T("避免内容（引导强度不为 1 时生效）")).FontSize(12).TextColor(o.Theme.TextMuted)
-		if ui.TextArea(c.Key("generation-negative"), &b.ai.buf.negative).WidthPercent(100).Height(aiSettingsTextHeight(c, 84)).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {
-			v := b.ai.buf.negative
-			set(func(p *whiteboard.AIParams) { p.NegativePrompt = &v })
-		}
+		ui.Column(c.Key("neg-field")).WidthPercent(100).Gap(6).Children(func() {
+			ui.Text(c, i18n.T("避免内容（引导强度不为 1 时生效）")).FontSize(12).TextColor(o.Theme.TextMuted)
+			if ui.TextArea(c.Key("generation-negative"), &b.ai.buf.negative).WidthPercent(100).Height(aiSettingsTextHeight(c, 76)).Radius(8).FontSize(12.5).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {
+				v := b.ai.buf.negative
+				set(func(p *whiteboard.AIParams) { p.NegativePrompt = &v })
+			}
+		})
 	}
 }

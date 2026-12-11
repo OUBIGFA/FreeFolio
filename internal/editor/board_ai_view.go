@@ -575,29 +575,7 @@ func aiChoice(c *ui.Context, o BoardOptions, key, label, current string, values,
 }
 
 func aiChoiceControl(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
-	shown := current
-	for i, v := range values {
-		if v == current {
-			shown = labels[i]
-		}
-	}
-	before := shown
-	aiField(c, "field-"+key, label, func(compact bool) {
-		sel := ui.Select(c.Key("board-ai-"+key), &shown, labels).FontSize(13).Disabled(disabled).Label(i18n.T(label))
-		if compact {
-			sel.WidthPercent(50).Height(28)
-		} else {
-			sel.WidthPercent(100).Height(aiFieldHeight)
-		}
-	})
-	if shown != before && !disabled {
-		for i, l := range labels {
-			if l == shown {
-				return values[i]
-			}
-		}
-	}
-	return current
+	return aiSelectControl(c, o.Theme, key, label, current, values, labels, disabled)
 }
 
 func translated(values ...string) []string {
@@ -645,7 +623,7 @@ func aiPropDivider(c *ui.Context, o BoardOptions) {
 
 // aiPropSection is a section's title in the settings panel.
 func aiPropSection(c *ui.Context, o BoardOptions, title string) {
-	ui.Text(c, i18n.T(title)).FontSize(14).FontWeight(600).TextColor(boardChromeFor(o.Theme).text)
+	aiCardHeader(c, o.Theme, title, nil)
 }
 
 // aiProperties is the selected node's panel, as Vibe-Workflow's Properties:

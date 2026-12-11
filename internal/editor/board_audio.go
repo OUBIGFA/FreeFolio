@@ -52,11 +52,13 @@ func (b *Board) aiLocalMediaFields(c *ui.Context, o BoardOptions, id string, n *
 			if v := choice("language", "语言", language, langs, labels); v != language {
 				set(func(p *whiteboard.AIParams) { p.Language = v })
 			}
-			ui.Text(c, i18n.T("语气与情绪")).FontSize(12).TextColor(o.Theme.TextMuted)
-			if ui.TextArea(c.Key("voice-style"), &b.ai.buf.voiceStyle).WidthPercent(100).Height(aiSettingsTextHeight(c, 84)).Disabled(disabled).Label(i18n.T("语气与情绪")).Placeholder(i18n.T("例如：轻快、热情，语速稍快")).Changed() {
-				set(func(p *whiteboard.AIParams) { p.VoiceStyle = b.ai.buf.voiceStyle })
-			}
-			ui.Text(c, i18n.T("在指令框填写朗读内容，每次最多 1000 字")).FontSize(12).TextColor(o.Theme.TextMuted)
+			ui.Column(c.Key("voice-style-field")).WidthPercent(100).Gap(6).Children(func() {
+				ui.Text(c, i18n.T("语气与情绪")).FontSize(12.5).TextColor(o.Theme.TextMuted)
+				if ui.TextArea(c.Key("voice-style"), &b.ai.buf.voiceStyle).WidthPercent(100).Height(aiSettingsTextHeight(c, 84)).Radius(8).FontSize(13).Disabled(disabled).Label(i18n.T("语气与情绪")).Placeholder(i18n.T("例如：轻快、热情，语速稍快")).Changed() {
+					set(func(p *whiteboard.AIParams) { p.VoiceStyle = b.ai.buf.voiceStyle })
+				}
+			})
+			aiHintStrip(c, o.Theme, i18n.T("在指令框填写朗读内容，每次最多 1000 字"))
 		}
 		return
 	}
@@ -143,11 +145,14 @@ func (b *Board) aiLocalMediaFields(c *ui.Context, o BoardOptions, id string, n *
 		if fps == 0 {
 			fps = 24
 		}
-		if v := choice("fps", "帧率", strconv.Itoa(fps), []string{"12", "16", "24", "30"}, []string{"12", "16", "24", "30"}); v != strconv.Itoa(fps) {
+		if v := aiSegmentedChoice(c, o.Theme, "fps", "帧率", strconv.Itoa(fps), []string{"12", "16", "24", "30"}, []string{"12", "16", "24", "30"}, disabled); v != strconv.Itoa(fps) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.FPS = k })
 		}
-		ui.Text(c, i18n.T("尺寸、帧率越高，占用显存越多，可连接一张首帧图片")).FontSize(12).TextColor(o.Theme.TextMuted)
+		_, winH := c.Size()
+		if winH >= 600 {
+			aiHintStrip(c, o.Theme, i18n.T("尺寸、帧率越高，占用显存越多，可连接一张首帧图片"))
+		}
 	}
 }
 
@@ -155,8 +160,10 @@ func (b *Board) aiLyricsField(c *ui.Context, o BoardOptions, id string, n *white
 	if n.Connection != "comfyui-media" || n.Model != "ace15-turbo" {
 		return
 	}
-	ui.Text(c, i18n.T("歌词，留空生成纯音乐")).FontSize(12).TextColor(o.Theme.TextMuted)
-	if ui.TextArea(c.Key("audio-lyrics"), &b.ai.buf.lyrics).WidthPercent(100).Height(aiSettingsTextHeight(c, 100)).Disabled(disabled || n.LinkAt("lyrics") != "").Label(i18n.T("歌词")).Changed() {
-		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Lyrics = b.ai.buf.lyrics })
-	}
+	ui.Column(c.Key("lyrics-field")).WidthPercent(100).Gap(6).Children(func() {
+		ui.Text(c, i18n.T("歌词，留空生成纯音乐")).FontSize(12.5).TextColor(o.Theme.TextMuted)
+		if ui.TextArea(c.Key("audio-lyrics"), &b.ai.buf.lyrics).WidthPercent(100).Height(aiSettingsTextHeight(c, 100)).Radius(8).FontSize(13).Disabled(disabled || n.LinkAt("lyrics") != "").Label(i18n.T("歌词")).Changed() {
+			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Lyrics = b.ai.buf.lyrics })
+		}
+	})
 }

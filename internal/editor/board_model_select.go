@@ -52,27 +52,47 @@ func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *white
 	before := current
 	sel := ui.SelectBase(c.Key(key), &current)
 	st := boardChromeFor(o.Theme)
+	ins := aiInspectorColors(o.Theme)
 	label := shown.label()
 	if n.Model == "" {
 		label = i18n.T("选择模型")
 	}
+	textSize := float32(12.5)
+	if height <= 26 {
+		textSize = 11.5
+	}
 	content := func(m BoardAIModel, text string) {
 		ui.Box(c).Size(8, 8).Radius(999).Background(m.sourceColor()).Shrink(0)
-		ui.Text(c, text).FontSize(11.5).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
+		ui.Text(c, text).FontSize(textSize).TextColor(st.text).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 	}
-	sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(8, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(st.surfaceMuted).Border(1, st.divider).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label).Tooltip(label).Children(func() {
+	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label).Tooltip(label)
+	borderCol := ins.fieldBorder
+	if !disabled && trig.Hovered() {
+		borderCol = st.border
+	}
+	if trig.Focused() {
+		borderCol = st.activeInk
+	}
+	trig.Border(1, borderCol).Children(func() {
 		content(shown, label)
-		ui.Icon(c, iconChevron).FontSize(14).TextColor(st.muted).Shrink(0)
+		ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(8).Gap(4).Background(st.surface).Border(1, st.divider).Radius(8).MinWidth(300).MaxHeight(360)
-		ui.Scroll(c.Key("model-options")).MaxHeight(320).WidthPercent(100).Children(func() {
+		panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(300).MaxHeight(360)
+		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).Children(func() {
 			for _, m := range models {
-				item := sel.Item(m.Connection+"\x00"+m.Model).Padding(12, 12).Gap(12).Justify(ui.Start).AlignItems(ui.Center).Label(m.label()).WidthPercent(100).Disabled(m.NeedsDownload || m.Unavailable != "").Tooltip(m.Unavailable)
+				val := m.Connection + "\x00" + m.Model
+				isCurrent := val == current
+				item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).Label(m.label()).WidthPercent(100).Disabled(m.NeedsDownload || m.Unavailable != "").Tooltip(m.Unavailable)
 				if item.Highlighted() {
 					item.Background(st.hover)
 				}
-				item.Children(func() { content(m, m.label()) })
+				item.Children(func() {
+					content(m, m.label())
+					if isCurrent {
+						ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
+					}
+				})
 			}
 		})
 	})
