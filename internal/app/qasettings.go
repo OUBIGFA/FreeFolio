@@ -309,6 +309,15 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 			}
 		})
 	})
+	settingsGroup(c, "compaction-group", func() {
+		autoCompact := ob.host.preferences().AI.AutoCompact
+		settingRow(c, "auto-compact-context", i18n.T("自动压缩长对话上下文"), i18n.T("接近模型上下文上限时自动摘要早期对话，关闭时仍会在超出窗口时兜底压缩"), func() {
+			if ui.Switch(c.Key("switch"), &autoCompact).Label(i18n.T("自动压缩长对话上下文")).Changed() {
+				ob.host.preferences().AI.AutoCompact = autoCompact
+				ob.host.savePrefs()
+			}
+		})
+	})
 }
 
 func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection) {

@@ -342,7 +342,7 @@ func GenerateFileEdit(ctx context.Context, provider Provider, prompt string, par
 	}
 	finish := ""
 	steps := 0
-	ag := Agent{Provider: provider, System: EditSystem, Tools: w.Tools(references), MaxSteps: 32, Retries: 2}
+	ag := Agent{Provider: provider, System: EditSystem, Tools: w.Tools(references), MaxSteps: 32, Retries: 2, EmptyRetries: 2, SelfHeal: true}
 	added, err := ag.Run(ctx, []Message{{Role: User, Text: prompt, Parts: parts}}, func(e Event) {
 		if stream != nil {
 			if e.Kind == TextDelta {

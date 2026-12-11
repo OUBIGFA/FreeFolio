@@ -427,6 +427,9 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 		if len(turn.view.refs) > 0 {
 			ob.qaSources(c, spaceID, turn)
 		}
+		if turn.contextNotice != "" {
+			ui.Text(c, turn.contextNotice).FontSize(11.5).TextColor(t.TextMuted)
+		}
 		isLast := len(s.turns) > 0 && s.turns[len(s.turns)-1] == turn
 		canRegen := turn.answer != "" || turn.stopped || turn.err != nil || len(turn.steps) > 0
 		ui.Row(c.Key("qa-actions")).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
@@ -540,6 +543,8 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 	if (turn.running || turn.revealing) && turn.displayAnswer() == "" && len(turn.steps) == 0 {
 		label := i18n.T("正在查找")
 		switch {
+		case turn.compacting:
+			label = i18n.T("正在压缩上下文")
 		case turn.retrying:
 			label = i18n.T("正在重试")
 		case turn.thinking:
@@ -585,6 +590,9 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 
 // liveStepHeadline describes what the agent is actively doing in the header.
 func (t *qaTurn) liveStepHeadline() string {
+	if t.compacting {
+		return i18n.T("正在压缩上下文")
+	}
 	if t.retrying {
 		return i18n.T("正在重试")
 	}

@@ -648,6 +648,43 @@
           "sha256": "f031a2346a83164ab0abfe153b19e90f7c0773cc73ebd0b9004596e1dafba663"
         }
       ]
+    },
+    {
+      "name": "Freehand",
+      "purpose": "Pure-Go compaction, context meter, and runtime fault-recovery patterns adapted for OneBot",
+      "sourceUrl": "https://github.com/microsoft/FreeHand",
+      "revision": "67a968330f376e5b3791e2778caf27cd908c5781",
+      "spdxLicenseId": "MIT",
+      "licensePath": "third_party/freehand/LICENSE",
+      "trackedEvidence": [
+        {
+          "path": "third_party/freehand/LICENSE",
+          "bytes": 1074,
+          "sha256": "7df20dcdf9197e9945c14858d41c60f11b52b93e5b69e2b63416b874d598d322"
+        },
+        {
+          "path": "third_party/freehand/PI-MONO-LICENSE",
+          "bytes": 1070,
+          "sha256": "0567286d50b2c4b4afae9b98caa0824e38e68ea3bb9382782232e0af372cd1ef"
+        }
+      ],
+      "adaptedFiles": [
+        {
+          "path": "src/freehand/runtime/compaction.py",
+          "sha256": "0ad7fe3786ed42e9aea368d79c4ed0f330bfb518df3a8bb27e22bb02561f1188",
+          "destination": "internal/agent/compaction.go"
+        },
+        {
+          "path": "src/freehand/runtime/agent.py",
+          "sha256": "4d2c914a3b766ca93266ab8958374995191f130273bfcdeb64ebfdf9f3be73e9",
+          "destination": "internal/agent/recovery.go"
+        },
+        {
+          "path": "src/freehand/meter.py",
+          "sha256": "183e2430cb18c54da3ff584448fdd2c2922e8f2634176c8a47625ab1dc0f704e",
+          "destination": "internal/app/onebotmeter.go"
+        }
+      ]
     }
   ],
   "adoptedUpdates": [

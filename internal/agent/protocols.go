@@ -64,8 +64,8 @@ func (s Settings) Signature() string {
 // NewProvider selects an actual wire adapter, not merely a different URL.
 // Several API keys share one connection through a key pool.
 func (s Settings) NewProvider() Provider {
-	if s.Protocol == Responses || s.Protocol == Chat || s.Protocol == "" {
-		s.Session = openCodeSession(s.BaseURL, s.Session)
+	if (s.Protocol == Responses || s.Protocol == Chat || s.Protocol == "") && s.Session == "" {
+		s.Session = openCodeSession(s.BaseURL, "")
 	}
 	if s.Protocol != ChatGPT && len(s.APIKeys) > 1 {
 		return &keyPool{settings: s, keys: s.keyOrder()}
@@ -234,6 +234,9 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 			}
 		}
 		body := map[string]any{"model": s.Model, "input": messages, "stream": true, "store": false, "instructions": req.System, "include": []string{"reasoning.encrypted_content"}}
+		if s.Session != "" {
+			body["prompt_cache_key"] = s.Session
+		}
 		if len(tools) > 0 {
 			body["tools"] = tools
 			if s.Protocol == ChatGPT {
@@ -607,7 +610,11 @@ func (s *nativeStream) consume(e map[string]any) error {
 				}
 			}
 			u := object(r["usage"])
-			s.response.Usage = Usage{number(u["input_tokens"]), number(u["output_tokens"])}
+			s.response.Usage = Usage{
+				Input:       number(u["input_tokens"]),
+				CachedInput: number(object(u["input_tokens_details"])["cached_tokens"]),
+				Output:      number(u["output_tokens"]),
+			}
 			if output, ok := r["output"].([]any); ok {
 				s.native = output
 				for i, raw := range output {
@@ -628,7 +635,12 @@ func (s *nativeStream) consume(e map[string]any) error {
 		i := number(e["index"])
 		switch str(e["type"]) {
 		case "message_start":
-			s.response.Usage.Input = number(object(object(e["message"])["usage"])["input_tokens"])
+			u := object(object(e["message"])["usage"])
+			cached := number(u["cache_read_input_tokens"])
+			write := number(u["cache_creation_input_tokens"])
+			s.response.Usage.Input = number(u["input_tokens"]) + cached + write
+			s.response.Usage.CachedInput = cached
+			s.response.Usage.CacheWrite = write
 		case "content_block_start":
 			b := object(e["content_block"])
 			s.blocks[i] = b
@@ -724,7 +736,11 @@ func (s *nativeStream) consume(e map[string]any) error {
 			}
 		}
 		if u := object(e["usageMetadata"]); u != nil {
-			s.response.Usage = Usage{number(u["promptTokenCount"]), number(u["candidatesTokenCount"])}
+			s.response.Usage = Usage{
+				Input:       number(u["promptTokenCount"]),
+				CachedInput: number(u["cachedContentTokenCount"]),
+				Output:      number(u["candidatesTokenCount"]),
+			}
 		}
 	case Ollama:
 		m := object(e["message"])
@@ -745,7 +761,7 @@ func (s *nativeStream) consume(e map[string]any) error {
 			if s.response.FinishReason == "" {
 				s.response.FinishReason = "stop"
 			}
-			s.response.Usage = Usage{number(e["prompt_eval_count"]), number(e["eval_count"])}
+			s.response.Usage = Usage{Input: number(e["prompt_eval_count"]), Output: number(e["eval_count"])}
 		}
 	}
 	return nil

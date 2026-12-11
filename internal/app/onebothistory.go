@@ -25,35 +25,41 @@ const (
 )
 
 type oneBotConversation struct {
-	AssistantID  string            `json:"assistantId,omitempty"`
-	Version      int               `json:"version"`
-	ID           string            `json:"id"`
-	SpaceID      string            `json:"space"`
-	Title        string            `json:"title"`
-	TitleSource  string            `json:"titleSource,omitempty"`
-	Preview      string            `json:"preview,omitempty"`
-	Created      time.Time         `json:"created"`
-	Updated      time.Time         `json:"updated"`
-	Source       string            `json:"source,omitempty"`
-	ContextStart int               `json:"contextStart,omitempty"`
-	History      []agent.Message   `json:"history,omitempty"`
-	Turns        []oneBotSavedTurn `json:"turns"`
+	AssistantID   string            `json:"assistantId,omitempty"`
+	Version       int               `json:"version"`
+	ID            string            `json:"id"`
+	SpaceID       string            `json:"space"`
+	Title         string            `json:"title"`
+	TitleSource   string            `json:"titleSource,omitempty"`
+	Preview       string            `json:"preview,omitempty"`
+	Created       time.Time         `json:"created"`
+	Updated       time.Time         `json:"updated"`
+	Source        string            `json:"source,omitempty"`
+	ContextStart  int               `json:"contextStart,omitempty"`
+	ContextTokens int               `json:"contextTokens,omitempty"`
+	CachedTokens  int               `json:"cachedTokens,omitempty"`
+	TotalInput    int               `json:"totalInput,omitempty"`
+	TotalOutput   int               `json:"totalOutput,omitempty"`
+	History       []agent.Message   `json:"history,omitempty"`
+	ActiveHistory []agent.Message   `json:"activeHistory,omitempty"`
+	Turns         []oneBotSavedTurn `json:"turns"`
 }
 
 type oneBotSavedTurn struct {
-	Assistant    *prefs.Assistant        `json:"assistant,omitempty"`
-	Model        string                  `json:"model,omitempty"`
-	Question     string                  `json:"question"`
-	Quotes       []oneBotQuote           `json:"quotes,omitempty"`
-	Attachments  []oneBotAttachmentBadge `json:"attachments,omitempty"`
-	Start        int                     `json:"start"`
-	ContextBreak bool                    `json:"contextBreak,omitempty"`
-	Steps        []oneBotSavedStep       `json:"steps,omitempty"`
-	Answer       string                  `json:"answer,omitempty"`
-	FinishReason string                  `json:"finishReason,omitempty"`
-	Stopped      bool                    `json:"stopped,omitempty"`
-	Error        string                  `json:"error,omitempty"`
-	EditTaskID   string                  `json:"editTaskId,omitempty"`
+	Assistant     *prefs.Assistant        `json:"assistant,omitempty"`
+	Model         string                  `json:"model,omitempty"`
+	Question      string                  `json:"question"`
+	Quotes        []oneBotQuote           `json:"quotes,omitempty"`
+	Attachments   []oneBotAttachmentBadge `json:"attachments,omitempty"`
+	Start         int                     `json:"start"`
+	ContextBreak  bool                    `json:"contextBreak,omitempty"`
+	ContextNotice string                  `json:"contextNotice,omitempty"`
+	Steps         []oneBotSavedStep       `json:"steps,omitempty"`
+	Answer        string                  `json:"answer,omitempty"`
+	FinishReason  string                  `json:"finishReason,omitempty"`
+	Stopped       bool                    `json:"stopped,omitempty"`
+	Error         string                  `json:"error,omitempty"`
+	EditTaskID    string                  `json:"editTaskId,omitempty"`
 }
 
 type oneBotSavedStep struct {
@@ -229,16 +235,17 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 	savedTurns := make([]oneBotSavedTurn, len(s.turns))
 	for i, turn := range s.turns {
 		st := oneBotSavedTurn{
-			Assistant:    turn.assistant,
-			Model:        turn.model,
-			Question:     turn.question,
-			Quotes:       append([]oneBotQuote(nil), turn.quotes...),
-			Attachments:  append([]oneBotAttachmentBadge(nil), turn.attachments...),
-			Start:        turn.start,
-			ContextBreak: turn.contextBreakAfter,
-			Answer:       turn.answer,
-			FinishReason: turn.finishReason,
-			Stopped:      turn.stopped,
+			Assistant:     turn.assistant,
+			Model:         turn.model,
+			Question:      turn.question,
+			Quotes:        append([]oneBotQuote(nil), turn.quotes...),
+			Attachments:   append([]oneBotAttachmentBadge(nil), turn.attachments...),
+			Start:         turn.start,
+			ContextBreak:  turn.contextBreakAfter,
+			ContextNotice: turn.contextNotice,
+			Answer:        turn.answer,
+			FinishReason:  turn.finishReason,
+			Stopped:       turn.stopped,
 		}
 		if turn.err != nil {
 			st.Error = turn.err.Error()
@@ -265,19 +272,24 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 		title = oneBotConversationTitle(s.turns)
 	}
 	conv := oneBotConversation{
-		AssistantID:  s.assistantID,
-		Version:      oneBotConversationVersion,
-		ID:           s.id,
-		SpaceID:      spaceID,
-		Title:        title,
-		TitleSource:  s.titleSource,
-		Preview:      oneBotConversationPreview(s.turns),
-		Created:      s.created,
-		Updated:      s.updated,
-		Source:       s.source,
-		ContextStart: s.contextStart,
-		History:      sanitizeOneBotHistoryMessages(s.history),
-		Turns:        savedTurns,
+		AssistantID:   s.assistantID,
+		Version:       oneBotConversationVersion,
+		ID:            s.id,
+		SpaceID:       spaceID,
+		Title:         title,
+		TitleSource:   s.titleSource,
+		Preview:       oneBotConversationPreview(s.turns),
+		Created:       s.created,
+		Updated:       s.updated,
+		Source:        s.source,
+		ContextStart:  s.contextStart,
+		ContextTokens: s.contextTokens,
+		CachedTokens:  s.cachedTokens,
+		TotalInput:    s.totalInput,
+		TotalOutput:   s.totalOutput,
+		History:       sanitizeOneBotHistoryMessages(s.history),
+		ActiveHistory: sanitizeOneBotHistoryMessages(s.activeHistory),
+		Turns:         savedTurns,
 	}
 	data, err := json.MarshalIndent(conv, "", "  ")
 	if err != nil {
@@ -473,6 +485,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 			attachments:       append([]oneBotAttachmentBadge(nil), st.Attachments...),
 			start:             st.Start,
 			contextBreakAfter: st.ContextBreak,
+			contextNotice:     st.ContextNotice,
 			answer:            st.Answer,
 			finishReason:      st.FinishReason,
 			stopped:           st.Stopped,
@@ -499,18 +512,23 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	}
 
 	loaded := &qaSession{
-		assistantID:  conv.AssistantID,
-		id:           conv.ID,
-		title:        conv.Title,
-		titleSource:  conv.TitleSource,
-		spaceID:      spaceID,
-		created:      conv.Created,
-		updated:      conv.Updated,
-		source:       conv.Source,
-		contextStart: min(max(conv.ContextStart, 0), len(conv.History)),
-		history:      append([]agent.Message(nil), conv.History...),
-		turns:        turns,
-		list:         ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth},
+		assistantID:   conv.AssistantID,
+		id:            conv.ID,
+		title:         conv.Title,
+		titleSource:   conv.TitleSource,
+		spaceID:       spaceID,
+		created:       conv.Created,
+		updated:       conv.Updated,
+		source:        conv.Source,
+		contextStart:  min(max(conv.ContextStart, 0), len(conv.History)),
+		contextTokens: conv.ContextTokens,
+		cachedTokens:  conv.CachedTokens,
+		totalInput:    conv.TotalInput,
+		totalOutput:   conv.TotalOutput,
+		history:       append([]agent.Message(nil), conv.History...),
+		activeHistory: append([]agent.Message(nil), conv.ActiveHistory...),
+		turns:         turns,
+		list:          ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth},
 	}
 	if loaded.contextStart == 0 {
 		recomputeContextStart(loaded)
@@ -532,6 +550,34 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	ob.historyOpen = false
 	ob.historyConfirmClear = false
 	ob.focusInput = true
+}
+
+func (ob *qaState) archiveOneBotCompaction(sessionID string, msgs []agent.Message) {
+	cfgDir := ob.host.appConfig().ConfigDir
+	if cfgDir == "" || !isSafeOneBotID(sessionID) || len(msgs) == 0 {
+		return
+	}
+	dir := filepath.Join(cfgDir, "onebot", "compactions")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return
+	}
+	payload := struct {
+		Version  int             `json:"version"`
+		Session  string          `json:"session"`
+		Archived time.Time       `json:"archived"`
+		Messages []agent.Message `json:"messages"`
+	}{
+		Version:  1,
+		Session:  sessionID,
+		Archived: ob.clockNow(),
+		Messages: sanitizeOneBotHistoryMessages(msgs),
+	}
+	data, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return
+	}
+	name := fmt.Sprintf("%s-%d.json", sessionID, ob.clockNow().UnixNano())
+	_ = fsutil.WriteFileAtomic(filepath.Join(dir, name), data, 0o600)
 }
 
 func (ob *qaState) deleteOneBotConversation(spaceID, id string) {

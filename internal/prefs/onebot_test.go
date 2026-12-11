@@ -98,3 +98,22 @@ func TestOneBotRenamePreferencesMigrateAndPersist(t *testing.T) {
 		t.Fatalf("round trip: %+v err=%v", got.AI, err)
 	}
 }
+
+func TestOneBotAutoCompactMigratesAndPersists(t *testing.T) {
+	s := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(s.Path, []byte(`{"version":38,"fontSize":18}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Load()
+	if err != nil || p.Version != CurrentVersion || p.AI.AutoCompact {
+		t.Fatalf("v38 migration: %+v err=%v", p, err)
+	}
+	p.AI.AutoCompact = true
+	if err := s.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || !got.AI.AutoCompact {
+		t.Fatalf("autoCompact round trip: %+v err=%v", got.AI, err)
+	}
+}

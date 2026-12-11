@@ -69,7 +69,7 @@ func TestChatCompletionsStreamsTextAndAssemblesCalls(t *testing.T) {
 	if len(m.Calls) != 2 || m.Calls[0] != (ToolCall{"c1", "grep", `{"pattern":"延期"}`}) || m.Calls[1] != (ToolCall{"c2", "read", `{"path":"a.md"}`}) {
 		t.Fatalf("calls %+v", m.Calls)
 	}
-	if resp.Usage != (Usage{10, 5}) {
+	if resp.Usage != (Usage{Input: 10, Output: 5}) {
 		t.Fatalf("usage %+v", resp.Usage)
 	}
 }

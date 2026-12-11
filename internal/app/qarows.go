@@ -93,7 +93,8 @@ type qaRowsState struct {
 	turn                                 *qaTurn
 	epoch                                uint64
 	answer                               string
-	running                              bool
+	contextNotice                        string
+	running, compacting                  bool
 	steps, sources, status, edit, cbreak bool
 }
 
@@ -102,15 +103,17 @@ func (t *qaTurn) rowsState() qaRowsState {
 	waiting := active && t.displayAnswer() == ""
 	hasSteps := len(t.steps) > 0
 	return qaRowsState{
-		turn:    t,
-		epoch:   t.epoch,
-		answer:  t.displayAnswer(),
-		running: active,
-		steps:   hasSteps,
-		sources: !active && (len(t.view.refs) > 0 || t.answer != "" || t.stopped || t.edit != nil),
-		status:  (waiting && !hasSteps) || t.stopped || t.err != nil,
-		edit:    t.edit != nil,
-		cbreak:  t.contextBreakAfter,
+		turn:          t,
+		epoch:         t.epoch,
+		answer:        t.displayAnswer(),
+		contextNotice: t.contextNotice,
+		running:       active,
+		compacting:    t.compacting,
+		steps:         hasSteps,
+		sources:       !active && (len(t.view.refs) > 0 || t.answer != "" || t.stopped || t.edit != nil || t.contextNotice != ""),
+		status:        (waiting && !hasSteps) || t.stopped || t.err != nil,
+		edit:          t.edit != nil,
+		cbreak:        t.contextBreakAfter,
 	}
 }
 
@@ -175,7 +178,7 @@ func (s *qaSession) visibleRowsWith(fs func() *spacefs.FS) []qaRow {
 		if turn.stopped || turn.err != nil {
 			s.rows = append(s.rows, qaRow{turn: turn, kind: qaStatusRow})
 		}
-		if !active && (len(turn.view.refs) > 0 || turn.answer != "" || turn.stopped || turn.edit != nil) {
+		if !active && (len(turn.view.refs) > 0 || turn.answer != "" || turn.stopped || turn.edit != nil || turn.contextNotice != "") {
 			s.rows = append(s.rows, qaRow{turn: turn, kind: qaSourcesRow})
 		}
 		if turn.contextBreakAfter {

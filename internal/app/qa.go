@@ -206,27 +206,33 @@ type qaState struct {
 
 // qaSession is one space's conversation.
 type qaSession struct {
-	assistantID  string
-	id           string
-	title        string
-	titleSource  string
-	spaceID      string
-	created      time.Time
-	updated      time.Time
-	deleted      bool
-	source       string
-	history      []agent.Message
-	contextStart int
-	turns        []*qaTurn
-	cancel       context.CancelFunc
-	list         ui.ListState
-	rows         []qaRow
-	rowState     []qaRowsState
-	preview      qaPreviewState
+	assistantID   string
+	id            string
+	title         string
+	titleSource   string
+	spaceID       string
+	created       time.Time
+	updated       time.Time
+	deleted       bool
+	source        string
+	history       []agent.Message
+	activeHistory []agent.Message
+	contextStart  int
+	contextTokens int
+	cachedTokens  int
+	totalInput    int
+	totalOutput   int
+	compacting    bool
+	turns         []*qaTurn
+	cancel        context.CancelFunc
+	list          ui.ListState
+	rows          []qaRow
+	rowState      []qaRowsState
+	preview       qaPreviewState
 }
 
 func (s *qaSession) running() bool {
-	return s != nil && (s.cancel != nil || len(s.turns) > 0 && s.turns[len(s.turns)-1].revealing)
+	return s != nil && (s.cancel != nil || s.compacting || len(s.turns) > 0 && s.turns[len(s.turns)-1].revealing)
 }
 
 // qaTurn is a question and what was done to answer it.
@@ -244,6 +250,9 @@ type qaTurn struct {
 	start             int
 	contextBreakAfter bool
 	prevContextStart  int
+	prevActiveHistory []agent.Message
+	compacting        bool
+	contextNotice     string
 	steps             []*qaStep
 	answer            string
 	thinking          bool
@@ -862,6 +871,10 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		ob.saveOneBotConversation(spaceID, s)
 		return
 	}
+	if s.id == "" {
+		s.id = model.NewID()
+		s.created = ob.clockNow()
+	}
 	settings.Session = "ses_" + s.id
 	var provider agent.Provider = settings.NewProvider()
 	if ob.provider != nil {
@@ -881,6 +894,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	now := ob.host.clock()
 	if s.source != "" && s.source != settings.Signature() {
 		s.history = agent.NeutralHistory(s.history)
+		if len(s.activeHistory) > 0 {
+			s.activeHistory = agent.NeutralHistory(s.activeHistory)
+		}
 	}
 	s.source = settings.Signature()
 	text := question
@@ -890,9 +906,17 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	if len(quotes) > 0 {
 		text = oneBotQuotePrompt(quotes) + "\n" + text
 	}
-	s.history = append(s.history, agent.Message{Role: agent.User, Text: text, Parts: parts})
+	userMsg := agent.Message{Role: agent.User, Text: text, Parts: parts}
+	s.history = append(s.history, userMsg)
 	ob.saveOneBotConversation(spaceID, s)
-	history := append([]agent.Message(nil), s.history[s.contextStart:]...)
+	var history []agent.Message
+	if len(s.activeHistory) > 0 {
+		history = make([]agent.Message, 0, len(s.activeHistory)+1)
+		history = append(history, s.activeHistory...)
+		history = append(history, userMsg)
+	} else {
+		history = append([]agent.Message(nil), s.history[s.contextStart:]...)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	deliver := func(f func()) { f() }
@@ -947,17 +971,46 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			}
 		}
 		ag := &agent.Agent{
-			Provider: provider,
-			System:   system,
-			Tools:    tools,
-			Retries:  2,
+			Provider:        provider,
+			System:          system,
+			Tools:           tools,
+			Retries:         2,
+			EmptyRetries:    2,
+			SelfHeal:        true,
+			ContextWindow:   settings.Capabilities.Context,
+			Compaction:      agent.CompactionConfig{Enabled: ob.host.preferences().AI.AutoCompact},
+			EnablePruneTool: settings.Capabilities.Tools != agent.Unsupported,
 		}
 		steps := 0
-		added, err := ag.Run(ctx, history, func(e agent.Event) {
+		res, err := ag.RunSession(ctx, history, func(e agent.Event) {
 			if e.Kind == agent.StepDone {
 				steps++
 			}
-			deliver(func() { turn.apply(e) })
+			deliver(func() {
+				turn.apply(e)
+				switch e.Kind {
+				case agent.StepDone:
+					if e.Usage.Input > 0 {
+						s.contextTokens = e.Usage.Input
+					}
+					s.cachedTokens = e.Usage.CachedInput
+					s.totalInput += e.Usage.Input
+					s.totalOutput += e.Usage.Output
+				case agent.Compacting:
+					s.compacting = true
+				case agent.Compacted:
+					s.compacting = false
+					if e.Context != nil {
+						s.contextTokens = e.Context.TokensAfter
+						s.cachedTokens = 0
+						ob.archiveOneBotCompaction(s.id, e.Context.Archive)
+					}
+				case agent.ContextPruned:
+					if e.Context != nil {
+						s.contextTokens = e.Context.TokensAfter
+					}
+				}
+			})
 		})
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
@@ -966,7 +1019,10 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			err = agent.ErrIncomplete
 		}
 		deliver(func() {
-			ob.finishQA(s, turn, added, err)
+			if res.LastContextTokens > 0 {
+				s.contextTokens = res.LastContextTokens
+			}
+			ob.finishQAResult(s, turn, userMsg, res, err)
 			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && len(workspace.Changes()) > 0 && turn.finishReason == "stop" {
 				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes()})
 				if e != nil {
@@ -1002,11 +1058,30 @@ func (t *qaTurn) apply(e agent.Event) {
 	switch e.Kind {
 	case agent.Retrying:
 		t.retrying = true
+		t.compacting = false
+	case agent.Compacting:
+		t.retrying = false
+		t.compacting = true
+	case agent.Compacted:
+		t.compacting = false
+		if e.Context != nil {
+			fmtStr := i18n.T("已压缩上下文 · %s → %s tokens")
+			if e.Context.Fallback {
+				fmtStr = i18n.T("超出上下文上限，已自动压缩 · %s → %s tokens")
+			}
+			t.contextNotice = fmt.Sprintf(fmtStr, formatTokenCount(e.Context.TokensBefore), formatTokenCount(e.Context.TokensAfter))
+		}
+	case agent.ContextPruned:
+		if e.Context != nil {
+			t.contextNotice = fmt.Sprintf(i18n.T("已整理 %d 条历史结果 · %s → %s tokens"), e.Context.Pruned, formatTokenCount(e.Context.TokensBefore), formatTokenCount(e.Context.TokensAfter))
+		}
 	case agent.ReasoningDelta:
 		t.retrying = false
+		t.compacting = false
 		t.thinking = true
 	case agent.TextDelta:
 		t.retrying = false
+		t.compacting = false
 		t.thinking = false
 		t.answer += e.Text
 		if e.Text != "" && !t.stopped {
@@ -1015,6 +1090,7 @@ func (t *qaTurn) apply(e agent.Event) {
 	case agent.StepDone:
 		t.finishReason = e.FinishReason
 		t.retrying = false
+		t.compacting = false
 		t.thinking = false
 		if len(e.Message.Calls) > 0 {
 			// What the model said before calling tools was thinking aloud,
@@ -1026,6 +1102,7 @@ func (t *qaTurn) apply(e agent.Event) {
 		}
 	case agent.ToolStart:
 		t.retrying = false
+		t.compacting = false
 		t.steps = append(t.steps, &qaStep{call: e.Call})
 	case agent.ToolDone:
 		for _, st := range t.steps {
@@ -1040,12 +1117,28 @@ func (t *qaTurn) apply(e agent.Event) {
 // finishQA ends a run: its messages join the conversation, closed with an
 // answer even when it stopped, as a model must see every call answered.
 func (ob *qaState) finishQA(s *qaSession, t *qaTurn, added []agent.Message, err error) {
+	ob.finishQAResult(s, t, agent.Message{}, agent.RunResult{Added: added}, err)
+}
+
+func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message, res agent.RunResult, err error) {
 	if id, _, ok := strings.Cut(s.source, "|"); ok {
 		ob.host.chatGPT().loadChatGPTSession(id, true)
 	}
 	s.cancel = nil
-	t.running, t.thinking, t.retrying = false, false, false
-	s.history = append(s.history, added...)
+	s.compacting = false
+	t.running, t.thinking, t.retrying, t.compacting = false, false, false, false
+	s.history = append(s.history, res.Added...)
+	agent.RepairToolPairs(&s.history)
+	if res.Replaced {
+		s.activeHistory = res.History
+		agent.RepairToolPairs(&s.activeHistory)
+	} else if len(s.activeHistory) > 0 {
+		if userMsg.Role == agent.User {
+			s.activeHistory = append(s.activeHistory, userMsg)
+		}
+		s.activeHistory = append(s.activeHistory, res.Added...)
+		agent.RepairToolPairs(&s.activeHistory)
+	}
 	if n := len(s.history); n == 0 || s.history[n-1].Role != agent.Assistant || len(s.history[n-1].Calls) > 0 {
 		note := "[The answer was stopped by the user.]"
 		if err != nil && !errors.Is(err, context.Canceled) {
@@ -1054,7 +1147,11 @@ func (ob *qaState) finishQA(s *qaSession, t *qaTurn, added []agent.Message, err 
 		if t.answer != "" {
 			note = t.answer + "\n\n" + note
 		}
-		s.history = append(s.history, agent.Message{Role: agent.Assistant, Text: note})
+		closing := agent.Message{Role: agent.Assistant, Text: note}
+		s.history = append(s.history, closing)
+		if len(s.activeHistory) > 0 {
+			s.activeHistory = append(s.activeHistory, closing)
+		}
 	}
 	switch {
 	case errors.Is(err, context.Canceled):
@@ -1101,7 +1198,9 @@ func (ob *qaState) retryQA(spaceID string, t *qaTurn) {
 	}
 	s.turns = s.turns[:idx]
 	s.history = s.history[:min(max(t.start, 0), len(s.history))]
+	s.activeHistory = nil
 	recomputeContextStart(s)
+	s.refreshEstimatedTokens()
 	ob.askWithAttachments(spaceID, t.question, t.quotes, t.parts, t.attachments, writableRelsForTurn(spaceID, t))
 }
 
@@ -1155,9 +1254,13 @@ func (ob *qaState) clearOneBotContext(spaceID string) {
 	last := s.turns[len(s.turns)-1]
 	if !last.contextBreakAfter {
 		last.prevContextStart = min(max(s.contextStart, 0), len(s.history))
+		last.prevActiveHistory = slices.Clone(s.activeHistory)
 		last.contextBreakAfter = true
 	}
 	s.contextStart = len(s.history)
+	s.activeHistory = nil
+	s.contextTokens = 0
+	s.cachedTokens = 0
 	ob.cancelEditQATurn()
 	ob.editMode = false
 	ob.editTask = nil
@@ -1174,6 +1277,8 @@ func (ob *qaState) undoOneBotContextBreak(spaceID string, turn *qaTurn) {
 	}
 	turn.contextBreakAfter = false
 	s.contextStart = min(max(turn.prevContextStart, 0), len(s.history))
+	s.activeHistory = slices.Clone(turn.prevActiveHistory)
+	s.refreshEstimatedTokens()
 	ob.saveOneBotConversation(spaceID, s)
 }
 
@@ -1212,7 +1317,9 @@ func (ob *qaState) submitEditQATurn(spaceID string) {
 	s.preview = qaPreviewState{}
 	s.turns = s.turns[:idx]
 	s.history = s.history[:min(max(turn.start, 0), len(s.history))]
+	s.activeHistory = nil
 	recomputeContextStart(s)
+	s.refreshEstimatedTokens()
 	ob.askWithAttachments(spaceID, text, turn.quotes, turn.parts, turn.attachments, writableRelsForTurn(spaceID, turn))
 }
 
@@ -1242,6 +1349,7 @@ func (ob *qaState) forkOneBotFromTurn(spaceID string, target *qaTurn) {
 			start:             min(max(src.start, 0), histEnd),
 			contextBreakAfter: src.contextBreakAfter,
 			prevContextStart:  src.prevContextStart,
+			contextNotice:     src.contextNotice,
 			answer:            src.answer,
 			stopped:           src.stopped,
 			err:               src.err,
@@ -1268,6 +1376,7 @@ func (ob *qaState) forkOneBotFromTurn(spaceID string, target *qaTurn) {
 		list:        ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth},
 	}
 	recomputeContextStart(fork)
+	fork.refreshEstimatedTokens()
 	ob.sessions[spaceID] = fork
 	ob.cancelEditQATurn()
 	ob.editTask = nil
@@ -1295,7 +1404,9 @@ func (ob *qaState) deleteQATurnFrom(spaceID string, target *qaTurn) {
 	}
 	s.turns = s.turns[:idx]
 	s.history = s.history[:min(max(target.start, 0), len(s.history))]
+	s.activeHistory = nil
 	recomputeContextStart(s)
+	s.refreshEstimatedTokens()
 	ob.saveOneBotConversation(spaceID, s)
 }
 
@@ -1562,6 +1673,8 @@ func stepMeta(call agent.ToolCall) qaStepMeta {
 	}
 	_ = json.Unmarshal([]byte(call.Args), &args)
 	switch call.Name {
+	case agent.ToolPruneContext:
+		return qaStepMeta{verb: i18n.T("整理上下文"), active: i18n.T("正在整理上下文")}
 	case agent.ToolWebFetch:
 		return qaStepMeta{verb: i18n.T("读取网页"), active: i18n.T("正在读取网页"), subject: args.URL}
 	case agent.ToolSearch:
@@ -1905,6 +2018,10 @@ func qaErrorText(err error) string {
 		return head
 	case errors.Is(err, agent.ErrStreamCut):
 		return i18n.T("回答中途断开了，请重试")
+	case errors.Is(err, agent.ErrEmptyReply):
+		return i18n.T("模型未返回回答或工具调用")
+	case agent.IsContextOverflow(err):
+		return i18n.T("对话内容超出当前模型上下文上限，请压缩或清除上下文后重试")
 	case strings.HasPrefix(err.Error(), "cannot reach the model service"):
 		return i18n.T("无法连接模型服务，请检查网络与服务地址")
 	}

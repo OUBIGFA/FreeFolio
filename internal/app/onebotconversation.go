@@ -54,6 +54,9 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 			ob.beginInlineRenameConversation(sess.id, curTitle, true)
 		}
 		m.Separator()
+		if m.Item(i18n.T("压缩上下文")).Disabled(busy || sess == nil || sess.compacting || activeContextTurns(sess) < 2).Chosen() && sp != nil {
+			ob.compactOneBotContext(sp.ID)
+		}
 		if m.Item(i18n.T("清除上下文")).Disabled(busy || alreadyCleared).Chosen() && sp != nil {
 			ob.clearOneBotContext(sp.ID)
 		}
@@ -290,13 +293,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				}
 				ob.oneBotCompactModel(c)
 				ui.Spacer(c)
-				if len(s.turns) > 0 {
-					ctxLabel := i18n.T("新上下文")
-					if n := activeContextTurns(s); n > 0 {
-						ctxLabel = fmt.Sprintf(i18n.T("%d 轮上下文"), n)
-					}
-					ui.Text(c, ctxLabel).FontSize(11).TextColor(t.TextMuted.Alpha(0.68)).NoWrap().Padding(0, 8, 0, 0)
-				}
+				ob.oneBotContextMeter(c, s, busy, ctxCleared)
 				sendDisabled := strings.TrimSpace(ob.input) == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0)
 				if busy {
 					if qaRoundButton(c, "qa-stop", iconStop, i18n.T("停止"), false).Clicked() {

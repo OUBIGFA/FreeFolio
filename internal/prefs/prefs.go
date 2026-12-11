@@ -66,7 +66,9 @@ import (
 // Version 38 adds OneBot task rename preferences (NoAutoRename and
 // RenameModel); zero values keep automatic naming with the conversation's
 // model, so version 37 migrates unchanged.
-const CurrentVersion = 38
+// Version 39 adds AI.AutoCompact; zero keeps automatic threshold compaction
+// disabled while preserving overflow fallback, so version 38 migrates unchanged.
+const CurrentVersion = 39
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.

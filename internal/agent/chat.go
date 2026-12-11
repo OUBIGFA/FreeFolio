@@ -79,8 +79,12 @@ type chatChunk struct {
 		FinishReason *string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage *struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
+		PromptTokens        int `json:"prompt_tokens"`
+		CompletionTokens    int `json:"completion_tokens"`
+		PromptTokensDetails *struct {
+			CachedTokens int `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
+		PromptCacheHitTokens int `json:"prompt_cache_hit_tokens"`
 	} `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
@@ -353,7 +357,15 @@ func readChatStream(ctx context.Context, r io.Reader, onDelta func(Delta)) (Resp
 			return Response{}, &APIError{Status: 500, Message: chunk.Error.Message}
 		}
 		if chunk.Usage != nil {
-			resp.Usage = Usage{Input: chunk.Usage.PromptTokens, Output: chunk.Usage.CompletionTokens}
+			cached := chunk.Usage.PromptCacheHitTokens
+			if chunk.Usage.PromptTokensDetails != nil && chunk.Usage.PromptTokensDetails.CachedTokens > 0 {
+				cached = chunk.Usage.PromptTokensDetails.CachedTokens
+			}
+			resp.Usage = Usage{
+				Input:       chunk.Usage.PromptTokens,
+				CachedInput: cached,
+				Output:      chunk.Usage.CompletionTokens,
+			}
 		}
 		for _, ch := range chunk.Choices {
 			d := ch.Delta

@@ -26,6 +26,9 @@ type AI struct {
 	// RenameModel optionally pins a dedicated provider and model for OneBot
 	// task renaming; when nil or empty, renaming uses the conversation's model.
 	RenameModel *AIModelRef `json:"renameModel,omitempty"`
+	// AutoCompact summarizes older turns automatically before the model's
+	// context limit; zero (false) keeps it opt-in while preserving overflow fallback.
+	AutoCompact bool `json:"autoCompact,omitempty"`
 	// Whiteboard holds the connection and model each kind of whiteboard AI
 	// node last used, which new nodes of the kind start with.
 	Whiteboard map[string]AIModelRef `json:"whiteboard,omitempty"`
