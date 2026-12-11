@@ -2,8 +2,17 @@ package editor
 
 import (
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestLongCodeFoldsAndItsToggleFollowsTheBlock(t *testing.T) {
@@ -280,4 +289,274 @@ func lastInView(e *Editor) bool {
 	last := e.Doc.Blocks[len(e.Doc.Blocks)-1].ID
 	r := e.indexedRow(e.rowIDs[last]).rect
 	return r.Y >= e.Scroll.Y && r.Y+r.H <= e.Scroll.Y+e.viewport+1
+}
+
+func testCodeFoldPage(dark bool) Page {
+	if dark {
+		return Page{
+			Caption:    ui.Hex("#A0A0A0"),
+			CodeFill:   ui.Hex("#262626"),
+			CodeBorder: ui.Hex("#383838"),
+			CodeText:   ui.Hex("#D6D6D6"),
+			Hover:      ui.Hex("#FFFFFF14"),
+			Popover:    ui.Hex("#2A2A2A"),
+		}
+	}
+	return Page{
+		Caption:    ui.Hex("#6A6A6A"),
+		CodeFill:   ui.Hex("#F5F5F5"),
+		CodeBorder: ui.Hex("#D6D6D6"),
+		CodeText:   ui.Hex("#2B2B2B"),
+		Hover:      ui.Hex("#18181814"),
+		Popover:    ui.Hex("#FFFFFF"),
+	}
+}
+
+func foldColorClose(a color.RGBA, b ui.Color, tol int) bool {
+	diff := func(x, y uint8) int {
+		if x > y {
+			return int(x - y)
+		}
+		return int(y - x)
+	}
+	return diff(a.R, b.R) <= tol && diff(a.G, b.G) <= tol && diff(a.B, b.B) <= tol
+}
+
+// insidePillInterior reports whether (x, y) is strictly inside the rounded
+// pill interior, clear of the 1px border stroke and its anti-aliasing.
+func insidePillInterior(x, y int, pill ui.Rect, margin float64) bool {
+	px, py := float64(x)+0.5, float64(y)+0.5
+	rad := float64(pill.H) / 2
+	cy := float64(pill.Y) + rad
+	if px < float64(pill.X)+margin || px > float64(pill.X+pill.W)-margin ||
+		py < float64(pill.Y)+margin || py > float64(pill.Y+pill.H)-margin {
+		return false
+	}
+	leftCX := float64(pill.X) + rad
+	rightCX := float64(pill.X+pill.W) - rad
+	if px < leftCX {
+		dx, dy := px-leftCX, py-cy
+		return math.Hypot(dx, dy) <= rad-margin
+	}
+	if px > rightCX {
+		dx, dy := px-rightCX, py-cy
+		return math.Hypot(dx, dy) <= rad-margin
+	}
+	return true
+}
+
+// measureFoldInkBounds locates the rendered icon (left cluster) and text (right
+// cluster) ink boxes inside the toggle pill by contrasting pixels against fill.
+func measureFoldInkBounds(img *image.RGBA, pill ui.Rect, fill ui.Color) (iconBox, textBox image.Rectangle, ok bool) {
+	x0 := int(math.Ceil(float64(pill.X)))
+	y0 := int(math.Ceil(float64(pill.Y)))
+	x1 := int(math.Floor(float64(pill.X + pill.W)))
+	y1 := int(math.Floor(float64(pill.Y + pill.H)))
+	colActive := make([]bool, x1-x0)
+	colMinY := make([]int, x1-x0)
+	colMaxY := make([]int, x1-x0)
+	for x := x0; x < x1; x++ {
+		minY, maxY := y1, y0-1
+		for y := y0; y < y1; y++ {
+			if !insidePillInterior(x, y, pill, 2.5) {
+				continue
+			}
+			c := img.RGBAAt(x, y)
+			if !foldColorClose(c, fill, 6) {
+				colActive[x-x0] = true
+				if y < minY {
+					minY = y
+				}
+				if y > maxY {
+					maxY = y
+				}
+			}
+		}
+		colMinY[x-x0] = minY
+		colMaxY[x-x0] = maxY
+	}
+	// Split active x-columns into icon (first span) and text (remaining spans).
+	i := 0
+	for i < len(colActive) && !colActive[i] {
+		i++
+	}
+	if i == len(colActive) {
+		return image.Rectangle{}, image.Rectangle{}, false
+	}
+	iconStart := i
+	for i < len(colActive) && colActive[i] {
+		i++
+	}
+	iconEnd := i
+	for i < len(colActive) && !colActive[i] {
+		i++
+	}
+	if i == len(colActive) {
+		return image.Rectangle{}, image.Rectangle{}, false
+	}
+	textStart := i
+	textEnd := i
+	for j := i; j < len(colActive); j++ {
+		if colActive[j] {
+			textEnd = j + 1
+		}
+	}
+	spanBox := func(a, b int) image.Rectangle {
+		minY, maxY := y1, y0-1
+		for k := a; k < b; k++ {
+			if colActive[k] {
+				if colMinY[k] < minY {
+					minY = colMinY[k]
+				}
+				if colMaxY[k] > maxY {
+					maxY = colMaxY[k]
+				}
+			}
+		}
+		return image.Rect(x0+a, minY, x0+b, maxY+1)
+	}
+	// For text, ignore isolated descender tails (like 'p' in "Collapse") when
+	// finding the baseline bottom so visual vertical alignment reflects the
+	// cap/CJK body rather than a single descender glyph.
+	textSpanBox := func(a, b int) image.Rectangle {
+		box := spanBox(a, b)
+		var maxYs []int
+		for k := a; k < b; k++ {
+			if colActive[k] {
+				maxYs = append(maxYs, colMaxY[k])
+			}
+		}
+		if len(maxYs) > 0 {
+			// 75th percentile of active column bottoms captures the baseline body
+			// even when one glyph has a descender.
+			for i := 0; i < len(maxYs); i++ {
+				for j := i + 1; j < len(maxYs); j++ {
+					if maxYs[j] < maxYs[i] {
+						maxYs[i], maxYs[j] = maxYs[j], maxYs[i]
+					}
+				}
+			}
+			box.Max.Y = maxYs[len(maxYs)*3/4] + 1
+		}
+		return box
+	}
+	return spanBox(iconStart, iconEnd), textSpanBox(textStart, textEnd), true
+}
+
+func TestCodeFoldButtonHoverOpacityAndCentering(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+
+	var lines []string
+	for i := 1; i <= 120; i++ {
+		lines = append(lines, fmt.Sprintf("const denseCodeLine_%03d = \"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz\";", i))
+	}
+	md := "```go\n" + strings.Join(lines, "\n") + "\n```\n\nafter"
+	snapDir := os.Getenv("FREEFOLIO_CODEFOLD_SNAPSHOT")
+
+	for _, lang := range []string{"zh-Hans", "en"} {
+		i18n.SetLanguage(lang)
+		for _, dark := range []bool{false, true} {
+			for _, expanded := range []bool{false, true} {
+				for _, hover := range []bool{false, true} {
+					name := fmt.Sprintf("lang=%s/dark=%t/expanded=%t/hover=%t", lang, dark, expanded, hover)
+					t.Run(name, func(t *testing.T) {
+						pg := testCodeFoldPage(dark)
+						e := New(md)
+						tt := ui.NewTester(func(c *ui.Context) {
+							w, _ := c.Size()
+							View(c, e, Options{Width: w, Theme: c.Theme(), Page: pg})
+						}, 900, 650)
+						tt.SetDark(dark)
+						tt.Frame()
+
+						b := e.Doc.Blocks[0]
+						if expanded {
+							e.ToggleCodeFold(b.ID)
+							tt.Frame()
+						}
+						d := *e.indexedDecoration(e.decorationIDs[b.ID])
+						btn := e.codeFoldButton(d)
+						bounds, _ := tt.Find("文档")
+						pill := ui.Rect{
+							X: bounds.X + btn.X,
+							Y: bounds.Y + btn.Y - e.Scroll.Y,
+							W: btn.W,
+							H: btn.H,
+						}
+						if hover {
+							tt.Move(pill.X+pill.W/2, pill.Y+pill.H/2)
+						} else {
+							tt.Move(10, 10)
+						}
+						tt.Frame()
+
+						img := tt.Image()
+						if snapDir != "" {
+							if err := os.MkdirAll(snapDir, 0o755); err != nil {
+								t.Fatal(err)
+							}
+							crop := image.Rect(
+								max(0, int(pill.X)-40),
+								max(0, int(pill.Y)-32),
+								min(img.Bounds().Max.X, int(pill.X+pill.W)+40),
+								min(img.Bounds().Max.Y, int(pill.Y+pill.H)+32),
+							)
+							sub := img.SubImage(crop)
+							fname := fmt.Sprintf("fold-%s-dark_%t-open_%t-hover_%t.png", lang, dark, expanded, hover)
+							f, err := os.Create(filepath.Join(snapDir, fname))
+							if err != nil {
+								t.Fatal(err)
+							}
+							if err := png.Encode(f, sub); err != nil {
+								f.Close()
+								t.Fatal(err)
+							}
+							f.Close()
+						}
+
+						wantFill := pg.Popover
+						if hover {
+							wantFill = compositeOver(pg.Popover, pg.Hover)
+						}
+						// Sample interior padding strips on left & right of the pill (inside the
+						// rounded ends, away from border stroke and icon/text) to ensure opaque
+						// background fill with no code bleed-through on hover.
+						for _, sx := range []int{int(pill.X) + 9, int(pill.X+pill.W) - 9} {
+							for sy := int(pill.Y) + 5; sy <= int(pill.Y+pill.H)-5; sy++ {
+								if !insidePillInterior(sx, sy, pill, 2.5) {
+									continue
+								}
+								got := img.RGBAAt(sx, sy)
+								if !foldColorClose(got, wantFill, 3) {
+									t.Fatalf("pill bg at (%d,%d) = %+v, want %+v (CodeFill=%+v Popover=%+v)", sx, sy, got, wantFill, pg.CodeFill, pg.Popover)
+								}
+							}
+						}
+
+						iconBox, textBox, ok := measureFoldInkBounds(img, pill, wantFill)
+						if !ok {
+							t.Fatalf("failed to locate icon and text ink inside pill %+v", pill)
+						}
+						leftPad := float64(iconBox.Min.X) - float64(pill.X)
+						rightPad := float64(pill.X+pill.W) - float64(textBox.Max.X)
+						if leftPad < 8 || rightPad < 8 {
+							t.Fatalf("insufficient horizontal padding: left=%.1f right=%.1f pill=%+v icon=%v text=%v", leftPad, rightPad, pill, iconBox, textBox)
+						}
+						if math.Abs(leftPad-rightPad) > 2.0 {
+							t.Fatalf("horizontal content off-center: leftPad=%.1f rightPad=%.1f icon=%v text=%v pill=%+v", leftPad, rightPad, iconBox, textBox, pill)
+						}
+						pillMidY := float64(pill.Y) + float64(pill.H)/2
+						iconMidY := float64(iconBox.Min.Y+iconBox.Max.Y) / 2
+						textMidY := float64(textBox.Min.Y+textBox.Max.Y) / 2
+						if math.Abs(iconMidY-pillMidY) > 1.5 {
+							t.Fatalf("icon vertical center %.2f != pill center %.2f (icon=%v pill=%+v)", iconMidY, pillMidY, iconBox, pill)
+						}
+						if math.Abs(textMidY-pillMidY) > 1.5 || math.Abs(textMidY-iconMidY) > 1.5 {
+							t.Fatalf("text vertical center %.2f misaligned with pill %.2f / icon %.2f (text=%v icon=%v)", textMidY, pillMidY, iconMidY, textBox, iconBox)
+						}
+					})
+				}
+			}
+		}
+	}
 }

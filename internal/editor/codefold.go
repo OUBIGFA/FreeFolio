@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
@@ -24,12 +25,55 @@ const codeFoldLines = 15
 // block's full width: the toggle stands codeFoldMargin above the block's
 // foot and as far below its last line.
 const (
-	codeFoldButtonH = 24
-	codeFoldMargin  = 12
+	codeFoldButtonH  = 24
+	codeFoldMargin   = 12
+	codeFoldIconSize = 14
+	// Solar's alt-arrow-down/up paths span x=5..19 in a 24x24 viewBox,
+	// leaving ~4.25/24 of horizontal padding on each side of the icon box.
+	codeFoldIconInset = float32(2.5)
+	codeFoldIconGap   = float32(4)
+	codeFoldPadX      = float32(12)
+	codeFoldMinW      = float32(72)
 	// codeFoldLane is the height a foldable block adds to the code box's
 	// bottom padding (26, blockMetrics) to hold the toggle and its margins.
 	codeFoldLane = codeFoldButtonH + 2*codeFoldMargin - 26
 )
+
+var codeFoldFont = ui.Font{Family: "system-ui", Size: 12}
+
+// codeFoldContent returns the icon and label for a foldable code block's toggle.
+func codeFoldContent(d decoration) (*ui.SVG, string) {
+	if !d.folded {
+		return iconChevronUp, i18n.T("收起")
+	}
+	return iconChevron, fmt.Sprintf(i18n.T("展开 %d 行"), d.lines)
+}
+
+// compositeOver blends fg over bg using Porter-Duff source-over compositing.
+func compositeOver(bg, fg ui.Color) ui.Color {
+	if fg.A == 0 {
+		return bg
+	}
+	if fg.A == 255 || bg.A == 0 {
+		return fg
+	}
+	fa := float32(fg.A) / 255
+	ba := float32(bg.A) / 255
+	outA := fa + ba*(1-fa)
+	if outA <= 0 {
+		return ui.Transparent
+	}
+	blend := func(bc, fc uint8) uint8 {
+		v := (float32(fc)*fa + float32(bc)*ba*(1-fa)) / outA
+		return uint8(math.Round(float64(min(max(v, 0), 255))))
+	}
+	return ui.Color{
+		R: blend(bg.R, fg.R),
+		G: blend(bg.G, fg.G),
+		B: blend(bg.B, fg.B),
+		A: uint8(math.Round(float64(min(max(outA*255, 0), 255)))),
+	}
+}
 
 // codeLines is how many lines the code block b holds, counting no further
 // than limit.
@@ -188,12 +232,28 @@ func (e *Editor) openFoldAtCaret() {
 	}
 }
 
+// codeFoldMetrics computes the toggle's shaped label layout, visual content
+// width (trimmed for the chevron SVG's horizontal inset), and pill width.
+func codeFoldMetrics(d decoration) (*ui.SVG, *ui.TextLayout, float32, float32) {
+	icon, label := codeFoldContent(d)
+	layout := ui.ShapeText(label, codeFoldFont, 0)
+	tw, _ := layout.Size()
+	visIconW := codeFoldIconSize - 2*codeFoldIconInset
+	contentW := visIconW + codeFoldIconGap + tw
+	w := float32(math.Ceil(float64(max(codeFoldMinW, contentW+2*codeFoldPadX))))
+	if d.rect.W > 24 {
+		w = min(w, d.rect.W-24)
+	}
+	return icon, layout, contentW, w
+}
+
 // codeFoldButton is where a long code block shows its toggle: in the lane
 // at the block's foot, below its last line. An open block whose foot is
 // below the view keeps its toggle at the view's foot instead, within the
 // block, so the reader can fold it again wherever they read.
 func (e *Editor) codeFoldButton(d decoration) ui.Rect {
-	w, h := float32(96), float32(codeFoldButtonH)
+	_, _, _, w := codeFoldMetrics(d)
+	h := float32(codeFoldButtonH)
 	bottom := d.rect.Y + d.rect.H - codeFoldMargin
 	if !d.folded && e.viewport > 0 && !e.printing {
 		bottom = min(bottom, e.Scroll.Y+e.viewport-codeFoldMargin)
@@ -230,22 +290,27 @@ func (e *Editor) paintCodeFolds(p *ui.Painter, bounds ui.Rect, t *ui.Theme) {
 		r := off(b)
 		fill := pg.Popover
 		if hover {
-			fill = pg.Hover
+			fill = compositeOver(pg.Popover, pg.Hover)
 		}
 		p.Fill(r, fill, r.H/2)
 		p.Stroke(r, pg.CodeBorder, r.H/2, 1)
-		icon, label := iconChevron, fmt.Sprintf(i18n.T("展开 %d 行"), d.lines)
-		if !d.folded {
-			icon, label = iconChevronUp, i18n.T("收起")
-		}
+		icon, layout, contentW, _ := codeFoldMetrics(d)
 		fg := pg.Caption
 		if hover {
 			fg = t.Text
 		}
-		span := ui.Span{Text: label, Size: 12, Color: fg}
-		tw, th := p.MeasureText(0, span)
-		x := r.X + (r.W-tw-18)/2
-		p.Icon(icon, ui.Rect{X: x, Y: r.Y + (r.H-14)/2, W: 14, H: 14}, fg)
-		p.RichText(x+18, r.Y+(r.H-th)/2, 0, span)
+		_, th := layout.Size()
+		visStart := r.X + (r.W-contentW)/2
+		iconX := visStart - codeFoldIconInset
+		iconY := r.Y + (r.H-codeFoldIconSize)/2
+		textX := visStart + (codeFoldIconSize - 2*codeFoldIconInset) + codeFoldIconGap
+		textY := r.Y + (r.H-th)/2
+		if lines := layout.Lines(); len(lines) > 0 {
+			// Align the visual cap/CJK center (~0.375*em above baseline) to the
+			// pill's vertical center so descenders and font line-gap don't shift it low.
+			textY = r.Y + r.H/2 + codeFoldFont.Size*0.375 - lines[0].Baseline
+		}
+		p.Icon(icon, ui.Rect{X: iconX, Y: iconY, W: codeFoldIconSize, H: codeFoldIconSize}, fg)
+		p.TextLayout(layout, textX, textY, fg)
 	}
 }

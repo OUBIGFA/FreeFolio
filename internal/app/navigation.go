@@ -790,10 +790,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 			if pinned {
 				top, bottom := float32(0), float32(0)
 				if !pinnedAt(row.Index - 1) {
-					top = panelRadius
+					top = controlRadius
 				}
 				if !pinnedAt(row.Index + 1) {
-					bottom = panelRadius
+					bottom = controlRadius
 				}
 				group.Background(pinnedFill(t)).Radius(top, top, bottom, bottom)
 			}

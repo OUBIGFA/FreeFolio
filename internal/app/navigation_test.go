@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -911,6 +913,129 @@ func TestNavigationNoteListNoRowTooltip(t *testing.T) {
 	for _, text := range tt.Texts() {
 		if text == "Ideas.md" {
 			t.Fatalf("unexpected row tooltip shown for note list item: %q", tt.Texts())
+		}
+	}
+}
+
+// Pinned group outer corners must use controlRadius (8px), matching the row
+// selection and hover fill so neither background overflows the other's corners.
+func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {
+	snapDir := os.Getenv("FREEFOLIO_PINNED_SNAPSHOT")
+	for _, compact := range []bool{false, true} {
+		for _, dark := range []bool{false, true} {
+			for _, pinCount := range []int{1, 2} {
+				name := fmt.Sprintf("compact=%t/dark=%t/pins=%d", compact, dark, pinCount)
+				t.Run(name, func(t *testing.T) {
+					a, tt := newTestApp(t)
+					sp := a.state.ActiveSpace()
+					for _, f := range []struct{ rel, body string }{
+						{"PinA.md", "# Pin A\n\nFirst pinned note body."},
+						{"PinB.md", "# Pin B\n\nSecond pinned note body."},
+						{"NormalC.md", "# Normal C\n\nRegular note body."},
+					} {
+						if err := writeNative(sp.Root, f.rel, f.body); err != nil {
+							t.Fatal(err)
+						}
+					}
+					sp.Pin("PinA.md", 0)
+					if pinCount == 2 {
+						sp.Pin("PinB.md", 1)
+					}
+					a.refreshTree()
+					a.refreshSearch()
+					tt.SetSize(1600, 850)
+					tt.SetDark(dark)
+					a.prefs.NoteListCompact = compact
+					a.open("NormalC.md")
+					settle(tt)
+
+					pinA, okA := tt.Find("打开笔记 PinA")
+					if !okA {
+						t.Fatal("PinA row not found")
+					}
+					var pinB ui.Rect
+					if pinCount == 2 {
+						var okB bool
+						pinB, okB = tt.Find("打开笔记 PinB")
+						if !okB {
+							t.Fatal("PinB row not found")
+						}
+					}
+
+					// Sample list panel background just to the left of the row.
+					img := tt.Image()
+					bg := img.RGBAAt(int(pinA.X)-4, int(pinA.Y+pinA.H/2))
+
+					// Even before selecting PinA, the pinned group's outer corners
+					// must follow 8px controlRadius: (x+4, y+4) is inside an 8px arc
+					// (dist=sqrt(32)<8) so it must be tinted, while outside an 8px arc
+					// (x+1, y+1) must stay background.
+					if got := img.RGBAAt(int(pinA.X)+1, int(pinA.Y)+1); got != bg {
+						t.Fatalf("unselected pinned top-left outer corner (%d,%d) = %+v, want list bg %+v", int(pinA.X)+1, int(pinA.Y)+1, got, bg)
+					}
+					if got := img.RGBAAt(int(pinA.X)+4, int(pinA.Y)+4); got == bg {
+						t.Fatalf("unselected pinned top-left (x+4,y+4) = bg %+v; pinned group radius > 8px", bg)
+					}
+
+					// Now select first pinned note (and hover last pinned when pinCount==2).
+					a.open("PinA.md")
+					if pinCount == 2 {
+						tt.Move(pinB.X+pinB.W/2, pinB.Y+pinB.H/2)
+					} else {
+						tt.Move(pinA.X+pinA.W/2, pinA.Y+pinA.H/2)
+					}
+					settle(tt)
+
+					img = tt.Image()
+					if snapDir != "" && pinCount == 2 {
+						if err := os.MkdirAll(snapDir, 0o755); err != nil {
+							t.Fatal(err)
+						}
+						crop := image.Rect(
+							max(0, int(pinA.X)-16),
+							max(0, int(pinA.Y)-16),
+							min(img.Bounds().Max.X, int(pinA.X+pinA.W)+16),
+							min(img.Bounds().Max.Y, int(pinB.Y+pinB.H)+60),
+						)
+						f, err := os.Create(filepath.Join(snapDir, fmt.Sprintf("pinned-compact_%t-dark_%t.png", compact, dark)))
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := png.Encode(f, img.SubImage(crop)); err != nil {
+							f.Close()
+							t.Fatal(err)
+						}
+						f.Close()
+					}
+
+					lastPin := pinA
+					if pinCount == 2 {
+						lastPin = pinB
+					}
+					// Top corners of selected PinA: (x+1, y+1) and (x+w-2, y+1) must be bg;
+					// (x+4, y+4) and (x+w-5, y+4) must be filled (not bg).
+					for _, pt := range [][2]int{
+						{int(pinA.X) + 1, int(pinA.Y) + 1},
+						{int(pinA.X+pinA.W) - 2, int(pinA.Y) + 1},
+						{int(lastPin.X) + 1, int(lastPin.Y+lastPin.H) - 2},
+						{int(lastPin.X+lastPin.W) - 2, int(lastPin.Y+lastPin.H) - 2},
+					} {
+						if got := img.RGBAAt(pt[0], pt[1]); got != bg {
+							t.Fatalf("outer corner (%d,%d) overflowed with %+v, want list bg %+v", pt[0], pt[1], got, bg)
+						}
+					}
+					for _, pt := range [][2]int{
+						{int(pinA.X) + 4, int(pinA.Y) + 4},
+						{int(pinA.X+pinA.W) - 5, int(pinA.Y) + 4},
+						{int(lastPin.X) + 4, int(lastPin.Y+lastPin.H) - 5},
+						{int(lastPin.X+lastPin.W) - 5, int(lastPin.Y+lastPin.H) - 5},
+					} {
+						if got := img.RGBAAt(pt[0], pt[1]); got == bg {
+							t.Fatalf("inner 8px corner (%d,%d) missing fill (got bg %+v)", pt[0], pt[1], bg)
+						}
+					}
+				})
+			}
 		}
 	}
 }
