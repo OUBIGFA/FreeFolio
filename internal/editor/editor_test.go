@@ -1034,11 +1034,11 @@ func TestClickingAGapAddsAParagraph(t *testing.T) {
 	focus(e, tt)
 	bounds, _ := tt.Find("文档")
 	gaps := e.gaps()
-	if len(gaps) != 2 || gaps[0].end || !gaps[1].end {
-		t.Fatalf("gaps between and after closing code: %+v", gaps)
+	if len(gaps) != 4 || gaps[0].index != 0 || gaps[1].index != 1 || gaps[2].index != 2 || gaps[0].end || gaps[1].end || gaps[2].end || !gaps[3].end {
+		t.Fatalf("gaps before heading, between heading/code, and after closing code: %+v", gaps)
 	}
 	// Under the pointer the gap shows; elsewhere the page is as it was.
-	end := gaps[1].rect
+	end := gaps[3].rect
 	tt.Move(bounds.X+end.X+40, bounds.Y+end.Y+end.H/2)
 	tt.Frame()
 	tt.Frame()
@@ -1050,17 +1050,23 @@ func TestClickingAGapAddsAParagraph(t *testing.T) {
 	if len(e.Doc.Blocks) != 4 || e.Doc.Blocks[3].Kind != "paragraph" || e.Doc.Blocks[3].Text() != "after" {
 		t.Fatalf("click after the last block: %q", e.Text())
 	}
-	if gaps = e.gaps(); len(gaps) != 1 {
-		t.Fatalf("a paragraph at the end needs no gap: %+v", gaps)
+	if gaps = e.gaps(); len(gaps) != 4 || gaps[3].end {
+		t.Fatalf("a paragraph at the end needs no end gap, only top and between-block gaps: %+v", gaps)
 	}
-	between := gaps[0].rect
+	between := gaps[2].rect
 	tt.ClickAt(bounds.X+between.X+40, bounds.Y+between.Y+between.H/2)
+	// An empty paragraph already separates the neighbors until content is typed.
+	for _, g := range e.gaps() {
+		if g.index == 2 || g.index == 3 {
+			t.Fatalf("touching gaps remained next to blank paragraph: %+v", e.gaps())
+		}
+	}
 	tt.Type("between")
 	if len(e.Doc.Blocks) != 5 || e.Doc.Blocks[2].Text() != "between" || e.Doc.Blocks[1].Text() != "x" || e.Doc.Blocks[3].Text() != "y" {
 		t.Fatalf("click between two code blocks: %q", e.Text())
 	}
-	if len(e.gaps()) != 0 {
-		t.Fatal("gaps remain")
+	if len(e.gaps()) != 5 {
+		t.Fatalf("expected 1 top + 4 between-block gaps across 5 non-blank blocks, got %+v", e.gaps())
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	tt.Key(ui.Cmd, ui.KeyZ)

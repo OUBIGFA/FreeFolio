@@ -24,6 +24,7 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 	}
 	hasTurns := sess != nil && len(sess.turns) > 0
 	busy := sess != nil && sess.running()
+	renaming := sess != nil && ob.isRenamingConversation(sess.id)
 	alreadyCleared := !hasTurns || sess.turns[len(sess.turns)-1].contextBreakAfter
 	iconButton(c, "onebot-menu", iconEllipsis, i18n.T("OneBot 菜单"), i18n.T("更多"), false).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
 		if m.Item(i18n.T("OneBot 设置")).Chosen() {
@@ -33,6 +34,24 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 			ob.loadOneBotHistory()
 			ob.historyOpen = false
 			ob.editHistoryOpen = true
+		}
+		m.Separator()
+		if m.Item(i18n.T("AI 重命名任务")).Disabled(!hasTurns || busy || renaming).Chosen() && sp != nil && sess != nil {
+			if sess.id == "" {
+				ob.saveOneBotConversation(sp.ID, sess)
+			}
+			ob.renameOneBotConversationWithAI(sp.ID, sess.id, true, agent.Settings{})
+		}
+		if m.Item(i18n.T("重命名任务")).Disabled(!hasTurns).Chosen() && sp != nil && sess != nil {
+			if sess.id == "" {
+				ob.saveOneBotConversation(sp.ID, sess)
+			}
+			curTitle := sess.title
+			if curTitle == "" {
+				curTitle = oneBotConversationTitle(sess.turns)
+			}
+			ob.historyOpen = false
+			ob.beginInlineRenameConversation(sess.id, curTitle, true)
 		}
 		m.Separator()
 		if m.Item(i18n.T("清除上下文")).Disabled(busy || alreadyCleared).Chosen() && sp != nil {

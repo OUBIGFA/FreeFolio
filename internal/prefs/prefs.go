@@ -63,7 +63,10 @@ import (
 // browser's title bar switching tabs, so version 35 migrates unchanged.
 // Version 37 adds Watermark; zero leaves exports unmarked, so version 36
 // migrates unchanged.
-const CurrentVersion = 37
+// Version 38 adds OneBot task rename preferences (NoAutoRename and
+// RenameModel); zero values keep automatic naming with the conversation's
+// model, so version 37 migrates unchanged.
+const CurrentVersion = 38
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.

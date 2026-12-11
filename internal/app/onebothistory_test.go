@@ -175,6 +175,7 @@ func TestOneBotHistorySurvivesRestartAndIsolatesSpaces(t *testing.T) {
 		}
 		os.WriteFile(filepath.Join(a.state.Spaces[0].Root, "NoteA.md"), []byte("# Note A\n\nAlpha content.\n"), 0o644)
 		setupOneBot(a, "sk-test")
+		a.prefs.AI.NoAutoRename = true
 		a.qa.sync = true
 		a.qa.provider = func(agent.Settings) agent.Provider { return m }
 		tt := ui.NewTester(a.View, 1280, 820)

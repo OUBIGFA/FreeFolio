@@ -30,6 +30,8 @@ func (wa *whiteboardAIFeature) boardEnhancementPresets() []editor.BoardAIPreset 
 			m.Category = "图片转 SVG"
 		case "ming-design":
 			m.Connection = "comfyui-ming"
+			m.DefaultSize = "2048x2048"
+			m.DefaultAspectRatio = "1:1"
 		case "ming-layer", "qwen-layer":
 			m.Connection = "comfyui-layers"
 			role = whiteboard.AILayers

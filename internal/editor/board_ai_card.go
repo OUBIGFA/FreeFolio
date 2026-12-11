@@ -1128,14 +1128,20 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
 		}
 	case whiteboard.AIImage:
+		hasImageInput := b.Scene.AIHasImageInput(id)
+		aspectVals, aspectLabels, curAspect := aiImageAspectChoices(o, n, true, hasImageInput)
 		// "Follow input" is the longest ratio label; keep it readable instead
 		// of letting the size control squeeze it to its first character.
-		ui.Row(c.Key(key("ratio-control"))).Grow(1).MinWidth(100).Children(func() {
-			if v, ok := aiInlineSelect(c, key("ratio"), i18n.T("画幅比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("跟随输入图"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
+		ratioMinW := float32(64)
+		if hasImageInput {
+			ratioMinW = 100
+		}
+		ui.Row(c.Key(key("ratio-control"))).Grow(1).MinWidth(ratioMinW).Children(func() {
+			if v, ok := aiInlineSelect(c, key("ratio"), i18n.T("画幅比例"), curAspect, aspectVals, aspectLabels, disabled); ok {
 				set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 			}
 		})
-		values, labels, nativeSize := aiImageSizeChoices(o, n, true)
+		values, labels, curSize, nativeSize := aiImageSizeChoices(o, n, true, hasImageInput)
 		size := ui.Row(c.Key(key("size-control"))).Grow(1).MinWidth(0)
 		if !nativeSize {
 			// Pixel dimensions need room for both axes and the dropdown arrow.
@@ -1143,7 +1149,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			size.MinWidth(92)
 		}
 		size.Children(func() {
-			if v, ok := aiInlineSelect(c, key("size"), i18n.T("尺寸"), p.Size, values, labels, disabled); ok {
+			if v, ok := aiInlineSelect(c, key("size"), i18n.T("尺寸"), curSize, values, labels, disabled); ok {
 				set(func(p *whiteboard.AIParams) {
 					p.Size = v
 					if nativeSize {

@@ -627,6 +627,34 @@ func GeminiImageSizes(model string) []string {
 	return []string{"1K", "2K", "4K"}
 }
 
+// DefaultImageSizing returns the provider/model's documented text-to-image
+// default size and aspect ratio when no input image is connected. Providers
+// without a distinct default fall back to universal 1024x1024 and 1:1 defaults
+// (following OpenAI Images, Google Gemini Image API, and LobeChat model-bank).
+func DefaultImageSizing(protocol, vendor, model string) (size, aspect string) {
+	id := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(model), "models/"))
+	aspect = "1:1"
+	switch protocol {
+	case Gemini:
+		if strings.HasPrefix(id, "imagen") {
+			return "1024x1024", aspect
+		}
+		if sizes := GeminiImageSizes(id); len(sizes) > 0 {
+			return sizes[0], aspect
+		}
+		return "1K", aspect
+	case Responses:
+		return "auto", aspect
+	case Media, Chat:
+		if strings.HasPrefix(id, "gpt-image-") {
+			return "auto", aspect
+		}
+		return "1024x1024", aspect
+	default:
+		return "1024x1024", aspect
+	}
+}
+
 // geminiMask turns an edit mask into the binary PNG Gemini expects: white
 // pixels are editable. FreeFolio's masks follow OpenAI, where transparent
 // pixels are editable; an opaque mask is read as black and white instead.

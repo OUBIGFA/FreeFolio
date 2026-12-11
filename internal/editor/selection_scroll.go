@@ -27,6 +27,9 @@ func (e *Editor) stepSelectionDrag(c *ui.Context, scroll ui.Element) {
 	}
 	d := &e.selectionDrag
 	scrolled := e.Scroll.Y != d.scrollY
+	if scrolled {
+		e.pendingGap = nil
+	}
 	d.moved = d.moved || scrolled
 	dt := float32(min(max(c.Now().Sub(d.at), 0), 50*time.Millisecond).Seconds())
 	d.at = c.Now()

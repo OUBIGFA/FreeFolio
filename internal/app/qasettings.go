@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -73,6 +74,16 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 				ob.host.savePrefs()
 			}
 		})
+		settingsSeparator(c)
+		autoRename := ob.host.preferences().AI.AutoRename()
+		settingRow(c, "auto-rename-task", i18n.T("自动命名任务"), i18n.T("首轮对话完成后自动生成简短名称"), func() {
+			if ui.Switch(c.Key("switch"), &autoRename).Label(i18n.T("自动命名任务")).Changed() {
+				ob.host.preferences().AI.NoAutoRename = !autoRename
+				ob.host.savePrefs()
+			}
+		})
+		settingsSeparator(c)
+		ob.oneBotRenameModelPicker(c)
 	})
 	conn = ob.host.preferences().AI.Current()
 	if conn == nil {
@@ -180,6 +191,7 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 						}
 						if !model.Enabled && conn.Model == model.ID {
 							conn.Model = ""
+							ensureConnectionActiveModel(conn)
 						}
 						ob.host.savePrefs()
 					}
@@ -200,7 +212,15 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 			}
 		}
 		if ob.modelsErr != nil {
-			settingsBanner(c, "models-err", i18n.T("获取模型列表失败：")+qaErrorText(ob.modelsErr), "danger", nil)
+			var action func()
+			if errors.Is(ob.modelsErr, agent.ErrNoKey) {
+				action = func() {
+					if quietOneBotAction(c, "go-provider-key", i18n.T("前往填写 API Key")).Clicked() {
+						ob.settingsTab = 2
+					}
+				}
+			}
+			settingsBanner(c, "models-err", i18n.T("获取模型列表失败：")+qaErrorText(ob.modelsErr), "danger", action)
 		}
 		if ob.catalogErr != nil {
 			settingsBanner(c, "catalog-err", i18n.T("更新模型能力失败：")+qaErrorText(ob.catalogErr), "danger", nil)
@@ -352,7 +372,9 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				ob.saveAIKey()
 			}
 		})
-		testImage := conn.Protocol == agent.Media && agent.SupportsMedia(conn.Protocol, conn.Vendor, ob.qaSettings().Capabilities, agent.MediaImage)
+		testSettings, testModel, testIsChat := ob.keyTestSettings(conn)
+		needModel := conn.Protocol != agent.Hunyuan3D && testModel == nil
+		testImage := !needModel && conn.Protocol == agent.Media && agent.SupportsMedia(conn.Protocol, conn.Vendor, testSettings.Capabilities, agent.MediaImage)
 		// Saved keys show masked; each can be shown in full again, copied or
 		// removed. The settings keep them in memory only while open.
 		for i, key := range ob.keys {
@@ -369,7 +391,11 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				if testImage {
 					test, label = i18n.T("测试生图（可能计费）"), fmt.Sprintf(i18n.T("测试 Key %d 生图（可能计费）"), i+1)
 				}
-				if quietOneBotAction(c, "test", test).Label(label).Shrink(0).Clicked() {
+				testBtn := quietOneBotAction(c, "test", test).Label(label).Shrink(0).Disabled(needModel)
+				if needModel {
+					testBtn.Tooltip(i18n.T("请先在「模型」页添加并勾选模型"))
+				}
+				if testBtn.Clicked() {
 					ob.testAIKeys(key)
 				}
 				eye, tip := iconEye, i18n.T("显示 API Key")
@@ -393,23 +419,36 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 		}
 		settingsSeparator(c)
 		formRow("key-test", "连接测试", func() {
+			if needModel {
+				ui.Text(c, i18n.T("请先在「模型」页获取或添加并勾选至少一个模型，再测试密钥")).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0)
+				if ui.Button(c.Key("go-models"), i18n.T("前往模型页")).Shrink(0).Clicked() {
+					if strings.TrimSpace(ob.keyInput) != "" {
+						_ = ob.saveAIKey()
+					}
+					ob.settingsTab = 0
+				}
+				return
+			}
 			// A service on this computer may answer without a key.
 			keys := ob.keys
 			label := i18n.T("测试连接")
 			if len(keys) > 1 {
 				label = i18n.T("测试全部 Key")
 			}
-			note := i18n.T("用所选模型发送一条简短消息，收到回复即停止")
+			note := ""
 			if conn.Protocol == agent.Hunyuan3D {
 				note = i18n.T("只检查配置，API Key 是否有效将在手动生成时验证")
-			}
-			if testImage {
-				label, note = i18n.T("测试生图（可能计费）"), i18n.T("每个测试的 Key 生成一张图片，不保存测试图片")
+			} else if testImage {
+				label, note = i18n.T("测试生图（可能计费）"), fmt.Sprintf(i18n.T("使用 %s 为每个测试的 Key 生成一张图片，不保存测试图片"), testModel.ID)
 				if len(keys) > 1 {
 					label = i18n.T("测试全部 Key 生图（可能计费）")
 				}
 			} else if conn.Protocol == agent.Media {
 				note = i18n.T("仅读取模型列表，不生成视频")
+			} else if !testIsChat {
+				note = fmt.Sprintf(i18n.T("当前已选 %s 为非对话模型，将通过服务鉴权验证密钥"), testModel.ID)
+			} else {
+				note = fmt.Sprintf(i18n.T("使用 %s 发送一条简短消息，收到回复即停止"), testModel.ID)
 			}
 			if len(keys) == 0 {
 				keys = []string{""}
@@ -421,6 +460,11 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				label = i18n.T("测试中")
 			}
 			if ui.Button(c.Key("run"), label).Disabled(busy).Shrink(0).Clicked() {
+				if len(ob.keys) == 0 && strings.TrimSpace(ob.keyInput) != "" {
+					if err := ob.saveAIKey(); err == nil && len(ob.keys) > 0 {
+						keys = ob.keys
+					}
+				}
 				ob.testAIKeys(keys...)
 			}
 		})
@@ -486,8 +530,10 @@ func (ob *qaState) keyTestStatus(c *ui.Context, key string) {
 		text, ink = i18n.T("不可用"), t.Danger
 	default:
 		text, ink = fmt.Sprintf(i18n.T("可用 · %.1f 秒"), r.took.Seconds()), t.Success
-		if ob.qaSettings().Protocol == agent.Hunyuan3D {
+		if r.mode == keyTestConfig || ob.qaSettings().Protocol == agent.Hunyuan3D {
 			text, ink = i18n.T("配置已检查，尚未验证密钥"), t.TextMuted
+		} else if r.mode == keyTestService {
+			text, ink = fmt.Sprintf(i18n.T("密钥可用 · %.1f 秒"), r.took.Seconds()), t.Success
 		}
 	}
 	ui.Text(c.Key("test-status"), text).FontSize(12).TextColor(ink).NoWrap().Shrink(0)

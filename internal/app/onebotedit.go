@@ -584,6 +584,14 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 					task.Error = err.Error()
 				}
 			}
+			if task.Error == "" {
+				s := ob.qaSession(task.SpaceID)
+				if s.source == "" {
+					s.source = settings.Signature()
+				}
+				ob.saveOneBotConversation(task.SpaceID, s)
+				ob.maybeAutoRenameConversation(task.SpaceID, s, settings)
+			}
 		})
 	}
 	if ob.sync || ob.host.window() == nil {

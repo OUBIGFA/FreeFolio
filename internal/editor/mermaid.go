@@ -53,7 +53,7 @@ type mermaidViewer struct {
 // its live-preview editor card while focused.
 func (e *Editor) watchMermaid() {
 	e.mermaidEditing = ""
-	if !e.focused || e.printing || e.ReadOnly {
+	if !e.focused || e.printing || e.ReadOnly || e.pendingGap != nil {
 		return
 	}
 	if leaf := e.Engine.LeafAt(e.Caret); isMermaidBlock(leaf.Block) && e.Anchor >= leaf.Start && e.Anchor <= leaf.End {

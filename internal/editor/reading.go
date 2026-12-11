@@ -25,6 +25,7 @@ func (e *Editor) SetReadOnly(on bool) {
 	e.pairs = nil
 	e.dragID = ""
 	e.dragging = false
+	e.pendingGap = nil
 	e.resizing = nil
 	e.tableWidthDrag = tableWidthDrag{}
 	e.tableWidthFocus = ""

@@ -20,6 +20,12 @@ type AI struct {
 	// NoAutoAttachOpenDoc keeps whole-space scope when OneBot opens with a
 	// document open; zero (false) auto-associates the open document by default.
 	NoAutoAttachOpenDoc bool `json:"noAutoAttachOpenDoc,omitempty"`
+	// NoAutoRename disables automatic AI task naming after the first turn;
+	// zero (false) enables automatic naming by default.
+	NoAutoRename bool `json:"noAutoRename,omitempty"`
+	// RenameModel optionally pins a dedicated provider and model for OneBot
+	// task renaming; when nil or empty, renaming uses the conversation's model.
+	RenameModel *AIModelRef `json:"renameModel,omitempty"`
 	// Whiteboard holds the connection and model each kind of whiteboard AI
 	// node last used, which new nodes of the kind start with.
 	Whiteboard map[string]AIModelRef `json:"whiteboard,omitempty"`
@@ -46,6 +52,10 @@ func (a AI) Assistant(id string) *Assistant {
 // AutoAttachOpenDoc reports whether opening OneBot while a document is open
 // scopes it to that document instead of the whole space.
 func (a AI) AutoAttachOpenDoc() bool { return !a.NoAutoAttachOpenDoc }
+
+// AutoRename reports whether OneBot automatically names a new conversation
+// after its first completed turn.
+func (a AI) AutoRename() bool { return !a.NoAutoRename }
 
 // AIModelRef names a model of a connection.
 type AIModelRef struct {

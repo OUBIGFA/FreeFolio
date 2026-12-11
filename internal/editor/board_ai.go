@@ -106,6 +106,11 @@ type BoardAIModel struct {
 	BaseModel     string
 	// ImageSizes overrides pixel dimensions with the provider's native options.
 	ImageSizes []string
+	// DefaultSize and DefaultAspectRatio declare the provider/model's
+	// text-to-image defaults when no input image is connected. Empty values
+	// fall back to universal defaults (ImageSizes[0] or 1024x1024, and 1:1).
+	DefaultSize        string
+	DefaultAspectRatio string
 }
 
 // BoardAIPreset configures a node without persisting a separate graph format.

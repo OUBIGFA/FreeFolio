@@ -182,6 +182,8 @@ type Editor struct {
 	linkOpened                bool
 	pendingLink               linkSpan
 	pendingLinkDown           ui.Point
+	pendingGap                *gap
+	pendingGapDown            ui.Point
 	inlineEditing, laidInline string
 	notes                     map[string]noteTarget
 	noteReturn                int
@@ -2776,10 +2778,6 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 		if e.hoverControl(ev.X, ev.Y) {
 			return true
 		}
-		if g, ok := e.gapAt(ev.X, ev.Y); ok && ev.Mods == 0 {
-			e.fillGap(g)
-			return true
-		}
 		e.colorOpen, e.langOpen = false, false
 		e.tableSel = tableSelection{}
 		for ri := range e.resizers {
@@ -2966,6 +2964,7 @@ func (e *Editor) blur() {
 	e.blocks.marquee, e.blocks.marqueeArm = false, false
 	e.dragging = false
 	e.pendingLink = linkSpan{}
+	e.pendingGap = nil
 	e.inlineEditing = ""
 	e.inlineMath = inlineMathEdit{}
 	e.inlinePopRect = ui.Rect{}

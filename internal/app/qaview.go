@@ -155,6 +155,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 					ob.oneBotHistoryPanel(c, sp.ID, s)
 					return
 				}
+				ob.oneBotConversationTitleBar(c, sp.ID, s)
 				ob.qaBody(c, sp.ID, name, s)
 				ob.oneBotComposer(c, s)
 			})

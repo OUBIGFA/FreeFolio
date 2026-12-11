@@ -185,12 +185,12 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			switch pack.Kind {
 			case "zimage":
 				if role == whiteboard.AIImage && (installed || (caps != nil && (caps.ZImageNative || pack.ID == "z-image-gguf-q8" && caps.ZImageGGUF) && len(caps.ZImageModels) > 0)) {
-					out = append(out, editor.BoardAIModel{Connection: "comfyui-zimage", ConnectionName: "ComfyUI", Model: pack.ModelID, Name: pack.Name})
+					out = append(out, editor.BoardAIModel{Connection: "comfyui-zimage", ConnectionName: "ComfyUI", Model: pack.ModelID, Name: pack.Name, DefaultSize: "1024x1024", DefaultAspectRatio: "1:1"})
 				}
 			case "qwen-image":
 				native := caps != nil && ((pack.ID == "qwen-image-2.1-turbo-int8" && caps.QwenImageNative) || (pack.ID == "qwen-image-2.1-int8" && caps.QwenImageBaseNative))
 				if installed || (native && slices.Contains(caps.QwenImageModels, path.Base(pack.Files[0].RelPath))) {
-					out = append(out, editor.BoardAIModel{Connection: "comfyui-qwen-image", ConnectionName: "ComfyUI", Model: pack.ModelID, Name: pack.Name})
+					out = append(out, editor.BoardAIModel{Connection: "comfyui-qwen-image", ConnectionName: "ComfyUI", Model: pack.ModelID, Name: pack.Name, DefaultSize: "1024x1024", DefaultAspectRatio: "1:1"})
 				}
 			}
 		}
@@ -219,8 +219,11 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 					item.TextControls = agent.NodeParameters(c.Protocol, c.Vendor, m.Capabilities, c.Parameters)
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
-				if role == whiteboard.AIImage && c.Protocol == agent.Gemini && !strings.HasPrefix(strings.TrimPrefix(m.ID, "models/"), "imagen") {
-					item.ImageSizes = agent.GeminiImageSizes(m.ID)
+				if role == whiteboard.AIImage {
+					item.DefaultSize, item.DefaultAspectRatio = agent.DefaultImageSizing(c.Protocol, c.Vendor, m.ID)
+					if c.Protocol == agent.Gemini && !strings.HasPrefix(strings.TrimPrefix(m.ID, "models/"), "imagen") {
+						item.ImageSizes = agent.GeminiImageSizes(m.ID)
+					}
 				}
 				out = append(out, item)
 			}

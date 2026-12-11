@@ -67,13 +67,30 @@ func (cg *chatGPTState) chatGPTSession() chatgpt.Session {
 func (cg *chatGPTState) chatGPTSettings() agent.Settings {
 	cg.ensureChatGPT()
 	c := cg.host.preferences().AI.Current()
-	s := agent.Settings{ConnectionID: c.ID, Protocol: agent.ChatGPT, Vendor: "chatgpt", BaseURL: "https://api.openai.com/v1", Model: c.Model, Parameters: c.Parameters}
-	if session := cg.chatGPTSession(); session.Sharing || session.Pending {
+	return cg.chatGPTSettingsFor(c, c.Model)
+}
+
+// chatGPTSettingsFor builds settings for any configured ChatGPT connection and
+// model ID, allowing secondary tasks such as task renaming to use a ChatGPT
+// connection even when another provider is active for chat.
+func (cg *chatGPTState) chatGPTSettingsFor(c *prefs.AIConnection, modelID string) agent.Settings {
+	cg.ensureChatGPT()
+	if c == nil {
+		return agent.Settings{}
+	}
+	s := agent.Settings{ConnectionID: c.ID, Protocol: agent.ChatGPT, Vendor: "chatgpt", BaseURL: "https://api.openai.com/v1", Model: modelID, Parameters: c.Parameters}
+	if session, ok := cg.sessions[c.ID]; ok && (session.Sharing || session.Pending) {
 		s.TokenSource = cg.client.Source(c.ID)
 	}
-	if m := c.CurrentModel(); m != nil && m.Enabled {
-		s.Capabilities = m.Capabilities
-	} else {
+	found := false
+	for i := range c.Models {
+		if c.Models[i].ID == modelID && c.Models[i].Enabled {
+			s.Capabilities = c.Models[i].Capabilities
+			found = true
+			break
+		}
+	}
+	if !found {
 		s.Model = ""
 	}
 	return s
@@ -244,6 +261,9 @@ func (cg *chatGPTState) disconnectChatGPT(remove bool) {
 				cg.host.notify("%s", chatGPTErrorText(err))
 			}
 			cg.host.preferences().AI.Connections = slices.DeleteFunc(cg.host.preferences().AI.Connections, func(c prefs.AIConnection) bool { return c.ID == id })
+			if ref := cg.host.preferences().AI.RenameModel; ref != nil && ref.Connection == id {
+				cg.host.preferences().AI.RenameModel = nil
+			}
 			delete(g.sessions, id)
 			delete(g.loaded, id)
 			delete(g.errors, id)

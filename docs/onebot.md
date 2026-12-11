@@ -17,13 +17,20 @@ OneBot 在原问答侧栏中提供对话、文档修改和方案审阅。文件�
 1. 打开「设置 → OneBot」，添加供应商。可以为同一服务添加多个独立连接。
 2. 填写服务地址和 API Key，然后点击「获取模型」。
 3. 搜索并勾选需要使用的模型。服务未列出的模型可以手动添加。
-4. 在对话输入框底部的模型菜单中切换供应商和模型。
+4. 勾选至少一个模型后，可在「供应商与连接 → 连接测试」验证 API Key。优先使用已启用的对话模型发送简短探测消息；当仅启用非对话生图或视频模型（如 Gemini Nano Banana、Imagen、Veo）时，改用协议原生鉴权接口验证密钥，不消耗生图额度。
+5. 在对话输入框底部的模型菜单中切换供应商和模型。
 
 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages、Google Gemini、Ollama 和 OpenAI 兼容图像/视频协议。常用服务预设仅填写地址和协议，模型列表以实际接口返回为准。已有对话保留；正在运行的请求使用发送时的模型。
 
 能力信息优先采用服务返回，再补充 models.dev 目录数据。能力详情保留来源，可手动校正。缺少数据时显示未知。输出上限、温度和推理参数在设置中调整，发送时校验模型能力。
 
 API Key 单独保存在配置目录的 `credentials/ai-api-key`，不写入偏好或笔记。OneBot 从新配置开始，不复用旧单供应商设置和密钥。
+
+## 任务重命名
+
+OneBot 默认在首轮对话或编辑任务完成后，为当前任务自动生成简短名称。可在「设置 → OneBot」关闭「自动命名任务」，或在「任务命名模型」中选择独立供应商和模型。未指定模型，或所选模型已停用、移除时，默认使用当前对话所用模型。
+
+在对话顶部标题栏、右上角「⋯」菜单和「历史记录」列表中，可随时执行「AI 重命名任务」或手动「重命名任务」。手动修改的名称会保留，不会被后续自动命名覆盖；清空名称后恢复为首条消息摘要。命名请求不携带文件工具，也不沿用推理深度、输出上限等重型参数。
 
 ## 图片和视频生成
 
@@ -35,7 +42,7 @@ OneBot 的连接也用于白板 AI 节点生成图片和视频。可以只为绘
 
 使用 Gemini 生图时，选择「Google Gemini」常用服务，填写 API Key 后获取并勾选账号可用的图像模型，例如 `gemini-3-pro-image`。白板的「图像生成」节点和 OneBot 的生图工具共用该连接。白板可设置画幅比例、1K/2K/4K 分辨率和生成数量，也可连接图片输入节点作为参考图。具体分辨率支持以所选模型为准。
 
-Nano Banana 3（`gemini-nano-banana-3`）另外提供 8K 分辨率，并支持遮罩编辑：图片扩图、修改比例和遮罩输入只修改遮罩区域，其他像素保持不变。其他 Gemini 图像模型不接受遮罩，会直接报错。切换到不支持当前分辨率的模型时，分辨率恢复为「跟随输入图」。8K 生成较慢，费用也更高。若能力目录暂时不可用，可点击「更新模型能力」重试，或在模型能力中将输出模态设为 `text, image`。
+Nano Banana 3（`gemini-nano-banana-3`）另外提供 8K 分辨率，并支持遮罩编辑：图片扩图、修改比例和遮罩输入只修改遮罩区域，其他像素保持不变。其他 Gemini 图像模型不接受遮罩，会直接报错。未接入输入图片时，画幅比例与尺寸默认采用对应供应商或通用默认值（Gemini 默认 `1:1` 与 `1K`，OpenAI `gpt-image-*`/Responses 默认 `1:1` 与自动，ComfyUI Ming 默认 `1:1` 与 `2048×2048`，其余通用默认 `1:1` 与 `1024×1024`）；接入图片输入后默认切换为「跟随输入图」。切换到不支持当前分辨率的模型时，分辨率恢复为默认值。8K 生成较慢，费用也更高。若能力目录暂时不可用，可点击「更新模型能力」重试，或在模型能力中将输出模态设为 `text, image`。
 
 Gemini 的能力信息复用 [models.dev](https://models.dev) 目录，包含其 `type: image` 记录。原生请求保留 `generateContent` 接口，对照 [Google Gen AI Go SDK v1.79.1](https://github.com/googleapis/go-genai/tree/c2b979819c3b57022841db6a1ac6057b38726268)（Apache-2.0）中的 `ImageConfig`、`responseModalities` 与 `inlineData` 标准字段，沿用现有 HTTP、密钥与附件保存实现。模型范围另核对 [Google 官方图像生成说明](https://ai.google.dev/gemini-api/docs/image-generation)和 [Nano Banana 3 模型页](https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3)（2026-12-09）。models.dev 收录 Nano Banana 3 之前，FreeFolio 按该模型页补充这一个模型的能力；收录后以 models.dev 为准。遮罩按接口的 `imageMetadata.referenceType`（`BASE_IMAGE`、`MASK`）发送，第一张输入图是被编辑的图片；FreeFolio 的透明区域遮罩转为接口要求的黑白 PNG（白色可编辑）；未引入 SDK 依赖或复制其源码。
 

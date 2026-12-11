@@ -110,40 +110,52 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 		}
 		e.blurStage = blurIdle
 		e.pendingLink = linkSpan{}
+		e.pendingGap = nil
 		e.UnmarkText()
 		e.clearBlocks()
 		at, ok := e.IndexForPoint(ui.Point{X: ev.X, Y: ev.Y})
 		if !ok {
 			return false
 		}
-		if ev.Mods&ui.Cmd != 0 || e.ReadOnly && e.directLinks {
-			if span, ok := e.linkAtPoint(ev.X, ev.Y, false); ok && open != nil {
-				open(span.url)
-				return true
-			}
-			if name := e.wikiAtPoint(ev.X, ev.Y); name != "" && e.openWiki != nil {
-				e.openWiki(name)
-				return true
-			}
-			if tag := e.tagAtPoint(ev.X, ev.Y); tag != "" && e.openTag != nil {
-				e.openTag(tag)
-				return true
-			}
-		}
-		if e.inlineClick(ev.X, ev.Y) {
-			return true
-		}
-		if e.toggleTask(at, ev.X) {
-			return true
-		}
+		// Defer gap insertion until pointer-up without drag so drag-selecting
+		// text starting in inter-block whitespace still works seamlessly.
 		if !e.ReadOnly && ev.Mods == 0 && ev.Clicks < 2 {
-			if span, ok := e.linkAtPoint(ev.X, ev.Y, true); ok {
-				e.pendingLink = span
-				e.pendingLinkDown = ui.Point{X: ev.X, Y: ev.Y}
+			if g, ok := e.gapAt(ev.X, ev.Y); ok {
+				gg := g
+				e.pendingGap = &gg
+				e.pendingGapDown = ui.Point{X: ev.X, Y: ev.Y}
+			}
+		}
+		if e.pendingGap == nil {
+			if ev.Mods&ui.Cmd != 0 || e.ReadOnly && e.directLinks {
+				if span, ok := e.linkAtPoint(ev.X, ev.Y, false); ok && open != nil {
+					open(span.url)
+					return true
+				}
+				if name := e.wikiAtPoint(ev.X, ev.Y); name != "" && e.openWiki != nil {
+					e.openWiki(name)
+					return true
+				}
+				if tag := e.tagAtPoint(ev.X, ev.Y); tag != "" && e.openTag != nil {
+					e.openTag(tag)
+					return true
+				}
+			}
+			if e.inlineClick(ev.X, ev.Y) {
+				return true
+			}
+			if e.toggleTask(at, ev.X) {
+				return true
+			}
+			if !e.ReadOnly && ev.Mods == 0 && ev.Clicks < 2 {
+				if span, ok := e.linkAtPoint(ev.X, ev.Y, true); ok {
+					e.pendingLink = span
+					e.pendingLinkDown = ui.Point{X: ev.X, Y: ev.Y}
+				}
 			}
 		}
 		e.markPop = markPopover{}
-		if ev.Mods == 0 && ev.Clicks < 2 {
+		if e.pendingGap == nil && ev.Mods == 0 && ev.Clicks < 2 {
 			if run, ok := e.annotationAt(at); ok && e.pointInTextRange(ev.X, ev.Y, run.start, run.end) {
 				e.openMarkPopover(at)
 			}
@@ -177,9 +189,16 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 		if dx*dx+dy*dy > 9 {
 			e.pendingLink = linkSpan{}
 		}
+		if e.pendingGap != nil {
+			gx, gy := ev.X-e.pendingGapDown.X, ev.Y-e.pendingGapDown.Y
+			if gx*gx+gy*gy > 9 {
+				e.pendingGap = nil
+			}
+		}
 		e.extendSelection(ev.X, min(max(ev.Y, e.Scroll.Y), e.Scroll.Y+e.viewport))
 		if e.Anchor != e.Caret {
 			e.pendingLink = linkSpan{}
+			e.pendingGap = nil
 		}
 		return true
 	case ui.InputPointerUp:
@@ -187,6 +206,18 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 			return false
 		}
 		e.dragging = false
+		if g := e.pendingGap; g != nil {
+			e.pendingGap = nil
+			if !e.ReadOnly && e.Anchor == e.Caret {
+				gx, gy := ev.X-e.pendingGapDown.X, ev.Y-e.pendingGapDown.Y
+				if gx*gx+gy*gy <= 9 {
+					if hit, ok := e.gapAt(ev.X, ev.Y); ok && hit.index == g.index && hit.end == g.end {
+						e.fillGap(hit)
+						return true
+					}
+				}
+			}
+		}
 		if span := e.pendingLink; span.url != "" {
 			e.pendingLink = linkSpan{}
 			if !e.ReadOnly && e.Anchor == e.Caret {

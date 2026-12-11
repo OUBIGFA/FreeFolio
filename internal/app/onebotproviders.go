@@ -249,6 +249,9 @@ func (ob *qaState) removeAIConnection() {
 	}
 	ob.cancelModelFetch()
 	ob.host.preferences().AI.Connections = slices.DeleteFunc(ob.host.preferences().AI.Connections, func(c prefs.AIConnection) bool { return c.ID == id })
+	if ref := ob.host.preferences().AI.RenameModel; ref != nil && ref.Connection == id {
+		ob.host.preferences().AI.RenameModel = nil
+	}
 	ob.host.preferences().AI.Active = ""
 	ob.keyRead = false
 	ob.keyInput = ""
@@ -482,6 +485,9 @@ func (ob *qaState) clearProviderModels() {
 		if model.Connection == conn.ID {
 			delete(ob.host.preferences().AI.Whiteboard, role)
 		}
+	}
+	if ref := ob.host.preferences().AI.RenameModel; ref != nil && ref.Connection == conn.ID {
+		ob.host.preferences().AI.RenameModel = nil
 	}
 	ob.host.savePrefs()
 }

@@ -124,6 +124,12 @@ type qaState struct {
 	historyQuery        string
 	historyConfirmClear bool
 	historyList         ui.ListState
+	renameJobs          map[string]*oneBotRenameJob
+	renameEpoch         uint64
+	renameEditID        string
+	renameEditText      string
+	renameEditFocused   bool
+	renameActive        bool
 	loaderSeed          int
 	editFollow          bool
 	editCount           int
@@ -202,6 +208,8 @@ type qaState struct {
 type qaSession struct {
 	assistantID  string
 	id           string
+	title        string
+	titleSource  string
 	spaceID      string
 	created      time.Time
 	updated      time.Time
@@ -977,6 +985,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 				}
 				ob.saveOneBotConversation(spaceID, s)
 			}
+			if err == nil && !turn.stopped && strings.TrimSpace(turn.answer) != "" {
+				ob.maybeAutoRenameConversation(spaceID, s, settings)
+			}
 		})
 	}
 	if ob.sync || ob.host.window() == nil {
@@ -1419,6 +1430,7 @@ func (ob *qaState) clearQA() {
 	ob.sessions[sp.ID] = &qaSession{spaceID: sp.ID, list: ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth}}
 	ob.historyOpen = false
 	ob.historyConfirmClear = false
+	ob.cancelInlineRenameConversation()
 	ob.focusInput = true
 	ob.copiedKey = ""
 	ob.cancelEditQATurn()

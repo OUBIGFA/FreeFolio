@@ -78,3 +78,23 @@ func TestWhiteboardAIModelsMigrateAndPersist(t *testing.T) {
 		t.Fatalf("%+v %v", p.AI, err)
 	}
 }
+
+func TestOneBotRenamePreferencesMigrateAndPersist(t *testing.T) {
+	s := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(s.Path, []byte(`{"version":37,"fontSize":18}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Load()
+	if err != nil || p.Version != CurrentVersion || !p.AI.AutoRename() || p.AI.RenameModel != nil {
+		t.Fatalf("v37 migration: %+v err=%v", p, err)
+	}
+	p.AI.NoAutoRename = true
+	p.AI.RenameModel = &AIModelRef{Connection: "fast", Model: "gpt-4o-mini"}
+	if err := s.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || got.AI.AutoRename() || got.AI.RenameModel == nil || got.AI.RenameModel.Connection != "fast" || got.AI.RenameModel.Model != "gpt-4o-mini" {
+		t.Fatalf("round trip: %+v err=%v", got.AI, err)
+	}
+}

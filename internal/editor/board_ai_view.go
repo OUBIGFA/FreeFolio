@@ -766,23 +766,111 @@ func (b *Board) aiModelField(c *ui.Context, o BoardOptions, id string, n *whiteb
 	})
 }
 
-// aiImageSizeChoices shares provider-specific resolutions between the card
-// and its settings panel; stored values remain the provider's API values.
-func aiImageSizeChoices(o BoardOptions, n *whiteboard.AINode, compact bool) ([]string, []string, bool) {
-	if n.Connection == "comfyui-ming" {
-		return []string{"", "1024x1024", "2048x2048", "2560x1440", "1440x2560"}, []string{i18n.T("跟随输入图"), "1024×1024", "2048×2048", "2560×1440", "1440×2560"}, false
+// aiImageModelSpec finds the BoardAIModel metadata matching n's connection and model.
+func aiImageModelSpec(o BoardOptions, n *whiteboard.AINode) (BoardAIModel, bool) {
+	if o.AI == nil || o.AI.Models == nil || n == nil {
+		return BoardAIModel{}, false
 	}
-	if o.AI != nil && o.AI.Models != nil {
-		for _, m := range o.AI.Models(whiteboard.AIImage) {
-			if m.Connection == n.Connection && m.Model == n.Model && len(m.ImageSizes) > 0 {
-				return append([]string{""}, m.ImageSizes...), append([]string{i18n.T("跟随输入图")}, m.ImageSizes...), true
-			}
+	for _, m := range o.AI.Models(whiteboard.AIImage) {
+		if m.Connection == n.Connection && m.Model == n.Model {
+			return m, true
 		}
 	}
-	if compact {
-		return []string{"", "1024x1024", "1536x1024", "1024x1536"}, []string{i18n.T("跟随输入图"), "1024 x 1024", "1536×1024", "1024×1536"}, false
+	return BoardAIModel{}, false
+}
+
+// aiImageDefaults resolves the text-to-image default size and aspect ratio for
+// n's provider/model, falling back to universal defaults (ImageSizes[0] or
+// 1024x1024, and 1:1) when the provider does not declare specific values.
+func aiImageDefaults(o BoardOptions, n *whiteboard.AINode) (defaultSize, defaultAspect string, nativeSize bool) {
+	if n != nil && n.Connection == "comfyui-ming" {
+		return "2048x2048", "1:1", false
 	}
-	return []string{"", "auto", "1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}, translated("跟随输入图", "自动", "1024×1024 方形", "1536×1024 横向", "1024×1536 纵向", "1792×1024 宽屏", "1024×1792 竖屏"), false
+	m, ok := aiImageModelSpec(o, n)
+	defaultAspect = cmpOr(m.DefaultAspectRatio, "1:1")
+	if ok && len(m.ImageSizes) > 0 {
+		return cmpOr(m.DefaultSize, m.ImageSizes[0]), defaultAspect, true
+	}
+	return cmpOr(m.DefaultSize, "1024x1024"), defaultAspect, false
+}
+
+// aiImageSizeChoices shares provider-specific resolutions between the card
+// and its settings panel; stored values remain the provider's API values.
+// "Follow input image" is offered and defaulted only when an image input is
+// connected; text-to-image uses the provider/model default or universal default.
+func aiImageSizeChoices(o BoardOptions, n *whiteboard.AINode, compact, hasImageInput bool) (values, labels []string, current string, nativeSize bool) {
+	defaultSize, _, nativeSize := aiImageDefaults(o, n)
+	current = n.Params.Size
+	if !hasImageInput {
+		current = cmpOr(current, defaultSize)
+	}
+	if n.Connection == "comfyui-ming" {
+		values = []string{"1024x1024", "2048x2048", "2560x1440", "1440x2560"}
+		labels = []string{"1024×1024", "2048×2048", "2560×1440", "1440×2560"}
+		if hasImageInput {
+			values = append([]string{""}, values...)
+			labels = append([]string{i18n.T("跟随输入图")}, labels...)
+		}
+		return values, labels, current, false
+	}
+	if m, ok := aiImageModelSpec(o, n); ok && len(m.ImageSizes) > 0 {
+		values = append([]string(nil), m.ImageSizes...)
+		labels = append([]string(nil), m.ImageSizes...)
+		if hasImageInput {
+			values = append([]string{""}, values...)
+			labels = append([]string{i18n.T("跟随输入图")}, labels...)
+		}
+		return values, labels, current, true
+	}
+	if compact {
+		values = []string{"1024x1024", "1536x1024", "1024x1536"}
+		labels = []string{"1024×1024", "1536×1024", "1024×1536"}
+		if defaultSize == "auto" || current == "auto" {
+			values = append([]string{"auto"}, values...)
+			labels = append([]string{i18n.T("自动")}, labels...)
+		}
+		if hasImageInput {
+			values = append([]string{""}, values...)
+			labels = append([]string{i18n.T("跟随输入图")}, labels...)
+		}
+		return values, labels, current, false
+	}
+	values = []string{"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
+	labels = translated("1024×1024 方形", "1536×1024 横向", "1024×1536 纵向", "1792×1024 宽屏", "1024×1792 竖屏")
+	if !strings.HasPrefix(n.Connection, "comfyui") || current == "auto" {
+		values = append([]string{"auto"}, values...)
+		labels = append([]string{i18n.T("自动")}, labels...)
+	}
+	if hasImageInput {
+		values = append([]string{""}, values...)
+		labels = append([]string{i18n.T("跟随输入图")}, labels...)
+	}
+	return values, labels, current, false
+}
+
+// aiImageAspectChoices returns the aspect-ratio selector values, labels, and
+// active value for an AIImage node. Only nodes with a connected image input
+// expose and default to "follow input image".
+func aiImageAspectChoices(o BoardOptions, n *whiteboard.AINode, compact, hasImageInput bool) (values, labels []string, current string) {
+	_, defaultAspect, _ := aiImageDefaults(o, n)
+	if compact {
+		values = []string{"1:1", "16:9", "9:16", "4:3", "3:4"}
+	} else {
+		values = []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}
+	}
+	current = n.Params.AspectRatio
+	if !hasImageInput {
+		current = cmpOr(current, defaultAspect)
+	}
+	if current != "" && !slices.Contains(values, current) {
+		values = append(values, current)
+	}
+	labels = append([]string(nil), values...)
+	if hasImageInput {
+		values = append([]string{""}, values...)
+		labels = append([]string{i18n.T("跟随输入图")}, labels...)
+	}
+	return values, labels, current
 }
 
 func (b *Board) aiParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
@@ -948,12 +1036,14 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
 		}
 	case whiteboard.AIImage:
-		values, labels, nativeSize := aiImageSizeChoices(o, n, false)
+		hasImageInput := b.Scene.AIHasImageInput(id)
+		values, labels, curSize, nativeSize := aiImageSizeChoices(o, n, false, hasImageInput)
+		aspectVals, aspectLabels, curAspect := aiImageAspectChoices(o, n, false, hasImageInput)
 		aiPropDivider(c, o)
 		aiPropSection(c, o, "生成参数")
 		ui.Row(c.Key("img-row-1")).Gap(12).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				if v := aiChoice(c, o, "size", "尺寸", p.Size, values, labels); v != p.Size {
+				if v := aiChoice(c, o, "size", "尺寸", curSize, values, labels); v != curSize {
 					set(func(p *whiteboard.AIParams) {
 						p.Size = v
 						if nativeSize {
@@ -963,7 +1053,7 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 				}
 			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				if v := aiChoice(c, o, "aspect", "画幅比例", p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}, []string{i18n.T("跟随输入图"), "1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}); v != p.AspectRatio {
+				if v := aiChoice(c, o, "aspect", "画幅比例", curAspect, aspectVals, aspectLabels); v != curAspect {
 					set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 				}
 			})
@@ -1170,7 +1260,7 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 	if model.NeedsDownload || model.Unavailable != "" {
 		return
 	}
-	_, _, wasNative := aiImageSizeChoices(o, n, false)
+	_, _, wasNative := aiImageDefaults(o, n)
 	b.updateAINode(o, id, func(node *whiteboard.AINode) {
 		if (node.Connection == "comfyui-media" || model.Connection == "comfyui-media") && (node.Connection != model.Connection || node.Model != model.Model) {
 			// Speech and music use different language codes; each model also
@@ -1212,6 +1302,9 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 		}
 		// A tier only some models offer (8K) falls back to the default.
 		if node.Role == whiteboard.AIImage && len(model.ImageSizes) > 0 && node.Params.Size != "" && !slices.Contains(model.ImageSizes, node.Params.Size) {
+			node.Params.Size = ""
+		}
+		if node.Role == whiteboard.AIImage && model.Connection == "comfyui-ming" && node.Params.Size != "" && !slices.Contains([]string{"1024x1024", "2048x2048", "2560x1440", "1440x2560"}, node.Params.Size) {
 			node.Params.Size = ""
 		}
 	})

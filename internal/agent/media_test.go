@@ -444,3 +444,24 @@ func TestSupportsMedia(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultImageSizingPerProvider(t *testing.T) {
+	cases := []struct {
+		protocol, vendor, model string
+		wantSize, wantAspect    string
+	}{
+		{Gemini, "google", "gemini-3-pro-image", "1K", "1:1"},
+		{Gemini, "google", GeminiNanoBanana3, "1K", "1:1"},
+		{Gemini, "google", "imagen-3.0-generate-002", "1024x1024", "1:1"},
+		{Media, "openai-media", "gpt-image-1", "auto", "1:1"},
+		{Media, "openai-media", "dall-e-3", "1024x1024", "1:1"},
+		{Responses, "openai", "gpt-5", "auto", "1:1"},
+		{Chat, "custom", "flux-dev", "1024x1024", "1:1"},
+	}
+	for _, tc := range cases {
+		size, aspect := DefaultImageSizing(tc.protocol, tc.vendor, tc.model)
+		if size != tc.wantSize || aspect != tc.wantAspect {
+			t.Errorf("DefaultImageSizing(%q, %q, %q) = (%q, %q), want (%q, %q)", tc.protocol, tc.vendor, tc.model, size, aspect, tc.wantSize, tc.wantAspect)
+		}
+	}
+}

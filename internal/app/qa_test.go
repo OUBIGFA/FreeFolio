@@ -67,6 +67,7 @@ func reply(text string) func(agent.Request) agent.Message {
 func qaApp(t *testing.T, model *scripted) (*App, *ui.Tester) {
 	a, tt := newTestApp(t)
 	setupOneBot(a, "sk-test")
+	a.prefs.AI.NoAutoRename = true
 	a.qa.sync = true
 	a.qa.provider = func(s agent.Settings) agent.Provider {
 		if s.APIKey != "sk-test" || s.Model != "test-model" || s.BaseURL != "https://api.openai.com/v1" {

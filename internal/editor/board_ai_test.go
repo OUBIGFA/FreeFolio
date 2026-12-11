@@ -966,3 +966,99 @@ func TestSwitchingModelDropsUnsupportedImageTier(t *testing.T) {
 		}
 	}
 }
+
+func TestImageNodeDefaultsToProviderWithoutInputAndFollowsInputWhenConnected(t *testing.T) {
+	cases := []struct {
+		name       string
+		model      BoardAIModel
+		wantSize   string
+		wantAspect string
+	}{
+		{
+			name:       "gemini native default",
+			model:      BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", ImageSizes: []string{"1K", "2K", "4K"}, DefaultSize: "1K", DefaultAspectRatio: "1:1"},
+			wantSize:   "1K",
+			wantAspect: "1:1",
+		},
+		{
+			name:       "openai gpt-image default",
+			model:      BoardAIModel{Connection: "openai", Model: "gpt-image-1", DefaultSize: "auto", DefaultAspectRatio: "1:1"},
+			wantSize:   "自动",
+			wantAspect: "1:1",
+		},
+		{
+			name:       "comfyui ming default",
+			model:      BoardAIModel{Connection: "comfyui-ming", Model: "ming-design", DefaultSize: "2048x2048", DefaultAspectRatio: "1:1"},
+			wantSize:   "2048×2048",
+			wantAspect: "1:1",
+		},
+		{
+			name:       "unknown provider universal fallback",
+			model:      BoardAIModel{Connection: "custom", Model: "custom-img"},
+			wantSize:   "1024×1024",
+			wantAspect: "1:1",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := NewBoard(whiteboard.NewScene())
+			o := BoardOptions{AI: &BoardAI{
+				Models:  func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{tc.model} },
+				Default: func(whiteboard.AIRole) BoardAIModel { return tc.model },
+			}}
+			id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{}, o)
+
+			render := func(compact bool) *ui.Tester {
+				tt := ui.NewTester(func(c *ui.Context) {
+					o.Theme = c.Theme()
+					n := whiteboard.AINodeOf(b.Scene.ElementByID(id))
+					ui.Column(c).Width(360).Children(func() {
+						if compact {
+							b.aiInlineParams(c, o, id, n, false)
+						} else {
+							b.aiParamsFields(c, o, id, n)
+						}
+					})
+				}, 600, 600)
+				tt.Frame()
+				return tt
+			}
+
+			// Without an image input, neither control shows "跟随输入图";
+			// both display the provider or universal default.
+			tt := render(true)
+			if tt.HasText("跟随输入图") {
+				t.Fatalf("text-to-image should not show 跟随输入图: %q", tt.Texts())
+			}
+			sizeBtn, ok := tt.AccessByRole(ui.RolePopUpButton, "尺寸")
+			if !ok || sizeBtn.Value != tc.wantSize {
+				t.Fatalf("size trigger value = %q (ok=%v), want %q", sizeBtn.Value, ok, tc.wantSize)
+			}
+			ratioBtn, ok := tt.AccessByRole(ui.RolePopUpButton, "画幅比例")
+			if !ok || ratioBtn.Value != tc.wantAspect {
+				t.Fatalf("aspect trigger value = %q (ok=%v), want %q", ratioBtn.Value, ok, tc.wantAspect)
+			}
+
+			// Connecting an image element automatically switches both defaults
+			// to "跟随输入图" without mutating explicit user selections.
+			imgEl := whiteboard.NewElement(whiteboard.KindImage, -200, 0, 120, 120)
+			imgEl.FileID = "ref.png"
+			b.Scene.Elements = append(b.Scene.Elements, imgEl)
+			if err := b.Connect(o, imgEl.ID, id, "image.0"); err != nil {
+				t.Fatalf("connect image: %v", err)
+			}
+			ttConnected := render(true)
+			sizeBtn, _ = ttConnected.AccessByRole(ui.RolePopUpButton, "尺寸")
+			ratioBtn, _ = ttConnected.AccessByRole(ui.RolePopUpButton, "画幅比例")
+			if sizeBtn.Value != "跟随输入图" || ratioBtn.Value != "跟随输入图" {
+				t.Fatalf("connected image node should default to 跟随输入图: size=%q ratio=%q", sizeBtn.Value, ratioBtn.Value)
+			}
+
+			// Settings panel matches the same connected vs unconnected rule.
+			ttPanel := render(false)
+			if !ttPanel.HasText("跟随输入图") {
+				t.Fatalf("connected settings panel missing 跟随输入图: %q", ttPanel.Texts())
+			}
+		})
+	}
+}

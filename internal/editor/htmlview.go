@@ -119,7 +119,7 @@ func (e *Editor) htmlPreview(id, src string, width float32, o Options) *htmlBox 
 // watchHTML notes the HTML block the caret is in, which shows its source.
 func (e *Editor) watchHTML() {
 	e.htmlEditing = ""
-	if !e.focused || e.printing || e.ReadOnly {
+	if !e.focused || e.printing || e.ReadOnly || e.pendingGap != nil {
 		return
 	}
 	if leaf := e.Engine.LeafAt(e.Caret); leaf.Block.Kind == "raw" && e.Anchor >= leaf.Start && e.Anchor <= leaf.End {

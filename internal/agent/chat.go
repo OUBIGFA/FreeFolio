@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -272,14 +273,26 @@ func apiError(res *http.Response, secrets ...string) error {
 	msg := strings.TrimSpace(string(data))
 	if json.Unmarshal(data, &body) == nil && len(body.Error) > 0 {
 		var e struct {
-			Message string `json:"message"`
-			Code    string `json:"code"`
-			Param   string `json:"param"`
+			Message string          `json:"message"`
+			Code    json.RawMessage `json:"code"`
+			Status  string          `json:"status"`
+			Param   string          `json:"param"`
 		}
 		var s string
 		if json.Unmarshal(body.Error, &e) == nil && e.Message != "" {
 			msg = e.Message
-			out.Code, out.Param, out.Shape = e.Code, e.Param, "error"
+			code := ""
+			if len(e.Code) > 0 {
+				if json.Unmarshal(e.Code, &code) != nil {
+					code = strings.TrimSpace(string(e.Code))
+				}
+			}
+			if code == "" || (e.Status != "" && code == strconv.Itoa(res.StatusCode)) {
+				if e.Status != "" {
+					code = e.Status
+				}
+			}
+			out.Code, out.Param, out.Shape = code, e.Param, "error"
 		} else if json.Unmarshal(body.Error, &s) == nil {
 			msg = s
 		}

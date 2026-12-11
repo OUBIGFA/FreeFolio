@@ -463,6 +463,25 @@ func (s *Scene) AIInputs(id string) []AIInput {
 	return out
 }
 
+// AIHasImageInput reports whether node id has at least one live non-mask image
+// input connected. Image generation nodes only default size and aspect ratio
+// to "follow input image" when this is true.
+func (s *Scene) AIHasImageInput(id string) bool {
+	n := AINodeOf(s.ElementByID(id))
+	if n == nil {
+		return false
+	}
+	for _, sl := range AISlots(s.AIInputNode(n)) {
+		if sl.Disabled || sl.Type != AITypeImage || sl.Group == "mask" {
+			continue
+		}
+		if from := s.AILinkSource(n, sl.Name); from != nil && from.ID != id {
+			return true
+		}
+	}
+	return false
+}
+
 // frameText is the text inside a frame, top to bottom, as annotations for
 // the picture of its region.
 func (s *Scene) frameText(id string) string {

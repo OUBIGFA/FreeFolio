@@ -30,6 +30,7 @@ type oneBotConversation struct {
 	ID           string            `json:"id"`
 	SpaceID      string            `json:"space"`
 	Title        string            `json:"title"`
+	TitleSource  string            `json:"titleSource,omitempty"`
 	Preview      string            `json:"preview,omitempty"`
 	Created      time.Time         `json:"created"`
 	Updated      time.Time         `json:"updated"`
@@ -259,12 +260,17 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 		savedTurns[i] = st
 	}
 
+	title := s.title
+	if title == "" {
+		title = oneBotConversationTitle(s.turns)
+	}
 	conv := oneBotConversation{
 		AssistantID:  s.assistantID,
 		Version:      oneBotConversationVersion,
 		ID:           s.id,
 		SpaceID:      spaceID,
-		Title:        oneBotConversationTitle(s.turns),
+		Title:        title,
+		TitleSource:  s.titleSource,
 		Preview:      oneBotConversationPreview(s.turns),
 		Created:      s.created,
 		Updated:      s.updated,
@@ -495,6 +501,8 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	loaded := &qaSession{
 		assistantID:  conv.AssistantID,
 		id:           conv.ID,
+		title:        conv.Title,
+		titleSource:  conv.TitleSource,
 		spaceID:      spaceID,
 		created:      conv.Created,
 		updated:      conv.Updated,
@@ -507,7 +515,15 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	if loaded.contextStart == 0 {
 		recomputeContextStart(loaded)
 	}
+	if loaded.title != "" && loaded.titleSource == "" {
+		if derived := oneBotConversationTitle(turns); derived != "" && loaded.title != derived {
+			loaded.titleSource = "manual"
+		} else {
+			loaded.title = ""
+		}
+	}
 	ob.sessions[spaceID] = loaded
+	ob.cancelInlineRenameConversation()
 	ob.editTask = nil
 	ob.editMode = false
 	ob.editFollow = false
@@ -522,6 +538,7 @@ func (ob *qaState) deleteOneBotConversation(spaceID, id string) {
 	if !isSafeOneBotID(id) {
 		return
 	}
+	ob.cancelConversationRename(id)
 	if dir := ob.oneBotConversationDir(); dir != "" {
 		if err := os.Remove(filepath.Join(dir, id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			ob.host.notify("%s", i18n.T("无法删除历史记录：")+err.Error())
@@ -568,6 +585,7 @@ func (ob *qaState) clearOneBotConversations(spaceID string) {
 	deleted := map[string]bool{}
 	var firstErr error
 	for _, id := range ids {
+		ob.cancelConversationRename(id)
 		if dir != "" {
 			if err := os.Remove(filepath.Join(dir, id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
 				if firstErr == nil {
@@ -643,6 +661,8 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 	t := c.Theme()
 	if c.Shortcut(0, ui.KeyEscape) {
 		switch {
+		case ob.renameEditID != "":
+			ob.cancelInlineRenameConversation()
 		case ob.historyConfirmClear:
 			ob.historyConfirmClear = false
 		case ob.historyQuery != "":
@@ -777,6 +797,8 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 			c := row.Context
 			item := items[row.Index]
 			isCurrent := s != nil && s.id == item.ID && len(s.turns) > 0
+			renaming := ob.isRenamingConversation(item.ID)
+			editing := !ob.renameActive && ob.renameEditID == item.ID
 			title := item.Title
 			if title == "" {
 				title = i18n.T("未命名对话")
@@ -793,6 +815,31 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 					bg = hoverFill(t)
 				}
 				card.Background(bg).Children(func() {
+					if editing {
+						ui.Row(c.Key("rename-edit")).Grow(1).MinWidth(0).Gap(8).Padding(4, 4).AlignItems(ui.Center).Children(func() {
+							input := ui.TextInput(c.Key("input"), &ob.renameEditText).Grow(1).MinWidth(0).Height(28).Padding(4, 8).
+								Placeholder(i18n.T("输入任务名称")).Label(i18n.T("任务名称"))
+							if !ob.renameEditFocused {
+								input.Focus()
+							}
+							left := ob.renameEditFocused && !input.Focused()
+							if input.Focused() {
+								ob.renameEditFocused = true
+							}
+							saveBtn := quietOneBotAction(c, "save", i18n.T("保存"))
+							cancelBtn := quietOneBotAction(c, "cancel", i18n.T("取消"))
+							switch {
+							case cancelBtn.Clicked():
+								ob.cancelInlineRenameConversation()
+								return
+							case saveBtn.Clicked(), input.Submitted(), left && !cancelBtn.Focused() && !cancelBtn.Hovered():
+								ob.applyManualConversationTitle(spaceID, item.ID, ob.renameEditText)
+								ob.cancelInlineRenameConversation()
+								return
+							}
+						})
+						return
+					}
 					body := ui.Column(c.Key("open")).Grow(1).MinWidth(0).Gap(4).Padding(8, 8).Radius(8).
 						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(title)
 					if isCurrent {
@@ -809,6 +856,45 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 					})
 					if body.Clicked() {
 						ob.openOneBotConversation(spaceID, item.ID)
+					}
+
+					aiBtn := ui.Box(c.Key("ai-rename")).Size(28, 28).Radius(8).Center().Shrink(0).
+						Focusable().Role(ui.RoleButton).Disabled(renaming).
+						Label(i18n.T("AI 重命名：") + title).Tooltip(i18n.T("用 AI 重命名任务"))
+					if !renaming {
+						aiBtn.Cursor(ui.CursorPointer)
+						revealOnIntent(card, aiBtn)
+					}
+					aiInk := t.TextMuted.Alpha(0.65)
+					if !renaming && (aiBtn.Hovered() || aiBtn.FocusVisible()) {
+						aiBtn.Background(hoverFill(t))
+						aiInk = t.Text
+					}
+					aiBtn.Children(func() {
+						if renaming {
+							ui.Spinner(c).Size(12, 12)
+						} else {
+							ui.Icon(c, iconSparkles).FontSize(14).TextColor(aiInk)
+						}
+					})
+					if aiBtn.Clicked() {
+						ob.renameOneBotConversationWithAI(spaceID, item.ID, true, agent.Settings{})
+					}
+
+					editBtn := ui.Box(c.Key("rename")).Size(28, 28).Radius(8).Center().Shrink(0).
+						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
+						Label(i18n.T("重命名：") + title).Tooltip(i18n.T("手动重命名"))
+					revealOnIntent(card, editBtn)
+					editInk := t.TextMuted.Alpha(0.65)
+					if editBtn.Hovered() || editBtn.FocusVisible() {
+						editBtn.Background(hoverFill(t))
+						editInk = t.Text
+					}
+					editBtn.Children(func() {
+						ui.Icon(c, iconPencil).FontSize(14).TextColor(editInk)
+					})
+					if editBtn.Clicked() {
+						ob.beginInlineRenameConversation(item.ID, title, false)
 					}
 
 					del := ui.Box(c.Key("delete")).Size(28, 28).Radius(8).Center().Shrink(0).
