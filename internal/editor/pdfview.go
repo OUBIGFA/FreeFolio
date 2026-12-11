@@ -1186,7 +1186,8 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 						active := item.page == v.CurrentPage
 						row := ui.Row(c.Key(fmt.Sprintf("pdf-out:%d", i))).Height(30).
 							Padding(0, 12, 0, float32(8+item.depth*12)).Gap(8).Radius(8).
-							AlignItems(ui.Center).Cursor(ui.CursorPointer).Tooltip(item.title)
+							AlignItems(ui.Center).Cursor(ui.CursorPointer)
+						tooltipIfTruncated(row, item.title)
 						if active {
 							row.Background(t.Accent.Alpha(0.13))
 						} else if row.Hovered() {

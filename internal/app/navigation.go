@@ -463,7 +463,8 @@ func (p *navigationPanel) tools(c *ui.Context) {
 		ui.Spacer(c).MinWidth(0)
 		// Let the menu label yield space before the fixed expand button reaches the edge.
 		workflows := ui.ButtonBase(c.Key("workflows")).Height(28).Padding(0, 8).Radius(controlRadius).MinWidth(0).Shrink(1).
-			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("常用入口")).Tooltip(i18n.T("常用入口"))
+			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("常用入口"))
+		tooltipIfTruncated(workflows, i18n.T("常用入口"))
 		wInk := t.TextMuted
 		if workflows.Hovered() || workflows.FocusVisible() {
 			workflows.Background(hoverFill(t))
@@ -560,166 +561,170 @@ func (p *navigationPanel) view(c *ui.Context) {
 	p.refresh(c)
 	p.revealPending()
 	t := c.Theme()
-	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(12, 16).Gap(8).Children(func() {
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T("笔记列表")).FontSize(15).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, fmt.Sprint(len(p.items))).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
-			ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
-				iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
-					m.Submenu(i18n.T("排序方式"), func(sub *ui.Menu) {
-						sp := p.host.navigationSpace()
-						current := p.effectiveSort(sp)
-						inherited := ""
-						if sp != nil {
-							inherited = inheritedNoteSort(sp.SortBy)
-						}
-						for _, v := range []struct{ id, label string }{{"manual", "手动排序"}, {"modified", "最近修改"}, {"oldest", "最早修改"}, {"created", "最近创建"}, {"created-oldest", "最早创建"}, {"name", "标题 A–Z"}, {"name-desc", "标题 Z–A"}} {
-							if sub.Item(i18n.T(v.label)).Checked(current == v.id).Chosen() {
-								if v.id == inherited {
-									p.sort = ""
-								} else {
-									p.sort = v.id
+	// Keep horizontal padding inside the scroll containers so their overlay
+	// scrollbars sit in the right margin rather than over row fills or text.
+	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(12, 0).Gap(8).Children(func() {
+		ui.Column(c.Key("note-list-head")).PaddingX(16).Gap(8).Children(func() {
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, i18n.T("笔记列表")).FontSize(15).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+				ui.Text(c, fmt.Sprint(len(p.items))).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
+				ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
+					iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+						m.Submenu(i18n.T("排序方式"), func(sub *ui.Menu) {
+							sp := p.host.navigationSpace()
+							current := p.effectiveSort(sp)
+							inherited := ""
+							if sp != nil {
+								inherited = inheritedNoteSort(sp.SortBy)
+							}
+							for _, v := range []struct{ id, label string }{{"manual", "手动排序"}, {"modified", "最近修改"}, {"oldest", "最早修改"}, {"created", "最近创建"}, {"created-oldest", "最早创建"}, {"name", "标题 A–Z"}, {"name-desc", "标题 Z–A"}} {
+								if sub.Item(i18n.T(v.label)).Checked(current == v.id).Chosen() {
+									if v.id == inherited {
+										p.sort = ""
+									} else {
+										p.sort = v.id
+									}
 								}
 							}
-						}
-					})
-					m.Submenu(i18n.T("筛选"), func(sub *ui.Menu) {
-						for _, v := range []struct{ id, label string }{{"", "全部"}, {"pinned", "置顶"}, {"tagged", "有标签"}, {"untagged", "无标签"}} {
-							if sub.Item(i18n.T(v.label)).Checked(p.filter == v.id).Chosen() {
-								p.filter = v.id
+						})
+						m.Submenu(i18n.T("筛选"), func(sub *ui.Menu) {
+							for _, v := range []struct{ id, label string }{{"", "全部"}, {"pinned", "置顶"}, {"tagged", "有标签"}, {"untagged", "无标签"}} {
+								if sub.Item(i18n.T(v.label)).Checked(p.filter == v.id).Chosen() {
+									p.filter = v.id
+								}
 							}
+						})
+						if m.Item(i18n.T("紧凑列表")).Checked(p.host.preferences().NoteListCompact).Chosen() {
+							p.host.preferences().NoteListCompact = !p.host.preferences().NoteListCompact
+							p.host.savePrefs()
 						}
 					})
-					if m.Item(i18n.T("紧凑列表")).Checked(p.host.preferences().NoteListCompact).Chosen() {
-						p.host.preferences().NoteListCompact = !p.host.preferences().NoteListCompact
-						p.host.savePrefs()
+					if p.three {
+						if iconButton(c, "collapse-note-list", p.toggleIcon(false), i18n.T("收起笔记列表"), i18n.T("收起笔记列表"), false).Shrink(0).Clicked() {
+							p.collapseColumn()
+						}
 					}
 				})
-				if p.three {
-					if iconButton(c, "collapse-note-list", p.toggleIcon(false), i18n.T("收起笔记列表"), i18n.T("收起笔记列表"), false).Shrink(0).Clicked() {
-						p.collapseColumn()
-					}
-				}
 			})
-		})
-		ui.Row(c.Key("note-list-search-row")).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表")).Grow(1).MinWidth(0)
-			if p.query != "" {
-				if iconButton(c, "clear-search", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
-					p.query = ""
-					if cur := p.host.navigationCurrent(); cur != "" {
-						p.locate(cur)
-					}
-				}
-			}
-		})
-		label := i18n.T("全部文件夹")
-		if p.folder == "." {
-			label = i18n.T("根目录")
-		} else if p.folder != "" {
-			label = p.folder
-		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			// The list's scope, not a note: a caption line with no fill, a muted
-			// "文件夹" before the folder's name, its chevron right after the
-			// name, and a hairline under it parting it from the rows.
-			fb := ui.ButtonBase(c.Key("folder")).Height(30).Grow(1).MinWidth(0).Padding(0, 4).
-				Gap(6).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label).
-				BorderWidth(0, 0, 1, 0).BorderColor(listDivider(t))
-			ink := t.TextMuted
-			if p.folder != "" {
-				ink = t.Text
-			}
-			if fb.Hovered() || fb.FocusVisible() {
-				ink = t.Accent
-			}
-			fb.Children(func() {
-				ui.Icon(c, iconFolder).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-				ui.Text(c, i18n.T("文件夹")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
-				// After the "文件夹" caption, all folders read as "全部".
-				shown := label
-				if p.folder == "" {
-					shown = i18n.T("全部")
-				}
-				ui.Text(c, shown).FontSize(12.5).FontWeight(600).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
-				ui.Icon(c, iconChevronDown).FontSize(11).TextColor(ink).Shrink(0)
-				ui.Spacer(c)
-			}).Menu(func(m *ui.Menu) {
-				if m.Item(i18n.T("全部文件夹")).Checked(p.folder == "").Chosen() {
-					p.selectFolder("")
-				}
-				if m.Item(i18n.T("根目录")).Checked(p.folder == ".").Chosen() {
-					p.selectFolder(".")
-				}
-				folders := map[string]bool{}
-				for _, item := range p.all {
-					for dir := path.Dir(item.Path); dir != "." && dir != ""; dir = path.Dir(dir) {
-						folders[dir] = true
-					}
-				}
-				for _, dir := range p.host.navigationFolders() {
-					if dir != "" && dir != "." {
-						folders[dir] = true
-					}
-				}
-				var paths []string
-				for dir := range folders {
-					paths = append(paths, dir)
-				}
-				slices.Sort(paths)
-				if len(paths) > 0 {
-					m.Separator()
-				}
-				for _, dir := range paths {
-					if m.Item(dir).Checked(p.folder == dir).Chosen() {
-						p.selectFolder(dir)
-					}
-				}
-			})
-			if (p.tag != "" || p.filter != "" || p.query != "") && (len(p.items) > 0 || !p.loaded) {
-				if quietTextButton(c, "clear", i18n.T("清除筛选")).Clicked() {
-					p.query, p.tag, p.filter = "", "", ""
-					if cur := p.host.navigationCurrent(); cur != "" {
-						p.locate(cur)
-					}
-				}
-			}
-		})
-		if p.tag != "" || p.filter != "" {
-			ui.Row(c.Key("active-filters")).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
-				chip := func(key, text string, onClear func()) {
-					b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 8).Radius(controlRadius).Gap(4).
-						AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Background(navigationFill(t)).
-						Label(i18n.T("清除筛选") + " " + text).Tooltip(i18n.T("清除筛选"))
-					if b.Hovered() || b.FocusVisible() {
-						b.Background(t.Accent.Alpha(0.18))
-					}
-					b.Children(func() {
-						ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
-						ui.Icon(c, iconX).FontSize(11).TextColor(t.Accent).Shrink(0)
-					})
-					if b.Clicked() {
-						onClear()
+			ui.Row(c.Key("note-list-search-row")).Gap(4).AlignItems(ui.Center).Children(func() {
+				ui.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表")).Grow(1).MinWidth(0)
+				if p.query != "" {
+					if iconButton(c, "clear-search", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
+						p.query = ""
 						if cur := p.host.navigationCurrent(); cur != "" {
 							p.locate(cur)
 						}
 					}
 				}
-				if p.tag != "" {
-					chip("chip-tag", "#"+p.tag, func() { p.tag = "" })
+			})
+			label := i18n.T("全部文件夹")
+			if p.folder == "." {
+				label = i18n.T("根目录")
+			} else if p.folder != "" {
+				label = p.folder
+			}
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+				// The list's scope, not a note: a caption line with no fill, a muted
+				// "文件夹" before the folder's name, its chevron right after the
+				// name, and a hairline under it parting it from the rows.
+				fb := ui.ButtonBase(c.Key("folder")).Height(30).Grow(1).MinWidth(0).Padding(0, 4).
+					Gap(6).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label).
+					BorderWidth(0, 0, 1, 0).BorderColor(listDivider(t))
+				ink := t.TextMuted
+				if p.folder != "" {
+					ink = t.Text
 				}
-				if p.filter != "" {
-					filterLabel := map[string]string{
-						"pinned":   i18n.T("置顶"),
-						"tagged":   i18n.T("有标签"),
-						"untagged": i18n.T("无标签"),
-					}[p.filter]
-					if filterLabel != "" {
-						chip("chip-filter", filterLabel, func() { p.filter = "" })
+				if fb.Hovered() || fb.FocusVisible() {
+					ink = t.Accent
+				}
+				fb.Children(func() {
+					ui.Icon(c, iconFolder).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+					ui.Text(c, i18n.T("文件夹")).FontSize(11.5).TextColor(t.TextMuted).Shrink(0)
+					// After the "文件夹" caption, all folders read as "全部".
+					shown := label
+					if p.folder == "" {
+						shown = i18n.T("全部")
+					}
+					ui.Text(c, shown).FontSize(12.5).FontWeight(600).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
+					ui.Icon(c, iconChevronDown).FontSize(11).TextColor(ink).Shrink(0)
+					ui.Spacer(c)
+				}).Menu(func(m *ui.Menu) {
+					if m.Item(i18n.T("全部文件夹")).Checked(p.folder == "").Chosen() {
+						p.selectFolder("")
+					}
+					if m.Item(i18n.T("根目录")).Checked(p.folder == ".").Chosen() {
+						p.selectFolder(".")
+					}
+					folders := map[string]bool{}
+					for _, item := range p.all {
+						for dir := path.Dir(item.Path); dir != "." && dir != ""; dir = path.Dir(dir) {
+							folders[dir] = true
+						}
+					}
+					for _, dir := range p.host.navigationFolders() {
+						if dir != "" && dir != "." {
+							folders[dir] = true
+						}
+					}
+					var paths []string
+					for dir := range folders {
+						paths = append(paths, dir)
+					}
+					slices.Sort(paths)
+					if len(paths) > 0 {
+						m.Separator()
+					}
+					for _, dir := range paths {
+						if m.Item(dir).Checked(p.folder == dir).Chosen() {
+							p.selectFolder(dir)
+						}
+					}
+				})
+				if (p.tag != "" || p.filter != "" || p.query != "") && (len(p.items) > 0 || !p.loaded) {
+					if quietTextButton(c, "clear", i18n.T("清除筛选")).Clicked() {
+						p.query, p.tag, p.filter = "", "", ""
+						if cur := p.host.navigationCurrent(); cur != "" {
+							p.locate(cur)
+						}
 					}
 				}
 			})
-		}
+			if p.tag != "" || p.filter != "" {
+				ui.Row(c.Key("active-filters")).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+					chip := func(key, text string, onClear func()) {
+						b := ui.ButtonBase(c.Key(key)).Height(24).Padding(0, 8).Radius(controlRadius).Gap(4).
+							AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Background(navigationFill(t)).
+							Label(i18n.T("清除筛选") + " " + text).Tooltip(i18n.T("清除筛选"))
+						if b.Hovered() || b.FocusVisible() {
+							b.Background(t.Accent.Alpha(0.18))
+						}
+						b.Children(func() {
+							ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(t.Accent).SingleLine()
+							ui.Icon(c, iconX).FontSize(11).TextColor(t.Accent).Shrink(0)
+						})
+						if b.Clicked() {
+							onClear()
+							if cur := p.host.navigationCurrent(); cur != "" {
+								p.locate(cur)
+							}
+						}
+					}
+					if p.tag != "" {
+						chip("chip-tag", "#"+p.tag, func() { p.tag = "" })
+					}
+					if p.filter != "" {
+						filterLabel := map[string]string{
+							"pinned":   i18n.T("置顶"),
+							"tagged":   i18n.T("有标签"),
+							"untagged": i18n.T("无标签"),
+						}[p.filter]
+						if filterLabel != "" {
+							chip("chip-filter", filterLabel, func() { p.filter = "" })
+						}
+					}
+				})
+			}
+		})
 		if p.tagsMode {
 			p.tags(c)
 			return
@@ -736,7 +741,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 			hasFilter := p.query != "" || p.tag != "" || p.filter != ""
 			sp := p.host.navigationSpace()
 			canCreate := sp != nil && !sp.IsExternal()
-			ui.Column(c.Key("note-list-empty")).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Column(c.Key("note-list-empty")).Padding(24, 28).Gap(12).AlignItems(ui.Center).Children(func() {
 				switch {
 				case hasFilter:
 					ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
@@ -771,7 +776,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 		// Separate hover and selection fills without shrinking the row hit areas.
 		// Rows are parted by 8 of room with a faint hairline in its middle,
 		// which steps aside beside a filled row so the fill alone shows.
-		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).ItemKey(func(i int) any { return p.items[i].Path })
+		list := ui.List(c.Key("items"), &p.list, len(p.items)).Grow(1).MinHeight(0).Padding(0, 16).ItemKey(func(i int) any { return p.items[i].Path })
 		filledRow := -1
 		list.Rows(func(row ui.ListRow) {
 			item := p.items[row.Index]
@@ -981,7 +986,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 
 func (p *navigationPanel) selection(c *ui.Context) {
 	t := c.Theme()
-	ui.Row(c).Background(t.SurfaceHover).Radius(controlRadius).Padding(4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c).Margin(0, 16).Background(t.SurfaceHover).Radius(controlRadius).Padding(4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprintf(i18n.T("已选择 %d 项"), len(p.picked))).FontSize(13).Grow(1).MinWidth(0)
 		iconButton(c, "batch-actions", iconEllipsis, i18n.T("批量操作"), i18n.T("批量操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
 			var paths []string
@@ -1052,7 +1057,7 @@ func (p *navigationPanel) tags(c *ui.Context) {
 	}
 	t := c.Theme()
 	tags := p.host.liveIndex().PropertyTagsIn(sp.ID)
-	ui.Scroll(c.Key("tags")).Grow(1).MinHeight(0).Gap(4).Children(func() {
+	ui.Scroll(c.Key("tags")).Grow(1).MinHeight(0).Padding(0, 16).Gap(4).Children(func() {
 		if len(tags) == 0 {
 			ui.Column(c).Padding(24, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconHash).FontSize(18).TextColor(t.TextMuted)

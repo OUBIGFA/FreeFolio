@@ -429,7 +429,7 @@ func (p *publishingPanel) view(c *ui.Context) {
 	styledFloatingModal(c, "publishing", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(960, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "publishing-head", headIcon, titleText, drag, pin, nil, func() { p.open = false })
-			ui.Scroll(c.Key("publishing-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+			ui.Scroll(c.Key("publishing-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				modalCard(c, "publishing-config").Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("标题")).Grow(1).MinWidth(0)

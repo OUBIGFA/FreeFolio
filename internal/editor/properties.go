@@ -605,7 +605,7 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 	row.Children(func() {
 		e.propertyTypeControl(c, p, editable)
 		if !editable {
-			ui.Text(c, p.key).Width(keyWidth).Shrink(0).PaddingStart(12).FontSize(13).TextColor(pg.Caption).SingleLine().Tooltip(p.key)
+			tooltipIfTruncated(ui.Text(c, p.key).Width(keyWidth).Shrink(0).PaddingStart(12).FontSize(13).TextColor(pg.Caption).SingleLine(), p.key)
 		} else {
 			ui.Row(c).Width(keyWidth).Shrink(0).Children(func() {
 				e.propsField(c, "key:"+p.key, p.key, i18n.T("属性名"), func(name string) { e.renameProperty(i, name) }).
@@ -669,7 +669,7 @@ func (e *Editor) propertyValue(c *ui.Context, i int, p property, editable bool) 
 				}
 			})
 		default:
-			ui.Text(c, value).PaddingStart(12).FontSize(13).TextColor(t.Text).SingleLine().Shrink(1).MinWidth(0).Tooltip(value)
+			tooltipIfTruncated(ui.Text(c, value).PaddingStart(12).FontSize(13).TextColor(t.Text).SingleLine().Shrink(1).MinWidth(0), value)
 			e.propertyLinkButton(c, value)
 		}
 		return
@@ -801,7 +801,7 @@ func tagChip(c *ui.Context, text string, remove func()) ui.Element {
 	if remove != nil {
 		end = 3
 	}
-	chip := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 8).Radius(8).Background(t.Text.Alpha(0.06)).MaxWidthPercent(100).Shrink(0).Tooltip(text)
+	chip := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 8).Radius(8).Background(t.Text.Alpha(0.06)).MaxWidthPercent(100).Shrink(0)
 	chip.Children(func() {
 		ui.Text(c, text).FontSize(13).TextColor(t.Text).MinWidth(0).Shrink(1).Wrap()
 		if remove == nil {

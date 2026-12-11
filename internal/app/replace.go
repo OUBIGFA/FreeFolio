@@ -302,7 +302,7 @@ func (a *App) replaceView(c *ui.Context) {
 			for _, hit := range hits {
 				total += hit.Count
 			}
-			ui.Scroll(c.Key("replace-hits")).Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("replace-hits")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 				ui.Column(c).Gap(4).Children(func() {
 					switch {
 					case r.opts.Regex && r.find != "" && r.findMatcher().Err() != nil:

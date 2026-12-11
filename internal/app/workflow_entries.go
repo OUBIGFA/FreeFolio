@@ -71,7 +71,7 @@ func (p *workflowPanel) view(c *ui.Context) {
 					order = append(order, action.id)
 				}
 			}
-			ui.Scroll(c.Key("workflow-entries-body")).Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("workflow-entries-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 				modalCard(c, "workflow-entries-list").Gap(0).Children(func() {
 					for i, id := range order {
 						if i > 0 {

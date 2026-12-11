@@ -917,6 +917,106 @@ func TestNavigationNoteListNoRowTooltip(t *testing.T) {
 	}
 }
 
+// When the note list overflows, its vertical scrollbar must sit in the right
+// margin without overlapping row content or pinned/selected/hovered fills.
+func TestNavigationNoteListScrollbarClearsRowsAndFills(t *testing.T) {
+	snapDir := os.Getenv("FREEFOLIO_SNAPSHOT")
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprintf("dark=%t", dark), func(t *testing.T) {
+			a, tt := newTestApp(t)
+			sp := a.state.ActiveSpace()
+			for i := 1; i <= 24; i++ {
+				rel := fmt.Sprintf("Note%02d.md", i)
+				if err := writeNative(sp.Root, rel, fmt.Sprintf("# Note %02d\n\nSummary text for item %02d.", i, i)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			sp.Pin("Note01.md", 0)
+			sp.Pin("Note02.md", 1)
+			a.refreshTree()
+			a.refreshSearch()
+			tt.SetSize(1600, 760)
+			tt.SetDark(dark)
+			a.open("Note01.md")
+			settle(tt)
+
+			searchRect, ok := tt.Find("搜索当前列表")
+			if !ok {
+				t.Fatal("note list search input not found")
+			}
+			pin1, ok := tt.Find("打开笔记 Note01")
+			if !ok {
+				t.Fatal("pinned note row Note01 not found")
+			}
+			pin2, ok := tt.Find("打开笔记 Note02")
+			if !ok {
+				t.Fatal("pinned note row Note02 not found")
+			}
+			// Row width must match the header/search input horizontally.
+			if pin1.X != searchRect.X || pin1.W != searchRect.W {
+				t.Fatalf("row horizontal bounds [%g, %g] != search [%g, %g]", pin1.X, pin1.X+pin1.W, searchRect.X, searchRect.X+searchRect.W)
+			}
+			// Move pointer onto Note02 so both its hover fill and the list's overlay scrollbar show.
+			tt.Move(pin2.X+pin2.W/2, pin2.Y+pin2.H/2)
+			settle(tt)
+
+			img := tt.Image()
+			// Background of the note-list panel sits to the left of the row.
+			panelBg := img.RGBAAt(int(pin1.X)-6, int(pin1.Y+pin1.H/2))
+			// Inside the row's right margin (between row fill and scrollbar thumb),
+			// the 4 DIP gap before the 12 DIP scrollbar track must stay panelBg.
+			gapX := int(pin1.X + pin1.W + 2)
+			if got := img.RGBAAt(gapX, int(pin1.Y+pin1.H/2)); got != panelBg {
+				t.Fatalf("expected clean panel background at x=%d between row fill and scrollbar, got=%+v want=%+v", gapX, got, panelBg)
+			}
+			// Inside the row's right-hand interior, the selected fill must remain
+			// uniform without a scrollbar thumb drawn across it.
+			midFill := img.RGBAAt(int(pin1.X+pin1.W/2), int(pin1.Y+pin1.H-6))
+			rightFill := img.RGBAAt(int(pin1.X+pin1.W-6), int(pin1.Y+pin1.H-6))
+			if rightFill != midFill {
+				t.Fatalf("row fill near right edge (%d) = %+v != interior %+v; scrollbar overlaps row fill", int(pin1.X+pin1.W-6), rightFill, midFill)
+			}
+			// The scrollbar thumb must actually render in the outer right margin
+			// beyond row.X+row.W (at +7..+13 DIP from row end, inside the 16 DIP margin).
+			foundThumb := false
+			for dx := 4; dx <= 15; dx++ {
+				for y := int(pin1.Y); y < int(pin2.Y+pin2.H); y += 2 {
+					if img.RGBAAt(int(pin1.X+pin1.W)+dx, y) != panelBg {
+						foundThumb = true
+						break
+					}
+				}
+				if foundThumb {
+					break
+				}
+			}
+			if !foundThumb {
+				t.Fatal("expected visible scrollbar thumb in the right margin outside row bounds")
+			}
+			if snapDir != "" {
+				if err := os.MkdirAll(snapDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				crop := image.Rect(
+					max(0, int(pin1.X)-20),
+					max(0, int(searchRect.Y)-56),
+					min(img.Bounds().Max.X, int(pin1.X+pin1.W)+24),
+					min(img.Bounds().Max.Y, int(pin1.Y)+460),
+				)
+				f, err := os.Create(filepath.Join(snapDir, fmt.Sprintf("notelist-scrollbar-dark_%t.png", dark)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := png.Encode(f, img.SubImage(crop)); err != nil {
+					f.Close()
+					t.Fatal(err)
+				}
+				f.Close()
+			}
+		})
+	}
+}
+
 // Pinned group outer corners must use controlRadius (8px), matching the row
 // selection and hover fill so neither background overflows the other's corners.
 func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {

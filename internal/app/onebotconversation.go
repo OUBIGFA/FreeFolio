@@ -146,14 +146,17 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 			hasEditContext := ob.editMode && ob.editTask != nil && len(ob.editTask.Targets) > 0
 			if docRel != "" || hasEditContext || len(ob.quotes) > 0 || len(ob.attachments) > 0 {
 				_, height := c.Size()
-				ui.Scroll(c.Key("draft-references")).MinHeight(0).MaxHeight(min(108, height/5)).Children(func() {
+				ui.Scroll(c.Key("draft-references")).MinHeight(0).MaxHeight(min(108, height/5)).PaddingEnd(scrollbarGutter).Children(func() {
 					ui.Row(c.Key("draft-ref-row")).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 						if docRel != "" {
 							docTitle := vault.Title(path.Base(docRel))
 							ui.Row(c.Key("scope-doc")).Height(24).Padding(0, 4, 0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
 								Background(t.Text.Alpha(0.05)).Children(func() {
 								ui.Icon(c, iconFile).FontSize(12).TextColor(t.Accent).Shrink(0)
-								ui.Text(c, docTitle).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(180).Tooltip(docRel)
+								docText := ui.Text(c, docTitle).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(180)
+								if path.Dir(docRel) != "." || docText.Truncated() {
+									docText.Tooltip(docRel)
+								}
 								x := ui.Row(c.Key("clear-scope-doc")).Size(20, 20).Radius(6).Center().Cursor(ui.CursorPointer).
 									Focusable().Role(ui.RoleButton).Label(i18n.T("切换到整个空间")).Tooltip(i18n.T("切换到整个空间"))
 								if x.Hovered() {
@@ -179,7 +182,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 							ui.Row(c.Key("selection-context")).Height(24).Padding(0, 4, 0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
 								Background(t.Accent.Alpha(0.09)).Children(func() {
 								ui.Icon(c, iconPencil).FontSize(12).TextColor(t.Accent).Shrink(0)
-								ui.Text(c, label).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(240).Tooltip(label)
+								tooltipIfTruncated(ui.Text(c, label).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(240), label)
 								x := ui.Row(c.Key("clear-context")).Size(20, 20).Radius(6).Center().Cursor(ui.CursorPointer).
 									Focusable().Role(ui.RoleButton).Label(i18n.T("清除编辑上下文")).Tooltip(i18n.T("清除编辑上下文"))
 								if x.Hovered() {
@@ -424,7 +427,8 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 		if m.Item(i18n.T("管理供应商")).Chosen() {
 			ob.host.openSettings(tabAI)
 		}
-	}).Height(26).Padding(4, 12).Radius(8).Border(0, t.Border).Background(ui.Color{}).TextColor(t.TextMuted).FontSize(12).MinWidth(0).Shrink(1).Label(i18n.T("选择模型")).Tooltip(label)
+	}).Height(26).Padding(4, 12).Radius(8).Border(0, t.Border).Background(ui.Color{}).TextColor(t.TextMuted).FontSize(12).MinWidth(0).Shrink(1).Label(i18n.T("选择模型"))
+	tooltipIfTruncated(b, label)
 	if b.Hovered() {
 		b.Background(hoverFill(t)).TextColor(t.Text)
 	}

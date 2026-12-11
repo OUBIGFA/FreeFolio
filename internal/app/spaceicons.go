@@ -311,7 +311,7 @@ func symbolGrid(c *ui.Context, f *spaceForm) {
 		ui.Text(c, i18n.T("未能找到相关图标")).FontSize(12).TextColor(t.TextMuted).Padding(36, 0).AlignSelf(ui.Center).Grow(1)
 		return
 	}
-	ui.Scroll(c.Key("symbol-scroll")).Grow(1).MinHeight(0).Margin(12, 0, 0, 0).Children(func() {
+	ui.Scroll(c.Key("symbol-scroll")).Grow(1).MinHeight(0).Margin(12, 0, 0, 0).PaddingEnd(scrollbarGutter).Children(func() {
 		ui.Grid(c.Key("symbols")).Columns(6).Gap(12).AlignSelf(ui.Center).Label(i18n.T("图标列表")).FocusGroup(ui.Horizontal).Children(func() {
 			for _, name := range matches {
 				on := name == f.symbol && f.image == ""

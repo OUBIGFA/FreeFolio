@@ -319,12 +319,13 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 		bottom += scrollEndsH + 16
 	}
 	panel := ui.Column(c.Key("outline")).Absolute().Right(barWidth).Top(0).Width(s.width).Height(e.viewport).
-		Padding(s.buttonTop, 24, bottom, 20).Gap(12).Opacity(shown)
+		Padding(s.buttonTop, scrollbarGutter, bottom, 20).Gap(12).Opacity(shown)
 	if s.left {
 		panel.Left(barWidth)
 	}
 	panel.Children(func() {
 		close := ui.ButtonBase(c.Key("outline-close")).Size(28, 28).Radius(8).Center().AlignSelf(ui.End).
+			Margin(0, scrollbarGutter, 0, 0).
 			Label(i18n.T("收起目录")).Tooltip(i18n.T("收起目录")).KeepFocus().Cursor(ui.CursorPointer)
 		color := t.Text.Alpha(.55)
 		if close.Hovered() {
@@ -402,7 +403,7 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 	// As tall as its entries, within floatPanelMax of the view: the list
 	// scrolls past that.
 	panel := ui.Column(c.Key("outline")).Absolute().Right(right).Top(s.buttonTop-6).
-		Width(max(80, s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8).Radius(12).
+		Width(max(80, s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8, 4, 8, 8).Radius(12).
 		Background(e.page.Popover).Border(1, t.Text.Alpha(.12)).KeepFocus().
 		Role(ui.RoleDialog).Label(i18n.T("目录")).Opacity(shown)
 	panel.Children(func() { e.outlineList(c) })
@@ -464,7 +465,8 @@ func (e *Editor) headingBreadcrumb(c *ui.Context) {
 	row := ui.Row(c.Key("heading-path")).Absolute().Left(8).Top(0).MaxWidth(max(120, e.width-e.outlineState.width-64)).Height(24).Radius(8).Background(c.Theme().Surface).Clip()
 	row.Children(func() {
 		add := func(item outlineItem) {
-			b := ui.ButtonBase(c.Key(item.id)).PaddingX(8).Height(24).MinWidth(0).Shrink(1).Label(item.text).Tooltip(item.text).KeepFocus()
+			b := ui.ButtonBase(c.Key(item.id)).PaddingX(8).Height(24).MinWidth(0).Shrink(1).Label(item.text).KeepFocus()
+			tooltipIfTruncated(b, item.text)
 			b.Children(func() { ui.Text(c, item.text).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted) })
 			if b.Clicked() {
 				e.jumpTo(c, item.id, item.y)
@@ -527,7 +529,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 		}
 	}
 	dragging := ""
-	ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).Gap(outlineRowGap).TrackScroll(&s.list).Children(func() {
+	ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(outlineRowGap).TrackScroll(&s.list).Children(func() {
 		// Keep the offscreen drag source at its original keyed position, with
 		// spacers for everything between it and the visible rows.
 		cursor := 0
@@ -543,7 +545,8 @@ func (e *Editor) outlineList(c *ui.Context) {
 				on := i == active
 				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(s.rowHeight).Radius(8).
 					Padding(0, 12, 0, 8+float32(min(item.level-top, 4))*outlineIndent).
-					Label(i18n.T("跳到 ") + item.text).Tooltip(item.text).KeepFocus().Cursor(ui.CursorPointer)
+					Label(i18n.T("跳到 ") + item.text).KeepFocus().Cursor(ui.CursorPointer)
+				tooltipIfTruncated(row, item.text)
 				if item.id != title {
 					row.Drag(outlineDrag{item.id})
 				}

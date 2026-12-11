@@ -512,7 +512,7 @@ func (ob *qaState) oneBotConversationTitleBar(c *ui.Context, spaceID string, s *
 		if title == "" {
 			title = i18n.T("正在生成任务名称")
 		}
-		ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().Grow(1).MinWidth(0).Tooltip(title)
+		tooltipIfTruncated(ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().Grow(1).MinWidth(0), title)
 		aiBtn := qaQuietIconAction(c, "qa-task-ai-rename", iconSparkles, i18n.T("AI 重命名任务"), i18n.T("用 AI 重命名任务"), false, s.running() || renaming)
 		revealOnIntent(bar, aiBtn)
 		if aiBtn.Clicked() {

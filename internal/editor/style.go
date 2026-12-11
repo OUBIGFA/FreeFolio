@@ -204,3 +204,17 @@ func clonePage(p Page) Page {
 	p.Callouts = maps.Clone(p.Callouts)
 	return p
 }
+
+// scrollbarGutter matches MyGo's default overlay scrollbar track width
+// (ThumbWidth 6 + 3 DIP margin on each side) so scrolled content and row
+// background fills stay clear of scrollbars.
+const scrollbarGutter = 12
+
+// tooltipIfTruncated attaches tip only when el's previous frame ellipsized its
+// text, preventing redundant hover tooltips on already-visible labels.
+func tooltipIfTruncated(el ui.Element, tip string) ui.Element {
+	if tip != "" && el.Truncated() {
+		el.Tooltip(tip)
+	}
+	return el
+}

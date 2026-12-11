@@ -163,3 +163,103 @@ func TestOutlineSelectionAndHoverKeepRowGap(t *testing.T) {
 		})
 	}
 }
+
+// Outline entries must not show redundant tooltips when their full heading text
+// fits, and must reserve clearance so an overflowing outline scrollbar never
+// overlaps the active heading pill.
+func TestOutlineNoRedundantTooltipAndScrollbarClearsRows(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("# Title\n\nIntro\n\n")
+	longHeading := "这是一个非常非常非常非常非常非常非常长的文档目录标题用于验证截断后按需显示悬停提示"
+	b.WriteString("## Short Heading\n\nBody\n\n")
+	b.WriteString("## " + longHeading + "\n\nBody\n\n")
+	for i := 1; i <= 28; i++ {
+		fmt.Fprintf(&b, "## Section %02d\n\nBody %02d\n\n", i, i)
+	}
+	ed := New(b.String())
+	open := true
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		View(c, ed, Options{
+			Width:      w,
+			Theme:      c.Theme(),
+			Outline:    open,
+			SetOutline: func(o bool) { open = o },
+		})
+	}, 1280, 620)
+	tt.Frame()
+	tt.Frame()
+
+	shortRow, ok := tt.Find("跳到 Short Heading")
+	if !ok {
+		t.Fatal("missing short outline row")
+	}
+	tt.Move(shortRow.X+shortRow.W/2, shortRow.Y+shortRow.H/2)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	// Count occurrences of "Short Heading" in Texts(): once for the heading in
+	// document/outline, never an extra tooltip copy.
+	beforeCount := 0
+	tt.Move(10, 10)
+	tt.Frame()
+	for _, txt := range tt.Texts() {
+		if txt == "Short Heading" {
+			beforeCount++
+		}
+	}
+	tt.Move(shortRow.X+shortRow.W/2, shortRow.Y+shortRow.H/2)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	afterCount := 0
+	for _, txt := range tt.Texts() {
+		if txt == "Short Heading" {
+			afterCount++
+		}
+	}
+	if afterCount != beforeCount {
+		t.Fatalf("unexpected redundant tooltip on short outline row: count %d -> %d", beforeCount, afterCount)
+	}
+
+	longRow, ok := tt.Find("跳到 " + longHeading)
+	if !ok {
+		t.Fatal("missing long outline row")
+	}
+	beforeLong := 0
+	tt.Move(10, 10)
+	tt.Frame()
+	for _, txt := range tt.Texts() {
+		if txt == longHeading {
+			beforeLong++
+		}
+	}
+	tt.Move(longRow.X+longRow.W/2, longRow.Y+longRow.H/2)
+	tt.Frame()
+	tt.Advance(2 * time.Second)
+	tt.Frame()
+	afterLong := 0
+	for _, txt := range tt.Texts() {
+		if txt == longHeading {
+			afterLong++
+		}
+	}
+	if afterLong <= beforeLong {
+		t.Fatalf("expected truncated outline row to show tooltip, count %d -> %d", beforeLong, afterLong)
+	}
+
+	// Active title pill's right edge must stay untouched when hovering the
+	// outline scroll area (overlay scrollbar sits in the right gutter).
+	titleRow, ok := tt.Find("跳到 Title")
+	if !ok {
+		t.Fatal("missing title outline row")
+	}
+	tt.Move(shortRow.X+shortRow.W/2, shortRow.Y+shortRow.H/2)
+	tt.Frame()
+	img := tt.Image()
+	mid := img.RGBAAt(int(titleRow.X+titleRow.W/2), int(titleRow.Y+titleRow.H-4))
+	right := img.RGBAAt(int(titleRow.X+titleRow.W-4), int(titleRow.Y+titleRow.H-4))
+	if right != mid {
+		t.Fatalf("active outline pill near right edge = %+v != interior %+v; scrollbar overlaps pill", right, mid)
+	}
+}

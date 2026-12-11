@@ -763,7 +763,7 @@ func (e *Editor) databasePickerControl(c *ui.Context, surface ui.Element, o Opti
 				return
 			}
 
-			ui.Scroll(c.Key("db-pick-scroll")).MaxHeight(216).MinWidth(0).Children(func() {
+			ui.Scroll(c.Key("db-pick-scroll")).MaxHeight(216).MinWidth(0).PaddingEnd(scrollbarGutter).Children(func() {
 				ui.Column(c).Gap(4).Children(func() {
 					if len(groups) == 0 {
 						ui.Text(c, i18n.T("没有匹配的视图")).FontSize(12.5).TextColor(t.TextMuted).Padding(8, 8)

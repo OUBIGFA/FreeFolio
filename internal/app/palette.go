@@ -1141,7 +1141,7 @@ func (a *App) paletteView(c *ui.Context) {
 			}
 			// Bound the viewport, not the results; keep the input visible while
 			// the user scrolls through long document searches.
-			ui.Scroll(c.Key("palette-results")).Role(ui.RoleListBox).Label(i18n.T("搜索结果")).MaxHeight(resultHeight).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("palette-results")).Role(ui.RoleListBox).Label(i18n.T("搜索结果")).MaxHeight(resultHeight).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 				duplicates := make(map[[5]string]int)
 				lastSpace, lastFolder := "", ""
 				for i, act := range res {
@@ -1160,7 +1160,7 @@ func (a *App) paletteView(c *ui.Context) {
 							if i == 0 {
 								topPad = 8
 							}
-							ui.Text(c.Key("space:"+act.doc.space), name).FontSize(15).FontWeight(600).Padding(topPad, 16, 4, 16).TextColor(t.Text).SingleLine().Tooltip(name)
+							tooltipIfTruncated(ui.Text(c.Key("space:"+act.doc.space), name).FontSize(15).FontWeight(600).Padding(topPad, 16, 4, 16).TextColor(t.Text).SingleLine(), name)
 							lastSpace, lastFolder = act.doc.space, ""
 						}
 						if dir != lastFolder {
@@ -1170,7 +1170,7 @@ func (a *App) paletteView(c *ui.Context) {
 							}
 							ui.Row(c.Key("folder:"+act.doc.space+":"+dir)).Gap(8).Padding(8, 16, 4, 16).AlignItems(ui.Center).Children(func() {
 								ui.Icon(c, iconFolder).FontSize(14).TextColor(t.TextMuted)
-								ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1).Tooltip(label)
+								tooltipIfTruncated(ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1), label)
 							})
 							lastFolder = dir
 						}
@@ -1185,10 +1185,13 @@ func (a *App) paletteView(c *ui.Context) {
 						identity [5]string
 						ordinal  int
 					}{key, ordinal}
-					row := ui.Row(c.Key(rowKey)).Gap(12).Padding(12, 16).Radius(controlRadius).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleOption).AccessSelected(i == p.index).Label(act.title).Tooltip(act.hint)
+					row := ui.Row(c.Key(rowKey)).Gap(12).Padding(12, 16).Radius(controlRadius).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleOption).AccessSelected(i == p.index).Label(act.title)
 					hint := act.hint
 					if grouped && act.doc.rel != "" {
 						hint = ""
+					}
+					if act.hint != "" && (hint == "" || row.Truncated()) {
+						row.Tooltip(act.hint)
 					}
 					confirming := act.danger && p.confirm == act.title
 					if confirming {

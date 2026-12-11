@@ -1132,7 +1132,7 @@ func renderMonthDayCell(
 				styledPopover(c, "cal-ov-pop:"+dayKey, moreBtn, &st.CalendarOverflowOpen, pal, func() {
 					ui.Column(c.Key("cal-ov-box")).Width(252).Gap(8).Padding(12).Children(func() {
 						ui.Text(c, dayKey).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
-						ui.Scroll(c).MaxHeight(240).Children(func() {
+						ui.Scroll(c).MaxHeight(240).PaddingEnd(12).Children(func() {
 							ui.Column(c).Gap(8).Children(func() {
 								for _, ev := range allDayEvents {
 									ak := "ov:" + dayKey + ":" + ev.rec.ID

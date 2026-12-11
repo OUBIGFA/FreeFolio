@@ -27,11 +27,11 @@ func listView(
 	items := buildTableItems(view, res)
 	props := visibleNonTitleProps(db, &view)
 
-	ui.Column(c.Key("list-area")).Grow(1).MinWidth(0).MinHeight(0).Padding(12, 32, 20, 32).Children(func() {
+	ui.Column(c.Key("list-area")).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 		st.ListScroll.KeepOffset = true
 		st.ListScroll.MoveAnimation = &dbSpringList
 		list := ui.List(c.Key("list-rows"), &st.ListScroll, len(items)).
-			Grow(1).MinHeight(0).ItemKey(func(i int) any { return items[i].key })
+			Grow(1).MinHeight(0).Padding(12, 32, 20, 32).ItemKey(func(i int) any { return items[i].key })
 		list.Rows(func(row ui.ListRow) {
 			rc := row.Context
 			it := items[row.Index]

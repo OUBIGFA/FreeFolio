@@ -18,6 +18,11 @@ const (
 	controlRadius = 8
 	panelRadius   = 16
 	dialogRadius  = 24
+
+	// scrollbarGutter matches MyGo's default overlay scrollbar track width
+	// (ThumbWidth 6 + 3 DIP margin on each side) so scrolled content and row
+	// fills never sit beneath a scrollbar.
+	scrollbarGutter = 12
 )
 
 // appearanceTheme is the system's theme as the appearance setting has it:
@@ -51,6 +56,15 @@ func grid4(v float32) float32 { return float32(math.Floor(float64(v)/4) * 4) }
 // brings them into view.
 func revealOnIntent(row, actions ui.Element) {
 	actions.Opacity(row.Animate("reveal", b2f(row.Hovered() || row.FocusWithin()), 150*time.Millisecond))
+}
+
+// tooltipIfTruncated attaches tip only when el's previous frame ellipsized its
+// text, avoiding redundant hover tooltips on already-visible labels.
+func tooltipIfTruncated(el ui.Element, tip string) ui.Element {
+	if tip != "" && el.Truncated() {
+		el.Tooltip(tip)
+	}
+	return el
 }
 
 // chromeSpacing is MyGo's spacing unit on the chrome. It stays MyGo's 4:

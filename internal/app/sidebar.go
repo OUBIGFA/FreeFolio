@@ -274,19 +274,21 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 		t := c.Theme()
 		// Cra's column: the header 8 DIPs under the favorites, the list
 		// from just under it.
-		ui.Column(c.Key("column")).Grow(1).MinHeight(0).PaddingX(rowInset).Children(func() {
+		ui.Column(c.Key("column")).Grow(1).MinHeight(0).Children(func() {
 			nodes, err := a.treeOf(sp)
 			if sp.IsExternal() {
 				if missing := countMissingNodes(nodes); missing > 0 {
-					a.externalMissingBar(c, sp, missing, live)
+					ui.Column(c.Key("external-missing-pad")).PaddingX(rowInset).Children(func() {
+						a.externalMissingBar(c, sp, missing, live)
+					})
 				}
 			}
 			pins := pinnedNodes(sp, nodes)
 			if header {
-				ui.Column(c.Key("header-pad")).Margin(12, 0, 0, 0).Children(func() { a.spaceHeader(c, sp, live, len(pins) > 0) })
+				ui.Column(c.Key("header-pad")).Padding(12, rowInset, 0, rowInset).Children(func() { a.spaceHeader(c, sp, live, len(pins) > 0) })
 			}
 			scroll := &a.session(sp.ID).tree
-			tree := ui.Scroll(c.Key("tree")).Grow(1).MinHeight(0).TrackScroll(scroll)
+			tree := ui.Scroll(c.Key("tree")).Grow(1).MinHeight(0).PaddingStart(rowInset).PaddingEnd(scrollbarGutter).TrackScroll(scroll)
 			if live {
 				a.session(sp.ID).treeTop = tree.Bounds().Y
 			}
@@ -617,7 +619,8 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 		} else if parent := a.visibleTreeParent(sp, live); parent != "" {
 			t := c.Theme()
 			pb := ui.ButtonBase(c.Key("tree-parent")).Grow(1).MinWidth(0).Height(28).Padding(0, 8).Radius(controlRadius).
-				Gap(6).AlignItems(ui.Center).Justify(ui.Start).Focusable().Cursor(ui.CursorPointer).Label(parent).Tooltip(parent)
+				Gap(6).AlignItems(ui.Center).Justify(ui.Start).Focusable().Cursor(ui.CursorPointer).Label(parent)
+			tooltipIfTruncated(pb, parent)
 			pInk := t.TextMuted
 			if pb.Hovered() || pb.FocusVisible() {
 				pb.Background(hoverFill(t))

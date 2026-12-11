@@ -320,7 +320,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 			if p.busy && len(p.items) == 0 {
 				modalBanner(c, "tasks-busy", i18n.T("正在扫描任务"), "accent", nil)
 			}
-			ui.Scroll(c.Key("tasks-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+			ui.Scroll(c.Key("tasks-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				if p.editing != nil {
 					modalCard(c, "task-edit").Children(func() {
 						ui.Text(c, p.editing.Item.Text).FontSize(15).FontWeight(600)

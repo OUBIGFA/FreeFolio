@@ -52,7 +52,7 @@ func (b *Board) searchPanel(c *ui.Context) {
 		ui.Text(c, i18n.T("没有匹配的白板内容")).FontSize(13)
 		return
 	}
-	ui.Scroll(c.Key("board-search-results")).Height(min(380, max(120, b.lastRect.H-230))).WidthPercent(100).Children(func() {
+	ui.Scroll(c.Key("board-search-results")).Height(min(380, max(120, b.lastRect.H-230))).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 		for i, row := range s.rows {
 			title := strings.Join(strings.Fields(row.Text), " ")
 			if runes := []rune(title); len(runes) > 100 {

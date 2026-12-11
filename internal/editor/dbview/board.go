@@ -755,7 +755,7 @@ func renderBoardSwimlanes(
 			})
 
 			// Vertically scrollable Swimlane Matrix.
-			ui.Scroll(c.Key("board-swim-y")).TrackScroll(&st.BoardScrollY).Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("board-swim-y")).TrackScroll(&st.BoardScrollY).Grow(1).MinHeight(0).PaddingEnd(12).Children(func() {
 				ui.Column(c.Key("bswim-lanes")).Gap(16).Children(func() {
 					for _, lane := range lanes {
 						ln := lane

@@ -344,7 +344,7 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 				return
 			}
 			seen := map[string]bool{}
-			ui.Scroll(c.Key("choices")).MaxHeight(240).Shrink(1).Children(func() {
+			ui.Scroll(c.Key("choices")).MaxHeight(240).Shrink(1).PaddingEnd(scrollbarGutter).Children(func() {
 				for _, tag := range all {
 					key := strings.ToLower(tag)
 					if seen[key] {

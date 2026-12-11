@@ -95,7 +95,8 @@ func (up *updateState) readyCard(c *ui.Context, n update.Notice, bl bannerLook, 
 		ui.Row(c.Key("update-ready-row")).Padding(16, 12, 16, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 			action := ui.Row(c.Key("update-ready-action")).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center).
 				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
-				Label(n.Title() + "，" + n.Subtitle()).Tooltip(n.Subtitle())
+				Label(n.Title() + "，" + n.Subtitle())
+			tooltipIfTruncated(action, n.Subtitle())
 			chevronInk := bl.tertiary
 			if action.Hovered() {
 				chevronInk = bl.title
@@ -396,7 +397,7 @@ func (up *updateState) updateReleaseNotes(c *ui.Context) {
 	}
 	settingsSection(c, title)
 	settingsGroup(c, "update-notes", func() {
-		ui.Scroll(c.Key("release-notes")).MaxHeight(220).Padding(20, 0).Gap(8).Children(func() {
+		ui.Scroll(c.Key("release-notes")).MaxHeight(220).Padding(20, scrollbarGutter, 20, 0).Gap(8).Children(func() {
 			for i, line := range lines {
 				switch line.Kind {
 				case update.NoteBlank:

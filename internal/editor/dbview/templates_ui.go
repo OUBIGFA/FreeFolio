@@ -140,7 +140,7 @@ func templatesPopover(
 			if len(db.Templates) == 0 {
 				ui.Text(c, i18n.T("暂无模板，可新建带有默认属性与正文的模板")).FontSize(12).TextColor(pal.TextMuted).Wrap()
 			} else {
-				ui.Scroll(c.Key("tpl-scroll")).MaxHeight(240).Children(func() {
+				ui.Scroll(c.Key("tpl-scroll")).MaxHeight(240).PaddingEnd(12).Children(func() {
 					ui.Column(c).Gap(4).Children(func() {
 						for i, tpl := range db.Templates {
 							cur := tpl

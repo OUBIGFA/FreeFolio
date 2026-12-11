@@ -165,7 +165,7 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, repo gitsync.Re
 						ink, icon, label, tone = t.Text, iconCheck, i18n.T("已解决"), "success"
 					}
 					ui.Icon(c, icon).FontSize(14).TextColor(ink)
-					ui.Text(c, cf.Path).FontSize(14).FontWeight(600).TextColor(ink).Grow(1).MinWidth(0).Tooltip(cf.Path)
+					ui.Text(c, cf.Path).FontSize(14).FontWeight(600).TextColor(ink).Grow(1).MinWidth(0)
 					settingsBadge(c, label, tone)
 					if cf.Path != gs.reviewPath[id] {
 						if ui.Button(c.Key("view"), i18n.T("查看")).Disabled(locked).Clicked() {
@@ -176,7 +176,7 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, repo gitsync.Re
 			}
 		}
 		if len(p.Conflicts) > 4 {
-			ui.Scroll(c.Key("files")).MaxHeight(184).Children(fileRows)
+			ui.Scroll(c.Key("files")).MaxHeight(184).PaddingEnd(scrollbarGutter).Children(fileRows)
 		} else {
 			ui.Column(c.Key("files")).Children(fileRows)
 		}
@@ -190,7 +190,7 @@ func conflictExcerpt(c *ui.Context, label string, pieces []gitsync.ConflictSpan,
 	t := c.Theme()
 	ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 		ui.Text(c, label).FontSize(13).TextColor(t.TextMuted)
-		ui.Scroll(c.Key("excerpt")).MinHeight(40).MaxHeight(160).Padding(8).Radius(controlRadius).Background(t.SurfaceHover).Children(func() {
+		ui.Scroll(c.Key("excerpt")).MinHeight(40).MaxHeight(160).Padding(8, scrollbarGutter, 8, 8).Radius(controlRadius).Background(t.SurfaceHover).Children(func() {
 			if !exists {
 				ui.Text(c, i18n.T("此版本已删除文件")).TextColor(t.TextMuted)
 				return

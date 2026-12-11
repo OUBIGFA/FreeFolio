@@ -253,7 +253,8 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 			h = 28
 		}
 		sel := ui.SelectBase(c.Key("board-ai-"+key), &selected)
-		trig := sel.Trigger.Height(h).Padding(0, 12).Gap(8).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled).Label(i18n.T(label)).Value(shown).Tooltip(shown)
+		trig := sel.Trigger.Height(h).Padding(0, 12).Gap(8).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled).Label(i18n.T(label)).Value(shown)
+		tooltipIfTruncated(trig, shown)
 		if compact {
 			trig.WidthPercent(55)
 		} else {
@@ -276,7 +277,7 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 		})
 		sel.Popup(func(panel ui.Element) {
 			panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(180).MaxHeight(320)
-			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).Children(func() {
+			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 				for i, val := range values {
 					itemText := val
 					if i < len(labels) {

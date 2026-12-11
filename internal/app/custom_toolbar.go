@@ -116,7 +116,7 @@ func (w *writingPanel) toolbar(c *ui.Context, d *document) {
 	for _, id := range items[:count] {
 		label := writingActionLabel(id)
 		btn := quietButton(c, "write-"+id, func(b ui.Element) ui.Element {
-			return b.Height(28).Padding(0, 8).KeepFocus().Label(label).Tooltip(label).Children(func() {
+			return b.Height(28).Padding(0, 8).KeepFocus().Label(label).Children(func() {
 				ui.Text(c, label).FontSize(12.5).SingleLine()
 			})
 		})
@@ -148,7 +148,7 @@ func (w *writingPanel) view(c *ui.Context) {
 	styledFloatingModal(c, "custom-toolbar", &w.open, &w.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(480, max(240, winW-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "custom-toolbar-head", iconPencil, i18n.T("自定义写作工具栏"), drag, pin, nil, func() { w.open = false })
-			ui.Scroll(c.Key("items")).Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("items")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 				modalCard(c, "custom-toolbar-list").Gap(0).Children(func() {
 					items := w.host.preferences().ToolbarItems
 					for i, def := range writingActions {

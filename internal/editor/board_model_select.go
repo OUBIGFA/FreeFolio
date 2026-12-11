@@ -65,7 +65,8 @@ func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *white
 		ui.Box(c).Size(8, 8).Radius(999).Background(m.sourceColor()).Shrink(0)
 		ui.Text(c, text).FontSize(textSize).TextColor(st.text).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 	}
-	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label).Tooltip(label)
+	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label)
+	tooltipIfTruncated(trig, label)
 	borderCol := ins.fieldBorder
 	if !disabled && trig.Hovered() {
 		borderCol = st.border
@@ -79,7 +80,7 @@ func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *white
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(300).MaxHeight(360)
-		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).Children(func() {
+		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 			for _, m := range models {
 				val := m.Connection + "\x00" + m.Model
 				isCurrent := val == current

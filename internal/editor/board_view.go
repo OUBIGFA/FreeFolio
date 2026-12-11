@@ -549,7 +549,7 @@ func (b *Board) arrangeButtons(c *ui.Context, o BoardOptions, selected int) {
 			if selected < g.min {
 				continue
 			}
-			boardButton(c, g.key, i18n.T(g.label)+" ▾", false).Tooltip(i18n.T(g.label)).Menu(func(m *ui.Menu) {
+			boardButton(c, g.key, i18n.T(g.label)+" ▾", false).Menu(func(m *ui.Menu) {
 				for _, a := range g.actions {
 					if m.Item(i18n.T(a.label)).Chosen() {
 						b.RunAction(a.id, o)

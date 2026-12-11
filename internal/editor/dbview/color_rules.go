@@ -40,7 +40,7 @@ func colorRulesPopover(
 			if len(view.Colors) == 0 {
 				ui.Text(c, i18n.T("按条件自动高亮行或卡片背景颜色")).FontSize(12).TextColor(pal.TextMuted).Padding(8, 4)
 			} else {
-				ui.Scroll(c.Key("colors-scroll")).MaxHeight(280).Children(func() {
+				ui.Scroll(c.Key("colors-scroll")).MaxHeight(280).PaddingEnd(12).Children(func() {
 					ui.Column(c).Gap(8).Children(func() {
 						for i, rule := range view.Colors {
 							idx := i

@@ -483,7 +483,8 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 			continue
 		}
 		row := ui.ButtonBase(c.Key("outline-bookmark:"+id)).Height(height).Radius(8).Padding(0, 8, 0, 12).
-			Label(i18n.T("跳到书签 ") + title).Tooltip(title).KeepFocus().Cursor(ui.CursorPointer)
+			Label(i18n.T("跳到书签 ") + title).KeepFocus().Cursor(ui.CursorPointer)
+		tooltipIfTruncated(row, title)
 		hovered := row.Hovered()
 		if hovered {
 			row.Background(t.Text.Alpha(.05))

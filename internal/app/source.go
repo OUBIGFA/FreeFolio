@@ -513,7 +513,7 @@ func sourceBarToggleBtn(c *ui.Context, key string, icon *ui.SVG, label, tip stri
 	}
 	t := c.Theme()
 	b := ui.ButtonBase(c.Key(key)).Height(26).PaddingX(12).Gap(8).Radius(8).AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).KeepFocus().Label(label).Tooltip(tip)
+		Cursor(ui.CursorPointer).KeepFocus().Label(label)
 	ink := t.TextMuted
 	switch {
 	case active:

@@ -363,7 +363,7 @@ func (a *App) settingsShortcuts(c *ui.Context) {
 			}
 		}
 	}
-	ui.Scroll(c.Key("shortcut-table")).Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("shortcut-table")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 		if len(shownBindings) == 0 && len(shownFixed) == 0 {
 			settingsGroup(c, "shortcut-empty", func() {
 				ui.Column(c).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {

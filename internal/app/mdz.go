@@ -798,7 +798,7 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 				FontSize(13).TextColor(dt.TextMuted).MaxWidth(440).TextAlign(ui.Center)
 			boxW := min(float32(460), max(float32(260), width-64))
 			ui.Scroll(c.Key("mdz-picker-list")).Width(boxW).MaxHeight(300).
-				Radius(12).Border(1, dt.Border).Background(dt.Background.Mix(dt.Text, 0.02)).Padding(8).Children(func() {
+				Radius(12).Border(1, dt.Border).Background(dt.Background.Mix(dt.Text, 0.02)).Padding(8, scrollbarGutter, 8, 8).Children(func() {
 				for _, pagePath := range m.pages {
 					p := pagePath
 					row := ui.Row(c.Key("pick:" + p)).Height(36).PaddingX(16).Radius(8).Gap(12).
@@ -878,7 +878,7 @@ func (mz *mdzFeature) mdzPageRail(c *ui.Context, d *document, dt *ui.Theme) {
 				ui.Text(c, fmt.Sprintf("%d", len(m.pages))).FontSize(11).FontWeight(500).TextColor(dt.TextMuted).NoWrap()
 			})
 		})
-		ui.Scroll(c.Key("mdz-rail-scroll")).Grow(1).MinHeight(0).Padding(8).Children(func() {
+		ui.Scroll(c.Key("mdz-rail-scroll")).Grow(1).MinHeight(0).Padding(8, scrollbarGutter, 8, 8).Children(func() {
 			lastDir := ""
 			for i, pagePath := range m.pages {
 				p := pagePath
@@ -901,7 +901,8 @@ func (mz *mdzFeature) mdzPageRail(c *ui.Context, d *document, dt *ui.Theme) {
 					padLeft = 18
 				}
 				row := ui.Row(c.Key("mdz-page:"+p)).Height(30).Padding(0, 12, 0, padLeft).Radius(8).Gap(8).
-					AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(p).Tooltip(p)
+					AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(p)
+				tooltipIfTruncated(row, p)
 				switch {
 				case active:
 					row.Background(dt.Accent.Alpha(0.14))

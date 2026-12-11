@@ -648,12 +648,12 @@ func (a *App) folderPreview(c *ui.Context) {
 		p.list.ScrollIntoView(p.selected)
 		p.reveal = false
 	}
-	list := ui.List(c.Key("preview-rows"), &p.list, len(shown)).Grow(1).MinHeight(0).PaddingY(previewListInset).
+	list := ui.List(c.Key("preview-rows"), &p.list, len(shown)).Grow(1).MinHeight(0).Padding(previewListInset, scrollbarGutter, previewListInset, previewSideInset).
 		TrackScroll(&p.listScroll).ItemKey(func(i int) any { return shown[i].rel })
 	now := time.Now()
 	list.Rows(func(item ui.ListRow) {
 		i, it, rc := item.Index, shown[item.Index], item.Context
-		row := ui.Row(rc.Key("item:" + it.rel)).Height(previewRowPitch).Shrink(0).PaddingX(previewSideInset).
+		row := ui.Row(rc.Key("item:" + it.rel)).Height(previewRowPitch).Shrink(0).
 			Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.title)
 		on := i == p.selected || row.Hovered()
 		row.Children(func() {

@@ -503,9 +503,9 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 			if turn.model != "" {
 				if turn.assistant != nil {
 					ob.assistantAvatar(c, turn.assistant, 18)
-					ui.Text(c, turn.assistant.Name).FontSize(11).SingleLine().MinWidth(0).Tooltip(turn.assistant.Name)
+					tooltipIfTruncated(ui.Text(c, turn.assistant.Name).FontSize(11).SingleLine().MinWidth(0), turn.assistant.Name)
 				}
-				ui.Text(c, turn.model).FontSize(11).TextColor(t.TextMuted.Alpha(0.68)).SingleLine().Shrink(1).MinWidth(0).Tooltip(turn.model)
+				tooltipIfTruncated(ui.Text(c, turn.model).FontSize(11).TextColor(t.TextMuted.Alpha(0.68)).SingleLine().Shrink(1).MinWidth(0), turn.model)
 			}
 		})
 	})
@@ -730,13 +730,17 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 			}
 			ui.Text(c, meta.verb).FontSize(12).TextColor(verbInk).NoWrap().Shrink(0)
 			if meta.subject != "" {
-				ui.Text(c, docName(meta.subject)).FontSize(12).FontWeight(500).TextColor(subjInk).
-					SingleLine().Shrink(1).MinWidth(0).Tooltip(meta.subject)
+				shownSubj := docName(meta.subject)
+				subjText := ui.Text(c, shownSubj).FontSize(12).FontWeight(500).TextColor(subjInk).
+					SingleLine().Shrink(1).MinWidth(0)
+				if shownSubj != meta.subject || subjText.Truncated() {
+					subjText.Tooltip(meta.subject)
+				}
 			}
 			if meta.scope != "" {
 				ui.Text(c, "·").FontSize(11.5).TextColor(t.TextMuted.Alpha(0.7)).NoWrap().Shrink(0)
-				ui.Text(c, meta.scope).FontSize(11.5).TextColor(t.TextMuted).
-					SingleLine().Shrink(2).MinWidth(0).MaxWidth(96).Tooltip(meta.scope)
+				tooltipIfTruncated(ui.Text(c, meta.scope).FontSize(11.5).TextColor(t.TextMuted).
+					SingleLine().Shrink(2).MinWidth(0).MaxWidth(96), meta.scope)
 			}
 			ui.Spacer(c)
 			if r := stepResult(st); r != "" {

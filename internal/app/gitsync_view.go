@@ -289,7 +289,11 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				})
 				ui.Column(c).Grow(1).MinWidth(0).Clip().Gap(4).Children(func() {
 					ui.Text(c, sp.Name).FontSize(14).SingleLine()
-					ui.Text(c, shortPath(sp.Root)).FontSize(12).TextColor(t.TextMuted).SingleLine().Tooltip(sp.Root)
+					shownRoot := shortPath(sp.Root)
+					rootText := ui.Text(c, shownRoot).FontSize(12).TextColor(t.TextMuted).SingleLine()
+					if shownRoot != sp.Root || rootText.Truncated() {
+						rootText.Tooltip(sp.Root)
+					}
 				})
 			} else {
 				ui.Text(c, i18n.T("暂无可同步的空间")).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
@@ -669,12 +673,12 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 						} else if change.Staged {
 							settingsBadge(c, i18n.T("已暂存"), "")
 						}
-						ui.Text(c, path).FontSize(12.5).Grow(1).MinWidth(0).SingleLine().Tooltip(path)
+						tooltipIfTruncated(ui.Text(c, path).FontSize(12.5).Grow(1).MinWidth(0).SingleLine(), path)
 					})
 				}
 			}
 			if len(repo.Changes) > 6 {
-				ui.Scroll(c.Key("git-changes")).MaxHeight(260).MinHeight(0).Padding(8, 0).Gap(4).Children(renderRows)
+				ui.Scroll(c.Key("git-changes")).MaxHeight(260).MinHeight(0).Padding(8, scrollbarGutter, 8, 0).Gap(4).Children(renderRows)
 			} else {
 				ui.Column(c.Key("git-changes")).Padding(8, 0).Gap(4).Children(renderRows)
 			}

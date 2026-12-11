@@ -167,7 +167,7 @@ func (a *App) importGuideView(c *ui.Context) {
 	styledFloatingModal(c, "note-import", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(700, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "import-header", iconFileImport, i18n.T("导入已有笔记"), drag, pin, nil, closeFn)
-			ui.Scroll(c.Key("import-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+			ui.Scroll(c.Key("import-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				ui.Column(c.Key("import-source-card")).Background(t.Surface).Radius(12).Clip().Children(func() {
 					ui.Row(c).Padding(16, 20).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("来源位置")).FontSize(13).FontWeight(600).Grow(1)
@@ -272,7 +272,7 @@ func (a *App) importGuideView(c *ui.Context) {
 				if s.preview != nil && s.previewSource == s.source && s.previewSpace == s.spaceID {
 					modalCard(c, "import-preview-card").Children(func() {
 						ui.Text(c, i18n.T("导入预演")).FontSize(14).FontWeight(600)
-						ui.Scroll(c.Key("import-preview")).MaxHeight(220).Gap(8).Children(func() {
+						ui.Scroll(c.Key("import-preview")).MaxHeight(220).PaddingEnd(scrollbarGutter).Gap(8).Children(func() {
 							for i := range s.preview.Items {
 								item := &s.preview.Items[i]
 								selected := !item.Skip
@@ -309,7 +309,7 @@ func (a *App) importGuideView(c *ui.Context) {
 							}
 						})
 						if len(r.Issues) > 0 {
-							ui.Scroll(c.Key("import-report")).MaxHeight(min(140, max(80, h-500))).Gap(8).Children(func() {
+							ui.Scroll(c.Key("import-report")).MaxHeight(min(140, max(80, h-500))).PaddingEnd(scrollbarGutter).Gap(8).Children(func() {
 								for i, issue := range r.Issues {
 									ui.Column(c.Key(i)).Gap(4).Children(func() {
 										ui.Text(c, issue.File).FontSize(13).FontWeight(500).SingleLine()

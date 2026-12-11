@@ -422,7 +422,7 @@ func (lb *library) spaceCard(c *ui.Context, s *space.Space, moved bool) ui.Eleme
 				lb.closeLibrary()
 			}
 		}
-		body := ui.Scroll(c.Key("body")).Grow(1).MinHeight(0).Gap(4)
+		body := ui.Scroll(c.Key("body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(4)
 		body.Children(func() {
 			if err := lb.errs[s.ID]; err != nil {
 				ui.Text(c, i18n.T("读取文件夹失败")+" "+err.Error()).TextColor(t.Danger).FontSize(12).Padding(8, 12)
@@ -529,7 +529,8 @@ func (lb *library) cardDoc(c *ui.Context, s *space.Space, rel, title string, dep
 func (lb *library) cardRow(c *ui.Context, key, label string, depth int) ui.Element {
 	t := c.Theme()
 	row := ui.Row(c.Key(key)).Height(libraryCardRow).Shrink(0).PaddingStart(float32(8 + depth*16)).PaddingEnd(12).Gap(12).
-		Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Label(label).Tooltip(label)
+		Radius(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Label(label)
+	tooltipIfTruncated(row, label)
 	if row.Hovered() {
 		row.Background(hoverFill(t))
 	}
@@ -605,7 +606,7 @@ func (lb *library) libraryTrash(c *ui.Context) {
 		return
 	}
 	now := time.Now()
-	ui.Scroll(c.Key("trash-list")).Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("trash-list")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 		day := ""
 		for _, it := range shown {
 			if d := dayLabel(it.Deleted, now); d != day {
@@ -638,7 +639,8 @@ func (lb *library) trashRow(c *ui.Context, it trashbin.Item, now time.Time) {
 	}
 	ui.Row(c.Key("trash:"+it.ID)).Height(libraryRowH).Shrink(0).Padding(4, 8, 4, 8).Children(func() {
 		card := ui.Row(c.Key("card")).Grow(1).MinWidth(0).Radius(8).PaddingStart(12).PaddingEnd(20).Gap(16).
-			AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(title).Tooltip(where + " / " + name)
+			AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(title)
+		tooltipIfTruncated(card, where+" / "+name)
 		hovered := card.Hovered()
 		if hovered {
 			card.Background(hoverFill(t))

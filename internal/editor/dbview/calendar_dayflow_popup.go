@@ -430,7 +430,7 @@ func renderDayflowInlineDateTimePicker(
 					ui.Row(c).Height(156).Gap(8).AlignItems(ui.Start).Children(func() {
 						// Hours 00..23
 						ui.Scroll(c.Key("cdp-hrs")).TrackScroll(&st.CalendarDetailHourScroll).
-							Width(0).Grow(1).Height(156).MaxHeight(156).Clip().Children(func() {
+							Width(0).Grow(1).Height(156).MaxHeight(156).PaddingEnd(12).Clip().Children(func() {
 							ui.Column(c).Gap(4).Children(func() {
 								for h := 0; h < 24; h++ {
 									hr := h
@@ -457,7 +457,7 @@ func renderDayflowInlineDateTimePicker(
 
 						// Minutes
 						ui.Scroll(c.Key("cdp-mins")).TrackScroll(&st.CalendarDetailMinScroll).
-							Width(0).Grow(1).Height(156).MaxHeight(156).Clip().Children(func() {
+							Width(0).Grow(1).Height(156).MaxHeight(156).PaddingEnd(12).Clip().Children(func() {
 							ui.Column(c).Gap(4).Children(func() {
 								for _, m := range minChoices {
 									mn := m

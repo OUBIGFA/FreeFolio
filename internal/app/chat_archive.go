@@ -124,7 +124,7 @@ func (p *chatArchivePanel) view(c *ui.Context) {
 	styledFloatingModal(c, "chat-archive", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(720, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "archive-head", iconFileImport, i18n.T("导入 AI 对话"), drag, pin, nil, func() { p.open = false })
-			ui.Scroll(c.Key("archive-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+			ui.Scroll(c.Key("archive-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				modalCard(c, "archive-source").Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
@@ -162,7 +162,7 @@ func (p *chatArchivePanel) view(c *ui.Context) {
 				if len(p.items) > 0 {
 					modalCard(c, "archive-items").Children(func() {
 						ui.Text(c, fmt.Sprintf(i18n.T("共 %d 个对话"), len(p.items))).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
-						ui.Scroll(c.Key("archive-preview")).MaxHeight(max(120, h-380)).Gap(8).Children(func() {
+						ui.Scroll(c.Key("archive-preview")).MaxHeight(max(120, h-380)).PaddingEnd(scrollbarGutter).Gap(8).Children(func() {
 							for i, item := range p.items {
 								selected := p.selected[i]
 								if ui.Checkbox(c.Key(i), &selected, fmt.Sprintf("%s · %d", item.Title, len(item.Messages))).Disabled(p.busy).Changed() {

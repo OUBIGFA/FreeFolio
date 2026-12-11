@@ -175,7 +175,7 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 		ui.Column(c).Width(min(680, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "transcription-head", iconFile, i18n.T("音频转写"), drag, pin, nil, func() { p.open = false })
 			ready := true
-			ui.Scroll(c.Key("transcription-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+			ui.Scroll(c.Key("transcription-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				method := 0
 				if p.host.preferences().TranscriptionOnline {
 					method = 1

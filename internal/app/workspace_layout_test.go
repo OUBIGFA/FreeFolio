@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -381,6 +382,50 @@ func TestWorkspaceHomeRecentHoverHidesAdjacentSeparators(t *testing.T) {
 			checkHover(1, 0, 1)
 			checkHover(9, 8, 9)
 		})
+	}
+}
+
+// Home recent items must not pop up a redundant hover tooltip when their title
+// and folder already fit cleanly; tooltips appear only when text is truncated.
+func TestWorkspaceHomeRecentNoRedundantTooltip(t *testing.T) {
+	app, tester := newTestApp(t)
+	app.prefs.ShowRecentDocuments = true
+	shortRel := "Notes/Clear Name.md"
+	longRel := "Notes/这是一个非常非常非常非常非常非常非常非常非常非常长的文件标题名称用于验证截断后按需显示悬停提示.md"
+	for _, rel := range []string{shortRel, longRel} {
+		if err := vault.Write(root(app), rel, "# Doc\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app.refreshTree()
+	app.open(shortRel)
+	app.open(longRel)
+	app.closeShownDoc()
+	tester.SetSize(1200, 900)
+	settle(tester)
+
+	shortRow, ok := tester.Find("继续打开：" + shortRel)
+	if !ok {
+		t.Fatalf("missing short recent row %q", shortRel)
+	}
+	tester.Move(shortRow.X+shortRow.W/2, shortRow.Y+shortRow.H/2)
+	tester.Frame()
+	tester.Advance(2 * time.Second)
+	tester.Frame()
+	if slices.Contains(tester.Texts(), shortRel) {
+		t.Fatalf("unexpected redundant tooltip %q on visible home recent row: %q", shortRel, tester.Texts())
+	}
+
+	longRow, ok := tester.Find("继续打开：" + longRel)
+	if !ok {
+		t.Fatalf("missing long recent row %q", longRel)
+	}
+	tester.Move(longRow.X+longRow.W/2, longRow.Y+longRow.H/2)
+	tester.Frame()
+	tester.Advance(2 * time.Second)
+	tester.Frame()
+	if !slices.Contains(tester.Texts(), longRel) {
+		t.Fatalf("expected truncated home recent row to reveal full path tooltip %q, texts=%q", longRel, tester.Texts())
 	}
 }
 

@@ -104,7 +104,7 @@ func (gs *gitUIState) gitExclusionsView(c *ui.Context, id string, locked bool) {
 			ui.TextInput(c.Key("filter"), &draft.filter).FillWidth().Placeholder(i18n.T("筛选文件或文件夹")).Label(i18n.T("筛选文件或文件夹")).Disabled(locked)
 		})
 		settingsSeparator(c)
-		ui.Scroll(c.Key("entries")).Height(320).Padding(8, 0).Gap(4).Children(func() {
+		ui.Scroll(c.Key("entries")).Height(320).Padding(8, scrollbarGutter, 8, 0).Gap(4).Children(func() {
 			entries := slices.Clone(draft.state.Entries)
 			// Keep removed paths available so stale exclusions can be cancelled.
 			known := map[string]bool{}
@@ -135,7 +135,7 @@ func (gs *gitUIState) gitExclusionsView(c *ui.Context, id string, locked bool) {
 					if ui.Checkbox(c.Key("exclude"), &on, "").Label(path).Disabled(locked || inherited).Changed() {
 						draft.selected[path] = on
 					}
-					ui.Text(c, path).FontSize(12.5).Grow(1).MinWidth(0).SingleLine().Tooltip(path)
+					tooltipIfTruncated(ui.Text(c, path).FontSize(12.5).Grow(1).MinWidth(0).SingleLine(), path)
 					if inherited {
 						settingsBadge(c, i18n.T("随文件夹排除"), "")
 					}

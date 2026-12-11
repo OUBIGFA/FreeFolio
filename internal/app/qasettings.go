@@ -175,7 +175,7 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 			ui.Text(c, msg).FontSize(12.5).TextColor(t.TextMuted).Padding(20, 0)
 		} else {
 			ui.List(c.Key("model-list"), &ob.modelsList, len(visible)).Height(min(280, max(44, float32(len(visible))*38+8))).
-				Padding(8, 0).ItemKey(func(i int) any { return conn.Models[visible[i]].ID }).Rows(func(row ui.ListRow) {
+				Padding(8, scrollbarGutter, 8, 0).ItemKey(func(i int) any { return conn.Models[visible[i]].ID }).Rows(func(row ui.ListRow) {
 				idx := visible[row.Index]
 				model := &conn.Models[idx]
 				c := row.Context
@@ -189,7 +189,10 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 					if conn.Protocol == agent.ChatGPT && model.Name != "" {
 						label = model.Name
 					}
-					ui.Checkbox(c.Key("checked"), &model.Enabled, label).Tooltip(model.ID).Grow(1).MinWidth(0)
+					cb := ui.Checkbox(c.Key("checked"), &model.Enabled, label).Grow(1).MinWidth(0)
+					if label != model.ID || cb.Truncated() {
+						cb.Tooltip(model.ID)
+					}
 					if before != model.Enabled {
 						if model.Enabled && conn.Model == "" {
 							conn.Model = model.ID

@@ -123,7 +123,7 @@ func (a *App) favorites(c *ui.Context) {
 		slots++
 	}
 	g := a.gridOf(slots)
-	col := ui.Column(c.Key("favorites")).PaddingX(20)
+	col := ui.Column(c.Key("favorites"))
 	a.tourMark("favorites", col)
 	col.Children(func() {
 		// The height the layout takes is the animated one, so the list
@@ -134,7 +134,7 @@ func (a *App) favorites(c *ui.Context) {
 		_, winH := c.Size()
 		limit := grid4(max(2*favoriteTileH+favoriteGap, winH*0.3))
 		dragging := false
-		ui.Scroll(c.Key("favorites-scroll")).MaxHeight(limit).Shrink(0).Children(func() {
+		ui.Scroll(c.Key("favorites-scroll")).MaxHeight(limit).PaddingX(20).Shrink(0).Children(func() {
 			box := ui.Box(c.Key("favorites-grid")).Label(i18n.T("收藏"))
 			box.Height(box.AnimateTo("height", g.h, listAnim))
 			a.favoritesDrag(c, box, resting)
@@ -227,8 +227,11 @@ func (a *App) favoriteTile(c *ui.Context, i int, f space.Favorite, g favoriteGri
 	x, y := g.frame(slot)
 	tile := ui.Box(c.Key("favorite:"+f.Space+"/"+f.Path)).Absolute().Left(x).Top(y).Size(g.tileW, favoriteTileH).
 		Radius(favoriteCorner).Center().Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
-		Label(title).Tooltip(tip).Selected(open).Drag(favoriteDrag{i}).
+		Label(title).Selected(open).Drag(favoriteDrag{i}).
 		Transition(ui.ElementTransition{Animation: &favoriteSlide, Position: true, Size: true})
+	if g.tileW < 96 || tip != title || tile.Truncated() {
+		tile.Tooltip(tip)
+	}
 	dragging := tile.Dragging()
 	tile.Background(favoriteFill(t, open, tile.Hovered() && !dragging))
 	if tile.Hovered() && !dragging && sp != nil {

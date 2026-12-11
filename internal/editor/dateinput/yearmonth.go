@@ -29,7 +29,7 @@ func YearMonth(c *ui.Context, date *time.Time) bool {
 			Label(i18n.T("年份")).Tooltip(i18n.T("选择或输入年份")).AutoComplete(ui.AutoCompleteList)
 		box.Popup(func(panel ui.Element) {
 			panel.Padding(4).Radius(8).Background(t.Surface).Border(1, t.Border)
-			ui.Scroll(c.Key("years")).MaxHeight(176).Children(func() {
+			ui.Scroll(c.Key("years")).MaxHeight(176).PaddingEnd(12).Children(func() {
 				option := func(value string) {
 					item := box.Item(value).Label(value).Height(28).PaddingX(8).Radius(8).AlignItems(ui.Center)
 					if item.Highlighted() {

@@ -27,7 +27,7 @@ func (fs *fontState) boardFontsView(c *ui.Context) {
 			if fs.err != "" {
 				modalBanner(c, "board-font-error", fs.err, "danger", nil)
 			}
-			ui.Scroll(c.Key("board-font-list")).MinHeight(0).Shrink(1).Gap(8).Children(func() {
+			ui.Scroll(c.Key("board-font-list")).MinHeight(0).Shrink(1).PaddingEnd(scrollbarGutter).Gap(8).Children(func() {
 				for _, font := range fontlibrary.Catalog {
 					if font.BoardID == 0 {
 						continue

@@ -270,7 +270,7 @@ func (e *Editor) wikiMenu(c *ui.Context, surface ui.Element) {
 				topAnchor := ui.Box(c.Key("wiki-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(8, 8, 8, 8).Children(func() {
+				ui.Column(c).Padding(8, scrollbarGutter, 8, 8).Children(func() {
 					for i, it := range w.items {
 						selected := i == w.index
 						row := ui.ButtonBase(c.Key("wiki-row:" + it.Name + it.Hint)).Height(rowH).PaddingX(12).Gap(12).Radius(8).

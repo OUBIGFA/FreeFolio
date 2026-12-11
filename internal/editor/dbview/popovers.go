@@ -123,7 +123,7 @@ func optionCellPopover(
 			}
 		}
 
-		listBox := ui.Scroll(c.Key("opt-scroll")).MaxHeight(240).MinWidth(0)
+		listBox := ui.Scroll(c.Key("opt-scroll")).MaxHeight(240).MinWidth(0).PaddingEnd(12)
 		listBox.Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
 				renderOptionRow := func(opt database.SelectOption, idx int) {
@@ -596,7 +596,7 @@ func relationCellPopover(
 			return
 		}
 
-		ui.Scroll(c.Key("rel-cand-scroll")).MaxHeight(196).MinWidth(0).Children(func() {
+		ui.Scroll(c.Key("rel-cand-scroll")).MaxHeight(196).MinWidth(0).PaddingEnd(12).Children(func() {
 			ui.Column(c).Gap(4).Children(func() {
 				if len(filtered) == 0 {
 					ui.Text(c, i18n.T("无匹配的可关联记录")).FontSize(12).TextColor(pal.TextMuted).Padding(8, 8)

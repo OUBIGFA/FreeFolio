@@ -433,7 +433,7 @@ func (v *versionsPanel) view(c *ui.Context) {
 						filterBtn("filter-all", "全部", !v.milestonesOnly, func() { v.toggleMilestonesFilter(false) })
 						filterBtn("filter-milestones", "里程碑", v.milestonesOnly, func() { v.toggleMilestonesFilter(true) })
 					})
-					ui.Scroll(c.Key("version-list")).Grow(1).MinHeight(0).Children(func() {
+					ui.Scroll(c.Key("version-list")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 						now := time.Now()
 						shownCount := 0
 						for i, ver := range v.versions {
@@ -563,7 +563,7 @@ func (v *versionsPanel) view(c *ui.Context) {
 						ui.Text(c, fmt.Sprintf(i18n.T("与当前内容相比：恢复后增加 %d 行、删除 %d 行"), v.added, v.gone)).FontSize(12).TextColor(t.TextMuted)
 					}
 					pg := pageStyle(v.host.paperIsDark())
-					ui.Scroll(c.Key("version-diff:" + v.shown)).Grow(1).MinHeight(0).Children(func() {
+					ui.Scroll(c.Key("version-diff:" + v.shown)).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
 						ui.Column(c).Gap(4).Children(func() {
 							for i, l := range v.diff {
 								if l.Op == history.Same && !nearChange(v.diff, i) {

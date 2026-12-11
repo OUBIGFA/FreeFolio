@@ -235,7 +235,7 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 				topAnchor := ui.Box(c.Key("complete-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(8, 8, 8, 8).Children(func() {
+				ui.Column(c).Padding(8, scrollbarGutter, 8, 8).Children(func() {
 					for i, it := range m.items {
 						selected := i == m.index
 						row := ui.ButtonBase(c.Key("complete-row:" + it.label + it.hint)).Height(rowH).PaddingX(12).Gap(12).Radius(8).

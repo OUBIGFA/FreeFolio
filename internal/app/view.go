@@ -1161,7 +1161,8 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 							if i > 0 {
 								sep = ui.Box(c.Key("sep:"+entry.rel)).Height(1).Shrink(0).Margin(0, 12)
 							}
-							button := ui.ButtonBase(c.Key(entry.rel)).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel).Tooltip(entry.rel)
+							button := ui.ButtonBase(c.Key(entry.rel)).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel)
+							tooltipIfTruncated(button, entry.rel)
 							filled := false
 							if button.Pressed() {
 								button.Background(t.SurfacePressed)

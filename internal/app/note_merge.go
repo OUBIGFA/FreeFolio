@@ -128,12 +128,12 @@ func (p *mergePanel) view(c *ui.Context) {
 	styledFloatingModal(c, "merge-notes", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "merge-head", iconFile, i18n.T("合并笔记"), drag, pin, nil, func() { p.open = false })
-			ui.Scroll(c.Key("merge-body")).Grow(1).MinHeight(0).Gap(12).Children(func() {
+			ui.Scroll(c.Key("merge-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				modalCard(c, "merge-config").Children(func() {
 					ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("新笔记标题"))
 					settingsSeparator(c)
 					ui.Text(c, i18n.T("合并顺序")).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
-					ui.Scroll(c.Key("source-order")).MaxHeight(150).Gap(0).Children(func() {
+					ui.Scroll(c.Key("source-order")).MaxHeight(150).PaddingEnd(scrollbarGutter).Gap(0).Children(func() {
 						for i, rel := range p.paths {
 							if i > 0 {
 								settingsSeparator(c)
@@ -151,7 +151,7 @@ func (p *mergePanel) view(c *ui.Context) {
 				})
 				modalCard(c, "merge-preview-card").Children(func() {
 					ui.Text(c, i18n.T("内容预览")).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
-					ui.Scroll(c.Key("preview")).Height(min(220, max(120, h-460))).Children(func() {
+					ui.Scroll(c.Key("preview")).Height(min(220, max(120, h-460))).PaddingEnd(scrollbarGutter).Children(func() {
 						ui.Text(c, p.preview).FontSize(13).TextColor(t.Text)
 					})
 				})

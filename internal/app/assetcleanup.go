@@ -274,7 +274,7 @@ func (a *App) cleanupView(c *ui.Context) {
 					}
 					s.confirmed = false
 				}
-				ui.Scroll(c.Key("unused-assets")).MaxHeight(max(120, h-380)).Children(func() {
+				ui.Scroll(c.Key("unused-assets")).MaxHeight(max(120, h-380)).PaddingEnd(scrollbarGutter).Children(func() {
 					for i, it := range s.items {
 						if i > 0 {
 							settingsSeparator(c)

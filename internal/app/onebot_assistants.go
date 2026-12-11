@@ -140,7 +140,8 @@ func (ob *qaState) assistantSelector(c *ui.Context, s *qaSession) {
 	if profile != nil {
 		name = profile.Name
 	}
-	b := ui.ButtonBase(c.Key("assistant-selector")).Height(28).MaxWidth(152).MinWidth(0).Gap(4).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("选择助手")).Tooltip(name)
+	b := ui.ButtonBase(c.Key("assistant-selector")).Height(28).MaxWidth(152).MinWidth(0).Gap(4).AlignItems(ui.Center).Focusable().Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("选择助手"))
+	tooltipIfTruncated(b, name)
 	b.Children(func() {
 		ob.assistantAvatar(c, profile, 16)
 		ui.Text(c, name).FontSize(13.5).FontWeight(600).SingleLine().MinWidth(0)

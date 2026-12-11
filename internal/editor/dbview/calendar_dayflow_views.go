@@ -547,7 +547,7 @@ func renderDayRightPanel(
 				return
 			}
 
-			ui.Scroll(c.Key("cal-day-rscroll")).Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("cal-day-rscroll")).Grow(1).MinHeight(0).PaddingEnd(12).Children(func() {
 				ui.Column(c).Gap(8).Children(func() {
 					for _, ev := range dayEvents {
 						item := ev

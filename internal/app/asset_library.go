@@ -252,7 +252,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 			} else {
 				columns := max(1, int((modalW-40+12)/204))
 				rows := (len(filtered) + columns - 1) / columns
-				ui.Scroll(c.Key("asset-grid")).Grow(1).MinHeight(0).MaxHeight(max(160, h-280)).TrackScroll(&a.scroll).Children(func() {
+				ui.Scroll(c.Key("asset-grid")).Grow(1).MinHeight(0).MaxHeight(max(160, h-280)).PaddingEnd(scrollbarGutter).TrackScroll(&a.scroll).Children(func() {
 					first := min(max(0, rows-1), max(0, int(a.scroll.Y/228)-1))
 					last := min(rows, first+int(h/228)+3)
 					ui.Box(c).Height(float32(first * 228))
@@ -273,7 +273,11 @@ func (a *assetLibrary) view(c *ui.Context) {
 										}
 									})
 									ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-										ui.Text(c, filepath.Base(item.Path)).FontSize(13).FontWeight(500).SingleLine().Grow(1).MinWidth(0).Tooltip(item.Path)
+										baseName := filepath.Base(item.Path)
+										nameText := ui.Text(c, baseName).FontSize(13).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
+										if item.Path != baseName || nameText.Truncated() {
+											nameText.Tooltip(item.Path)
+										}
 										if item.Duplicates > 1 {
 											settingsBadge(c, fmt.Sprintf("%d", item.Duplicates), "")
 										}

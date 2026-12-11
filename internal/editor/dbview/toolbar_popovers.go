@@ -597,7 +597,7 @@ func propertiesPopover(
 		ordered := orderedViewProperties(db, &view)
 		ui.Column(c.Key("props-box")).Width(260).Gap(8).Padding(8).Children(func() {
 			ui.Text(c, i18n.T("显示属性")).FontSize(13).FontWeight(600).TextColor(pal.Text)
-			ui.Scroll(c.Key("props-scroll")).MaxHeight(260).Children(func() {
+			ui.Scroll(c.Key("props-scroll")).MaxHeight(260).PaddingEnd(12).Children(func() {
 				ui.Column(c).Gap(4).Children(func() {
 					for i, item := range ordered {
 						idx := i

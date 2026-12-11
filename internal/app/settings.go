@@ -191,15 +191,15 @@ func (a *App) settingsView(c *ui.Context) {
 			ui.Box(c.Key("settings-title")).Height(max(12, bar.Height)).DragWindow()
 			ui.Row(c.Key("settings-body")).Grow(1).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Children(func() {
 				if !compact {
-					ui.Column(c.Key("settings-nav")).Width(rail).Shrink(0).Padding(0, 16, 16, 16).Gap(12).Children(func() {
+					ui.Column(c.Key("settings-nav")).Width(rail).Shrink(0).Padding(0, 0, 16, 0).Gap(12).Children(func() {
 						// The way back heads the navigation, beside its title.
-						ui.Row(c.Key("settings-back-row")).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Row(c.Key("settings-back-row")).PaddingX(16).Gap(8).AlignItems(ui.Center).Children(func() {
 							back()
 							ui.Text(c, i18n.T("设置")).FontSize(15).FontWeight(600)
 						})
 						// Custom neutral nav rail keeps inactive icons muted so only
 						// the active page carries the space accent (visual-design 90/10).
-						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).Gap(4).Children(func() {
+						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).PaddingX(16).Gap(4).Children(func() {
 							rowH := grid4(min(36, h/15))
 							for _, tab := range tabs {
 								active := tab.id == a.settingsTab
@@ -269,7 +269,7 @@ func (a *App) settingsView(c *ui.Context) {
 					if a.settingsTab == tabSpaces || a.settingsTab == tabShortcuts {
 						container = ui.Column
 					}
-					padY, padX := grid4(min(48, h/16)), grid4(min(48, w/24))
+					padY, padX := grid4(min(48, h/16)), max(float32(16), grid4(min(48, w/24)))
 					container(c.Key("content")).Grow(1).MinHeight(0).Padding(padY, padX).AlignItems(ui.Center).Children(func() {
 						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(680, w-rail-12-2*padX))).Grow(1).MinHeight(0).Gap(grid4(min(16, h/40))).Children(func() {
 							switch a.settingsTab {
@@ -952,7 +952,7 @@ func (a *App) settingsSpaces(c *ui.Context) {
 		}
 	})
 	active := a.state.ActiveSpace()
-	ui.Scroll(c.Key("space-list")).Grow(1).MinHeight(0).Gap(20).Children(func() {
+	ui.Scroll(c.Key("space-list")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(20).Children(func() {
 		settingsSection(c, i18n.T("我的空间"))
 		settingsGroup(c, "spaces", func() {
 			for i, s := range a.state.Spaces {
@@ -975,7 +975,11 @@ func (a *App) settingsSpaces(c *ui.Context) {
 							}
 						})
 						if !s.IsExternal() {
-							ui.Text(c, shortPath(s.Root)).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(s.Root)
+							shownRoot := shortPath(s.Root)
+							rootText := ui.Text(c, shownRoot).FontSize(13).TextColor(t.TextMuted).SingleLine()
+							if shownRoot != s.Root || rootText.Truncated() {
+								rootText.Tooltip(s.Root)
+							}
 						}
 					})
 					actions := ui.Row(c.Key("actions")).Shrink(0).Gap(8).AlignItems(ui.Center)

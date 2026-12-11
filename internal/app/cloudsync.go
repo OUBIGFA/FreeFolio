@@ -795,7 +795,11 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Clip().Gap(4).Children(func() {
 						ui.Text(c, sp.Name).FontSize(14).SingleLine()
-						ui.Text(c, shortPath(sp.Root)).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(sp.Root)
+						shownRoot := shortPath(sp.Root)
+						rootText := ui.Text(c, shownRoot).FontSize(13).TextColor(t.TextMuted).SingleLine()
+						if shownRoot != sp.Root || rootText.Truncated() {
+							rootText.Tooltip(sp.Root)
+						}
 					})
 					if ui.Switch(c.Key("control"), &on).Label(sp.Name).Disabled(locked).Changed() {
 						if on {
