@@ -130,23 +130,22 @@ func oneBotChangeStatus(s string) string {
 
 func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, index int, ch *oneBotChange) {
 	t := c.Theme()
-	ui.Column(c.Key("change")).Gap(12).Padding(12, 16).Radius(12).
-		Background(t.Text.Alpha(0.02)).Children(func() {
-		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, ch.Path).FontSize(12.5).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
-			statusInk, statusBg := t.TextMuted, t.Text.Alpha(0.06)
+	ui.Column(c.Key("change")).Children(func() {
+		ui.Row(c.Key("change-head")).Gap(8).Padding(8, 12).AlignItems(ui.Center).
+			Background(t.Text.Alpha(0.02)).Children(func() {
+			ui.Icon(c, iconFile).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, ch.Path).FontSize(12).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+			statusInk := t.TextMuted
 			switch ch.Status {
 			case "saved":
-				statusInk, statusBg = t.Accent, t.Accent.Alpha(0.12)
+				statusInk = t.Success
 			case "conflict", "stale":
-				statusInk, statusBg = t.Danger, t.Danger.Alpha(0.10)
+				statusInk = t.Danger
 			}
-			ui.Box(c.Key("status")).Padding(4, 12).Radius(8).Background(statusBg).Shrink(0).Children(func() {
-				ui.Text(c, oneBotChangeStatus(ch.Status)).FontSize(11).FontWeight(500).TextColor(statusInk).NoWrap()
-			})
+			ui.Text(c, oneBotChangeStatus(ch.Status)).FontSize(11.5).FontWeight(500).TextColor(statusInk).NoWrap().Shrink(0)
 		})
 		if ch.Explanation != "" {
-			ui.Text(c, ch.Explanation).FontSize(12).TextColor(t.TextMuted).LineHeight(1.45)
+			ui.Text(c, ch.Explanation).FontSize(12).TextColor(t.TextMuted).LineHeight(1.45).Padding(8, 12, 4, 12)
 		}
 		if len(ch.Diff) == 0 {
 			before := ""
@@ -162,7 +161,7 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 			}
 			ch.Diff = history.Diff(strings.Split(before, "\n"), strings.Split(after, "\n"))
 		}
-		ui.Column(c.Key("diff-lines")).Radius(8).Background(t.Surface).Clip().Children(func() {
+		ui.Column(c.Key("diff-lines")).Padding(4, 0).Children(func() {
 			for i, line := range ch.Diff {
 				prefix := "  "
 				ink := t.Text
@@ -170,34 +169,22 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 				switch line.Op {
 				case history.Added:
 					prefix = "+ "
-					ink = t.Accent
-					fill = t.Accent.Alpha(0.08)
+					ink = t.Success
+					fill = t.Success.Alpha(0.09)
 				case history.Removed:
 					prefix = "− "
 					ink = t.Danger
 					fill = t.Danger.Alpha(0.08)
 				}
-				ui.Box(c.Key(i)).Background(fill).Padding(8, 12).Children(func() {
-					ui.Text(c, prefix+line.Text).FontSize(12.5).LineHeight(1.45).TextColor(ink)
+				ui.Box(c.Key(i)).Background(fill).Padding(4, 12).Children(func() {
+					ui.Text(c, prefix+line.Text).FontSize(12.5).LineHeight(1.5).TextColor(ink)
 				})
 			}
 		})
 		if ch.Error != "" {
-			ui.Text(c, ch.Error).TextColor(t.Danger).FontSize(12)
+			ui.Text(c, ch.Error).TextColor(t.Danger).FontSize(12).Padding(4, 12)
 		}
-		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			if ch.Status == "pending" {
-				if oneBotApplyButton(c, "accept", i18n.T("应用这处")).Disabled(task.Applying).Clicked() {
-					if err := ob.applyOneBotCandidate(task, candidate, index); err != nil {
-						ch.Error = err.Error()
-						task.Error = err.Error()
-					}
-				}
-				if quietOneBotAction(c, "reject", i18n.T("拒绝这处")).Disabled(task.Applying).Clicked() {
-					ch.Status = "rejected"
-					ob.keepOneBotTask(task)
-				}
-			}
+		ui.Row(c.Key("change-actions")).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
 			if quietOneBotAction(c, "locate", i18n.T("定位原文")).Clicked() {
 				ob.host.openAnywhere(task.SpaceID, ch.Path)
 				if ob.host.activeDocument() != nil {
@@ -209,6 +196,19 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 			}
 			if ch.Status == "applied" && quietOneBotAction(c, "save", i18n.T("重试保存")).Clicked() {
 				ob.retryOneBotSave(task, ch)
+			}
+			ui.Spacer(c)
+			if ch.Status == "pending" {
+				if quietOneBotAction(c, "reject", i18n.T("拒绝这处")).Disabled(task.Applying).Clicked() {
+					ch.Status = "rejected"
+					ob.keepOneBotTask(task)
+				}
+				if oneBotApplyButton(c, "accept", i18n.T("应用这处")).Disabled(task.Applying).Clicked() {
+					if err := ob.applyOneBotCandidate(task, candidate, index); err != nil {
+						ch.Error = err.Error()
+						task.Error = err.Error()
+					}
+				}
 			}
 		})
 	})

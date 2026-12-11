@@ -707,17 +707,25 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 	bounds := surface.Bounds()
 	// The marks and menus, the color picker (56), then the separator and
 	// "more" menu (61).
-	width, height := float32(422+56+61), float32(42)
+	width, height := float32(360+48+52), float32(38)
 	ai := o.EditWithAI != nil && !e.ReadOnly
 	if ai {
-		width += 52
+		width += 46
 	}
 	windowW, windowH := c.Size()
-	x := max(8, min(bounds.X+first.X-12, windowW-width-12))
+	// Keep the floating selection bar inside the editor surface whenever it fits
+	// so it never bleeds over the adjacent note list or sidebar.
+	minX := max(float32(8), bounds.X+8)
+	maxX := min(windowW-width-12, bounds.X+bounds.W-width-8)
+	if maxX < minX {
+		minX = 8
+		maxX = max(8, windowW-width-12)
+	}
+	x := max(minX, min(bounds.X+first.X-12, maxX))
 	if first.Y == last.Y {
 		// One line: centered over it, but not left of the text column,
 		// which would put it over the sidebar.
-		x = max(8, min(max(bounds.X+(first.X+last.X)/2-width/2, bounds.X+e.padding-12), windowW-width-12))
+		x = max(minX, min(max(bounds.X+(first.X+last.X)/2-width/2, bounds.X+e.padding-12), maxX))
 	}
 	// Above the selection's first line while that stays in view, else below
 	// its last; a selection taller than the view keeps the bar at the
@@ -734,27 +742,27 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 	style := e.Engine.CurrentStyle()
 	colorX := x
 	ui.Overlay(c, func() {
-		bar := ui.Row(c.Key("selection-bar")).Absolute().Left(x).Top(y).Height(height).PaddingX(12).Gap(12).AlignItems(ui.Center)
+		bar := ui.Row(c.Key("selection-bar")).Absolute().Left(x).Top(y).Height(height).PaddingX(8).Gap(4).AlignItems(ui.Center)
 		e.popover(c, bar).Children(func() {
 			drop := func(key, tip string, icon *ui.SVG, build func(m *ui.Menu)) {
-				b := ui.ButtonBase(c.Key(key)).Size(44, 24).Radius(8).Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+				b := ui.ButtonBase(c.Key(key)).Size(38, 26).Radius(8).Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 				if b.Hovered() {
 					b.Background(e.page.Hover)
 				}
 				b.Menu(build)
 				b.Children(func() {
-					ui.Row(c).Grow(1).Gap(8).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, icon).FontSize(18).TextColor(e.page.CodeText)
-						ui.Icon(c, iconChevron).FontSize(12).TextColor(e.page.Placeholder)
+					ui.Row(c).Grow(1).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, icon).FontSize(16).TextColor(e.page.CodeText)
+						ui.Icon(c, iconChevron).FontSize(11).TextColor(e.page.Placeholder)
 					})
 				})
 			}
-			sep := func() { ui.Box(c).Size(1, 20).Background(c.Theme().Border) }
+			sep := func() { ui.Box(c).Size(1, 18).Margin(0, 2).Background(c.Theme().Border) }
 			if ai {
 				// OneBot first, as the action that rewrites the selection
 				// rather than styling it. Presets run at once; the custom
 				// item opens OneBot for an instruction of the user's own.
-				drop("float:onebot", i18n.T("OneBot 修改选区"), iconSparkles, func(m *ui.Menu) {
+				drop("float:onebot", i18n.T("OneBot 修改选区"), iconOneBot, func(m *ui.Menu) {
 					if m.Item(i18n.T("自定义修改")).Chosen() {
 						o.EditWithAI("")
 					}

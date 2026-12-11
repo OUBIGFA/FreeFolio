@@ -59,8 +59,9 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 		conn = ob.host.preferences().AI.Current()
 		if conn == nil {
 			settingsSeparator(c)
-			ui.Column(c.Key("provider-empty")).Padding(32, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.T("请先添加供应商")).FontSize(14).TextColor(t.Text)
+			ui.Column(c.Key("provider-empty")).Padding(24, 0).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconAsk).FontSize(20).TextColor(t.TextMuted)
+				ui.Text(c, i18n.T("请先添加供应商")).FontSize(13.5).FontWeight(500).TextColor(t.TextMuted)
 			})
 		}
 	})

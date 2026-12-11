@@ -103,11 +103,11 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 	}
 	ui.Column(c.Key("composer-margin")).Padding(12, 20, 20, 20).Shrink(0).Children(func() {
 		ob.host.chatGPT().chatGPTUsageView(c)
-		composer := ui.Column(c.Key("composer")).Radius(panelRadius).Border(1, t.Border).Background(field(t)).Padding(12, 16, 8, 16).Gap(8)
+		composer := ui.Column(c.Key("composer")).Radius(12).Border(1, t.Border).Background(field(t)).Padding(12, 16, 8, 16).Gap(8)
 		if ob.dropHover {
 			composer.Border(1.5, t.Accent).Background(t.Accent.Alpha(0.06))
 		} else if composer.FocusWithin() {
-			composer.Border(1, t.Accent.Alpha(0.45))
+			composer.Border(1, t.Accent.Alpha(0.55))
 		}
 		composer.Children(func() {
 			if ob.dropHover {
@@ -117,49 +117,76 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					ui.Text(c, i18n.T("松开以引用到 OneBot（支持多文件、图片）")).FontSize(12).FontWeight(500).TextColor(t.Accent)
 				})
 			}
-			if docRel := ob.activeScopeDoc(ob.qaActiveSpace()); docRel != "" && !ob.editMode {
-				docTitle := vault.Title(path.Base(docRel))
-				ui.Row(c.Key("scope-doc")).Gap(8).Padding(6, 8, 6, 12).Radius(8).AlignItems(ui.Center).
-					Background(t.Accent.Alpha(0.07)).Children(func() {
-					ui.Icon(c, iconFile).FontSize(13).TextColor(t.Accent).Shrink(0)
-					ui.Text(c, docTitle).FontSize(12).FontWeight(500).TextColor(t.Text.Alpha(0.86)).SingleLine().Grow(1).MinWidth(0).Tooltip(docRel)
-					if quietOneBotAction(c, "clear-scope-doc", "×").Height(22).Label(i18n.T("切换到整个空间")).Tooltip(i18n.T("切换到整个空间")).Clicked() {
-						ob.scopeSpace, ob.scopeDoc = "", ""
-					}
-				})
+			docRel := ""
+			if !ob.editMode {
+				docRel = ob.activeScopeDoc(ob.qaActiveSpace())
 			}
-			if task := ob.editTask; ob.editMode && task != nil && len(task.Targets) > 0 {
-				label := task.Targets[0].Path
-				if len(task.Targets) > 1 {
-					label += fmt.Sprintf(" · %s", oneBotScopeLabel(task.Scope))
-				} else {
-					excerpt := []rune(strings.TrimSpace(task.Targets[0].Target.Text))
-					if len(excerpt) > 48 {
-						excerpt = append(excerpt[:48], '…')
-					}
-					label += " · " + string(excerpt)
-				}
-				ui.Row(c.Key("selection-context")).Gap(8).Padding(8, 8, 8, 12).Radius(8).AlignItems(ui.Center).
-					Background(t.Accent.Alpha(0.07)).Children(func() {
-					ui.Box(c).Width(2.5).Height(18).Radius(8).Background(t.Accent.Alpha(0.75)).Shrink(0)
-					ui.Text(c, label).FontSize(12).TextColor(t.Text.Alpha(0.82)).SingleLine().Grow(1).MinWidth(0)
-					if quietOneBotAction(c, "clear-context", "×").Height(22).Tooltip(i18n.T("清除编辑上下文")).Clicked() {
-						ob.editMode = false
-						ob.editTask = nil
-						ob.editFollow = false
-					}
-				})
-			}
-			if len(ob.quotes) > 0 || len(ob.attachments) > 0 {
+			hasEditContext := ob.editMode && ob.editTask != nil && len(ob.editTask.Targets) > 0
+			if docRel != "" || hasEditContext || len(ob.quotes) > 0 || len(ob.attachments) > 0 {
 				_, height := c.Size()
-				ui.Scroll(c.Key("draft-references")).MinHeight(0).MaxHeight(min(108, height/5)).Gap(8).Children(func() {
-					ob.oneBotQuoteBadges(c, "quotes", ob.quotes, true)
-					badges := make([]oneBotAttachmentBadge, len(ob.attachments))
-					for i, item := range ob.attachments {
-						badges[i] = item.badge()
-					}
-					ob.oneBotAttachmentBadges(c, "attachments", badges, func(i int) {
-						ob.attachments = append(ob.attachments[:i:i], ob.attachments[i+1:]...)
+				ui.Scroll(c.Key("draft-references")).MinHeight(0).MaxHeight(min(108, height/5)).Children(func() {
+					ui.Row(c.Key("draft-ref-row")).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+						if docRel != "" {
+							docTitle := vault.Title(path.Base(docRel))
+							ui.Row(c.Key("scope-doc")).Height(24).Padding(0, 4, 0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
+								Background(t.Text.Alpha(0.05)).Children(func() {
+								ui.Icon(c, iconFile).FontSize(12).TextColor(t.Accent).Shrink(0)
+								ui.Text(c, docTitle).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(180).Tooltip(docRel)
+								x := ui.Row(c.Key("clear-scope-doc")).Size(20, 20).Radius(6).Center().Cursor(ui.CursorPointer).
+									Focusable().Role(ui.RoleButton).Label(i18n.T("切换到整个空间")).Tooltip(i18n.T("切换到整个空间"))
+								if x.Hovered() {
+									x.Background(hoverFill(t))
+								}
+								x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.TextMuted) })
+								if x.Clicked() {
+									ob.scopeSpace, ob.scopeDoc = "", ""
+								}
+							})
+						}
+						if task := ob.editTask; hasEditContext {
+							label := task.Targets[0].Path
+							if len(task.Targets) > 1 {
+								label += fmt.Sprintf(" · %s", oneBotScopeLabel(task.Scope))
+							} else {
+								excerpt := []rune(strings.TrimSpace(task.Targets[0].Target.Text))
+								if len(excerpt) > 36 {
+									excerpt = append(excerpt[:36], '…')
+								}
+								label += " · " + string(excerpt)
+							}
+							ui.Row(c.Key("selection-context")).Height(24).Padding(0, 4, 0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
+								Background(t.Accent.Alpha(0.09)).Children(func() {
+								ui.Icon(c, iconPencil).FontSize(12).TextColor(t.Accent).Shrink(0)
+								ui.Text(c, label).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(240).Tooltip(label)
+								x := ui.Row(c.Key("clear-context")).Size(20, 20).Radius(6).Center().Cursor(ui.CursorPointer).
+									Focusable().Role(ui.RoleButton).Label(i18n.T("清除编辑上下文")).Tooltip(i18n.T("清除编辑上下文"))
+								if x.Hovered() {
+									x.Background(hoverFill(t))
+								}
+								x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.TextMuted) })
+								if x.Clicked() {
+									ob.editMode = false
+									ob.editTask = nil
+									ob.editFollow = false
+								}
+							})
+						}
+						for i, q := range ob.quotes {
+							idx := i
+							if ob.oneBotQuoteChip(c, fmt.Sprintf("q-%d", i), q, func() {
+								ob.quotes = append(ob.quotes[:idx:idx], ob.quotes[idx+1:]...)
+							}) {
+								break
+							}
+						}
+						for i, item := range ob.attachments {
+							idx := i
+							if ob.oneBotAttachmentChip(c, fmt.Sprintf("a-%d", i), item.badge(), func() {
+								ob.attachments = append(ob.attachments[:idx:idx], ob.attachments[idx+1:]...)
+							}) {
+								break
+							}
+						}
 					})
 				})
 			}
@@ -275,57 +302,65 @@ func oneBotAttachmentIcon(kind string) *ui.SVG {
 	return iconFile
 }
 
-func (ob *qaState) oneBotAttachmentBadges(c *ui.Context, key string, badges []oneBotAttachmentBadge, onRemove func(int)) {
-	if len(badges) == 0 {
+// oneBotAttachmentChip renders one compact hairline chip for an attached file or image.
+func (ob *qaState) oneBotAttachmentChip(c *ui.Context, key string, b oneBotAttachmentBadge, onRemove func()) bool {
+	t := c.Theme()
+	clickable := b.SpaceID != "" && b.RelPath != ""
+	removed := false
+	ui.Row(c.Key(key)).Height(24).Radius(8).AlignItems(ui.Center).
+		Background(t.Surface).Border(1, t.Border).Children(func() {
+		var body ui.Element
+		if clickable {
+			body = ui.Row(c.Key("open")).Height(22).PaddingX(8).Gap(6).Radius(7).AlignItems(ui.Center).
+				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("打开附件：") + b.Name).Tooltip(b.RelPath)
+			if body.Hovered() {
+				body.Background(hoverFill(t))
+			}
+		} else {
+			body = ui.Row(c.Key("info")).Height(22).PaddingX(8).Gap(6).Radius(7).AlignItems(ui.Center)
+			if b.MIME != "" {
+				body.Tooltip(b.MIME)
+			}
+		}
+		body.Children(func() {
+			if b.Thumb != nil {
+				ui.Image(c, b.Thumb).Size(16, 16).Radius(4).Shrink(0)
+			} else {
+				ui.Icon(c, oneBotAttachmentIcon(b.Kind)).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			}
+			ui.Text(c, b.Name).FontSize(11.5).TextColor(t.Text.Alpha(0.86)).SingleLine().MaxWidth(156)
+		})
+		if clickable && body.Clicked() {
+			ob.host.openAnywhere(b.SpaceID, b.RelPath)
+		}
+		if onRemove != nil {
+			x := ui.Row(c.Key("remove")).Size(20, 22).Radius(7).Center().Cursor(ui.CursorPointer).
+				Focusable().Role(ui.RoleButton).Label(i18n.T("移除附件：") + b.Name)
+			if x.Hovered() {
+				x.Background(hoverFill(t))
+			}
+			x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.TextMuted) })
+			if x.Clicked() {
+				onRemove()
+				removed = true
+			}
+		}
+	})
+	return removed
+}
+
+// oneBotTurnReferences renders a user turn's quotes and attachments together in
+// one right-aligned wrapping strip so chips never stack into separate bands.
+func (ob *qaState) oneBotTurnReferences(c *ui.Context, key string, quotes []oneBotQuote, badges []oneBotAttachmentBadge) {
+	if len(quotes) == 0 && len(badges) == 0 {
 		return
 	}
-	t := c.Theme()
-	ui.Row(c.Key(key)).Gap(8).Wrap().Children(func() {
+	ui.Row(c.Key(key)).Gap(8).Wrap().Justify(ui.End).AlignItems(ui.Center).Children(func() {
+		for i, q := range quotes {
+			ob.oneBotQuoteChip(c, fmt.Sprintf("q-%d", i), q, nil)
+		}
 		for i, b := range badges {
-			clickable := b.SpaceID != "" && b.RelPath != ""
-			var removed bool
-			ui.Row(c.Key(fmt.Sprint(i))).Height(24).Radius(8).AlignItems(ui.Center).
-				Background(t.Text.Alpha(0.055)).Children(func() {
-				var body ui.Element
-				if clickable {
-					body = ui.Row(c.Key("open")).Height(24).PaddingX(12).Gap(8).Radius(8).AlignItems(ui.Center).
-						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("打开附件：") + b.Name).Tooltip(b.RelPath)
-					if body.Hovered() {
-						body.Background(hoverFill(t))
-					}
-				} else {
-					body = ui.Row(c.Key("info")).Height(24).PaddingX(12).Gap(8).Radius(8).AlignItems(ui.Center)
-					if b.MIME != "" {
-						body.Tooltip(b.MIME)
-					}
-				}
-				body.Children(func() {
-					if b.Thumb != nil {
-						ui.Image(c, b.Thumb).Size(16, 16).Radius(8).Shrink(0)
-					} else {
-						ui.Icon(c, oneBotAttachmentIcon(b.Kind)).FontSize(12).TextColor(t.TextMuted)
-					}
-					ui.Text(c, b.Name).FontSize(11.5).TextColor(t.Text.Alpha(0.82)).SingleLine().MaxWidth(160)
-				})
-				if clickable && body.Clicked() {
-					ob.host.openAnywhere(b.SpaceID, b.RelPath)
-				}
-				if onRemove != nil {
-					x := ui.Row(c.Key("remove")).Size(20, 24).Radius(8).Center().Cursor(ui.CursorPointer).
-						Focusable().Role(ui.RoleButton).Label(i18n.T("移除附件：") + b.Name)
-					if x.Hovered() {
-						x.Background(hoverFill(t))
-					}
-					x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.TextMuted) })
-					if x.Clicked() {
-						onRemove(i)
-						removed = true
-					}
-				}
-			})
-			if removed {
-				break
-			}
+			ob.oneBotAttachmentChip(c, fmt.Sprintf("a-%d", i), b, nil)
 		}
 	})
 }
@@ -512,48 +547,74 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 		if saved == len(candidate.Changes) {
 			label = i18n.T("已保存") + " · " + label
 		}
-		ui.Row(c.Key("change-summary")).Gap(8).Padding(8, 12, 8, 16).Radius(8).AlignItems(ui.Center).
-			Background(t.Text.Alpha(0.032)).Children(func() {
-			ui.Icon(c, iconListTree).FontSize(13).TextColor(t.TextMuted)
-			if quietOneBotAction(c, "diff", label).Clicked() {
-				task.ShowDiff = !task.ShowDiff
-			}
-			ui.Spacer(c)
-			if pending > 0 {
-				if oneBotApplyButton(c, "apply", i18n.T("应用修改")).Clicked() {
-					if err := ob.applyOneBotCandidate(task, task.Selected, -1); err != nil {
-						task.Error = err.Error()
+		// One unified hairline card hosts both the summary header and optional
+		// inline diff so review never nests boxes inside boxes.
+		ui.Column(c.Key("change-card")).Radius(12).Background(t.Surface).Border(1, t.Border).Clip().Children(func() {
+			ui.Row(c.Key("change-summary")).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
+				sumIcon, sumInk := iconPencil, t.TextMuted
+				if saved == len(candidate.Changes) {
+					sumIcon, sumInk = iconCheck, t.Success
+				} else if pending > 0 {
+					sumInk = t.Accent
+				}
+				toggle := ui.Row(c.Key("diff")).Height(26).Padding(0, 8, 0, 4).Gap(8).Radius(8).AlignItems(ui.Center).
+					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label)
+				if toggle.Hovered() {
+					toggle.Background(hoverFill(t))
+				}
+				toggle.Children(func() {
+					ui.Icon(c, sumIcon).FontSize(13).TextColor(sumInk).Shrink(0)
+					ui.Text(c, label).FontSize(12.5).FontWeight(500).FontFeatures("tnum").TextColor(t.Text).NoWrap()
+					rot := float32(0)
+					if task.ShowDiff {
+						rot = 90
 					}
+					ui.Box(c.Key("diff-chev")).Size(14, 14).Center().Shrink(0).
+						AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+						ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
+					})
+				})
+				if toggle.Clicked() {
+					task.ShowDiff = !task.ShowDiff
 				}
-			}
-			iconButton(c, "more", iconEllipsis, i18n.T("修改操作"), i18n.T("更多"), false).Size(26, 26).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
-				if m.Item(i18n.T("继续调整方案")).Chosen() {
-					ob.editTask = task
-					ob.editMode = true
-					ob.editFollow = true
-					ob.focusInput = true
-				}
-				if m.Item(i18n.T("基于最新原文重试")).Chosen() {
-					ob.restartOneBotTask(task)
-				}
-				if m.Item(i18n.T("拒绝全部")).Chosen() {
-					for _, ch := range candidate.Changes {
-						if ch.Status == "pending" {
-							ch.Status = "rejected"
+				ui.Spacer(c)
+				if pending > 0 {
+					if oneBotApplyButton(c, "apply", i18n.T("应用修改")).Clicked() {
+						if err := ob.applyOneBotCandidate(task, task.Selected, -1); err != nil {
+							task.Error = err.Error()
 						}
 					}
-					ob.keepOneBotTask(task)
 				}
-				if m.Item(i18n.T("回退本方案")).Chosen() {
-					ob.revertOneBotCandidate(task, candidate)
-				}
+				iconButton(c, "more", iconEllipsis, i18n.T("修改操作"), i18n.T("更多"), false).Size(26, 26).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+					if m.Item(i18n.T("继续调整方案")).Chosen() {
+						ob.editTask = task
+						ob.editMode = true
+						ob.editFollow = true
+						ob.focusInput = true
+					}
+					if m.Item(i18n.T("基于最新原文重试")).Chosen() {
+						ob.restartOneBotTask(task)
+					}
+					if m.Item(i18n.T("拒绝全部")).Chosen() {
+						for _, ch := range candidate.Changes {
+							if ch.Status == "pending" {
+								ch.Status = "rejected"
+							}
+						}
+						ob.keepOneBotTask(task)
+					}
+					if m.Item(i18n.T("回退本方案")).Chosen() {
+						ob.revertOneBotCandidate(task, candidate)
+					}
+				})
 			})
-		})
-		if task.ShowDiff {
-			for i, ch := range candidate.Changes {
-				ob.oneBotChangeView(c.Key(i), task, task.Selected, i, ch)
+			if task.ShowDiff {
+				for i, ch := range candidate.Changes {
+					ui.Box(c.Key(fmt.Sprintf("sep-%d", i))).Height(1).Background(t.Border.Alpha(0.7))
+					ob.oneBotChangeView(c.Key(i), task, task.Selected, i, ch)
+				}
 			}
-		}
+		})
 	})
 }
 

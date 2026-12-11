@@ -69,12 +69,12 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		boardSurface(popup, st).Width(width).Radius(16)
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
 			// Header: draggable icon and kind, the view switch, pin, and close.
-			ui.Row(c.Key("settings-heading")).Padding(pad-4, pad-8, gap, pad).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("settings-heading")).Padding(pad-8, pad-8, gap-4, pad).Gap(12).AlignItems(ui.Center).Children(func() {
 				drag("settings-drag", func() {
 					if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-						ui.Icon(c, icon).FontSize(18).TextColor(o.Theme.Accent).Shrink(0)
+						ui.Icon(c, icon).FontSize(16).TextColor(st.muted).Shrink(0)
 					}
-					ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(16).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+					ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(15).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
 				})
 				if n.Role == whiteboard.AI3D && n.Task3D != nil && winH < 600 {
 					if ui.Button(c.Key("3d-clear-task"), i18n.T("清除任务")).Disabled(disabled || b.AIRunning()).Tooltip(fmt.Sprintf(i18n.T("已保存任务：%s，运行将继续查询"), n.Task3D.ID) + "\n" + i18n.T("再次生成可能重新计费")).Clicked() {
@@ -103,7 +103,8 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					s.panel = false
 				}
 			})
-			body := ui.Column(c.Key("settings-body")).WidthPercent(100).Padding(0, pad, pad, pad).Gap(sectionGap)
+			ui.Box(c).Height(1).Background(st.divider)
+			body := ui.Column(c.Key("settings-body")).WidthPercent(100).Padding(gap, pad, pad, pad).Gap(sectionGap)
 			body.Children(func() {
 				if s.parameterView {
 					b.aiNativeParameterFields(c, o, id, n, disabled)
@@ -174,11 +175,10 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					b.aiOutputActions(c, o, id, n)
 				}
 			})
-			// Footer: running is the panel's main action, at its bottom right.
-			// A window too short for it keeps the node's own run button and
-			// the selection bar's upstream run instead.
+			// Footer: crisp hairline separation on the same surface (no heavy gray band).
 			if !s.parameterView && aiRunnableRole(n.Role) && winH >= 600 {
-				ui.Row(c.Key("settings-footer")).WidthPercent(100).Padding(gap, pad, pad, pad).Background(st.surfaceMuted).Children(func() {
+				ui.Box(c).Height(1).Background(st.divider)
+				ui.Row(c.Key("settings-footer")).WidthPercent(100).Padding(12, pad).Children(func() {
 					b.aiRunControls(c, o, id)
 				})
 			}

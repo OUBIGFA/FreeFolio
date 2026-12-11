@@ -139,20 +139,15 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 				}
 				pillBg := chip.AnimateColor("bg", targetBg, anim).Alpha(alpha)
 				pillInk := chip.AnimateColor("ink", targetInk, anim).Alpha(alpha)
-				glyph, isEmoji := qaMonogramGlyph(firstTitle)
 
 				chips = append(chips, qaDrawnChip{
 					at:        runePos,
 					leftPad:   leftPad,
 					rightPad:  rightPad,
-					monogram:  glyph,
-					isEmoji:   isEmoji,
 					label:     chipLabel,
 					extra:     extra,
 					bg:        pillBg,
 					ink:       pillInk,
-					monoBg:    cols.monoFill.Alpha(alpha),
-					monoInk:   cols.monoInk.Alpha(alpha),
 					focusRing: focused,
 				})
 				runePos++

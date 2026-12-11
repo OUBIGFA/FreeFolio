@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
@@ -9,17 +10,17 @@ import (
 )
 
 const (
-	qaLoaderBoxW         = 32
-	qaLoaderBoxH         = 22
-	qaTailChaseSize      = 20.0
-	qaDotStreamSize      = 30.0
-	qaMirageSize         = 32.0
-	qaLoaderMorphDur     = 220 * time.Millisecond
+	qaLoaderBoxW         = 20
+	qaLoaderBoxH         = 20
+	qaRingSpinnerSize    = 15.0
+	qaBarsSpinnerSize    = 16.0
+	qaDotsSpinnerSize    = 16.0
+	qaLoaderMorphDur     = 180 * time.Millisecond
 	qaLoaderCyclePeriod  = 4500 * time.Millisecond
 	qaLoaderReducedPhase = 0.55
 )
 
-// qaLoaderState keeps per-turn LDRS loader playback, crossfade, and Mirage bitmap state.
+// qaLoaderState keeps per-turn svg-spinners playback and crossfade state.
 type qaLoaderState struct {
 	initialized bool
 	origin      time.Time
@@ -29,17 +30,16 @@ type qaLoaderState struct {
 	prevStyle   qaLoaderStyle
 	morphAt     time.Time
 	morphing    bool
-	mirage      ldrsMiragePainter
 }
 
-// loaderStyle picks an LDRS animation for OneBot's live phase, combining
-// Tail Chase, Dot Stream, and Mirage so long runs stay varied without shifting layout.
+// loaderStyle picks a calm minimalist loader for OneBot's live phase so long
+// runs stay legible without layout shift or competing motion.
 func (t *qaTurn) loaderStyle(now time.Time) qaLoaderStyle {
 	if t.retrying {
-		return loaderTailChase
+		return loaderRingResize
 	}
 	if t.thinking {
-		return loaderMirage
+		return loaderDotsFade
 	}
 	for i := len(t.steps) - 1; i >= 0; i-- {
 		st := t.steps[i]
@@ -48,15 +48,15 @@ func (t *qaTurn) loaderStyle(now time.Time) qaLoaderStyle {
 		}
 		switch st.call.Name {
 		case agent.ToolRead, agent.ToolOutline, agent.ToolLinks:
-			return loaderDotStream
+			return loaderBarsFade
 		case agent.ToolSearch, agent.ToolGrep, agent.ToolGlob, "edit", "write", "patch":
 			if (t.loader.baseOffset+i)%2 == 0 {
-				return loaderTailChase
+				return loaderRingResize
 			}
-			return loaderMirage
+			return loaderDotsFade
 		}
 	}
-	cycle := [3]qaLoaderStyle{loaderTailChase, loaderDotStream, loaderMirage}
+	cycle := [3]qaLoaderStyle{loaderRingResize, loaderBarsFade, loaderDotsFade}
 	slot := t.loader.baseOffset
 	if !t.loader.origin.IsZero() && !now.Before(t.loader.origin) {
 		slot += int(now.Sub(t.loader.origin) / qaLoaderCyclePeriod)
@@ -71,44 +71,65 @@ func qaLoaderColor(t *ui.Theme) ui.Color {
 	return t.Accent.Alpha(0.92)
 }
 
-func paintLoaderStyle(p *ui.Painter, box ui.Rect, s *qaLoaderState, style qaLoaderStyle, tSec, opacity float64, col ui.Color) {
+func paintRingSpinner(p *ui.Painter, box ui.Rect, size, tSec, opacity float64, col ui.Color) {
+	arc := ringResizeArc(tSec)
+	cx := float64(box.X) + float64(box.W)/2
+	cy := float64(box.Y) + float64(box.H)/2
+	strokeW := float32(max(1.5, size*0.125))
+	radius := (size - float64(strokeW)) / 2
+
+	const segments = 24
+	var path ui.Path
+	path.Cap(ui.RoundCap)
+	for i := 0; i <= segments; i++ {
+		ang := arc.startAngle + arc.sweepAngle*(float64(i)/segments)
+		x := float32(cx + radius*math.Cos(ang))
+		y := float32(cy + radius*math.Sin(ang))
+		if i == 0 {
+			path.MoveTo(x, y)
+		} else {
+			path.LineTo(x, y)
+		}
+	}
+	p.StrokePath(&path, strokeW, col.Alpha(float32(opacity)))
+}
+
+func paintLoaderStyle(p *ui.Painter, box ui.Rect, style qaLoaderStyle, tSec, opacity float64, col ui.Color) {
 	if opacity <= 0.01 {
 		return
 	}
-	drawCol := col.Alpha(float32(opacity))
 	switch style {
-	case loaderTailChase:
-		dots := ldrsTailChaseDots(qaTailChaseSize, tSec)
-		ox := float64(box.X) + (float64(box.W)-qaTailChaseSize)/2
-		oy := float64(box.Y) + (float64(box.H)-qaTailChaseSize)/2
+	case loaderRingResize:
+		paintRingSpinner(p, box, qaRingSpinnerSize, tSec, opacity, col)
+	case loaderBarsFade:
+		bars := barsScaleFadeBars(qaBarsSpinnerSize, tSec)
+		ox := float64(box.X) + (float64(box.W)-qaBarsSpinnerSize)/2
+		oy := float64(box.Y) + (float64(box.H)-qaBarsSpinnerSize)/2
+		for _, bar := range bars {
+			rad := float32(bar.w / 2)
+			p.Fill(ui.Rect{
+				X: float32(ox + bar.x),
+				Y: float32(oy + bar.y),
+				W: float32(bar.w),
+				H: float32(bar.h),
+			}, col.Alpha(float32(bar.alpha*opacity)), rad)
+		}
+	case loaderDotsFade:
+		dots := threeDotsFadeDots(qaDotsSpinnerSize, tSec)
+		ox := float64(box.X) + (float64(box.W)-qaDotsSpinnerSize)/2
+		oy := float64(box.Y) + (float64(box.H)-qaDotsSpinnerSize)/2
 		for _, d := range dots {
 			rad := float32(d.r)
-			cx := float32(ox + d.x)
-			cy := float32(oy + d.y)
-			p.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, drawCol, rad)
+			cx := float32(ox + d.cx)
+			cy := float32(oy + d.cy)
+			p.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, col.Alpha(float32(d.alpha*opacity)), rad)
 		}
-	case loaderDotStream:
-		dots := ldrsDotStreamDots(qaDotStreamSize, tSec)
-		h := qaDotStreamSize * 0.18
-		ox := float64(box.X) + (float64(box.W)-qaDotStreamSize)/2
-		oy := float64(box.Y) + (float64(box.H)-h)/2
-		for _, d := range dots {
-			if d.r <= 0.05 {
-				continue
-			}
-			rad := float32(d.r)
-			cx := float32(ox + d.x)
-			cy := float32(oy + d.y)
-			p.Fill(ui.Rect{X: cx - rad, Y: cy - rad, W: rad * 2, H: rad * 2}, drawCol, rad)
-		}
-	case loaderMirage:
-		s.mirage.draw(p, box, qaMirageSize, tSec, col, opacity)
 	}
 }
 
-// qaLoader renders the LDRS status loader natively via MyGo primitives.
+// qaLoader renders the minimalist svg-spinners status indicator via MyGo vector primitives.
 // Styles adapt to OneBot's live phase and smoothly crossfade; clicking cycles
-// through Tail Chase, Dot Stream, and Mirage.
+// through Ring Resize, Bars Scale Fade, and 3 Dots Fade.
 func qaLoader(c *ui.Context, s *qaLoaderState, desired qaLoaderStyle) ui.Element {
 	now := c.Now()
 	if !s.initialized {
@@ -149,7 +170,7 @@ func qaLoader(c *ui.Context, s *qaLoaderState, desired qaLoaderStyle) ui.Element
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		col := qaLoaderColor(p.Theme())
 		if reduced {
-			paintLoaderStyle(p, r, s, s.style, qaLoaderReducedPhase, 1, col)
+			paintLoaderStyle(p, r, s.style, qaLoaderReducedPhase, 1, col)
 			return
 		}
 		pNow := p.Now()
@@ -162,13 +183,30 @@ func qaLoader(c *ui.Context, s *qaLoaderState, desired qaLoaderStyle) ui.Element
 			} else {
 				f = max(0.0, f)
 				ease := f * f * (3 - 2*f)
-				paintLoaderStyle(p, r, s, s.prevStyle, tSec, 1-ease, col)
-				paintLoaderStyle(p, r, s, s.style, tSec, ease, col)
+				paintLoaderStyle(p, r, s.prevStyle, tSec, 1-ease, col)
+				paintLoaderStyle(p, r, s.style, tSec, ease, col)
 				p.AnimationFrame()
 				return
 			}
 		}
-		paintLoaderStyle(p, r, s, s.style, tSec, 1, col)
+		paintLoaderStyle(p, r, s.style, tSec, 1, col)
+		p.AnimationFrame()
+	})
+	return box
+}
+
+// qaStepSpinner draws a compact 12.5 DIP ring-resize spinner for an active tool step.
+func qaStepSpinner(c *ui.Context, key string) ui.Element {
+	reduced := c.Preferences().ReduceMotion
+	box := ui.Box(c.Key(key)).Size(16, 16).Center().Shrink(0)
+	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		col := qaLoaderColor(p.Theme())
+		if reduced {
+			paintRingSpinner(p, r, 12.5, qaLoaderReducedPhase, 1, col)
+			return
+		}
+		tSec := float64(p.Now().UnixNano()) / 1e9
+		paintRingSpinner(p, r, 12.5, tSec, 1, col)
 		p.AnimationFrame()
 	})
 	return box

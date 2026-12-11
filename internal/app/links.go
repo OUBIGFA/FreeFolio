@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path"
 	"slices"
 	"strings"
@@ -396,7 +397,7 @@ func (lk *linkFeature) pageFooterFor(c *ui.Context, d *document) {
 	if len(hits) == 0 && len(tags) == 0 && d.ed.Blank() {
 		return // a blank page shows its starter alone
 	}
-	ui.Column(c).Gap(16).Children(func() {
+	ui.Column(c).Gap(12).Padding(20, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(0.7)).Children(func() {
 		if len(tags) > 0 {
 			ui.Row(c.Key("page-tags")).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconHash).FontSize(14).TextColor(t.TextMuted)
@@ -429,7 +430,7 @@ func (lk *linkFeature) pageFooterFor(c *ui.Context, d *document) {
 			if len(hits) > 0 {
 				label = fmt.Sprintf(i18n.T("反向链接 · %d"), len(hits))
 			}
-			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(t.TextMuted)
+			ui.Text(c, label).FontSize(12.5).FontWeight(600).FontFeatures("tnum").TextColor(t.TextMuted)
 		})
 		if len(hits) == 0 {
 			ui.Text(c, i18n.T("还没有文档链接到这里；在其他文档中输入 [[ 即可链接到「")+d.title()+"」").FontSize(13).TextColor(t.TextMuted.Alpha(0.8))
@@ -437,26 +438,26 @@ func (lk *linkFeature) pageFooterFor(c *ui.Context, d *document) {
 		}
 		for _, h := range hits {
 			id, rel := h.Space, h.Path
-			row := ui.ButtonBase(c.Key("backlink:"+id+"/"+rel)).Padding(12, 16).Radius(8).Gap(8).Label(i18n.T("打开 ") + vault.Title(rel)).
+			row := ui.ButtonBase(c.Key("backlink:"+id+"/"+rel)).Padding(12, 12).Radius(8).Gap(8).Label(i18n.T("打开 ") + vault.Title(rel)).
 				Cursor(ui.CursorPointer).AlignItems(ui.Stretch)
 			if row.Hovered() {
 				row.Background(pg.Hover)
 			}
 			row.Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						docIcon(c, lk.iconTitle(id, rel), 16)
-						ui.Text(c, docName(vault.Title(rel))).FontSize(14).SingleLine().Shrink(1).MinWidth(0)
+					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, iconFile).FontSize(14).TextColor(t.TextMuted).Shrink(0)
+						ui.Text(c, docName(vault.Title(rel))).FontSize(13.5).FontWeight(500).SingleLine().Shrink(1).MinWidth(0)
 						if hint := lk.host.docHint(id, rel); hint != "" {
-							ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+							ui.Text(c, "· "+hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
 						}
 					})
 					s, m := h.Snippet, h.Match
 					ui.RichText(c,
 						ui.Span{Text: s[:m[0]]},
-						ui.Span{Text: s[m[0]:m[1]], Color: t.Accent},
+						ui.Span{Text: s[m[0]:m[1]], Color: t.Accent, Weight: 500},
 						ui.Span{Text: s[m[1]:]},
-					).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+					).FontSize(12.5).LineHeight(1.5).TextColor(t.TextMuted).Padding(0, 0, 0, 22).SingleLine().MinWidth(0)
 				})
 			})
 			if row.Clicked() {
@@ -545,7 +546,21 @@ func (lk *linkFeature) previewWikiFor(source *document, name string) editor.Wiki
 	if !ok {
 		return p
 	}
-	p.Location = sp.Name + " / " + rel
+	p.Title = vault.Title(rel)
+	p.Location = sp.Name
+	if dir := parentDir(rel); dir != "" {
+		p.Location += " / " + dir
+	}
+	if full, err := vault.Resolve(sp.Root, rel); err == nil {
+		if info, err := os.Stat(full); err == nil {
+			p.Updated = i18n.T("修改于") + ago(info.ModTime(), time.Now())
+		}
+	}
+	ix := lk.host.liveIndex()
+	if tags, ok := ix.EntryTags(sp.ID, rel); ok && len(tags) > 0 {
+		p.Tags = slices.Clone(tags[:min(len(tags), 3)])
+	}
+	p.Backlinks = len(ix.Backlinks(p.Title, search.Live{Space: sp.ID, Path: rel}, nil))
 	var plain string
 	if d := lk.host.residentDocument(sp.ID, rel); d != nil {
 		if d.loadErr != nil {
@@ -554,7 +569,7 @@ func (lk *linkFeature) previewWikiFor(source *document, name string) editor.Wiki
 			return p
 		}
 		plain = d.plainText()
-	} else if indexed, ok := lk.host.liveIndex().TextOf(sp.ID, rel); ok {
+	} else if indexed, ok := ix.TextOf(sp.ID, rel); ok {
 		plain = indexed
 	} else {
 		raw, err := readFile(sp, rel)
@@ -571,10 +586,36 @@ func (lk *linkFeature) previewWikiFor(source *document, name string) editor.Wiki
 		}
 		plain = extracted.Text
 	}
-	text := []rune(plain)
+	p.Text, p.Missing = cleanWikiPreviewExcerpt(plain, p.Title), false
+	return p
+}
+
+// cleanWikiPreviewExcerpt removes a redundant leading H1/title line and extra
+// blank lines so the hover card shows real note content instead of repeating the title.
+func cleanWikiPreviewExcerpt(plain, title string) string {
+	lines := strings.Split(strings.ReplaceAll(plain, "\r\n", "\n"), "\n")
+	var out []string
+	skippedTitle := false
+	for _, raw := range lines {
+		line := strings.TrimSpace(raw)
+		if line == "" {
+			continue
+		}
+		if !skippedTitle {
+			skippedTitle = true
+			heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
+			if strings.EqualFold(heading, strings.TrimSpace(title)) {
+				continue
+			}
+		}
+		out = append(out, line)
+		if len(out) >= 8 {
+			break
+		}
+	}
+	text := []rune(strings.Join(out, "\n"))
 	if len(text) > 500 {
 		text = append(text[:500], '…')
 	}
-	p.Text, p.Missing = string(text), false
-	return p
+	return string(text)
 }

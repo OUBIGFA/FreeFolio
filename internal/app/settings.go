@@ -197,11 +197,39 @@ func (a *App) settingsView(c *ui.Context) {
 							back()
 							ui.Text(c, i18n.T("设置")).FontSize(15).FontWeight(600)
 						})
-						ui.Sidebar(c.Key("settings-tabs"), &a.settingsTab, func() {
+						// Custom neutral nav rail keeps inactive icons muted so only
+						// the active page carries the space accent (visual-design 90/10).
+						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).Gap(4).Children(func() {
+							rowH := grid4(min(36, h/15))
 							for _, tab := range tabs {
-								ui.SidebarItem(c, tab.id, settingsIcons[tab.icon], tab.label).Height(grid4(min(40, h/14)))
+								active := tab.id == a.settingsTab
+								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, 12).Gap(10).Radius(controlRadius).
+									AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
+									Role(ui.RoleTab).Selected(active).Label(tab.label)
+								icCol := t.TextMuted
+								txtCol := t.Text.Alpha(0.84)
+								weight := 400
+								if active {
+									item.Background(t.Accent.Alpha(0.10))
+									icCol = t.Accent
+									txtCol = t.Text
+									weight = 600
+								} else if item.Hovered() {
+									item.Background(hoverFill(t))
+									icCol = t.Text
+									txtCol = t.Text
+								}
+								item.Children(func() {
+									if svg := settingsIcons[tab.icon]; svg != nil {
+										ui.Icon(c, svg).FontSize(16).TextColor(icCol).Shrink(0)
+									}
+									ui.Text(c, tab.label).FontSize(13.5).FontWeight(weight).TextColor(txtCol).SingleLine().Grow(1).MinWidth(0)
+								})
+								if item.Clicked() {
+									a.settingsTab = tab.id
+								}
 							}
-						}).Label(i18n.T("设置")).Grow(1).Shrink(1).MinHeight(0).Padding(0).Gap(4).Background(ui.Transparent)
+						})
 					})
 				}
 				if !a.updates.installing && a.recording == "" && c.Shortcut(0, ui.KeyEscape) {

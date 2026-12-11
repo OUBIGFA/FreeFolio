@@ -173,18 +173,15 @@ func tableView(
 		}
 
 		wrap.Children(func() {
-			// Quiet meta strip: only the selection ("已选 1 项"); the row
-			// count is the footer's.
-			ui.Row(c.Key("table-meta")).Height(18).Padding(0, 4).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-				if selectedCount > 0 {
+			if selectedCount > 0 {
+				ui.Row(c.Key("table-meta")).Height(20).Padding(0, 4).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 项"), selectedCount)).FontSize(11.5).FontWeight(500).TextColor(be.primary).NoWrap()
-				}
-			})
+				})
+			}
 
-			// Refined Arc/Linear rounded card container with subtle hairline border & ambient shadow.
+			// Single flat hairline table container (no in-place drop shadow).
 			card := ui.Column(c.Key("table-card")).Grow(1).MinWidth(0).MinHeight(0).
-				Radius(12).Background(be.cardBg).Border(1, be.border).
-				Shadow(0, 1, 3, 0, pal.ShadowEdge).Clip()
+				Radius(12).Background(be.cardBg).Border(1, be.border).Clip()
 
 			card.Children(func() {
 				scroller := ui.ScrollHorizontal(c.Key("table-x")).TrackScroll(&st.TableScrollX).

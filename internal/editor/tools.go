@@ -795,7 +795,7 @@ func (e *Editor) wordButton(c *ui.Context, maxWidth, height float32) {
 			if left > 0 {
 				m.Item(fmt.Sprintf(i18n.T("距离目标还差 %d 字"), left)).Disabled(true)
 			} else {
-				m.Item(i18n.T("已达成字数目标 🎉")).Disabled(true)
+				m.Item(i18n.T("已达成字数目标")).Disabled(true)
 			}
 		}
 		if e.ReadOnly {

@@ -121,22 +121,28 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	running := run != nil && (run.status == "running" || run.status == "queued")
 	status, failed := b.aiStatus(e, n)
 
+	// Soft grounded elevation separates the node card cleanly from the whiteboard surface.
+	cardShadow := ui.RGBA(0, 0, 0, 0.06)
+	if dark {
+		cardShadow = ui.RGBA(0, 0, 0, 0.28)
+	}
+	p.Shadow(card, aiCardRadius, 0, 2, 10, 0, cardShadow)
 	p.Fill(card, pal.cardBg, aiCardRadius)
 	p.Clip(card, aiCardRadius, func() {
-		// Header: the role's icon in the accent and the title; the run
-		// action sits at the right in the inline controls. No band or rule
-		// sets it apart; the slots below start after whitespace.
+		// Subtle tinted header band + 1px hairline anchors the card's title and run action.
+		p.Fill(ui.Rect{W: w, H: aiHeader}, pal.headerBg, 0)
+		p.Fill(ui.Rect{Y: aiHeader - 1, W: w, H: 1}, pal.divider, 0)
 		if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, aiCategoryColor(aiRoleTone(n.Role), dark), zoom)
+			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, pal.muted, zoom)
 		}
 		tx := float32(aiPad + boardCompactIconSize + 8)
 		maxW := w - tx - aiPad
 		if l.headerRun.W > 0 {
 			maxW = l.headerRun.X - tx - 8
 		}
-		titleFontSize := float32(14)
+		titleFontSize := float32(13.5)
 		if zoom < 0.5 {
-			titleFontSize = min(float32(22), 14/max(float32(0.45), zoom))
+			titleFontSize = min(float32(22), 13.5/max(float32(0.45), zoom))
 		}
 		title := b.aiCardTextFont(e.ID+"#title", cmpOr(n.Title, i18n.T(aiRoleNames[n.Role])), 0, ui.Font{Size: titleFontSize, Weight: 600})
 		_, th := title.Size()
@@ -186,6 +192,8 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 
 		// Status footer, on the card itself.
 		fy := h - aiFooter
+		p.Fill(ui.Rect{Y: fy, W: w, H: aiFooter}, pal.footerBg, 0)
+		p.Fill(ui.Rect{Y: fy, W: w, H: 1}, pal.divider.Alpha(0.75), 0)
 		var meta string
 		if len(n.Outputs) > 0 && n.Role != whiteboard.AI3DInput {
 			cur := n.Current
@@ -193,40 +201,48 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 				cur = b.aiHistoryCurrent(e, n)
 			}
 			cur = max(0, min(cur, len(n.Outputs)-1))
-			meta = fmt.Sprintf("%d/%d", cur+1, len(n.Outputs))
 			if n.ImageHistory() && n.Outputs[cur].Run > 0 {
 				meta = fmt.Sprintf(i18n.T("第 %d 次 · %d/%d"), n.Outputs[cur].Run, cur+1, len(n.Outputs))
+			} else if len(n.Outputs) > 1 {
+				meta = fmt.Sprintf("%d/%d", cur+1, len(n.Outputs))
 			}
 		}
 		var metaW float32
 		if meta != "" {
-			ml := b.aiCardTextFont(e.ID+"#meta", meta, 0, ui.Font{Size: 11, Weight: 500})
+			ml := b.aiCardTextFont(e.ID+"#meta", meta, 0, ui.Font{Size: 11, Weight: 500, Features: "tnum"})
 			mw, mh := ml.Size()
-			pillW, pillH := mw+16, float32(20)
-			metaW = pillW + 8
-			pillRect := ui.Rect{X: w - aiPad - pillW, Y: fy + (aiFooter-pillH)/2, W: pillW, H: pillH}
-			p.Fill(pillRect, pal.mediaBg, 10)
-			p.TextLayout(ml, pillRect.X+8, pillRect.Y+(pillH-mh)/2, pal.secondary)
+			metaW = mw + 12
+			p.TextLayout(ml, w-aiPad-mw, fy+(aiFooter-mh)/2, pal.muted)
 		}
-		sl := b.aiCardTextFont(e.ID+"#status", status, 0, ui.Font{Size: 12})
-		_, sh := sl.Size()
+		dotCol := pal.muted.Alpha(0.45)
 		color := pal.muted
-		if running {
-			color = pal.accent
-		} else if failed {
-			color = pal.danger
+		switch {
+		case failed:
+			dotCol, color = pal.danger, pal.danger
+		case running:
+			dotCol, color = pal.accent, pal.accent
+		case n.Output() != nil:
+			dotCol = pal.success
 		}
-		p.Clip(ui.Rect{X: aiPad, Y: fy, W: max(0, w-2*aiPad-metaW), H: aiFooter}, 0, func() {
-			p.TextLayout(sl, aiPad, fy+(aiFooter-sh)/2, color)
+		const dotSize = float32(6)
+		p.Fill(ui.Rect{X: aiPad, Y: fy + (aiFooter-dotSize)/2, W: dotSize, H: dotSize}, dotCol, dotSize/2)
+		sl := b.aiCardTextFont(e.ID+"#status", status, 0, ui.Font{Size: 11.5})
+		_, sh := sl.Size()
+		sx := float32(aiPad + dotSize + 6)
+		p.Clip(ui.Rect{X: sx, Y: fy, W: max(0, w-sx-aiPad-metaW), H: aiFooter}, 0, func() {
+			p.TextLayout(sl, sx, fy+(aiFooter-sh)/2, color)
 		})
 	})
 
 	border, bw := pal.border, float32(1)
 	switch {
 	case failed:
-		border, bw = pal.danger, 2
+		border, bw = pal.danger, 1.5
 	case b.Selected[e.ID] || running:
-		border, bw = pal.accent, 2
+		border, bw = pal.accent, 1.5
+		// Soft restrained focus ring replaces the harsh heavy electric outline.
+		halo := ui.Rect{X: -2, Y: -2, W: w + 4, H: h + 4}
+		p.Stroke(halo, pal.accent.Alpha(0.16), aiCardRadius+2, 3)
 	}
 	if zoom < 1 {
 		zScale := max(float32(0.2), zoom)
@@ -963,10 +979,10 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 	run := b.ai.runs[id]
 	if b.AIRunning() && run != nil && (run.status == "running" || run.status == "queued") {
-		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
+		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
 		btn.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
-				boardScaledIcon(c, icon, boardCompactIconSize, pal.danger, float32(b.Zoom))
+				boardScaledIcon(c, icon, 14, pal.danger, float32(b.Zoom))
 			}
 			ui.Text(c, i18n.T("停止")).FontSize(11.5).FontWeight(600).TextColor(pal.danger).NoWrap()
 		})
@@ -975,15 +991,21 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		}
 		return
 	}
-	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(26).PaddingX(12).Gap(4).Center().Radius(8).Background(pal.accentSoft).Focusable().Disabled(disabled || b.AIRunning()).Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
+	btn := ui.ButtonBase(c.Key("inline-run-"+id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
+		Background(pal.cardBg).Border(1, pal.border).Focusable().Disabled(disabled || b.AIRunning()).
+		Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
+	ink := pal.secondary
 	if btn.Hovered() {
-		btn.Background(pal.accent.Alpha(0.20))
+		btn.Background(pal.accentSoft).Border(1, pal.accent.Alpha(0.45))
+		ink = pal.accent
+	} else if disabled || b.AIRunning() {
+		ink = pal.muted.Alpha(0.45)
 	}
 	btn.Children(func() {
 		if icon := boardIcon("player-play"); icon != nil {
-			boardScaledIcon(c, icon, boardCompactIconSize, pal.accent, float32(b.Zoom))
+			boardScaledIcon(c, icon, 13, ink, float32(b.Zoom))
 		}
-		ui.Text(c, i18n.T("运行")).FontSize(11.5).FontWeight(600).TextColor(pal.accent).NoWrap()
+		ui.Text(c, i18n.T("运行")).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
 	})
 	if btn.Clicked() {
 		b.selectIDs([]string{id})

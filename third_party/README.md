@@ -104,12 +104,12 @@ ISC License, drawn at Solar's 1.5 stroke; attribution appears in
 `internal/app/spacesymbols.go`.
 
 The Q&A thinking indicator (`internal/app/qaloader.go`, `internal/app/qabot.go`)
-ports the `Tail Chase`, `Dot Stream`, and `Mirage` loaders from
-[LDRS](https://github.com/GriffinJohnston/ldrs/tree/f759f65beb8ab4f4a1f010438072180693ca01ec),
-Copyright (c) 2022 Griffin Johnston, MIT. They are implemented in native Go
-using MyGo vector circles and a reusable native Mirage ooze bitmap, with no
-JavaScript or webview at runtime. The full notice is in `ldrs/LICENSE`; source
-and port details are in `ldrs/README.md`.
+ports the `ring-resize`, `bars-scale-fade`, and `3-dots-fade` loaders from
+[svg-spinners](https://github.com/n3r4zzurr0/svg-spinners/tree/abfa05c49acf005b8b1e0ef8eb25a67a7057eb20),
+Copyright (c) Utkarsh Verma, MIT. They are implemented in native Go using MyGo
+vector paths and rounded rectangles, with no JavaScript, bitmaps, or webview at
+runtime. The full notice is in `svg-spinners/LICENSE`; source and port details
+are in `svg-spinners/README.md`.
 
 The Q&A Markdown stream ports Lobe UI's `StreamingPlayground` and LobeHub
 Streamdown's balanced smoother and per-character fade into native Go.

@@ -204,7 +204,7 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 			r := rows[row.Index]
 			gap := r.gap()
 			if row.Index+1 < len(rows) && rows[row.Index+1].turn != r.turn {
-				gap = 22
+				gap = 24
 			}
 			ui.Column(c.Key("content")).Padding(0, 0, gap, 0).Children(func() {
 				switch r.kind {
@@ -280,43 +280,45 @@ func qaRoundButton(c *ui.Context, key string, icon *ui.SVG, label string, disabl
 
 func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 	t := c.Theme()
-	ui.Column(c.Key("qa-empty")).Role(ui.RoleGroup).Label(i18n.T("新对话")).WidthPercent(100).MaxWidth(320).Gap(16).Padding(12, 4).AlignItems(ui.Center).Children(func() {
-		ui.Box(c.Key("qa-badge")).Size(34, 34).Radius(8).Background(t.Accent.Alpha(0.09)).Center().Children(func() {
-			ui.Icon(c, iconAsk).FontSize(19).TextColor(t.Accent)
-		})
+	ui.Column(c.Key("qa-empty")).Role(ui.RoleGroup).Label(i18n.T("新对话")).WidthPercent(100).MaxWidth(320).Gap(20).Padding(12, 4).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Box(c.Key("qa-badge")).Size(24, 24).Center().Children(func() {
+				ui.Icon(c, iconAsk).FontSize(22).TextColor(t.TextMuted)
+			})
 			title := fmt.Sprintf(i18n.T("向「%s」提问"), name)
 			if ob.host.fileLocations() != nil {
 				title = i18n.T("向打开的文件提问")
 			}
-			ui.Text(c, title).FontSize(18).FontWeight(600).TextAlign(ui.Center)
+			ui.Text(c, title).FontSize(16).FontWeight(600).TextAlign(ui.Center)
 		})
 		if err := ob.qaReady(); err != nil {
-			ui.Column(c.Key("qa-unset-card")).Gap(16).Padding(20, 24).Radius(12).AlignItems(ui.Center).
-				Background(t.Text.Alpha(0.035)).Children(func() {
-				ui.Text(c, err.Error()).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)
+			ui.Column(c.Key("qa-unset-card")).WidthPercent(100).Gap(12).Padding(16, 20).Radius(12).AlignItems(ui.Center).
+				Background(t.Text.Alpha(0.03)).Border(1, t.Border).Children(func() {
+				ui.Text(c, err.Error()).FontSize(12.5).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
 				if ui.PrimaryButton(c.Key("qa-setup"), i18n.T("设置模型")).Clicked() {
 					ob.host.openSettings(tabAI)
 				}
 			})
 			return
 		}
-		ui.Column(c).Gap(8).AlignItems(ui.Stretch).WidthPercent(100).Children(func() {
+		ui.Column(c).Gap(4).AlignItems(ui.Stretch).WidthPercent(100).Children(func() {
 			examples := qaExamples
 			if ob.host.fileLocations() != nil || ob.activeScopeDoc(ob.qaActiveSpace()) != "" {
 				examples = fileQAExamples
 			}
 			for i, ex := range examples {
 				ex := i18n.T(ex)
-				row := ui.Row(c.Key(fmt.Sprintf("qa-example-%d", i))).Padding(12, 16).Radius(controlRadius).Gap(12).Center().
+				row := ui.Row(c.Key(fmt.Sprintf("qa-example-%d", i))).Padding(10, 12).Radius(controlRadius).Gap(8).AlignItems(ui.Center).
 					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(ex)
-				ink := t.Text
+				ink := t.Text.Alpha(0.86)
+				arrowInk := t.TextMuted.Alpha(0.55)
 				if row.Hovered() || row.Focused() {
 					ink = t.Accent
+					arrowInk = t.Accent
 				}
 				row.Children(func() {
-					ui.Icon(c, iconArrowUpRight).FontSize(13).TextColor(t.Accent).Shrink(0)
-					ui.Text(c, ex).FontSize(12.5).LineHeight(1.4).TextColor(ink).TextAlign(ui.Center).Shrink(1).MinWidth(0)
+					ui.Text(c, ex).FontSize(13).LineHeight(1.45).TextColor(ink).Grow(1).Shrink(1).MinWidth(0)
+					ui.Icon(c, iconArrowUpRight).FontSize(13).TextColor(arrowInk).Shrink(0)
 				})
 				if row.Clicked() {
 					ob.input = ex
@@ -324,7 +326,7 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 				}
 			}
 		})
-		ui.Text(c, i18n.T("提问时，读到的文档片段会发送给你设置的模型服务")).FontSize(12).LineHeight(1.4).TextColor(t.TextMuted).TextAlign(ui.Center)
+		ui.Text(c, i18n.T("提问时，读到的文档片段会发送给你设置的模型服务")).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
 	})
 }
 
@@ -355,12 +357,12 @@ func qaQuietIconAction(c *ui.Context, key string, icon *ui.SVG, label, tooltip s
 
 func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn *qaTurn) {
 	t := c.Theme()
-	ui.Column(c.Key("q")).Gap(8).AlignItems(ui.End).Transition(ui.ElementTransition{
+	qCol := ui.Column(c.Key("q")).Gap(8).AlignItems(ui.End).Transition(ui.ElementTransition{
 		Duration: 180 * time.Millisecond,
 		Enter:    &ui.Motion{Y: 5, Opacity: 0},
-	}).Children(func() {
-		ob.oneBotQuoteBadges(c, "q-quotes", turn.quotes, false)
-		ob.oneBotAttachmentBadges(c, "q-attachments", turn.attachments, nil)
+	})
+	qCol.Children(func() {
+		ob.oneBotTurnReferences(c, "q-refs", turn.quotes, turn.attachments)
 		if ob.editingTurn == turn {
 			ui.Column(c.Key("q-edit")).WidthPercent(100).MaxWidth(520).Padding(16, 20).Radius(12).
 				Background(field(t)).Border(1, t.Accent.Alpha(0.55)).Gap(12).Children(func() {
@@ -391,14 +393,17 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 			return
 		}
 		if turn.question != "" {
-			ui.Box(c.Key("bubble")).Padding(12, 20).Radius(16).
-				Background(t.Accent.Alpha(0.11)).MaxWidth(520).Children(func() {
-				ui.Text(c, turn.question).FontSize(13.5).LineHeight(1.5).Selectable()
+			bubbleFill := pick(t, t.Text.Alpha(0.055), t.Text.Alpha(0.09))
+			ui.Box(c.Key("bubble")).Padding(12, 16).Radius(12).
+				Background(bubbleFill).MaxWidth(520).Children(func() {
+				ui.Text(c, turn.question).FontSize(13.5).LineHeight(1.55).Selectable()
 			})
 			if !turn.running && !turn.revealing {
 				copyKey := fmt.Sprintf("qcopy-%p", turn)
 				copied := ob.isQACopied(c, copyKey)
-				ui.Row(c.Key("q-actions")).Gap(4).AlignItems(ui.Center).Children(func() {
+				actions := ui.Row(c.Key("q-actions")).Gap(4).AlignItems(ui.Center)
+				revealOnIntent(qCol, actions)
+				actions.Children(func() {
 					copyTip, copyIcon := i18n.T("复制问题"), iconCopy
 					if copied {
 						copyTip, copyIcon = i18n.T("已复制"), iconCheck
@@ -539,17 +544,14 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 		case turn.thinking:
 			label = i18n.T("思考中")
 		}
-		ui.Row(c.Key("working")).Gap(12).Padding(12, 16).Radius(12).AlignItems(ui.Center).
-			Background(t.Text.Alpha(0.032)).
+		ui.Row(c.Key("working")).Gap(8).Padding(4, 0).MinHeight(28).AlignItems(ui.Center).
 			Transition(ui.ElementTransition{
 				Duration: 160 * time.Millisecond,
 				Enter:    &ui.Motion{Y: 4, Opacity: 0},
 				Exit:     &ui.Motion{Collapse: true, Opacity: 0},
 			}).Children(func() {
 			qaLoader(c, &turn.loader, turn.loaderStyle(c.Now()))
-			ui.Text(c, label).FontSize(12.5).FontWeight(500).TextColor(t.Text.Alpha(0.82)).Role(ui.RoleStatus)
-			ui.Spacer(c)
-			qaPulseDots(c, t.Accent)
+			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(t.TextMuted).Role(ui.RoleStatus)
 		})
 	}
 	if turn.stopped {
@@ -560,7 +562,7 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 	}
 	if turn.err != nil {
 		ui.Column(c.Key("error")).Gap(12).Padding(16, 20).Radius(12).
-			Background(t.Danger.Alpha(0.08)).Children(func() {
+			Background(t.Danger.Alpha(0.06)).Border(1, t.Danger.Alpha(0.28)).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Start).Children(func() {
 				ui.Icon(c, iconAlert).FontSize(14).TextColor(t.Danger).Padding(4, 0, 0, 0)
 				ui.Text(c, qaErrorText(turn.err)).FontSize(13).LineHeight(1.45).TextColor(t.Danger).Selectable().Shrink(1).MinWidth(0)
@@ -578,26 +580,6 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 			})
 		})
 	}
-}
-
-// qaPulseDots renders three softly breathing dots during live agent work,
-// falling back to a static ellipsis when ReduceMotion is enabled.
-func qaPulseDots(c *ui.Context, color ui.Color) {
-	if c.Preferences().ReduceMotion {
-		return
-	}
-	c.After(45 * time.Millisecond)
-	sec := float64(c.Now().UnixNano()) / 1e9
-	ui.Row(c.Key("dots")).Gap(4).AlignItems(ui.Center).Children(func() {
-		for i := range 3 {
-			phase := sec*4.6 - float64(i)*0.65
-			wave := float32(0.5 + 0.5*math.Sin(phase))
-			alpha := 0.25 + 0.65*wave
-			lift := -1.4 * wave
-			ui.Box(c.Key(i)).Size(3.5, 3.5).Radius(8).Background(color.Alpha(alpha)).
-				Translate(0, lift)
-		}
-	})
 }
 
 // liveStepHeadline describes what the agent is actively doing in the header.
@@ -621,31 +603,10 @@ func (t *qaTurn) liveStepHeadline() string {
 	return i18n.T("正在查找")
 }
 
-// consultedTitles returns up to 3 distinct document titles inspected in steps.
-func (t *qaTurn) consultedTitles() []string {
-	var out []string
-	seen := map[string]bool{}
-	for _, st := range t.steps {
-		m := stepMeta(st.call)
-		if m.docPath == "" || m.subject == "" {
-			continue
-		}
-		key := strings.ToLower(m.docPath)
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		out = append(out, m.subject)
-		if len(out) == 3 {
-			break
-		}
-	}
-	return out
-}
-
-// qaSteps renders the unified Agent Exploration Card: live Ghost + active
-// headline while exploring, compact docIcon-badged summary once answering,
-// and a smoothly collapsible vertical timeline of interactive steps.
+// qaSteps renders a quiet, minimalist collapsible trace of agent tool steps:
+// one inline disclosure row (live vector loader while running, subtle icon when
+// done) above a hairline-indented list with consistent linear icons and zero
+// decorative card chrome or colored monogram boxes.
 func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 	t := c.Theme()
 	waiting := (turn.running || turn.revealing) && turn.displayAnswer() == ""
@@ -658,61 +619,41 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 		}
 	}
 
-	// A tinted fill alone marks the card; waiting tints it with the accent
-	// instead of adding a border on top of the fill.
-	fill := t.Text.Alpha(0.032)
-	if waiting {
-		fill = t.Accent.Alpha(0.06)
-	}
-
-	card := ui.Column(c.Key("steps")).Radius(12).
-		Background(fill).Clip().
+	trace := ui.Column(c.Key("steps")).
 		Transition(ui.ElementTransition{
-			Duration: 180 * time.Millisecond,
-			Colors:   true,
+			Duration: 160 * time.Millisecond,
 			Size:     true,
 			Enter:    &ui.Motion{Y: 4, Opacity: 0},
 		})
 
-	card.Children(func() {
+	trace.Children(func() {
 		if waiting {
-			ui.Column(c.Key("live-banner")).
+			ui.Row(c.Key("live-row")).Gap(8).Padding(4, 8).MinHeight(28).AlignItems(ui.Center).
 				Transition(ui.ElementTransition{
-					Duration: 160 * time.Millisecond,
+					Duration: 150 * time.Millisecond,
 					Enter:    &ui.Motion{Collapse: true, Opacity: 0},
 					Exit:     &ui.Motion{Collapse: true, Opacity: 0},
 				}).Children(func() {
-				ui.Row(c.Key("live-row")).Gap(12).Padding(12, 16).AlignItems(ui.Center).
-					Background(t.Accent.Alpha(0.05)).Children(func() {
-					qaLoader(c, &turn.loader, turn.loaderStyle(c.Now()))
-					ui.Text(c, turn.liveStepHeadline()).FontSize(12.5).FontWeight(550).
-						TextColor(t.Text.Alpha(0.88)).SingleLine().Shrink(1).MinWidth(0).Role(ui.RoleStatus)
-					ui.Spacer(c)
-					qaPulseDots(c, t.Accent)
-				})
+				qaLoader(c, &turn.loader, turn.loaderStyle(c.Now()))
+				ui.Text(c, turn.liveStepHeadline()).FontSize(13).FontWeight(500).
+					TextColor(t.Text).SingleLine().Shrink(1).MinWidth(0).Role(ui.RoleStatus)
 			})
 		}
-
-		head := ui.Row(c.Key("steps-head")).Gap(12).Padding(12, 16).MinHeight(32).AlignItems(ui.Center).
+		head := ui.Row(c.Key("steps-head")).Gap(8).Padding(4, 8).MinHeight(32).Radius(8).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("查找过程"))
 		if head.Hovered() {
-			head.Background(hoverFill(t).Alpha(0.65))
+			head.Background(hoverFill(t))
 		}
 		head.Children(func() {
-			titles := turn.consultedTitles()
-			if len(titles) > 0 {
-				ui.Row(c.Key("doc-stack")).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
-					for idx, title := range titles {
-						ui.Box(c.Key(idx)).Children(func() { docIcon(c, title, 15) })
-					}
-				})
-			} else {
-				ui.Box(c.Key("search-badge")).Size(17, 17).Radius(8).Background(t.Accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
-					ui.Icon(c, iconSparkles).FontSize(11).TextColor(t.Accent)
-				})
+			ui.Box(c.Key("trace-ic")).Size(20, 20).Center().Shrink(0).Children(func() {
+				ui.Icon(c, iconListTree).FontSize(14).TextColor(t.TextMuted)
+			})
+			ink := t.TextMuted
+			if head.Hovered() {
+				ink = t.Text
 			}
 			ui.Text(c, fmt.Sprintf(i18n.T("查找了 %d 步 · 阅读 %d 处"), len(turn.steps), reads)).
-				FontSize(12).FontWeight(500).TextColor(t.Text.Alpha(0.82)).SingleLine().Shrink(1).MinWidth(0)
+				FontSize(12.5).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
 			ui.Spacer(c)
 			rot := float32(0)
 			if open {
@@ -733,21 +674,23 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 		}
 
 		ui.Column(c.Key("steps-body")).
+			Margin(4, 0, 0, 16).Padding(0, 0, 0, 12).
+			BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(0.75)).
 			Transition(ui.ElementTransition{
-				Duration: 180 * time.Millisecond,
+				Duration: 160 * time.Millisecond,
 				Enter:    &ui.Motion{Collapse: true, Y: -4},
 				Exit:     &ui.Motion{Collapse: true, Y: -4},
 			}).Children(func() {
-			ui.Column(c.Key("timeline")).Padding(8, 12, 12, 16).Children(func() {
+			ui.Column(c.Key("timeline")).Gap(4).Children(func() {
 				for i, st := range turn.steps {
-					ob.qaStepItem(c, spaceID, st, i, len(turn.steps))
+					ob.qaStepItem(c, spaceID, st, i)
 				}
 			})
 		})
 	})
 }
 
-func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index, total int) {
+func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index int) {
 	t := c.Theme()
 	meta := stepMeta(st.call)
 	hits := st.ensureHits()
@@ -755,164 +698,129 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index, 
 	canExpand := meta.docPath == "" && len(hits) > 0
 	interactive := canJump || canExpand
 
-	ui.Row(c.Key(fmt.Sprintf("step-%d", index))).Gap(12).AlignItems(ui.Stretch).
+	ui.Column(c.Key(fmt.Sprintf("step-%d", index))).
 		Transition(ui.ElementTransition{
-			Duration: 160 * time.Millisecond,
-			Enter:    &ui.Motion{Collapse: true, Y: -3, Opacity: 0},
+			Duration: 150 * time.Millisecond,
+			Enter:    &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
 		}).Children(func() {
-		// Left timeline rail + circular step node.
-		ui.Column(c.Key("rail")).Width(18).AlignItems(ui.Center).Shrink(0).Children(func() {
-			topAlpha := float32(0.55)
-			if index == 0 {
-				topAlpha = 0
+		row := ui.Row(c.Key("bar")).Gap(8).Padding(4, 8).Radius(8).MinHeight(28).AlignItems(ui.Center)
+		if interactive {
+			row.Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
+				Label(strings.TrimSpace(meta.verb + " " + meta.subject))
+			if row.Hovered() {
+				row.Background(hoverFill(t))
 			}
-			ui.Box(c).Width(1.5).Height(5).Background(t.Border.Alpha(topAlpha))
-			qaStepNode(c, st, meta)
-			botAlpha := float32(0.55)
-			if index == total-1 {
-				botAlpha = 0
+		}
+		hovered := row.Hovered()
+		row.Children(func() {
+			qaStepIcon(c, st)
+			verbInk := t.TextMuted
+			subjInk := t.Text.Alpha(0.88)
+			if st.failed {
+				verbInk, subjInk = t.Danger, t.Danger
 			}
-			ui.Box(c).Width(1.5).Grow(1).MinHeight(5).Background(t.Border.Alpha(botAlpha))
+			ui.Text(c, meta.verb).FontSize(12).TextColor(verbInk).NoWrap().Shrink(0)
+			if meta.subject != "" {
+				ui.Text(c, docName(meta.subject)).FontSize(12).FontWeight(500).TextColor(subjInk).
+					SingleLine().Shrink(1).MinWidth(0).Tooltip(meta.subject)
+			}
+			if meta.scope != "" {
+				ui.Text(c, "·").FontSize(11.5).TextColor(t.TextMuted.Alpha(0.7)).NoWrap().Shrink(0)
+				ui.Text(c, meta.scope).FontSize(11.5).TextColor(t.TextMuted).
+					SingleLine().Shrink(2).MinWidth(0).MaxWidth(96).Tooltip(meta.scope)
+			}
+			ui.Spacer(c)
+			if r := stepResult(st); r != "" {
+				resInk := t.TextMuted
+				if st.failed {
+					resInk = t.Danger
+				}
+				ui.Text(c, r).FontSize(11.5).FontFeatures("tnum").TextColor(resInk).NoWrap().Shrink(0)
+			}
+			if canExpand {
+				rot := float32(0)
+				if st.open {
+					rot = 90
+				}
+				ui.Box(c.Key("hit-chev")).Size(14, 14).Center().Shrink(0).
+					AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+					ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
+				})
+			} else if canJump && hovered {
+				ui.Icon(c, iconArrowUpRight).FontSize(12).TextColor(t.Accent).Shrink(0)
+			}
 		})
 
-		// Right step body + optional inline hit preview drawer.
-		ui.Column(c.Key("main")).Grow(1).MinWidth(0).Padding(4, 0, 4, 0).Children(func() {
-			row := ui.Row(c.Key("bar")).Gap(8).Padding(8, 8).Radius(8).MinHeight(24).AlignItems(ui.Center)
-			if interactive {
-				row.Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
-					Label(strings.TrimSpace(meta.verb + " " + meta.subject))
-				if row.Hovered() {
-					row.Background(hoverFill(t))
-				}
+		if row.Clicked() {
+			switch {
+			case canJump:
+				ob.openCitation(spaceID, agent.Citation{Path: meta.docPath, From: meta.from, To: meta.to})
+			case canExpand:
+				st.open = !st.open
 			}
-			hovered := row.Hovered()
-			row.Children(func() {
-				verbInk := t.TextMuted
-				subjInk := t.Text.Alpha(0.86)
-				if st.failed {
-					verbInk, subjInk = t.Danger, t.Danger
-				}
-				ui.Text(c, meta.verb).FontSize(11.5).TextColor(verbInk).NoWrap().Shrink(0)
-				if meta.subject != "" {
-					ui.Text(c, docName(meta.subject)).FontSize(12).FontWeight(550).TextColor(subjInk).
-						SingleLine().Shrink(1).MinWidth(0).Tooltip(meta.subject)
-				}
-				if meta.scope != "" {
-					ui.Box(c.Key("scope")).Padding(4, 8).Radius(8).Background(t.Text.Alpha(0.055)).
-						Shrink(2).MinWidth(0).MaxWidth(96).Clip().Children(func() {
-						ui.Text(c, meta.scope).FontSize(11).TextColor(t.TextMuted).SingleLine().Tooltip(meta.scope)
-					})
-				}
-				ui.Spacer(c)
-				if r := stepResult(st); r != "" {
-					resInk := t.TextMuted
-					resBg := ui.Color{}
-					if st.failed {
-						resInk = t.Danger
-						resBg = t.Danger.Alpha(0.10)
-					} else if !strings.HasPrefix(st.result, "No ") && (st.call.Name == agent.ToolSearch || st.call.Name == agent.ToolGrep) {
-						resInk = t.Accent
-						resBg = t.Accent.Alpha(0.10)
-					}
-					ui.Box(c.Key("res")).Padding(4, 8).Radius(8).Background(resBg).Shrink(0).Children(func() {
-						ui.Text(c, r).FontSize(11).FontWeight(500).TextColor(resInk).NoWrap()
-					})
-				}
-				if canExpand {
-					rot := float32(0)
-					if st.open {
-						rot = 90
-					}
-					ui.Box(c.Key("hit-chev")).Size(13, 13).Center().Shrink(0).
-						AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
-						ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
-					})
-				} else if canJump && hovered {
-					ui.Icon(c, iconArrowUpRight).FontSize(11).TextColor(t.Accent).Shrink(0)
-				}
-			})
+		}
 
-			if row.Clicked() {
-				switch {
-				case canJump:
-					ob.openCitation(spaceID, agent.Citation{Path: meta.docPath, From: meta.from, To: meta.to})
-				case canExpand:
-					st.open = !st.open
-				}
-			}
-
-			if canExpand && st.open {
-				ui.Column(c.Key("hits")).Gap(4).Padding(4, 4, 8, 8).
-					Transition(ui.ElementTransition{
-						Duration: 150 * time.Millisecond,
-						Enter:    &ui.Motion{Collapse: true, Y: -3, Opacity: 0},
-						Exit:     &ui.Motion{Collapse: true, Y: -3, Opacity: 0},
-					}).Children(func() {
-					for hi, h := range hits {
-						hRow := ui.Column(c.Key(hi)).Gap(4).Padding(8, 12).Radius(8).
-							Background(t.Text.Alpha(0.028)).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleLink).Label(h.head)
-						if hRow.Hovered() {
-							hRow.Background(hoverFill(t))
-						}
-						hRow.Children(func() {
-							iconTitle := h.head
-							if h.path != "" {
-								iconTitle = vault.Title(h.path)
-							}
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-								docIcon(c, iconTitle, 13)
-								ui.Text(c, docName(h.head)).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.84)).
-									SingleLine().Shrink(1).MinWidth(0)
-								ui.Spacer(c)
-								if h.loc != "" {
-									ui.Text(c, h.loc).FontSize(11).TextColor(t.TextMuted).NoWrap().Shrink(0)
-								}
-							})
-							if h.text != "" {
-								ui.Text(c, h.text).FontSize(11).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0).Padding(0, 0, 0, 28)
+		if canExpand && st.open {
+			ui.Column(c.Key("hits")).Gap(4).Padding(4, 0, 4, 24).
+				Transition(ui.ElementTransition{
+					Duration: 150 * time.Millisecond,
+					Enter:    &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
+					Exit:     &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
+				}).Children(func() {
+				for hi, h := range hits {
+					hRow := ui.Column(c.Key(hi)).Gap(4).Padding(8, 12).Radius(8).
+						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleLink).Label(h.head)
+					if hRow.Hovered() {
+						hRow.Background(hoverFill(t))
+					}
+					hRow.Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Icon(c, iconFile).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+							ui.Text(c, docName(h.head)).FontSize(12).FontWeight(500).TextColor(t.Text.Alpha(0.88)).
+								SingleLine().Shrink(1).MinWidth(0)
+							ui.Spacer(c)
+							if h.loc != "" {
+								ui.Text(c, h.loc).FontSize(11.5).FontFeatures("tnum").TextColor(t.TextMuted).NoWrap().Shrink(0)
 							}
 						})
-						if hRow.Clicked() && h.path != "" {
-							ob.openCitation(spaceID, agent.Citation{Path: h.path, From: max(h.line, 1), To: max(h.line, 1)})
+						if h.text != "" {
+							ui.Text(c, h.text).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0).Padding(0, 0, 0, 20)
 						}
+					})
+					if hRow.Clicked() && h.path != "" {
+						ob.openCitation(spaceID, agent.Citation{Path: h.path, From: max(h.line, 1), To: max(h.line, 1)})
 					}
-				})
-			}
-		})
+				}
+			})
+		}
 	})
 }
 
-func qaStepNode(c *ui.Context, st *qaStep, meta qaStepMeta) {
+func qaStepIcon(c *ui.Context, st *qaStep) {
 	t := c.Theme()
 	switch {
 	case !st.done:
-		ui.Box(c.Key("spin")).Size(18, 18).Radius(999).Background(t.Accent.Alpha(0.13)).Center().Shrink(0).Children(func() {
-			ui.Spinner(c).Size(11, 11)
-		})
+		qaStepSpinner(c, "spin")
 	case st.failed:
-		ui.Box(c.Key("err")).Size(18, 18).Radius(999).Background(t.Danger.Alpha(0.13)).Center().Shrink(0).Children(func() {
-			ui.Icon(c, iconAlert).FontSize(11).TextColor(t.Danger)
-		})
-	case meta.docPath != "" && st.call.Name == agent.ToolRead:
-		ui.Box(c.Key("doc")).Size(18, 18).Center().Shrink(0).Children(func() {
-			docIcon(c, meta.subject, 16)
-		})
-	case st.call.Name == agent.ToolSearch:
-		ui.Box(c.Key("spark")).Size(18, 18).Radius(999).Background(t.Accent.Alpha(0.12)).Center().Shrink(0).Children(func() {
-			ui.Icon(c, iconSparkles).FontSize(11).TextColor(t.Accent)
+		ui.Box(c.Key("err")).Size(16, 16).Center().Shrink(0).Children(func() {
+			ui.Icon(c, iconAlert).FontSize(13).TextColor(t.Danger)
 		})
 	default:
 		icon := iconSearch
 		switch st.call.Name {
+		case agent.ToolRead:
+			icon = iconFile
 		case agent.ToolGlob:
 			icon = iconFolder
 		case agent.ToolOutline:
 			icon = iconListTree
-		case agent.ToolLinks:
+		case agent.ToolLinks, agent.ToolWebFetch:
 			icon = iconLink
+		case "edit", "write", "patch":
+			icon = iconPencil
 		}
-		ui.Box(c.Key("ic")).Size(18, 18).Radius(999).Background(t.Text.Alpha(0.06)).Center().Shrink(0).Children(func() {
-			ui.Icon(c, icon).FontSize(11).TextColor(t.TextMuted)
+		ui.Box(c.Key("ic")).Size(16, 16).Center().Shrink(0).Children(func() {
+			ui.Icon(c, icon).FontSize(13).TextColor(t.TextMuted)
 		})
 	}
 }

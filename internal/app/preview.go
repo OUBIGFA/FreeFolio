@@ -31,17 +31,17 @@ import (
 const (
 	previewW          = 240
 	previewMaxH       = 320
-	previewCorner     = 10
+	previewCorner     = 12
 	previewSearchH    = 48
 	previewListInset  = 4
-	previewRowPitch   = 45
-	previewRowFill    = 44
-	previewRowCorner  = 4
+	previewRowPitch   = 44
+	previewRowFill    = 40
+	previewRowCorner  = 8
 	previewSideInset  = 4
 	previewIconCenter = 20
 	previewTextX      = 36
 	previewGap        = 4
-	previewWindowGap  = 18
+	previewWindowGap  = 16
 	previewStartScale = 0.85
 	// previewThumbW is the width the editor lays a thumbnail out at; the
 	// thumbnail is the card's width less its margins.
@@ -615,7 +615,8 @@ func (a *App) folderPreview(c *ui.Context) {
 	}
 	shown := p.filtered
 	p.selected = min(max(p.selected, 0), max(len(shown)-1, 0))
-	ui.Row(c.Key("search")).Height(previewSearchH).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("search")).Height(previewSearchH).AlignItems(ui.Center).
+		BorderWidth(0, 0, 1, 0).BorderColor(p.col.outline).Children(func() {
 		ui.Box(c).Width(previewIconCenter - 7)
 		ui.Icon(c, iconSearch).FontSize(13).TextColor(p.col.muted)
 		ui.Box(c).Width(previewTextX - previewIconCenter - 7)
@@ -639,7 +640,7 @@ func (a *App) folderPreview(c *ui.Context) {
 		ui.Box(c).Width(12)
 	})
 	if len(shown) == 0 {
-		ui.Text(c, i18n.T("没有符合搜索的文档 🤔")).FontSize(13).TextColor(p.col.muted).MaxWidth(192).
+		ui.Text(c, i18n.T("没有符合搜索的文档")).FontSize(13).TextColor(p.col.muted).MaxWidth(192).
 			TextAlign(ui.Center).AlignSelf(ui.Center).Margin(36, 0, 0, 0)
 		return
 	}

@@ -105,47 +105,42 @@ func (ob *qaState) revealOneBotQuote(q oneBotQuote) {
 	ob.host.activeDocument().ed.RevealBlock(q.Block)
 }
 
-// oneBotQuoteBadges shows quotes as badges: file icon, name and length. A
-// click opens the source; removable ones carry a × that drops them.
-func (ob *qaState) oneBotQuoteBadges(c *ui.Context, key string, quotes []oneBotQuote, removable bool) {
-	if len(quotes) == 0 {
-		return
-	}
+// oneBotQuoteChip renders one compact reference chip for a quoted selection.
+func (ob *qaState) oneBotQuoteChip(c *ui.Context, key string, q oneBotQuote, onRemove func()) bool {
 	t := c.Theme()
-	ui.Row(c.Key(key)).Gap(8).Wrap().Children(func() {
-		for i, q := range quotes {
-			name := path.Base(q.Path)
-			tip := q.Path
-			if q.From > 0 {
-				tip += fmt.Sprintf(" · L%d–%d", q.From, q.To)
+	name := path.Base(q.Path)
+	tip := q.Path
+	if q.From > 0 {
+		tip += fmt.Sprintf(" · L%d–%d", q.From, q.To)
+	}
+	removed := false
+	ui.Row(c.Key(key)).Height(24).Radius(8).AlignItems(ui.Center).
+		Background(t.Surface).Border(1, t.Border).Children(func() {
+		body := ui.Row(c.Key("open")).Height(22).PaddingX(8).Gap(6).Radius(7).AlignItems(ui.Center).
+			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("引用：") + name).Tooltip(tip)
+		if body.Hovered() {
+			body.Background(hoverFill(t))
+		}
+		body.Children(func() {
+			ui.Icon(c, iconFile).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Text(c, name).FontSize(11.5).TextColor(t.Text.Alpha(0.86)).SingleLine().MaxWidth(156)
+			ui.Text(c, fmt.Sprintf(i18n.T("(%d 字)"), q.count())).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).NoWrap()
+		})
+		if body.Clicked() {
+			ob.revealOneBotQuote(q)
+		}
+		if onRemove != nil {
+			x := ui.Row(c.Key("remove")).Size(20, 22).Radius(7).Center().Cursor(ui.CursorPointer).
+				Focusable().Role(ui.RoleButton).Label(i18n.T("移除引用：") + name)
+			if x.Hovered() {
+				x.Background(hoverFill(t))
 			}
-			ui.Row(c.Key(fmt.Sprint(i))).Height(24).Radius(8).AlignItems(ui.Center).
-				Background(t.Text.Alpha(0.055)).Children(func() {
-				body := ui.Row(c.Key("open")).Height(24).PaddingX(12).Gap(8).Radius(8).AlignItems(ui.Center).
-					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("引用：") + name).Tooltip(tip)
-				if body.Hovered() {
-					body.Background(hoverFill(t))
-				}
-				body.Children(func() {
-					ui.Icon(c, iconFile).FontSize(12).TextColor(t.TextMuted)
-					ui.Text(c, name).FontSize(11.5).TextColor(t.Text.Alpha(0.82)).SingleLine().MaxWidth(160)
-					ui.Text(c, fmt.Sprintf(i18n.T("(%d 字)"), q.count())).FontSize(11.5).TextColor(t.TextMuted).NoWrap()
-				})
-				if body.Clicked() {
-					ob.revealOneBotQuote(q)
-				}
-				if removable {
-					x := ui.Row(c.Key("remove")).Size(20, 24).Radius(8).Center().Cursor(ui.CursorPointer).
-						Focusable().Role(ui.RoleButton).Label(i18n.T("移除引用：") + name)
-					if x.Hovered() {
-						x.Background(hoverFill(t))
-					}
-					x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.TextMuted) })
-					if x.Clicked() {
-						ob.quotes = append(ob.quotes[:i:i], ob.quotes[i+1:]...)
-					}
-				}
-			})
+			x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.TextMuted) })
+			if x.Clicked() {
+				onRemove()
+				removed = true
+			}
 		}
 	})
+	return removed
 }

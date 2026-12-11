@@ -831,7 +831,8 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		}
 		settingRow(c, "gpu-info", i18n.T("本机显卡"), gpuDesc, func() {
 			if gpuBadge != "" {
-				resourceStatusBadge(c, gpuBadge, true)
+				// Hardware capacity is informational metadata, not a clickable CTA.
+				resourceStatusBadge(c, gpuBadge, false)
 			}
 		})
 		settingsSeparator(c)

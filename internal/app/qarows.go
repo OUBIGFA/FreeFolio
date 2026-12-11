@@ -33,11 +33,11 @@ func (r qaRow) gap() float32 {
 		if r.turn.view.blocks[r.index].kind == qaTableRow {
 			return 0
 		}
-		return 7
+		return 8
 	case qaSourcesRow:
-		return 10
+		return 12
 	default:
-		return 10
+		return 12
 	}
 }
 

@@ -82,6 +82,7 @@ type Editor struct {
 	imageChosen  string
 	linkRevision uint64
 	wikiHover    wikiHoverState
+	linkHover    linkHoverState
 	services     ui.Services
 	pairs        []autoPair
 	pairRevision uint64
@@ -1155,8 +1156,11 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		e.mermaidPreview(c)
 		e.cropView(c)
 	}
-	e.wikiPreview(c, surface, o.PreviewWiki)
-	e.footnotePreview(c, surface)
+	if !o.Preview {
+		e.wikiPreview(c, surface, o.PreviewWiki)
+		e.linkHoverPreview(c, surface)
+		e.footnotePreview(c, surface)
+	}
 	return pane
 }
 

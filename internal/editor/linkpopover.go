@@ -2,6 +2,9 @@ package editor
 
 import (
 	"fmt"
+	"net/url"
+	"path"
+	"runtime"
 	"strings"
 	"time"
 
@@ -96,6 +99,7 @@ func (e *Editor) openLinkSpan(span linkSpan) {
 	e.linkURL = span.url
 	e.linkOpen, e.linkOpened = true, false
 	e.linkRevision = e.Revision()
+	e.linkHover = linkHoverState{scroll: e.Scroll.Y}
 }
 
 func (e *Editor) EditLink() {
@@ -149,6 +153,75 @@ func (e *Editor) applyLink(remove bool) {
 	e.RequestFocus = true
 }
 
+// placeFloatingCard positions a floating preview or popover cleanly below its
+// anchor rect, flipping above when room below runs out so the hovered link is
+// never covered.
+func placeFloatingCard(anchor ui.Rect, cardW, estH, winW, winH float32) (x, y float32) {
+	const margin = float32(12)
+	const gap = float32(8)
+	x = max(margin, min(winW-cardW-margin, anchor.X))
+	y = anchor.Y + anchor.H + gap
+	if y+estH > winH-margin {
+		above := anchor.Y - estH - gap
+		if above >= margin {
+			y = above
+		} else {
+			y = max(margin, winH-estH-margin)
+		}
+	}
+	return x, y
+}
+
+func linkOpenHint() string {
+	if runtime.GOOS == "darwin" {
+		return i18n.T("⌘+点击打开")
+	}
+	return i18n.T("Ctrl+点击打开")
+}
+
+// linkQuietAction renders a compact 26 DIP action button inside link popovers
+// and hover cards with consistent hover, accent, and danger feedback.
+func (e *Editor) linkQuietAction(c *ui.Context, key string, icon *ui.SVG, label string, accent, danger, disabled bool) ui.Element {
+	t := c.Theme()
+	b := ui.Row(c.Key(key)).Height(26).Padding(0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
+		KeepFocus().Focusable().Role(ui.RoleButton).Label(label).Disabled(disabled)
+	ink := t.TextMuted
+	switch {
+	case disabled:
+		ink = t.Text.Alpha(0.28)
+	case accent:
+		ink = t.Accent
+		b.Cursor(ui.CursorPointer).Background(t.Accent.Alpha(0.10))
+		if b.Hovered() {
+			b.Background(t.Accent.Alpha(0.18))
+		}
+	case danger:
+		b.Cursor(ui.CursorPointer)
+		if b.Hovered() {
+			ink = t.Danger
+			b.Background(t.Danger.Alpha(0.10))
+		}
+	default:
+		b.Cursor(ui.CursorPointer)
+		if b.Hovered() {
+			ink = t.Text
+			b.Background(e.page.Hover)
+		}
+	}
+	b.Children(func() {
+		if icon != nil {
+			ui.Icon(c, icon).FontSize(13).TextColor(ink).Shrink(0)
+		}
+		if label != "" {
+			txt := ui.Text(c, label).FontSize(12).TextColor(ink).NoWrap()
+			if accent {
+				txt.FontWeight(600)
+			}
+		}
+	})
+	return b
+}
+
 func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 	if !e.linkOpen {
 		return
@@ -163,40 +236,70 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 		e.linkOpen = false
 		return
 	}
+	t := c.Theme()
 	b := surface.Bounds()
 	w, h := c.Size()
-	pw := min(float32(340), w-24)
-	x := max(float32(12), min(w-pw-12, b.X+r.X))
-	y := b.Y + r.Y + r.H + 8
-	if y+205 > h-12 {
-		y = max(float32(12), b.Y+r.Y-213)
-	}
+	pw := min(float32(352), w-24)
+	anchor := ui.Rect{X: b.X + r.X, Y: b.Y + r.Y, W: r.W, H: r.H}
+	x, y := placeFloatingCard(anchor, pw, 224, w, h)
 	ui.Overlay(c, func() {
 		back := ui.ButtonBase(c.Key("link-outside")).Absolute().Left(0).Top(0).Size(w, h).KeepFocus().Label(i18n.T("关闭链接编辑"))
 		if back.Clicked() {
 			e.linkOpen = false
 			e.RequestFocus = true
 		}
-		ui.Column(c.Key("edit-link")).Absolute().Left(x).Top(y).Width(pw).Padding(20).Gap(12).Radius(12).Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).Transition(popoverTransition).Children(func() {
-			ui.Text(c, i18n.T("编辑链接")).FontSize(13).FontWeight(600)
-			label := ui.TextInput(c.Key("link-label"), &e.linkText).Label(i18n.T("链接文字")).Placeholder(i18n.T("链接文字"))
-			address := ui.TextInput(c.Key("link-address"), &e.linkURL).Label(i18n.T("链接地址")).Placeholder("https://")
-			if !e.linkOpened {
-				address.Focus()
-				e.linkOpened = true
-			}
-			if !safeHTMLURL(e.linkURL) {
-				ui.Text(c, i18n.T("请输入有效的链接地址")).FontSize(12).TextColor(c.Theme().Danger)
-			}
-			apply := label.Submitted() || address.Submitted()
-			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, i18n.T("打开链接")).Disabled(e.linkURL == "" || !safeHTMLURL(e.linkURL)).Clicked() && e.openLink != nil {
-					e.openLink(e.linkURL)
+		ui.Column(c.Key("edit-link")).Absolute().Left(x).Top(y).Width(pw).Radius(12).Clip().
+			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Transition(popoverTransition).Children(func() {
+			ui.Row(c.Key("edit-link-head")).Padding(12, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Icon(c, iconLink).FontSize(14).TextColor(t.Accent).Shrink(0)
+				ui.Text(c, i18n.T("编辑链接")).FontSize(13.5).FontWeight(600).Grow(1).MinWidth(0)
+				closeBtn := ui.Box(c.Key("close-link")).Size(24, 24).Radius(8).Center().KeepFocus().Focusable().
+					Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("关闭"))
+				if closeBtn.Hovered() {
+					closeBtn.Background(e.page.Hover)
 				}
-				if ui.Button(c, i18n.T("移除链接")).Clicked() {
+				closeBtn.Children(func() { ui.Icon(c, iconClose).FontSize(12).TextColor(t.TextMuted) })
+				if closeBtn.Clicked() {
+					e.linkOpen = false
+					e.RequestFocus = true
+				}
+			})
+			ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.7))
+			var apply bool
+			ui.Column(c.Key("edit-link-body")).Padding(12, 16).Gap(12).Children(func() {
+				ui.Column(c).Gap(4).Children(func() {
+					ui.Text(c, i18n.T("链接文字")).FontSize(11.5).TextColor(t.TextMuted)
+					label := ui.TextInput(c.Key("link-label"), &e.linkText).Label(i18n.T("链接文字")).Placeholder(i18n.T("链接文字"))
+					if label.Submitted() {
+						apply = true
+					}
+				})
+				ui.Column(c).Gap(4).Children(func() {
+					ui.Text(c, i18n.T("链接地址")).FontSize(11.5).TextColor(t.TextMuted)
+					address := ui.TextInput(c.Key("link-address"), &e.linkURL).Label(i18n.T("链接地址")).Placeholder("https://")
+					if !e.linkOpened {
+						address.Focus()
+						e.linkOpened = true
+					}
+					if address.Submitted() {
+						apply = true
+					}
+				})
+				if !safeHTMLURL(e.linkURL) {
+					ui.Text(c, i18n.T("请输入有效的链接地址")).FontSize(12).TextColor(t.Danger)
+				}
+			})
+			ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.7))
+			ui.Row(c.Key("edit-link-foot")).Padding(8, 16).Gap(8).AlignItems(ui.Center).Children(func() {
+				if e.linkQuietAction(c, "remove-link", nil, i18n.T("移除链接"), false, true, false).Clicked() {
 					e.applyLink(true)
 				}
-				if ui.PrimaryButton(c, i18n.T("应用链接")).Disabled(!safeHTMLURL(e.linkURL)).Clicked() {
+				ui.Spacer(c)
+				if e.linkQuietAction(c, "open-link", iconArrowUpRight, i18n.T("打开链接"), false, false, e.linkURL == "" || !safeHTMLURL(e.linkURL)).Clicked() && e.openLink != nil {
+					e.openLink(e.linkURL)
+				}
+				if ui.PrimaryButton(c.Key("apply-link"), i18n.T("应用链接")).Height(28).FontSize(12).Disabled(!safeHTMLURL(e.linkURL)).Clicked() {
 					apply = true
 				}
 			})
@@ -207,10 +310,156 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 	})
 }
 
+// linkHoverState tracks the hover preview card for regular unidirectional Markdown links.
+type linkHoverState struct {
+	left       time.Time
+	span       linkSpan
+	since      time.Time
+	open, over bool
+	scroll     float32
+	at         ui.Rect
+	cardH      float32
+	copiedAt   time.Time
+}
+
+func describeLinkTarget(raw string) (title string, icon *ui.SVG) {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "#") {
+		return strings.TrimPrefix(trimmed, "#"), iconLink
+	}
+	if u, err := url.Parse(trimmed); err == nil {
+		switch strings.ToLower(u.Scheme) {
+		case "http", "https":
+			if host := strings.TrimPrefix(u.Host, "www."); host != "" {
+				return host, iconLink
+			}
+		case "mailto":
+			if u.Opaque != "" {
+				return u.Opaque, iconLink
+			}
+		}
+	}
+	if base := path.Base(strings.ReplaceAll(trimmed, "\\", "/")); base != "" && base != "." && base != "/" {
+		return base, iconFileText
+	}
+	return trimmed, iconLink
+}
+
+// linkHoverPreview shows a compact, actionable floating preview card when
+// resting the pointer on a unidirectional Markdown link ([label](url)).
+func (e *Editor) linkHoverPreview(c *ui.Context, surface ui.Element) {
+	hover := &e.linkHover
+	if e.dragging || e.dragID != "" || e.linkOpen || e.printing || e.wikiHover.open || hover.scroll != e.Scroll.Y || hover.open && c.Shortcut(0, ui.KeyEscape) {
+		*hover = linkHoverState{scroll: e.Scroll.Y}
+		return
+	}
+	var span linkSpan
+	var ok bool
+	if e.pointerInside && surface.Hovered() {
+		span, ok = e.linkAtPoint(e.pointer.X, e.pointer.Y, false)
+	}
+	if !ok && hover.open {
+		if hover.over {
+			hover.left = time.Time{}
+			span, ok = hover.span, true
+		} else {
+			if hover.left.IsZero() {
+				hover.left = c.Now()
+			}
+			if c.Now().Sub(hover.left) < 140*time.Millisecond {
+				span, ok = hover.span, true
+				c.After(140*time.Millisecond - c.Now().Sub(hover.left))
+			}
+		}
+	} else {
+		hover.left = time.Time{}
+	}
+	if !ok || span != hover.span {
+		*hover = linkHoverState{span: span, since: c.Now(), scroll: e.Scroll.Y}
+	}
+	if !ok || span.url == "" {
+		return
+	}
+	const openDelay = 350 * time.Millisecond
+	if !hover.open {
+		if c.Now().Sub(hover.since) < openDelay {
+			c.After(openDelay - c.Now().Sub(hover.since))
+			return
+		}
+		hover.at, _, _ = e.BoundsForRange(ui.TextInputRange{Start: span.start, End: span.end})
+		hover.open = true
+	}
+	t := c.Theme()
+	w, h := c.Size()
+	pw := min(float32(328), w-24)
+	estH := hover.cardH
+	if estH <= 0 {
+		estH = 116
+	}
+	b := surface.Bounds()
+	anchor := ui.Rect{X: b.X + hover.at.X, Y: b.Y + hover.at.Y, W: hover.at.W, H: hover.at.H}
+	x, y := placeFloatingCard(anchor, pw, estH, w, h)
+	title, kindIcon := describeLinkTarget(span.url)
+	canOpen := e.openLink != nil && safeHTMLURL(span.url)
+	copied := !hover.copiedAt.IsZero() && c.Now().Sub(hover.copiedAt) < 1500*time.Millisecond
+	if copied {
+		c.After(1500*time.Millisecond - c.Now().Sub(hover.copiedAt))
+	}
+
+	ui.Overlay(c, func() {
+		panel := ui.Column(c.Key("link-hover-preview")).Absolute().Left(x).Top(y).Width(pw).Radius(12).Clip().
+			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Transition(popoverTransition).KeepFocus().Label(i18n.T("链接预览"))
+		hover.over = panel.Hovered()
+		panel.Draw(func(_ *ui.Painter, r ui.Rect) {
+			hover.cardH = r.H
+		})
+		panel.Children(func() {
+			ui.Column(c.Key("link-head")).Padding(12, 16).Gap(4).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, kindIcon).FontSize(14).TextColor(t.Accent).Shrink(0)
+					ui.Text(c, title).FontSize(13.5).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+					if canOpen {
+						if e.linkQuietAction(c, "hover-open-link", iconArrowUpRight, i18n.T("打开链接"), true, false, false).Clicked() {
+							e.openLink(span.url)
+							*hover = linkHoverState{scroll: e.Scroll.Y}
+						}
+					}
+				})
+				ui.Text(c, span.url).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).MaxLines(2)
+			})
+			ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.7))
+			ui.Row(c.Key("link-foot")).Padding(8, 12).Gap(4).AlignItems(ui.Center).
+				Background(t.Text.Alpha(0.02)).Children(func() {
+				copyIcon, copyLabel := iconCopy, i18n.T("复制链接")
+				if copied {
+					copyIcon, copyLabel = iconCheck, i18n.T("已复制")
+				}
+				if e.linkQuietAction(c, "hover-copy-link", copyIcon, copyLabel, copied, false, false).Clicked() {
+					c.Services().WriteClipboard(span.url)
+					hover.copiedAt = c.Now()
+				}
+				if !e.ReadOnly {
+					if e.linkQuietAction(c, "hover-edit-link", iconPencil, i18n.T("编辑"), false, false, false).Clicked() {
+						e.openLinkSpan(span)
+					}
+				}
+				ui.Spacer(c)
+				if canOpen {
+					ui.Text(c, linkOpenHint()).FontSize(11).TextColor(t.TextMuted).NoWrap().Shrink(0)
+				}
+			})
+		})
+	})
+}
+
 // WikiPreview is a local note excerpt supplied by the host after the hover
 // delay. Missing notes have a visible empty state and never cause a write.
 type WikiPreview struct {
 	Title, Location, Text string
+	Updated               string
+	Tags                  []string
+	Backlinks             int
 	Missing               bool
 }
 type wikiHoverState struct {
@@ -220,6 +469,7 @@ type wikiHoverState struct {
 	open, over bool
 	scroll     float32
 	at         ui.Rect
+	cardH      float32
 	preview    WikiPreview
 }
 
@@ -266,29 +516,95 @@ func (e *Editor) wikiPreview(c *ui.Context, surface ui.Element, load func(string
 		hover.at, _, _ = e.BoundsForRange(ui.TextInputRange{Start: at, End: at})
 		hover.open = true
 	}
+	t := c.Theme()
 	w, h := c.Size()
-	pw := min(float32(320), w-24)
+	pw := min(float32(344), w-24)
+	estH := hover.cardH
+	if estH <= 0 {
+		estH = 216
+	}
 	b := surface.Bounds()
-	x := max(float32(12), min(w-pw-12, b.X+hover.at.X))
-	y := max(float32(12), min(h-240, b.Y+hover.at.Y+hover.at.H+4))
+	anchor := ui.Rect{X: b.X + hover.at.X, Y: b.Y + hover.at.Y, W: hover.at.W, H: hover.at.H}
+	x, y := placeFloatingCard(anchor, pw, estH, w, h)
 	ui.Overlay(c, func() {
-		panel := ui.Column(c.Key("wiki-preview")).Absolute().Left(x).Top(y).Width(pw).MaxHeight(230).Padding(20).Gap(12).Radius(12).Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).Transition(popoverTransition).KeepFocus()
+		panel := ui.Column(c.Key("wiki-preview")).Absolute().Left(x).Top(y).Width(pw).MaxHeight(264).Radius(12).Clip().
+			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Transition(popoverTransition).KeepFocus().Label(i18n.T("双链预览"))
 		hover.over = panel.Hovered()
+		panel.Draw(func(_ *ui.Painter, r ui.Rect) {
+			hover.cardH = r.H
+		})
 		panel.Children(func() {
 			p := hover.preview
-			ui.Text(c, p.Title).FontSize(15).FontWeight(600).MaxLines(1)
-			ui.Text(c, p.Location).FontSize(11).TextColor(c.Theme().TextMuted).MaxLines(1)
+			ui.Column(c.Key("wiki-head")).Padding(12, 16).Gap(4).Children(func() {
+				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+					icCol := t.Accent
+					if p.Missing {
+						icCol = t.TextMuted
+					}
+					ui.Icon(c, iconLink).FontSize(14).TextColor(icCol).Shrink(0)
+					ui.Text(c, p.Title).FontSize(14).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+					if !p.Missing && e.openWiki != nil {
+						if e.linkQuietAction(c, "wiki-open", iconArrowUpRight, i18n.T("打开笔记"), true, false, false).Clicked() {
+							e.openWiki(name)
+							*hover = wikiHoverState{scroll: e.Scroll.Y}
+						}
+					} else if p.Missing && e.openWiki != nil && !e.ReadOnly {
+						if e.linkQuietAction(c, "wiki-create", iconPlus, i18n.T("创建笔记"), true, false, false).Clicked() {
+							e.openWiki(name)
+							*hover = wikiHoverState{scroll: e.Scroll.Y}
+						}
+					}
+				})
+				meta := strings.TrimSpace(p.Location)
+				if p.Updated != "" {
+					if meta != "" {
+						meta += " · " + p.Updated
+					} else {
+						meta = p.Updated
+					}
+				}
+				if meta != "" {
+					ui.Text(c, meta).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
+				}
+			})
+			ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.7))
 			text := p.Text
+			mutedBody := false
 			if p.Missing {
 				text = i18n.T("尚未创建这篇笔记")
-			}
-			if text == "" {
+				mutedBody = true
+			} else if strings.TrimSpace(text) == "" {
 				text = i18n.T("这篇笔记还是空的")
+				mutedBody = true
 			}
-			ui.Text(c, text).FontSize(13).MaxLines(6)
-			if !p.Missing && ui.Button(c, i18n.T("打开笔记")).Clicked() && e.openWiki != nil {
-				e.openWiki(name)
-				*hover = wikiHoverState{scroll: e.Scroll.Y}
+			bodyInk := t.Text.Alpha(0.88)
+			if mutedBody {
+				bodyInk = t.TextMuted
+			}
+			ui.Column(c.Key("wiki-body")).Padding(12, 16).Children(func() {
+				ui.Text(c, text).FontSize(13).LineHeight(1.55).TextColor(bodyInk).MaxLines(5)
+			})
+			if !p.Missing && (len(p.Tags) > 0 || p.Backlinks > 0 || e.openWiki != nil) {
+				ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.55))
+				ui.Row(c.Key("wiki-foot")).Padding(8, 16).Gap(8).AlignItems(ui.Center).
+					Background(t.Text.Alpha(0.02)).Children(func() {
+					for i, tag := range p.Tags {
+						if i >= 3 {
+							break
+						}
+						ui.Box(c.Key("tag:"+tag)).Padding(2, 6).Radius(6).Background(e.page.TagFill).Shrink(0).Children(func() {
+							ui.Text(c, "#"+tag).FontSize(11).TextColor(t.Accent).NoWrap()
+						})
+					}
+					if len(p.Tags) == 0 && p.Backlinks > 0 {
+						ui.Text(c, fmt.Sprintf(i18n.T("%d 处反链"), p.Backlinks)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).NoWrap()
+					}
+					ui.Spacer(c)
+					if e.openWiki != nil {
+						ui.Text(c, linkOpenHint()).FontSize(11).TextColor(t.TextMuted).NoWrap().Shrink(0)
+					}
+				})
 			}
 		})
 	})
@@ -367,16 +683,19 @@ func (e *Editor) footnotePreview(c *ui.Context, surface ui.Element) {
 	w, h := c.Size()
 	pw := min(float32(360), w-24)
 	b := surface.Bounds()
-	x := max(float32(12), min(w-pw-12, b.X+mark.X))
-	y := b.Y + mark.Y + mark.H + 6
-	if y+180 > h-12 {
-		// Above the mark when the space below runs out.
-		y = max(float32(12), b.Y+mark.Y-186)
-	}
+	anchor := ui.Rect{X: b.X + mark.X, Y: b.Y + mark.Y, W: mark.W, H: mark.H}
+	x, y := placeFloatingCard(anchor, pw, 168, w, h)
 	ui.Overlay(c, func() {
-		ui.Column(c.Key("footnote-preview")).Absolute().Left(x).Top(y).Width(pw).MaxHeight(180).Padding(20).Gap(8).Radius(12).Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).Label(i18n.T("脚注预览")).Children(func() {
-			ui.Text(c, fmt.Sprintf("%s %d", i18n.T("脚注"), note.number)).FontSize(11).TextColor(c.Theme().TextMuted).MaxLines(1)
-			ui.Text(c, text).FontSize(13).MaxLines(7)
+		ui.Column(c.Key("footnote-preview")).Absolute().Left(x).Top(y).Width(pw).MaxHeight(188).Radius(12).Clip().
+			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Label(i18n.T("脚注预览")).Children(func() {
+			ui.Row(c.Key("fn-head")).Padding(8, 16).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, fmt.Sprintf("%s %d", i18n.T("脚注"), note.number)).FontSize(11.5).FontWeight(600).FontFeatures("tnum").TextColor(c.Theme().TextMuted).MaxLines(1)
+			})
+			ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.7))
+			ui.Column(c.Key("fn-body")).Padding(12, 16).Children(func() {
+				ui.Text(c, text).FontSize(13).LineHeight(1.55).TextColor(c.Theme().Text.Alpha(0.88)).MaxLines(6)
+			})
 		})
 	})
 }

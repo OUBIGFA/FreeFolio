@@ -12,84 +12,49 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestLDRSGeometryAndMirageOoze(t *testing.T) {
-	t.Run("TailChase", func(t *testing.T) {
-		const size = 20.0
-		dots := ldrsTailChaseDots(size, 0.3)
-		wantR := (size * 0.17) / 2
-		orbitR := (size - size*0.17) / 2
-		cx, cy := size/2, size/2
-		for i, d := range dots {
-			if math.Abs(d.r-wantR) > 1e-6 {
-				t.Fatalf("dot[%d].r = %v, want %v", i, d.r, wantR)
-			}
-			dist := math.Hypot(d.x-cx, d.y-cy)
-			if math.Abs(dist-orbitR) > 1e-6 {
-				t.Fatalf("dot[%d] orbit radius = %v, want %v", i, dist, orbitR)
-			}
+func TestMinimalistSpinnerGeometry(t *testing.T) {
+	t.Run("RingResize", func(t *testing.T) {
+		early := ringResizeArc(0.05)
+		mid := ringResizeArc(0.7125) // 47.5% of 1.5s cycle: peak sweep
+		late := ringResizeArc(1.45)  // 96.6%: contracted back near cap
+		if mid.sweepAngle <= early.sweepAngle || mid.sweepAngle <= late.sweepAngle {
+			t.Fatalf("ring resize arc did not expand and contract: early=%+v mid=%+v late=%+v", early, mid, late)
 		}
-		// Staggered burst means leading and trailing dots separate on the circle.
-		if math.Hypot(dots[0].x-dots[1].x, dots[0].y-dots[1].y) < 0.5 {
-			t.Fatalf("tail chase dots collapsed together: %+v", dots)
+		if mid.sweepAngle < 3.5 || mid.sweepAngle > 5.0 {
+			t.Fatalf("peak ring sweep out of expected range: %v", mid.sweepAngle)
 		}
 	})
 
-	t.Run("DotStream", func(t *testing.T) {
-		const size = 30.0
-		dots := ldrsDotStreamDots(size, 0.625)
-		wantCy := (size * 0.18) / 2
-		maxR := (size * 0.18) / 2
-		for i, d := range dots {
-			if d.x < 0 || d.x > size {
-				t.Fatalf("dot[%d].x out of bounds: %v", i, d.x)
+	t.Run("BarsScaleFade", func(t *testing.T) {
+		const size = 16.0
+		bars := barsScaleFadeBars(size, 0.1)
+		for i, b := range bars {
+			if b.x < 0 || b.x+b.w > size || b.y < 0 || b.y+b.h > size {
+				t.Fatalf("bar[%d] out of bounds: %+v", i, b)
 			}
-			if math.Abs(d.y-wantCy) > 1e-6 {
-				t.Fatalf("dot[%d].y = %v, want %v", i, d.y, wantCy)
+			if b.alpha < 0.2 || b.alpha > 1.0 {
+				t.Fatalf("bar[%d] alpha out of range: %v", i, b.alpha)
 			}
-			// Symmetric 0 -> 1 -> 0 scale profile peaking at x = size/2.
-			p := d.x / size
-			wantScale := 2 * p
-			if p > 0.5 {
-				wantScale = 2 * (1 - p)
-			}
-			if math.Abs(d.r-maxR*wantScale) > 1e-6 {
-				t.Fatalf("dot[%d].r = %v, want %v", i, d.r, maxR*wantScale)
-			}
+		}
+		// Staggered phase keeps adjacent bars distinct.
+		if math.Abs(bars[0].h-bars[1].h) < 0.1 && math.Abs(bars[1].h-bars[2].h) < 0.1 {
+			t.Fatalf("bars collapsed to identical heights: %+v", bars)
 		}
 	})
 
-	t.Run("MirageOoze", func(t *testing.T) {
-		var painter ldrsMiragePainter
-		col := ui.RGB(20, 110, 220)
-		bmp, pad, logicalW, logicalH := painter.render(32.0, 0.75, col, 1.0)
-		if bmp == nil || logicalW <= 32.0 || logicalH <= 32.0*0.23 || pad <= 0 {
-			t.Fatalf("unexpected mirage bitmap metadata: bmp=%v pad=%v w=%v h=%v", bmp, pad, logicalW, logicalH)
-		}
-		pix := painter.pixels.Pix
-		nonZero := 0
-		for i := 0; i < len(pix); i += 4 {
-			r, g, b, a := pix[i], pix[i+1], pix[i+2], pix[i+3]
-			if r > a || g > a || b > a {
-				t.Fatalf("pixel %d is not premultiplied RGBA: (%d,%d,%d,%d)", i/4, r, g, b, a)
+	t.Run("ThreeDotsFade", func(t *testing.T) {
+		const size = 16.0
+		dots := threeDotsFadeDots(size, 0.1)
+		for i, d := range dots {
+			if math.Abs(d.cy-size/2) > 1e-6 {
+				t.Fatalf("dot[%d].cy shifted vertically: %v", i, d.cy)
 			}
-			if a > 0 {
-				nonZero++
+			if d.alpha < 0.2 || d.alpha > 1.0 {
+				t.Fatalf("dot[%d] alpha out of range: %v", i, d.alpha)
 			}
 		}
-		if nonZero < 40 {
-			t.Fatalf("mirage rendered too few opaque pixels: %d", nonZero)
-		}
-
-		// When two adjacent dots sit close together, the jelly-ooze filter forms a
-		// visible liquid bridge at the midpoint even outside both crisp circles.
-		dots := ldrsMirageDots(32.0, 1.0)
-		midX := (dots[0].x + dots[1].x) / 2
-		midY := (dots[0].y + dots[1].y) / 2
-		px := int(math.Round((midX+pad)*2 - 0.5))
-		py := int(math.Round((midY+pad)*2 - 0.5))
-		idx := py*painter.pixels.Stride + px*4
-		if painter.pixels.Pix[idx+3] == 0 {
-			t.Fatalf("mirage midpoint (%d,%d) lacks liquid ooze bridge between dots %+v and %+v", px, py, dots[0], dots[1])
+		if math.Abs(dots[0].alpha-dots[1].alpha) < 0.05 && math.Abs(dots[1].alpha-dots[2].alpha) < 0.05 {
+			t.Fatalf("dots collapsed to identical opacity: %+v", dots)
 		}
 	})
 }
@@ -98,7 +63,7 @@ func TestQALoaderClickCycleCrossfadeAndReducedMotion(t *testing.T) {
 	var s qaLoaderState
 	hidden, clipped := false, false
 	builds := 0
-	desired := loaderTailChase
+	desired := loaderRingResize
 	tt := ui.NewTester(func(c *ui.Context) {
 		builds++
 		c.Root().Background(white)
@@ -115,26 +80,26 @@ func TestQALoaderClickCycleCrossfadeAndReducedMotion(t *testing.T) {
 	if !ok || r.W != qaLoaderBoxW || r.H != qaLoaderBoxH {
 		t.Fatalf("loader box must be %d×%d: %+v", qaLoaderBoxW, qaLoaderBoxH, r)
 	}
-	if s.style != loaderTailChase {
-		t.Fatalf("initial style = %v, want loaderTailChase", s.style)
+	if s.style != loaderRingResize {
+		t.Fatalf("initial style = %v, want loaderRingResize", s.style)
 	}
 
-	// Clicking cycles to Dot Stream and starts a smooth crossfade.
+	// Clicking cycles to Bars Scale Fade and starts a smooth crossfade.
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if s.style != loaderDotStream || !s.morphing || s.prevStyle != loaderTailChase {
-		t.Fatalf("click did not crossfade to Dot Stream: %+v", s)
+	if s.style != loaderBarsFade || !s.morphing || s.prevStyle != loaderRingResize {
+		t.Fatalf("click did not crossfade to Bars Scale Fade: %+v", s)
 	}
 	tt.Advance(qaLoaderMorphDur + 20*time.Millisecond)
 	if s.morphing {
 		t.Fatal("crossfade did not finish")
 	}
 
-	// Keyboard activation cycles to Mirage.
+	// Keyboard activation cycles to 3 Dots Fade.
 	tt.Key(0, ui.KeyEnter)
-	if s.style != loaderMirage {
-		t.Fatalf("Enter did not advance style to Mirage: %v", s.style)
+	if s.style != loaderDotsFade {
+		t.Fatalf("Enter did not advance style to 3 Dots Fade: %v", s.style)
 	}
 
 	// Reduced motion rests on a deterministic frame without scheduling animation.
@@ -151,7 +116,7 @@ func TestQALoaderClickCycleCrossfadeAndReducedMotion(t *testing.T) {
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if s.style != loaderTailChase || tt.FramePending() {
+	if s.style != loaderRingResize || tt.FramePending() {
 		t.Fatalf("reduced-motion click failed: style=%v pending=%v", s.style, tt.FramePending())
 	}
 
@@ -189,21 +154,21 @@ func TestQALoaderFollowsWaitingTurnAndVariesByPhase(t *testing.T) {
 	if !turn.loader.initialized || !tt.HasText("正在查找") || !tt.HasText("停止") {
 		t.Fatal("waiting loader missing")
 	}
-	if turn.loader.style != loaderTailChase {
-		t.Fatalf("initial waiting style = %v, want loaderTailChase", turn.loader.style)
+	if turn.loader.style != loaderRingResize {
+		t.Fatalf("initial waiting style = %v, want loaderRingResize", turn.loader.style)
 	}
 
-	// Auto-cycles across the 3 LDRS styles during a long wait.
+	// Auto-cycles across the 3 svg-spinners styles during a long wait.
 	tt.Advance(qaLoaderCyclePeriod + 50*time.Millisecond)
 	tt.Frame()
-	if turn.loader.style != loaderDotStream {
-		t.Fatalf("auto-cycle after period = %v, want loaderDotStream", turn.loader.style)
+	if turn.loader.style != loaderBarsFade {
+		t.Fatalf("auto-cycle after period = %v, want loaderBarsFade", turn.loader.style)
 	}
 
-	// Thinking phase shifts to Mirage.
+	// Thinking phase shifts to 3 Dots Fade.
 	turn.apply(agent.Event{Kind: agent.ReasoningDelta, Text: "reasoning"})
 	tt.Frame()
-	if !tt.HasText("思考中") || turn.loader.style != loaderMirage {
+	if !tt.HasText("思考中") || turn.loader.style != loaderDotsFade {
 		t.Fatalf("reasoning status/loader unexpected: style=%v", turn.loader.style)
 	}
 
@@ -219,7 +184,7 @@ func TestQALoaderFollowsWaitingTurnAndVariesByPhase(t *testing.T) {
 	turn.apply(agent.Event{Kind: agent.StepDone, Message: agent.Message{Calls: []agent.ToolCall{{Name: agent.ToolRead}}}})
 	turn.apply(agent.Event{Kind: agent.ToolStart, Call: agent.ToolCall{ID: "r1", Name: agent.ToolRead, Args: `{"path":"Welcome.md"}`}})
 	tt.Frame()
-	if !tt.HasText("正在阅读 Welcome") || turn.loader.style != loaderDotStream {
+	if !tt.HasText("正在阅读 Welcome") || turn.loader.style != loaderBarsFade {
 		t.Fatalf("tool round loader unexpected: style=%v texts=%q", turn.loader.style, tt.Texts())
 	}
 
@@ -234,14 +199,14 @@ func TestQALoaderFollowsWaitingTurnAndVariesByPhase(t *testing.T) {
 }
 
 func TestQALoaderStylesSnapshot(t *testing.T) {
-	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect LDRS styles")
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect svg-spinners styles")
 	styles := []struct {
 		name  string
 		style qaLoaderStyle
 	}{
-		{"Tail Chase", loaderTailChase},
-		{"Dot Stream", loaderDotStream},
-		{"Mirage", loaderMirage},
+		{"Ring Resize", loaderRingResize},
+		{"Bars Scale Fade", loaderBarsFade},
+		{"3 Dots Fade", loaderDotsFade},
 	}
 	for _, dark := range []bool{false, true} {
 		mode := "light"
@@ -252,10 +217,10 @@ func TestQALoaderStylesSnapshot(t *testing.T) {
 			tt := ui.NewTester(func(c *ui.Context) {
 				th := c.Theme()
 				c.Root().Background(th.Background)
-				ui.Column(c).Padding(16).Gap(10).Children(func() {
+				ui.Column(c).Padding(16).Gap(12).Children(func() {
 					for i, item := range styles {
-						ui.Row(c.Key(i)).Gap(10).Padding(8, 12).Radius(11).AlignItems(ui.Center).
-							Background(th.Text.Alpha(0.032)).Border(1, th.Border.Alpha(0.32)).Children(func() {
+						ui.Row(c.Key(i)).Gap(12).Padding(8, 12).Radius(8).AlignItems(ui.Center).
+							Background(th.Surface).Border(1, th.Border).Children(func() {
 							var st qaLoaderState
 							qaLoader(c, &st, item.style)
 							ui.Text(c, item.name+" · 正在查找…").FontSize(12.5).FontWeight(500).TextColor(th.Text.Alpha(0.85))

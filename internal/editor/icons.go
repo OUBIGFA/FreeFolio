@@ -26,7 +26,7 @@ var (
 	iconLink             = solar.Must("link")
 	iconPlus             = solar.Must("add")
 	iconFormat           = solar.Must("pen-new-round") // a pen in a circle: the More Formats menu
-	iconSparkles         = solar.Must("sparkles")
+	iconOneBot           = solar.Must("dialog-2")
 	iconChevron          = solar.Must("alt-arrow-down")
 	iconChevronUp        = solar.Must("alt-arrow-up")
 	iconChevronRight     = solar.Must("alt-arrow-right")
@@ -88,6 +88,8 @@ var (
 	iconTrash         = solar.Must("trash-bin-minimalistic")
 	iconArrowUp       = solar.Must("arrow-up")
 	iconArrowDown     = solar.Must("arrow-down")
+	iconArrowUpRight  = solar.Must("arrow-right-up")
+	iconFileText      = solar.Must("file-text")
 	iconInsertLeft    = solar.Must("arrow-left-to-line")
 	iconInsertRight   = solar.Must("arrow-right-to-line")
 	iconInsertAbove   = solar.Must("arrow-up-to-line")

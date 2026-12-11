@@ -70,7 +70,7 @@ func boardSurface(el ui.Element, st boardChrome) ui.Element {
 }
 
 func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.Rect, st boardChrome) ui.Element {
-	bar := boardSurface(ui.Row(c.Key(key)).Absolute().Padding(8, 8).Gap(4).Wrap().AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(label)
+	bar := boardSurface(ui.Row(c.Key(key)).Absolute().Padding(4, 6).Gap(4).Wrap().AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(label)
 	measured := bar.LayoutBounds()
 	width, height := b.lastRect.W, b.lastRect.H
 	if width <= 0 || height <= 0 {
@@ -187,14 +187,13 @@ type aiNodeColors struct {
 	cardBg, headerBg, footerBg ui.Color
 	mediaBg, divider, border   ui.Color
 	ink, secondary, muted      ui.Color
+	success                    ui.Color
 	danger, dangerSoft, shadow ui.Color
 }
 
-// aiNodePalette is a node card's colors. Every kind shares one accent, the
-// board's single emphasis color; what a node takes and gives is told by its
-// slots' type colors (aiTypeColor) and its icon, not by a tinted card. The
-// card is the neutral surface with a hairline, and its header and footer
-// are the card itself, apart by whitespace (docs/ui-design.md).
+// aiNodePalette is a node card's neutral surface system. Subtle header/footer
+// tints and 1px hairlines separate title, ports, controls, preview, and status
+// without resorting to rainbow fills or heavy frames.
 func aiNodePalette(kind string, dark bool) aiNodeColors {
 	if dark {
 		accent := ui.Hex("#5B93FF")
@@ -202,14 +201,15 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 			accent:     accent,
 			accentSoft: accent.Alpha(0.16),
 			cardBg:     ui.Hex("#232323"),
-			headerBg:   ui.Hex("#232323"),
-			footerBg:   ui.Hex("#232323"),
+			headerBg:   ui.Hex("#292929"),
+			footerBg:   ui.Hex("#262626"),
 			mediaBg:    ui.Hex("#1A1A1A"),
 			divider:    ui.Hex("#333333"),
 			border:     ui.Hex("#3A3A3A"),
 			ink:        ui.Hex("#EDEDED"),
 			secondary:  ui.Hex("#C8C8C8"),
 			muted:      ui.Hex("#A0A0A0"),
+			success:    ui.Hex("#22C55E"),
 			danger:     ui.Hex("#F76964"),
 			dangerSoft: ui.Hex("#F76964").Alpha(0.16),
 			shadow:     floatShadow(true),
@@ -220,68 +220,68 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 		accent:     accent,
 		accentSoft: accent.Alpha(0.10),
 		cardBg:     ui.Hex("#FFFFFF"),
-		headerBg:   ui.Hex("#FFFFFF"),
-		footerBg:   ui.Hex("#FFFFFF"),
+		headerBg:   ui.Hex("#FAFAFA"),
+		footerBg:   ui.Hex("#FAFAFA"),
 		mediaBg:    ui.Hex("#F5F5F5"),
 		divider:    ui.Hex("#EBEBEB"),
 		border:     ui.Hex("#D6D6D6"),
 		ink:        ui.Hex("#181818"),
 		secondary:  ui.Hex("#3D3D3D"),
 		muted:      ui.Hex("#6A6A6A"),
+		success:    ui.Hex("#16A34A"),
 		danger:     ui.Hex("#D83931"),
 		dangerSoft: ui.Hex("#D83931").Alpha(0.10),
 		shadow:     floatShadow(false),
 	}
 }
 
-// aiCategoryColor assigns a restrained, scannable hue per functional node
-// group so users can spot input, text, image, framing, processing, model,
-// video, and audio nodes at a glance in the sidebar and pickers.
+// aiCategoryColor assigns low-saturation, muted architectural tints per
+// functional node group so sidebar entries stay scannable without neon clutter.
 func aiCategoryColor(tone string, dark bool) ui.Color {
 	if dark {
 		switch tone {
 		case "input":
-			return ui.Hex("#60A5FA")
+			return ui.Hex("#8FA8C8")
 		case "text":
-			return ui.Hex("#2DD4BF")
+			return ui.Hex("#7FAEA8")
 		case "image":
-			return ui.Hex("#818CF8")
+			return ui.Hex("#9B9EC8")
 		case "compose":
-			return ui.Hex("#FBBF24")
+			return ui.Hex("#C2AB7E")
 		case "process":
-			return ui.Hex("#FB7185")
+			return ui.Hex("#C48F98")
 		case "model":
-			return ui.Hex("#C084FC")
+			return ui.Hex("#AE98C2")
 		case "video":
-			return ui.Hex("#38BDF8")
+			return ui.Hex("#7FAEC4")
 		case "audio":
-			return ui.Hex("#4ADE80")
+			return ui.Hex("#82B394")
 		case "template":
-			return ui.Hex("#94A3B8")
+			return ui.Hex("#9A9FA6")
 		default:
-			return ui.Hex("#5B93FF")
+			return ui.Hex("#A0A0A0")
 		}
 	}
 	switch tone {
 	case "input":
-		return ui.Hex("#2563EB")
+		return ui.Hex("#4B678E")
 	case "text":
-		return ui.Hex("#0D9488")
+		return ui.Hex("#3F736E")
 	case "image":
-		return ui.Hex("#4F46E5")
+		return ui.Hex("#565B8C")
 	case "compose":
-		return ui.Hex("#D97706")
+		return ui.Hex("#8B6E3E")
 	case "process":
-		return ui.Hex("#E11D48")
+		return ui.Hex("#8E515E")
 	case "model":
-		return ui.Hex("#9333EA")
+		return ui.Hex("#6F5689")
 	case "video":
-		return ui.Hex("#0284C7")
+		return ui.Hex("#3D6E85")
 	case "audio":
-		return ui.Hex("#16A34A")
+		return ui.Hex("#437356")
 	case "template":
-		return ui.Hex("#64748B")
+		return ui.Hex("#636870")
 	default:
-		return ui.Hex("#2563EB")
+		return ui.Hex("#525252")
 	}
 }

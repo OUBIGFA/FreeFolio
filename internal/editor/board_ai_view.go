@@ -267,9 +267,7 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		aiBtn.Background(st.hover)
 	}
 	aiBtn.Children(func() {
-		if icon := boardIcon("sparkles"); icon != nil {
-			ui.Icon(c, icon).FontSize(16).TextColor(aiInk)
-		}
+		ui.Icon(c, iconWorkflow).FontSize(16).TextColor(aiInk)
 		ui.Text(c, "AI").FontSize(12.5).FontWeight(600).TextColor(aiInk).NoWrap()
 	})
 	if aiBtn.Clicked() {
@@ -358,12 +356,12 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		}},
 		{"ai-note", "笔记引用", "输入", "sticky-note", "input", add(whiteboard.AINote, "")},
 		{"ai-text", "文本生成", "文本", "text", "text", add(whiteboard.AIText, "")},
-		{"ai-prompt-refine", "提示词优化", "文本", "sparkles", "text", add(whiteboard.AIPromptRefine, "")},
+		{"ai-prompt-refine", "提示词优化", "文本", "freedraw", "text", add(whiteboard.AIPromptRefine, "")},
 		{"ai-concat", "提示词拼接", "文本", "group", "text", add(whiteboard.AIConcat, "")},
 		{"ai-base", "加载底模", "ComfyUI 模型", "rectangle", "model", add(whiteboard.AIModel, "")},
-		{"ai-lora", "加载 LoRA", "ComfyUI 模型", "sparkles", "model", add(whiteboard.AILoRA, "")},
+		{"ai-lora", "加载 LoRA", "ComfyUI 模型", "duplicate", "model", add(whiteboard.AILoRA, "")},
 		{"ai-image", "生成图像", "图像", "image", "image", add(whiteboard.AIImage, "")},
-		{"ai-edit", "编辑图像", "图像", "sparkles", "image", add(whiteboard.AIImage, "编辑图像")},
+		{"ai-edit", "编辑图像", "图像", "sloppiness-artist", "image", add(whiteboard.AIImage, "编辑图像")},
 		{"ai-outpaint", "图片扩图", "构图与尺寸", "frame", "compose", add(whiteboard.AIOutpaint, "")},
 		{"ai-reframe", "修改比例", "构图与尺寸", "crop", "compose", add(whiteboard.AIReframe, "")},
 		{"ai-crop", "图片裁剪", "构图与尺寸", "crop", "compose", add(whiteboard.AICrop, "")},
@@ -371,7 +369,7 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-composite", "拼图合成", "构图与尺寸", "distribute-horizontally", "compose", add(whiteboard.AIComposite, "")},
 		{"ai-cutout", "本地抠图", "图片处理", "eraser", "process", add(whiteboard.AICutout, "")},
 		{"ai-upscale", "图片放大", "图片处理", "zoom-in", "process", add(whiteboard.AIUpscale, "")},
-		{"ai-enhance", "图片增强", "图片处理", "sparkles", "process", add(whiteboard.AIEnhance, "")},
+		{"ai-enhance", "图片增强", "图片处理", "sloppiness-architect", "process", add(whiteboard.AIEnhance, "")},
 		{"ai-adjust", "调色滤镜", "图片处理", "sloppiness-artist", "process", add(whiteboard.AIAdjust, "")},
 		{"ai-layers", "图层拆分", "图片处理", "duplicate", "process", add(whiteboard.AILayers, "")},
 		{"ai-3d-import", "导入 3D 模型", "3D", "rectangle", "model", func() {
@@ -518,14 +516,15 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	}
 	items, unavailable, descriptions := b.aiBarCatalog(o)
 	st := boardChromeFor(o.Theme)
-	panel := boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(64).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-64-64)).Padding(20).Gap(8).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点"))
+	panel := boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(64).Left(12).Width(min(360, max(220, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-64-64)).Padding(16).Gap(4).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点"))
 	floatingBoardPanel(c, panel, b.lastRect, &b.ai.barPopup, func(drag func(string, func()), togglePin func()) {
 		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, drag, b.ai.barPopup.pinned, togglePin, func() { b.ai.bar = false })
-		ui.Row(c).WidthPercent(100).Gap(16).Justify(ui.Start).Children(func() {
+		ui.Box(c).Height(1).Margin(4, 0, 8, 0).Background(st.divider)
+		ui.Row(c).WidthPercent(100).Gap(12).Padding(0, 4, 4, 4).Justify(ui.Start).Children(func() {
 			for _, source := range []struct{ label, connection string }{{"本地", "local"}, {"ComfyUI", "comfyui"}, {"供应商", "cloud"}} {
-				ui.Row(c.Key(source.connection)).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(8, 8).Radius(999).Background((BoardAIModel{Connection: source.connection}).sourceColor())
-					ui.Text(c, i18n.T(source.label)).FontSize(12).TextColor(st.muted)
+				ui.Row(c.Key(source.connection)).Gap(6).AlignItems(ui.Center).Children(func() {
+					ui.Box(c).Size(6, 6).Radius(999).Background((BoardAIModel{Connection: source.connection}).sourceColor())
+					ui.Text(c, i18n.T(source.label)).FontSize(11.5).TextColor(st.muted)
 				})
 			}
 		})
@@ -543,26 +542,23 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 			}
 			if it.group != group {
 				group = it.group
-				if group != "" {
-					ui.Box(c).Height(4)
-				}
-				ui.Row(c.Key("g-"+group)).WidthPercent(100).Justify(ui.Start).Padding(8, 8, 4, 8).Children(func() {
-					boardSectionLabel(c, st, i18n.T(group))
+				ui.Row(c.Key("g-"+group)).WidthPercent(100).Justify(ui.Start).Padding(12, 8, 4, 8).Children(func() {
+					ui.Text(c, i18n.T(group)).FontSize(11.5).FontWeight(600).TextColor(st.muted)
 				})
 			}
-			row := ui.ButtonBase(c.Key("board-ai-item-"+it.key)).WidthPercent(100).Padding(12, 12).Gap(12).Justify(ui.Start).AlignItems(ui.Center).Radius(8).Focusable().Label(label).Disabled(unavailable[it.key] != "").Description(unavailable[it.key]).Tooltip(unavailable[it.key])
+			row := ui.ButtonBase(c.Key("board-ai-item-"+it.key)).WidthPercent(100).Padding(8, 8).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Radius(8).Focusable().Label(label).Disabled(unavailable[it.key] != "").Description(unavailable[it.key]).Tooltip(unavailable[it.key])
 			if row.Hovered() {
 				row.Background(st.hover)
 			}
 			row.Children(func() {
 				aiItemBadge(c, it.icon, it.kind, o.Theme.Dark)
-				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Text(c, label).FontSize(13).TextColor(st.text).WidthPercent(100).TextAlign(ui.Start).SingleLine()
 					if desc := descriptions[it.key]; desc != "" {
-						ui.Text(c, desc).FontSize(12).TextColor(st.muted).WidthPercent(100).TextAlign(ui.Start)
+						ui.Text(c, desc).FontSize(11.5).TextColor(st.muted).WidthPercent(100).TextAlign(ui.Start)
 					}
 					if reason := unavailable[it.key]; reason != "" {
-						ui.Text(c, reason).FontSize(12).TextColor(st.muted).WidthPercent(100).TextAlign(ui.Start)
+						ui.Text(c, reason).FontSize(11.5).TextColor(st.muted).WidthPercent(100).TextAlign(ui.Start)
 					}
 				})
 			})

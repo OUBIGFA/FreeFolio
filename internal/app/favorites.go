@@ -375,14 +375,10 @@ func (a *App) favoritesCard(c *ui.Context) {
 				content.Opacity(0.5)
 			}
 			content.Children(func() {
-				star := white.Alpha(0.95)
-				if t.Dark {
-					star = ui.RGB(40, 40, 40)
-				}
-				ui.Box(c).Size(16, 16).Margin(16, 0, 0, 0).Radius(8).Background(ink).Center().Children(func() {
-					ui.Icon(c, iconStar).FontSize(11).TextColor(star)
+				ui.Box(c).Size(20, 20).Margin(14, 0, 0, 0).Center().Children(func() {
+					ui.Icon(c, iconStar).FontSize(16).TextColor(text.Alpha(0.75))
 				})
-				ui.Text(c, i18n.T("拖动以添加收藏")).FontSize(13).FontWeight(600).TextColor(text).Margin(8, 0, 0, 0).NoWrap()
+				ui.Text(c, i18n.T("拖动以添加收藏")).FontSize(12.5).FontWeight(500).TextColor(text.Alpha(0.82)).Margin(6, 0, 0, 0).NoWrap()
 			})
 			x := ui.Box(c.Key("card-close")).Absolute().Right(8).Top(8).Size(14, 14).Center().Cursor(ui.CursorPointer).
 				Focusable().Role(ui.RoleButton).Label(i18n.T("关闭")).Tooltip(i18n.T("不再显示"))
