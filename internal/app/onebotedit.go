@@ -59,8 +59,10 @@ type oneBotTask struct {
 	Assistant *prefs.Assistant `json:"assistant,omitempty"`
 	// Quotes are the rendered selections quoted with the instruction:
 	// read-only context, not edit targets.
-	Quotes       string                        `json:"-"`
-	ShowDiff     bool                          `json:"-"`
+	Quotes       string `json:"-"`
+	ShowDiff     bool   `json:"-"`
+	DiffLineMode bool   `json:"-"`
+	loader       qaLoaderState
 	Receipts     map[string]*model.EditReceipt `json:"receipts,omitempty"`
 	Parts        []agent.ContentPart           `json:"-"`
 	Applying     bool                          `json:"-"`
@@ -574,6 +576,9 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 			cancel()
 			if task.Stopped {
 				return
+			}
+			if task.Scope == "selection" && !task.Direct {
+				task.ShowDiff = true
 			}
 			if err := ob.persistOneBotTask(task); err != nil {
 				task.Error = err.Error()

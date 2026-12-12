@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"math"
 	"path"
 	"strconv"
 	"strings"
@@ -144,10 +145,10 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		if zoom < 0.5 {
 			titleFontSize = min(float32(22), 13.5/max(float32(0.45), zoom))
 		}
-		title := b.aiCardTextFont(e.ID+"#title", cmpOr(n.Title, i18n.T(aiRoleNames[n.Role])), 0, ui.Font{Size: titleFontSize, Weight: 600})
-		_, th := title.Size()
+		ts := boardTextScale(zoom)
+		title, _, th := b.aiCardTextScaled(e.ID+"#title", cmpOr(n.Title, i18n.T(aiRoleNames[n.Role])), 0, ui.Font{Size: titleFontSize, Weight: 600}, ts)
 		p.Clip(ui.Rect{X: tx, Y: 2, W: max(0, maxW), H: aiHeader - 4}, 0, func() {
-			p.TextLayout(title, tx, (aiHeader-th)/2, pal.ink)
+			paintScaledTextLayout(p, title, tx, (aiHeader-th)/2, pal.ink, ts)
 		})
 
 		// Slot rows: what flows in and out.
@@ -160,13 +161,11 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			if sl.Disabled || !b.aiSlotUsable(e.ID, sl.Type, true) {
 				color = color.Alpha(0.30)
 			}
-			slLayout := b.aiCardTextFont(e.ID+"#slot"+sl.Name, aiSlotLabel(sl), 0, ui.Font{Size: 12})
-			_, sh := slLayout.Size()
-			p.TextLayout(slLayout, aiPad, y+(aiSlotRow-sh)/2, color)
+			slLayout, _, sh := b.aiCardTextScaled(e.ID+"#slot"+sl.Name, aiSlotLabel(sl), 0, ui.Font{Size: 12}, ts)
+			paintScaledTextLayout(p, slLayout, aiPad, y+(aiSlotRow-sh)/2, color, ts)
 		}
 		if l.out != "" {
-			label := b.aiCardTextFont(e.ID+"#out", aiTypeName(l.out), 0, ui.Font{Size: 12})
-			lw, lh := label.Size()
+			label, lw, lh := b.aiCardTextScaled(e.ID+"#out", aiTypeName(l.out), 0, ui.Font{Size: 12}, ts)
 			color := pal.muted
 			if s.linkedOut[e.ID] {
 				color = pal.secondary
@@ -174,13 +173,13 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			if !b.aiSlotUsable(e.ID, l.out, false) {
 				color = color.Alpha(0.30)
 			}
-			p.TextLayout(label, w-aiPad-lw, l.slotTop+(aiSlotRow-lh)/2, color)
+			paintScaledTextLayout(p, label, w-aiPad-lw, l.slotTop+(aiSlotRow-lh)/2, color, ts)
 		}
 
 		// Without widgets (far out, or in an export) the controls' values
 		// are drawn in their place.
 		if !b.aiInlineActive() || !b.aiPainting {
-			b.paintAIWidgetValues(p, e, n, l.widgets, pal)
+			b.paintAIWidgetValues(p, e, n, l.widgets, pal, zoom)
 		}
 		if l.preview.H > 12 {
 			if n.ImageHistory() && len(n.Outputs) > 0 {
@@ -194,6 +193,11 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		fy := h - aiFooter
 		p.Fill(ui.Rect{Y: fy, W: w, H: aiFooter}, pal.footerBg, 0)
 		p.Fill(ui.Rect{Y: fy, W: w, H: 1}, pal.divider.Alpha(0.75), 0)
+		if running && run != nil {
+			if frac, ok := parseAIProgressFraction(run.progress); ok && frac > 0 {
+				p.Fill(ui.Rect{Y: fy, W: w * frac, H: 2}, pal.accent, 0)
+			}
+		}
 		var meta string
 		if len(n.Outputs) > 0 && n.Role != whiteboard.AI3DInput {
 			cur := n.Current
@@ -209,10 +213,9 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		}
 		var metaW float32
 		if meta != "" {
-			ml := b.aiCardTextFont(e.ID+"#meta", meta, 0, ui.Font{Size: 11, Weight: 500, Features: "tnum"})
-			mw, mh := ml.Size()
+			ml, mw, mh := b.aiCardTextScaled(e.ID+"#meta", meta, 0, ui.Font{Size: 11, Weight: 500, Features: "tnum"}, ts)
 			metaW = mw + 12
-			p.TextLayout(ml, w-aiPad-mw, fy+(aiFooter-mh)/2, pal.muted)
+			paintScaledTextLayout(p, ml, w-aiPad-mw, fy+(aiFooter-mh)/2, pal.muted, ts)
 		}
 		dotCol := pal.muted.Alpha(0.45)
 		color := pal.muted
@@ -226,11 +229,10 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		}
 		const dotSize = float32(6)
 		p.Fill(ui.Rect{X: aiPad, Y: fy + (aiFooter-dotSize)/2, W: dotSize, H: dotSize}, dotCol, dotSize/2)
-		sl := b.aiCardTextFont(e.ID+"#status", status, 0, ui.Font{Size: 11.5})
-		_, sh := sl.Size()
+		sl, _, sh := b.aiCardTextScaled(e.ID+"#status", status, 0, ui.Font{Size: 11.5}, ts)
 		sx := float32(aiPad + dotSize + 6)
 		p.Clip(ui.Rect{X: sx, Y: fy, W: max(0, w-sx-aiPad-metaW), H: aiFooter}, 0, func() {
-			p.TextLayout(sl, sx, fy+(aiFooter-sh)/2, color)
+			paintScaledTextLayout(p, sl, sx, fy+(aiFooter-sh)/2, color, ts)
 		})
 	})
 
@@ -307,7 +309,7 @@ func aiTypeName(typ string) string {
 
 // paintAIWidgetValues draws the controls' values where the widgets are not
 // shown.
-func (b *Board) paintAIWidgetValues(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, pal aiNodeColors) {
+func (b *Board) paintAIWidgetValues(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, pal aiNodeColors, zoom float32) {
 	if r.H < 16 {
 		return
 	}
@@ -331,8 +333,10 @@ func (b *Board) paintAIWidgetValues(p *ui.Painter, e *whiteboard.Element, n *whi
 	if n.Model != "" && n.Role != whiteboard.AIPrompt && n.Role != whiteboard.AINote && n.Role != whiteboard.AIConcat {
 		value = n.Model + "\n" + value
 	}
+	ts := boardTextScale(zoom)
+	tl, _, _ := b.aiCardTextScaled(e.ID+"#values", value, r.W-16, ui.Font{Size: 12.5, LineHeight: 1.4}, ts)
 	p.Clip(r, 8, func() {
-		p.TextLayout(b.aiCardTextFont(e.ID+"#values", value, r.W-16, ui.Font{Size: 12.5, LineHeight: 1.4}), r.X+8, r.Y+6, color)
+		paintScaledTextLayout(p, tl, r.X+8, r.Y+6, color, ts)
 	})
 }
 
@@ -464,13 +468,13 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 			if s.mediaErr[out.Path] != nil || !model3d.Previewable(out.Path) {
 				msg = i18n.T("无法预览此 3D 文件，可导出原文件")
 			}
-			ml := b.aiCardTextFont(e.ID+"#3d-state", msg, max(0, stage.W-24), ui.Font{Size: 12, LineHeight: 1.4})
-			mw, mh := ml.Size()
+			ts := boardTextScale(zoom)
+			ml, mw, mh := b.aiCardTextScaled(e.ID+"#3d-state", msg, max(0, stage.W-24), ui.Font{Size: 12, LineHeight: 1.4}, ts)
 			if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil && stage.H >= 72 {
 				paintBoardIcon(p, icon, ui.Rect{X: stage.X + (stage.W-20)/2, Y: stage.Y + stage.H/2 - 20, W: 20, H: 20}, pal.muted, zoom)
-				p.TextLayout(ml, stage.X+(stage.W-mw)/2, stage.Y+stage.H/2+6, pal.muted)
+				paintScaledTextLayout(p, ml, stage.X+(stage.W-mw)/2, stage.Y+stage.H/2+6, pal.muted, ts)
 			} else {
-				p.TextLayout(ml, stage.X+(stage.W-mw)/2, stage.Y+(stage.H-mh)/2, pal.muted)
+				paintScaledTextLayout(p, ml, stage.X+(stage.W-mw)/2, stage.Y+(stage.H-mh)/2, pal.muted, ts)
 			}
 		})
 		p.Stroke(stage, pal.divider.Alpha(0.75), 8, 1)
@@ -480,27 +484,25 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 	if stage.H < 28 {
 		fileY = r.Y
 	}
-	badgeText := b.aiCardTextFont(e.ID+"#3d-fmt", ai3DFormatTag(out.Path), 0, ui.Font{Size: 11, Weight: 600})
-	bw, bh := badgeText.Size()
+	ts := boardTextScale(zoom)
+	badgeText, bw, bh := b.aiCardTextScaled(e.ID+"#3d-fmt", ai3DFormatTag(out.Path), 0, ui.Font{Size: 11, Weight: 600}, ts)
 	badgeW, badgeH := bw+16, float32(20)
 	badgeRect := ui.Rect{X: r.X, Y: fileY + (fileRowH-badgeH)/2, W: badgeW, H: badgeH}
 	p.Fill(badgeRect, pal.mediaBg, 999)
-	p.TextLayout(badgeText, badgeRect.X+8, badgeRect.Y+(badgeH-bh)/2, pal.secondary)
+	paintScaledTextLayout(p, badgeText, badgeRect.X+8, badgeRect.Y+(badgeH-bh)/2, pal.secondary, ts)
 
 	var actionW float32
 	if model3d.Previewable(out.Path) {
-		act := b.aiCardTextFont(e.ID+"#3d-act", i18n.T("预览 3D"), 0, ui.Font{Size: 12, Weight: 500})
-		aw, ah := act.Size()
+		act, aw, ah := b.aiCardTextScaled(e.ID+"#3d-act", i18n.T("预览 3D"), 0, ui.Font{Size: 12, Weight: 500}, ts)
 		actionW = aw + 8
-		p.TextLayout(act, r.X+r.W-aw, fileY+(fileRowH-ah)/2, pal.accent)
+		paintScaledTextLayout(p, act, r.X+r.W-aw, fileY+(fileRowH-ah)/2, pal.accent, ts)
 	}
 	nameX := badgeRect.X + badgeRect.W + 8
 	nameMaxW := max(0, r.X+r.W-actionW-nameX)
 	if nameMaxW > 8 {
-		nl := b.aiCardTextFont(e.ID+"#3d-name", path.Base(out.Path), 0, ui.Font{Size: 12, Weight: 500})
-		_, nh := nl.Size()
+		nl, _, nh := b.aiCardTextScaled(e.ID+"#3d-name", path.Base(out.Path), 0, ui.Font{Size: 12, Weight: 500}, ts)
 		p.Clip(ui.Rect{X: nameX, Y: fileY, W: nameMaxW, H: fileRowH}, 0, func() {
-			p.TextLayout(nl, nameX, fileY+(fileRowH-nh)/2, pal.ink)
+			paintScaledTextLayout(p, nl, nameX, fileY+(fileRowH-nh)/2, pal.ink, ts)
 		})
 	}
 
@@ -516,20 +518,19 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 			if i > 0 {
 				p.Fill(ui.Rect{X: cx, Y: strip.Y + 10, W: 1, H: strip.H - 20}, pal.divider.Alpha(0.55), 0)
 			}
-			ll := b.aiCardTextFont(fmt.Sprintf("%s#3d-ml-%d", e.ID, i), m.label, 0, ui.Font{Size: 11})
-			vl := b.aiCardTextFont(fmt.Sprintf("%s#3d-mv-%d", e.ID, i), m.value, 0, ui.Font{Size: 13, Weight: 600})
+			ll, _, _ := b.aiCardTextScaled(fmt.Sprintf("%s#3d-ml-%d", e.ID, i), m.label, 0, ui.Font{Size: 11}, ts)
+			vl, _, _ := b.aiCardTextScaled(fmt.Sprintf("%s#3d-mv-%d", e.ID, i), m.value, 0, ui.Font{Size: 13, Weight: 600}, ts)
 			cellClip := ui.Rect{X: cx + 12, Y: strip.Y, W: max(0, colW-20), H: strip.H}
 			p.Clip(cellClip, 0, func() {
-				p.TextLayout(ll, cx+12, strip.Y+8, pal.muted)
-				p.TextLayout(vl, cx+12, strip.Y+24, pal.ink)
+				paintScaledTextLayout(p, ll, cx+12, strip.Y+8, pal.muted, ts)
+				paintScaledTextLayout(p, vl, cx+12, strip.Y+24, pal.ink, ts)
 			})
 		}
 		return
 	}
-	fl := b.aiCardTextFont(e.ID+"#3d-meta", out.Text, 0, ui.Font{Size: 11.5})
-	_, fh := fl.Size()
+	fl, _, fh := b.aiCardTextScaled(e.ID+"#3d-meta", out.Text, 0, ui.Font{Size: 11.5}, ts)
 	p.Clip(ui.Rect{X: strip.X + 12, Y: strip.Y, W: max(0, strip.W-24), H: strip.H}, 0, func() {
-		p.TextLayout(fl, strip.X+12, strip.Y+(strip.H-fh)/2, pal.secondary)
+		paintScaledTextLayout(p, fl, strip.X+12, strip.Y+(strip.H-fh)/2, pal.secondary, ts)
 	})
 }
 
@@ -554,8 +555,10 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 	drawBorder := func() {
 		p.Stroke(r, pal.divider.Alpha(0.75), 8, 1)
 	}
+	ts := boardTextScale(zoom)
 	text := func(id, t string, color ui.Color) {
-		p.TextLayout(b.aiCardTextFont(id, t, max(0, r.W-20), ui.Font{Size: 12.5, LineHeight: 1.5}), r.X+10, r.Y+8, color)
+		tl, _, _ := b.aiCardTextScaled(id, t, max(0, r.W-20), ui.Font{Size: 12.5, LineHeight: 1.5}, ts)
+		paintScaledTextLayout(p, tl, r.X+10, r.Y+8, color, ts)
 	}
 	if n.Role == whiteboard.AIImageInput {
 		drawBox()
@@ -589,6 +592,10 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 	}
 	out := n.Output()
 	if out == nil {
+		if run := s.runs[e.ID]; run != nil && (run.status == "running" || run.status == "queued") && isAIMediaGeneratingRole(n.Role) {
+			b.paintAIGeneratingPlaceholder(p, e, n, r, run, pal, zoom)
+			return
+		}
 		hint := i18n.T("运行后显示文本")
 		switch n.Role {
 		case whiteboard.AIImage:
@@ -609,13 +616,12 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			hint = i18n.T("运行后读取笔记正文")
 		}
 		drawBox()
-		hl := b.aiCardTextFont(e.ID+"#hint", hint, 0, ui.Font{Size: 12})
-		hw, hh := hl.Size()
+		hl, hw, hh := b.aiCardTextScaled(e.ID+"#hint", hint, 0, ui.Font{Size: 12}, ts)
 		if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil && r.H >= 72 {
 			paintBoardIcon(p, icon, ui.Rect{X: r.X + (r.W-20)/2, Y: r.Y + r.H/2 - 20, W: 20, H: 20}, pal.muted, zoom)
-			p.TextLayout(hl, r.X+(r.W-hw)/2, r.Y+r.H/2+6, pal.muted)
+			paintScaledTextLayout(p, hl, r.X+(r.W-hw)/2, r.Y+r.H/2+6, pal.muted, ts)
 		} else {
-			p.TextLayout(hl, r.X+(r.W-hw)/2, r.Y+(r.H-hh)/2, pal.muted)
+			paintScaledTextLayout(p, hl, r.X+(r.W-hw)/2, r.Y+(r.H-hh)/2, pal.muted, ts)
 		}
 		drawBorder()
 		return
@@ -652,33 +658,168 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			paintBoardIcon(p, icon, ui.Rect{X: cx - 8, Y: cy - 8, W: boardCompactIconSize, H: boardCompactIconSize}, ui.Hex("#FAFAFA"), zoom)
 		}
 		p.Clip(ui.Rect{X: r.X + 12, Y: r.Y + r.H - 44, W: max(0, r.W-24), H: 20}, 0, func() {
-			nl := b.aiCardTextFont(e.ID+"#media-name", path.Base(out.Path), 0, ui.Font{Size: 12})
-			p.TextLayout(nl, r.X+12, r.Y+r.H-40, ui.Hex("#EBEBEB"))
+			nl, _, _ := b.aiCardTextScaled(e.ID+"#media-name", path.Base(out.Path), 0, ui.Font{Size: 12}, ts)
+			paintScaledTextLayout(p, nl, r.X+12, r.Y+r.H-40, ui.Hex("#EBEBEB"), ts)
 		})
-		p.Text(r.X+12, r.Y+r.H-20, i18n.T("选中节点后播放"), 11, ui.Hex("#A0A0A0"))
+		ml, _, _ := b.aiCardTextScaled(e.ID+"#media-hint", i18n.T("选中节点后播放"), 0, ui.Font{Size: 11}, ts)
+		paintScaledTextLayout(p, ml, r.X+12, r.Y+r.H-20, ui.Hex("#A0A0A0"), ts)
 		drawBorder()
+	}
+	if run := s.runs[e.ID]; run != nil && (run.status == "running" || run.status == "queued") && isAIMediaGeneratingRole(n.Role) {
+		b.paintAIRerunBanner(p, e, r, run, pal, zoom)
 	}
 }
 
+func isAIMediaGeneratingRole(role whiteboard.AIRole) bool {
+	switch role {
+	case whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AIEnhance,
+		whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AI3D, whiteboard.AISVG:
+		return true
+	}
+	return false
+}
+
+func (b *Board) paintAIGeneratingPlaceholder(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, run *boardAIRun, pal aiNodeColors, zoom float32) {
+	count := aiImageBatchCount(n)
+	if !n.ImageHistory() {
+		count = 1
+	}
+	label := i18n.T("生成中")
+	if run.status == "queued" {
+		label = i18n.T("排队中")
+	} else if run.progress != "" {
+		label = i18n.T("生成中") + " " + run.progress
+	}
+	frac, hasFrac := parseAIProgressFraction(run.progress)
+	phase := float32(math.Mod(float64(p.Now().UnixMilli())/1400.0, 1.0))
+	for i := 0; i < count; i++ {
+		cell := aiHistoryCell(r, count, i)
+		p.Fill(cell, pal.mediaBg, 8)
+		p.Clip(cell, 8, func() {
+			if run.status == "running" && !b.reduceMotion {
+				bandW := cell.W * 0.45
+				bx := cell.X - bandW + (cell.W+bandW)*phase
+				p.Fill(ui.Rect{X: bx, Y: cell.Y, W: bandW, H: cell.H}, pal.accent.Alpha(0.06), 0)
+				p.AnimationFrame()
+			}
+			if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil && cell.H >= 64 {
+				paintBoardIcon(p, icon, ui.Rect{X: cell.X + (cell.W-18)/2, Y: cell.Y + cell.H/2 - 18, W: 18, H: 18}, pal.muted, zoom)
+			}
+			if i == 0 || count == 1 {
+				ts := boardTextScale(zoom)
+				tl, tw, th := b.aiCardTextScaled(e.ID+"#gen-ph", label, max(0, cell.W-16), ui.Font{Size: 11.5, Weight: 500}, ts)
+				ty := cell.Y + (cell.H-th)/2
+				if cell.H >= 64 {
+					ty = cell.Y + cell.H/2 + 6
+				}
+				paintScaledTextLayout(p, tl, cell.X+(cell.W-tw)/2, ty, pal.muted, ts)
+			}
+			if hasFrac && frac > 0 {
+				p.Fill(ui.Rect{X: cell.X, Y: cell.Y + cell.H - 2, W: cell.W * frac, H: 2}, pal.accent, 0)
+			}
+		})
+		p.Stroke(cell, pal.divider.Alpha(0.75), 8, 1)
+	}
+}
+
+func (b *Board) paintAIRerunBanner(p *ui.Painter, e *whiteboard.Element, r ui.Rect, run *boardAIRun, pal aiNodeColors, zoom float32) {
+	if r.H < 48 {
+		return
+	}
+	msg := i18n.T("正在生成新结果")
+	if run.status == "queued" {
+		msg = i18n.T("排队中")
+	} else if run.progress != "" {
+		msg = msg + " · " + run.progress
+	}
+	bar := ui.Rect{X: r.X + 8, Y: r.Y + r.H - 32, W: max(0, r.W-16), H: 24}
+	p.Fill(bar, pal.cardBg.Alpha(0.92), 6)
+	p.Stroke(bar, pal.divider.Alpha(0.8), 6, 1)
+	ts := boardTextScale(zoom)
+	tl, _, th := b.aiCardTextScaled(e.ID+"#rerun-msg", msg, max(0, bar.W-16), ui.Font{Size: 11.5, Weight: 500}, ts)
+	p.Clip(bar, 6, func() {
+		paintScaledTextLayout(p, tl, bar.X+8, bar.Y+(bar.H-th)/2, pal.ink, ts)
+		if frac, ok := parseAIProgressFraction(run.progress); ok && frac > 0 {
+			p.Fill(ui.Rect{X: bar.X, Y: bar.Y + bar.H - 2, W: bar.W * frac, H: 2}, pal.accent, 0)
+		}
+	})
+}
+
 // aiInlineSelect is a compact select over values; it returns the chosen
-// value and whether it changed.
-func aiInlineSelect(c *ui.Context, key, label, current string, values, labels []string, disabled bool) (string, bool) {
-	shown := labels[0]
+// value and whether it changed. Built without .Cache() so borders, rounded
+// corners, text and chevron stay sharp at any board zoom.
+func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) (string, bool) {
+	if len(values) == 0 {
+		return current, false
+	}
+	selected := values[0]
+	shown := selected
+	if len(labels) > 0 {
+		shown = labels[0]
+	}
 	for i, v := range values {
 		if v == current {
-			shown = labels[i]
-		}
-	}
-	before := shown
-	// Rasterize the built-in chevron at the control's displayed scale too.
-	// Compact padding keeps the label readable when four selects share a row.
-	ui.Select(c.Key(key), &shown, labels).Grow(1).MinWidth(0).Height(26).PaddingX(8).Gap(4).FontSize(11.5).Disabled(disabled).Label(label).Tooltip(label).Cache()
-	if shown != before {
-		for i, l := range labels {
-			if l == shown {
-				return values[i], true
+			selected = v
+			if i < len(labels) {
+				shown = labels[i]
+			} else {
+				shown = v
 			}
 		}
+	}
+	before := selected
+	st := boardChromeFor(o.Theme)
+	ins := aiInspectorColors(o.Theme)
+	sel := ui.SelectBase(c.Key(key), &selected)
+	trig := sel.Trigger.Grow(1).MinWidth(0).Height(26).Padding(0, 8).Gap(4).Justify(ui.SpaceBetween).AlignItems(ui.Center).
+		Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(label).Value(shown).Tooltip(label)
+	borderCol := ins.fieldBorder
+	if !disabled && trig.Hovered() {
+		borderCol = st.border
+	}
+	if trig.Focused() {
+		borderCol = st.activeInk
+	}
+	fg := st.text
+	if disabled {
+		fg = st.muted
+	}
+	zoom := max(float32(b.Zoom), 0.01)
+	if b.Zoom <= 0 {
+		zoom = 1
+	}
+	trig.Border(1, borderCol).Children(func() {
+		ui.Text(c, shown).FontSize(11.5).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
+		boardScaledIcon(c, iconChevron, 12, st.muted, zoom)
+	})
+	sel.Popup(func(panel ui.Element) {
+		panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(140).MaxHeight(320)
+		ui.Scroll(c.Key("inline-sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
+			for i, val := range values {
+				itemText := val
+				if i < len(labels) {
+					itemText = labels[i]
+				}
+				isCurrent := val == selected
+				item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).WidthPercent(100).Label(itemText)
+				if item.Highlighted() {
+					item.Background(st.hover)
+				}
+				item.Children(func() {
+					weight := 400
+					if isCurrent {
+						weight = 600
+					}
+					ui.Text(c, itemText).FontSize(13).FontWeight(weight).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+					if isCurrent {
+						ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
+					}
+				})
+			}
+		})
+	})
+	if selected != before && !disabled {
+		return selected, true
 	}
 	return current, false
 }
@@ -728,6 +869,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			if ui.ButtonBase(c.Key("ai-error-"+id)).Absolute().Left(x).Top(y+h-fh).Size(w, fh).Focusable().Label(i18n.T("查看完整错误")).Tooltip(i18n.T("点击查看完整错误")).Clicked() {
 				s.errorOpen = true
 				s.errorFocus = true
+				s.errorNodeID = id
 				s.errorTitle = cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
 				s.errorText = fmt.Sprintf(i18n.T("节点：%s\n模型：%s\n%s"), s.errorTitle, n.Model, status)
 				if !s.settingsPopup.pinned {
@@ -744,7 +886,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				btnScale = max(z, 0.45)
 			}
 			ui.Row(c.Key("ai-header-run-"+id)).Absolute().Left(x+(hr.X+hr.W)*z-hr.W*btnScale).Top(y+(hr.Y+hr.H/2)*z-(hr.H/2)*btnScale).Size(hr.W, hr.H).TransformOrigin(0, 0).Scale(btnScale, btnScale).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-				b.aiInlineRun(c, o, id, n, disabled)
+				b.aiInlineRun(c, o, id, n, disabled, btnScale)
 			})
 		}
 		if n.Role == whiteboard.AICompare {
@@ -901,7 +1043,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					b.aiInlineModelSelect(c, o, id, n, disabled)
 					scale := strconv.Itoa(aiUpscaleFactor(n.Params.Scale))
 					ui.Row(c.Key("inline-upscale-box-" + id)).Width(64).Shrink(0).Children(func() {
-						if v, ok := aiInlineSelect(c, "inline-upscale-"+id, i18n.T("放大倍数"), scale, []string{"2", "4"}, []string{"2×", "4×"}, disabled); ok {
+						if v, ok := b.aiInlineSelect(c, o, "inline-upscale-"+id, i18n.T("放大倍数"), scale, []string{"2", "4"}, []string{"2×", "4×"}, disabled); ok {
 							k, _ := strconv.Atoi(v)
 							b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Scale = k })
 						}
@@ -975,14 +1117,14 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 	s.inlineFocused = focusedNow
 }
 
-func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool, iconScale float32) {
 	pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 	run := b.ai.runs[id]
 	if b.AIRunning() && run != nil && (run.status == "running" || run.status == "queued") {
 		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
 		btn.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
-				boardScaledIcon(c, icon, 14, pal.danger, float32(b.Zoom))
+				boardScaledIcon(c, icon, 14, pal.danger, iconScale)
 			}
 			ui.Text(c, i18n.T("停止")).FontSize(11.5).FontWeight(600).TextColor(pal.danger).NoWrap()
 		})
@@ -1003,7 +1145,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	}
 	btn.Children(func() {
 		if icon := boardIcon("player-play"); icon != nil {
-			boardScaledIcon(c, icon, 13, ink, float32(b.Zoom))
+			boardScaledIcon(c, icon, 13, ink, iconScale)
 		}
 		ui.Text(c, i18n.T("运行")).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
 	})
@@ -1052,79 +1194,79 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		for _, pr := range aiTextPresets {
 			values, labels = append(values, i18n.T(pr.instruction)), append(labels, i18n.T(pr.label))
 		}
-		if v, ok := aiInlineSelect(c, key("preset"), i18n.T("常用指令"), "", values, labels, disabled || b.aiPromptSource(n) != ""); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("preset"), i18n.T("常用指令"), "", values, labels, disabled || b.aiPromptSource(n) != ""); ok {
 			b.setAINodeText(o, id, v)
 			b.flushAIEdit()
 		}
-		if v, ok := aiInlineSelect(c, key("write"), i18n.T("结果写到"), p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("write"), i18n.T("结果写到"), p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.Write = v })
 		}
 	case whiteboard.AIPromptRefine:
 		mode := cmpOr(p.RefineMode, "image-prompt")
-		if v, ok := aiInlineSelect(c, key("refine"), i18n.T("优化方向"), mode, []string{"image-prompt", "video-prompt", "img2prompt", "en-prompt", "detail"}, translated("绘图提示词", "视频提示词", "图生提示词", "中译英提示词", "细节强化"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("refine"), i18n.T("优化方向"), mode, []string{"image-prompt", "video-prompt", "img2prompt", "en-prompt", "detail"}, translated("绘图提示词", "视频提示词", "图生提示词", "中译英提示词", "细节强化"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.RefineMode = v })
 		}
 	case whiteboard.AIOutpaint:
 		dir := cmpOr(p.OutpaintDirection, "all")
-		if v, ok := aiInlineSelect(c, key("outpaint-dir"), i18n.T("扩展方向"), dir, []string{"all", "horizontal", "vertical", "left", "right", "up", "down"}, translated("四周扩展", "左右扩展", "上下扩展", "向左扩展", "向右扩展", "向上扩展", "向下扩展"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("outpaint-dir"), i18n.T("扩展方向"), dir, []string{"all", "horizontal", "vertical", "left", "right", "up", "down"}, translated("四周扩展", "左右扩展", "上下扩展", "向左扩展", "向右扩展", "向上扩展", "向下扩展"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.OutpaintDirection = v })
 		}
 		pct := p.OutpaintRatio
 		if pct <= 0 {
 			pct = 25
 		}
-		if v, ok := aiInlineSelect(c, key("outpaint-pct"), i18n.T("扩展幅度"), strconv.Itoa(pct), []string{"15", "25", "40", "60"}, []string{"15%", "25%", "40%", "60%"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("outpaint-pct"), i18n.T("扩展幅度"), strconv.Itoa(pct), []string{"15", "25", "40", "60"}, []string{"15%", "25%", "40%", "60%"}, disabled); ok {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.OutpaintRatio = k })
 		}
 	case whiteboard.AIReframe:
 		mode := cmpOr(p.ReframeMode, "ai")
-		if v, ok := aiInlineSelect(c, key("reframe-mode"), i18n.T("改比例方式"), mode, []string{"ai", "crop", "pad", "blur-pad"}, translated("AI 扩画", "居中裁切", "白边填充", "模糊填充"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("reframe-mode"), i18n.T("改比例方式"), mode, []string{"ai", "crop", "pad", "blur-pad"}, translated("AI 扩画", "居中裁切", "白边填充", "模糊填充"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.ReframeMode = v })
 		}
 		ratio := cmpOr(p.AspectRatio, "16:9")
-		if v, ok := aiInlineSelect(c, key("reframe-ratio"), i18n.T("目标比例"), ratio, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("reframe-ratio"), i18n.T("目标比例"), ratio, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 		}
 	case whiteboard.AICrop:
-		if v, ok := aiInlineSelect(c, key("crop-ratio"), i18n.T("裁剪比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("自由"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("crop-ratio"), i18n.T("裁剪比例"), p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("自由"), "1:1", "16:9", "9:16", "4:3", "3:4"}, disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 		}
 		anchor := cmpOr(p.CropAnchor, "center")
-		if v, ok := aiInlineSelect(c, key("crop-anchor"), i18n.T("对齐"), anchor, []string{"center", "top", "bottom", "left", "right"}, translated("居中", "靠上", "靠下", "靠左", "靠右"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("crop-anchor"), i18n.T("对齐"), anchor, []string{"center", "top", "bottom", "left", "right"}, translated("居中", "靠上", "靠下", "靠左", "靠右"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.CropAnchor = v })
 		}
-		if v, ok := aiInlineSelect(c, key("crop-inset"), i18n.T("裁边"), strconv.Itoa(p.CropInset), []string{"0", "5", "10", "15", "20"}, []string{"0%", "5%", "10%", "15%", "20%"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("crop-inset"), i18n.T("裁边"), strconv.Itoa(p.CropInset), []string{"0", "5", "10", "15", "20"}, []string{"0%", "5%", "10%", "15%", "20%"}, disabled); ok {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.CropInset = k })
 		}
 	case whiteboard.AIResize:
 		sz := cmpOr(p.Size, "1024")
-		if v, ok := aiInlineSelect(c, key("resize-size"), i18n.T("目标尺寸"), sz, []string{"512", "768", "1024", "1536", "2048", "1280x720", "720x1280", "1920x1080"}, []string{"512", "768", "1024", "1536", "2048", "1280×720", "720×1280", "1920×1080"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("resize-size"), i18n.T("目标尺寸"), sz, []string{"512", "768", "1024", "1536", "2048", "1280x720", "720x1280", "1920x1080"}, []string{"512", "768", "1024", "1536", "2048", "1280×720", "720×1280", "1920×1080"}, disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.Size = v })
 		}
 		mode := cmpOr(p.ResizeMode, "long-edge")
-		if v, ok := aiInlineSelect(c, key("resize-mode"), i18n.T("缩放方式"), mode, []string{"long-edge", "fit", "cover"}, translated("按长边", "等比适配", "居中裁满"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("resize-mode"), i18n.T("缩放方式"), mode, []string{"long-edge", "fit", "cover"}, translated("按长边", "等比适配", "居中裁满"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.ResizeMode = v })
 		}
 	case whiteboard.AIAdjust:
-		if v, ok := aiInlineSelect(c, key("filter"), i18n.T("滤镜"), p.FilterPreset, []string{"", "bw", "warm", "cool", "film", "invert", "blur"}, translated("原图", "黑白", "暖色调", "冷色调", "胶片", "反色", "柔焦模糊"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("filter"), i18n.T("滤镜"), p.FilterPreset, []string{"", "bw", "warm", "cool", "film", "invert", "blur"}, translated("原图", "黑白", "暖色调", "冷色调", "胶片", "反色", "柔焦模糊"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.FilterPreset = v })
 		}
-		if v, ok := aiInlineSelect(c, key("bright"), i18n.T("亮度"), strconv.Itoa(p.Brightness), []string{"-30", "-15", "0", "15", "30"}, []string{"-30", "-15", "0", "+15", "+30"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("bright"), i18n.T("亮度"), strconv.Itoa(p.Brightness), []string{"-30", "-15", "0", "15", "30"}, []string{"-30", "-15", "0", "+15", "+30"}, disabled); ok {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Brightness = k })
 		}
-		if v, ok := aiInlineSelect(c, key("contrast"), i18n.T("对比度"), strconv.Itoa(p.Contrast), []string{"-30", "-15", "0", "15", "30"}, []string{"-30", "-15", "0", "+15", "+30"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("contrast"), i18n.T("对比度"), strconv.Itoa(p.Contrast), []string{"-30", "-15", "0", "15", "30"}, []string{"-30", "-15", "0", "+15", "+30"}, disabled); ok {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Contrast = k })
 		}
 	case whiteboard.AIComposite:
 		layout := cmpOr(p.CompositeLayout, "horizontal")
-		if v, ok := aiInlineSelect(c, key("comp-layout"), i18n.T("排布方式"), layout, []string{"horizontal", "vertical", "grid", "overlay"}, translated("横向拼接", "纵向拼接", "网格拼图", "图层叠加"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("comp-layout"), i18n.T("排布方式"), layout, []string{"horizontal", "vertical", "grid", "overlay"}, translated("横向拼接", "纵向拼接", "网格拼图", "图层叠加"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.CompositeLayout = v })
 		}
-		if v, ok := aiInlineSelect(c, key("comp-bg"), i18n.T("背景"), p.CompositeBg, []string{"", "white", "black"}, translated("透明", "白色", "黑色"), disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("comp-bg"), i18n.T("背景"), p.CompositeBg, []string{"", "white", "black"}, translated("透明", "白色", "黑色"), disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
 		}
 	case whiteboard.AIImage:
@@ -1137,7 +1279,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			ratioMinW = 100
 		}
 		ui.Row(c.Key(key("ratio-control"))).Grow(1).MinWidth(ratioMinW).Children(func() {
-			if v, ok := aiInlineSelect(c, key("ratio"), i18n.T("画幅比例"), curAspect, aspectVals, aspectLabels, disabled); ok {
+			if v, ok := b.aiInlineSelect(c, o, key("ratio"), i18n.T("画幅比例"), curAspect, aspectVals, aspectLabels, disabled); ok {
 				set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 			}
 		})
@@ -1149,7 +1291,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			size.MinWidth(92)
 		}
 		size.Children(func() {
-			if v, ok := aiInlineSelect(c, key("size"), i18n.T("尺寸"), curSize, values, labels, disabled); ok {
+			if v, ok := b.aiInlineSelect(c, o, key("size"), i18n.T("尺寸"), curSize, values, labels, disabled); ok {
 				set(func(p *whiteboard.AIParams) {
 					p.Size = v
 					if nativeSize {
@@ -1160,7 +1302,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		})
 		count := strconv.Itoa(max(1, p.Count))
 		ui.Row(c.Key(key("count-control"))).Grow(1).MinWidth(48).Children(func() {
-			if v, ok := aiInlineSelect(c, key("count"), i18n.T("数量"), count, []string{"1", "2", "3", "4"}, []string{"×1", "×2", "×3", "×4"}, disabled); ok {
+			if v, ok := b.aiInlineSelect(c, o, key("count"), i18n.T("数量"), count, []string{"1", "2", "3", "4"}, []string{"×1", "×2", "×3", "×4"}, disabled); ok {
 				k, _ := strconv.Atoi(v)
 				set(func(p *whiteboard.AIParams) { p.Count = k })
 			}
@@ -1169,20 +1311,20 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			return
 		}
 		ui.Row(c.Key(key("quality-control"))).Grow(1).MinWidth(56).Children(func() {
-			if v, ok := aiInlineSelect(c, key("quality"), i18n.T("质量"), p.Quality, []string{"", "low", "medium", "high"}, translated("质量", "低", "中", "高"), disabled); ok {
+			if v, ok := b.aiInlineSelect(c, o, key("quality"), i18n.T("质量"), p.Quality, []string{"", "low", "medium", "high"}, translated("质量", "低", "中", "高"), disabled); ok {
 				set(func(p *whiteboard.AIParams) { p.Quality = v })
 			}
 		})
 	case whiteboard.AIVideo:
 		secs := strconv.Itoa(p.Seconds)
-		if v, ok := aiInlineSelect(c, key("seconds"), i18n.T("时长"), secs, []string{"0", "4", "5", "8", "10", "12"}, []string{i18n.T("时长"), "4s", "5s", "8s", "10s", "12s"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("seconds"), i18n.T("时长"), secs, []string{"0", "4", "5", "8", "10", "12"}, []string{i18n.T("时长"), "4s", "5s", "8s", "10s", "12s"}, disabled); ok {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Seconds = k })
 		}
-		if v, ok := aiInlineSelect(c, key("vsize"), i18n.T("分辨率"), p.Size, []string{"", "1280x720", "720x1280"}, []string{i18n.T("分辨率"), "1280×720", "720×1280"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("vsize"), i18n.T("分辨率"), p.Size, []string{"", "1280x720", "720x1280"}, []string{i18n.T("分辨率"), "1280×720", "720×1280"}, disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.Size = v })
 		}
-		if v, ok := aiInlineSelect(c, key("vratio"), i18n.T("画幅比例"), p.AspectRatio, []string{"", "16:9", "9:16"}, []string{i18n.T("比例"), "16:9", "9:16"}, disabled); ok {
+		if v, ok := b.aiInlineSelect(c, o, key("vratio"), i18n.T("画幅比例"), p.AspectRatio, []string{"", "16:9", "9:16"}, []string{i18n.T("比例"), "16:9", "9:16"}, disabled); ok {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 		}
 	}

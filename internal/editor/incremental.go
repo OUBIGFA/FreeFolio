@@ -188,6 +188,9 @@ func (e *Editor) shiftFollowing(after int, bottom, dy float32, decStart, decEnd 
 				e.outlineYOff.addRange(ends.outEnd, dy)
 				e.height += dy
 				e.contentEnd += dy
+				if e.footnoteCount > 0 && bottom <= e.footnoteSectionTop {
+					e.footnoteSectionTop += dy
+				}
 			}
 			return
 		}
@@ -251,4 +254,7 @@ func (e *Editor) shiftFollowing(after int, bottom, dy float32, decStart, decEnd 
 	}
 	e.height += dy
 	e.contentEnd += dy
+	if e.footnoteCount > 0 && bottom <= e.footnoteSectionTop {
+		e.footnoteSectionTop += dy
+	}
 }

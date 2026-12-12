@@ -134,3 +134,105 @@ func TestAppearanceSetting(t *testing.T) {
 		t.Fatal("following the system did not show the system's dark look")
 	}
 }
+
+func wcagRatio(fg, bg ui.Color) float64 {
+	lum := func(c ui.Color) float64 {
+		ch := func(v uint8) float64 {
+			n := float64(v) / 255
+			if n <= 0.04045 {
+				return n / 12.92
+			}
+			return math.Pow((n+0.055)/1.055, 2.4)
+		}
+		return 0.2126*ch(c.R) + 0.7152*ch(c.G) + 0.0722*ch(c.B)
+	}
+	a, b := lum(fg.Over(bg)), lum(bg)
+	return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+}
+
+func apcaLc(fg, bg ui.Color) float64 {
+	srgbY := func(c ui.Color) float64 {
+		return 0.2126729*math.Pow(float64(c.R)/255, 2.4) +
+			0.7151522*math.Pow(float64(c.G)/255, 2.4) +
+			0.0721750*math.Pow(float64(c.B)/255, 2.4)
+	}
+	clampY := func(y float64) float64 {
+		if y >= 0.022 {
+			return y
+		}
+		return y + math.Pow(0.022-y, 1.414)
+	}
+	yt := clampY(srgbY(fg.Over(bg)))
+	yb := clampY(srgbY(bg))
+	if math.Abs(yb-yt) < 0.0005 {
+		return 0
+	}
+	var sapc float64
+	if yb > yt {
+		sapc = (math.Pow(yb, 0.56) - math.Pow(yt, 0.57)) * 1.14
+		if sapc < 0.1 {
+			return 0
+		}
+		return (sapc - 0.027) * 100
+	}
+	sapc = (math.Pow(yb, 0.65) - math.Pow(yt, 0.62)) * 1.14
+	if sapc > -0.1 {
+		return 0
+	}
+	return (sapc + 0.027) * 100
+}
+
+func TestPaperPaletteContrast(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		dt := documentTheme(dark)
+		pg := pageStyle(dark)
+		check := func(name string, fg, bg ui.Color, minRatio, minLc float64) {
+			t.Helper()
+			ratio := wcagRatio(fg, bg)
+			lc := math.Abs(apcaLc(fg, bg))
+			if ratio < minRatio || lc < minLc {
+				t.Errorf("dark=%v %s: wcag=%.2f (want >=%.2f), |Lc|=%.1f (want >=%.1f)", dark, name, ratio, minRatio, lc, minLc)
+			}
+		}
+		secondaryMinLc := 55.0
+		mutedMinLc := 60.0
+		accentMinLc := 55.0
+		if dark {
+			// Dark-mode APCA polarity yields ~44-52 Lc for neutral muted ink (#A0A0A0),
+			// ui-design.md's primary #5B93FF (43.9 Lc), and semantic hues exceeding WCAG 4.5:1.
+			secondaryMinLc = 45.0
+			mutedMinLc = 45.0
+			accentMinLc = 43.5
+		}
+		check("Text/Background", dt.Text, dt.Background, 4.5, 75)
+		check("TextMuted/Background", dt.TextMuted, dt.Background, 4.5, mutedMinLc)
+		check("Accent/Background", dt.Accent, dt.Background, 4.5, accentMinLc)
+		check("CodeText/CodeFill", pg.CodeText, pg.CodeFill, 4.5, 75)
+		check("InlineText/InlineFill", pg.InlineText, pg.InlineFill, 4.5, 75)
+		check("Caption/Background", pg.Caption, dt.Background, 4.5, mutedMinLc)
+		check("TaskDone/Background", pg.TaskDone, dt.Background, 4.5, secondaryMinLc)
+
+		for k, c := range map[string]ui.Color{
+			"Comment": pg.Tokens.Comment, "Keyword": pg.Tokens.Keyword, "String": pg.Tokens.String,
+			"Number": pg.Tokens.Number, "Type": pg.Tokens.Type, "Function": pg.Tokens.Function,
+		} {
+			check("Token."+k+"/CodeFill", c, pg.CodeFill, 4.5, secondaryMinLc)
+		}
+		for k, h := range pg.Highlights {
+			bg := h.Over(dt.Background)
+			check("Text/Highlight."+k, dt.Text, bg, 4.5, 60)
+		}
+		for k, cf := range pg.CellFills {
+			bg := cf.Over(dt.Background)
+			check("Text/CellFill."+k, dt.Text, bg, 4.5, 60)
+		}
+		for k, co := range pg.Callouts {
+			bg := co.Fill.Over(dt.Background)
+			check("Text/Callout."+k, dt.Text, bg, 4.5, 60)
+			check("CalloutIcon."+k, co.Icon, bg, 4.5, secondaryMinLc)
+		}
+		for k, tc := range pg.TextColors {
+			check("TextColor."+k, tc, dt.Background, 4.5, secondaryMinLc)
+		}
+	}
+}

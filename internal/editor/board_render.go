@@ -28,6 +28,7 @@ type boardPathCache struct {
 type boardTextCache struct {
 	version, nonce int64
 	fonts          uint64
+	scale          float32
 	lines          []*ui.TextLayout
 }
 
@@ -130,16 +131,48 @@ func (b *Board) elementPaths(e *whiteboard.Element, scale float32) []boardPath {
 	b.paths[e.ID] = c
 	return c.paths
 }
+
+// boardTextScale splits canvas zoom above MyGo's 8x glyph raster cap into
+// coarse power-of-two layout scales so the remaining painter transform stays
+// <= 8x with zero overhead below 8x.
+func boardTextScale(zoom float32) float32 {
+	switch {
+	case zoom > 16:
+		return 4
+	case zoom > 8:
+		return 2
+	default:
+		return 1
+	}
+}
+
+func paintScaledTextLayout(p *ui.Painter, layout *ui.TextLayout, x, y float32, color ui.Color, scale float32) {
+	if scale == 1 {
+		p.TextLayout(layout, x, y, color)
+		return
+	}
+	p.Transform(ui.Scaling(1/scale, 1/scale), 0, 0, func() {
+		p.TextLayout(layout, x*scale, y*scale, color)
+	})
+}
+
 func (b *Board) elementText(e *whiteboard.Element) []*ui.TextLayout {
+	return b.elementTextScaled(e, 1)
+}
+
+func (b *Board) elementTextScaled(e *whiteboard.Element, scale float32) []*ui.TextLayout {
+	if scale <= 0 {
+		scale = 1
+	}
 	version, nonce := e.ShapeRevision()
 	c, ok := b.texts[e.ID]
 	fonts := boardFontGeneration.Load()
-	if ok && c.version == version && c.nonce == nonce && c.fonts == fonts {
+	if ok && c.version == version && c.nonce == nonce && c.fonts == fonts && c.scale == scale {
 		return c.lines
 	}
-	c = boardTextCache{version: version, nonce: nonce, fonts: fonts}
+	c = boardTextCache{version: version, nonce: nonce, fonts: fonts, scale: scale}
 	for _, line := range strings.Split(e.Text, "\n") {
-		c.lines = append(c.lines, boardShapeText(line, whiteboard.Font{Size: e.FontSize, Family: e.FontFamily}, e.W, e.TextAlign))
+		c.lines = append(c.lines, boardShapeText(line, whiteboard.Font{Size: e.FontSize * float64(scale), Family: e.FontFamily}, e.W*float64(scale), e.TextAlign))
 	}
 	b.texts[e.ID] = c
 	return c.lines
@@ -268,6 +301,7 @@ func (b *Board) paint(p *ui.Painter, r ui.Rect, dark bool, controls bool) {
 		return
 	}
 	p.Clip(r, 0, func() {
+		b.paintGroupsScreen(p, r, viewport, dark)
 		p.Transform(ui.Scaling(float32(b.Zoom), float32(b.Zoom)).Then(ui.Translation(r.X+float32(b.PanX), r.Y+float32(b.PanY))), 0, 0, func() {
 			b.paintScene(p, viewport, dark, float32(b.Zoom))
 			if controls {
@@ -284,7 +318,6 @@ func (b *Board) paint(p *ui.Painter, r ui.Rect, dark bool, controls bool) {
 // then the node cards on top, as a node editor layers its canvas: the
 // cards carry live widgets that sit above every drawing anyway.
 func (b *Board) paintScene(p *ui.Painter, viewport whiteboard.Box, dark bool, zoom float32) {
-	b.paintGroups(p, viewport, dark)
 	paint := func(nodes bool) {
 		for _, e := range b.Scene.Elements {
 			if e.IsDeleted || (b.aiNode(e) != nil) != nodes || !viewport.Intersects(b.elementBounds(e).Expand(e.StrokeWidth*5)) {
@@ -390,6 +423,7 @@ func (b *Board) paintDenseScene(p *ui.Painter, r ui.Rect, dark bool, viewport wh
 		c.dark = dark
 		c.layer.Draw(p, func(cp *ui.Painter) {
 			cp.Transform(ui.Scaling(float32(bucket), float32(bucket)).Then(ui.Translation(float32(-world.X*bucket), float32(-world.Y*bucket))), 0, 0, func() {
+				b.paintGroups(cp, world, dark)
 				b.paintScene(cp, world, dark, float32(bucket))
 			})
 		})
@@ -429,8 +463,9 @@ func (b *Board) paintElement(p *ui.Painter, e *whiteboard.Element, dark bool, zo
 				if lh <= 0 {
 					lh = e.FontSize * whiteboard.FontLineHeight(e.FontFamily)
 				}
-				for i, layout := range b.elementText(e) {
-					p.TextLayout(layout, 0, float32(float64(i)*lh), boardColor(e.StrokeColor, dark).Alpha(float32(e.Opacity/100)))
+				ts := boardTextScale(zoom)
+				for i, layout := range b.elementTextScaled(e, ts) {
+					paintScaledTextLayout(p, layout, 0, float32(float64(i)*lh), boardColor(e.StrokeColor, dark).Alpha(float32(e.Opacity/100)), ts)
 				}
 			case whiteboard.KindImage:
 				if bitmap := b.images[e.FileID]; bitmap != nil {
@@ -441,11 +476,17 @@ func (b *Board) paintElement(p *ui.Painter, e *whiteboard.Element, dark bool, zo
 					if b.imageErrors[e.FileID] != nil {
 						message = i18n.T("图片无法读取")
 					}
-					p.Text(8, 8, message, 13, boardColor("#e03131", dark))
+					ts := boardTextScale(zoom)
+					ml, _, _ := b.aiCardTextScaled(e.ID+"#img-err", message, 0, ui.Font{Size: 13}, ts)
+					paintScaledTextLayout(p, ml, 8, 8, boardColor("#e03131", dark), ts)
 				}
 			case whiteboard.KindFrame, whiteboard.KindMagicFrame:
 				p.Stroke(ui.Rect{W: float32(e.W), H: float32(e.H)}, boardColor("#adb5bd", dark), 0, 1)
-				p.Text(0, -22, e.Name, 14, boardColor("#868e96", dark))
+				if e.Name != "" {
+					ts := boardTextScale(zoom)
+					fl, _, _ := b.aiCardTextScaled(e.ID+"#frame-name", e.Name, 0, ui.Font{Size: 14}, ts)
+					paintScaledTextLayout(p, fl, 0, -22, boardColor("#868e96", dark), ts)
+				}
 			}
 		})
 	})

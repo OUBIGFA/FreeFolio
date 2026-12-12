@@ -542,6 +542,9 @@ func (e *Engine) Enter(soft bool) {
 		return
 	}
 	e.Replace(a, z, "\n")
+	if first.Block.Kind == "footnote" {
+		e.Edit(func() { e.keepFootnotesLast() })
+	}
 }
 
 // OpenToggle gives the toggle id an empty line of content, indented under
@@ -944,6 +947,7 @@ func (e *Engine) Insert(block *Block) {
 			index++
 			*parent = append(append(append([]*Block(nil), (*parent)[:index]...), block), (*parent)[index:]...)
 		}
+		e.keepFootnotesLast()
 		e.FocusBlock(block.ID)
 	})
 }
@@ -963,6 +967,7 @@ func (e *Engine) InsertAt(index int, blocks ...*Block) {
 		}
 		index = max(0, min(index, len(*top)))
 		*top = append(append(append([]*Block(nil), (*top)[:index]...), blocks...), (*top)[index:]...)
+		e.keepFootnotesLast()
 		e.FocusBlock(blocks[len(blocks)-1].ID)
 	})
 }
@@ -1010,6 +1015,7 @@ func (e *Engine) MoveBlock(id string, to int) {
 		b := (*parent)[index]
 		*parent = append((*parent)[:index], (*parent)[index+1:]...)
 		*parent = append(append(append([]*Block(nil), (*parent)[:to]...), b), (*parent)[to:]...)
+		e.keepFootnotesLast()
 		e.FocusBlock(id)
 	})
 }

@@ -46,27 +46,30 @@ type oneBotConversation struct {
 }
 
 type oneBotSavedTurn struct {
-	Assistant     *prefs.Assistant        `json:"assistant,omitempty"`
-	Model         string                  `json:"model,omitempty"`
-	Question      string                  `json:"question"`
-	Quotes        []oneBotQuote           `json:"quotes,omitempty"`
-	Attachments   []oneBotAttachmentBadge `json:"attachments,omitempty"`
-	Start         int                     `json:"start"`
-	ContextBreak  bool                    `json:"contextBreak,omitempty"`
-	ContextNotice string                  `json:"contextNotice,omitempty"`
-	Steps         []oneBotSavedStep       `json:"steps,omitempty"`
-	Answer        string                  `json:"answer,omitempty"`
-	FinishReason  string                  `json:"finishReason,omitempty"`
-	Stopped       bool                    `json:"stopped,omitempty"`
-	Error         string                  `json:"error,omitempty"`
-	EditTaskID    string                  `json:"editTaskId,omitempty"`
+	Assistant       *prefs.Assistant        `json:"assistant,omitempty"`
+	Model           string                  `json:"model,omitempty"`
+	Question        string                  `json:"question"`
+	Quotes          []oneBotQuote           `json:"quotes,omitempty"`
+	Attachments     []oneBotAttachmentBadge `json:"attachments,omitempty"`
+	Start           int                     `json:"start"`
+	ContextBreak    bool                    `json:"contextBreak,omitempty"`
+	ContextNotice   string                  `json:"contextNotice,omitempty"`
+	Reasoning       string                  `json:"reasoning,omitempty"`
+	ThinkDurationMS int64                   `json:"thinkDurationMs,omitempty"`
+	Steps           []oneBotSavedStep       `json:"steps,omitempty"`
+	Answer          string                  `json:"answer,omitempty"`
+	FinishReason    string                  `json:"finishReason,omitempty"`
+	Stopped         bool                    `json:"stopped,omitempty"`
+	Error           string                  `json:"error,omitempty"`
+	EditTaskID      string                  `json:"editTaskId,omitempty"`
 }
 
 type oneBotSavedStep struct {
-	Call   agent.ToolCall `json:"call"`
-	Done   bool           `json:"done"`
-	Failed bool           `json:"failed,omitempty"`
-	Result string         `json:"result,omitempty"`
+	Call       agent.ToolCall `json:"call"`
+	Done       bool           `json:"done"`
+	Failed     bool           `json:"failed,omitempty"`
+	Result     string         `json:"result,omitempty"`
+	DurationMS int64          `json:"durationMs,omitempty"`
 }
 
 type oneBotConversationSummary struct {
@@ -235,17 +238,19 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 	savedTurns := make([]oneBotSavedTurn, len(s.turns))
 	for i, turn := range s.turns {
 		st := oneBotSavedTurn{
-			Assistant:     turn.assistant,
-			Model:         turn.model,
-			Question:      turn.question,
-			Quotes:        append([]oneBotQuote(nil), turn.quotes...),
-			Attachments:   append([]oneBotAttachmentBadge(nil), turn.attachments...),
-			Start:         turn.start,
-			ContextBreak:  turn.contextBreakAfter,
-			ContextNotice: turn.contextNotice,
-			Answer:        turn.answer,
-			FinishReason:  turn.finishReason,
-			Stopped:       turn.stopped,
+			Assistant:       turn.assistant,
+			Model:           turn.model,
+			Question:        turn.question,
+			Quotes:          append([]oneBotQuote(nil), turn.quotes...),
+			Attachments:     append([]oneBotAttachmentBadge(nil), turn.attachments...),
+			Start:           turn.start,
+			ContextBreak:    turn.contextBreakAfter,
+			ContextNotice:   turn.contextNotice,
+			Reasoning:       turn.reasoning,
+			ThinkDurationMS: turn.thinkDuration.Milliseconds(),
+			Answer:          turn.answer,
+			FinishReason:    turn.finishReason,
+			Stopped:         turn.stopped,
 		}
 		if turn.err != nil {
 			st.Error = turn.err.Error()
@@ -257,10 +262,11 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 			st.Steps = make([]oneBotSavedStep, len(turn.steps))
 			for j, step := range turn.steps {
 				st.Steps[j] = oneBotSavedStep{
-					Call:   step.call,
-					Done:   step.done,
-					Failed: step.failed,
-					Result: step.result,
+					Call:       step.call,
+					Done:       step.done,
+					Failed:     step.failed,
+					Result:     step.result,
+					DurationMS: step.duration.Milliseconds(),
 				}
 			}
 		}
@@ -486,6 +492,8 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 			start:             st.Start,
 			contextBreakAfter: st.ContextBreak,
 			contextNotice:     st.ContextNotice,
+			reasoning:         st.Reasoning,
+			thinkDuration:     time.Duration(st.ThinkDurationMS) * time.Millisecond,
 			answer:            st.Answer,
 			finishReason:      st.FinishReason,
 			stopped:           st.Stopped,
@@ -497,10 +505,11 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 			turn.steps = make([]*qaStep, len(st.Steps))
 			for j, step := range st.Steps {
 				turn.steps[j] = &qaStep{
-					call:   step.Call,
-					done:   step.Done,
-					failed: step.Failed,
-					result: step.Result,
+					call:     step.Call,
+					done:     step.Done,
+					failed:   step.Failed,
+					result:   step.Result,
+					duration: time.Duration(step.DurationMS) * time.Millisecond,
 				}
 			}
 		}

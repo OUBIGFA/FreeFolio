@@ -33,6 +33,13 @@ func (b *Board) aiErrorDialog(c *ui.Context, o BoardOptions) {
 			s.errorFocus = false
 		}
 		ui.Row(c).Gap(12).Children(func() {
+			if s.errorNodeID != "" && !b.ReadOnly {
+				if ui.Button(c.Key("retry-error-node"), i18n.T("重试节点")).Disabled(b.AIRunning()).Clicked() {
+					id := s.errorNodeID
+					s.errorOpen = false
+					b.RunAI([]string{id}, false, true, o)
+				}
+			}
 			if ui.Button(c.Key("copy-error"), i18n.T("复制完整错误")).Clicked() {
 				b.services.WriteClipboard(s.errorText)
 			}

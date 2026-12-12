@@ -196,6 +196,7 @@ var enEditor = map[string]string{
 	"缩小图片":       "Zoom Out",
 	"缩进和对齐":      "Indent and Align",
 	"脚注":         "Footnote",
+	"脚注 · %d":    "Footnotes · %d",
 	"脚注预览":       "Footnote preview",
 	"这条脚注还是空的":   "This footnote is empty",
 	"荧光笔":        "Highlighter",

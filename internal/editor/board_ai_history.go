@@ -225,7 +225,7 @@ func (b *Board) aiHistoryImageControls(c *ui.Context, o BoardOptions, e *whitebo
 				ui.Box(c).Size(18, 18).Radius(8).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
 					ui.Text(c, string(rune('A'+i))).FontSize(11).FontWeight(600).TextColor(st.text)
 				})
-				if value, ok := aiInlineSelect(c, "image", i18n.T(field), strconv.Itoa(index), values, labels, false); ok {
+				if value, ok := b.aiInlineSelect(c, o, "image", i18n.T(field), strconv.Itoa(index), values, labels, false); ok {
 					selected, _ := strconv.Atoi(value)
 					*[]*int{&h.a, &h.b, &h.c, &h.d}[i] = selected
 				}
@@ -260,7 +260,7 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 			if boardFlatButton(c, "previous", "‹", false, st).Width(24).Height(24).PaddingX(0).Label(i18n.T("上张图片")).Disabled(current == 0).Clicked() {
 				b.aiSelectImage(o, e, n, current-1)
 			}
-			if v, ok := aiInlineSelect(c, "current", i18n.T("图片历史"), strconv.Itoa(current), values, labels, false); ok {
+			if v, ok := b.aiInlineSelect(c, o, "current", i18n.T("图片历史"), strconv.Itoa(current), values, labels, false); ok {
 				index, _ := strconv.Atoi(v)
 				b.aiSelectImage(o, e, n, index)
 			}
@@ -312,7 +312,7 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 				ui.Box(c).Size(18, 18).Radius(8).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
 					ui.Text(c, field.label).FontSize(11).FontWeight(600).TextColor(st.text)
 				})
-				if v, ok := aiInlineSelect(c, field.label, field.description, strconv.Itoa(*field.value), values, labels, false); ok {
+				if v, ok := b.aiInlineSelect(c, o, field.label, field.description, strconv.Itoa(*field.value), values, labels, false); ok {
 					*field.value, _ = strconv.Atoi(v)
 				}
 			}
@@ -360,6 +360,7 @@ func (b *Board) aiHistoryCompareHandle(c *ui.Context, e *whiteboard.Element, n *
 func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, pal aiNodeColors, zoom float32) {
 	h := b.aiHistory(e, n)
 	paths := b.aiPreviewPaths(e, n)
+	ts := boardTextScale(zoom)
 	draw := func(rel string, r ui.Rect) {
 		p.Fill(r, pal.mediaBg, 0)
 		bm := b.ai.media[rel]
@@ -368,7 +369,8 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 			if b.ai.mediaErr[rel] != nil {
 				msg = i18n.T("图片无法读取：") + rel
 			}
-			p.TextLayout(b.aiCardTextFont(e.ID+"#history-"+rel, msg, max(0, r.W-20), ui.Font{Size: 12}), r.X+10, r.Y+16, pal.muted)
+			tl, _, _ := b.aiCardTextScaled(e.ID+"#history-"+rel, msg, max(0, r.W-20), ui.Font{Size: 12}, ts)
+			paintScaledTextLayout(p, tl, r.X+10, r.Y+16, pal.muted, ts)
 			return
 		}
 		iw, ih := bm.natural()
@@ -384,8 +386,8 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 			paintCompareDivider(p, r, h.split, zoom)
 			s := compareBadgeScale(zoom)
 			pad := 8 * s
-			paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, "A")
-			paintCompareBadgeRight(p, r.X+r.W-pad, r.Y+pad, zoom, "B")
+			b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, "A")
+			b.paintCompareBadgeRight(p, r.X+r.W-pad, r.Y+pad, zoom, "B")
 		})
 		p.Stroke(r, pal.divider.Alpha(0.75), 8, 1)
 		return
@@ -420,11 +422,10 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 					badgeText = fmt.Sprintf("#%d · %s", indices[i]+1, i18n.T("输出"))
 					badgeBg = pal.accent
 				}
-				bl := b.aiCardTextFont(fmt.Sprintf("%s#tile-%d-%s", e.ID, i, badgeText), badgeText, 0, ui.Font{Size: 10.5, Weight: 600})
-				bw, bh := bl.Size()
+				bl, bw, bh := b.aiCardTextScaled(fmt.Sprintf("%s#tile-%d-%s", e.ID, i, badgeText), badgeText, 0, ui.Font{Size: 10.5, Weight: 600}, ts)
 				br := ui.Rect{X: cell.X + 7, Y: cell.Y + 7, W: bw + 10, H: max(18, bh+4)}
 				p.Fill(br, badgeBg, 5)
-				p.TextLayout(bl, br.X+5, br.Y+(br.H-bh)/2, badgeInk)
+				paintScaledTextLayout(p, bl, br.X+5, br.Y+(br.H-bh)/2, badgeInk, ts)
 			}
 		})
 		borderCol, borderW := pal.divider, float32(1)
@@ -432,5 +433,8 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 			borderCol, borderW = pal.accent, 2
 		}
 		p.Stroke(cell, borderCol, 8, borderW)
+	}
+	if run := b.aiState().runs[e.ID]; run != nil && (run.status == "running" || run.status == "queued") && isAIMediaGeneratingRole(n.Role) {
+		b.paintAIRerunBanner(p, e, r, run, pal, zoom)
 	}
 }

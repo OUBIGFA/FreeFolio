@@ -129,6 +129,20 @@ func TestComputeCompareDiffImage(t *testing.T) {
 	if px := diff.NRGBAAt(2, 2); px.R == 0 || px.B == 0 {
 		t.Fatalf("alpha difference was not highlighted: %+v", px)
 	}
+
+	largeA := image.NewNRGBA(image.Rect(0, 0, 1500, 1000))
+	largeB := image.NewNRGBA(image.Rect(0, 0, 1500, 1000))
+	diff1500 := computeCompareDiffImage(largeA, largeB, nil, nil, false, false, false, false)
+	if got := diff1500.Bounds(); got.Dx() != 1500 || got.Dy() != 1000 {
+		t.Fatalf("1500px diff image downscaled to %dx%d, want 1500x1000", got.Dx(), got.Dy())
+	}
+
+	hugeA := image.NewNRGBA(image.Rect(0, 0, 3000, 1500))
+	hugeB := image.NewNRGBA(image.Rect(0, 0, 3000, 1500))
+	diffHuge := computeCompareDiffImage(hugeA, hugeB, nil, nil, false, false, false, false)
+	if got := diffHuge.Bounds(); got.Dx() != boardCompareDiffMaxSide || got.Dy() != boardCompareDiffMaxSide/2 {
+		t.Fatalf("3000px diff image sized %dx%d, want %dx%d", got.Dx(), got.Dy(), boardCompareDiffMaxSide, boardCompareDiffMaxSide/2)
+	}
 }
 
 func TestBoardAICompareKeepsOffscreenUpstreamImageLoadedAtHighZoom(t *testing.T) {

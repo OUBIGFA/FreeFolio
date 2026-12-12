@@ -49,11 +49,15 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 		voice = "Junhao"
 	}
 	voices := []string{"Junhao", "Zhiming", "Weiguo", "Xiaoyu", "Yuewen", "Lingyu", "Trump", "Ava", "Bella", "Adam", "Nathan", "Soyo", "Saki", "Mortis", "Umiri", "Mei", "Anon", "Arisa"}
-	if v := aiParamChoice(c, o, "moss-voice", "音色", voice, voices, voices, disabled || n.Params.ReferenceAudio != "" || n.LinkAt("reference") != ""); v != voice {
-		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Speaker = v })
-	}
+	voiceDisabled := disabled || n.Params.ReferenceAudio != "" || n.LinkAt("reference") != ""
 	if inline {
+		if v, ok := b.aiInlineSelect(c, o, "inline-moss-voice-"+id, i18n.T("音色"), voice, voices, voices, voiceDisabled); ok {
+			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Speaker = v })
+		}
 		return
+	}
+	if v := aiParamChoice(c, o, "moss-voice", "音色", voice, voices, voices, voiceDisabled); v != voice {
+		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Speaker = v })
 	}
 	aiPropSection(c, o, "语音设置")
 	aiField(c, "moss-ref", "参考音频", func(bool) {

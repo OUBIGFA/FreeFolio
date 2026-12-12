@@ -150,7 +150,10 @@ type qaState struct {
 	scopeSpace string
 	scopeDoc   string
 	// focusInput puts the caret in the question field next frame.
-	focusInput bool
+	focusInput       bool
+	meterOpen        bool
+	modelPickerOpen  bool
+	modelPickerQuery string
 	// copiedKey and copiedUntil provide transient check feedback on copy/insert.
 	copiedKey   string
 	copiedUntil time.Time
@@ -259,12 +262,17 @@ type qaTurn struct {
 	running           bool
 	// revealing outlives the provider: buffered text and its final fade must
 	// finish even if all deltas and the done event arrive before one UI frame.
-	revealing bool
-	retrying  bool
-	epoch     uint64
-	stopped   bool
-	err       error
-	loader    qaLoaderState
+	revealing            bool
+	retrying             bool
+	epoch                uint64
+	stopped              bool
+	err                  error
+	loader               qaLoaderState
+	reasoning            string
+	thinkStartedAt       time.Time
+	thinkDuration        time.Duration
+	reasoningOpen        bool
+	reasoningUserToggled bool
 	// expanded and userToggled control whether the exploration timeline is open.
 	expanded        bool
 	userToggled     bool
@@ -285,12 +293,21 @@ func (t *qaTurn) stepsOpen() bool {
 	return t.expanded || ((t.running || t.revealing) && t.displayAnswer() == "")
 }
 
+func (t *qaTurn) reasoningExpanded() bool {
+	if t.reasoningUserToggled {
+		return t.reasoningOpen
+	}
+	return t.reasoningOpen || t.thinking
+}
+
 // qaStep is one tool call, as the panel lists it.
 type qaStep struct {
 	call       agent.ToolCall
 	done       bool
 	failed     bool
 	result     string
+	startedAt  time.Time
+	duration   time.Duration
 	open       bool
 	hitsParsed bool
 	hits       []qaStepHit
@@ -1079,9 +1096,19 @@ func (t *qaTurn) apply(e agent.Event) {
 		t.retrying = false
 		t.compacting = false
 		t.thinking = true
+		if t.thinkStartedAt.IsZero() {
+			t.thinkStartedAt = time.Now()
+		}
+		if e.Text != "" && len(t.reasoning) < 64<<10 {
+			t.reasoning += e.Text
+		}
 	case agent.TextDelta:
 		t.retrying = false
 		t.compacting = false
+		if t.thinking && !t.thinkStartedAt.IsZero() {
+			t.thinkDuration += time.Since(t.thinkStartedAt)
+			t.thinkStartedAt = time.Time{}
+		}
 		t.thinking = false
 		t.answer += e.Text
 		if e.Text != "" && !t.stopped {
@@ -1091,6 +1118,10 @@ func (t *qaTurn) apply(e agent.Event) {
 		t.finishReason = e.FinishReason
 		t.retrying = false
 		t.compacting = false
+		if t.thinking && !t.thinkStartedAt.IsZero() {
+			t.thinkDuration += time.Since(t.thinkStartedAt)
+			t.thinkStartedAt = time.Time{}
+		}
 		t.thinking = false
 		if len(e.Message.Calls) > 0 {
 			// What the model said before calling tools was thinking aloud,
@@ -1103,11 +1134,19 @@ func (t *qaTurn) apply(e agent.Event) {
 	case agent.ToolStart:
 		t.retrying = false
 		t.compacting = false
-		t.steps = append(t.steps, &qaStep{call: e.Call})
+		if t.thinking && !t.thinkStartedAt.IsZero() {
+			t.thinkDuration += time.Since(t.thinkStartedAt)
+			t.thinkStartedAt = time.Time{}
+			t.thinking = false
+		}
+		t.steps = append(t.steps, &qaStep{call: e.Call, startedAt: time.Now()})
 	case agent.ToolDone:
 		for _, st := range t.steps {
 			if st.call.ID == e.Call.ID && !st.done {
 				st.done, st.failed, st.result = true, e.IsError, e.Result
+				if !st.startedAt.IsZero() {
+					st.duration = time.Since(st.startedAt)
+				}
 				break
 			}
 		}
@@ -1126,6 +1165,10 @@ func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message
 	}
 	s.cancel = nil
 	s.compacting = false
+	if t.thinking && !t.thinkStartedAt.IsZero() {
+		t.thinkDuration += time.Since(t.thinkStartedAt)
+		t.thinkStartedAt = time.Time{}
+	}
 	t.running, t.thinking, t.retrying, t.compacting = false, false, false, false
 	s.history = append(s.history, res.Added...)
 	agent.RepairToolPairs(&s.history)

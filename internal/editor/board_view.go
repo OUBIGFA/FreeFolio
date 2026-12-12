@@ -34,6 +34,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 	}
 	b.ReadOnly = o.ReadOnly
 	b.options = o
+	b.reduceMotion = c.Preferences().ReduceMotion
 	// Visible nodes share one list per role within this view. Discard the
 	// cache next view so connection and download changes appear immediately.
 	if o.AI != nil && o.AI.Models != nil {
@@ -151,6 +152,8 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 		b.aiNodeOverlay(c, o)
 		b.aiProperties(c, o)
 		b.aiErrorDialog(c, o)
+		b.aiRunStatusPill(c, o)
+		b.aiRunDrawer(c, o)
 		b.footer(c, o)
 		b.panelView(c, o)
 		if b.cropper != nil {

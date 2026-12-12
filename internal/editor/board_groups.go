@@ -146,15 +146,65 @@ func (b *Board) beginGroupRename(id string) {
 	}
 }
 
-func (b *Board) paintGroups(p *ui.Painter, viewport whiteboard.Box, dark bool) {
-	color := ui.Hex("#687CAB")
-	ink := ui.Hex("#536585")
-	alpha := float32(.12)
+func boardGroupColors(dark bool) (color, ink ui.Color, alpha float32) {
+	color = ui.Hex("#687CAB")
+	ink = ui.Hex("#536585")
+	alpha = .12
 	if dark {
 		color = ui.Hex("#A1B3D9")
 		ink = ui.Hex("#CBD6ED")
 		alpha = .14
 	}
+	return color, ink, alpha
+}
+
+func (b *Board) boardGroupLabel(group whiteboard.GroupRegion) string {
+	name := group.Name
+	if name == "" {
+		name = i18n.T("分组")
+	}
+	if b.isolatedGroup == group.ID {
+		name += " · " + i18n.T("组内编辑中")
+	}
+	return name
+}
+
+// paintGroupsScreen draws group regions and their 1x screen-sized titles
+// without a painter transform so MyGo's canvas scaleWatch is not overwritten
+// with 1x before scaled board text paints.
+func (b *Board) paintGroupsScreen(p *ui.Painter, bounds ui.Rect, viewport whiteboard.Box, dark bool) {
+	color, ink, alpha := boardGroupColors(dark)
+	zoom := float32(max(b.Zoom, 0.01))
+	for _, group := range b.groupRegions() {
+		box := group.Bounds
+		if !viewport.Intersects(box) {
+			continue
+		}
+		sr := ui.Rect{
+			X: bounds.X + float32(b.PanX+box.X*b.Zoom),
+			Y: bounds.Y + float32(b.PanY+box.Y*b.Zoom),
+			W: float32(box.W * b.Zoom),
+			H: float32(box.H * b.Zoom),
+		}
+		rad := 16 * zoom
+		p.Fill(sr, color.Alpha(alpha), rad)
+		p.Stroke(sr, color.Alpha(.25), rad, zoom)
+		if b.isolatedGroup == group.ID {
+			p.Stroke(sr, ink.Alpha(.8), rad, (2/max(.25, zoom))*zoom)
+		}
+		if b.groupRename == group.ID {
+			continue
+		}
+		layout := b.aiCardTextFont("group-title:"+group.ID, b.boardGroupLabel(group), 0, boardGroupTitleFont)
+		p.Clip(ui.Rect{X: sr.X + 24, Y: sr.Y + 2, W: max(0, sr.W-48), H: boardGroupHeader - 4}, 0, func() {
+			_, h := layout.Size()
+			p.TextLayout(layout, sr.X+24, sr.Y+(boardGroupHeader-h)/2, ink)
+		})
+	}
+}
+
+func (b *Board) paintGroups(p *ui.Painter, viewport whiteboard.Box, dark bool) {
+	color, ink, alpha := boardGroupColors(dark)
 	for _, group := range b.groupRegions() {
 		box := group.Bounds
 		if !viewport.Intersects(box) {
@@ -169,16 +219,9 @@ func (b *Board) paintGroups(p *ui.Painter, viewport whiteboard.Box, dark bool) {
 		if b.groupRename == group.ID {
 			continue
 		}
-		name := group.Name
-		if name == "" {
-			name = i18n.T("分组")
-		}
-		if b.isolatedGroup == group.ID {
-			name += " · " + i18n.T("组内编辑中")
-		}
 		// Draw the title unscaled around the region's corner, so it keeps
 		// its on-screen size whatever the zoom.
-		layout := b.aiCardTextFont("group-title:"+group.ID, name, 0, boardGroupTitleFont)
+		layout := b.aiCardTextFont("group-title:"+group.ID, b.boardGroupLabel(group), 0, boardGroupTitleFont)
 		zoom := float32(max(b.Zoom, 0.01))
 		p.Transform(ui.Scaling(1/zoom, 1/zoom), r.X, r.Y, func() {
 			p.Clip(ui.Rect{X: r.X + 24, Y: r.Y + 2, W: max(0, r.W*zoom-48), H: boardGroupHeader - 4}, 0, func() {

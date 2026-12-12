@@ -21,6 +21,10 @@ func (m BoardAIModel) sourceColor() ui.Color {
 // aiModelSelect uses the same colored source mark in the trigger and every
 // option, while the full text label remains available to keyboard and AT users.
 func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, key string, disabled bool, height float32) {
+	b.aiModelSelectScaled(c, o, id, n, key, disabled, height, 1)
+}
+
+func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, key string, disabled bool, height, zoom float32) {
 	if n.ImageHistory() && n.LinkAt("model") != "" {
 		ui.Text(c, i18n.T("模型来自左侧连线")).FontSize(12).TextColor(o.Theme.TextMuted).Grow(1)
 		return
@@ -76,7 +80,11 @@ func (b *Board) aiModelSelect(c *ui.Context, o BoardOptions, id string, n *white
 	}
 	trig.Border(1, borderCol).Children(func() {
 		content(shown, label)
-		ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
+		if zoom != 1 {
+			boardScaledIcon(c, iconChevron, 13, st.muted, zoom)
+		} else {
+			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
+		}
 	})
 	sel.Popup(func(panel ui.Element) {
 		panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(300).MaxHeight(360)

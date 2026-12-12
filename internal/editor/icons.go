@@ -130,3 +130,4 @@ var iconDatabase = solar.Must("database")
 var iconRefreshCW = solar.Must("restart")
 
 var iconFileCode = solar.Must("code-square")
+var iconFootnote = solar.Must("notes")

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
@@ -387,51 +388,186 @@ func (ob *qaState) oneBotTurnReferences(c *ui.Context, key string, quotes []oneB
 func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 	t := c.Theme()
 	label := i18n.T("选择模型")
-	if conn := ob.host.preferences().AI.Current(); conn != nil && conn.Model != "" {
-		label = oneBotModelName(conn.Name, conn.Model)
-		if conn.Protocol == agent.ChatGPT {
-			if model := conn.CurrentModel(); model != nil && model.Name != "" {
-				label = oneBotModelName(conn.Name, model.Name)
+	activeConn := ob.host.preferences().AI.Current()
+	if activeConn != nil && activeConn.Model != "" {
+		label = oneBotModelName(activeConn.Name, activeConn.Model)
+		if activeConn.Protocol == agent.ChatGPT {
+			if model := activeConn.CurrentModel(); model != nil && model.Name != "" {
+				label = oneBotModelName(activeConn.Name, model.Name)
 			}
 		}
 	}
-	b := ui.MenuButton(c.Key("onebot-model"), label, func(m *ui.Menu) {
-		first := true
-		for _, conn := range ob.host.preferences().AI.Connections {
-			// Image and video services cannot hold a conversation.
-			if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
-				continue
-			}
-			if !first {
-				m.Separator()
-			}
-			first = false
-			for _, model := range conn.Models {
-				if !model.Enabled {
-					continue
-				}
-				name := model.ID
-				if conn.Protocol == agent.ChatGPT && model.Name != "" {
-					name = model.Name
-				}
-				if m.Item(oneBotModelName(conn.Name, name)).Checked(conn.ID == ob.host.preferences().AI.Active && conn.Model == model.ID).Chosen() {
-					if ob.host.preferences().AI.Active != conn.ID {
-						ob.selectAIConnection(conn.ID)
+	b := ui.Row(c.Key("onebot-model")).Height(26).Padding(0, 10).Gap(6).Radius(8).
+		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
+		MinWidth(0).Shrink(1).Label(i18n.T("选择模型"))
+	ink := t.TextMuted
+	if ob.modelPickerOpen {
+		b.Background(t.Accent.Alpha(0.12))
+		ink = t.Accent
+	} else if b.Hovered() {
+		b.Background(hoverFill(t))
+		ink = t.Text
+	}
+	b.Children(func() {
+		lbl := ui.Text(c, label).FontSize(12).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
+		tooltipIfTruncated(lbl, label)
+		ui.Icon(c, iconChevronDown).FontSize(11).TextColor(ink.Alpha(0.75)).Shrink(0)
+	})
+	if b.Clicked() {
+		ob.modelPickerOpen = !ob.modelPickerOpen
+		if ob.modelPickerOpen {
+			ob.meterOpen = false
+			ob.modelPickerQuery = ""
+		}
+	}
+	if !ob.modelPickerOpen {
+		return
+	}
+
+	winW, _ := c.Size()
+	ui.Overlay(c.Key("onebot-model-overlay"), func() {
+		ui.PopoverBase(c.Key("onebot-model-popover"), b, &ob.modelPickerOpen, func(card ui.Element) {
+			card.AttachTo(b, ui.AnchorTopLeft, ui.AnchorBottomLeft).Margin(0, 0, 8, 0).
+				Width(min(312, max(240, winW-24))).MaxHeight(380).Padding(12).Gap(8).Radius(12).
+				Background(t.Surface).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t)).
+				Role(ui.RoleDialog).Label(i18n.T("选择模型"))
+			card.Children(func() {
+				totalModels := 0
+				for _, conn := range ob.host.preferences().AI.Connections {
+					if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
+						continue
 					}
-					ob.host.preferences().AI.Current().Model = model.ID
-					ob.host.savePrefs()
+					for _, m := range conn.Models {
+						if m.Enabled {
+							totalModels++
+						}
+					}
 				}
-			}
-		}
-		m.Separator()
-		if m.Item(i18n.T("管理供应商")).Chosen() {
-			ob.host.openSettings(tabAI)
-		}
-	}).Height(26).Padding(4, 12).Radius(8).Border(0, t.Border).Background(ui.Color{}).TextColor(t.TextMuted).FontSize(12).MinWidth(0).Shrink(1).Label(i18n.T("选择模型"))
-	tooltipIfTruncated(b, label)
-	if b.Hovered() {
-		b.Background(hoverFill(t)).TextColor(t.Text)
-	}
+				if totalModels >= 6 {
+					ui.TextInput(c.Key("model-search"), &ob.modelPickerQuery).WidthPercent(100).Height(30).
+						Placeholder(i18n.T("搜索模型")).Label(i18n.T("搜索模型")).AutoFocus()
+				}
+
+				q := strings.ToLower(strings.TrimSpace(ob.modelPickerQuery))
+				ui.Scroll(c.Key("model-list")).Grow(1).MinHeight(0).MaxHeight(240).PaddingEnd(scrollbarGutter).Children(func() {
+					ui.Column(c.Key("groups")).Gap(8).Children(func() {
+						shown := 0
+						for _, conn := range ob.host.preferences().AI.Connections {
+							if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
+								continue
+							}
+							var matches []agent.ModelInfo
+							for _, model := range conn.Models {
+								if !model.Enabled {
+									continue
+								}
+								name := model.ID
+								if conn.Protocol == agent.ChatGPT && model.Name != "" {
+									name = model.Name
+								}
+								if q != "" && !strings.Contains(strings.ToLower(name), q) && !strings.Contains(strings.ToLower(conn.Name), q) && !strings.Contains(strings.ToLower(model.ID), q) {
+									continue
+								}
+								matches = append(matches, model)
+							}
+							if len(matches) == 0 {
+								continue
+							}
+							shown += len(matches)
+							ui.Column(c.Key("grp-" + conn.ID)).Gap(2).Children(func() {
+								if conn.Name != "" {
+									ui.Text(c, conn.Name).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Padding(4, 8).SingleLine()
+								}
+								for _, model := range matches {
+									name := model.ID
+									if conn.Protocol == agent.ChatGPT && model.Name != "" {
+										name = model.Name
+									}
+									selected := conn.ID == ob.host.preferences().AI.Active && conn.Model == model.ID
+									row := ui.Row(c.Key("m-"+conn.ID+"-"+model.ID)).Height(30).Padding(0, 8).Gap(6).Radius(8).
+										AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
+										Label(oneBotModelName(conn.Name, name))
+									if selected {
+										row.Background(t.Accent.Alpha(0.10))
+									} else if row.Hovered() {
+										row.Background(hoverFill(t))
+									}
+									row.Children(func() {
+										if selected {
+											ui.Icon(c, iconCheck).FontSize(12).TextColor(t.Accent).Shrink(0)
+										} else {
+											ui.Box(c.Key("sp")).Size(12, 12).Shrink(0)
+										}
+										nameCol := t.Text
+										if selected {
+											nameCol = t.Accent
+										}
+										ui.Text(c, name).FontSize(12.5).TextColor(nameCol).SingleLine().Grow(1).Shrink(1).MinWidth(0)
+										var caps []string
+										if model.Capabilities.Context > 0 {
+											caps = append(caps, formatTokenCount(model.Capabilities.Context))
+										}
+										if model.Capabilities.Reasoning == agent.Supported {
+											caps = append(caps, i18n.T("推理"))
+										}
+										if model.Capabilities.Accepts("image") {
+											caps = append(caps, i18n.T("视觉"))
+										}
+										if len(caps) > 0 {
+											ui.Text(c, strings.Join(caps, " · ")).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).NoWrap().Shrink(0)
+										}
+									})
+									if row.Clicked() {
+										if ob.host.preferences().AI.Active != conn.ID {
+											ob.selectAIConnection(conn.ID)
+										}
+										ob.host.preferences().AI.Current().Model = model.ID
+										ob.host.savePrefs()
+										ob.modelPickerOpen = false
+									}
+								}
+							})
+						}
+						if shown == 0 {
+							ui.Text(c, i18n.T("没有匹配的模型")).FontSize(12).TextColor(t.TextMuted).Padding(8, 8)
+						}
+					})
+				})
+
+				if activeConn != nil {
+					if m := activeConn.CurrentModel(); m != nil && m.Capabilities.Reasoning == agent.Supported {
+						ui.Box(c.Key("r-sep")).Height(1).Background(t.Border.Alpha(0.7))
+						ui.Row(c.Key("reasoning-row")).AlignItems(ui.Center).Gap(8).Children(func() {
+							ui.Text(c, i18n.T("推理强度")).FontSize(12).TextColor(t.TextMuted).Grow(1)
+							values := []string{"", "off", "low", "medium", "high"}
+							if len(m.Capabilities.Efforts) > 0 {
+								values = append([]string{"", "off"}, m.Capabilities.Efforts...)
+							}
+							if !slices.Contains(values, activeConn.Parameters.Reasoning) {
+								values = append(values, activeConn.Parameters.Reasoning)
+							}
+							labels := make([]string, len(values))
+							for i, v := range values {
+								labels[i] = reasoningLabel(v)
+							}
+							current := reasoningLabel(activeConn.Parameters.Reasoning)
+							ui.Select(c.Key("picker-reasoning"), &current, labels).Width(116).Height(26).FontSize(12).Label(i18n.T("推理强度"))
+							if i := slices.Index(labels, current); i >= 0 && values[i] != activeConn.Parameters.Reasoning {
+								activeConn.Parameters.Reasoning = values[i]
+								ob.host.savePrefs()
+							}
+						})
+					}
+				}
+
+				ui.Box(c.Key("f-sep")).Height(1).Background(t.Border.Alpha(0.7))
+				if quietOneBotAction(c, "manage-providers", i18n.T("管理供应商")).WidthPercent(100).Clicked() {
+					ob.modelPickerOpen = false
+					ob.host.openSettings(tabAI)
+				}
+			})
+		})
+	})
 }
 
 // oneBotModelName is the full name of a model: its provider, then its ID,
@@ -472,7 +608,10 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 			if task.Applying {
 				label = i18n.T("正在应用并保存")
 			}
-			ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			ui.Row(c.Key("edit-status")).Gap(8).AlignItems(ui.Center).Children(func() {
+				qaLoader(c, &task.loader, loaderRingResize)
+				ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).Role(ui.RoleStatus)
+			})
 			if task.Running && task.Selected >= 0 && task.Selected < len(task.Candidates) {
 				candidate := task.Candidates[task.Selected]
 				ob.oneBotReplyText(c, task, candidate, candidate.Text)
@@ -566,6 +705,8 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 		label := fmt.Sprintf(i18n.T("%d 个文件 · %d 处修改"), len(paths), len(candidate.Changes))
 		if saved == len(candidate.Changes) {
 			label = i18n.T("已保存") + " · " + label
+		} else if pending > 0 && pending < len(candidate.Changes) {
+			label += fmt.Sprintf(i18n.T(" · 待审阅 %d"), pending)
 		}
 		// One unified hairline card hosts both the summary header and optional
 		// inline diff so review never nests boxes inside boxes.
@@ -598,6 +739,15 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 					task.ShowDiff = !task.ShowDiff
 				}
 				ui.Spacer(c)
+				if task.ShowDiff {
+					modeLabel := i18n.T("行内对比")
+					if task.DiffLineMode {
+						modeLabel = i18n.T("逐行对比")
+					}
+					if quietOneBotAction(c, "diff-mode", modeLabel).Tooltip(i18n.T("切换行内对比与逐行对比")).Clicked() {
+						task.DiffLineMode = !task.DiffLineMode
+					}
+				}
 				if pending > 0 {
 					if oneBotApplyButton(c, "apply", i18n.T("应用修改")).Clicked() {
 						if err := ob.applyOneBotCandidate(task, task.Selected, -1); err != nil {

@@ -148,6 +148,10 @@ func canGapBetween(prev, next *document.Block, prevIndex, nextIndex int) bool {
 func (e *Editor) gapRectBetween(prev, next *document.Block, seam, x, w float32) ui.Rect {
 	above := e.prevGapSpace(prev)
 	below := e.nextGapSpace(next)
+	if prev.Kind != "footnote" && next.Kind == "footnote" && e.footnoteSectionTop > 0 {
+		seam = e.footnoteSectionTop - 40
+		below = 12
+	}
 	space := above + below
 	center := seam + (below-above)/2
 	pad := min(float32(3), max(float32(1), (space-6)/2))
@@ -187,7 +191,7 @@ func (e *Editor) endGap(x, w float32) (gap, bool) {
 		return gap{}, false
 	}
 	b := e.Doc.Blocks[last.index]
-	if b == nil || b.ID != last.id || !closed(b) {
+	if b == nil || b.ID != last.id || !closed(b) || b.Kind == "footnote" {
 		return gap{}, false
 	}
 	return gap{index: len(e.Doc.Blocks), rect: ui.Rect{X: x, Y: e.contentEnd + 6, W: w, H: 30}, end: true}, true

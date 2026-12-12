@@ -134,3 +134,28 @@ func TestClipboardKeepsTablesAndRebasesFootnotes(t *testing.T) {
 		t.Fatal("paste undo")
 	}
 }
+
+func TestKeepFootnotesLastOnStructuralEdits(t *testing.T) {
+	d := New()
+	d.Blocks = []*Block{NewBlock("paragraph", "Body[^1]")}
+	e := NewEngine(d)
+	e.SetSelection(4, 4)
+	e.InsertFootnote()
+	e.Replace(e.Caret, e.Caret, "Note one")
+	if got := e.Doc.Blocks[len(e.Doc.Blocks)-1].Kind; got != "footnote" {
+		t.Fatalf("expected footnote last, got %q", got)
+	}
+	// Inserting a paragraph after the footnote keeps the footnote at the end and keeps the caret on the new paragraph.
+	e.Insert(NewBlock("paragraph", "Second body"))
+	if n := len(e.Doc.Blocks); n != 3 || e.Doc.Blocks[1].Text() != "Second body" || e.Doc.Blocks[2].Kind != "footnote" {
+		t.Fatalf("expected footnote to stay last after insert, got %+v", e.Doc.Blocks)
+	}
+	if e.LeafAt(e.Caret).Block.ID != e.Doc.Blocks[1].ID {
+		t.Fatalf("caret did not follow inserted paragraph")
+	}
+	// Moving a footnote above body blocks also restores footnotes to the bottom.
+	e.MoveBlock(e.Doc.Blocks[2].ID, 0)
+	if e.Doc.Blocks[2].Kind != "footnote" {
+		t.Fatalf("expected footnote to stay last after move, got %+v", e.Doc.Blocks)
+	}
+}

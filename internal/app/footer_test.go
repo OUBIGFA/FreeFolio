@@ -113,3 +113,43 @@ func TestFooterWaitsForTypingOnLongPage(t *testing.T) {
 		}
 	}
 }
+
+func TestFootnotesStayAtBottomBeforeBacklinks(t *testing.T) {
+	a, tt := newTestApp(t)
+	if err := vault.Write(root(a), "Target.md", "# Target\n\nBody[^n1]\n\n[^n1]: Bottom footnote\n\nTrailing paragraph\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root(a), "Linker.md", "# Linker\n\nSee [[Target]]\n"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.refreshSearch()
+	a.open("Target.md")
+	tt.SetSize(1100, 900)
+	tt.Frame()
+	tt.Frame()
+
+	backlinksRect, ok := tt.Find("反向链接 · 1")
+	if !ok {
+		t.Fatalf("expected backlinks section, texts=%q", tt.Texts())
+	}
+	if !a.doc.ed.HasFootnotes() {
+		t.Fatal("expected editor HasFootnotes() to be true")
+	}
+	// Scroll to bottom so footnote section & backlinks are in view and check relative Y.
+	a.doc.ed.Scroll.Y = 9999
+	tt.Frame()
+	tt.Frame()
+	backlinksRect, ok = tt.Find("反向链接 · 1")
+	if !ok {
+		t.Fatalf("expected backlinks after scroll, texts=%q", tt.Texts())
+	}
+	docBounds, okDoc := tt.Find("文档")
+	if !okDoc {
+		t.Fatal("missing document surface")
+	}
+	fnTopOnScreen := docBounds.Y + a.doc.ed.FootnoteSectionTop() - a.doc.ed.Scroll.Y
+	if fnTopOnScreen >= backlinksRect.Y {
+		t.Fatalf("footnote section top (%v) must appear before backlinks (%v)", fnTopOnScreen, backlinksRect.Y)
+	}
+}

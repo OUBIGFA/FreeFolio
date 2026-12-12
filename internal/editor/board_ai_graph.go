@@ -398,24 +398,96 @@ func (b *Board) paintAILink(p *ui.Painter, c [4]whiteboard.Point, color ui.Color
 	})
 }
 
+func (b *Board) aiLinkRunState(fromID, toID string) string {
+	s := b.aiState()
+	toRun := s.runs[toID]
+	fromRun := s.runs[fromID]
+	if toRun != nil {
+		switch toRun.status {
+		case "running":
+			return "pulsing"
+		case "queued":
+			if fromRun != nil && fromRun.status == "running" {
+				return "pulsing"
+			}
+		case "done", "cached":
+			if fromRun == nil || (fromRun.status != "error" && fromRun.status != "blocked") {
+				return "done"
+			}
+		case "blocked":
+			return "error"
+		}
+	}
+	if fromRun != nil && (fromRun.status == "error" || fromRun.status == "blocked") {
+		return "error"
+	}
+	return ""
+}
+
+func (b *Board) paintAILinkPulse(p *ui.Painter, c [4]whiteboard.Point, color ui.Color, width, zoom, phase float32) {
+	if b.reduceMotion {
+		b.paintAILink(p, c, color, width+0.4, zoom)
+		return
+	}
+	startT := float64(max(0, phase-0.18))
+	endT := float64(min(1, phase))
+	if endT <= startT {
+		return
+	}
+	const steps = 12
+	p.Transform(ui.Scaling(1/zoom, 1/zoom), 0, 0, func() {
+		path := new(ui.Path).Cap(ui.RoundCap)
+		for i := 0; i <= steps; i++ {
+			t := startT + (endT-startT)*(float64(i)/steps)
+			pt := whiteboard.ScalePoint(aiSplineAt(c, t), float64(zoom))
+			if i == 0 {
+				path.MoveTo(float32(pt[0]), float32(pt[1]))
+			} else {
+				path.LineTo(float32(pt[0]), float32(pt[1]))
+			}
+		}
+		p.StrokePath(path, max(2.2, (width+1.4)*zoom), color)
+		head := whiteboard.ScalePoint(aiSplineAt(c, endT), float64(zoom))
+		r := max(2.5, 3.2*zoom)
+		p.Fill(ui.Rect{X: float32(head[0]) - r, Y: float32(head[1]) - r, W: r * 2, H: r * 2}, color, r)
+	})
+}
+
 // paintAILinks draws the stored links, under the cards and over the rest.
 func (b *Board) paintAILinks(p *ui.Painter, dark bool, viewport whiteboard.Box, zoom float32) {
 	s := b.aiState()
 	clear(s.linkedOut)
 	cardBg := aiNodePalette("text", dark).cardBg
+	phase := float32(math.Mod(float64(p.Now().UnixMilli())/1100.0, 1.0))
+	anyPulsing := false
 	for _, l := range b.aiLinks() {
 		s.linkedOut[l.from.ID] = true
 		if !viewport.Intersects(whiteboard.PointsBounds(l.curve[:]).Expand(8)) {
 			continue
 		}
 		color := aiTypeColor(l.typ, dark)
-		b.paintAILink(p, l.curve, color.Alpha(0.85), 2.2, zoom)
+		state := b.aiLinkRunState(l.from.ID, l.node)
+		switch state {
+		case "pulsing":
+			b.paintAILink(p, l.curve, color.Alpha(0.45), 2.2, zoom)
+			b.paintAILinkPulse(p, l.curve, color, 2.2, zoom, phase)
+			anyPulsing = true
+		case "done":
+			b.paintAILink(p, l.curve, color, 2.4, zoom)
+		case "error":
+			b.paintAILink(p, l.curve, color.Alpha(0.38), 2.0, zoom)
+		default:
+			b.paintAILink(p, l.curve, color.Alpha(0.85), 2.2, zoom)
+		}
 		// LiteGraph's circular link centre with a cutout halo, kept legible at every zoom.
 		mid := aiSplineAt(l.curve, .5)
 		radius := float32(4.5 / b.Zoom)
 		halo := radius + float32(1.5/b.Zoom)
 		p.Fill(ui.Rect{X: float32(mid[0]) - halo, Y: float32(mid[1]) - halo, W: halo * 2, H: halo * 2}, cardBg, halo)
 		p.Fill(ui.Rect{X: float32(mid[0]) - radius, Y: float32(mid[1]) - radius, W: radius * 2, H: radius * 2}, color, radius)
+	}
+	if anyPulsing && !b.reduceMotion {
+		p.AnimationFrame()
 	}
 }
 

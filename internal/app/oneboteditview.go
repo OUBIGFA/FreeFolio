@@ -162,6 +162,16 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 			ch.Diff = history.Diff(strings.Split(before, "\n"), strings.Split(after, "\n"))
 		}
 		ui.Column(c.Key("diff-lines")).Padding(4, 0).Children(func() {
+			if !task.DiffLineMode {
+				blocks := buildInlineDiffBlocks(ch.Diff)
+				for i, blk := range blocks {
+					spans := inlineDiffSpans(t, blk.segments)
+					ui.Box(c.Key(i)).Padding(4, 12).Children(func() {
+						ui.RichText(c, spans...).FontSize(12.5).LineHeight(1.55)
+					})
+				}
+				return
+			}
 			for i, line := range ch.Diff {
 				prefix := "  "
 				ink := t.Text

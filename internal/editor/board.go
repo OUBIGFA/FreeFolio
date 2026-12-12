@@ -149,7 +149,8 @@ type Board struct {
 	ai                                         boardAIState
 	// aiPainting is set while the interactive view paints, where node
 	// cards get live widgets; exports draw the widgets' values instead.
-	aiPainting bool
+	aiPainting   bool
+	reduceMotion bool
 	// imageGen counts the pictures and AI results that loaded, so that the
 	// dense scene's cached pixels redraw as one turns sharper.
 	imageGen uint64

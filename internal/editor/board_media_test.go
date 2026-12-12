@@ -369,3 +369,52 @@ func TestBoardPathScaleAndCacheCleanup(t *testing.T) {
 		t.Fatal("Close did not clear libraryPreviews")
 	}
 }
+
+func TestBoardSVGDecodesAboveNominalSizeAndCaps(t *testing.T) {
+	svg := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#123456"/></svg>`)
+	cases := []struct {
+		side         int
+		wantW, wantH int
+	}{
+		{256, 256, 128},
+		{1024, 1024, 512},
+		{8192, 4096, 2048},
+		{0, 2048, 1024},
+	}
+	for _, tc := range cases {
+		bb, err := decodeBoardBitmap(svg, tc.side)
+		if err != nil {
+			t.Fatalf("side=%d decode failed: %v", tc.side, err)
+		}
+		if gw, gh := bb.bm.Size(); gw != tc.wantW || gh != tc.wantH {
+			t.Fatalf("side=%d decoded %dx%d, want %dx%d", tc.side, gw, gh, tc.wantW, tc.wantH)
+		}
+		if nw, nh := bb.natural(); nw != 40 || nh != 20 {
+			t.Fatalf("side=%d natural size %vx%v, want 40x20", tc.side, nw, nh)
+		}
+	}
+	maxBB, err := decodeBoardBitmap(svg, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !maxBB.fits(8192) || !maxBB.fits(16384) {
+		t.Fatalf("max SVG bitmap (side=%d) unnecessarily requested re-decode at higher zoom", maxBB.side)
+	}
+	if maxBB.fits(1024) {
+		t.Fatal("4096 SVG bitmap claimed to fit 1024 without downscale")
+	}
+}
+
+func TestBoard3DBitmapCapsAndFits(t *testing.T) {
+	obj := []byte("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+	bb, err := decodeBoardBitmap(obj, 4096)
+	if err != nil {
+		t.Fatalf("3D decode failed: %v", err)
+	}
+	if gw, gh := bb.bm.Size(); gw != board3DMaxSide || gh != board3DMaxSide {
+		t.Fatalf("3D decoded %dx%d, want %dx%d", gw, gh, board3DMaxSide, board3DMaxSide)
+	}
+	if !bb.fits(4096) || !bb.fits(0) {
+		t.Fatalf("3D bitmap at max cap %d should fit 4096 and export", bb.side)
+	}
+}

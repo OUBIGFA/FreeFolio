@@ -25,7 +25,7 @@ func layerChoices() []string {
 
 func (b *Board) aiLayerInline(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	values := layerChoices()
-	if v, ok := aiInlineSelect(c, "inline-layers-"+id, i18n.T("图层数量"), strconv.Itoa(layerCount(n.Params)), values, values, disabled); ok {
+	if v, ok := b.aiInlineSelect(c, o, "inline-layers-"+id, i18n.T("图层数量"), strconv.Itoa(layerCount(n.Params)), values, values, disabled); ok {
 		count, _ := strconv.Atoi(v)
 		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Layers = count })
 	}

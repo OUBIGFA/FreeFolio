@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -191,6 +192,7 @@ type BoardAIMedia struct {
 type boardAIRun struct {
 	status, stream, progress string
 	err                      error
+	startedAt, endedAt       time.Time
 }
 
 type boardAINodeCache struct {
@@ -238,8 +240,15 @@ type boardAIState struct {
 	barPopup              floatingPopupState
 	errorOpen             bool
 	errorFocus            bool
+	errorNodeID           string
 	errorTitle, errorText string
 	errorPopup            floatingPopupState
+	runSeq                int
+	runTrace              *boardAIRunTrace
+	runDrawerOpen         bool
+	runDrawerTab          int
+	runDrawerSelected     string
+	runPillDismissed      bool
 	// linkedOut marks elements whose output is linked, for the frame
 	// being painted.
 	linkedOut     map[string]bool
@@ -354,7 +363,47 @@ func (b *Board) AIRunning() bool { return b.ai.cancel != nil }
 func (b *Board) StopAI() {
 	if b.ai.cancel != nil {
 		b.ai.cancel()
+		if b.ai.runTrace != nil {
+			b.ai.runTrace.finishAll(true)
+		}
 	}
+}
+
+func (b *Board) focusAINode(id string) {
+	e := b.Scene.ElementByID(id)
+	if e == nil || e.IsDeleted {
+		return
+	}
+	b.selectIDs([]string{id})
+	if b.lastRect.W > 0 && b.lastRect.H > 0 {
+		cx, cy := e.X+e.W/2, e.Y+e.H/2
+		b.PanX = float64(b.lastRect.W)/2 - cx*b.Zoom
+		b.PanY = float64(b.lastRect.H)/2 - cy*b.Zoom
+	}
+	b.RequestFocus = true
+}
+
+// aiUseAsReference creates a downstream AIImage node wired to sourceID's image
+// output in a single undo step.
+func (b *Board) aiUseAsReference(sourceID string, o BoardOptions) string {
+	if b.ReadOnly {
+		return ""
+	}
+	src := b.Scene.ElementByID(sourceID)
+	if src == nil || src.IsDeleted {
+		return ""
+	}
+	var createdID string
+	b.edit(o, func() {
+		w, h := whiteboard.AINodeSize(whiteboard.AIImage)
+		center := whiteboard.Point{src.X + src.W + 120 + w/2, src.Y + h/2}
+		dst := b.newAINode(whiteboard.AIImage, center, o)
+		b.err = b.connectAI(src, dst, true)
+		b.selectIDs([]string{dst.ID})
+		b.ai.focusInstruction = true
+		createdID = dst.ID
+	})
+	return createdID
 }
 
 // updateAINode changes a node as one undoable edit.
@@ -719,6 +768,9 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 		return
 	}
 	s := b.aiState()
+	s.runSeq++
+	s.runTrace = newBoardAIRunTrace(b.Scene, s.runSeq, order)
+	s.runPillDismissed = false
 	for _, id := range order {
 		s.runs[id] = &boardAIRun{status: "queued"}
 	}
@@ -740,7 +792,9 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 		post(func() {
 			if r := s.runs[id]; r != nil {
 				r.status = "running"
+				r.startedAt = time.Now()
 			}
+			s.runTrace.markRunning(id)
 		})
 		runOptions := o
 		runOptions.Dispatch = post
@@ -754,6 +808,7 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 					r.stream += stream
 					if progress != "" {
 						r.progress = progress
+						s.runTrace.markProgress(id, progress)
 					}
 				}
 			})
@@ -774,6 +829,7 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 			if pending == 0 {
 				cancel()
 				s.cancel = nil
+				s.runTrace.finishAll(false)
 			}
 		})
 	}
@@ -1273,10 +1329,14 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 		s.runs[id] = r
 	}
 	r.stream, r.progress = "", ""
+	r.endedAt = time.Now()
 	if b.Scene.ElementByID(id) == nil || b.aiNode(b.Scene.ElementByID(id)) == nil {
 		delete(s.runs, id)
 		return
 	}
+	defer func() {
+		s.runTrace.markFinished(b.Scene, id, s.runs[id])
+	}()
 	switch {
 	case errors.Is(err, context.Canceled):
 		r.status, r.err = "stopped", nil

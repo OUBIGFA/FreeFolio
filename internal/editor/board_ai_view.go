@@ -138,6 +138,19 @@ func (b *Board) aiCardTextFont(id, text string, width float32, font ui.Font) *ui
 	return layout
 }
 
+func (b *Board) aiCardTextScaled(id, text string, width float32, font ui.Font, scale float32) (*ui.TextLayout, float32, float32) {
+	if scale <= 0 {
+		scale = 1
+	}
+	if scale != 1 {
+		font.Size *= scale
+		width *= scale
+	}
+	layout := b.aiCardTextFont(id, text, width, font)
+	w, h := layout.Size()
+	return layout, w / scale, h / scale
+}
+
 // aiPrepareMedia loads the pictures the cards show, off the main thread.
 func (b *Board) aiPrepareMedia(o BoardOptions) {
 	if o.AI == nil || o.AI.ReadFile == nil {
@@ -295,6 +308,9 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 	}
 	if has && boardIconButton(c, "board-ai-run-all", "player-play", i18n.T("全部运行"), false).Clicked() {
 		b.RunAI(nil, false, false, o)
+	}
+	if b.ai.runTrace != nil && boardFlatButton(c, "board-ai-run-log", i18n.T("运行记录"), b.ai.runDrawerOpen, st).Height(28).PaddingX(8).Clicked() {
+		b.ai.runDrawerOpen = !b.ai.runDrawerOpen
 	}
 }
 
@@ -1314,7 +1330,7 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 }
 
 func (b *Board) aiInlineModelSelect(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
-	b.aiModelSelect(c, o, id, n, "inline-model-"+id, disabled, 26)
+	b.aiModelSelectScaled(c, o, id, n, "inline-model-"+id, disabled, 26, max(float32(b.Zoom), 0.01))
 }
 
 // aiNodeOverlay is the floating action & history bar above the selected node.
@@ -1348,8 +1364,18 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			s.panel = !s.panel
 		}
 		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AIRunning() {
+			if _, failed := b.aiStatus(e, n); failed && !e.Locked {
+				if boardFlatButton(c, "board-ai-retry", i18n.T("重试"), false, st).Height(26).Clicked() {
+					b.RunAI([]string{e.ID}, false, true, o)
+				}
+			}
 			if boardFlatButton(c, "board-ai-run-up", i18n.T("连同上游运行"), false, st).Height(26).Clicked() {
 				b.RunAI([]string{e.ID}, true, false, o)
+			}
+		}
+		if !b.ReadOnly && (n.Role == whiteboard.AIImageInput || out != nil && out.Kind == "image") {
+			if boardFlatButton(c, "board-ai-use-ref", i18n.T("设为参考图"), false, st).Height(26).Clicked() {
+				b.aiUseAsReference(e.ID, o)
 			}
 		}
 		if n.Role == whiteboard.AI3DInput && !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {

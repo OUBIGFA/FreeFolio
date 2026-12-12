@@ -211,6 +211,8 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 				switch r.kind {
 				case qaQuestionRow:
 					ob.qaQuestion(c, spaceID, s, r.turn)
+				case qaReasoningRow:
+					ob.qaReasoning(c, r.turn)
 				case qaStepsRow:
 					ob.qaSteps(c, spaceID, r.turn)
 				case qaAnswerRow:
@@ -612,6 +614,77 @@ func (t *qaTurn) liveStepHeadline() string {
 	return i18n.T("正在查找")
 }
 
+// qaReasoning renders the collapsible reasoning trail for thinking models.
+func (ob *qaState) qaReasoning(c *ui.Context, turn *qaTurn) {
+	t := c.Theme()
+	open := turn.reasoningExpanded()
+	dur := turn.thinkDuration
+	if turn.thinking && !turn.thinkStartedAt.IsZero() {
+		dur += c.Now().Sub(turn.thinkStartedAt)
+		if !c.Preferences().ReduceMotion {
+			c.After(120 * time.Millisecond)
+		}
+	}
+	headline := i18n.T("思考过程")
+	if turn.thinking {
+		if dur >= 100*time.Millisecond {
+			headline = fmt.Sprintf(i18n.T("思考中 · %.1f 秒"), dur.Seconds())
+		} else {
+			headline = i18n.T("思考中")
+		}
+	} else if dur >= 100*time.Millisecond {
+		headline = fmt.Sprintf(i18n.T("已思考 %.1f 秒"), dur.Seconds())
+	}
+
+	ui.Column(c.Key("reasoning")).Children(func() {
+		head := ui.Row(c.Key("reasoning-head")).Gap(8).Padding(4, 8).MinHeight(30).Radius(8).AlignItems(ui.Center).
+			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("思考过程"))
+		if head.Hovered() {
+			head.Background(hoverFill(t))
+		}
+		head.Children(func() {
+			if turn.thinking {
+				qaLoader(c, &turn.loader, loaderDotsFade)
+			} else {
+				ui.Box(c.Key("ic")).Size(18, 18).Center().Shrink(0).Children(func() {
+					ui.Icon(c, iconLightbulb).FontSize(13.5).TextColor(t.TextMuted)
+				})
+			}
+			ink := t.TextMuted
+			if turn.thinking || head.Hovered() {
+				ink = t.Text
+			}
+			ui.Text(c, headline).FontSize(12.5).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
+			ui.Spacer(c)
+			rot := float32(0)
+			if open {
+				rot = 90
+			}
+			ui.Box(c.Key("chev")).Size(16, 16).Center().Shrink(0).
+				AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+				ui.Icon(c, iconChevronRight).FontSize(12).TextColor(t.TextMuted)
+			})
+		})
+		if head.Clicked() {
+			turn.reasoningOpen = !open
+			turn.reasoningUserToggled = true
+		}
+		if !open {
+			return
+		}
+		ui.Column(c.Key("reasoning-body")).
+			Margin(4, 0, 0, 16).Padding(0, 0, 0, 12).
+			BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(0.75)).
+			Transition(ui.ElementTransition{
+				Duration: 150 * time.Millisecond,
+				Enter:    &ui.Motion{Collapse: true, Y: -3},
+				Exit:     &ui.Motion{Collapse: true, Y: -3},
+			}).Children(func() {
+			ui.Text(c, turn.reasoning).FontSize(12.5).LineHeight(1.5).TextColor(t.TextMuted).Selectable()
+		})
+	})
+}
+
 // qaSteps renders a quiet, minimalist collapsible trace of agent tool steps:
 // one inline disclosure row (live vector loader while running, subtle icon when
 // done) above a hairline-indented list with consistent linear icons and zero
@@ -705,7 +778,8 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 	hits := st.ensureHits()
 	canJump := meta.docPath != "" && !st.failed
 	canExpand := meta.docPath == "" && len(hits) > 0
-	interactive := canJump || canExpand
+	canDetail := !canJump && !canExpand && st.done && (st.failed || strings.TrimSpace(st.result) != "" || (strings.TrimSpace(st.call.Args) != "" && strings.TrimSpace(st.call.Args) != "{}"))
+	interactive := canJump || canExpand || canDetail
 
 	ui.Column(c.Key(fmt.Sprintf("step-%d", index))).
 		Transition(ui.ElementTransition{
@@ -750,7 +824,10 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 				}
 				ui.Text(c, r).FontSize(11.5).FontFeatures("tnum").TextColor(resInk).NoWrap().Shrink(0)
 			}
-			if canExpand {
+			if st.done && st.duration >= 100*time.Millisecond {
+				ui.Text(c, fmt.Sprintf("%.1fs", st.duration.Seconds())).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.72)).NoWrap().Shrink(0)
+			}
+			if canExpand || canDetail {
 				rot := float32(0)
 				if st.open {
 					rot = 90
@@ -768,9 +845,32 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 			switch {
 			case canJump:
 				ob.openCitation(spaceID, agent.Citation{Path: meta.docPath, From: meta.from, To: meta.to})
-			case canExpand:
+			case canExpand, canDetail:
 				st.open = !st.open
 			}
+		}
+
+		if canDetail && st.open {
+			ui.Column(c.Key("step-detail")).Gap(6).Margin(4, 0, 4, 24).Padding(6, 0, 6, 12).
+				BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(0.7)).Children(func() {
+				if args := strings.TrimSpace(st.call.Args); args != "" && args != "{}" {
+					ui.Text(c, args).FontSize(11.5).TextColor(t.TextMuted).MaxLines(4).Selectable()
+				}
+				if res := strings.TrimSpace(st.result); res != "" {
+					ink := t.TextMuted
+					if st.failed {
+						ink = t.Danger
+					}
+					r := []rune(res)
+					if len(r) > 600 {
+						res = string(r[:600]) + "…"
+					}
+					ui.Text(c, res).FontSize(12).LineHeight(1.45).TextColor(ink).Selectable()
+				}
+				if st.result != "" && quietOneBotAction(c, "copy-step", i18n.T("复制")).Clicked() {
+					ob.copyQAText(c, fmt.Sprintf("stepcopy-%p", st), st.result)
+				}
+			})
 		}
 
 		if canExpand && st.open {

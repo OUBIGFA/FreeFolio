@@ -546,8 +546,10 @@ func (ob *qaState) qaCitationPreview(c *ui.Context, s *qaSession) {
 						ui.Text(c, qaPreviewHeading(ref)).FontSize(13.5).FontWeight(600).
 							LineHeight(1.35).TextColor(cols.cardTitle).MaxLines(2)
 						if ref.excerpt != "" {
-							ui.Text(c, ref.excerpt).FontSize(12).LineHeight(1.5).
-								TextColor(cols.cardMuted).MaxLines(3)
+							ui.Box(c.Key("excerpt")).Padding(2, 0, 2, 10).BorderWidth(0, 0, 0, 2).BorderColor(cols.claimLine).Children(func() {
+								ui.Text(c, ref.excerpt).FontSize(12).LineHeight(1.5).
+									TextColor(cols.cardMuted).MaxLines(3)
+							})
 						}
 					})
 				}
@@ -584,6 +586,33 @@ func qaSourcesCountLabel(n int) string {
 		return i18n.T("1 个来源")
 	}
 	return fmt.Sprintf(i18n.T("%d 个来源"), n)
+}
+
+func qaCollapsedSourcesSummary(refs []citeRef) string {
+	var titles []string
+	seen := map[string]bool{}
+	for _, ref := range refs {
+		title := docName(ref.title)
+		if title == "" {
+			title = vault.Title(ref.cite.Path)
+		}
+		if title == "" || seen[title] {
+			continue
+		}
+		seen[title] = true
+		titles = append(titles, title)
+		if len(titles) == 2 {
+			break
+		}
+	}
+	if len(titles) == 0 {
+		return ""
+	}
+	out := strings.Join(titles, "、")
+	if len(refs) > len(titles) {
+		out += "…"
+	}
+	return out
 }
 
 func qaSourceRowTitle(ref citeRef) string {
@@ -626,6 +655,11 @@ func (ob *qaState) qaSources(c *ui.Context, spaceID string, turn *qaTurn) {
 			btn.Children(func() {
 				ui.Icon(c, iconLink).FontSize(13).TextColor(cols.toggleInk).Shrink(0)
 				ui.Text(c, countLabel).FontSize(12).FontWeight(500).TextColor(cols.toggleInk).NoWrap()
+				if !turn.sourcesOpen {
+					if summary := qaCollapsedSourcesSummary(refs); summary != "" {
+						ui.Text(c, "· "+summary).FontSize(11.5).TextColor(cols.toggleInk.Alpha(0.75)).SingleLine().Shrink(1).MinWidth(0)
+					}
+				}
 				rot := float32(0)
 				if turn.sourcesOpen {
 					rot = 180

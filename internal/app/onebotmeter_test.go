@@ -71,8 +71,12 @@ func TestOneBotContextMeterCompactionAndSettings(t *testing.T) {
 	if err := tt.Click(i18n.T("当前上下文")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ChooseMenuItem(i18n.T("压缩上下文")); err != nil {
-		t.Fatalf("choose compact: %v; menu=%q", err, tt.Menu())
+	tt.Frame()
+	if !tt.HasText(i18n.T("对话正文")) {
+		t.Fatalf("expected context breakdown popover, texts=%q", tt.Texts())
+	}
+	if err := tt.Click(i18n.T("压缩上下文")); err != nil {
+		t.Fatalf("click compact: %v; texts=%q", err, tt.Texts())
 	}
 	tt.Frame()
 

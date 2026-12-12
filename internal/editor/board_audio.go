@@ -27,7 +27,7 @@ func (b *Board) aiLocalMediaFields(c *ui.Context, o BoardOptions, id string, n *
 	}
 	choice := func(key, label, current string, values, labels []string) string {
 		if inline {
-			v, _ := aiInlineSelect(c, id+key, i18n.T(label), current, values, labels, disabled)
+			v, _ := b.aiInlineSelect(c, o, id+key, i18n.T(label), current, values, labels, disabled)
 			return v
 		}
 		return aiParamChoice(c, o, key, label, current, values, labels, disabled)

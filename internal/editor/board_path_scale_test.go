@@ -63,3 +63,79 @@ func TestBoardVectorShapeAtDisplayedScale(t *testing.T) {
 		t.Fatal("zoomed shape differs from the same vector drawn at physical resolution")
 	}
 }
+
+func TestBoardTextScaleAndSharpAbove8x(t *testing.T) {
+	for _, tc := range []struct {
+		zoom, want float32
+	}{
+		{0.5, 1},
+		{1, 1},
+		{8, 1},
+		{8.1, 2},
+		{12, 2},
+		{16, 2},
+		{16.1, 4},
+		{30, 4},
+	} {
+		if got := boardTextScale(tc.zoom); got != tc.want {
+			t.Fatalf("boardTextScale(%v) = %v, want %v", tc.zoom, got, tc.want)
+		}
+	}
+
+	// Render KindText at 12x zoom (boardTextScale=2, remaining scale=6) and
+	// verify it produces the exact same pixels as double-size text at 6x zoom,
+	// proving glyphs are rasterized above MyGo's 8x limit.
+	renderText := func(zoom float32, fontSize, w, h float64) []byte {
+		b := NewBoard(whiteboard.NewScene())
+		defer b.Close()
+		txt := whiteboard.NewElement(whiteboard.KindText, 0, 0, w, h)
+		txt.Text = "提示词ABC"
+		txt.FontFamily = 5
+		txt.FontSize = fontSize
+		txt.StrokeColor = "#111111"
+		b.Scene.Elements = append(b.Scene.Elements, txt)
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+				p.Fill(r, ui.RGB(255, 255, 255), 0)
+				p.Transform(ui.Scaling(zoom, zoom), 0, 0, func() {
+					b.paintElement(p, txt, false, zoom)
+				})
+			})
+		}, 360, 120)
+		tt.Frame()
+		tt.Frame()
+		return tt.Image().Pix
+	}
+	if !bytes.Equal(renderText(12, 16, 200, 40), renderText(6, 32, 400, 80)) {
+		t.Fatal("12x zoomed text differs from 2x-sized text rasterized at 6x")
+	}
+
+	// Verify a visible Group does not poison scaleWatch for canvas text at 4x zoom.
+	renderWithGroup := func(withGroup bool) []byte {
+		b := NewBoard(whiteboard.NewScene())
+		defer b.Close()
+		txt := whiteboard.NewElement(whiteboard.KindText, 200, 200, 160, 40)
+		txt.Text = "Vector Text"
+		txt.FontFamily = 5
+		txt.FontSize = 16
+		txt.StrokeColor = "#111111"
+		b.Scene.Elements = append(b.Scene.Elements, txt)
+		if withGroup {
+			other := whiteboard.NewElement(whiteboard.KindRectangle, 20, 20, 80, 60)
+			gid := whiteboard.NewID()
+			other.GroupIDs = []string{gid}
+			b.Scene.Elements = append(b.Scene.Elements, other)
+		}
+		b.Zoom = 4
+		b.PanX = -760
+		b.PanY = -760
+		b.fitted = true
+		tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, BoardOptions{}) }, 400, 240)
+		tt.Frame()
+		tt.Frame()
+		return tt.Image().Pix
+	}
+	if !bytes.Equal(renderWithGroup(true), renderWithGroup(false)) {
+		t.Fatal("group title altered scaled canvas text rendering")
+	}
+}

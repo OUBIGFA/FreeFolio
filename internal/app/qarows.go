@@ -11,6 +11,7 @@ type qaRowKind uint8
 
 const (
 	qaQuestionRow qaRowKind = iota
+	qaReasoningRow
 	qaStepsRow
 	qaAnswerRow
 	qaSourcesRow
@@ -33,6 +34,8 @@ func (r qaRow) gap() float32 {
 		if r.turn.view.blocks[r.index].kind == qaTableRow {
 			return 0
 		}
+		return 8
+	case qaReasoningRow:
 		return 8
 	case qaSourcesRow:
 		return 12
@@ -90,28 +93,33 @@ type qaTurnView struct {
 }
 
 type qaRowsState struct {
-	turn                                 *qaTurn
-	epoch                                uint64
-	answer                               string
-	contextNotice                        string
-	running, compacting                  bool
-	steps, sources, status, edit, cbreak bool
+	turn                                               *qaTurn
+	epoch                                              uint64
+	answer                                             string
+	reasoning                                          string
+	contextNotice                                      string
+	running, thinking, compacting                      bool
+	reasoningRow, steps, sources, status, edit, cbreak bool
 }
 
 func (t *qaTurn) rowsState() qaRowsState {
 	active := t.running || t.revealing
 	waiting := active && t.displayAnswer() == ""
 	hasSteps := len(t.steps) > 0
+	hasReasoning := t.reasoning != ""
 	return qaRowsState{
 		turn:          t,
 		epoch:         t.epoch,
 		answer:        t.displayAnswer(),
+		reasoning:     t.reasoning,
 		contextNotice: t.contextNotice,
 		running:       active,
+		thinking:      t.thinking,
 		compacting:    t.compacting,
+		reasoningRow:  hasReasoning,
 		steps:         hasSteps,
 		sources:       !active && (len(t.view.refs) > 0 || t.answer != "" || t.stopped || t.edit != nil || t.contextNotice != ""),
-		status:        (waiting && !hasSteps) || t.stopped || t.err != nil,
+		status:        (waiting && !hasSteps && !hasReasoning) || t.stopped || t.err != nil,
 		edit:          t.edit != nil,
 		cbreak:        t.contextBreakAfter,
 	}
@@ -159,11 +167,14 @@ func (s *qaSession) visibleRowsWith(fs func() *spacefs.FS) []qaRow {
 			turn.view.enrich(getFS())
 		}
 		s.rows = append(s.rows, qaRow{turn: turn, kind: qaQuestionRow})
+		if turn.reasoning != "" {
+			s.rows = append(s.rows, qaRow{turn: turn, kind: qaReasoningRow})
+		}
 		// While waiting before any tool starts, show the standalone Ghost status
 		// card. Once tool calls arrive, the exploration card integrates the Ghost
 		// and live step status into a single unified card.
 		waiting := active && turn.displayAnswer() == ""
-		if waiting && len(turn.steps) == 0 {
+		if waiting && len(turn.steps) == 0 && turn.reasoning == "" {
 			s.rows = append(s.rows, qaRow{turn: turn, kind: qaStatusRow})
 		}
 		if len(turn.steps) > 0 {

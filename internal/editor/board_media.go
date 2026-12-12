@@ -31,7 +31,12 @@ func (b *Board) mediaVisible(e *whiteboard.Element) bool {
 
 // boardImageMinSide is the smallest side a picture is decoded to, so that
 // a board zoomed far out redecodes nothing as it zooms in a little.
-const boardImageMinSide = 256
+const (
+	boardImageMinSide  = 256
+	boardSVGExportSide = 2048
+	boardSVGMaxSide    = 4096
+	board3DMaxSide     = 1024
+)
 
 // boardBitmap is a picture decoded no larger than the board shows it: a
 // board zoomed out to see all of it holds the memory of thumbnails, not of
@@ -42,7 +47,8 @@ type boardBitmap struct {
 	w, h int
 	// side is the longest side asked for, which the bitmap has; 0 when it
 	// holds the full picture.
-	side int
+	side                int
+	maxSide, exportSide int
 }
 
 // natural is the size of the full picture, upright.
@@ -63,6 +69,15 @@ func (bb *boardBitmap) region(crop *whiteboard.ImageCrop) ui.Rect {
 // sharp enough, and at most one step larger, so that zooming back and forth
 // across a step redecodes nothing.
 func (bb *boardBitmap) fits(side int) bool {
+	if bb.maxSide > 0 {
+		want := side
+		if want == 0 {
+			want = bb.exportSide
+		} else if want > bb.maxSide {
+			want = bb.maxSide
+		}
+		return bb.side >= want && bb.side <= 2*want
+	}
 	if bb.side == 0 {
 		return side == 0 || max(bb.w, bb.h) <= 2*side
 	}
@@ -85,7 +100,7 @@ func (b *Board) imageSide(w, h float64) int {
 	side := boardImageMinSide
 	for float64(side) < need {
 		if side >= 1<<14 {
-			return 0
+			return 1 << 14
 		}
 		side *= 2
 	}
@@ -109,15 +124,15 @@ func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
 		if err != nil {
 			return nil, err
 		}
-		size := min(512, max(128, side))
+		size := min(board3DMaxSide, max(128, side))
 		if side == 0 {
-			size = 512
+			size = board3DMaxSide
 		}
 		image, err := model.Render(context.Background(), model3d.View{Width: size, Height: size, Yaw: .45, Pitch: .2, Distance: 2.35})
 		if err != nil {
 			return nil, err
 		}
-		return &boardBitmap{bm: ui.NewBitmap(image), w: size, h: size, side: side}, nil
+		return &boardBitmap{bm: ui.NewBitmap(image), w: size, h: size, side: size, maxSide: board3DMaxSide, exportSide: board3DMaxSide}, nil
 	}
 	if svgasset.IsSVG(data) {
 		if err := svgasset.Validate(data); err != nil {
@@ -131,13 +146,17 @@ func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
 		if w <= 0 || h <= 0 || math.IsNaN(float64(w)) || math.IsNaN(float64(h)) || w > 1e6 || h > 1e6 {
 			return nil, fmt.Errorf("invalid SVG size")
 		}
-		limit := side
-		if limit == 0 {
-			limit = 2048
+		target := side
+		if target == 0 {
+			target = boardSVGExportSide
+		} else if target > boardSVGMaxSide {
+			target = boardSVGMaxSide
 		}
-		scale := min(1, float32(limit)/max(w, h))
-		image := s.Image(max(1, int(w*scale)), max(1, int(h*scale)), nil)
-		return &boardBitmap{bm: ui.NewBitmap(image), w: max(1, int(w)), h: max(1, int(h)), side: side}, nil
+		scale := float32(target) / max(w, h)
+		rw := max(1, int(math.Round(float64(w*scale))))
+		rh := max(1, int(math.Round(float64(h*scale))))
+		image := s.Image(rw, rh, nil)
+		return &boardBitmap{bm: ui.NewBitmap(image), w: max(1, int(w)), h: max(1, int(h)), side: target, maxSide: boardSVGMaxSide, exportSide: boardSVGExportSide}, nil
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {

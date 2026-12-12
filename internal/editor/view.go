@@ -235,7 +235,9 @@ type Editor struct {
 	// wiki completes the [[link]] being typed (wikilinks.go).
 	wiki wikiState
 	// footerH is the height the host's footer took the last frame.
-	footerH float32
+	footerH            float32
+	footnoteSectionTop float32
+	footnoteCount      int
 	// printing paints for paper: no caret, hints, controls or hover
 	// (print.go).
 	historyHighlights map[string]bool
@@ -1169,11 +1171,38 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 // footerTop is where the host's footer goes: below the last block, and
 // the starter when it shows.
 func (e *Editor) footerTop() float32 {
+	if e.footnoteCount > 0 {
+		return e.contentEnd + 16
+	}
 	top := e.contentEnd + 40
 	if e.laidBlank {
 		top += starterRoom
 	}
 	return top
+}
+
+// HasFootnotes reports whether the document has top-level footnote definitions.
+func (e *Editor) HasFootnotes() bool {
+	if e == nil || e.Doc == nil {
+		return false
+	}
+	if e.ready {
+		return e.footnoteCount > 0
+	}
+	for _, b := range e.Doc.Blocks {
+		if b.Kind == "footnote" {
+			return true
+		}
+	}
+	return false
+}
+
+// FootnoteSectionTop returns the layout Y of the bottom footnote section hairline.
+func (e *Editor) FootnoteSectionTop() float32 {
+	if e == nil {
+		return 0
+	}
+	return e.footnoteSectionTop
 }
 
 // surfaceBounds returns the writing surface's window-space bounds adjusted for
@@ -1324,6 +1353,9 @@ func (e *Editor) layout(o Options) {
 	}
 	blockLayout := e.blockLayouter(o, leafOf, hidden, false)
 	y := e.layoutHeader(o)
+	bodyStartY := y
+	e.footnoteSectionTop = 0
+	e.footnoteCount = 0
 	anchorPlaced := false
 	e.outline = e.outline[:0]
 	e.foldButtons = e.foldButtons[:0]
@@ -1333,12 +1365,23 @@ func (e *Editor) layout(o Options) {
 	if cap(e.rows) == 0 && wantLazyY && len(hidden) == 0 {
 		e.rows = make([]row, 0, e.Engine.LeafCount())
 	}
-	for i, b := range e.Doc.Blocks {
+	layoutTopBlock := func(i int, b *document.Block) {
 		if hidden[b.ID] != "" {
-			continue
+			return
 		}
 		if e.printing && b.Kind == "raw" && isHTMLCommentBlock(b.Text()) {
-			continue
+			return
+		}
+		if b.Kind == "footnote" {
+			if e.footnoteCount == 0 {
+				sepGap := float32(40)
+				if y <= bodyStartY {
+					sepGap = 16
+				}
+				e.footnoteSectionTop = y + sepGap
+				y = e.footnoteSectionTop + 40
+			}
+			e.footnoteCount++
 		}
 		start := len(e.rows)
 		if b.ID == anchor.id && len(b.Children) == 0 {
@@ -1407,6 +1450,17 @@ func (e *Editor) layout(o Options) {
 			})
 		}
 		y += h
+	}
+	var trailingNotes []int
+	for i, b := range e.Doc.Blocks {
+		if b.Kind == "footnote" {
+			trailingNotes = append(trailingNotes, i)
+			continue
+		}
+		layoutTopBlock(i, b)
+	}
+	for _, i := range trailingNotes {
+		layoutTopBlock(i, e.Doc.Blocks[i])
 	}
 	if e.handleIDs == nil {
 		e.handleIDs = make(map[string]int, len(e.handles))
@@ -1858,6 +1912,15 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 	}
 	offset := func(r ui.Rect) ui.Rect { r.X += bounds.X; r.Y += bounds.Y; return r }
 	e.paintHeader(p, bounds)
+	if e.footnoteCount > 0 && e.footnoteSectionTop+48 >= e.Scroll.Y && e.footnoteSectionTop <= e.Scroll.Y+e.viewport {
+		fx := bounds.X + e.padding
+		fy := bounds.Y + e.footnoteSectionTop
+		p.Line(fx, fy, fx+e.bodyWidth(), fy, 1, t.Border.Alpha(0.7))
+		p.Icon(iconFootnote, ui.Rect{X: fx, Y: fy + 21, W: 14, H: 14}, t.TextMuted)
+		label := fmt.Sprintf(i18n.T("脚注 · %d"), e.footnoteCount)
+		title := ui.ShapeText(label, ui.Font{Size: 12.5, Weight: 600, Features: "tnum"}, 0)
+		p.TextLayout(title, fx+22, fy+20, t.TextMuted)
+	}
 	plan := e.currentDragPlan()
 	if !e.printing {
 		rowSlack := float32(40)

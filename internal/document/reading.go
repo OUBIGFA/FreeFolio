@@ -105,3 +105,65 @@ func (e *Engine) pastedNotes(fragment *Document) *Document {
 	}
 	return out
 }
+
+func footnotesNeedMove(blocks []*Block) bool {
+	seenNote := false
+	for _, b := range blocks {
+		if b.Kind == "footnote" {
+			seenNote = true
+		} else if seenNote {
+			return true
+		}
+	}
+	return false
+}
+
+// KeepFootnotesLast moves top-level footnote blocks to the end of blocks while
+// preserving the relative order of both body blocks and footnotes.
+func KeepFootnotesLast(blocks []*Block) []*Block {
+	if !footnotesNeedMove(blocks) {
+		return blocks
+	}
+	body := make([]*Block, 0, len(blocks))
+	notes := make([]*Block, 0, 4)
+	for _, b := range blocks {
+		if b.Kind == "footnote" {
+			notes = append(notes, b)
+		} else {
+			body = append(body, b)
+		}
+	}
+	return append(body, notes...)
+}
+
+func (e *Engine) keepFootnotesLast() {
+	if e.Doc == nil || !footnotesNeedMove(e.Doc.Blocks) {
+		return
+	}
+	oldLeaves := e.Doc.Leaves()
+	locate := func(pos int) (id string, off int) {
+		for i, l := range oldLeaves {
+			if pos <= l.End || i == len(oldLeaves)-1 {
+				return l.Block.ID, max(0, min(pos-l.Start, l.End-l.Start))
+			}
+		}
+		return "", 0
+	}
+	anchorID, anchorOff := locate(e.Anchor)
+	caretID, caretOff := locate(e.Caret)
+	e.Doc.Blocks = KeepFootnotesLast(e.Doc.Blocks)
+	newLeaves := e.Doc.Leaves()
+	resolve := func(id string, off, fallback int) int {
+		if id == "" {
+			return fallback
+		}
+		for _, l := range newLeaves {
+			if l.Block.ID == id {
+				return min(l.Start+off, l.End)
+			}
+		}
+		return fallback
+	}
+	e.Anchor = resolve(anchorID, anchorOff, e.Anchor)
+	e.Caret = resolve(caretID, caretOff, e.Caret)
+}

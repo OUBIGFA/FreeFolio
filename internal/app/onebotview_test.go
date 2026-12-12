@@ -28,6 +28,24 @@ func TestOneBotReviewUIKeepsSelectionAfterFocusAndApplies(t *testing.T) {
 	if !tt.HasText("OneBot") || !tt.HasText("应用修改") || !tt.HasText("1 个文件 · 1 处修改") {
 		t.Fatalf("review controls missing: %v", tt.Texts())
 	}
+	task.ShowDiff = true
+	tt.Frame()
+	if !tt.HasText("行内对比") {
+		t.Fatalf("expected inline diff mode toggle, texts=%v", tt.Texts())
+	}
+	if err := tt.Click("行内对比"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !task.DiffLineMode || !tt.HasText("逐行对比") {
+		t.Fatalf("expected switch to line diff mode, lineMode=%v texts=%v", task.DiffLineMode, tt.Texts())
+	}
+	if err := tt.Click("逐行对比"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	task.ShowDiff = false
+	tt.Frame()
 	a.doc.ed.SetSelection(16, 16)
 	if err = tt.Click("应用修改"); err != nil {
 		t.Fatal(err)

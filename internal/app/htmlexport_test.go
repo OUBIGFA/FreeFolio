@@ -49,7 +49,7 @@ func TestHTMLPageStylesCodeAndDiagrams(t *testing.T) {
 		`<pre><code class="language-go"><span class="freefolio-tok-keyword">func</span></code></pre>`)
 	for _, want := range []string{
 		"<title>Title</title>",
-		".freefolio-tok-keyword { color: #b2565c; }",
+		".freefolio-tok-keyword { color: #a6434a; }",
 		".freefolio-tok-keyword { color: #e8838a; }",
 		"figure.freefolio-mermaid svg { max-width: 100%; height: auto; }",
 		"figure.freefolio-mermaid .freefolio-diagram-dark { display: none; }",

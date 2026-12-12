@@ -601,3 +601,26 @@ func TestOverlayBlocksEditorHover(t *testing.T) {
 		t.Fatal("添加图标 button unmounted while hovered")
 	}
 }
+
+func TestFootnoteSectionRendersAtBottomAboveFooter(t *testing.T) {
+	e, tt := newTester("First paragraph[^1].\n\n[^1]: Footnote body.\n\nSecond paragraph.")
+	tt.Frame()
+	if e.footnoteCount != 1 || !e.HasFootnotes() {
+		t.Fatalf("expected 1 footnote, got count=%d has=%v", e.footnoteCount, e.HasFootnotes())
+	}
+	// Footnote row must be placed after the second paragraph and below footnoteSectionTop.
+	if len(e.rows) != 3 {
+		t.Fatalf("expected 3 rows, got %d", len(e.rows))
+	}
+	secondBody := e.rows[1]
+	fnRow := e.rows[2]
+	if secondBody.leaf.Block.Text() != "Second paragraph." || fnRow.leaf.Block.Kind != "footnote" {
+		t.Fatalf("unexpected row order: [1]=%q [2]=%q", secondBody.leaf.Block.Kind, fnRow.leaf.Block.Kind)
+	}
+	if fnRow.rect.Y <= e.footnoteSectionTop {
+		t.Fatalf("footnote row y=%v should sit below footnoteSectionTop=%v", fnRow.rect.Y, e.footnoteSectionTop)
+	}
+	if e.footerTop() <= fnRow.rect.Y+fnRow.rect.H {
+		t.Fatalf("footerTop=%v must follow footnote row bottom=%v", e.footerTop(), fnRow.rect.Y+fnRow.rect.H)
+	}
+}

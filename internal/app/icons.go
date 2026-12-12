@@ -52,6 +52,7 @@ var (
 	iconCheck      = solar.Must("check")
 	iconDownload   = solar.Must("download-minimalistic")
 	iconInfo       = solar.Must("info-circle")
+	iconLightbulb  = solar.Must("lightbulb")
 	iconEllipsis   = solar.Must("menu-dots")
 	iconMinimize   = solar.Must("minimize")
 	iconHistory    = solar.Must("history")

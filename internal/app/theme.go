@@ -483,8 +483,8 @@ func darkPaperTheme() *ui.Theme {
 	t.Text = ui.Hex("#EDEDED")
 	t.TextMuted = ui.Hex("#A0A0A0")
 	t.Border = ui.Hex("#3A3A3A")
-	t.Accent = ui.Hex("#4C88FF")
-	t.Selection = ui.Hex("#4C88FF4D")
+	t.Accent = ui.Hex("#5B93FF")
+	t.Selection = ui.Hex("#5B93FF4D")
 	t.Focus = t.Accent.Alpha(0.55)
 	return &t
 }
@@ -506,7 +506,7 @@ func pageStyle(dark bool) editor.Page {
 		Caption:     ui.Hex("#6A6A6A"),
 		Placeholder: ui.Hex("#B8B8B8"),
 		TaskBorder:  ui.Hex("#00000038"),
-		TaskDone:    ui.Hex("#6A6A6AB3"),
+		TaskDone:    ui.Hex("#666666"),
 		QuoteBar:    ui.Hex("#B8B8B8"),
 		Rule:        ui.Hex("#18181826"),
 		CodeFill:    ui.Hex("#F5F5F5"),
@@ -537,17 +537,17 @@ func pageStyle(dark bool) editor.Page {
 		FindMatch:   ui.Hex("#FFF67ACC"),
 		FindCurrent: ui.Hex("#FFA53D"),
 		// Text colors and highlights, by document.TextColors and
-		// document.TextHighlights name.
+		// document.TextHighlights name. Calibrated for >= 4.5:1 on light paper.
 		TextColors: map[string]ui.Color{
-			"gray": ui.Hex("#8F959E"), "red": ui.Hex("#D83931"), "orange": ui.Hex("#DE7802"), "yellow": ui.Hex("#DC9B04"),
-			"green": ui.Hex("#2EA121"), "blue": ui.Hex("#245BDB"), "purple": ui.Hex("#6425D0"),
+			"gray": ui.Hex("#6A6F78"), "red": ui.Hex("#C92A2A"), "orange": ui.Hex("#B55800"), "yellow": ui.Hex("#946800"),
+			"green": ui.Hex("#1D7E2B"), "blue": ui.Hex("#245BDB"), "purple": ui.Hex("#6425D0"),
 		},
 		Highlights: map[string]ui.Color{
 			"light-gray": ui.Hex("#F2F3F5"), "light-red": ui.Hex("#FBBFBC"), "light-orange": ui.Hex("#FED4A4CC"),
 			"light-yellow": ui.Hex("#FFF67ACC"), "light-green": ui.Hex("#B7EDB1CC"), "light-blue": ui.Hex("#BACEFDB3"),
-			"light-purple": ui.Hex("#CDB2FAB3"), "medium-gray": ui.Hex("#DEE0E3CC"), "gray": ui.Hex("#BBBFC4"),
-			"red": ui.Hex("#F76964"), "orange": ui.Hex("#FFA53D"), "yellow": ui.Hex("#FFE928"), "green": ui.Hex("#62D256"),
-			"blue": ui.Hex("#4E83FD8C"), "purple": ui.Hex("#935AF68C"),
+			"light-purple": ui.Hex("#CDB2FAB3"), "medium-gray": ui.Hex("#DEE0E3CC"), "gray": ui.Hex("#C6CACF"),
+			"red": ui.Hex("#FCA5A5"), "orange": ui.Hex("#FDBA74"), "yellow": ui.Hex("#FFE928"), "green": ui.Hex("#86EFAC"),
+			"blue": ui.Hex("#93C5FD"), "purple": ui.Hex("#C4B5FD"),
 		},
 		Popover: ui.Hex("#FFFFFF"),
 		// The slash menu tints its rows by block family.
@@ -556,21 +556,21 @@ func pageStyle(dark bool) editor.Page {
 			"orange": ui.Hex("#FF811A"), "teal": ui.Hex("#2DBEAB"), "yellow": ui.Hex("#FFC60A"), "wathet": ui.Hex("#1295CA"),
 		},
 		Tokens: editor.CodeTokens{
-			Comment:  ui.Hex("#8C8C8C"),
-			Keyword:  ui.Hex("#B2565C"),
-			String:   ui.Hex("#89713A"),
-			Number:   ui.Hex("#9759B3"),
-			Type:     ui.Hex("#3878B1"),
-			Function: ui.Hex("#5F7E43"),
+			Comment:  ui.Hex("#6B6B6B"),
+			Keyword:  ui.Hex("#A6434A"),
+			String:   ui.Hex("#7A6024"),
+			Number:   ui.Hex("#82469E"),
+			Type:     ui.Hex("#2B69A0"),
+			Function: ui.Hex("#4B6B2E"),
 		},
 		// Keyed as document.CalloutColors: the GitHub alert tones in
 		// Feishu's light callout fills, borders and text colors.
 		Callouts: map[string]editor.Callout{
 			"":       {Fill: ui.Hex("#F0F4FF"), Border: ui.Hex("#BACEFD"), Icon: ui.Hex("#245BDB")},
-			"green":  {Fill: ui.Hex("#F0FBEF"), Border: ui.Hex("#B7EDB1"), Icon: ui.Hex("#2EA121")},
+			"green":  {Fill: ui.Hex("#F0FBEF"), Border: ui.Hex("#B7EDB1"), Icon: ui.Hex("#1D7E2B")},
 			"purple": {Fill: ui.Hex("#F6F1FE"), Border: ui.Hex("#CDB2FA"), Icon: ui.Hex("#6425D0")},
-			"yellow": {Fill: ui.Hex("#FFF5EB"), Border: ui.Hex("#FED4A4"), Icon: ui.Hex("#DE7802")},
-			"red":    {Fill: ui.Hex("#FEF1F1"), Border: ui.Hex("#FBBFBC"), Icon: ui.Hex("#D83931")},
+			"yellow": {Fill: ui.Hex("#FFF5EB"), Border: ui.Hex("#FED4A4"), Icon: ui.Hex("#A65200")},
+			"red":    {Fill: ui.Hex("#FEF1F1"), Border: ui.Hex("#FBBFBC"), Icon: ui.Hex("#C92A2A")},
 		},
 	}
 }
@@ -593,17 +593,17 @@ func darkPageStyle() editor.Page {
 	return editor.Page{
 		MathBorder:   ui.Hex("#3A3A3A"),
 		MathShadow:   ui.Hex("#00000059"),
-		Marker:       ui.Hex("#4C88FF"),
+		Marker:       ui.Hex("#5B93FF"),
 		Caption:      ui.Hex("#A0A0A0"),
 		Placeholder:  ui.Hex("#646464"),
 		TaskBorder:   ui.Hex("#FFFFFF4D"),
-		TaskDone:     ui.Hex("#A0A0A0B3"),
+		TaskDone:     ui.Hex("#A0A0A0"),
 		QuoteBar:     ui.Hex("#5C5C5C"),
 		Rule:         ui.Hex("#FFFFFF26"),
 		CodeFill:     ui.Hex("#262626"),
 		CodeBorder:   ui.Hex("#383838"),
 		CodeText:     ui.Hex("#D6D6D6"),
-		CodeHover:    ui.Hex("#4C88FF"),
+		CodeHover:    ui.Hex("#5B93FF"),
 		InlineFill:   ui.Hex("#303030"),
 		InlineText:   ui.Hex("#D6D6D6"),
 		TableLine:    ui.Hex("#3A3A3A"),
@@ -626,15 +626,15 @@ func darkPageStyle() editor.Page {
 		FindMatch:   ui.Hex("#FFE92859"),
 		FindCurrent: ui.Hex("#C9761E"),
 		TextColors: map[string]ui.Color{
-			"gray": ui.Hex("#8F959E"), "red": ui.Hex("#F76964"), "orange": ui.Hex("#FF9A2E"), "yellow": ui.Hex("#FFC60A"),
-			"green": ui.Hex("#51C443"), "blue": ui.Hex("#5B93FF"), "purple": ui.Hex("#A57CF5"),
+			"gray": ui.Hex("#A0A6B0"), "red": ui.Hex("#FA7A75"), "orange": ui.Hex("#FF9A2E"), "yellow": ui.Hex("#FFC60A"),
+			"green": ui.Hex("#51C443"), "blue": ui.Hex("#6B9EFF"), "purple": ui.Hex("#B28CF8"),
 		},
 		Highlights: map[string]ui.Color{
-			"light-gray": ui.Hex("#FFFFFF1A"), "light-red": ui.Hex("#F7696440"), "light-orange": ui.Hex("#FFA53D40"),
-			"light-yellow": ui.Hex("#FFE92840"), "light-green": ui.Hex("#62D25640"), "light-blue": ui.Hex("#4E83FD47"),
-			"light-purple": ui.Hex("#935AF647"), "medium-gray": ui.Hex("#FFFFFF2E"), "gray": ui.Hex("#FFFFFF47"),
-			"red": ui.Hex("#F7696480"), "orange": ui.Hex("#FFA53D80"), "yellow": ui.Hex("#FFE92873"), "green": ui.Hex("#62D25680"),
-			"blue": ui.Hex("#4E83FD80"), "purple": ui.Hex("#935AF680"),
+			"light-gray": ui.Hex("#FFFFFF1A"), "light-red": ui.Hex("#F7696440"), "light-orange": ui.Hex("#FFA53D3B"),
+			"light-yellow": ui.Hex("#FFE92836"), "light-green": ui.Hex("#62D25638"), "light-blue": ui.Hex("#4E83FD47"),
+			"light-purple": ui.Hex("#935AF647"), "medium-gray": ui.Hex("#FFFFFF29"), "gray": ui.Hex("#FFFFFF38"),
+			"red": ui.Hex("#B83B37"), "orange": ui.Hex("#945414"), "yellow": ui.Hex("#6E5F0A"), "green": ui.Hex("#246E24"),
+			"blue": ui.Hex("#2E53A6"), "purple": ui.Hex("#59379E"),
 		},
 		Popover: ui.Hex("#2A2A2A"),
 		Tints: map[string]ui.Color{
@@ -642,7 +642,7 @@ func darkPageStyle() editor.Page {
 			"orange": ui.Hex("#FF9233"), "teal": ui.Hex("#35C9B5"), "yellow": ui.Hex("#FFC60A"), "wathet": ui.Hex("#2AA8DA"),
 		},
 		Tokens: editor.CodeTokens{
-			Comment:  ui.Hex("#808080"),
+			Comment:  ui.Hex("#9E9E9E"),
 			Keyword:  ui.Hex("#E8838A"),
 			String:   ui.Hex("#D6B66E"),
 			Number:   ui.Hex("#C495E6"),
@@ -650,11 +650,11 @@ func darkPageStyle() editor.Page {
 			Function: ui.Hex("#9CC56F"),
 		},
 		Callouts: map[string]editor.Callout{
-			"":       {Fill: ui.Hex("#222D44"), Border: ui.Hex("#2F4880"), Icon: ui.Hex("#5B93FF")},
+			"":       {Fill: ui.Hex("#222D44"), Border: ui.Hex("#2F4880"), Icon: ui.Hex("#6B9EFF")},
 			"green":  {Fill: ui.Hex("#22342A"), Border: ui.Hex("#2F5C38"), Icon: ui.Hex("#51C443")},
-			"purple": {Fill: ui.Hex("#2E2640"), Border: ui.Hex("#4B3A76"), Icon: ui.Hex("#A57CF5")},
+			"purple": {Fill: ui.Hex("#2E2640"), Border: ui.Hex("#4B3A76"), Icon: ui.Hex("#B28CF8")},
 			"yellow": {Fill: ui.Hex("#3B2D21"), Border: ui.Hex("#694824"), Icon: ui.Hex("#FF9A2E")},
-			"red":    {Fill: ui.Hex("#3B2527"), Border: ui.Hex("#6B3435"), Icon: ui.Hex("#F76964")},
+			"red":    {Fill: ui.Hex("#3B2527"), Border: ui.Hex("#6B3435"), Icon: ui.Hex("#FA7A75")},
 		},
 	}
 }

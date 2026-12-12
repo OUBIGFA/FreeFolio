@@ -112,6 +112,7 @@ func (e *Engine) MoveBlocks(ids []string, to int) {
 			at = len(rest)
 		}
 		e.Doc.Blocks = append(append(append([]*Block(nil), rest[:at]...), group...), rest[at:]...)
+		e.keepFootnotesLast()
 		e.FocusBlock(group[0].ID)
 	})
 }

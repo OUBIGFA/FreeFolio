@@ -397,7 +397,14 @@ func (lk *linkFeature) pageFooterFor(c *ui.Context, d *document) {
 	if len(hits) == 0 && len(tags) == 0 && d.ed.Blank() {
 		return // a blank page shows its starter alone
 	}
-	ui.Column(c).Gap(12).Padding(20, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(0.7)).Children(func() {
+	hasFootnotes := d.ed != nil && d.ed.HasFootnotes()
+	plate := ui.Column(c).Gap(12)
+	if hasFootnotes {
+		plate.Padding(8, 0, 0, 0)
+	} else {
+		plate.Padding(20, 0, 0, 0).BorderWidth(1, 0, 0, 0).BorderColor(t.Border.Alpha(0.7))
+	}
+	plate.Children(func() {
 		if len(tags) > 0 {
 			ui.Row(c.Key("page-tags")).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconHash).FontSize(14).TextColor(t.TextMuted)
