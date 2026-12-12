@@ -361,9 +361,17 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 					a.doc.ed.ReplaceText(nil, "editing ")
 					tt.Frame()
 					title, found = tt.Find("Welcome.md")
+					if !a.doc.dirty() || tt.HasText("已修改") || !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
+						t.Errorf("sidebar=%g: autosave dirty state unexpected or displaced title %+v from %g", sidebarWidth, title, center)
+					}
+					a.prefs.NoAutosave = true
+					tt.Frame()
+					title, found = tt.Find("Welcome.md")
 					if !tt.HasText("已修改") || !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: save status displaced the title %+v from %g", sidebarWidth, title, center)
 					}
+					a.prefs.NoAutosave = false
+					a.flushCurrent()
 				}
 			})
 		}

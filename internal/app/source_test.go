@@ -45,8 +45,8 @@ func TestSourceModeEditAutosaveAndRoundTrip(t *testing.T) {
 	tt.SetClipboard(fixed)
 	tt.Key(ui.Cmd, ui.KeyV)
 	tt.Frame()
-	if !a.doc.dirty() || !tt.HasText("已修改") {
-		t.Fatalf("editing in source mode did not mark document dirty: dirty=%v texts=%q", a.doc.dirty(), tt.Texts())
+	if !a.doc.dirty() || tt.HasText("已修改") {
+		t.Fatalf("editing in source mode under autosave unexpected state: dirty=%v texts=%q", a.doc.dirty(), tt.Texts())
 	}
 
 	// Autosave writes the exact raw Markdown to disk.

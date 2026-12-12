@@ -187,6 +187,73 @@ func TestToolbarSaveStatusPillIsClickableAndDocumentErrorOffersRecovery(t *testi
 	}
 }
 
+func TestAutosaveHidesModifiedBadgeUntilManualOrError(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1280, 760)
+	tt.Frame()
+
+	// Main toolbar: autosave ON hides "已修改" while dirty, but still shows "保存失败".
+	a.doc.ed.SetSelection(0, 0)
+	a.doc.ed.ReplaceText(nil, "X")
+	tt.Frame()
+	if !a.doc.dirty() || tt.HasText("已修改") {
+		t.Fatalf("autosave ON should hide modified pill: dirty=%v texts=%v", a.doc.dirty(), tt.Texts())
+	}
+	a.doc.saveErr = errors.New("disk full")
+	tt.Frame()
+	if !tt.HasText("保存失败") {
+		t.Fatalf("expected save failure pill with autosave ON, got %v", tt.Texts())
+	}
+	a.doc.saveErr = nil
+	tt.Frame()
+	if tt.HasText("保存失败") || tt.HasText("已修改") {
+		t.Fatalf("unexpected status pill after clearing saveErr: %v", tt.Texts())
+	}
+
+	// Main toolbar: autosave OFF shows clickable "已修改" and clears it on click.
+	a.prefs.NoAutosave = true
+	tt.Frame()
+	if !tt.HasText("已修改") {
+		t.Fatalf("expected modified pill when autosave is OFF, got %v", tt.Texts())
+	}
+	if err := tt.Click("已修改"); err != nil {
+		t.Fatalf("expected dirty pill to be clickable: %v", err)
+	}
+	tt.Frame()
+	if a.doc.dirty() || tt.HasText("已修改") {
+		t.Fatalf("clicking dirty pill did not clear state: dirty=%v texts=%v", a.doc.dirty(), tt.Texts())
+	}
+
+	// Split view: same behavior in paneToolbar, plus conflict precedence.
+	a.prefs.NoAutosave = false
+	a.addSplitPane()
+	a.focusPane(0, false)
+	tt.Frame()
+	a.doc.ed.SetSelection(0, 0)
+	a.doc.ed.ReplaceText(nil, "Y")
+	tt.Frame()
+	if !a.doc.dirty() || tt.HasText("已修改") {
+		t.Fatalf("split pane with autosave ON should hide modified label: dirty=%v texts=%v", a.doc.dirty(), tt.Texts())
+	}
+	a.doc.saveErr = errors.New("disk full")
+	tt.Frame()
+	if !tt.HasText("保存失败") {
+		t.Fatalf("split pane missing save failure label: %v", tt.Texts())
+	}
+	a.doc.conflict = true
+	tt.Frame()
+	if !tt.HasText("文件冲突") {
+		t.Fatalf("split pane missing conflict label: %v", tt.Texts())
+	}
+	a.doc.conflict = false
+	a.doc.saveErr = nil
+	a.prefs.NoAutosave = true
+	tt.Frame()
+	if !tt.HasText("已修改") {
+		t.Fatalf("split pane missing modified label when autosave is OFF: %v", tt.Texts())
+	}
+}
+
 func TestNavigationEmptyStatesFilterChipsAndShortcutsFilter(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1600, 850)

@@ -171,15 +171,19 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 				}
 			}
 			ui.Text(c, name).FontSize(12).SingleLine().Grow(1).MinWidth(0).TextColor(t.TextMuted)
-			if d != nil && (d.dirty() || d.saveErr != nil || d.conflict || d.missing) {
-				label := i18n.T("已修改")
-				if d.saveErr != nil {
-					label = i18n.T("保存失败")
-				}
-				if d.conflict || d.missing {
+			if d != nil {
+				label, color := "", t.Danger
+				switch {
+				case d.conflict || d.missing:
 					label = i18n.T("文件冲突")
+				case d.saveErr != nil:
+					label = i18n.T("保存失败")
+				case !a.autosaveEnabled() && d.dirty():
+					label, color = i18n.T("已修改"), t.TextMuted
 				}
-				ui.Text(c, label).FontSize(11).TextColor(t.Danger).NoWrap()
+				if label != "" {
+					ui.Text(c, label).FontSize(11).TextColor(color).NoWrap()
+				}
 			}
 		})
 		if address.Clicked() {

@@ -923,7 +923,7 @@ func (a *App) address(c *ui.Context) {
 			if msg := errText(a.doc.saveErr); msg != "" {
 				statusTip = msg + " · " + statusTip
 			}
-		case a.doc.dirty():
+		case !a.autosaveEnabled() && a.doc.dirty():
 			status, color, pill = i18n.T("已修改"), t.TextMuted, t.Text.Alpha(0.06)
 			statusTip = a.withKey(i18n.T("点击立即保存"), "save")
 		}

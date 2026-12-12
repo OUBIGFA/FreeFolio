@@ -75,8 +75,8 @@ func TestAutosaveOnlyAfterEdits(t *testing.T) {
 	a.doc.ed.SetSelection(0, 0)
 	a.doc.ed.ReplaceText(nil, "Hello ")
 	tt.Frame()
-	if !a.doc.dirty() || !tt.HasText("已修改") {
-		t.Fatal("edit not shown as unsaved")
+	if !a.doc.dirty() || tt.HasText("已修改") {
+		t.Fatalf("expected dirty without modified badge under autosave, dirty=%v texts=%v", a.doc.dirty(), tt.Texts())
 	}
 	tt.Advance(autosaveDelay + 50*time.Millisecond)
 	tt.Frame()

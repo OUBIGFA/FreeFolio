@@ -1262,8 +1262,12 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 					}
 					closed = true
 				}
-			case chosen && a.doc.dirty():
-				ui.Box(c).Size(6, 6).Radius(8).Background(t.Accent).Tooltip(i18n.T("已修改"))
+			case chosen && (a.doc.saveErr != nil || !a.autosaveEnabled() && a.doc.dirty()):
+				dotColor, dotTip := t.Accent, i18n.T("已修改")
+				if a.doc.saveErr != nil {
+					dotColor, dotTip = t.Danger, i18n.T("保存失败")
+				}
+				ui.Box(c).Size(6, 6).Radius(8).Background(dotColor).Tooltip(dotTip)
 			case missing:
 				ui.Icon(c, iconAlert).FontSize(12).TextColor(t.TextMuted.Alpha(0.75)).Shrink(0)
 			}
