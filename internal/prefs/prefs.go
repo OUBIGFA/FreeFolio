@@ -68,7 +68,9 @@ import (
 // model, so version 37 migrates unchanged.
 // Version 39 adds AI.AutoCompact; zero keeps automatic threshold compaction
 // disabled while preserving overflow fallback, so version 38 migrates unchanged.
-const CurrentVersion = 39
+// Version 40 adds AI.ImageModel, OneBot's own image model; older versions
+// used the whiteboard's last image model, which seeds it once.
+const CurrentVersion = 40
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -276,6 +278,9 @@ func (s Store) Load() (*Prefs, error) {
 	}
 	// Version 2 had no file browser choices; their zero values are the
 	// defaults, so it migrates unchanged.
+	if ref, ok := p.AI.Whiteboard["image"]; ok && p.Version < 40 && p.AI.ImageModel == nil {
+		p.AI.ImageModel = &AIModelRef{Connection: ref.Connection, Model: ref.Model}
+	}
 	p.Version = CurrentVersion
 	if err := p.AI.Validate(); err != nil {
 		return nil, err

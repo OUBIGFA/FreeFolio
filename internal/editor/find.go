@@ -38,9 +38,6 @@ type finder struct {
 	matcher  *textfind.Matcher
 	// focus asks the query field for the keyboard.
 	focus bool
-	// pulsePending and pulseAt briefly accent the active match after stepping.
-	pulsePending bool
-	pulseAt      time.Time
 }
 
 // findIn finds query in text case-insensitively, without overlaps; the
@@ -189,8 +186,6 @@ func (e *Editor) showMatch() {
 		e.sync()
 	}
 	e.revealAt = &m
-	f.pulsePending = true
-	f.pulseAt = time.Time{}
 }
 
 // replacement is what replaces the match m: the replace field's text,
@@ -423,22 +418,6 @@ func (e *Editor) paintMatches(p *ui.Painter, bounds ui.Rect) {
 	if !f.open || len(f.matches) == 0 {
 		return
 	}
-	pulseU := float32(-1)
-	if f.pulsePending {
-		f.pulsePending = false
-		if !e.printing && !e.reduceMotion {
-			f.pulseAt = p.Now()
-		}
-	}
-	if !e.printing && !e.reduceMotion && !f.pulseAt.IsZero() {
-		const pulseDur = 160 * time.Millisecond
-		if elapsed := p.Now().Sub(f.pulseAt); elapsed >= 0 && elapsed < pulseDur {
-			pulseU = float32(elapsed) / float32(pulseDur)
-			p.AnimationFrame()
-		} else {
-			f.pulseAt = time.Time{}
-		}
-	}
 	for ri := range e.visibleRows(40) {
 		r := *e.indexedRow(ri)
 		if r.layout == nil || r.rect.Y+r.rect.H < e.Scroll.Y || r.rect.Y > e.Scroll.Y+e.viewport+40 {
@@ -460,19 +439,13 @@ func (e *Editor) paintMatches(p *ui.Painter, bounds ui.Rect) {
 				m := f.matches[i]
 				local := ui.TextInputRange{Start: max(0, m.Start-r.leaf.Start), End: min(r.leaf.End, m.End) - r.leaf.Start}
 				color := e.page.FindMatch
-				isCurrent := i == f.current
-				if isCurrent {
+				if i == f.current {
 					color = e.page.FindCurrent
 				}
 				for _, rect := range r.layout.SelectionRects(local) {
 					rect.X += bounds.X + r.x + dx - sx
 					rect.Y += bounds.Y + r.y + dy
 					p.Fill(rect, color, 2.5)
-					if isCurrent && pulseU >= 0 {
-						pad := 1.5 + 4*(1-(1-pulseU)*(1-pulseU))
-						ring := ui.Rect{X: rect.X - pad, Y: rect.Y - pad*0.7, W: rect.W + 2*pad, H: rect.H + 1.4*pad}
-						p.Stroke(ring, p.Theme().Accent.Alpha(0.75*(1-pulseU)), 4, 1.5)
-					}
 				}
 			}
 		}

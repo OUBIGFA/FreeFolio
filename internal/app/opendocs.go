@@ -4,7 +4,6 @@ import (
 	"math"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -20,20 +19,6 @@ import (
 //
 // A kept document is always saved: leaving it flushes it first, so closing
 // one in the background drops nothing.
-
-// openBounce is how the row of a document just closed springs: it jumps to
-// 0.9 and springs back without overshooting, as Arc's (ω ≈ 14).
-const (
-	openBounceScale = 0.9
-	openBounceOmega = 14
-	openBounceTime  = 600 * time.Millisecond
-)
-
-// bounce is the row that springs because its document was closed.
-type bounce struct {
-	p  place
-	at time.Time
-}
 
 // inPins reports whether rel of the space sp shows in its pinned section:
 // pinned, or inside a pinned folder.
@@ -157,7 +142,6 @@ func (a *App) closeOpen(sp *space.Space, rel string) {
 					if !a.isOpen(sp, rel) {
 						a.collapseClosedDatabase(sp, rel)
 					}
-					a.bounce = bounce{place{sp.ID, rel}, a.now}
 				}
 				return
 			}
@@ -178,7 +162,6 @@ func (a *App) closeOpen(sp *space.Space, rel string) {
 		}
 		delete(a.openDocs, p)
 		a.collapseClosedDatabase(sp, rel)
-		a.bounce = bounce{p, a.now}
 		a.retireClosedDocuments(closed)
 		return
 	}
@@ -188,7 +171,6 @@ func (a *App) closeOpen(sp *space.Space, rel string) {
 	closed := a.doc
 	delete(a.openDocs, p)
 	a.collapseClosedDatabase(sp, rel)
-	a.bounce = bounce{p, a.now}
 	a.showAfter(sp, rel)
 	a.retireClosedDocuments(closed)
 }
@@ -260,22 +242,6 @@ func (a *App) openBefore(p place) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// rowBounce springs the row of p back from the close, asking for frames
-// while it moves.
-func (a *App) rowBounce(c *ui.Context, row ui.Element, p place) {
-	if a.bounce.p != p || a.reduceMotion {
-		return
-	}
-	t := a.now.Sub(a.bounce.at)
-	if t < 0 || t >= openBounceTime {
-		return
-	}
-	x := openBounceOmega * t.Seconds()
-	s := 1 - (1-openBounceScale)*(1+x)*math.Exp(-x)
-	row.TransformOrigin(0.5, 0.5).Scale(float32(s), float32(s))
-	c.After(16 * time.Millisecond)
 }
 
 // minusMark draws the close button's minus: a 2 DIP round-capped bar 8.5

@@ -364,3 +364,25 @@ func TestSidebarDensityRoundTrip(t *testing.T) {
 		t.Fatalf("invalid density did not fall back: %+v err=%v", got, err)
 	}
 }
+
+// OneBot's image tool used the whiteboard's last image model before
+// version 40; that model becomes OneBot's own once, and later whiteboard
+// choices no longer reach it.
+func TestVersion39SeedsOneBotImageModelFromWhiteboard(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(store.Path, []byte(`{"version":39,"ai":{"whiteboard":{"image":{"connection":"draw","model":"gpt-image-1"}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Load()
+	if err != nil || p.AI.ImageModel == nil || *p.AI.ImageModel != (AIModelRef{Connection: "draw", Model: "gpt-image-1"}) {
+		t.Fatalf("version 39 migrated: %+v, %v", p.AI.ImageModel, err)
+	}
+	p.AI.ImageModel = nil
+	p.AI.Whiteboard["image"] = AIModelRef{Connection: "draw", Model: "gpt-image-2"}
+	if err := store.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	if q, err := store.Load(); err != nil || q.AI.ImageModel != nil {
+		t.Fatalf("version 40 seeded again: %+v, %v", q.AI.ImageModel, err)
+	}
+}

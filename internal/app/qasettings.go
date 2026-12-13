@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo/ui"
@@ -89,6 +90,8 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 		})
 		settingsSeparator(c)
 		ob.oneBotRenameModelPicker(c)
+		settingsSeparator(c)
+		ob.oneBotImageModelPicker(c)
 	})
 	conn = ob.host.preferences().AI.Current()
 	if conn == nil {
@@ -194,7 +197,9 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 						cb.Tooltip(model.ID)
 					}
 					if before != model.Enabled {
-						if model.Enabled && conn.Model == "" {
+						// Enabling an image or video model, as for the
+						// whiteboard, never makes it OneBot's chat model.
+						if model.Enabled && conn.Model == "" && !agent.IsNonChatMediaModel(conn.Protocol, *model) {
 							conn.Model = model.ID
 						}
 						if !model.Enabled && conn.Model == model.ID {
@@ -672,4 +677,44 @@ func (ob *qaState) modelsNote() string {
 		return fmt.Sprintf(i18n.T("%d 个模型，已选 %d 个"), len(c.Models), enabled)
 	}
 	return i18n.T("请先添加供应商")
+}
+
+// oneBotImageModelPicker renders the "生图模型" setting row: the image model
+// OneBot's own generate_image tool uses, apart from the whiteboard's nodes.
+func (ob *qaState) oneBotImageModelPicker(c *ui.Context) {
+	ai := &ob.host.preferences().AI
+	models := ob.host.oneBotImageModels()
+	label := i18n.T("自动")
+	note := i18n.T("OneBot 生成图片时使用，与白板节点所选模型互不影响")
+	switch {
+	case len(models) == 0:
+		label = i18n.T("暂无可用的生图模型")
+	case ai.ImageModel != nil:
+		i := slices.IndexFunc(models, func(m editor.BoardAIModel) bool {
+			return m.Connection == ai.ImageModel.Connection && m.Model == ai.ImageModel.Model
+		})
+		if i >= 0 {
+			label = oneBotModelName(models[i].ConnectionName, models[i].Name)
+		} else {
+			note = i18n.T("所选生图模型已停用或移除，将使用首个可用的生图模型")
+		}
+	}
+	settingRow(c, "image-model", i18n.T("生图模型"), note, func() {
+		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+			if m.Item(i18n.T("自动")).Subtitle(i18n.T("使用首个可用的生图模型")).Checked(ai.ImageModel == nil).Chosen() {
+				ai.ImageModel = nil
+				ob.host.savePrefs()
+			}
+			if len(models) > 0 {
+				m.Separator()
+			}
+			for _, model := range models {
+				checked := ai.ImageModel != nil && ai.ImageModel.Connection == model.Connection && ai.ImageModel.Model == model.Model
+				if m.Item(oneBotModelName(model.ConnectionName, model.Name)).Checked(checked).Chosen() {
+					ai.ImageModel = &prefs.AIModelRef{Connection: model.Connection, Model: model.Model}
+					ob.host.savePrefs()
+				}
+			}
+		}).Label(i18n.T("生图模型")).Disabled(len(models) == 0)
+	})
 }

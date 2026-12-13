@@ -374,6 +374,7 @@ func TestQAKeyRemovalFailureKeepsSavedKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	scrollIntoView(tt, "移除 API Key", 1200, 760)
 	if err := tt.Click("移除 API Key"); err != nil {
 		t.Fatal(err)
 	}

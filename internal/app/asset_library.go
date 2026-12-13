@@ -250,7 +250,11 @@ func (a *assetLibrary) view(c *ui.Context) {
 					})
 				})
 			} else {
-				columns := max(1, int((modalW-40+12)/204))
+				// The cards share the grid's width beside its scrollbar gutter,
+				// so no column-wide strip stays empty on the right.
+				gridW := modalW - scrollbarGutter
+				columns := max(1, int((gridW+12)/204))
+				cardW := (gridW - float32(12*(columns-1))) / float32(columns)
 				rows := (len(filtered) + columns - 1) / columns
 				ui.Scroll(c.Key("asset-grid")).Grow(1).MinHeight(0).MaxHeight(max(160, h-280)).PaddingEnd(scrollbarGutter).TrackScroll(&a.scroll).Children(func() {
 					first := min(max(0, rows-1), max(0, int(a.scroll.Y/228)-1))
@@ -264,10 +268,10 @@ func (a *assetLibrary) view(c *ui.Context) {
 									break
 								}
 								item := filtered[index]
-								ui.Column(c.Key(item.Path)).Width(192).Background(t.Surface).Radius(12).Padding(12).Gap(8).Clip().Children(func() {
+								ui.Column(c.Key(item.Path)).Width(cardW).Background(t.Surface).Radius(12).Padding(12).Gap(8).Clip().Children(func() {
 									ui.Box(c).Height(104).Background(t.Background).Radius(controlRadius).Center().Clip().Children(func() {
 										if bmp := a.thumbnail(item); bmp != nil {
-											ui.Image(c, bmp).MaxWidth(168).MaxHeight(104)
+											ui.Image(c, bmp).MaxWidth(cardW - 24).MaxHeight(104)
 										} else {
 											ui.Text(c, strings.ToUpper(filepath.Ext(item.Path))).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 										}

@@ -1041,7 +1041,6 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			enter.Y = -6
 		} else if chosen && !a.newDocPulse.IsZero() {
 			enter.Y = -6
-			enter.Scale = 0.97
 		}
 		if a.scrolledIn(sp.ID, n.Path, c.Now()) {
 			enter = nil
@@ -1112,7 +1111,6 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	if minus {
 		row.PaddingEnd(8)
 	}
-	a.rowBounce(c, row, place{sp.ID, n.Path})
 	if hovered && !renaming {
 		a.preview.pointer = place{sp.ID, n.Path}
 		// Resting here previews a closed folder's documents, or the
@@ -1824,11 +1822,9 @@ func (a *App) spaceBarGlyph(c *ui.Context, emoji, symbol, image, name string, on
 // "+" whose menu offers both. Spaces of outside files only open files.
 func (a *App) newDocRow(c *ui.Context) {
 	t := c.Theme()
-	pulsing := false
 	if !a.newDocPulse.IsZero() {
 		const pulseDur = 260 * time.Millisecond
 		if rem := pulseDur - c.Now().Sub(a.newDocPulse); rem > 0 {
-			pulsing = true
 			c.After(rem)
 		} else {
 			a.newDocPulse = time.Time{}
@@ -1840,7 +1836,7 @@ func (a *App) newDocRow(c *ui.Context) {
 	}
 	// Match the exact 32-DIP height of the search field beside it.
 	slot := func(row ui.Element) float32 {
-		lit := row.Animate("lit", b2f(row.Hovered() || pulsing), 180*time.Millisecond)
+		lit := row.Animate("lit", b2f(row.Hovered()), 180*time.Millisecond)
 		fill, border := dashedSlotColors(t, lit)
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
 			fr := ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: max(0, r.W-1), H: max(0, r.H-1)}

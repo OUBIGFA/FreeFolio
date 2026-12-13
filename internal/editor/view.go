@@ -289,8 +289,15 @@ type Editor struct {
 	// codeOpen are the long code blocks opened from their fold; codeTall
 	// those whose text, as laid out or estimated, stands taller than the
 	// fold (codefold.go).
-	codeOpen         map[string]bool
-	codeTall         map[string]bool
+	codeOpen map[string]bool
+	codeTall map[string]bool
+	// codeKept are the code blocks the reader opened by hand, which the
+	// host keeps across reads of the document; codeFolds and setCodeFolds
+	// are its (codefold.go).
+	codeKept         map[string]bool
+	codeRestored     bool
+	codeFolds        func() []string
+	setCodeFolds     func([]string)
 	codeScrollX      map[string]float32
 	codeBarDrag      string
 	codeBarGrab      float32
@@ -348,7 +355,6 @@ type Editor struct {
 	scrollGlide     scrollGlideState
 	scrollTrip      scrollTrip
 	unfoldPending   bool
-	taskAnim        map[string]time.Time
 	imageEnter      imageEnterState
 	captionedImages map[string]bool
 	scrollBounds    ui.Rect
@@ -745,6 +751,11 @@ type Options struct {
 	ToggleBookmark func(id string)
 	LabelBookmark  func(id, label string)
 	BookmarkKey    string
+	// CodeFolds, asked once, are the keys (CodeKey) of the code blocks the
+	// reader opened by hand when the document was last read; SetCodeFolds
+	// takes the keys again whenever the reader opens or folds one.
+	CodeFolds    func() []string
+	SetCodeFolds func(keys []string)
 	// Reserved are keys the host handles, which the page does not take
 	// even where it would, as ⌃⌘↑ would move the caret.
 	Reserved []Combo
@@ -879,6 +890,8 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	e.header.pickCover = o.PickCover
 	e.bookmarks.marks, e.bookmarks.toggle, e.bookmarks.label, e.bookmarks.key = o.Bookmarks, o.ToggleBookmark, o.LabelBookmark, o.BookmarkKey
 	e.reserved = o.Reserved
+	e.codeFolds, e.setCodeFolds = o.CodeFolds, o.SetCodeFolds
+	e.restoreCodeFolds()
 	e.copyPlainText = o.CopyPlainText
 	e.loadNoteSection, e.openNoteSection = o.LoadNoteSection, o.OpenNoteSection
 	e.loadImage = o.LoadImage
@@ -2346,27 +2359,14 @@ func (e *Editor) paintHoverControls(p *ui.Painter, bounds ui.Rect, t *ui.Theme) 
 			}
 			icon, label := iconCopy, i18n.T("复制")
 			fg := e.page.Caption
-			scale := float32(1)
 			if copied {
 				icon, label = iconCheck, i18n.T("已复制")
 				fg = t.Accent
-				if elapsed := p.Now().Sub(e.copiedAt); elapsed >= 0 && elapsed < 160*time.Millisecond && !e.reduceMotion {
-					u := float64(elapsed) / float64(160*time.Millisecond)
-					scale = 1 + 0.08*float32(math.Sin(math.Pi*u))
-					p.AnimationFrame()
-				}
 			}
-			drawBtn := func() {
-				p.Icon(icon, ui.Rect{X: r.X + 4, Y: r.Y + 3, W: 16, H: 16}, fg)
-				span := ui.Span{Text: label, Size: 14, Color: fg}
-				_, h := p.MeasureText(0, span)
-				p.RichText(r.X+24, r.Y+(r.H-h)/2, 0, span)
-			}
-			if scale != 1 {
-				p.Transform(ui.Scaling(scale, scale), r.X+r.W/2, r.Y+r.H/2, drawBtn)
-			} else {
-				drawBtn()
-			}
+			p.Icon(icon, ui.Rect{X: r.X + 4, Y: r.Y + 3, W: 16, H: 16}, fg)
+			span := ui.Span{Text: label, Size: 14, Color: fg}
+			_, h := p.MeasureText(0, span)
+			p.RichText(r.X+24, r.Y+(r.H-h)/2, 0, span)
 			if !e.ReadOnly && e.hovered(d.rect, 0) {
 				cr := offset(cutButton(d))
 				cr.Y += ddy
@@ -2577,44 +2577,9 @@ func (e *Editor) paintMarker(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) 
 		boxSize := 16 * z
 		box := ui.Rect{X: x - 24*z, Y: cy - boxSize/2, W: boxSize, H: boxSize}
 		if r.leaf.Block.Checked {
-			scale := float32(1)
-			iconSize := 12 * z
-			revealW := iconSize
-			if !e.printing && !e.reduceMotion && e.taskAnim != nil {
-				if at, ok := e.taskAnim[r.leaf.Block.ID]; ok {
-					if at.IsZero() {
-						at = p.Now()
-						e.taskAnim[r.leaf.Block.ID] = at
-					}
-					elapsed := p.Now().Sub(at)
-					if elapsed >= 0 && elapsed < 200*time.Millisecond {
-						u := float64(elapsed) / float64(200*time.Millisecond)
-						scale = 1 + 0.14*float32(math.Sin(math.Pi*u)*math.Exp(-1.6*u))
-						checkP := min(1, float32(u*1.45))
-						revealW = iconSize * checkP
-						p.AnimationFrame()
-					} else {
-						delete(e.taskAnim, r.leaf.Block.ID)
-					}
-				}
-			}
-			drawChecked := func() {
-				p.Fill(box, pg.Marker.Alpha(0.10), 4*z)
-				p.Stroke(box, pg.Marker, 4*z, max(1, 1.2*z))
-				iconRect := ui.Rect{X: box.X + 2*z, Y: box.Y + 2*z, W: iconSize, H: iconSize}
-				if revealW < iconSize-0.1 {
-					p.Clip(ui.Rect{X: iconRect.X, Y: iconRect.Y, W: max(0.5, revealW), H: iconRect.H}, 0, func() {
-						p.Icon(iconCheck, iconRect, pg.Marker)
-					})
-				} else {
-					p.Icon(iconCheck, iconRect, pg.Marker)
-				}
-			}
-			if scale != 1 {
-				p.Transform(ui.Scaling(scale, scale), box.X+box.W/2, box.Y+box.H/2, drawChecked)
-			} else {
-				drawChecked()
-			}
+			p.Fill(box, pg.Marker.Alpha(0.10), 4*z)
+			p.Stroke(box, pg.Marker, 4*z, max(1, 1.2*z))
+			p.Icon(iconCheck, ui.Rect{X: box.X + 2*z, Y: box.Y + 2*z, W: 12 * z, H: 12 * z}, pg.Marker)
 		} else {
 			p.Fill(box, t.Background, 4*z)
 			p.Stroke(box, pg.TaskBorder, 4*z, max(1, z))
@@ -2708,17 +2673,7 @@ func (e *Editor) toggleTask(at int, x float32) bool {
 	if r == nil {
 		return false
 	}
-	wasChecked := r.leaf.Block.Checked
-	id := r.leaf.Block.ID
-	e.Engine.ToggleTask(id)
-	if !wasChecked && !e.reduceMotion {
-		if e.taskAnim == nil {
-			e.taskAnim = make(map[string]time.Time)
-		}
-		e.taskAnim[id] = time.Time{}
-	} else if e.taskAnim != nil {
-		delete(e.taskAnim, id)
-	}
+	e.Engine.ToggleTask(r.leaf.Block.ID)
 	return true
 }
 

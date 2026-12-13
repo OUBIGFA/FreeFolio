@@ -398,3 +398,42 @@ func TestSelectionBarOneBotPresetEditsSelection(t *testing.T) {
 		t.Fatalf("OneBot state: open=%v scope=%q input=%q", a.qa.open, a.qa.editScope, a.qa.input)
 	}
 }
+
+// A model without file tools answers a change request in text; its answer
+// still gets an Apply button, which turns it into the same reviewed edit
+// any other model makes, applied at once since the click asked for it.
+func TestOneBotTextAnswerFromToolessModelCanBeApplied(t *testing.T) {
+	fake := &scripted{}
+	a, tt := qaApp(t, fake)
+	a.prefs.AI.Connections[0].Models[0].Capabilities.Tools = agent.Unsupported
+	editTestTask(t, a)
+	patch := "*** Begin Patch\n*** Update File: " + a.doc.rel + "\n@@\n-hello world\n+changed world\n*** End Patch"
+	fake.steps = []func(agent.Request) agent.Message{reply("第一段改为：\n\n> changed world"), reply(patch)}
+	spaceID := a.state.ActiveSpace().ID
+	a.qa.ask(spaceID, "请修改第一段", nil)
+	s := a.qa.qaSession(spaceID)
+	turn := s.turns[0]
+	if turn.edit != nil || turn.applyTarget == nil {
+		t.Fatalf("text answer offers no apply: edit=%v target=%v", turn.edit, turn.applyTarget)
+	}
+	if !strings.Contains(fake.reqs[0].System, noToolEditSystem) {
+		t.Fatal("a toolless model is not told how its changes reach the document")
+	}
+	tt.SetSize(1280, 820)
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	qaSettle(t, tt, turn)
+	if err := tt.Click("应用到文档"); err != nil {
+		t.Fatalf("no apply button: %v %q", err, tt.Texts())
+	}
+	if len(fake.reqs) != 2 || !strings.Contains(fake.reqs[1].Messages[0].Text, "> changed world") {
+		t.Fatalf("the answer did not reach the edit: %+v", fake.reqs)
+	}
+	if turn.edit == nil || turn.edit.Instruction != "请修改第一段" {
+		t.Fatalf("no edit on the turn: %+v", turn.edit)
+	}
+	if got := a.doc.ed.Doc.PlainText(); got != "changed world\nkeep this" {
+		t.Fatalf("applied %q, err %q", got, turn.edit.Error)
+	}
+}

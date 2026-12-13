@@ -292,7 +292,7 @@ func (e *Editor) colorSwatches(c *ui.Context, id string, done func()) {
 	if b == nil {
 		return
 	}
-	ui.Row(c).Gap(8).Children(func() {
+	ui.Row(c).Justify(ui.SpaceBetween).Children(func() {
 		for _, tone := range document.CalloutColors {
 			hue := e.calloutHue(tone, t)
 			name := CalloutName(tone)

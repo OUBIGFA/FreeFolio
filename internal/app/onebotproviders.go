@@ -253,6 +253,9 @@ func (ob *qaState) removeAIConnection() {
 	if ref := ob.host.preferences().AI.RenameModel; ref != nil && ref.Connection == id {
 		ob.host.preferences().AI.RenameModel = nil
 	}
+	if ref := ob.host.preferences().AI.ImageModel; ref != nil && ref.Connection == id {
+		ob.host.preferences().AI.ImageModel = nil
+	}
 	ob.host.preferences().AI.Active = ""
 	ob.keyRead = false
 	ob.keyInput = ""
@@ -461,14 +464,19 @@ func (ob *qaState) addManualAIModel() {
 	for i := range c.Models {
 		if c.Models[i].ID == id {
 			c.Models[i].Enabled = true
-			c.Model = id
+			if !agent.IsNonChatMediaModel(c.Protocol, c.Models[i]) {
+				c.Model = id
+			}
 			ob.manualName = ""
 			ob.host.savePrefs()
 			return
 		}
 	}
-	c.Models = append(c.Models, agent.ModelInfo{ID: id, Name: id, Enabled: true, Source: "user"})
-	c.Model = id
+	added := agent.ModelInfo{ID: id, Name: id, Enabled: true, Source: "user"}
+	c.Models = append(c.Models, added)
+	if !agent.IsNonChatMediaModel(c.Protocol, added) {
+		c.Model = id
+	}
 	ob.manualName = ""
 	ob.host.savePrefs()
 }
@@ -489,6 +497,9 @@ func (ob *qaState) clearProviderModels() {
 	}
 	if ref := ob.host.preferences().AI.RenameModel; ref != nil && ref.Connection == conn.ID {
 		ob.host.preferences().AI.RenameModel = nil
+	}
+	if ref := ob.host.preferences().AI.ImageModel; ref != nil && ref.Connection == conn.ID {
+		ob.host.preferences().AI.ImageModel = nil
 	}
 	ob.host.savePrefs()
 }

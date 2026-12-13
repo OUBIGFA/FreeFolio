@@ -218,19 +218,17 @@ func TestCalloutColorCrossFadeAndFindMatchPulse(t *testing.T) {
 		t.Fatalf("callout tone did not settle at target: got=%+v want=%+v", e.motion.callouts[calloutID].icon, targetIcon)
 	}
 
-	// ⌘F match navigation triggers active match pulse and settles cleanly.
+	// Stepping to the next match moves the strong mark with no pulse: the
+	// page asks for no frames once the step settles.
 	tt.Key(ui.Cmd, ui.KeyF)
 	tt.Type("needle")
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if e.find.pulseAt.IsZero() && !e.find.pulsePending {
-		t.Fatal("stepping to next match did not trigger match pulse")
-	}
-	tt.Advance(200 * time.Millisecond)
+	tt.Advance(400 * time.Millisecond)
 	tt.Frame()
-	if !e.find.pulseAt.IsZero() {
-		t.Fatal("match pulse did not clean up after completing")
+	if tt.FramePending() {
+		t.Fatal("stepping to the next match keeps animating")
 	}
 	_ = document.CurrentVersion
 }

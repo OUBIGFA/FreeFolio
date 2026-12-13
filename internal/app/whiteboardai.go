@@ -57,8 +57,10 @@ type whiteboardAIFeature struct {
 }
 
 // The whiteboard's AI nodes run on OneBot's connections: the same
-// providers, keys, ChatGPT sign-ins and model choices, never a separate
-// configuration. Generated pictures and videos are attachments of the
+// providers, keys, ChatGPT sign-ins and enabled models, never a separate
+// configuration. Which model a node uses is the whiteboard's own choice,
+// and OneBot's chat and image models are OneBot's: choosing one on either
+// side never changes the other. Generated pictures and videos are attachments of the
 // board, written with the space's attachment rules.
 
 const boardAISystem = "You are OneBot working inside the user's FreeFolio whiteboard. The user's instruction comes first, then the inputs connected to this node, in order. Answer with the requested content only, without preamble or commentary. Use the language of the instruction unless asked otherwise."
@@ -238,19 +240,12 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 }
 
 // boardAIDefault is the model the role last used, while it still exists,
-// else OneBot's own model for text, else the first that can run it.
+// else the first that can run it. OneBot's choices play no part.
 func (wa *whiteboardAIFeature) boardAIDefault(role whiteboard.AIRole) editor.BoardAIModel {
 	models := wa.boardAIModels(role)
 	if ref, ok := wa.host.preferences().AI.Whiteboard[string(role)]; ok {
 		for _, m := range models {
 			if m.Connection == ref.Connection && m.Model == ref.Model && !m.NeedsDownload && m.Unavailable == "" {
-				return m
-			}
-		}
-	}
-	if c := wa.host.preferences().AI.Current(); c != nil && role == whiteboard.AIText {
-		for _, m := range models {
-			if m.Connection == c.ID && m.Model == c.Model {
 				return m
 			}
 		}
@@ -895,18 +890,47 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	return r, nil
 }
 
-// chatImageTool lets OneBot's conversation make pictures with the image
-// model the whiteboard last used (or the first able one), saved as an
-// attachment of the open document d. It is nil without such a model.
+// oneBotImageModels are the provider image models OneBot's
+// generate_image tool can use: enabled, set up and runnable now.
+func (wa *whiteboardAIFeature) oneBotImageModels() []editor.BoardAIModel {
+	var out []editor.BoardAIModel
+	for _, m := range wa.boardAIModels(whiteboard.AIImage) {
+		if wa.host.preferences().AI.Find(m.Connection) != nil && m.Model != "" && !m.NeedsDownload && m.Unavailable == "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// oneBotImageModel is OneBot's own image model: the one chosen in its
+// settings while it is still available, else the first available.
+func (wa *whiteboardAIFeature) oneBotImageModel() (editor.BoardAIModel, bool) {
+	models := wa.oneBotImageModels()
+	if ref := wa.host.preferences().AI.ImageModel; ref != nil {
+		for _, m := range models {
+			if m.Connection == ref.Connection && m.Model == ref.Model {
+				return m, true
+			}
+		}
+	}
+	if len(models) == 0 {
+		return editor.BoardAIModel{}, false
+	}
+	return models[0], true
+}
+
+// chatImageTool lets OneBot's conversation make pictures with OneBot's own
+// image model (oneBotImageModel), saved as an attachment of the open
+// document d. It is nil without such a model.
 func (wa *whiteboardAIFeature) chatImageTool(d *document) *agent.Tool {
 	if d == nil || d.ed.ReadOnly || d.loadErr != nil {
 		return nil
 	}
-	m := wa.boardAIDefault(whiteboard.AIImage)
-	c := wa.host.preferences().AI.Find(m.Connection)
-	if c == nil || m.Model == "" {
+	m, ok := wa.oneBotImageModel()
+	if !ok {
 		return nil
 	}
+	c := wa.host.preferences().AI.Find(m.Connection)
 	keyring, err := wa.host.readAIKeys()
 	if err != nil {
 		return nil

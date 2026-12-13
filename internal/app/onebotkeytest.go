@@ -188,8 +188,8 @@ func (ob *qaState) testAIKeys(keys ...string) {
 	}
 }
 
-// ensureConnectionActiveModel promotes the first enabled model when conn.Model
-// was cleared or unchecked while other models remain enabled.
+// ensureConnectionActiveModel promotes the first enabled chat model when
+// conn.Model was cleared or unchecked while other models remain enabled.
 func ensureConnectionActiveModel(conn *prefs.AIConnection) {
 	if conn == nil {
 		return
@@ -198,7 +198,7 @@ func ensureConnectionActiveModel(conn *prefs.AIConnection) {
 		return
 	}
 	for i := range conn.Models {
-		if conn.Models[i].Enabled {
+		if conn.Models[i].Enabled && !agent.IsNonChatMediaModel(conn.Protocol, conn.Models[i]) {
 			conn.Model = conn.Models[i].ID
 			return
 		}

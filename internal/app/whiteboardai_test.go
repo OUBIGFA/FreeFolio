@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
@@ -270,5 +271,49 @@ func TestSaveBoardImageCopyKeepsOriginalEncoding(t *testing.T) {
 	got, err := os.ReadFile(dest)
 	if err != nil || !bytes.Equal(got, data) {
 		t.Fatalf("saved a preview rather than original bytes: %v", err)
+	}
+}
+
+// Choosing an image model in a whiteboard node leaves OneBot's image model
+// and chat model alone, and OneBot's choice leaves the whiteboard's alone.
+func TestWhiteboardAndOneBotModelsStayApart(t *testing.T) {
+	model := &scripted{}
+	a, tt := qaApp(t, model)
+	a.prefs.AI.Connections = append(a.prefs.AI.Connections, prefs.AIConnection{ID: "draw", Name: "Draw", Protocol: agent.Media, BaseURL: "http://127.0.0.1:1/v1",
+		Models: []agent.ModelInfo{{ID: "gpt-image-1", Enabled: true}, {ID: "gpt-image-2", Enabled: true}}})
+	tt.Frame()
+	a.newWhiteboard("")
+	tt.Frame()
+	d := a.doc
+	o := a.boardOptionsWith(nil, d)
+	chat := *a.prefs.AI.Current()
+
+	a.prefs.AI.ImageModel = &prefs.AIModelRef{Connection: "draw", Model: "gpt-image-1"}
+	var second editor.BoardAIModel
+	for _, m := range o.AI.Models(whiteboard.AIImage) {
+		if m.Model == "gpt-image-2" {
+			second = m
+		}
+	}
+	o.AI.Remember(whiteboard.AIImage, second)
+	if m, ok := a.boardAI.oneBotImageModel(); !ok || m.Model != "gpt-image-1" {
+		t.Fatalf("OneBot image model followed the whiteboard: %+v", m)
+	}
+	if cur := a.prefs.AI.Current(); cur.ID != chat.ID || cur.Model != chat.Model {
+		t.Fatalf("OneBot chat model changed to %s/%s", cur.ID, cur.Model)
+	}
+	if tool := a.boardAI.chatImageTool(d); tool == nil || !strings.Contains(tool.Spec.Description, "gpt-image-1") {
+		t.Fatal("OneBot's image tool does not use its own model")
+	}
+
+	a.prefs.AI.ImageModel = &prefs.AIModelRef{Connection: "draw", Model: "gpt-image-1"}
+	if got := a.boardAI.boardAIDefault(whiteboard.AIImage); got.Model != "gpt-image-2" {
+		t.Fatalf("whiteboard default followed OneBot: %+v", got)
+	}
+	// A new text node starts with the first model able to run it, not
+	// with whatever OneBot is chatting with.
+	a.prefs.AI.Whiteboard = nil
+	if got := a.boardAI.boardAIDefault(whiteboard.AIText); got.Model == "" {
+		t.Fatal("no text model")
 	}
 }

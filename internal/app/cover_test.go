@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
@@ -155,4 +156,55 @@ func TestCoverSnapshot(t *testing.T) {
 	savePNG(t, filepath.Join(dir, "cover-moving.png"), tt)
 	_, tt = coverApp(t, 3000, 600)
 	savePNG(t, filepath.Join(dir, "cover-wide.png"), tt)
+}
+
+// The cover picker lays its swatches out three to a row and the icon
+// picker its emoji ten to a row, each within the panel: no row drops a
+// cell and leaves an empty strip on the right, and none runs past the edge.
+func TestCoverAndIconPickersFillTheirWidth(t *testing.T) {
+	_, tt := coverApp(t, 800, 400)
+	tt.Move(700, 200)
+	tt.Frame()
+	if err := tt.Click("更换封面"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	row := func(names ...string) []ui.Rect {
+		var out []ui.Rect
+		for _, n := range names {
+			info, ok := tt.Access(n)
+			if !ok {
+				t.Fatalf("no %q among %q", n, tt.Texts())
+			}
+			out = append(out, info.Bounds)
+		}
+		return out
+	}
+	covers := row("封面：晨光", "封面：海", "封面：森林", "封面：暮色")
+	if covers[0].Y != covers[2].Y || covers[3].Y <= covers[0].Y {
+		t.Fatalf("cover swatches not three to a row: %+v", covers)
+	}
+	if err := tt.Click("添加图标"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	remove, ok := tt.Access("移除图标")
+	if !ok {
+		t.Fatal("icon picker not open")
+	}
+	var cells []ui.Rect
+	for _, info := range tt.AccessAll() {
+		if strings.HasPrefix(info.Name, "图标：") && (len(cells) == 0 || info.Bounds.Y == cells[0].Y) {
+			cells = append(cells, info.Bounds)
+		}
+	}
+	if len(cells) != 10 {
+		t.Fatalf("first emoji row has %d cells", len(cells))
+	}
+	// The row ends where the header's trailing button does, at the panel's
+	// padding.
+	end, right := cells[9].X+cells[9].W, remove.Bounds.X+remove.Bounds.W
+	if end > right+0.5 || end < right-4 {
+		t.Fatalf("emoji row ends at %v, the panel's content at %v", end, right)
+	}
 }

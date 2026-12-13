@@ -430,27 +430,14 @@ func (e *Editor) paintMermaidHover(p *ui.Painter, bounds ui.Rect, d decoration, 
 		}
 		icon, label := iconCopy, i18n.T("复制")
 		fg := e.page.Caption
-		scale := float32(1)
 		if copied {
 			icon, label = iconCheck, i18n.T("已复制")
 			fg = t.Accent
-			if elapsed := p.Now().Sub(e.copiedAt); elapsed >= 0 && elapsed < 160*time.Millisecond && !e.reduceMotion {
-				u := float64(elapsed) / float64(160*time.Millisecond)
-				scale = 1 + 0.08*float32(math.Sin(math.Pi*u))
-				p.AnimationFrame()
-			}
 		}
-		drawBtn := func() {
-			p.Icon(icon, ui.Rect{X: cr.X + 4, Y: cr.Y + 4, W: 14, H: 14}, fg)
-			span := ui.Span{Text: label, Size: 13, Color: fg}
-			_, th := p.MeasureText(0, span)
-			p.RichText(cr.X+22, cr.Y+(cr.H-th)/2, 0, span)
-		}
-		if scale != 1 {
-			p.Transform(ui.Scaling(scale, scale), cr.X+cr.W/2, cr.Y+cr.H/2, drawBtn)
-		} else {
-			drawBtn()
-		}
+		p.Icon(icon, ui.Rect{X: cr.X + 4, Y: cr.Y + 4, W: 14, H: 14}, fg)
+		span := ui.Span{Text: label, Size: 13, Color: fg}
+		_, th := p.MeasureText(0, span)
+		p.RichText(cr.X+22, cr.Y+(cr.H-th)/2, 0, span)
 	}
 }
 

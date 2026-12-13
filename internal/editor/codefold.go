@@ -2,7 +2,10 @@ package editor
 
 import (
 	"fmt"
+	"hash/fnv"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
@@ -11,8 +14,9 @@ import (
 )
 
 // A code block taller than codeFoldLines lines shows only its first
-// codeFoldLines lines of height until the reader opens it; the fold is the
-// editing session's and never changes the Markdown. Lines count as they
+// codeFoldLines lines of height until the reader opens it; the fold never
+// changes the Markdown, and the host keeps the blocks opened by hand
+// (CodeFolds). Lines count as they
 // show: a prompt of a few long lines that wrap stands as tall as many
 // short ones, so the height the block lays out to decides, not its
 // newlines. Its toggle sits in a lane of its own at the foot of the block,
@@ -172,6 +176,7 @@ func (e *Editor) ToggleCodeFold(id string) {
 	}
 	if e.codeOpen[id] {
 		delete(e.codeOpen, id)
+		delete(e.codeKept, id)
 		if leaf := e.Engine.LeafAt(e.Caret); leaf.Block.ID == id {
 			e.SetSelection(leaf.Start, leaf.Start)
 		}
@@ -188,8 +193,74 @@ func (e *Editor) ToggleCodeFold(id string) {
 			e.codeOpen = map[string]bool{}
 		}
 		e.codeOpen[id] = true
+		if e.codeKept == nil {
+			e.codeKept = map[string]bool{}
+		}
+		e.codeKept[id] = true
 	}
 	e.ready = false
+	if keys, ok := e.CodeFoldKeys(); ok && e.setCodeFolds != nil {
+		e.setCodeFolds(keys)
+	}
+}
+
+// CodeKey identifies a code block by its language and text, which outlast
+// the block IDs a Markdown file gets anew each time it is read.
+func CodeKey(b *document.Block) string {
+	h := fnv.New64a()
+	h.Write([]byte(b.Language))
+	h.Write([]byte{0})
+	for _, r := range b.Runs {
+		h.Write([]byte(r.Text))
+	}
+	return strconv.FormatUint(h.Sum64(), 36)
+}
+
+// CodeFoldKeys are the keys of the code blocks the reader opened by hand,
+// as their text stands now, sorted. They are known once the blocks kept
+// open last time were restored (CodeFolds).
+func (e *Editor) CodeFoldKeys() ([]string, bool) {
+	if !e.codeRestored {
+		return nil, false
+	}
+	var keys []string
+	for id := range e.codeKept {
+		if b := e.blockByID(id); b != nil && b.Kind == "code" {
+			keys = append(keys, CodeKey(b))
+		}
+	}
+	slices.Sort(keys)
+	return slices.Compact(keys), true
+}
+
+// restoreCodeFolds opens, once, the code blocks the host kept as opened
+// by hand.
+func (e *Editor) restoreCodeFolds() {
+	if e.codeRestored || e.codeFolds == nil {
+		return
+	}
+	e.codeRestored = true
+	keys := e.codeFolds()
+	if len(keys) == 0 {
+		return
+	}
+	var walk func([]*document.Block)
+	walk = func(blocks []*document.Block) {
+		for _, b := range blocks {
+			if b.Kind == "code" && slices.Contains(keys, CodeKey(b)) {
+				if e.codeOpen == nil {
+					e.codeOpen = map[string]bool{}
+				}
+				if e.codeKept == nil {
+					e.codeKept = map[string]bool{}
+				}
+				e.codeOpen[b.ID], e.codeKept[b.ID] = true, true
+				e.ready = false
+			}
+			walk(b.Children)
+		}
+	}
+	walk(e.Doc.Blocks)
 }
 
 // openCodeAtCaret opens the folded code block b when the caret, at local

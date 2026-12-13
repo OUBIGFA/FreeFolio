@@ -206,10 +206,9 @@ type App struct {
 	sidebarDrag     float32
 	winW            float32
 	sessions        map[string]*spaceSession
-	// openDocs are the pinned documents kept open behind the one shown,
-	// and bounce the row springing from a close (opendocs.go).
+	// openDocs are the pinned documents kept open behind the one shown
+	// (opendocs.go).
 	openDocs map[place]*document
-	bounce   bounce
 	// overClose is the row whose minus is under the pointer this frame,
 	// overClosed the one the frame before; it shows no preview.
 	overClose, overClosed place
@@ -335,6 +334,8 @@ type App struct {
 	// places are where loose files were read to (fileplaces.go), read
 	// the first time they are needed.
 	places *filePlaces
+	// codeFolds are the code blocks kept open by hand (codefolds.go).
+	codeFolds *codeFoldStore
 	// undos are toasts that offer to undo a file operation (undo.go).
 	undos []ui.Toast
 	// replace is the find and replace across documents (replace.go).
@@ -682,10 +683,7 @@ func (a *App) closeShownDoc() {
 		return
 	}
 	sp, p := d.space, place{d.space.ID, d.rel}
-	if a.openDocs[p] != nil {
-		delete(a.openDocs, p)
-		a.bounce = bounce{p, a.now}
-	}
+	delete(a.openDocs, p)
 	if !a.showSpaceHome() {
 		return
 	}

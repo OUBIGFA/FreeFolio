@@ -274,6 +274,14 @@ func (e *Editor) headerControls(c *ui.Context) {
 	})
 }
 
+// The pickers are as wide as their grids, padding and popover border, so a
+// row of cells neither runs past the panel's edge nor leaves an empty strip
+// beside it.
+const (
+	iconPickerW  = 10*28 + 9*4 + 2*16 + 2
+	coverPickerW = 3*82 + 2*12 + 2*16 + 2
+)
+
 // headerPopups are the icon's and the cover's pickers.
 func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 	h := &e.header
@@ -292,7 +300,7 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 		if h.iconOpen {
 			x := bounds.X + h.iconRect.X
 			y := bounds.Y + h.iconRect.Y + h.iconRect.H + 6
-			panel := ui.Column(c.Key("page-icons")).Absolute().Left(x).Top(y).Width(318).Padding(16).Gap(12)
+			panel := ui.Column(c.Key("page-icons")).Absolute().Left(x).Top(y).Width(iconPickerW).Padding(16).Gap(12)
 			e.popover(c, panel).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("页面图标")).FontSize(12).TextColor(t.Text).Grow(1)
@@ -324,9 +332,9 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 			})
 		}
 		if h.coverOpen {
-			x := bounds.X + bounds.W - e.rightPadding - 300
+			x := bounds.X + bounds.W - e.rightPadding - coverPickerW
 			y := bounds.Y + h.coverRect.H - e.Scroll.Y + 2
-			panel := ui.Column(c.Key("page-covers")).Absolute().Left(max(8, x)).Top(y).Width(300).Padding(16).Gap(16)
+			panel := ui.Column(c.Key("page-covers")).Absolute().Left(max(8, x)).Top(y).Width(coverPickerW).Padding(16).Gap(16)
 			e.popover(c, panel).Children(func() {
 				ui.Text(c, i18n.T("封面")).FontSize(12).TextColor(t.Text)
 				ui.Row(c).Gap(12).Wrap().Children(func() {

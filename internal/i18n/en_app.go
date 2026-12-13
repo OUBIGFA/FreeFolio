@@ -1098,6 +1098,7 @@ var enApp = map[string]string{
 	"第 %d 行：%v":                "Line %d: %v",
 	"打开时回到上次浏览的位置":             "Reopen Files Where You Left Off",
 	"无法记住文件的浏览位置；%v":           "Could not remember where the file was read to; %v",
+	"无法记住代码块的展开状态；%v":          "Could not remember which code blocks are open; %v",
 	"统计行数和字符数":                 "Count Lines and Characters",
 	"搜索图标":                     "Search icons",
 	"未能找到相关图标":                 "No matching icons found",

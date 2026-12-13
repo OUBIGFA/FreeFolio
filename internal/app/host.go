@@ -650,6 +650,9 @@ func (a *App) selectAIConnection(id string)   { a.qa.selectAIConnection(id) }
 
 func (a *App) chatImageTool(d *document) *agent.Tool { return a.boardAI.chatImageTool(d) }
 
+// oneBotImageModels are the image models OneBot's own image setting offers.
+func (a *App) oneBotImageModels() []editor.BoardAIModel { return a.boardAI.oneBotImageModels() }
+
 // openRecordPeek shows a database record beside its database (OneBot cites
 // records this way).
 func (a *App) openRecordPeek(dbDoc *document, store *database.Store, sp *space.Space, rec *database.Record, mode string) {

@@ -987,3 +987,35 @@ func (ob *qaState) applyOneBotSync(task *oneBotTask, index, only int) error {
 	}
 	return ob.persistOneBotTask(task)
 }
+
+// noToolEditSystem tells a model without file tools how its changes reach
+// the documents, so it never asks the user for write access.
+const noToolEditSystem = "FreeFolio gives you no file tools in this conversation, and the user never needs to grant you write access. When the user asks to change the writable documents, answer with the complete revised text of each passage you change, ready to replace the original. FreeFolio shows an Apply button under your answer that turns it into a reviewed edit of those documents."
+
+// applyAnswerPrompt asks the edit protocol, which every model can follow,
+// to carry out the changes an answer proposes.
+func applyAnswerPrompt(question, answer string) string {
+	return "Apply to the writable files the changes that the assistant's answer below proposes for the user's request. Use the answer's revised wording exactly where it gives it and change nothing else. If the answer proposes no change to these files, make none.\n\nUser request:\n" + question + "\n\nAssistant answer:\n" + answer
+}
+
+// applyQAAnswer turns a conversation answer that made no edit itself, as
+// from a model without file tools, into an edit of the documents the turn
+// could write, through the same review, apply and undo as any OneBot edit.
+// The click is the user's consent, so a change found is applied at once.
+func (ob *qaState) applyQAAnswer(spaceID string, s *qaSession, turn *qaTurn) {
+	task := turn.applyTarget
+	if task == nil || turn.edit != nil {
+		return
+	}
+	turn.applyTarget = nil
+	task.Direct = true
+	task.Parts = turn.parts
+	turn.edit = task
+	// runOneBotEdit takes the composer's attachments; keep the draft's own.
+	draft := ob.attachments
+	ob.attachments = nil
+	ob.runOneBotEdit(task, applyAnswerPrompt(turn.question, turn.answer), 1, false)
+	ob.attachments = draft
+	task.Instruction = turn.question
+	ob.saveOneBotConversation(spaceID, s)
+}

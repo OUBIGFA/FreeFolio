@@ -144,6 +144,7 @@ func (a *App) View(c *ui.Context) {
 			a.documentSaved(d)
 			a.followTitle()
 			a.bookmarks.syncExcerpts(a.doc)
+			a.syncCodeFolds(a.doc)
 		})
 	}
 	for _, n := range a.notices {

@@ -832,7 +832,7 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 		case b.panel == "mermaid":
 			b.mermaidPanel(c, o)
 		case b.panel == "background":
-			ui.Row(c).Gap(12).Children(func() {
+			ui.Row(c).Gap(12).Justify(ui.SpaceBetween).Children(func() {
 				currentBg := strings.ToLower(b.Scene.AppState.ViewBackgroundColor)
 				for _, color := range []string{"#ffffff", "#f8f9fa", "#fff9db", "#e7f5ff", "#f3f0ff", "#000000"} {
 					sw := ui.ButtonBase(c.Key(color)).Size(30, 30).Radius(8).Background(boardColor(color, false)).Border(1, st.border).Focusable().Label(color)

@@ -168,6 +168,9 @@ type document struct {
 	// marks are the document's bookmarks resolved to its blocks
 	// (bookmarks.go).
 	marks docMarks
+	// codeFoldRev is the revision whose open code blocks were kept
+	// (codefolds.go).
+	codeFoldRev uint64
 	// shown keeps the path the title bar shows (shownPath).
 	shown keptPath
 }

@@ -315,6 +315,8 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		},
 		LabelBookmark: func(id, label string) { a.bookmarks.labelBookmark(d.space.ID, d.rel, id, label) },
 		BookmarkKey:   a.cachedBookmarkShortKey(),
+		CodeFolds:     func() []string { return a.keptCodeFolds(d) },
+		SetCodeFolds:  func(keys []string) { a.noteCodeFolds(d, keys) },
 		Reserved:      a.bookmarks.reservedKeys(),
 	}
 	if a.files != nil && d.space == a.files.locations {

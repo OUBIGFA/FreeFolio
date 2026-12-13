@@ -199,6 +199,7 @@ func TestOneBotSettingsRevealKeyAndChooseStrategy(t *testing.T) {
 	if tt.HasText("多 Key 策略") {
 		t.Fatal("one key needs no strategy")
 	}
+	scrollIntoView(tt, "显示 API Key", 1200, 760)
 	if err := tt.Click("显示 API Key"); err != nil {
 		t.Fatal(err)
 	}

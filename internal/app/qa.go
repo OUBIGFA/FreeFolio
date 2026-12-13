@@ -66,6 +66,7 @@ type oneBotHost interface {
 	cachedTree(id string) []*vault.Node
 	chatGPT() *chatGPTState
 	chatImageTool(d *document) *agent.Tool
+	oneBotImageModels() []editor.BoardAIModel
 	clearPicks(anchor string)
 	clock() time.Time
 	consumeDragGrab()
@@ -240,8 +241,12 @@ func (s *qaSession) running() bool {
 
 // qaTurn is a question and what was done to answer it.
 type qaTurn struct {
-	assistant    *prefs.Assistant
-	edit         *oneBotTask
+	assistant *prefs.Assistant
+	edit      *oneBotTask
+	// applyTarget holds the documents the turn could write when its answer
+	// made no edit itself, as a model without file tools answers in text;
+	// applyQAAnswer turns the answer into an edit of them.
+	applyTarget  *oneBotTask
 	model        string
 	finishReason string
 	question     string
@@ -979,6 +984,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		if imageTool != nil && settings.Capabilities.Tools != agent.Unsupported {
 			tools = append(tools, *imageTool)
 		}
+		if editTask != nil && settings.Capabilities.Tools == agent.Unsupported {
+			system += "\n" + noToolEditSystem + "\nWritable paths: " + strings.Join(oneBotEditPaths(oneBotEditFiles(editTask), nil), ", ")
+		}
 		var workspace *agent.EditWorkspace
 		if editTask != nil && settings.Capabilities.Tools != agent.Unsupported {
 			workspace, _ = agent.NewEditWorkspace(oneBotEditFiles(editTask), nil)
@@ -1057,6 +1065,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 					}
 				}
 				ob.saveOneBotConversation(spaceID, s)
+			}
+			if err == nil && !turn.stopped && editTask != nil && turn.edit == nil && strings.TrimSpace(turn.answer) != "" {
+				turn.applyTarget = editTask
 			}
 			if err == nil && !turn.stopped && strings.TrimSpace(turn.answer) != "" {
 				ob.maybeAutoRenameConversation(spaceID, s, settings)

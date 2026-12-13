@@ -30,8 +30,13 @@ type AI struct {
 	// context limit; zero (false) keeps it opt-in while preserving overflow fallback.
 	AutoCompact bool `json:"autoCompact,omitempty"`
 	// Whiteboard holds the connection and model each kind of whiteboard AI
-	// node last used, which new nodes of the kind start with.
+	// node last used, which new nodes of the kind start with. It never
+	// changes OneBot's own choices.
 	Whiteboard map[string]AIModelRef `json:"whiteboard,omitempty"`
+	// ImageModel optionally pins the provider and model OneBot's
+	// generate_image tool uses, apart from the whiteboard's; nil uses the
+	// first enabled image model.
+	ImageModel *AIModelRef `json:"imageModel,omitempty"`
 }
 
 // Assistant is a reusable local role. The connection and document permissions

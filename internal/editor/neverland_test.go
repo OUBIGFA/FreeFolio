@@ -365,7 +365,7 @@ func TestSmoothScrollGlideManualInterruptAndFootnoteFlash(t *testing.T) {
 	}
 }
 
-func TestFocusAfterglowFoldChevronAndTaskBounce(t *testing.T) {
+func TestFocusAfterglowFoldChevronAndTaskCheck(t *testing.T) {
 	e := New("# Section\n\nBody one\n\n- [ ] Ship release")
 	dim := true
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -422,7 +422,7 @@ func TestFocusAfterglowFoldChevronAndTaskBounce(t *testing.T) {
 		t.Fatalf("unfold animation did not settle cleanly: dy=%v fade=%v", e.motion.blocks[bodyID].dy, e.motion.foldFade[bodyID])
 	}
 
-	// Clicking the task checkbox checks it and plays the spring/checkmark animation.
+	// Clicking the task checkbox checks it at once, with no spring.
 	var taskRow row
 	for _, r := range e.rows {
 		if r.leaf.Block.ID == taskID {
@@ -436,14 +436,9 @@ func TestFocusAfterglowFoldChevronAndTaskBounce(t *testing.T) {
 	if !e.Doc.Blocks[2].Checked {
 		t.Fatal("task block not marked Checked")
 	}
-	if _, ok := e.taskAnim[taskID]; !ok {
-		t.Fatal("task checkbox spring animation was not armed")
-	}
 	tt.Frame()
-	tt.Advance(260 * time.Millisecond)
-	tt.Frame()
-	if _, ok := e.taskAnim[taskID]; ok {
-		t.Fatal("task checkbox animation did not finish and clean up")
+	if tt.FramePending() {
+		t.Fatal("checking a task animates")
 	}
 }
 

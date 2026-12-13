@@ -435,6 +435,11 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 		isLast := len(s.turns) > 0 && s.turns[len(s.turns)-1] == turn
 		canRegen := turn.answer != "" || turn.stopped || turn.err != nil || len(turn.steps) > 0
 		ui.Row(c.Key("qa-actions")).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+			if turn.applyTarget != nil && turn.edit == nil {
+				if oneBotApplyButton(c, "apply-answer", i18n.T("应用到文档")).Disabled(s.running()).Clicked() {
+					ob.applyQAAnswer(spaceID, s, turn)
+				}
+			}
 			if turn.answer != "" {
 				copyKey := fmt.Sprintf("acopy-%p", turn)
 				copied := ob.isQACopied(c, copyKey)
