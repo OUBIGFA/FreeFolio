@@ -70,7 +70,10 @@ import (
 // disabled while preserving overflow fallback, so version 38 migrates unchanged.
 // Version 40 adds AI.ImageModel, OneBot's own image model; older versions
 // used the whiteboard's last image model, which seeds it once.
-const CurrentVersion = 40
+// Version 41 adds AIConnection.MediaProtocol, the protocol image and video
+// models of a connection use; empty keeps them on the connection's protocol,
+// so version 40 migrates unchanged.
+const CurrentVersion = 41
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.

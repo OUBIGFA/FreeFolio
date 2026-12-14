@@ -7,7 +7,9 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
+	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
 func setupOneBot(a *App, key string) {
@@ -310,5 +312,35 @@ func TestOneBotAddProviderSwitchesToProviderTab(t *testing.T) {
 	tt.Frame()
 	if a.qa.settingsTab != oneBotModelsTab {
 		t.Fatalf("selecting an existing provider changed settingsTab to %d, want %d", a.qa.settingsTab, oneBotModelsTab)
+	}
+}
+
+// One provider serves conversation and image models: image models appear
+// for image nodes on the media protocol, conversation models stay on chat.
+func TestOneBotProviderRoutesImageModelsToMediaProtocol(t *testing.T) {
+	a, _ := newTestApp(t)
+	setupOneBot(a, "key")
+	conn := a.prefs.AI.Current()
+	conn.MediaProtocol = agent.Media
+	conn.Models = append(conn.Models, agent.ModelInfo{ID: "gpt-image-1", Enabled: true})
+	var image *editor.BoardAIModel
+	for _, m := range a.boardAI.boardAIModels(whiteboard.AIImage) {
+		if m.Model == "gpt-image-1" {
+			image = &m
+		}
+	}
+	if image == nil {
+		t.Fatal("image model missing from image nodes")
+	}
+	for _, m := range a.boardAI.boardAIModels(whiteboard.AIText) {
+		if m.Model == "gpt-image-1" {
+			t.Fatal("image model offered for text nodes")
+		}
+	}
+	if s := a.boardAI.connectionSettings(conn, "gpt-image-1", nil); s.Protocol != agent.Media {
+		t.Fatalf("image model protocol %q", s.Protocol)
+	}
+	if s := a.boardAI.connectionSettings(conn, "test-model", nil); s.Protocol != agent.Chat {
+		t.Fatalf("chat model protocol %q", s.Protocol)
 	}
 }

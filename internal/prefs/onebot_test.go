@@ -117,3 +117,36 @@ func TestOneBotAutoCompactMigratesAndPersists(t *testing.T) {
 		t.Fatalf("autoCompact round trip: %+v err=%v", got.AI, err)
 	}
 }
+
+// A gateway's image and video models use its media protocol, its other
+// models its own protocol, and the choice persists.
+func TestConnectionMediaProtocolRoutesByModel(t *testing.T) {
+	c := AIConnection{ID: "gw", Protocol: agent.Chat, MediaProtocol: agent.Media, Models: []agent.ModelInfo{
+		{ID: "gpt-4.1", Enabled: true},
+		{ID: "gpt-image-1", Enabled: true},
+		{ID: "flux-dev", Enabled: true, Capabilities: agent.Capabilities{Output: []string{"image"}}},
+	}}
+	if c.ProtocolFor("gpt-4.1") != agent.Chat || c.ProtocolFor("gpt-image-1") != agent.Media || c.ProtocolFor("flux-dev") != agent.Media {
+		t.Fatal("models not routed by kind")
+	}
+	if c.GenerationOnly("gpt-4.1") || !c.GenerationOnly("gpt-image-1") {
+		t.Fatal("conversation menus would list the wrong models")
+	}
+	c.MediaProtocol = ""
+	if c.ProtocolFor("gpt-image-1") != agent.Chat {
+		t.Fatal("empty media protocol must keep the connection protocol")
+	}
+	c.Protocol, c.MediaProtocol = agent.Anthropic, agent.Media
+	if c.ProtocolFor("gpt-image-1") != agent.Anthropic {
+		t.Fatal("an incompatible media protocol must be ignored")
+	}
+	s := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	p := &Prefs{AI: AI{Active: "gw", Connections: []AIConnection{{ID: "gw", Name: "Gateway", Protocol: agent.Chat, MediaProtocol: agent.Media}}}}
+	if err := s.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := s.Load()
+	if err != nil || loaded.AI.Connections[0].MediaProtocol != agent.Media {
+		t.Fatalf("media protocol not kept: %v", err)
+	}
+}

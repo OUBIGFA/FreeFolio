@@ -83,6 +83,7 @@ func (ob *qaState) keyTestSettings(c *prefs.AIConnection) (agent.Settings, *agen
 	m, isChat := ob.keyTestModel(c)
 	if m != nil {
 		base.Model = m.ID
+		base.Protocol = c.ProtocolFor(m.ID)
 		base.Capabilities = m.Capabilities
 	} else if c != nil && c.Protocol != agent.Hunyuan3D {
 		base.Model = ""

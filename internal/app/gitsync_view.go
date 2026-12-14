@@ -9,7 +9,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -705,11 +704,8 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 	}
 	available := 0
 	for _, conn := range gs.host.preferences().AI.Connections {
-		if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
-			continue
-		}
 		for _, model := range conn.Models {
-			if model.Enabled && (len(model.Capabilities.Output) == 0 || slices.Contains(model.Capabilities.Output, "text")) {
+			if model.Enabled && !conn.GenerationOnly(model.ID) && (len(model.Capabilities.Output) == 0 || slices.Contains(model.Capabilities.Output, "text")) {
 				available++
 			}
 		}
@@ -721,11 +717,8 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 	settingDetailRow(c, "git-model", i18n.T("OneBot 模型"), note, func() {
 		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			for _, conn := range gs.host.preferences().AI.Connections {
-				if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
-					continue
-				}
 				for _, model := range conn.Models {
-					if !model.Enabled || len(model.Capabilities.Output) > 0 && !slices.Contains(model.Capabilities.Output, "text") {
+					if !model.Enabled || conn.GenerationOnly(model.ID) || len(model.Capabilities.Output) > 0 && !slices.Contains(model.Capabilities.Output, "text") {
 						continue
 					}
 					if m.Item(conn.Name + " / " + model.ID).Checked(cfg.Connection == conn.ID && cfg.Model == model.ID).Chosen() {

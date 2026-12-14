@@ -100,7 +100,7 @@ func (ob *qaState) qaSettings() agent.Settings {
 			q.keys = keys.Keys[c.ID]
 		}
 	}
-	s := agent.Settings{ConnectionID: c.ID, BaseURL: strings.TrimSpace(c.BaseURL), Model: c.Model, APIKeys: slices.Clone(q.keys), KeyStrategy: c.KeyStrategy, Protocol: c.Protocol, Vendor: c.Vendor, Parameters: c.Parameters}
+	s := agent.Settings{ConnectionID: c.ID, BaseURL: strings.TrimSpace(c.BaseURL), Model: c.Model, APIKeys: slices.Clone(q.keys), KeyStrategy: c.KeyStrategy, Protocol: c.ProtocolFor(c.Model), Vendor: c.Vendor, Parameters: c.Parameters}
 	if len(q.keys) > 0 {
 		s.APIKey = q.keys[0]
 	}

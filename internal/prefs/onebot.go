@@ -2,6 +2,7 @@ package prefs
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
@@ -72,14 +73,18 @@ type AIModelRef struct {
 }
 
 type AIConnection struct {
-	ID         string            `json:"id"`
-	Name       string            `json:"name"`
-	Vendor     string            `json:"vendor,omitempty"`
-	Protocol   string            `json:"protocol"`
-	BaseURL    string            `json:"baseURL"`
-	Model      string            `json:"model,omitempty"`
-	Models     []agent.ModelInfo `json:"models,omitempty"`
-	Parameters agent.Parameters  `json:"parameters,omitempty"`
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Vendor   string `json:"vendor,omitempty"`
+	Protocol string `json:"protocol"`
+	// MediaProtocol is the protocol image and video models of this
+	// connection use, as a gateway offering chat and image models behind one
+	// address and key; empty keeps them on Protocol.
+	MediaProtocol string            `json:"mediaProtocol,omitempty"`
+	BaseURL       string            `json:"baseURL"`
+	Model         string            `json:"model,omitempty"`
+	Models        []agent.ModelInfo `json:"models,omitempty"`
+	Parameters    agent.Parameters  `json:"parameters,omitempty"`
 	// KeyStrategy picks among several API keys: agent.KeyRoundRobin,
 	// agent.KeyRandom or agent.KeyFailover. The keys are credentials.
 	KeyStrategy string `json:"keyStrategy,omitempty"`
@@ -101,6 +106,39 @@ func (c *AIConnection) CurrentModel() *agent.ModelInfo {
 		}
 	}
 	return nil
+}
+
+// MediaProtocols are the protocols image and video models of a connection
+// with the given protocol may use instead of it: those sharing its address
+// and keys.
+func MediaProtocols(protocol string) []string {
+	switch protocol {
+	case agent.Chat, agent.Responses:
+		return []string{agent.Media}
+	}
+	return nil
+}
+
+// ProtocolFor is the protocol the model id uses: image and video models
+// take the connection's media protocol when one is set, other models and
+// connections without one take its protocol.
+func (c *AIConnection) ProtocolFor(id string) string {
+	if c.MediaProtocol == "" || !slices.Contains(MediaProtocols(c.Protocol), c.MediaProtocol) {
+		return c.Protocol
+	}
+	for _, m := range c.Models {
+		if m.ID == id && agent.IsNonChatMediaModel(c.Protocol, m) {
+			return c.MediaProtocol
+		}
+	}
+	return c.Protocol
+}
+
+// GenerationOnly reports whether the model id only generates media, so it
+// stays out of conversation menus.
+func (c *AIConnection) GenerationOnly(id string) bool {
+	p := c.ProtocolFor(id)
+	return p == agent.Media || p == agent.Hunyuan3D
 }
 
 // Validate prevents two connections from accidentally sharing credential

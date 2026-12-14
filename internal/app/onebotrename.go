@@ -53,7 +53,7 @@ func (ob *qaState) settingsForModel(connID, modelID string) (agent.Settings, err
 		return agent.Settings{}, errors.New(i18n.T("无法读取设置"))
 	}
 	conn := ob.host.preferences().AI.Find(connID)
-	if conn == nil || conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
+	if conn == nil || conn.GenerationOnly(modelID) {
 		return agent.Settings{}, errRenameModelUnavailable
 	}
 	if conn.Protocol == agent.ChatGPT {
@@ -87,7 +87,7 @@ func (ob *qaState) settingsForModel(connID, modelID string) (agent.Settings, err
 		Model:        modelID,
 		APIKeys:      connKeys,
 		KeyStrategy:  conn.KeyStrategy,
-		Protocol:     conn.Protocol,
+		Protocol:     conn.ProtocolFor(modelID),
 		Vendor:       conn.Vendor,
 		Capabilities: matched.Capabilities,
 	}
@@ -408,9 +408,9 @@ func (ob *qaState) oneBotRenameModelPicker(c *ui.Context) {
 	if ref := ai.RenameModel; ref != nil && ref.Connection != "" && ref.Model != "" {
 		conn := ai.Find(ref.Connection)
 		valid := false
-		if conn != nil && conn.Protocol != agent.Media && conn.Protocol != agent.Hunyuan3D {
+		if conn != nil {
 			for _, m := range conn.Models {
-				if m.ID == ref.Model && m.Enabled && (len(m.Capabilities.Output) == 0 || slices.Contains(m.Capabilities.Output, "text")) {
+				if m.ID == ref.Model && m.Enabled && !conn.GenerationOnly(m.ID) && (len(m.Capabilities.Output) == 0 || slices.Contains(m.Capabilities.Output, "text")) {
 					name := m.ID
 					if conn.Protocol == agent.ChatGPT && m.Name != "" {
 						name = m.Name
@@ -433,12 +433,9 @@ func (ob *qaState) oneBotRenameModelPicker(c *ui.Context) {
 				ob.host.savePrefs()
 			}
 			for _, conn := range ai.Connections {
-				if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
-					continue
-				}
 				var items []agent.ModelInfo
 				for _, model := range conn.Models {
-					if model.Enabled && (len(model.Capabilities.Output) == 0 || slices.Contains(model.Capabilities.Output, "text")) {
+					if model.Enabled && !conn.GenerationOnly(model.ID) && (len(model.Capabilities.Output) == 0 || slices.Contains(model.Capabilities.Output, "text")) {
 						items = append(items, model)
 					}
 				}

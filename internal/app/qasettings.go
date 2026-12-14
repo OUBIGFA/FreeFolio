@@ -366,6 +366,31 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				}
 			}
 		})
+		if media := prefs.MediaProtocols(conn.Protocol); len(media) > 0 {
+			settingsSeparator(c)
+			formRow("media-protocol", "生图协议", func() {
+				protocols := append([]string{""}, media...)
+				labels := make([]string, len(protocols))
+				current := i18n.T("跟随接口协议")
+				for i, p := range protocols {
+					labels[i] = current
+					if p != "" {
+						labels[i] = oneBotProtocolLabel(p)
+					}
+					if p == conn.MediaProtocol {
+						current = labels[i]
+					}
+				}
+				ui.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("生图协议"))
+				for i, label := range labels {
+					if label == current && protocols[i] != conn.MediaProtocol {
+						conn.MediaProtocol = protocols[i]
+						ob.host.savePrefs()
+					}
+				}
+			})
+			ui.Text(c.Key("media-protocol-note"), i18n.T("图片和视频模型自动使用生图协议，其他模型使用接口协议")).FontSize(12).TextColor(t.TextMuted).Padding(0, 0, 12, 0)
+		}
 		if conn.Protocol == agent.Hunyuan3D {
 			ui.Text(c, i18n.T("仅用于白板 3D 生成，运行会发送输入并可能计费")).FontSize(12).TextColor(t.TextMuted)
 		}

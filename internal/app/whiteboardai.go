@@ -203,15 +203,17 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				continue
 			}
 			ok := false
+			// A gateway's image and video models may use its media protocol.
+			protocol := c.ProtocolFor(m.ID)
 			switch role {
 			case whiteboard.AIText:
-				ok = c.Protocol != agent.Media && c.Protocol != agent.Hunyuan3D
+				ok = !c.GenerationOnly(m.ID)
 			case whiteboard.AIImage:
-				ok = agent.SupportsMedia(c.Protocol, c.Vendor, m.Capabilities, agent.MediaImage)
+				ok = agent.SupportsMedia(protocol, c.Vendor, m.Capabilities, agent.MediaImage)
 			case whiteboard.AI3D:
 				ok = c.Protocol == agent.Hunyuan3D && m.ID == "hy-3d-3.6"
 			case whiteboard.AIVideo:
-				ok = agent.SupportsMedia(c.Protocol, c.Vendor, m.Capabilities, agent.MediaVideo)
+				ok = agent.SupportsMedia(protocol, c.Vendor, m.Capabilities, agent.MediaVideo)
 			}
 			if ok {
 				item := editor.BoardAIModel{Connection: c.ID, ConnectionName: c.Name, Model: m.ID, Name: m.Name}
@@ -222,7 +224,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
 				if role == whiteboard.AIImage {
-					item.DefaultSize, item.DefaultAspectRatio = agent.DefaultImageSizing(c.Protocol, c.Vendor, m.ID)
+					item.DefaultSize, item.DefaultAspectRatio = agent.DefaultImageSizing(protocol, c.Vendor, m.ID)
 					if c.Protocol == agent.Gemini && !strings.HasPrefix(strings.TrimPrefix(m.ID, "models/"), "imagen") {
 						item.ImageSizes = agent.GeminiImageSizes(m.ID)
 					}
@@ -269,7 +271,7 @@ func (wa *whiteboardAIFeature) rememberBoardAIModel(role whiteboard.AIRole, m ed
 // connectionSettings are the settings of a connection and model, as
 // qaSettings makes them for OneBot's current one.
 func (wa *whiteboardAIFeature) connectionSettings(c *prefs.AIConnection, model string, keys map[string][]string) agent.Settings {
-	s := agent.Settings{ConnectionID: c.ID, BaseURL: strings.TrimSpace(c.BaseURL), Model: model, KeyStrategy: c.KeyStrategy, Protocol: c.Protocol, Vendor: c.Vendor, Parameters: c.Parameters}
+	s := agent.Settings{ConnectionID: c.ID, BaseURL: strings.TrimSpace(c.BaseURL), Model: model, KeyStrategy: c.KeyStrategy, Protocol: c.ProtocolFor(model), Vendor: c.Vendor, Parameters: c.Parameters}
 	if c.Protocol == agent.ChatGPT {
 		wa.host.chatGPT().ensureChatGPT()
 		s.Vendor, s.BaseURL = "chatgpt", "https://api.openai.com/v1"

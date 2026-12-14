@@ -434,11 +434,8 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 			card.Children(func() {
 				totalModels := 0
 				for _, conn := range ob.host.preferences().AI.Connections {
-					if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
-						continue
-					}
 					for _, m := range conn.Models {
-						if m.Enabled {
+						if m.Enabled && !conn.GenerationOnly(m.ID) {
 							totalModels++
 						}
 					}
@@ -453,12 +450,9 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 					ui.Column(c.Key("groups")).Gap(8).Children(func() {
 						shown := 0
 						for _, conn := range ob.host.preferences().AI.Connections {
-							if conn.Protocol == agent.Media || conn.Protocol == agent.Hunyuan3D {
-								continue
-							}
 							var matches []agent.ModelInfo
 							for _, model := range conn.Models {
-								if !model.Enabled {
+								if !model.Enabled || conn.GenerationOnly(model.ID) {
 									continue
 								}
 								name := model.ID
