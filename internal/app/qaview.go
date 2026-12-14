@@ -432,14 +432,12 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 		if turn.contextNotice != "" {
 			ui.Text(c, turn.contextNotice).FontSize(11.5).TextColor(t.TextMuted)
 		}
+		if turn.editUnavailable && turn.edit == nil {
+			ui.Text(c, i18n.T("当前模型不支持工具调用，不能直接修改文档")).FontSize(11.5).TextColor(t.TextMuted)
+		}
 		isLast := len(s.turns) > 0 && s.turns[len(s.turns)-1] == turn
 		canRegen := turn.answer != "" || turn.stopped || turn.err != nil || len(turn.steps) > 0
 		ui.Row(c.Key("qa-actions")).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
-			if turn.applyTarget != nil && turn.edit == nil {
-				if oneBotApplyButton(c, "apply-answer", i18n.T("应用到文档")).Disabled(s.running()).Clicked() {
-					ob.applyQAAnswer(spaceID, s, turn)
-				}
-			}
 			if turn.answer != "" {
 				copyKey := fmt.Sprintf("acopy-%p", turn)
 				copied := ob.isQACopied(c, copyKey)

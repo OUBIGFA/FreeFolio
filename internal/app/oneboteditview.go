@@ -269,25 +269,25 @@ func (ob *qaState) restartOneBotTask(task *oneBotTask) {
 }
 
 func (ob *qaState) retryOneBotSave(task *oneBotTask, ch *oneBotChange) {
+	// Only the document holding the applied, unsaved change can save it.
+	var d *document
 	for i := range task.Targets {
-		target := &task.Targets[i]
-		if target.ID != ch.TargetID {
-			continue
+		if t := task.Targets[i].doc; task.Targets[i].Path == ch.Path && t != nil && !t.closed.Load() {
+			d = t
+			break
 		}
-		d := target.doc
-		if d == nil || d.closed.Load() {
-			ch.Error = i18n.T("请重新打开文档并检查保存状态")
-			return
-		}
-		if err := d.save(); err != nil {
-			ch.Error = err.Error()
-			return
-		}
-		ch.Status = "saved"
-		ch.Error = ""
-		ob.keepOneBotTask(task)
+	}
+	if d == nil {
+		ch.Error = i18n.T("请重新打开文档并检查保存状态")
 		return
 	}
+	if err := d.save(); err != nil {
+		ch.Error = err.Error()
+		return
+	}
+	ch.Status = "saved"
+	ch.Error = ""
+	ob.keepOneBotTask(task)
 }
 
 func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCandidate) {
@@ -297,16 +297,12 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 		if ch.Status != "saved" && ch.Status != "applied" {
 			continue
 		}
-		if ch.Receipt == nil {
-			if ch.Operation.Kind == "create_document" {
-				if err := ob.revertOneBotCreation(task, ch); err != nil {
-					ch.Error = err.Error()
-				} else {
-					ch.Status = "reverted"
-					ch.Error = ""
-				}
+		if ch.Operation.Kind == "create_document" {
+			if err := ob.revertOneBotCreation(task, ch); err != nil {
+				ch.Error = err.Error()
 			} else {
-				ch.Error = i18n.T("缺少修改恢复记录")
+				ch.Status = "reverted"
+				ch.Error = ""
 			}
 			continue
 		}
@@ -314,51 +310,50 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 			continue
 		}
 		seen[ch.Batch] = true
-		var d *document
-		for j := range task.Targets {
-			target := &task.Targets[j]
-			if target.Path == ch.Path {
-				d = target.doc
-				break
+		var batch []*oneBotChange
+		for _, other := range candidate.Changes {
+			if other.Batch == ch.Batch && (other.Status == "saved" || other.Status == "applied") {
+				batch = append(batch, other)
 			}
 		}
-		if d == nil || d.closed.Load() {
-			if ob.host.openAnywhere(task.SpaceID, ch.Path) {
-				d = ob.host.activeDocument()
-			} else {
-				d = nil
+		fail := func(err error) {
+			for _, other := range batch {
+				other.Error = err.Error()
 			}
 		}
-		if d == nil {
-			ch.Error = i18n.T("找不到原文档")
+		if ch.FileBefore == "" && ch.FileAfter == "" {
+			fail(errors.New(i18n.T("缺少修改恢复记录")))
 			continue
 		}
-		if d.ed.Composing() || d.saving {
-			ch.Error = i18n.T("请先完成输入或等待保存")
+		// Take the change back out of the latest text by the same merge,
+		// in place or in a closed file, keeping edits made since.
+		d, err := ob.oneBotFileDoc(task, ch.Path)
+		if err != nil {
+			fail(err)
+			continue
+		}
+		if d.saving {
+			fail(errors.New(i18n.T("请先完成输入或等待保存")))
 			continue
 		}
 		if disk, err := readFile(d.space, d.rel); err != nil || disk != d.diskText {
-			ch.Error = model.ErrEditConflict.Error()
+			fail(model.ErrEditConflict)
 			continue
 		}
-		if err := d.ed.RevertAI(*ch.Receipt); err != nil {
-			for _, other := range candidate.Changes {
-				if other.Batch == ch.Batch {
-					other.Error = err.Error()
-				}
+		receipt, err := writeOneBotMerge(d, batch, true)
+		if err != nil {
+			fail(err)
+			continue
+		}
+		if receipt != nil {
+			if err := d.save(); err != nil {
+				fail(err)
+				continue
 			}
-			continue
 		}
-		if err := d.save(); err != nil {
-			ch.Error = err.Error()
-			ch.Status = "applied"
-			continue
-		}
-		for _, other := range candidate.Changes {
-			if other.Batch == ch.Batch {
-				other.Status = "reverted"
-				other.Error = ""
-			}
+		for _, other := range batch {
+			other.Status = "reverted"
+			other.Error = ""
 		}
 	}
 	ob.keepOneBotTask(task)

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path"
 	"path/filepath"
@@ -18,17 +19,133 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
-type oneBotApplyDocument struct {
-	doc                *document
-	space              space.Space
-	path, expectedDisk string
-	snapshot           *model.Document
-	changes            []*oneBotChange
+// oneBotMergeConflict reports a proposal whose lines were also changed in
+// the latest document, so it cannot be merged without the user's review.
+type oneBotMergeConflict struct{ path string }
+
+func (e oneBotMergeConflict) Error() string {
+	return fmt.Sprintf(i18n.T("%s 的同一位置已有其他修改，无法自动合并，请重新生成"), e.path)
+}
+func (oneBotMergeConflict) Unwrap() error { return model.ErrEditConflict }
+
+// mergeOneBotChanges merges whole-file proposals into current, or takes them
+// back out of it when revert is set; unrelated edits made meanwhile stay.
+func mergeOneBotChanges(current string, changes []*oneBotChange, revert bool) (string, error) {
+	acc := strings.Split(current, "\n")
+	for i := range changes {
+		ch := changes[i]
+		if revert {
+			ch = changes[len(changes)-1-i]
+		}
+		if ch.FileBefore == "" && ch.FileAfter == "" {
+			return "", model.ErrEditConflict
+		}
+		base, theirs := ch.FileBefore, ch.FileAfter
+		if revert {
+			base, theirs = theirs, base
+		}
+		next, ok := history.Merge3(strings.Split(base, "\n"), acc, strings.Split(theirs, "\n"))
+		if !ok {
+			return "", oneBotMergeConflict{ch.Path}
+		}
+		acc = next
+	}
+	return strings.Join(acc, "\n"), nil
 }
 
-// applyOneBotAsync keeps disk reads, checkpoints and saves off the UI thread.
-// The main thread alone validates live state and mutates document engines.
-func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
+// oneBotFileDoc finds the live document for rel in the task's space, or loads
+// the file without showing it: applying never depends on what is on screen.
+func (ob *qaState) oneBotFileDoc(task *oneBotTask, rel string) (*document, error) {
+	sp := ob.qaSpaceByID(task.SpaceID)
+	if sp == nil {
+		return nil, errors.New(i18n.T("空间已不存在"))
+	}
+	var d *document
+	for _, open := range ob.host.residentDocuments() {
+		if open.space.ID == sp.ID && open.rel == rel && !open.closed.Load() {
+			d = open
+			break
+		}
+	}
+	for i := range task.Targets {
+		if t := task.Targets[i].doc; d == nil && task.Targets[i].Path == rel && t != nil && !t.closed.Load() {
+			d = t
+		}
+	}
+	if d == nil {
+		text, err := readFile(sp, rel)
+		if err != nil {
+			return nil, err
+		}
+		d = openDocument(sp, rel, text, false)
+	}
+	if d.loadErr != nil {
+		return nil, d.loadErr
+	}
+	for i := range task.Targets {
+		if task.Targets[i].Path == rel {
+			task.Targets[i].doc = d
+		}
+	}
+	switch {
+	case d.ed.ReadOnly:
+		return nil, errors.New(i18n.T("文档处于只读状态"))
+	case d.ed.Composing():
+		return nil, errors.New(i18n.T("请先完成输入法输入"))
+	case d.conflict || d.missing:
+		return nil, model.ErrEditConflict
+	}
+	return d, nil
+}
+
+// writeOneBotMerge merges changes into the latest text of d as one undoable
+// native transaction. A nil receipt means the text already had the result.
+func writeOneBotMerge(d *document, changes []*oneBotChange, revert bool) (*model.EditReceipt, error) {
+	merged, err := mergeOneBotChanges(editor.ExportMarkdown(d.ed.Committed()), changes, revert)
+	if err != nil {
+		return nil, err
+	}
+	ops, err := editor.MarkdownFileEdits(d.ed.Committed(), merged)
+	if err != nil || len(ops) == 0 {
+		return nil, err
+	}
+	receipt, err := d.ed.ApplyAI(ops)
+	if err != nil {
+		return nil, err
+	}
+	return &receipt, nil
+}
+
+func oneBotCheckpointText(d *document) (string, error) {
+	if d.isArcmd() {
+		return d.ed.Committed().Encode()
+	}
+	return d.text(), nil
+}
+
+func (ob *qaState) saveOneBotCheckpoint(task *oneBotTask, sp *space.Space, rel string, historyOff bool, content string) error {
+	if !historyOff {
+		_, err := history.SaveMilestone(sp.Root, rel, content, "OneBot "+task.Created.Format("2006-01-02 15:04:05"), time.Now())
+		return err
+	}
+	dir := filepath.Join(ob.host.appConfig().ConfigDir, "onebot", "recovery", task.ID)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return fsutil.WriteFileAtomic(filepath.Join(dir, model.NewID()+path.Ext(rel)), []byte(content), 0600)
+}
+
+type oneBotApplyFile struct {
+	path, checkpoint, expectedDisk string
+	space                          space.Space
+	historyOff                     bool
+	changes                        []*oneBotChange
+}
+
+// applyOneBotCandidate merges the chosen proposals into the latest content of
+// each file, whether it is open, in another tab or closed. Disk checks and
+// checkpoints run off the UI thread; only the UI thread changes documents.
+func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error {
 	if task == nil || task.Running || task.Applying || task.Stopped || index < 0 || index >= len(task.Candidates) {
 		return errors.New(i18n.T("当前方案不能应用"))
 	}
@@ -36,8 +153,9 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 	if !candidate.Complete {
 		return errors.New(i18n.T("模型未完整结束，草稿未应用"))
 	}
-	var jobs []*oneBotApplyDocument
-	byDoc := map[*document]*oneBotApplyDocument{}
+	sync := ob.sync || ob.host.window() == nil
+	var jobs []*oneBotApplyFile
+	byPath := map[string]*oneBotApplyFile{}
 	var creates []*oneBotChange
 	for i, ch := range candidate.Changes {
 		if ch.Status != "pending" || only >= 0 && only != i {
@@ -47,50 +165,29 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 			creates = append(creates, ch)
 			continue
 		}
-		var target *oneBotTarget
-		for j := range task.Targets {
-			if task.Targets[j].ID == ch.TargetID {
-				target = &task.Targets[j]
-				break
-			}
-		}
-		if target == nil {
-			return model.ErrEditConflict
-		}
-		// Loaded history must be rebound explicitly before an async apply; this
-		// prevents a hidden disk load or an unintended second writer here.
-		d := target.doc
-		if d == nil {
-			if !ob.host.openAnywhere(task.SpaceID, target.Path) {
-				return model.ErrEditConflict
-			}
-			var err error
-			d, err = ob.oneBotTargetDoc(task, target)
+		job := byPath[ch.Path]
+		if job == nil {
+			d, err := ob.oneBotFileDoc(task, ch.Path)
 			if err != nil {
 				return err
 			}
-			ch.Operation.Target = target.Target
-		}
-		if d.closed.Load() || d.ed.ReadOnly || d.ed.Composing() || d.conflict || d.missing {
-			return model.ErrEditConflict
-		}
-		if d.saving {
-			return errors.New(i18n.T("文档正在保存，请稍后应用"))
-		}
-		if _, _, err := d.ed.ResolveEdit(ch.Operation.Target); err != nil {
-			return err
-		}
-		job := byDoc[d]
-		if job == nil {
-			copySpace := *d.space
+			if sync {
+				d.waitAsyncSave()
+			} else if d.saving {
+				return errors.New(i18n.T("文档正在保存，请稍后应用"))
+			}
+			content, err := oneBotCheckpointText(d)
+			if err != nil {
+				return err
+			}
+			job = &oneBotApplyFile{path: ch.Path, checkpoint: content, expectedDisk: d.diskText, space: *d.space, historyOff: d.historyOff}
 			if d.space.ExternalFiles != nil {
-				copySpace.ExternalFiles = map[string]string{}
+				job.space.ExternalFiles = map[string]string{}
 				for k, v := range d.space.ExternalFiles {
-					copySpace.ExternalFiles[k] = v
+					job.space.ExternalFiles[k] = v
 				}
 			}
-			job = &oneBotApplyDocument{doc: d, space: copySpace, path: d.rel, expectedDisk: d.diskText, snapshot: d.ed.Committed().Clone()}
-			byDoc[d] = job
+			byPath[ch.Path] = job
 			jobs = append(jobs, job)
 		}
 		job.changes = append(job.changes, ch)
@@ -98,15 +195,42 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 	if len(jobs)+len(creates) == 0 {
 		return errors.New(i18n.T("没有待应用的修改"))
 	}
+	for _, job := range jobs {
+		d, _ := ob.oneBotFileDoc(task, job.path)
+		if _, err := mergeOneBotChanges(editor.ExportMarkdown(d.ed.Committed()), job.changes, false); err != nil {
+			return err
+		}
+	}
 	sp := ob.qaSpaceByID(task.SpaceID)
 	if sp == nil {
 		return model.ErrEditConflict
 	}
 	root := sp.Root
+	bg, onUI := func(f func()) { go f() }, func(f func()) { ob.host.window().Update(f) }
+	if sync {
+		bg, onUI = func(f func()) { f() }, func(f func()) { f() }
+	}
+	save := func(d *document, done func(error)) {
+		if sync {
+			done(d.save())
+			return
+		}
+		d.startAsyncAutosave(func(poll func()) {
+			onUI(func() {
+				poll()
+				err := d.saveErr
+				if err == nil && (d.conflict || d.missing) {
+					err = model.ErrEditConflict
+				}
+				done(err)
+			})
+		})
+	}
 	task.Applying = true
 	task.Error = ""
 	ctx, cancel := context.WithCancel(context.Background())
 	task.cancel = cancel
+	var result error
 	finish := func(err error) {
 		cancel()
 		task.Applying = false
@@ -114,6 +238,7 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 		if err != nil {
 			task.Error = err.Error()
 		}
+		result = err
 		ob.keepOneBotTask(task)
 	}
 	preflight := func() error {
@@ -139,22 +264,7 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 			if disk != job.expectedDisk {
 				return model.ErrEditConflict
 			}
-			content := editor.ExportMarkdown(job.snapshot)
-			if strings.EqualFold(path.Ext(job.path), ".arcmd") {
-				content, err = job.snapshot.Encode()
-				if err != nil {
-					return err
-				}
-			}
-			if !job.doc.historyOff {
-				_, err = history.SaveMilestone(job.space.Root, job.path, content, "OneBot "+task.Created.Format("2006-01-02 15:04:05"), time.Now())
-			} else {
-				dir := filepath.Join(ob.host.appConfig().ConfigDir, "onebot", "recovery", task.ID)
-				if err = os.MkdirAll(dir, 0700); err == nil {
-					err = fsutil.WriteFileAtomic(filepath.Join(dir, model.NewID()+path.Ext(job.path)), []byte(content), 0600)
-				}
-			}
-			if err != nil {
+			if err = ob.saveOneBotCheckpoint(task, &job.space, job.path, job.historyOff, job.checkpoint); err != nil {
 				return err
 			}
 		}
@@ -167,14 +277,10 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 			return
 		}
 		if at >= len(jobs) {
-			if len(creates) == 0 {
-				finish(nil)
-				return
-			}
-			go func() {
+			bg(func() {
 				for _, ch := range creates {
 					if err := ctx.Err(); err != nil {
-						ob.host.window().Update(func() { finish(err) })
+						onUI(func() { finish(err) })
 						return
 					}
 					full, err := vault.Resolve(root, ch.Path)
@@ -185,41 +291,46 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 						err = fsutil.CreateFileAtomic(full, []byte(ch.NewText), 0644)
 					}
 					if err != nil {
-						ob.host.window().Update(func() { ch.Error = err.Error(); finish(err) })
+						onUI(func() { ch.Error = err.Error(); finish(err) })
 						return
 					}
-					ob.host.window().Update(func() { ch.Status = "saved" })
+					onUI(func() { ch.Status = "saved" })
 				}
-				ob.host.window().Update(func() { finish(nil) })
-			}()
+				onUI(func() { finish(nil) })
+			})
 			return
 		}
 		job := jobs[at]
-		d := job.doc
-		if d.closed.Load() || d.rel != job.path || d.ed.ReadOnly || d.ed.Composing() || d.diskText != job.expectedDisk || d.saving {
+		// The user may have switched articles since the click: resolve the
+		// file again and merge into whatever its latest content is.
+		d, err := ob.oneBotFileDoc(task, job.path)
+		if err != nil {
+			finish(err)
+			return
+		}
+		d.waitAsyncSave()
+		if d.diskText != job.expectedDisk {
 			finish(model.ErrEditConflict)
 			return
 		}
-		ops := make([]model.EditOperation, len(job.changes))
-		for i, ch := range job.changes {
-			ops[i] = ch.Operation
-		}
-		receipt, err := d.ed.ApplyAI(ops)
+		receipt, err := writeOneBotMerge(d, job.changes, false)
 		if err != nil {
 			finish(err)
 			return
 		}
 		batch := model.NewID()
-		if task.Receipts == nil {
-			task.Receipts = map[string]*model.EditReceipt{}
+		if receipt != nil {
+			if task.Receipts == nil {
+				task.Receipts = map[string]*model.EditReceipt{}
+			}
+			task.Receipts[batch] = receipt
 		}
-		task.Receipts[batch] = &receipt
 		for _, ch := range job.changes {
 			ch.Status = "applied"
-			ch.Receipt = &receipt
+			ch.Receipt = receipt
 			ch.Batch = batch
 		}
-		// Keep the inverse transaction durable before the autosave can finish.
+		// Keep the inverse record durable before the save can finish.
 		if err := ob.persistOneBotTask(task); err != nil {
 			finish(err)
 			return
@@ -234,48 +345,39 @@ func (ob *qaState) applyOneBotAsync(task *oneBotTask, index, only int) error {
 				}
 			}
 		}
-		d.startAsyncAutosave(func(poll func()) {
-			ob.host.window().Update(func() {
-				poll()
-				if d.saveErr != nil || d.conflict || d.missing {
-					err := d.saveErr
-					if err == nil {
-						err = model.ErrEditConflict
-					}
-					for _, ch := range job.changes {
-						ch.Error = err.Error()
-					}
-					finish(err)
-					return
-				}
+		done := func(err error) {
+			if err != nil {
 				for _, ch := range job.changes {
-					ch.Status = "saved"
-					ch.Error = ""
+					ch.Error = err.Error()
 				}
-				for _, ch := range candidate.Changes {
-					if ch.Status == "pending" && ch.Path == job.path {
-						if target, err := d.ed.RebaseEdit(ch.Operation.Target); err == nil {
-							ch.Operation.Target = target
-						} else {
-							ch.Status = "conflict"
-							ch.Error = err.Error()
-						}
-					}
-				}
-				ob.keepOneBotTask(task)
-				applyNext(at + 1)
-			})
-		})
+				finish(err)
+				return
+			}
+			for _, ch := range job.changes {
+				ch.Status = "saved"
+				ch.Error = ""
+			}
+			ob.keepOneBotTask(task)
+			applyNext(at + 1)
+		}
+		if receipt == nil {
+			done(nil)
+			return
+		}
+		save(d, done)
 	}
-	go func() {
+	bg(func() {
 		err := preflight()
-		ob.host.window().Update(func() {
+		onUI(func() {
 			if err != nil {
 				finish(err)
 				return
 			}
 			applyNext(0)
 		})
-	}()
+	})
+	if sync {
+		return result
+	}
 	return nil
 }

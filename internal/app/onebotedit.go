@@ -33,7 +33,10 @@ type oneBotTarget struct {
 	Target   model.EditTarget `json:"target"`
 	Markdown string           `json:"markdown"`
 	Native   *model.Document  `json:"native"`
-	doc      *document
+	// Base is the whole committed document at capture. Proposals are kept as
+	// whole-file Markdown against it and merged into the latest file text.
+	Base *model.Document `json:"base,omitempty"`
+	doc  *document
 }
 type oneBotChange struct {
 	Batch       string              `json:"batch,omitempty"`
@@ -41,6 +44,8 @@ type oneBotChange struct {
 	Path        string              `json:"path"`
 	Operation   model.EditOperation `json:"operation"`
 	NewText     string              `json:"newText,omitempty"`
+	FileBefore  string              `json:"fileBefore,omitempty"`
+	FileAfter   string              `json:"fileAfter,omitempty"`
 	Explanation string              `json:"explanation,omitempty"`
 	Status      string              `json:"status"`
 	Error       string              `json:"error,omitempty"`
@@ -297,7 +302,7 @@ func makeOneBotTarget(d *document, target model.EditTarget) oneBotTarget {
 	e.SetSelection(a, z)
 	fragment := e.Fragment()
 	fragment.ImportSource = ""
-	captured := oneBotTarget{ID: model.NewID(), Path: d.rel, Target: target, Markdown: editor.ExportMarkdown(fragment), Native: fragment, doc: d}
+	captured := oneBotTarget{ID: model.NewID(), Path: d.rel, Target: target, Markdown: editor.ExportMarkdown(fragment), Native: fragment, Base: d.ed.Committed().Clone(), doc: d}
 	if target.First == target.Last {
 		leaf, _ := e.LeafByID(target.First)
 		switch leaf.Block.Kind {
@@ -341,9 +346,7 @@ func (ob *qaState) oneBotTargetDoc(task *oneBotTask, target *oneBotTarget) (*doc
 	if target.doc != nil && !target.doc.closed.Load() {
 		return target.doc, nil
 	}
-	if target.doc != nil {
-		return nil, model.ErrEditConflict
-	}
+	target.doc = nil
 	// Reopening requires semantic equality with the persisted original target;
 	// Markdown imports assign fresh IDs, so bind only after exact block matching.
 	sp := ob.qaSpaceByID(task.SpaceID)
@@ -799,223 +802,6 @@ func (ob *qaState) persistOneBotTask(t *oneBotTask) error {
 	return fsutil.WriteFileAtomic(filepath.Join(dir, t.ID+".json"), data, 0600)
 }
 
-func (ob *qaState) checkpointOneBot(task *oneBotTask, d *document) error {
-	content := d.text()
-	if strings.EqualFold(path.Ext(d.rel), ".arcmd") {
-		var err error
-		content, err = d.ed.Committed().Encode()
-		if err != nil {
-			return err
-		}
-	}
-	if !d.historyOff {
-		_, err := history.SaveMilestone(d.space.Root, d.rel, content, "OneBot "+task.Created.Format("2006-01-02 15:04:05"), time.Now())
-		return err
-	}
-	dir := filepath.Join(ob.host.appConfig().ConfigDir, "onebot", "recovery", task.ID)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(filepath.Join(dir, model.NewID()+path.Ext(d.rel)), []byte(content), 0600)
-}
-
-func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error {
-	if ob.host.window() != nil && !ob.sync {
-		return ob.applyOneBotAsync(task, index, only)
-	}
-	return ob.applyOneBotSync(task, index, only)
-}
-
-func (ob *qaState) applyOneBotSync(task *oneBotTask, index, only int) error {
-	if task == nil || task.Running || task.Stopped || index < 0 || index >= len(task.Candidates) {
-		return errors.New(i18n.T("当前方案不能应用"))
-	}
-	candidate := task.Candidates[index]
-	if !candidate.Complete {
-		return errors.New(i18n.T("模型未完整结束，草稿未应用"))
-	}
-	var selected []*oneBotChange
-	for i, ch := range candidate.Changes {
-		if (only < 0 || only == i) && ch.Status == "pending" {
-			selected = append(selected, ch)
-		}
-	}
-	if len(selected) == 0 {
-		return errors.New(i18n.T("没有待应用的修改"))
-	}
-	targets := map[string]*oneBotTarget{}
-	for i := range task.Targets {
-		targets[task.Targets[i].ID] = &task.Targets[i]
-	}
-	groups := map[*document][]*oneBotChange{}
-	var order []*document
-	for _, ch := range selected {
-		if ch.Operation.Kind == "create_document" {
-			sp := ob.qaSpaceByID(task.SpaceID)
-			if sp == nil || sp.IsExternal() {
-				return model.ErrEditConflict
-			}
-			full, err := vault.Resolve(sp.Root, ch.Path)
-			if err != nil {
-				return err
-			}
-			if _, err = os.Stat(full); err == nil {
-				return os.ErrExist
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return err
-			}
-			continue
-		}
-		target := targets[ch.TargetID]
-		if target == nil {
-			return model.ErrEditConflict
-		}
-		d, err := ob.oneBotTargetDoc(task, target)
-		if err != nil {
-			return err
-		}
-		if d.closed.Load() || d.ed.Composing() || d.ed.ReadOnly || d.conflict || d.missing {
-			return model.ErrEditConflict
-		}
-		d.waitAsyncSave()
-		disk, err := readFile(d.space, d.rel)
-		if err != nil {
-			return err
-		}
-		if disk != d.diskText {
-			return model.ErrEditConflict
-		}
-		if target.Target.First != ch.Operation.Target.First {
-			ch.Operation.Target = target.Target
-		}
-		if _, _, err = d.ed.ResolveEdit(ch.Operation.Target); err != nil {
-			return err
-		}
-		if _, ok := groups[d]; !ok {
-			order = append(order, d)
-		}
-		groups[d] = append(groups[d], ch)
-	}
-	// All recovery points are durable before the first document changes.
-	for _, d := range order {
-		if err := ob.checkpointOneBot(task, d); err != nil {
-			return err
-		}
-	}
-	if err := ob.persistOneBotTask(task); err != nil {
-		return err
-	}
-	for _, d := range order {
-		changes := groups[d]
-		batch := model.NewID()
-		ops := make([]model.EditOperation, len(changes))
-		for i, ch := range changes {
-			ops[i] = ch.Operation
-		}
-		receipt, err := d.ed.ApplyAI(ops)
-		if err != nil {
-			return err
-		}
-		if task.Receipts == nil {
-			task.Receipts = map[string]*model.EditReceipt{}
-		}
-		task.Receipts[batch] = &receipt
-		for _, ch := range changes {
-			ch.Status = "applied"
-			ch.Receipt = &receipt
-			ch.Batch = batch
-		}
-		if err = ob.persistOneBotTask(task); err != nil {
-			task.Error = err.Error()
-			return err
-		}
-		if err = d.save(); err != nil {
-			for _, ch := range changes {
-				ch.Error = err.Error()
-			}
-			ob.persistOneBotTask(task)
-			return err
-		}
-		for _, ch := range changes {
-			ch.Status = "saved"
-			ch.Error = ""
-		}
-		// Only our accepted transaction may update sibling preconditions.
-		for _, ch := range candidate.Changes {
-			if ch.Status != "pending" || ch.Path != d.rel {
-				continue
-			}
-			if updated, e := d.ed.RebaseEdit(ch.Operation.Target); e == nil {
-				ch.Operation.Target = updated
-			} else {
-				ch.Status = "conflict"
-				ch.Error = e.Error()
-			}
-		}
-	}
-	for _, ch := range selected {
-		if ch.Operation.Kind != "create_document" {
-			continue
-		}
-		sp := ob.qaSpaceByID(task.SpaceID)
-		if sp == nil {
-			return errors.New(i18n.T("空间已不存在"))
-		}
-		full, err := vault.Resolve(sp.Root, ch.Path)
-		if err != nil {
-			return err
-		}
-		if err = os.MkdirAll(filepath.Dir(full), 0755); err != nil {
-			return err
-		}
-		if err = fsutil.CreateFileAtomic(full, []byte(ch.NewText), 0644); err != nil {
-			ch.Error = err.Error()
-			ob.persistOneBotTask(task)
-			return err
-		}
-		ch.Status = "saved"
-	}
-	for i, other := range task.Candidates {
-		if i == index {
-			continue
-		}
-		for _, ch := range other.Changes {
-			if ch.Status == "pending" {
-				ch.Status = "stale"
-			}
-		}
-	}
-	return ob.persistOneBotTask(task)
-}
-
-// noToolEditSystem tells a model without file tools how its changes reach
-// the documents, so it never asks the user for write access.
-const noToolEditSystem = "FreeFolio gives you no file tools in this conversation, and the user never needs to grant you write access. When the user asks to change the writable documents, answer with the complete revised text of each passage you change, ready to replace the original. FreeFolio shows an Apply button under your answer that turns it into a reviewed edit of those documents."
-
-// applyAnswerPrompt asks the edit protocol, which every model can follow,
-// to carry out the changes an answer proposes.
-func applyAnswerPrompt(question, answer string) string {
-	return "Apply to the writable files the changes that the assistant's answer below proposes for the user's request. Use the answer's revised wording exactly where it gives it and change nothing else. If the answer proposes no change to these files, make none.\n\nUser request:\n" + question + "\n\nAssistant answer:\n" + answer
-}
-
-// applyQAAnswer turns a conversation answer that made no edit itself, as
-// from a model without file tools, into an edit of the documents the turn
-// could write, through the same review, apply and undo as any OneBot edit.
-// The click is the user's consent, so a change found is applied at once.
-func (ob *qaState) applyQAAnswer(spaceID string, s *qaSession, turn *qaTurn) {
-	task := turn.applyTarget
-	if task == nil || turn.edit != nil {
-		return
-	}
-	turn.applyTarget = nil
-	task.Direct = true
-	task.Parts = turn.parts
-	turn.edit = task
-	// runOneBotEdit takes the composer's attachments; keep the draft's own.
-	draft := ob.attachments
-	ob.attachments = nil
-	ob.runOneBotEdit(task, applyAnswerPrompt(turn.question, turn.answer), 1, false)
-	ob.attachments = draft
-	task.Instruction = turn.question
-	ob.saveOneBotConversation(spaceID, s)
-}
+// noToolEditSystem tells a model without tool calls that it cannot change
+// documents, so it answers instead of claiming or promising an edit.
+const noToolEditSystem = "This model has no tool calls in FreeFolio, so it cannot read or change files. When the user asks to change a document, give the revised text in the answer and say that editing the document directly needs a model that supports tool calls."

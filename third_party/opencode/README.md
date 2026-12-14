@@ -28,6 +28,9 @@ source hashes are recorded in `third_party/manifests/upstreams.json`.
 - Tool mutations are applied to an isolated snapshot. User acceptance or the
   selected direct-edit mode commits through FreeFolio's document engine, history
   checkpoint and atomic save. Tool output states that files are not yet saved.
+  Accepted changes are merged line by line into the file's latest content, so a
+  closed or switched document still applies, like OpenCode reading the live
+  file at commit time; only overlapping edits are reported as conflicts.
 - The host resolves only the user's selected document paths. Reading references
   does not grant write access. Selection mode exposes only that excerpt under
   its document path. File deletion/rename is parsed by the upstream engine but

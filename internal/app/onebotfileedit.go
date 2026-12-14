@@ -115,6 +115,10 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			}
 			ops = []model.EditOperation{op}
 		}
+		if target.Base == nil {
+			return nil, model.ErrEditConflict
+		}
+		fileBefore := editor.ExportMarkdown(target.Base)
 		for _, op := range ops {
 			t := target
 			if target.Whole || task.Scope == "section" {
@@ -123,15 +127,11 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 				t.Derived = true
 				t.Whole = false
 			}
-			// Bind and validate only changed structures; unrelated edits made
-			// while the model was working do not invalidate the entire file.
-			d, err := ob.oneBotTargetDoc(task, &t)
-			if err != nil {
-				return nil, err
-			}
-			op.Target = t.Target
-			work := model.NewEngine(d.ed.Committed())
-			if _, err = work.ApplyAI([]model.EditOperation{op}); err != nil {
+			// Each change is a whole-file proposal against the captured
+			// document, so applying it later merges into the latest text no
+			// matter which document object or block IDs exist then.
+			work := model.NewEngine(target.Base)
+			if _, err := work.ApplyAI([]model.EditOperation{op}); err != nil {
 				return nil, err
 			}
 			before, after := t.Target.Text, op.Text
@@ -154,7 +154,7 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			if t.Derived {
 				task.Targets = append(task.Targets, t)
 			}
-			c.Changes = append(c.Changes, &oneBotChange{TargetID: t.ID, Path: change.Path, Operation: op, Status: "pending", Diff: history.Diff(strings.Split(strings.TrimRight(before, "\n"), "\n"), strings.Split(strings.TrimRight(after, "\n"), "\n"))})
+			c.Changes = append(c.Changes, &oneBotChange{TargetID: t.ID, Path: change.Path, Operation: op, FileBefore: fileBefore, FileAfter: editor.ExportMarkdown(work.Doc), Status: "pending", Diff: history.Diff(strings.Split(strings.TrimRight(before, "\n"), "\n"), strings.Split(strings.TrimRight(after, "\n"), "\n"))})
 		}
 	}
 	return c, nil

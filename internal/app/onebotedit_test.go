@@ -399,41 +399,93 @@ func TestSelectionBarOneBotPresetEditsSelection(t *testing.T) {
 	}
 }
 
-// A model without file tools answers a change request in text; its answer
-// still gets an Apply button, which turns it into the same reviewed edit
-// any other model makes, applied at once since the click asked for it.
-func TestOneBotTextAnswerFromToolessModelCanBeApplied(t *testing.T) {
+// A model without tool calls only answers: there is no second model pass
+// that turns its text into an edit, and the turn says why nothing changed.
+func TestOneBotToolessModelOnlyAnswers(t *testing.T) {
 	fake := &scripted{}
 	a, tt := qaApp(t, fake)
 	a.prefs.AI.Connections[0].Models[0].Capabilities.Tools = agent.Unsupported
 	editTestTask(t, a)
-	patch := "*** Begin Patch\n*** Update File: " + a.doc.rel + "\n@@\n-hello world\n+changed world\n*** End Patch"
-	fake.steps = []func(agent.Request) agent.Message{reply("第一段改为：\n\n> changed world"), reply(patch)}
+	fake.steps = []func(agent.Request) agent.Message{reply("第一段改为：changed world")}
 	spaceID := a.state.ActiveSpace().ID
+	before := a.doc.text()
 	a.qa.ask(spaceID, "请修改第一段", nil)
-	s := a.qa.qaSession(spaceID)
-	turn := s.turns[0]
-	if turn.edit != nil || turn.applyTarget == nil {
-		t.Fatalf("text answer offers no apply: edit=%v target=%v", turn.edit, turn.applyTarget)
-	}
-	if !strings.Contains(fake.reqs[0].System, noToolEditSystem) {
-		t.Fatal("a toolless model is not told how its changes reach the document")
+	turn := a.qa.qaSession(spaceID).turns[0]
+	if turn.edit != nil || !turn.editUnavailable || !strings.Contains(fake.reqs[0].System, noToolEditSystem) {
+		t.Fatalf("toolless turn: edit=%v unavailable=%v", turn.edit, turn.editUnavailable)
 	}
 	tt.SetSize(1280, 820)
 	a.qa.toggleQA()
 	tt.Frame()
 	tt.Advance(slide)
 	qaSettle(t, tt, turn)
-	if err := tt.Click("应用到文档"); err != nil {
-		t.Fatalf("no apply button: %v %q", err, tt.Texts())
+	if !tt.HasText("当前模型不支持工具调用，不能直接修改文档") || tt.HasText("应用到文档") {
+		t.Fatalf("texts: %q", tt.Texts())
 	}
-	if len(fake.reqs) != 2 || !strings.Contains(fake.reqs[1].Messages[0].Text, "> changed world") {
-		t.Fatalf("the answer did not reach the edit: %+v", fake.reqs)
+	if len(fake.reqs) != 1 || a.doc.text() != before {
+		t.Fatal("a toolless answer reached the document")
 	}
-	if turn.edit == nil || turn.edit.Instruction != "请修改第一段" {
-		t.Fatalf("no edit on the turn: %+v", turn.edit)
+}
+
+// A chat turn with writable documents may search past the plain question
+// budget and still finish its edit instead of stopping with a progress list.
+func TestOneBotChatEditOutlastsQuestionStepBudget(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	editTestTask(t, a)
+	readArgs, _ := json.Marshal(map[string]any{"path": a.doc.rel, "offset": 1, "limit": 20})
+	editArgs, _ := json.Marshal(map[string]string{"path": a.doc.rel, "oldString": "hello", "newString": "changed"})
+	for i := 0; i < agent.DefaultMaxSteps+4; i++ {
+		fake.steps = append(fake.steps, call("read", string(readArgs)))
 	}
-	if got := a.doc.ed.Doc.PlainText(); got != "changed world\nkeep this" {
-		t.Fatalf("applied %q, err %q", got, turn.edit.Error)
+	fake.steps = append(fake.steps, call("edit", string(editArgs)), reply("已修改"))
+	a.qa.ask(a.state.ActiveSpace().ID, "检查全文后修改第一段", nil)
+	turn := a.qa.qaSession(a.state.ActiveSpace().ID).turns[0]
+	if turn.err != nil || turn.edit == nil || len(turn.edit.Candidates) != 1 || len(turn.edit.Candidates[0].Changes) != 1 {
+		t.Fatalf("long edit turn did not finish: err=%v edit=%+v", turn.err, turn.edit)
+	}
+}
+
+// Applying a chat draft after switching to another article must still edit
+// the original file: the draft is merged into its latest content by text,
+// not bound to the document object or block IDs captured at the question.
+func TestOneBotChatDraftAppliesAfterSwitchingArticles(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	editTestTask(t, a)
+	rel := a.doc.rel
+	if err := os.WriteFile(filepath.Join(root(a), "Other.md"), []byte("other\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	editArgs, _ := json.Marshal(map[string]string{"path": rel, "oldString": "hello", "newString": "changed"})
+	fake.steps = []func(agent.Request) agent.Message{call("edit", string(editArgs)), reply("已准备修改")}
+	a.qa.ask(a.state.ActiveSpace().ID, "请修改第一段", nil)
+	turn := a.qa.qaSession(a.state.ActiveSpace().ID).turns[0]
+	if turn.edit == nil {
+		t.Fatalf("no draft: %+v", turn)
+	}
+	original := a.doc
+	a.open("Other.md")
+	a.retireClosedDocuments(original)
+	if a.doc.rel != "Other.md" || !original.closed.Load() {
+		t.Fatalf("switch did not retire the original document: %s %v", a.doc.rel, original.closed.Load())
+	}
+	if err := a.qa.applyOneBotCandidate(turn.edit, 0, -1); err != nil {
+		t.Fatal(err)
+	}
+	disk, err := os.ReadFile(filepath.Join(root(a), rel))
+	if err != nil || !strings.Contains(string(disk), "changed world") || !strings.Contains(string(disk), "keep this") {
+		t.Fatalf("file not edited: %q %v", disk, err)
+	}
+	if a.doc.rel != "Other.md" {
+		t.Fatal("apply navigated away from the current article")
+	}
+	if st := turn.edit.Candidates[0].Changes[0].Status; st != "saved" {
+		t.Fatalf("status %q", st)
+	}
+	a.qa.revertOneBotCandidate(turn.edit, turn.edit.Candidates[0])
+	disk, _ = os.ReadFile(filepath.Join(root(a), rel))
+	if ch := turn.edit.Candidates[0].Changes[0]; ch.Status != "reverted" || !strings.Contains(string(disk), "hello world") || a.doc.rel != "Other.md" {
+		t.Fatalf("revert in closed file: %q %q %q", ch.Status, ch.Error, disk)
 	}
 }

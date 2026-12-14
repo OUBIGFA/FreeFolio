@@ -243,16 +243,15 @@ func (s *qaSession) running() bool {
 type qaTurn struct {
 	assistant *prefs.Assistant
 	edit      *oneBotTask
-	// applyTarget holds the documents the turn could write when its answer
-	// made no edit itself, as a model without file tools answers in text;
-	// applyQAAnswer turns the answer into an edit of them.
-	applyTarget  *oneBotTask
-	model        string
-	finishReason string
-	question     string
-	quotes       []oneBotQuote
-	attachments  []oneBotAttachmentBadge
-	parts        []agent.ContentPart
+	// editUnavailable marks a turn with writable documents whose model has
+	// no tool calls: it can only answer, never change the documents.
+	editUnavailable bool
+	model           string
+	finishReason    string
+	question        string
+	quotes          []oneBotQuote
+	attachments     []oneBotAttachmentBadge
+	parts           []agent.ContentPart
 	// start is the length of the history before the question, to which a
 	// retry rolls it back.
 	start             int
@@ -985,7 +984,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			tools = append(tools, *imageTool)
 		}
 		if editTask != nil && settings.Capabilities.Tools == agent.Unsupported {
-			system += "\n" + noToolEditSystem + "\nWritable paths: " + strings.Join(oneBotEditPaths(oneBotEditFiles(editTask), nil), ", ")
+			system += "\n" + noToolEditSystem
 		}
 		var workspace *agent.EditWorkspace
 		if editTask != nil && settings.Capabilities.Tools != agent.Unsupported {
@@ -1005,6 +1004,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			ContextWindow:   settings.Capabilities.Context,
 			Compaction:      agent.CompactionConfig{Enabled: ob.host.preferences().AI.AutoCompact},
 			EnablePruneTool: settings.Capabilities.Tools != agent.Unsupported,
+		}
+		if workspace != nil {
+			ag.MaxSteps = agent.EditMaxSteps
 		}
 		steps := 0
 		res, err := ag.RunSession(ctx, history, func(e agent.Event) {
@@ -1040,7 +1042,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		if err == nil && workspace != nil && len(workspace.Changes()) > 0 && steps >= agent.DefaultMaxSteps {
+		if err == nil && workspace != nil && len(workspace.Changes()) > 0 && steps >= ag.MaxSteps {
 			err = agent.ErrIncomplete
 		}
 		deliver(func() {
@@ -1066,9 +1068,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 				}
 				ob.saveOneBotConversation(spaceID, s)
 			}
-			if err == nil && !turn.stopped && editTask != nil && turn.edit == nil && strings.TrimSpace(turn.answer) != "" {
-				turn.applyTarget = editTask
-			}
+			turn.editUnavailable = editTask != nil && settings.Capabilities.Tools == agent.Unsupported
 			if err == nil && !turn.stopped && strings.TrimSpace(turn.answer) != "" {
 				ob.maybeAutoRenameConversation(spaceID, s, settings)
 			}
