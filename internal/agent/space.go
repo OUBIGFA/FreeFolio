@@ -183,13 +183,18 @@ type Context struct {
 	// ScopedDoc is true when OneBot is scoped to the single document Open
 	// (plus any files explicitly attached to the turn) rather than the whole space.
 	ScopedDoc bool
-	Now       time.Time
+	// SpaceAccess keeps a scoped document as the focus while the turn may
+	// read and edit every document of the space.
+	SpaceAccess bool
+	Now         time.Time
 }
 
 // Prompt is the system prompt of a question about a space.
 func Prompt(c Context) string {
 	var b strings.Builder
-	if c.ScopedDoc && c.Open != "" {
+	if c.ScopedDoc && c.Open != "" && c.SpaceAccess {
+		fmt.Fprintf(&b, `You answer questions about the FreeFolio document %q in the user's space %q. FreeFolio is a note-taking app; a space is a folder of the user's notes. The document is the focus of the conversation; read, search and edit other documents of the space when the request needs them.`, c.Open, c.Space)
+	} else if c.ScopedDoc && c.Open != "" {
 		fmt.Fprintf(&b, `You answer questions about the attached FreeFolio document %q (%s). FreeFolio is a note-taking app. Only this document and any files explicitly attached to the user's message are in scope for local file access.`, c.Space, c.Open)
 	} else {
 		fmt.Fprintf(&b, `You answer questions about the documents in the user's FreeFolio space %q. FreeFolio is a note-taking app; a space is a folder of the user's notes.`, c.Space)

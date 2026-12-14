@@ -360,7 +360,7 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 }
 
 func (ob *qaState) revertOneBotCreation(task *oneBotTask, ch *oneBotChange) error {
-	sp := ob.qaSpaceByID(task.SpaceID)
+	sp := ob.taskSpace(task)
 	if sp == nil {
 		return errors.New(i18n.T("空间已不存在"))
 	}

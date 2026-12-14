@@ -402,6 +402,9 @@ func (a *App) residentDocuments() []*document {
 	for _, d := range a.openDocs {
 		add(d)
 	}
+	for d := range a.qa.working {
+		add(d)
+	}
 	for _, w := range a.windows {
 		add(w.doc)
 	}

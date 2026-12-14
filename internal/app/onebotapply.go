@@ -56,7 +56,7 @@ func mergeOneBotChanges(current string, changes []*oneBotChange, revert bool) (s
 // oneBotFileDoc finds the live document for rel in the task's space, or loads
 // the file without showing it: applying never depends on what is on screen.
 func (ob *qaState) oneBotFileDoc(task *oneBotTask, rel string) (*document, error) {
-	sp := ob.qaSpaceByID(task.SpaceID)
+	sp := ob.taskSpace(task)
 	if sp == nil {
 		return nil, errors.New(i18n.T("空间已不存在"))
 	}
@@ -201,7 +201,7 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 			return err
 		}
 	}
-	sp := ob.qaSpaceByID(task.SpaceID)
+	sp := ob.taskSpace(task)
 	if sp == nil {
 		return model.ErrEditConflict
 	}
@@ -380,4 +380,35 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		return result
 	}
 	return nil
+}
+
+// holdOneBotDocument keeps d open while a turn works on it, wherever the
+// user goes meanwhile; reopening the file shows this same document.
+func (ob *qaState) holdOneBotDocument(d *document) {
+	if d == nil {
+		return
+	}
+	if ob.working == nil {
+		ob.working = map[*document]int{}
+	}
+	ob.working[d]++
+}
+
+func (ob *qaState) releaseOneBotHold(d *document) {
+	if d == nil || ob.working[d] == 0 {
+		return
+	}
+	if ob.working[d]--; ob.working[d] == 0 {
+		delete(ob.working, d)
+		ob.host.releaseOneBotDocument(d)
+	}
+}
+
+// taskSpace keeps a task working after the user leaves its space or the
+// file browser, whose space a lookup by ID no longer finds.
+func (ob *qaState) taskSpace(t *oneBotTask) *space.Space {
+	if sp := ob.qaSpaceByID(t.SpaceID); sp != nil {
+		return sp
+	}
+	return t.space
 }

@@ -563,6 +563,23 @@ func (a *App) stopOneBotWorkFor(id string) {
 	}
 }
 
+// releaseOneBotDocument saves and closes a document OneBot kept for a turn
+// once nothing else shows or keeps it.
+func (a *App) releaseOneBotDocument(d *document) {
+	for _, r := range a.residentDocuments() {
+		if r == d {
+			return
+		}
+	}
+	if d.dirty() {
+		if err := d.save(); err != nil {
+			a.notify("%s", err.Error())
+			return
+		}
+	}
+	a.retireClosedDocuments(d)
+}
+
 func (a *App) currentLook() spaceLook { return a.look }
 func (a *App) focusMode() bool        { return a.focus }
 func (a *App) libraryOpen() bool      { return a.library.open }

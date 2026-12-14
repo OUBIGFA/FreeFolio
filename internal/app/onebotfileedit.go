@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"path"
 	"strings"
 
@@ -45,7 +47,7 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			if change.Path != task.NewPath || task.NewPath == "" {
 				return nil, errors.New(i18n.T("新文档路径未获指定"))
 			}
-			sp := ob.qaSpaceByID(task.SpaceID)
+			sp := ob.taskSpace(task)
 			if sp == nil || sp.IsExternal() {
 				return nil, errors.New(i18n.T("请在空间中创建文档"))
 			}
@@ -158,4 +160,47 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 		}
 	}
 	return c, nil
+}
+
+// oneBotWorkspaceLoader lets a conversation edit any Markdown document of
+// its space: the first use captures the file on the UI thread, from its
+// open editor or the disk, as a whole-document target of the task.
+func (ob *qaState) oneBotWorkspaceLoader(task *oneBotTask, deliver func(func())) func(context.Context, string) (string, error) {
+	return func(ctx context.Context, rel string) (string, error) {
+		type loaded struct {
+			text string
+			err  error
+		}
+		ch := make(chan loaded, 1)
+		deliver(func() {
+			text, err := ob.loadOneBotEditable(task, rel)
+			ch <- loaded{text, err}
+		})
+		select {
+		case r := <-ch:
+			return r.text, r.err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+}
+
+func (ob *qaState) loadOneBotEditable(task *oneBotTask, rel string) (string, error) {
+	for _, t := range task.Targets {
+		if t.Path == rel && t.Whole {
+			return t.Markdown, nil
+		}
+	}
+	if vault.IsDatabase(rel) || !vault.IsMarkdown(rel) && !strings.EqualFold(path.Ext(rel), ".arcmd") {
+		return "", fmt.Errorf("%s is not a Markdown document; only .md and .arcmd documents of this space can be edited", rel)
+	}
+	extra := ob.captureOneBotEditableDocs(ob.taskSpace(task), []string{rel})
+	if extra == nil {
+		return "", fmt.Errorf("%s cannot be edited: it does not exist, is read-only, is being typed in, or changed on disk", rel)
+	}
+	task.Targets = append(task.Targets, extra.Targets[0])
+	if len(task.Targets) > 1 {
+		task.Scope = "documents"
+	}
+	return extra.Targets[0].Markdown, nil
 }

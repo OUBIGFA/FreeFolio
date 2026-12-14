@@ -453,12 +453,14 @@ func TestOneBotAutoAssociatesOpenDocumentAndSetting(t *testing.T) {
 	if len(model.reqs) < 2 {
 		t.Fatalf("expected tool round-trip, got %d requests", len(model.reqs))
 	}
-	if !strings.Contains(model.reqs[0].System, "Only this document and any files explicitly attached") {
-		t.Fatalf("scoped system prompt missing single-doc guidance:\n%s", model.reqs[0].System)
+	// An editable bound document stays the focus while the turn reaches the
+	// whole space, so it can edit other documents the request touches.
+	if !strings.Contains(model.reqs[0].System, "The document is the focus of the conversation") {
+		t.Fatal("scoped system prompt missing document focus")
 	}
 	toolOut := model.reqs[1].Messages[len(model.reqs[1].Messages)-1].Text
-	if !strings.Contains(toolOut, "Welcome.md") || strings.Contains(toolOut, "Sibling.md") {
-		t.Fatalf("document-scoped list leaked sibling file: %s", toolOut)
+	if !strings.Contains(toolOut, "Welcome.md") || !strings.Contains(toolOut, "Sibling.md") {
+		t.Fatalf("bound editable chat cannot reach the space: %s", toolOut)
 	}
 
 	// Clicking the scope chip switches to whole-space scope.

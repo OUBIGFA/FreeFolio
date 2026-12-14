@@ -21,6 +21,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
+	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
@@ -87,6 +88,7 @@ type oneBotTask struct {
 	Created      time.Time                     `json:"created"`
 	Generation   uint64                        `json:"-"`
 	connectionID string                        `json:"-"`
+	space        *space.Space
 	cancel       context.CancelFunc
 }
 
@@ -95,7 +97,7 @@ func (ob *qaState) captureOneBotTask(scope string) (*oneBotTask, error) {
 	if sp == nil {
 		return nil, errors.New(i18n.T("空间已不存在"))
 	}
-	t := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: scope, Direct: ob.host.preferences().AI.Direct, Created: time.Now()}
+	t := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: scope, Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
 	if scope == "new" {
 		return t, nil
 	}
@@ -216,12 +218,11 @@ func (ob *qaState) captureOneBotTask(scope string) (*oneBotTask, error) {
 	return t, nil
 }
 
-func (ob *qaState) captureOneBotEditableDocs(spaceID string, rels []string) *oneBotTask {
-	sp := ob.qaSpaceByID(spaceID)
+func (ob *qaState) captureOneBotEditableDocs(sp *space.Space, rels []string) *oneBotTask {
 	if sp == nil || len(rels) == 0 {
 		return nil
 	}
-	t := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Direct: ob.host.preferences().AI.Direct, Created: time.Now()}
+	t := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
 	seen := map[string]bool{}
 	for _, rel := range rels {
 		if rel == "" || seen[rel] || (!vault.IsMarkdown(rel) && !strings.EqualFold(path.Ext(rel), ".arcmd")) {
@@ -288,7 +289,7 @@ func (ob *qaState) mergeOneBotEditableAttachments(task *oneBotTask, items []oneB
 	if len(extraRels) == 0 {
 		return
 	}
-	if extra := ob.captureOneBotEditableDocs(task.SpaceID, extraRels); extra != nil {
+	if extra := ob.captureOneBotEditableDocs(ob.taskSpace(task), extraRels); extra != nil {
 		task.Targets = append(task.Targets, extra.Targets...)
 		if len(task.Targets) > 1 {
 			task.Scope = "documents"
@@ -349,7 +350,7 @@ func (ob *qaState) oneBotTargetDoc(task *oneBotTask, target *oneBotTarget) (*doc
 	target.doc = nil
 	// Reopening requires semantic equality with the persisted original target;
 	// Markdown imports assign fresh IDs, so bind only after exact block matching.
-	sp := ob.qaSpaceByID(task.SpaceID)
+	sp := ob.taskSpace(task)
 	if sp == nil {
 		return nil, errors.New(i18n.T("空间已不存在"))
 	}
@@ -612,7 +613,7 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 // Continue from the exact result of the previous edit instead of reusing its
 // obsolete original selection. The earlier task stays in persisted history.
 func (ob *qaState) continueOneBotTask(previous *oneBotTask) (*oneBotTask, error) {
-	next := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: previous.SpaceID, Scope: previous.Scope, Direct: ob.host.preferences().AI.Direct, Created: time.Now(), NewPath: previous.NewPath}
+	next := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: previous.SpaceID, Scope: previous.Scope, Direct: ob.host.preferences().AI.Direct, Created: time.Now(), NewPath: previous.NewPath, space: previous.space}
 	if previous.Selected < 0 || previous.Selected >= len(previous.Candidates) {
 		return nil, model.ErrEditConflict
 	}
@@ -622,7 +623,7 @@ func (ob *qaState) continueOneBotTask(previous *oneBotTask) (*oneBotTask, error)
 			if ch.Operation.Kind != "create_document" || ch.Status != "saved" {
 				continue
 			}
-			sp := ob.qaSpaceByID(previous.SpaceID)
+			sp := ob.taskSpace(previous)
 			if sp == nil {
 				return nil, model.ErrEditConflict
 			}

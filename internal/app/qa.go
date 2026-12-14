@@ -85,6 +85,7 @@ type oneBotHost interface {
 	refreshTree()
 	replaceReferences(old, replacement *document)
 	residentDocuments() []*document
+	releaseOneBotDocument(d *document)
 	resizerTip(c *ui.Context, h ui.Element, hint string)
 	restoreDeleted(it trashbin.Item)
 	savePrefs()
@@ -99,6 +100,9 @@ type oneBotHost interface {
 }
 
 type qaState struct {
+	// working keeps the documents a running turn changes in memory, so the
+	// user may switch files or spaces while OneBot carries on in the background.
+	working             map[*document]int
 	assistantDraft      *prefs.Assistant
 	assistantURL        string
 	assistantURLMode    bool
@@ -957,11 +961,30 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		writableAll = append(writableAll, scopeDoc)
 	}
 	writableAll = append(writableAll, writableRels...)
-	editTask := ob.captureOneBotEditableDocs(spaceID, writableAll)
+	tooled := settings.Capabilities.Tools != agent.Unsupported
+	editTask := ob.captureOneBotEditableDocs(sp, writableAll)
+	if editTask == nil && tooled && inScopeActive {
+		// Bound to a file, as a whiteboard, the turn may still edit the
+		// Markdown documents of its space, loaded when first used.
+		editTask = &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: "documents", Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
+	}
+	// A turn that may edit reaches every document of its space, even when
+	// bound to one file: the bound file stays the focus of the prompt.
+	wholeSpace := editTask != nil && tooled && scopeDoc != ""
+	if wholeSpace {
+		if all := ob.qaSpace(spaceID); all != nil {
+			fs = all
+		}
+	}
 	var imageTool *agent.Tool
+	var held *document
 	if inScopeActive {
 		imageTool = ob.host.chatImageTool(activeDoc)
+		if board != nil || imageTool != nil {
+			held = activeDoc
+		}
 	}
+	ob.holdOneBotDocument(held)
 	run := func() {
 		overview, _ := fs.Overview(6000)
 		tools := agent.SpaceTools(fs)
@@ -975,7 +998,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		} else {
 			tools = append(tools, agent.WebTool())
 		}
-		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", Now: now})
+		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", SpaceAccess: wholeSpace, Now: now})
 		if board != nil && settings.Capabilities.Tools != agent.Unsupported {
 			system += "\n" + boardAgentSystem
 			tools = append(tools, ob.host.boardAgentTools(board, deliver)...)
@@ -990,7 +1013,8 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		if editTask != nil && settings.Capabilities.Tools != agent.Unsupported {
 			workspace, _ = agent.NewEditWorkspace(oneBotEditFiles(editTask), nil)
 			if workspace != nil {
-				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
+				workspace.Load = ob.oneBotWorkspaceLoader(editTask, deliver)
+				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\n" + agent.SpaceWritable + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
 				tools = workspace.Tools(tools)
 			}
 		}
@@ -1049,6 +1073,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			if res.LastContextTokens > 0 {
 				s.contextTokens = res.LastContextTokens
 			}
+			defer ob.releaseOneBotHold(held)
 			ob.finishQAResult(s, turn, userMsg, res, err)
 			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && len(workspace.Changes()) > 0 && turn.finishReason == "stop" {
 				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes()})

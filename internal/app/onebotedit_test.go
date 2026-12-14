@@ -8,10 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
+	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
 func TestOneBotFilePatchAllowsPartialReviewAndKeepsUnrelatedEdits(t *testing.T) {
@@ -487,5 +490,87 @@ func TestOneBotChatDraftAppliesAfterSwitchingArticles(t *testing.T) {
 	disk, _ = os.ReadFile(filepath.Join(root(a), rel))
 	if ch := turn.edit.Candidates[0].Changes[0]; ch.Status != "reverted" || !strings.Contains(string(disk), "hello world") || a.doc.rel != "Other.md" {
 		t.Fatalf("revert in closed file: %q %q %q", ch.Status, ch.Error, disk)
+	}
+}
+
+// A chat bound to the current file may edit other documents of its space,
+// and the turn carries on when the user switches files meanwhile.
+func TestOneBotBoundChatEditsOtherDocumentsInBackground(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	editTestTask(t, a)
+	rel := a.doc.rel
+	spaceID := a.state.ActiveSpace().ID
+	if err := os.WriteFile(filepath.Join(root(a), "Other.md"), []byte("old entry\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.qa.scopeSpace, a.qa.scopeDoc = spaceID, rel
+	original := a.doc
+	otherArgs, _ := json.Marshal(map[string]string{"path": "Other.md", "oldString": "old entry", "newString": "moved away"})
+	selfArgs, _ := json.Marshal(map[string]string{"path": rel, "oldString": "hello", "newString": "changed"})
+	fake.steps = []func(agent.Request) agent.Message{
+		func(r agent.Request) agent.Message {
+			a.open("Other.md")
+			a.retireClosedDocuments(original)
+			return call("edit", string(otherArgs))(r)
+		},
+		call("edit", string(selfArgs)),
+		reply("已移动条目"),
+	}
+	a.qa.ask(spaceID, "把条目移出 Other.md", nil)
+	turn := a.qa.qaSession(spaceID).turns[0]
+	if turn.err != nil || turn.edit == nil || len(turn.edit.Candidates[0].Changes) != 2 {
+		t.Fatalf("cross-document draft: err=%v edit=%+v steps=%d", turn.err, turn.edit, len(turn.steps))
+	}
+	if err := a.qa.applyOneBotCandidate(turn.edit, 0, -1); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := os.ReadFile(filepath.Join(root(a), "Other.md"))
+	self, _ := os.ReadFile(filepath.Join(root(a), rel))
+	if !strings.Contains(string(other), "moved away") || !strings.Contains(string(self), "changed world") {
+		t.Fatalf("files: %q %q", other, self)
+	}
+}
+
+// Whiteboard tools keep working on the board after the user leaves it; the
+// board is saved and released when the turn ends.
+func TestOneBotBoardToolsContinueAfterSwitching(t *testing.T) {
+	fake := &scripted{}
+	a, tt := qaApp(t, fake)
+	raw, _ := whiteboard.NewScene().Encode()
+	if err := vault.Write(root(a), "Plan.excalidraw", raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root(a), "Other.md"), []byte("other\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("Plan.excalidraw")
+	for i := 0; i < 50 && (a.doc.board == nil || a.doc.boardLoading); i++ {
+		tt.Frame()
+		tt.Advance(20 * time.Millisecond)
+	}
+	board := a.doc
+	if board.board == nil || board.ed.ReadOnly {
+		t.Fatal("board not loaded")
+	}
+	args, _ := json.Marshal(map[string]string{"text": "后台卡片"})
+	fake.steps = []func(agent.Request) agent.Message{
+		func(r agent.Request) agent.Message {
+			a.open("Other.md")
+			a.retireClosedDocuments(board)
+			return call("board_add_card", string(args))(r)
+		},
+		reply("已添加"),
+	}
+	a.qa.ask(a.state.ActiveSpace().ID, "添加一张卡片", nil)
+	turn := a.qa.qaSession(a.state.ActiveSpace().ID).turns[0]
+	if turn.err != nil || len(turn.steps) != 1 || turn.steps[0].failed {
+		t.Fatalf("board tool failed after switching: %v %+v", turn.err, turn.steps)
+	}
+	disk, _ := os.ReadFile(filepath.Join(root(a), "Plan.excalidraw"))
+	if !strings.Contains(string(disk), "后台卡片") || !board.closed.Load() || len(a.qa.working) != 0 {
+		t.Fatalf("board not saved and released: closed=%v working=%d", board.closed.Load(), len(a.qa.working))
 	}
 }
