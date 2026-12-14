@@ -737,8 +737,14 @@ func TestNavigationListFollowsSidebarFolderAndAllFolders(t *testing.T) {
 		}
 	}
 
-	a.navigation.selectFolder(".")
+	// The space's name in the sidebar lists the root folder.
+	if err := tt.Click(sp.Name); err != nil {
+		t.Fatal(err)
+	}
 	settle(tt)
+	if a.navigation.folder != "." || sp.NoteListFolder != "." {
+		t.Fatalf("space name click: folder %q, saved %q, want root", a.navigation.folder, sp.NoteListFolder)
+	}
 	if len(a.navigation.items) == 0 {
 		t.Fatal("expected root notes under root filter")
 	}

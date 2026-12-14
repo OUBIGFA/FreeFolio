@@ -905,8 +905,7 @@ func (a *App) syncTray() {
 	if a.tray != nil || a.win == nil {
 		return
 	}
-	// The tray icon brings the window back as it was left, or at the
-	// space's home page, as a launch does.
+	// The tray icon brings the window back as it was left.
 	show := func() {
 		a.win.Update(a.prepareWindowReopen)
 		if a.win.IsMinimized() {

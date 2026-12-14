@@ -590,6 +590,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 	}
 	ink := t.Text
 	collapsed := sp.PinsCollapsed
+	titled := false
 	h.Children(func() {
 		icon := ui.Box(c.Key("header-icon")).Size(26, 26).Margin(0, 0, 0, 8).Center()
 		if live && hasPins {
@@ -641,6 +642,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			name.Children(func() {
 				ui.Text(c, sp.Name).FontSize(15).FontWeight(600).TextColor(ink).SingleLine().MinWidth(0)
 			})
+			titled = true
 		}
 		if live && !sp.IsExternal() {
 			if iconButton(c, "jump-folder", iconFolderOpen, i18n.T("目录速跳"), i18n.T("目录速跳"), false).Size(24, 24).Clicked() {
@@ -676,6 +678,15 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 	})
 	if !live {
 		return
+	}
+	// A click on the space's name, outside the header's buttons, lists the
+	// root folder in the note list; the header keeps its menu and drops.
+	if titled {
+		h.Cursor(ui.CursorPointer)
+	}
+	if titled && h.Clicked() {
+		a.navigation.selectFolder(".")
+		a.navigation.tagsMode = false
 	}
 	h.ContextMenu(func(m *ui.Menu) { a.listMenu(m, sp) })
 	if f := &a.spaceForm; f.open && f.id == sp.ID && f.edit == "theme" {

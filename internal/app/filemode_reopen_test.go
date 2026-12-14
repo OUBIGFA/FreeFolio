@@ -41,16 +41,23 @@ func TestReopenWindowRetainsOpenFileTabs(t *testing.T) {
 	}
 }
 
-func TestReopenWindowStillHonorsSpaceHome(t *testing.T) {
+func TestReopenWindowKeepsPlaceDespiteSpaceHome(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.prefs.StartAtHome = true
-	a.prefs.Files.KeepOpen = true
+	doc := a.doc
+	if doc == nil {
+		t.Fatal("test app has no open document")
+	}
+	a.prepareWindowReopen()
+	if a.doc != doc {
+		t.Fatal("reopening from the tray went to the space home")
+	}
 	if !a.openSystemFile(externalFile(t, "Loose.md", "# Loose\n")) {
 		t.Fatal("open")
 	}
-	a.closeFileTab(a.fileTabShown())
+	files, loose := a.files, a.doc
 	a.prepareWindowReopen()
-	if a.files != nil || a.doc != nil {
-		t.Fatal("space home preference ignored")
+	if a.files != files || a.doc != loose {
+		t.Fatal("reopening from the tray left the file browser")
 	}
 }

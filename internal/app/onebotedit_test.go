@@ -574,3 +574,56 @@ func TestOneBotBoardToolsContinueAfterSwitching(t *testing.T) {
 		t.Fatalf("board not saved and released: closed=%v working=%d", board.closed.Load(), len(a.qa.working))
 	}
 }
+
+// With no editable current document, as on the home page or a locked page,
+// a chat still edits the space's documents, named by an absolute path too.
+func TestOneBotChatEditsSpaceWithoutEditableDocument(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	full := filepath.Join(root(a), "writing", "Target.md")
+	if err := os.MkdirAll(filepath.Dir(full), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte("old entry\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.doc.ed.ReadOnly = true
+	a.doc = nil // the space home page shows no document
+	args, _ := json.Marshal(map[string]string{"path": full, "oldString": "old entry", "newString": "moved here"})
+	fake.steps = []func(agent.Request) agent.Message{call("edit", string(args)), reply("已迁移")}
+	spaceID := a.state.ActiveSpace().ID
+	a.qa.ask(spaceID, "迁移到 Target", nil)
+	turn := a.qa.qaSession(spaceID).turns[0]
+	if turn.err != nil || turn.edit == nil || len(turn.steps) != 1 || turn.steps[0].failed {
+		t.Fatalf("no write access: err=%v edit=%v steps=%+v", turn.err, turn.edit, turn.steps)
+	}
+	if err := a.qa.applyOneBotCandidate(turn.edit, 0, -1); err != nil {
+		t.Fatal(err)
+	}
+	if disk, _ := os.ReadFile(full); !strings.Contains(string(disk), "moved here") {
+		t.Fatalf("not written: %q", disk)
+	}
+}
+
+// Edits made before the step limit stay as a draft to review, never applied
+// directly, instead of being lost.
+func TestOneBotStepLimitKeepsDraftForReview(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	a.prefs.AI.Direct = true
+	editTestTask(t, a)
+	editArgs, _ := json.Marshal(map[string]string{"path": a.doc.rel, "oldString": "hello", "newString": "changed"})
+	readArgs, _ := json.Marshal(map[string]any{"path": a.doc.rel, "offset": 1, "limit": 5})
+	fake.steps = []func(agent.Request) agent.Message{call("edit", string(editArgs))}
+	for i := 0; i < agent.EditMaxSteps; i++ {
+		fake.steps = append(fake.steps, call("read", string(readArgs)))
+	}
+	fake.steps = append(fake.steps, reply("未完成"))
+	before := a.doc.text()
+	a.qa.ask(a.state.ActiveSpace().ID, "全部整理", nil)
+	turn := a.qa.qaSession(a.state.ActiveSpace().ID).turns[0]
+	if turn.err != nil || turn.edit == nil || turn.edit.Candidates[0].Changes[0].Status != "pending" || a.doc.text() != before {
+		t.Fatalf("partial draft: err=%v edit=%+v", turn.err, turn.edit)
+	}
+}

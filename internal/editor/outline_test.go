@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -261,5 +262,43 @@ func TestOutlineNoRedundantTooltipAndScrollbarClearsRows(t *testing.T) {
 	right := img.RGBAAt(int(titleRow.X+titleRow.W-4), int(titleRow.Y+titleRow.H-4))
 	if right != mid {
 		t.Fatalf("active outline pill near right edge = %+v != interior %+v; scrollbar overlaps pill", right, mid)
+	}
+}
+
+// Over a cover the outline stands on a backing of the page's color, so its
+// entries are as legible as on the plain page.
+func TestOutlineBackingOverCover(t *testing.T) {
+	for _, cover := range []bool{false, true} {
+		t.Run(fmt.Sprintf("cover=%t", cover), func(t *testing.T) {
+			e := New("# Title\n\n## Second\n\n## Third\n\n" + strings.Repeat("Body text.\n\n", 40))
+			if cover {
+				e.Engine.SetCover("gradient:" + document.CoverGradients[0])
+			}
+			open := true
+			var bg ui.Color
+			tt := ui.NewTester(func(c *ui.Context) {
+				w, _ := c.Size()
+				bg = c.Theme().Background
+				View(c, e, Options{Width: w, Theme: c.Theme(), Outline: open, SetOutline: func(v bool) { open = v }})
+			}, 1600, 700)
+			tt.Frame()
+			tt.Frame()
+			tt.Frame()
+			row, ok := tt.Find("跳到 Second")
+			if !ok {
+				t.Fatal("missing outline row")
+			}
+			if cover && row.Y+row.H > e.header.coverRect.H {
+				t.Fatalf("row %v is not over the cover %v", row, e.header.coverRect)
+			}
+			// Left of the row's text, beside its first letter.
+			px := tt.Image().RGBAAt(int(row.X+3), int(row.Y+row.H/2))
+			want := [3]uint8{bg.R, bg.G, bg.B}
+			for i, got := range [3]uint8{px.R, px.G, px.B} {
+				if d := int(got) - int(want[i]); d < -2 || d > 2 {
+					t.Fatalf("outline row stands on %v, want page color %v", px, want)
+				}
+			}
+		})
 	}
 }

@@ -67,6 +67,9 @@ type outlineState struct {
 	// the drag goes on (outlineList).
 	list     ui.ScrollState
 	dragging string
+	// listEnd is where the entries ended in the last frame, in window
+	// coordinates, within the list's box: the backing over a cover reaches it.
+	listEnd float32
 	// panelHovered is whether the pointer was over the floating panel in
 	// the last frame, which keeps the panel open as it leaves the rail.
 	panelHovered bool
@@ -293,6 +296,9 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 		target = 1
 	}
 	shown := pane.Animate("outline-open", target, outlineSlide)
+	// Over a cover the outline stands on a backing of the page's color, so
+	// its entries stay legible on any picture; past the cover it blends in.
+	covered := e.header.coverRect.H > 0
 	if shown < 1 {
 		open := ui.ButtonBase(c.Key("outline-open")).Absolute().Right(barWidth+24).Top(s.buttonTop).Size(28, 28).Radius(8).Center().
 			Label(i18n.T("展开目录")).Tooltip(i18n.T("展开目录")).KeepFocus().Cursor(ui.CursorPointer).Opacity(1 - shown)
@@ -300,9 +306,12 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 			open.Left(barWidth + 24)
 		}
 		color := t.Text.Alpha(.55)
-		if open.Hovered() {
-			open.Background(t.Text.Alpha(.06))
+		switch {
+		case open.Hovered():
+			open.Background(t.Background.Mix(t.Text, .06))
 			color = t.Text.Alpha(.85)
+		case covered:
+			open.Background(t.Background)
 		}
 		open.Children(func() { ui.Icon(c, e.outlineToggleIcon(true)).FontSize(18).TextColor(color) })
 		if open.Clicked() {
@@ -317,6 +326,13 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	bottom := float32(16)
 	if e.scrollEndsShown() {
 		bottom += scrollEndsH + 16
+	}
+	if top := s.buttonTop - 8; covered && s.listEnd > 0 {
+		backing := ui.Box(c.Key("outline-backing")).Absolute().Right(barWidth + 4).Top(top).Width(s.width - 12).
+			Height(max(0, s.listEnd-pane.LayoutBounds().Y-top)).Radius(12).Background(t.Background).Opacity(shown)
+		if s.left {
+			backing.Left(barWidth + 8)
+		}
 	}
 	panel := ui.Column(c.Key("outline")).Absolute().Right(barWidth).Top(0).Width(s.width).Height(e.viewport).
 		Padding(s.buttonTop, scrollbarGutter, bottom, 20).Gap(12).Opacity(shown)
@@ -529,7 +545,9 @@ func (e *Editor) outlineList(c *ui.Context) {
 		}
 	}
 	dragging := ""
-	ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(outlineRowGap).TrackScroll(&s.list).Children(func() {
+	var tail ui.Element
+	scroll := ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(outlineRowGap).TrackScroll(&s.list)
+	scroll.Children(func() {
 		// Keep the offscreen drag source at its original keyed position, with
 		// spacers for everything between it and the visible rows.
 		cursor := 0
@@ -613,8 +631,14 @@ func (e *Editor) outlineList(c *ui.Context) {
 			})
 		}
 		e.bookmarkSection(c)
+		tail = ui.Box(c.Key("outline-tail"))
 	})
 	s.dragging = dragging
+	box := scroll.LayoutBounds()
+	if end := min(tail.LayoutBounds().Y, box.Y+box.H); end != s.listEnd {
+		s.listEnd = end
+		c.After(0)
+	}
 }
 
 func (e *Editor) outlineMathRow(item outlineItem, weight int) *outlineMathLayout {

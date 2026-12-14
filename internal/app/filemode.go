@@ -254,12 +254,9 @@ func (a *App) wheelFileTab(f *fileSession, ev ui.InputEvent) bool {
 }
 
 // Reopening a tray-resident window should not resurrect an empty file browser.
-// Live tabs keep their existing behavior; the user's home preference still wins.
+// Otherwise the window comes back as it was left: FreeFolio never quit, so the
+// home page preference (StartAtHome) waits for the next launch.
 func (a *App) prepareWindowReopen() {
-	if a.prefs.StartAtHome {
-		a.showSpaceHome()
-		return
-	}
 	if a.files != nil && len(a.files.order) == 0 {
 		a.leaveFileMode()
 	}

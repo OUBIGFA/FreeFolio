@@ -963,9 +963,10 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	writableAll = append(writableAll, writableRels...)
 	tooled := settings.Capabilities.Tools != agent.Unsupported
 	editTask := ob.captureOneBotEditableDocs(sp, writableAll)
-	if editTask == nil && tooled && inScopeActive {
-		// Bound to a file, as a whiteboard, the turn may still edit the
-		// Markdown documents of its space, loaded when first used.
+	if editTask == nil && tooled {
+		// With no editable current document, as on the home page or by a
+		// whiteboard, the turn may still edit the Markdown documents of its
+		// space, loaded when first used.
 		editTask = &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: "documents", Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
 	}
 	// A turn that may edit reaches every document of its space, even when
@@ -1014,6 +1015,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			workspace, _ = agent.NewEditWorkspace(oneBotEditFiles(editTask), nil)
 			if workspace != nil {
 				workspace.Load = ob.oneBotWorkspaceLoader(editTask, deliver)
+				workspace.Root = sp.Root
 				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\n" + agent.SpaceWritable + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
 				tools = workspace.Tools(tools)
 			}
@@ -1066,8 +1068,11 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		if err == nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		if err == nil && workspace != nil && len(workspace.Changes()) > 0 && steps >= ag.MaxSteps {
-			err = agent.ErrIncomplete
+		// Out of steps, the edits made so far stay a draft to review rather
+		// than being discarded; they are never applied directly.
+		partial := (err == nil || errors.Is(err, agent.ErrIncomplete)) && ctx.Err() == nil && workspace != nil && len(workspace.Changes()) > 0 && steps >= ag.MaxSteps-1
+		if partial {
+			err = nil
 		}
 		deliver(func() {
 			if res.LastContextTokens > 0 {
@@ -1075,7 +1080,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			}
 			defer ob.releaseOneBotHold(held)
 			ob.finishQAResult(s, turn, userMsg, res, err)
-			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && len(workspace.Changes()) > 0 && turn.finishReason == "stop" {
+			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && len(workspace.Changes()) > 0 && (turn.finishReason == "stop" || partial) {
 				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes()})
 				if e != nil {
 					turn.err = e
@@ -1086,7 +1091,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 				editTask.Candidates = []*oneBotCandidate{candidate}
 				turn.edit = editTask
 				ob.keepOneBotTask(editTask)
-				if editTask.Direct {
+				if partial {
+					turn.contextNotice = i18n.T("已达到步数上限，修改可能不完整，请审阅后再应用")
+				} else if editTask.Direct {
 					if e := ob.applyOneBotCandidate(editTask, 0, -1); e != nil {
 						turn.err = e
 					}

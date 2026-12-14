@@ -160,7 +160,7 @@ const (
 	DefaultMaxSteps = 16
 	// EditMaxSteps lets a turn that may edit files read, search and edit
 	// through a whole request instead of stopping with a progress report.
-	EditMaxSteps = 64
+	EditMaxSteps = 100
 	// DefaultContextChars is how much text the conversation may hold
 	// before older tool results are dropped from it; about 100k tokens of
 	// Chinese, within every current model's window.

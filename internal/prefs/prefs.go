@@ -150,9 +150,10 @@ type Prefs struct {
 	// KeepRunningOff quits FreeFolio when its window closes instead of
 	// hiding it in the notification area, which the zero value keeps.
 	KeepRunningOff bool `json:"keepRunningOff,omitempty"`
-	// StartAtHome opens the space's home page when FreeFolio starts or its
-	// window comes back, instead of the document last read, at the place
-	// it was read to, which the zero value keeps.
+	// StartAtHome opens the space's home page when FreeFolio starts,
+	// instead of the document last read, at the place it was read to,
+	// which the zero value keeps. A window back from the tray stays as it
+	// was left.
 	StartAtHome bool `json:"startAtHome,omitempty"`
 	// NoSpaceStarter skips creating the starter example page when a new
 	// blank space is created; the zero value enables the starter by default.

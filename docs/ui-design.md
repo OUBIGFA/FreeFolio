@@ -218,6 +218,7 @@ rounded:
 | `dialogRadius` | `{rounded.dialog}` | 24px | 命令栏、新建栏等浮动对话框 |
 | 胶囊圆角 | `{rounded.full}` | 999px | 胶囊标签、状态圆点 |
 
+- **封面上的目录**：文档有封面时，停靠目录的列表放在页面底色（`t.Background`，浅色为白色）的 12 DIP 圆角底板上，底板高度随目录内容，避开滚动条轨道；收起后的“展开目录”按钮同样使用页面底色。离开封面后底板与页面同色，不形成额外卡片。
 - **方向性图标**：侧边栏收起/展开使用成对的 Lucide `panel-left-close/open` 或 `panel-right-close/open`；笔记列表收起/展开使用 Lucide `chevron-first/last`；文档目录收起/展开使用 Solar `alt-arrow-left/right`。箭头始终指向面板去向（收起指向停靠边，展开指向正文）。
 
 ## Motion & Micro-interaction

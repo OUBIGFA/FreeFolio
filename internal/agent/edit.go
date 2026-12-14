@@ -31,6 +31,9 @@ type EditWorkspace struct {
 	mu                sync.Mutex
 	original, current map[string]string
 	newPaths          map[string]bool
+	// Root is the space folder; an absolute path inside it names the same
+	// file as its space path, as users and models often write one.
+	Root string
 	// Load supplies another writable file on first use, so a turn may edit
 	// any document the host allows without loading them all up front.
 	Load func(ctx context.Context, path string) (string, error)
@@ -87,6 +90,17 @@ func NewEditWorkspace(files []EditFile, newPaths []string) (*EditWorkspace, erro
 		w.newPaths[clean] = true
 	}
 	return w, nil
+}
+
+func (w *EditWorkspace) path(p string) (string, error) {
+	if w.Root != "" {
+		q := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+		root := strings.TrimRight(strings.ReplaceAll(w.Root, "\\", "/"), "/") + "/"
+		if len(q) > len(root) && strings.EqualFold(q[:len(root)], root) {
+			p = q[len(root):]
+		}
+	}
+	return editPath(p)
 }
 
 func editPath(p string) (string, error) {
@@ -150,7 +164,7 @@ func (w *EditWorkspace) patch(ctx context.Context, text string) error {
 		return err
 	}
 	for _, h := range hunks {
-		if p, e := editPath(h.Path); e == nil && h.Type == "update" {
+		if p, e := w.path(h.Path); e == nil && h.Type == "update" {
 			if e = w.ensure(ctx, p); e != nil {
 				return e
 			}
@@ -166,7 +180,7 @@ func (w *EditWorkspace) patch(ctx context.Context, text string) error {
 		next[p] = s
 	}
 	for _, h := range hunks {
-		p, e := editPath(h.Path)
+		p, e := w.path(h.Path)
 		if e != nil {
 			return e
 		}
@@ -221,7 +235,7 @@ func (w *EditWorkspace) Tools(references []Tool) []Tool {
 		if err := json.Unmarshal(raw, &a); err != nil {
 			return "", err
 		}
-		p, err := editPath(a.Path)
+		p, err := w.path(a.Path)
 		if err != nil {
 			return "", err
 		}
@@ -239,7 +253,9 @@ func (w *EditWorkspace) Tools(references []Tool) []Tool {
 		w.mu.Lock()
 		s, ok := w.current[p]
 		w.mu.Unlock()
-		if !ok && w.Load != nil && w.ensure(ctx, p) == nil {
+		// A file not edited yet reads through the space reader, which shows
+		// the same Markdown lines; it joins the snapshot when first edited.
+		if !ok && referenceRead == nil && w.Load != nil && w.ensure(ctx, p) == nil {
 			w.mu.Lock()
 			s, ok = w.current[p]
 			w.mu.Unlock()
@@ -276,7 +292,7 @@ func (w *EditWorkspace) Tools(references []Tool) []Tool {
 		if a.OldString == nil || a.NewString == nil {
 			return "", errors.New("oldString and newString are required")
 		}
-		p, err := editPath(a.Path)
+		p, err := w.path(a.Path)
 		if err != nil {
 			return "", err
 		}
@@ -319,7 +335,7 @@ func (w *EditWorkspace) Tools(references []Tool) []Tool {
 		if len(*a.Content) > 8<<20 || !utf8.ValidString(*a.Content) {
 			return "", errors.New("file exceeds the editable UTF-8 size limit")
 		}
-		p, err := editPath(a.Path)
+		p, err := w.path(a.Path)
 		if err != nil {
 			return "", err
 		}
