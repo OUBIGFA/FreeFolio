@@ -66,8 +66,12 @@ func (e *Engine) CaptureEdit(a, z int) (EditTarget, error) {
 		return EditTarget{}, errors.New("invalid edit range")
 	}
 	first, last := e.LeafAt(a), e.LeafAt(z)
-	if z > a && last.Start == z {
+	// A range ending where a non-empty leaf starts covers the previous leaf
+	// whole, without its separator. An empty leaf at the end, as an image
+	// without a description, belongs to the range and stays its last leaf.
+	if z > a && last.Start == z && last.End > z {
 		last = e.LeafAt(z - 1)
+		z = last.End
 	}
 	target := EditTarget{First: first.Block.ID, Last: last.Block.ID, Start: a - first.Start, End: z - last.Start, Text: e.TextRange(a, z)}
 	if ByteOffset(first.Block.Text(), target.Start) < len(first.Block.Text()) && Len(first.Block.Text()[:ByteOffset(first.Block.Text(), target.Start)]) != target.Start {
@@ -204,10 +208,10 @@ func (e *Engine) ApplyAI(operations []EditOperation) (EditReceipt, error) {
 			if op.Kind == "delete" {
 				text = ""
 			}
-			first, last := work.LeafAt(a), work.LeafAt(z)
-			if z > a && last.Start == z {
-				last = work.LeafAt(z - 1)
-			}
+			// The target names its leaves; positions are ambiguous where a
+			// range ends at an empty leaf.
+			first, _ := work.LeafByID(op.Target.First)
+			last, _ := work.LeafByID(op.Target.Last)
 			if first.Block.ID == last.Block.ID && (first.Block.Kind == "code" || first.Block.Kind == "raw" || first.Block.Kind == "math" || first.Block.Kind == "cell" || !strings.Contains(text, "\n")) {
 				old := first.Block.Text()
 				start, end := a-first.Start, z-first.Start
@@ -259,10 +263,10 @@ func (e *Engine) ApplyAI(operations []EditOperation) (EditReceipt, error) {
 				return EditReceipt{}, errors.New("block replacement has no target")
 			}
 			// Whole-block replacement cannot expand a partial selection silently.
-			first, last := work.LeafAt(a), work.LeafAt(z)
-			if z > a && last.Start == z {
-				last = work.LeafAt(z - 1)
-			}
+			// The target names its leaves; positions are ambiguous where a
+			// range ends at an empty leaf.
+			first, _ := work.LeafByID(op.Target.First)
+			last, _ := work.LeafByID(op.Target.Last)
 			if a != first.Start || z != last.End {
 				return EditReceipt{}, errors.New("block replacement requires whole blocks")
 			}

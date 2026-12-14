@@ -81,11 +81,19 @@ func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.
 	}
 	bar.MaxWidth(max(1, width-16))
 	left := max(8, min(selection.X, width-measured.W-8))
-	top := selection.Y - max(36, measured.H) - 8
+	barH := max(36, measured.H)
+	// The board toolbar holds the top 56 DIP; the footer, run status pill and
+	// drawer hold the bottom 64. A selection too tall for the bar above or
+	// below it gets the bar over its top edge, never under bottom chrome.
+	bottom := height - 64 - barH
+	top := selection.Y - barH - 8
 	if top < 56 {
 		top = selection.Y + selection.H + 8
+		if top > bottom {
+			top = max(56, selection.Y+8)
+		}
 	}
-	bar.Left(left).Top(max(8, min(top, height-max(36, measured.H)-8)))
+	bar.Left(left).Top(max(8, min(top, bottom)))
 	bar.Draw(func(_ *ui.Painter, bounds ui.Rect) {
 		if measured.W != bounds.W || measured.H != bounds.H {
 			c.AnimationFrame()
