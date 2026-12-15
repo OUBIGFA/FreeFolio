@@ -1,8 +1,11 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"image"
+	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -776,3 +779,115 @@ func (a *App) knownNotePath(spaceID, rel string) bool {
 	}
 	return a.search.index.Has(spaceID, rel)
 }
+
+// Space file operations OneBot applies after review, done as the sidebar
+// does them: open documents follow, links to a renamed document change,
+// and deleted files are backed up before going to the system's trash.
+
+// oneBotTrashPath deletes the file or folder rel of sp and returns the ID
+// of its backup in Recently Deleted.
+func (a *App) oneBotTrashPath(sp *space.Space, rel string) (string, error) {
+	out, err := a.safeTrashInSpace(sp, rel)
+	if err != nil {
+		return "", err
+	}
+	id, _ := out["trashID"].(string)
+	return id, nil
+}
+
+// oneBotRestorePath puts back the item a OneBot deletion backed up, and
+// returns where it went.
+func (a *App) oneBotRestorePath(sp *space.Space, trashID string) (string, error) {
+	items, err := a.bin.List(time.Now())
+	if err != nil {
+		return "", err
+	}
+	for _, it := range items {
+		if it.ID == trashID && it.Space == sp.ID {
+			rel, err := a.bin.Restore(it, sp.Root)
+			if err == nil {
+				a.noteExternalWrite(sp, rel)
+			}
+			return rel, err
+		}
+	}
+	return "", errors.New(i18n.T("最近删除中已没有这一项"))
+}
+
+// oneBotMkdir creates the folder rel of sp and the folders above it.
+func (a *App) oneBotMkdir(sp *space.Space, rel string) error {
+	full, err := vault.Resolve(sp.Root, rel)
+	if err != nil {
+		return err
+	}
+	if err = os.MkdirAll(full, 0o755); err != nil {
+		return err
+	}
+	if dir := path.Dir(rel); dir != "." {
+		sp.SetExpanded(dir, true)
+	}
+	a.saveState()
+	a.noteExternalWrite(sp, rel)
+	return nil
+}
+
+// oneBotMovePath moves or renames the file or folder from of sp to the
+// path to, making missing folders, and returns where it went: a document
+// renamed without its extension keeps it.
+func (a *App) oneBotMovePath(sp *space.Space, from, to string) (string, error) {
+	if !a.exists(sp, from) {
+		return "", fmt.Errorf(i18n.T("%s 已不存在"), from)
+	}
+	if a.exists(sp, to) {
+		return "", fmt.Errorf(i18n.T("%s 已存在"), to)
+	}
+	cur := from
+	if path.Dir(from) != path.Dir(to) {
+		dir := path.Dir(to)
+		if dir == "." {
+			dir = ""
+		} else if err := a.oneBotMkdir(sp, dir); err != nil {
+			return "", err
+		}
+		moved, _, err := a.moveWithResources(sp, from, sp, dir)
+		if err != nil {
+			return "", err
+		}
+		if moved != from {
+			a.moved(sp, from, moved)
+		}
+		cur = moved
+	}
+	if path.Base(cur) == path.Base(to) {
+		return cur, nil
+	}
+	if !a.flushForTask() {
+		return cur, errors.New(i18n.T("请先保存文档并解决文件冲突"))
+	}
+	sources := a.links.renameSources(sp, cur)
+	a.releasePDFHandles(sp, cur)
+	var renamed string
+	var err error
+	if sp.PerDocAssets && vault.IsDocument(cur) {
+		renamed, _, err = a.relocateWithResources(sp, cur, sp, path.Dir(cur), path.Base(to))
+	} else {
+		renamed, err = renameFile(sp, cur, path.Base(to))
+	}
+	if err != nil {
+		a.reopenResidentPDFs(sp, cur)
+		return cur, err
+	}
+	if renamed == cur {
+		a.reopenResidentPDFs(sp, cur)
+		return cur, nil
+	}
+	a.moved(sp, cur, renamed)
+	if vault.IsDocument(cur) {
+		a.links.relink(vault.Title(cur), vault.Title(renamed), sources)
+	}
+	return renamed, nil
+}
+
+// reloadFromDisk has an open document take up its file's text again after
+// OneBot wrote it.
+func (a *App) reloadFromDisk(d *document) { a.withDocument(d, a.checkDisk) }

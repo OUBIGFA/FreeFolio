@@ -171,6 +171,12 @@ func arrangeNodes(sp *space.Space, dir string, nodes []*vault.Node) {
 			nodes[i] = byName[name]
 		}
 	}
+	// Folders fixed at the top lead their siblings, in the order sorted.
+	if len(sp.TopFolders) > 0 {
+		slices.SortStableFunc(nodes, func(x, y *vault.Node) int {
+			return b2i(y.Dir && sp.IsTopFolder(y.Path)) - b2i(x.Dir && sp.IsTopFolder(x.Path))
+		})
+	}
 	for _, n := range nodes {
 		if n.Dir {
 			arrangeNodes(sp, n.Path, n.Children)

@@ -41,7 +41,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 		})
 	}
 	if mode == "text" {
-		if ui.TextArea(c.Key("3d-prompt"), &b.ai.buf.instruction).Height(aiSettingsTextHeight(c, 112)).WidthPercent(100).Radius(8).FontSize(13).Placeholder(i18n.T("输入指令或提示词")).Label(i18n.T("提示词")).Disabled(disabled || n.LinkAt("prompt") != "").Changed() {
+		if b.aiPanelTextArea(c, "3d-prompt", &b.ai.buf.instruction, 112, o.Theme).Radius(8).FontSize(13).Placeholder(i18n.T("输入指令或提示词")).Label(i18n.T("提示词")).Disabled(disabled || n.LinkAt("prompt") != "").Changed() {
 			b.setAINodeText(o, id, b.ai.buf.instruction)
 		}
 	} else {

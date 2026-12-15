@@ -362,3 +362,36 @@ func TestOneBotForkDeleteAndInsertToDocument(t *testing.T) {
 		t.Fatalf("delete turn 1 did not reset session: turns=%d", len(a.qa.qaSession(sp).turns))
 	}
 }
+
+func TestOneBotAnswerSelectionSpansParagraphs(t *testing.T) {
+	a, tt := qaApp(t, &scripted{steps: []func(agent.Request) agent.Message{
+		reply("第一段开头文字。\n\n第二段中间文字。\n\n第三段结尾文字。"),
+	}})
+	tt.SetSize(1280, 820)
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	a.qa.input = "分段回答"
+	a.qa.askQA()
+	tt.Frame()
+	qaSettle(t, tt, a.qa.qaSession(a.state.ActiveSpace().ID).turns[0])
+	tt.Frame()
+
+	first, ok1 := tt.Find("第一段开头文字。")
+	last, ok3 := tt.Find("第三段结尾文字。")
+	if !ok1 || !ok3 {
+		t.Fatalf("missing paragraphs: %q", tt.Texts())
+	}
+	tt.Press(first.X+2, first.Y+first.H/2)
+	tt.Frame()
+	tt.Move(last.X+last.W/2, last.Y+last.H/2)
+	tt.Frame()
+	tt.Release(last.X+last.W-1, last.Y+last.H/2)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyC)
+	tt.Frame()
+	got := tt.Clipboard()
+	if !strings.Contains(got, "第一段") || !strings.Contains(got, "第二段中间文字。") || !strings.Contains(got, "第三段") {
+		t.Fatalf("selection copied %q, want text from all three paragraphs", got)
+	}
+}

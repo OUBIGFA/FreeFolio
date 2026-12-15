@@ -50,8 +50,12 @@ type oneBotChange struct {
 	Explanation string              `json:"explanation,omitempty"`
 	Status      string              `json:"status"`
 	Error       string              `json:"error,omitempty"`
-	Diff        []history.Line      `json:"-"`
-	Receipt     *model.EditReceipt  `json:"-"`
+	// To is where a move_path change takes Path; TrashID the backup a
+	// delete_path change left in Recently Deleted, which reverting restores.
+	To      string             `json:"to,omitempty"`
+	TrashID string             `json:"trashID,omitempty"`
+	Diff    []history.Line     `json:"-"`
+	Receipt *model.EditReceipt `json:"-"`
 }
 type oneBotCandidate struct {
 	preview  qaTurn
@@ -81,13 +85,18 @@ type oneBotTask struct {
 	Candidates   []*oneBotCandidate            `json:"candidates"`
 	Selected     int                           `json:"selected"`
 	NewPath      string                        `json:"newPath,omitempty"`
-	Direct       bool                          `json:"direct"`
-	Running      bool                          `json:"-"`
-	Stopped      bool                          `json:"stopped,omitempty"`
-	Error        string                        `json:"error,omitempty"`
-	Created      time.Time                     `json:"created"`
-	Generation   uint64                        `json:"-"`
-	connectionID string                        `json:"-"`
+	// SpaceWide marks a conversation turn that may create, delete, move and
+	// rename any file of its space; raw holds the plain text files it read
+	// to edit, by path, which are written as typed rather than as documents.
+	SpaceWide    bool `json:"spaceWide,omitempty"`
+	raw          map[string]string
+	Direct       bool      `json:"direct"`
+	Running      bool      `json:"-"`
+	Stopped      bool      `json:"stopped,omitempty"`
+	Error        string    `json:"error,omitempty"`
+	Created      time.Time `json:"created"`
+	Generation   uint64    `json:"-"`
+	connectionID string    `json:"-"`
 	space        *space.Space
 	cancel       context.CancelFunc
 }

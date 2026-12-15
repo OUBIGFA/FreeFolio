@@ -89,6 +89,8 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 			}
 		})
 		settingsSeparator(c)
+		ob.oneBotDefaultModelPicker(c)
+		settingsSeparator(c)
 		ob.oneBotRenameModelPicker(c)
 		settingsSeparator(c)
 		ob.oneBotImageModelPicker(c)
@@ -432,8 +434,16 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				if shown {
 					text = key
 				}
-				ui.Text(c, text).FontSize(13).TextColor(t.TextMuted).SingleLine().Grow(1).MinWidth(0)
+				on := !slices.Contains(ob.keysOff, key)
+				ink := t.TextMuted
+				if !on {
+					ink = t.TextMuted.Alpha(0.55)
+				}
+				ui.Text(c, text).FontSize(13).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
 				ob.keyTestStatus(c, key)
+				if ui.Switch(c.Key("enabled"), &on).Label(fmt.Sprintf(i18n.T("启用 Key %d"), i+1)).Tooltip(i18n.T("停用后保留此 Key，但请求不会使用它")).Shrink(0).Changed() {
+					ob.setAIKeyEnabled(key, on)
+				}
 				test, label := i18n.T("测试"), fmt.Sprintf(i18n.T("测试 Key %d"), i+1)
 				if testImage {
 					test, label = i18n.T("测试生图（可能计费）"), fmt.Sprintf(i18n.T("测试 Key %d 生图（可能计费）"), i+1)
@@ -463,6 +473,9 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 					ob.removeAIKey(key)
 				}
 			})
+		}
+		if len(ob.keys) > 0 && len(ob.keysOff) >= len(ob.keys) {
+			ui.Text(c.Key("keys-all-off"), i18n.T("已停用全部 Key，请求将不带 Key 发送")).FontSize(12).TextColor(t.Danger).Padding(0, 0, 16, 0)
 		}
 		settingsSeparator(c)
 		formRow("key-test", "连接测试", func() {
@@ -741,5 +754,53 @@ func (ob *qaState) oneBotImageModelPicker(c *ui.Context) {
 				}
 			}
 		}).Label(i18n.T("生图模型")).Disabled(len(models) == 0)
+	})
+}
+
+// oneBotDefaultModelPicker renders the "默认模型" setting row: the
+// conversation model new conversations and launches start with.
+func (ob *qaState) oneBotDefaultModelPicker(c *ui.Context) {
+	ai := &ob.host.preferences().AI
+	label := i18n.T("上次使用的模型")
+	note := i18n.T("新建对话和启动时使用；在对话中切换模型不会改变默认模型")
+	type choice struct{ conn, model, name string }
+	var choices []choice
+	for _, conn := range ai.Connections {
+		for _, m := range conn.Models {
+			if !m.Enabled || conn.GenerationOnly(m.ID) {
+				continue
+			}
+			name := m.ID
+			if conn.Protocol == agent.ChatGPT && m.Name != "" {
+				name = m.Name
+			}
+			choices = append(choices, choice{conn.ID, m.ID, oneBotModelName(conn.Name, name)})
+		}
+	}
+	if ref := ai.DefaultModel; ref != nil {
+		if i := slices.IndexFunc(choices, func(ch choice) bool { return ch.conn == ref.Connection && ch.model == ref.Model }); i >= 0 {
+			label = choices[i].name
+		} else {
+			note = i18n.T("默认模型已停用或移除，将继续使用上次使用的模型")
+		}
+	}
+	settingRow(c, "default-model", i18n.T("默认模型"), note, func() {
+		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+			if m.Item(i18n.T("上次使用的模型")).Subtitle(i18n.T("不指定默认模型")).Checked(ai.DefaultModel == nil).Chosen() {
+				ai.DefaultModel = nil
+				ob.host.savePrefs()
+			}
+			if len(choices) > 0 {
+				m.Separator()
+			}
+			for _, ch := range choices {
+				checked := ai.DefaultModel != nil && *ai.DefaultModel == prefs.AIModelRef{Connection: ch.conn, Model: ch.model}
+				if m.Item(ch.name).Checked(checked).Chosen() {
+					ai.DefaultModel = &prefs.AIModelRef{Connection: ch.conn, Model: ch.model}
+					ob.useDefaultModel()
+					ob.host.savePrefs()
+				}
+			}
+		}).Label(i18n.T("默认模型")).Disabled(len(choices) == 0)
 	})
 }

@@ -188,7 +188,7 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 	if negative {
 		ui.Column(c.Key("neg-field")).WidthPercent(100).Gap(6).Children(func() {
 			ui.Text(c, i18n.T("避免内容（引导强度不为 1 时生效）")).FontSize(12).TextColor(o.Theme.TextMuted)
-			if ui.TextArea(c.Key("generation-negative"), &b.ai.buf.negative).WidthPercent(100).Height(aiSettingsTextHeight(c, 76)).Radius(8).FontSize(12.5).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {
+			if b.aiPanelTextArea(c, "generation-negative", &b.ai.buf.negative, 76, o.Theme).Radius(8).FontSize(12.5).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {
 				v := b.ai.buf.negative
 				set(func(p *whiteboard.AIParams) { p.NegativePrompt = &v })
 			}

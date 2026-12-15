@@ -533,3 +533,52 @@ func TestSidebarRenameFieldKeepsReadableText(t *testing.T) {
 		t.Fatalf("rename text is not drawn in a readable color: darkest gray %d", darkest)
 	}
 }
+
+func TestFolderHoverPinFixesFolderAtTopOfList(t *testing.T) {
+	a, tt := newTestApp(t)
+	spaceID := addSpace(t, a, "固定", map[string]string{
+		"Alpha/a.md": "",
+		"Beta/b.md":  "",
+		"Zulu/z.md":  "",
+	})
+	a.switchSpace(spaceID)
+	sp := a.state.ActiveSpace()
+	sp.SetSort("name")
+	a.refreshTree()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	settle(tt)
+	if tt.HasText("固定到列表顶部") {
+		t.Fatal("pin shows before hover")
+	}
+	r, ok := tt.Find("Zulu")
+	if !ok {
+		t.Fatalf("folder row missing: %q", tt.Texts())
+	}
+	tt.Move(r.X+r.W/2, r.Y+r.H/2)
+	settle(tt)
+	if err := tt.Click("固定到列表顶部"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !sp.IsTopFolder("Zulu") || sp.IsPinned("Zulu") {
+		t.Fatalf("top folders %q, pins %q", sp.TopFolders, sp.Pins)
+	}
+	var names []string
+	for _, n := range a.tree {
+		if n.Dir {
+			names = append(names, n.Name)
+		}
+	}
+	if len(names) < 3 || names[0] != "Zulu" {
+		t.Fatalf("tree order %q, want Zulu first", names)
+	}
+	tt.Move(5, 700)
+	settle(tt)
+	if !tt.HasText("取消固定到列表顶部") {
+		t.Fatal("fixed folder's pin hides without hover")
+	}
+	sp.Renamed("Zulu", "Yankee")
+	if !sp.IsTopFolder("Yankee") {
+		t.Fatal("rename lost the fixed folder")
+	}
+}

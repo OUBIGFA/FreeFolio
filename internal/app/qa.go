@@ -77,6 +77,11 @@ type oneBotHost interface {
 	isDocOf(d dragged) bool
 	notify(format string, args ...any)
 	offerUndo(title, name string, undo func())
+	oneBotTrashPath(sp *space.Space, rel string) (string, error)
+	oneBotRestorePath(sp *space.Space, trashID string) (string, error)
+	oneBotMkdir(sp *space.Space, rel string) error
+	oneBotMovePath(sp *space.Space, from, to string) (string, error)
+	reloadFromDisk(d *document)
 	openAnywhere(id, rel string) bool
 	openRecordPeek(dbDoc *document, store *database.Store, sp *space.Space, rec *database.Record, mode string)
 	openSettings(tab string)
@@ -174,8 +179,10 @@ type qaState struct {
 
 	secrets secretStore
 	// keys are the connection's API keys read from the store, keyRead once
-	// they were asked; keyShown are those the settings show in full.
+	// they were asked; keysOff those turned off; keyShown are those the
+	// settings show in full.
 	keys            []string
+	keysOff         []string
 	keyShown        map[string]bool
 	keyRead         bool
 	keyID           string
@@ -1016,7 +1023,13 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			if workspace != nil {
 				workspace.Load = ob.oneBotWorkspaceLoader(editTask, deliver)
 				workspace.Root = sp.Root
-				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\n" + agent.SpaceWritable + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
+				if !sp.IsExternal() {
+					// The whole space is the turn's: it may create, delete,
+					// move and rename its files and folders, after review.
+					editTask.SpaceWide = true
+					workspace.Stat, workspace.List = oneBotSpaceStat(sp.Root), oneBotSpaceList(sp.Root)
+				}
+				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\n" + agent.SpaceAccess(workspace.Stat != nil) + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
 				tools = workspace.Tools(tools)
 			}
 		}
@@ -1070,7 +1083,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		}
 		// Out of steps, the edits made so far stay a draft to review rather
 		// than being discarded; they are never applied directly.
-		partial := (err == nil || errors.Is(err, agent.ErrIncomplete)) && ctx.Err() == nil && workspace != nil && len(workspace.Changes()) > 0 && steps >= ag.MaxSteps-1
+		partial := (err == nil || errors.Is(err, agent.ErrIncomplete)) && ctx.Err() == nil && workspace != nil && (len(workspace.Changes()) > 0 || len(workspace.Ops()) > 0) && steps >= ag.MaxSteps-1
 		if partial {
 			err = nil
 		}
@@ -1080,8 +1093,8 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			}
 			defer ob.releaseOneBotHold(held)
 			ob.finishQAResult(s, turn, userMsg, res, err)
-			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && len(workspace.Changes()) > 0 && (turn.finishReason == "stop" || partial) {
-				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes()})
+			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && (len(workspace.Changes()) > 0 || len(workspace.Ops()) > 0) && (turn.finishReason == "stop" || partial) {
+				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes(), Ops: workspace.Ops()})
 				if e != nil {
 					turn.err = e
 					ob.saveOneBotConversation(spaceID, s)
@@ -1625,6 +1638,7 @@ func (ob *qaState) clearQA() {
 		ob.saveOneBotConversation(sp.ID, s)
 	}
 	ob.sessions[sp.ID] = &qaSession{spaceID: sp.ID, list: ui.ListState{FollowEnd: true, FollowAnimation: &ui.Smooth}}
+	ob.useDefaultModel()
 	ob.historyOpen = false
 	ob.historyConfirmClear = false
 	ob.cancelInlineRenameConversation()

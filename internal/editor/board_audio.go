@@ -54,7 +54,7 @@ func (b *Board) aiLocalMediaFields(c *ui.Context, o BoardOptions, id string, n *
 			}
 			ui.Column(c.Key("voice-style-field")).WidthPercent(100).Gap(6).Children(func() {
 				ui.Text(c, i18n.T("语气与情绪")).FontSize(12.5).TextColor(o.Theme.TextMuted)
-				if ui.TextArea(c.Key("voice-style"), &b.ai.buf.voiceStyle).WidthPercent(100).Height(aiSettingsTextHeight(c, 84)).Radius(8).FontSize(13).Disabled(disabled).Label(i18n.T("语气与情绪")).Placeholder(i18n.T("例如：轻快、热情，语速稍快")).Changed() {
+				if b.aiPanelTextArea(c, "voice-style", &b.ai.buf.voiceStyle, 84, o.Theme).Radius(8).FontSize(13).Disabled(disabled).Label(i18n.T("语气与情绪")).Placeholder(i18n.T("例如：轻快、热情，语速稍快")).Changed() {
 					set(func(p *whiteboard.AIParams) { p.VoiceStyle = b.ai.buf.voiceStyle })
 				}
 			})
@@ -162,7 +162,7 @@ func (b *Board) aiLyricsField(c *ui.Context, o BoardOptions, id string, n *white
 	}
 	ui.Column(c.Key("lyrics-field")).WidthPercent(100).Gap(6).Children(func() {
 		ui.Text(c, i18n.T("歌词，留空生成纯音乐")).FontSize(12.5).TextColor(o.Theme.TextMuted)
-		if ui.TextArea(c.Key("audio-lyrics"), &b.ai.buf.lyrics).WidthPercent(100).Height(aiSettingsTextHeight(c, 100)).Radius(8).FontSize(13).Disabled(disabled || n.LinkAt("lyrics") != "").Label(i18n.T("歌词")).Changed() {
+		if b.aiPanelTextArea(c, "audio-lyrics", &b.ai.buf.lyrics, 100, o.Theme).Radius(8).FontSize(13).Disabled(disabled || n.LinkAt("lyrics") != "").Label(i18n.T("歌词")).Changed() {
 			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Lyrics = b.ai.buf.lyrics })
 		}
 	})

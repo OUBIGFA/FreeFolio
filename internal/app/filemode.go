@@ -88,8 +88,11 @@ func (a *App) openLooseFile(full string) bool {
 	name := f.locations.AddExternal(full)
 	text, err := readFile(f.locations, name)
 	if err != nil {
-		if !slices.Contains(f.order, name) {
+		// A tab whose file is gone closes with the failed attempt to show it.
+		if !slices.Contains(f.order, name) || errors.Is(err, os.ErrNotExist) && a.fileTabShown() != name {
+			f.order = slices.DeleteFunc(f.order, func(n string) bool { return n == name })
 			delete(f.locations.ExternalFiles, name)
+			delete(f.readOnly, name)
 		}
 		a.notify("无法打开文件；%v", err)
 		return false
@@ -204,7 +207,11 @@ func (a *App) returnToFileMode() bool {
 	if a.files != nil {
 		return true
 	}
-	if f == nil {
+	if f != nil {
+		a.dropMissingFileTabs(f)
+	}
+	if f == nil || len(f.order) == 0 {
+		a.filesAway = nil
 		a.notify("没有可返回的文件浏览标签页")
 		return false
 	}
@@ -862,19 +869,31 @@ func (a *App) fileEmptyFor(c *ui.Context, activate func()) {
 	})
 }
 
-// cleanMissingFileTabs drops only stale references. Dirty editors remain open
-// so the user can recover their text with Save As.
+// cleanMissingFileTabs drops only stale references and reports them.
 func (a *App) cleanMissingFileTabs() {
-	f := a.files
-	if f == nil {
+	if a.files == nil {
 		return
 	}
-	removed, skipped := 0, 0
+	removed, skipped := a.dropMissingFileTabs(a.files)
+	a.notify("已清理 %d 个失效引用，跳过 %d 个未保存文件", removed, skipped)
+}
+
+// dropMissingFileTabs closes the tabs of f whose files no longer exist.
+// Dirty editors remain open so the user can recover their text with Save
+// As. Closing the last tab this way keeps the empty browser rather than
+// the window closing on its own.
+func (a *App) dropMissingFileTabs(f *fileSession) (removed, skipped int) {
 	for _, rel := range slices.Clone(f.order) {
 		if !vault.Files(f.locations.ExternalFiles).Missing(rel) {
 			continue
 		}
-		if d := a.residentDocument(f.locations.ID, rel); d != nil {
+		var d *document
+		for _, open := range a.residentDocuments() {
+			if open.space == f.locations && open.rel == rel {
+				d = open
+			}
+		}
+		if d != nil {
 			d.pollAsyncSave()
 			if d.saving || d.dirty() {
 				skipped++
@@ -887,8 +906,12 @@ func (a *App) cleanMissingFileTabs() {
 		f.order = slices.DeleteFunc(f.order, func(name string) bool { return name == rel })
 		removed++
 	}
+	if removed == 0 || a.files != f {
+		return removed, skipped
+	}
 	if a.doc == nil && len(f.order) > 0 {
 		a.showFileTab(f.order[0])
 	}
-	a.notify("已清理 %d 个失效引用，跳过 %d 个未保存文件", removed, skipped)
+	a.syncWatches()
+	return removed, skipped
 }

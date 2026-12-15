@@ -156,13 +156,20 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 	sync := ob.sync || ob.host.window() == nil
 	var jobs []*oneBotApplyFile
 	byPath := map[string]*oneBotApplyFile{}
-	var creates []*oneBotChange
+	var creates, raws, ops []*oneBotChange
 	for i, ch := range candidate.Changes {
 		if ch.Status != "pending" || only >= 0 && only != i {
 			continue
 		}
-		if ch.Operation.Kind == "create_document" {
+		switch {
+		case ch.Operation.Kind == "create_document":
 			creates = append(creates, ch)
+			continue
+		case ch.Operation.Kind == "replace_file":
+			raws = append(raws, ch)
+			continue
+		case oneBotFileOp(ch):
+			ops = append(ops, ch)
 			continue
 		}
 		job := byPath[ch.Path]
@@ -192,7 +199,7 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		}
 		job.changes = append(job.changes, ch)
 	}
-	if len(jobs)+len(creates) == 0 {
+	if len(jobs)+len(creates)+len(raws)+len(ops) == 0 {
 		return errors.New(i18n.T("没有待应用的修改"))
 	}
 	for _, job := range jobs {
@@ -204,6 +211,11 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 	sp := ob.taskSpace(task)
 	if sp == nil {
 		return model.ErrEditConflict
+	}
+	for _, ch := range raws {
+		if err := ob.oneBotRawFileFree(sp, ch.Path); err != nil {
+			return err
+		}
 	}
 	root := sp.Root
 	bg, onUI := func(f func()) { go f() }, func(f func()) { ob.host.window().Update(f) }
@@ -277,7 +289,9 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 			return
 		}
 		if at >= len(jobs) {
-			bg(func() {
+			// Plain text files, then the file operations in order, then
+			// the new files.
+			writeCreates := func() {
 				for _, ch := range creates {
 					if err := ctx.Err(); err != nil {
 						onUI(func() { finish(err) })
@@ -297,6 +311,40 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 					onUI(func() { ch.Status = "saved" })
 				}
 				onUI(func() { finish(nil) })
+			}
+			runOps := func() {
+				for _, ch := range ops {
+					if err := ob.applyOneBotFileOp(task, ch); err != nil {
+						ch.Error = err.Error()
+						finish(err)
+						return
+					}
+					ch.Status, ch.Error = "saved", ""
+				}
+				ob.keepOneBotTask(task)
+				bg(writeCreates)
+			}
+			bg(func() {
+				for _, ch := range raws {
+					if err := ctx.Err(); err != nil {
+						onUI(func() { finish(err) })
+						return
+					}
+					err := ob.writeOneBotRawFile(task, sp, ch, false)
+					onUI(func() {
+						if err != nil {
+							ch.Error = err.Error()
+							return
+						}
+						ch.Status, ch.Error = "saved", ""
+						ob.reloadOneBotFile(sp, ch.Path)
+					})
+					if err != nil {
+						onUI(func() { finish(err) })
+						return
+					}
+				}
+				onUI(runOps)
 			})
 			return
 		}
@@ -411,4 +459,102 @@ func (ob *qaState) taskSpace(t *oneBotTask) *space.Space {
 		return sp
 	}
 	return t.space
+}
+
+// oneBotRawFileFree checks a plain text file OneBot rewrites has no unsaved
+// edits in an open tab, which writing the file would cast aside.
+func (ob *qaState) oneBotRawFileFree(sp *space.Space, rel string) error {
+	for _, d := range ob.host.residentDocuments() {
+		if d.space.ID == sp.ID && d.rel == rel && (d.dirty() || d.saving || d.ed.Composing()) {
+			return fmt.Errorf(i18n.T("%s 有未保存的修改，请先保存"), rel)
+		}
+	}
+	return nil
+}
+
+// writeOneBotRawFile merges a plain text file's proposal into its latest
+// text on disk, or takes it back out when revert is set, keeping a
+// checkpoint of the text it replaces. It runs off the main thread.
+func (ob *qaState) writeOneBotRawFile(task *oneBotTask, sp *space.Space, ch *oneBotChange, revert bool) error {
+	disk, err := readFile(sp, ch.Path)
+	if err != nil {
+		return err
+	}
+	base, theirs := ch.FileBefore, ch.FileAfter
+	if revert {
+		base, theirs = theirs, base
+	}
+	merged, ok := history.Merge3(strings.Split(base, "\n"), strings.Split(disk, "\n"), strings.Split(theirs, "\n"))
+	if !ok {
+		return oneBotMergeConflict{ch.Path}
+	}
+	if err := ob.saveOneBotCheckpoint(task, sp, ch.Path, false, disk); err != nil {
+		return err
+	}
+	return vault.Write(sp.Root, ch.Path, strings.Join(merged, "\n"))
+}
+
+// reloadOneBotFile has an open tab of rel take up the text OneBot wrote.
+func (ob *qaState) reloadOneBotFile(sp *space.Space, rel string) {
+	for _, d := range ob.host.residentDocuments() {
+		if d.space.ID == sp.ID && d.rel == rel {
+			ob.host.reloadFromDisk(d)
+		}
+	}
+}
+
+// applyOneBotFileOp deletes, moves or creates the change's file or folder,
+// as the sidebar does.
+func (ob *qaState) applyOneBotFileOp(task *oneBotTask, ch *oneBotChange) error {
+	sp := ob.taskSpace(task)
+	if sp == nil {
+		return errors.New(i18n.T("空间已不存在"))
+	}
+	switch ch.Operation.Kind {
+	case "delete_path":
+		id, err := ob.host.oneBotTrashPath(sp, ch.Path)
+		ch.TrashID = id
+		return err
+	case "move_path":
+		to, err := ob.host.oneBotMovePath(sp, ch.Path, ch.To)
+		if err == nil {
+			ch.To = to
+		}
+		return err
+	default:
+		return ob.host.oneBotMkdir(sp, ch.Path)
+	}
+}
+
+// revertOneBotFileOp undoes an applied file operation: a deleted item comes
+// back from Recently Deleted, a moved one goes back, and a created folder
+// goes to the trash while it is still empty.
+func (ob *qaState) revertOneBotFileOp(task *oneBotTask, ch *oneBotChange) error {
+	sp := ob.taskSpace(task)
+	if sp == nil {
+		return errors.New(i18n.T("空间已不存在"))
+	}
+	switch ch.Operation.Kind {
+	case "delete_path":
+		if ch.TrashID == "" {
+			return errors.New(i18n.T("没有保留副本，请在系统回收站中找回"))
+		}
+		_, err := ob.host.oneBotRestorePath(sp, ch.TrashID)
+		return err
+	case "move_path":
+		_, err := ob.host.oneBotMovePath(sp, ch.To, ch.Path)
+		return err
+	default:
+		full, err := vault.Resolve(sp.Root, ch.Path)
+		if err != nil {
+			return err
+		}
+		if entries, err := os.ReadDir(full); err != nil {
+			return err
+		} else if len(entries) > 0 {
+			return fmt.Errorf(i18n.T("文件夹 %s 已有内容，未删除"), ch.Path)
+		}
+		_, err = ob.host.oneBotTrashPath(sp, ch.Path)
+		return err
+	}
 }

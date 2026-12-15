@@ -73,7 +73,9 @@ import (
 // Version 41 adds AIConnection.MediaProtocol, the protocol image and video
 // models of a connection use; empty keeps them on the connection's protocol,
 // so version 40 migrates unchanged.
-const CurrentVersion = 41
+// Version 42 adds AI.DefaultModel; nil keeps the model last chosen, so
+// version 41 migrates unchanged.
+const CurrentVersion = 42
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.

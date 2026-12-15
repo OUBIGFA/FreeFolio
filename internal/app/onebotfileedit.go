@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path"
 	"strings"
 
@@ -42,9 +43,12 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			base[t.Path] = t
 		}
 	}
+	var creates []*oneBotChange
 	for _, change := range draft.Changes {
 		if change.Created {
-			if change.Path != task.NewPath || task.NewPath == "" {
+			// A space-wide turn creates any text file; a task for one new
+			// document creates only the path the user gave.
+			if !task.SpaceWide && (change.Path != task.NewPath || task.NewPath == "") {
 				return nil, errors.New(i18n.T("新文档路径未获指定"))
 			}
 			sp := ob.taskSpace(task)
@@ -54,10 +58,17 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			if _, err := vault.Resolve(sp.Root, change.Path); err != nil {
 				return nil, err
 			}
-			if !strings.EqualFold(path.Ext(change.Path), ".md") {
+			if !task.SpaceWide && !strings.EqualFold(path.Ext(change.Path), ".md") {
 				return nil, errors.New(i18n.T("新文档须使用 .md 扩展名"))
 			}
-			c.Changes = append(c.Changes, &oneBotChange{Path: change.Path, NewText: change.After, Operation: model.EditOperation{Kind: "create_document"}, Status: "pending", Diff: history.Diff(nil, strings.Split(change.After, "\n"))})
+			creates = append(creates, &oneBotChange{Path: change.Path, NewText: change.After, Operation: model.EditOperation{Kind: "create_document"}, Status: "pending", Diff: history.Diff(nil, strings.Split(change.After, "\n"))})
+			continue
+		}
+		if before, ok := task.raw[change.Path]; ok {
+			if change.Before != before {
+				return nil, model.ErrEditConflict
+			}
+			c.Changes = append(c.Changes, &oneBotChange{Path: change.Path, Operation: model.EditOperation{Kind: "replace_file"}, FileBefore: before, FileAfter: change.After, Status: "pending", Diff: history.Diff(strings.Split(strings.TrimRight(before, "\n"), "\n"), strings.Split(strings.TrimRight(change.After, "\n"), "\n"))})
 			continue
 		}
 		target, ok := base[change.Path]
@@ -159,7 +170,72 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			c.Changes = append(c.Changes, &oneBotChange{TargetID: t.ID, Path: change.Path, Operation: op, FileBefore: fileBefore, FileAfter: editor.ExportMarkdown(work.Doc), Status: "pending", Diff: history.Diff(strings.Split(strings.TrimRight(before, "\n"), "\n"), strings.Split(strings.TrimRight(after, "\n"), "\n"))})
 		}
 	}
+	// File operations apply after the edits of existing files, in the
+	// order staged, and the new files after them.
+	if len(draft.Ops) > 0 && !task.SpaceWide {
+		return nil, errors.New(i18n.T("当前修改范围不能删除、移动或新建文件夹"))
+	}
+	for _, op := range draft.Ops {
+		kind := map[string]string{agent.FileDelete: "delete_path", agent.FileMove: "move_path", agent.FileMkdir: "create_folder"}[op.Kind]
+		if kind == "" {
+			return nil, fmt.Errorf("unknown file operation %q", op.Kind)
+		}
+		c.Changes = append(c.Changes, &oneBotChange{Path: op.Path, To: op.To, Operation: model.EditOperation{Kind: kind}, Status: "pending"})
+	}
+	c.Changes = append(c.Changes, creates...)
 	return c, nil
+}
+
+// oneBotFileOp reports a change that creates, deletes or moves a file or
+// folder rather than editing text.
+func oneBotFileOp(ch *oneBotChange) bool {
+	switch ch.Operation.Kind {
+	case "delete_path", "move_path", "create_folder":
+		return true
+	}
+	return false
+}
+
+// oneBotSpaceStat and oneBotSpaceList let a space-wide turn see the files
+// and folders of the space at root, off the main thread.
+func oneBotSpaceStat(root string) func(context.Context, string) (bool, bool, error) {
+	return func(_ context.Context, rel string) (bool, bool, error) {
+		full, err := vault.Resolve(root, rel)
+		if err != nil {
+			return false, false, err
+		}
+		info, err := os.Stat(full)
+		if errors.Is(err, os.ErrNotExist) {
+			return false, false, nil
+		}
+		if err != nil {
+			return false, false, err
+		}
+		return true, info.IsDir(), nil
+	}
+}
+
+func oneBotSpaceList(root string) func(context.Context, string) ([]agent.DirEntry, error) {
+	return func(_ context.Context, dir string) ([]agent.DirEntry, error) {
+		full := root
+		if dir != "" {
+			var err error
+			if full, err = vault.Resolve(root, dir); err != nil {
+				return nil, err
+			}
+		}
+		entries, err := os.ReadDir(full)
+		if err != nil {
+			return nil, err
+		}
+		var out []agent.DirEntry
+		for _, e := range entries {
+			if name := e.Name(); !strings.HasPrefix(name, ".") && name != "node_modules" {
+				out = append(out, agent.DirEntry{Name: name, Dir: e.IsDir()})
+			}
+		}
+		return out, nil
+	}
 }
 
 // oneBotWorkspaceLoader lets a conversation edit any Markdown document of
@@ -191,8 +267,14 @@ func (ob *qaState) loadOneBotEditable(task *oneBotTask, rel string) (string, err
 			return t.Markdown, nil
 		}
 	}
+	if text, ok := task.raw[rel]; ok {
+		return text, nil
+	}
+	if task.SpaceWide && vault.IsSource(rel) {
+		return ob.loadOneBotRawFile(task, rel)
+	}
 	if vault.IsDatabase(rel) || !vault.IsMarkdown(rel) && !strings.EqualFold(path.Ext(rel), ".arcmd") {
-		return "", fmt.Errorf("%s is not a Markdown document; only .md and .arcmd documents of this space can be edited", rel)
+		return "", fmt.Errorf("%s is not a text document; edit Markdown (.md, .arcmd) and plain text files, or move or delete this file", rel)
 	}
 	extra := ob.captureOneBotEditableDocs(ob.taskSpace(task), []string{rel})
 	if extra == nil {
@@ -203,4 +285,27 @@ func (ob *qaState) loadOneBotEditable(task *oneBotTask, rel string) (string, err
 		task.Scope = "documents"
 	}
 	return extra.Targets[0].Markdown, nil
+}
+
+// loadOneBotRawFile captures a plain text file (code, configuration, data)
+// as typed, for a space-wide turn to edit.
+func (ob *qaState) loadOneBotRawFile(task *oneBotTask, rel string) (string, error) {
+	sp := ob.taskSpace(task)
+	if sp == nil {
+		return "", errors.New(i18n.T("空间已不存在"))
+	}
+	for _, d := range ob.host.residentDocuments() {
+		if d.space.ID == sp.ID && d.rel == rel && (d.dirty() || d.saving || d.ed.Composing()) {
+			return "", fmt.Errorf("%s has unsaved edits in an open tab; ask the user to save it first", rel)
+		}
+	}
+	text, err := readFile(sp, rel)
+	if err != nil {
+		return "", err
+	}
+	if task.raw == nil {
+		task.raw = map[string]string{}
+	}
+	task.raw[rel] = text
+	return text, nil
 }

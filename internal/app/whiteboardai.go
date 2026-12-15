@@ -371,7 +371,7 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	for i := range wa.host.preferences().AI.Connections {
 		c := &wa.host.preferences().AI.Connections[i]
 		for _, m := range c.Models {
-			settings[c.ID+"\x00"+m.ID] = wa.connectionSettings(c, m.ID, keyring.Keys)
+			settings[c.ID+"\x00"+m.ID] = wa.connectionSettings(c, m.ID, keyring.ActiveKeys())
 		}
 	}
 	find := func(n whiteboard.AINode) (agent.Settings, error) {
@@ -937,7 +937,7 @@ func (wa *whiteboardAIFeature) chatImageTool(d *document) *agent.Tool {
 	if err != nil {
 		return nil
 	}
-	s := wa.connectionSettings(c, m.Model, keyring.Keys)
+	s := wa.connectionSettings(c, m.Model, keyring.ActiveKeys())
 	rel := d.rel
 	sizeHelp := "size is WxH or auto."
 	if len(m.ImageSizes) > 0 {

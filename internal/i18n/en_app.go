@@ -2,9 +2,11 @@ package i18n
 
 // enApp translates the application shell: spaces, sidebar, settings, commands and dialogs.
 var enApp = map[string]string{
-	"已安装":    "Installed",
-	"白板字体":   "Whiteboard fonts",
-	"下载白板字体": "Download whiteboard fonts",
+	"固定到列表顶部":   "Fix at top of list",
+	"取消固定到列表顶部": "Unfix from top of list",
+	"已安装":       "Installed",
+	"白板字体":      "Whiteboard fonts",
+	"下载白板字体":    "Download whiteboard fonts",
 	"安装到系统字体目录，其他软件也可使用；已打开的软件可能需要重启": "Install system fonts for other apps too; restart open apps if needed",
 	"转写进度":                "Transcription progress",
 	"OneBot 在线模型":         "OneBot online model",

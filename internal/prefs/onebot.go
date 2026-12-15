@@ -38,6 +38,10 @@ type AI struct {
 	// generate_image tool uses, apart from the whiteboard's; nil uses the
 	// first enabled image model.
 	ImageModel *AIModelRef `json:"imageModel,omitempty"`
+	// DefaultModel optionally pins the conversation model each new OneBot
+	// conversation and each launch start with; nil keeps the model last
+	// chosen.
+	DefaultModel *AIModelRef `json:"defaultModel,omitempty"`
 }
 
 // Assistant is a reusable local role. The connection and document permissions
@@ -91,6 +95,26 @@ type AIConnection struct {
 }
 
 func (a *AI) Current() *AIConnection { return a.Find(a.Active) }
+
+// UseDefaultModel selects DefaultModel while it is an enabled conversation
+// model, reporting whether the model and the connection changed. A default
+// turned off or removed leaves the selection.
+func (a *AI) UseDefaultModel() (changed, connChanged bool) {
+	ref := a.DefaultModel
+	if ref == nil {
+		return false, false
+	}
+	c := a.Find(ref.Connection)
+	if c == nil || c.GenerationOnly(ref.Model) || !slices.ContainsFunc(c.Models, func(m agent.ModelInfo) bool { return m.ID == ref.Model && m.Enabled }) {
+		return false, false
+	}
+	if a.Active == c.ID && c.Model == ref.Model {
+		return false, false
+	}
+	connChanged = a.Active != c.ID
+	a.Active, c.Model = c.ID, ref.Model
+	return true, connChanged
+}
 func (a *AI) Find(id string) *AIConnection {
 	for i := range a.Connections {
 		if a.Connections[i].ID == id {

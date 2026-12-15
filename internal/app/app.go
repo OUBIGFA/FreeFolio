@@ -505,6 +505,9 @@ func New(cfg Config) (*App, error) {
 	wg.Wait()
 	if prefsErr == nil {
 		a.prefs = loadedPrefs
+		// Each launch starts OneBot with its default model, saved with the
+		// next change of the preferences.
+		a.prefs.AI.UseDefaultModel()
 	} else {
 		a.prefs, a.prefsBroken = &prefs.Prefs{Version: prefs.CurrentVersion}, true
 		a.notify("读取偏好设置失败，本次使用默认设置且不会覆盖原文件；%v", prefsErr)

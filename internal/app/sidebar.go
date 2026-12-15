@@ -1212,6 +1212,9 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 				// A closed folder tells how many documents it holds.
 				ui.Text(c, fmt.Sprint(a.folderDocCount(n))).FontSize(11).FontWeight(500).TextColor(t.TextMuted)
 			}
+			if n.Dir && live && !sp.IsExternal() && (hovered || sp.IsTopFolder(n.Path)) && a.topFolderPin(c, sp, n.Path, hovered) {
+				closed = true
+			}
 			if !n.Dir && vault.IsDatabase(n.Path) {
 				viewsOpen := sp.IsExpanded(n.Path)
 				mdir := a.databases.managedFolderFor(sp, n)
@@ -1951,4 +1954,42 @@ func (a *App) setSort(sp *space.Space, mode string) {
 	}
 	delete(a.pageTrees, sp.ID)
 	a.refreshTree()
+}
+
+// topFolderPin is the pin at the end of a folder row: faint while hovered,
+// it fixes the folder at the top of its folder's list; full once fixed, it
+// lets the folder go back. The space's pinned section (置顶) is another
+// thing, reached from the row's menu. It reports a click.
+func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered bool) bool {
+	t := c.Theme()
+	on := sp.IsTopFolder(rel)
+	tip := i18n.T("固定到列表顶部")
+	if on {
+		tip = i18n.T("取消固定到列表顶部")
+	}
+	b := ui.Box(c.Key("top-pin")).Size(20, 20).Radius(8).Shrink(0).Center().Cursor(ui.CursorPointer).
+		Focusable().Role(ui.RoleButton).Label(tip).Tooltip(tip).Checked(on)
+	ink := t.TextMuted.Alpha(0.35)
+	switch {
+	case on:
+		ink = t.Text
+	case b.Hovered():
+		ink = t.TextMuted
+	}
+	if b.Hovered() && hovered {
+		b.Background(hoverFill(t))
+	}
+	b.Children(func() { ui.Icon(c, iconPin).FontSize(13).TextColor(ink) })
+	if !b.Clicked() {
+		return false
+	}
+	sp.SetTopFolder(rel, !on)
+	a.saveState()
+	if sp == a.state.ActiveSpace() && a.treeFor == sp.ID {
+		arrangeNodes(sp, "", a.tree)
+		a.collectDocs()
+		a.treeVersion++
+	}
+	delete(a.pageTrees, sp.ID)
+	return true
 }

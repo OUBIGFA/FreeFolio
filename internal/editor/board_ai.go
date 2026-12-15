@@ -210,17 +210,22 @@ type boardAIState struct {
 	bar, barFocus bool
 	query         string
 	runs          map[string]*boardAIRun
-	cancel        context.CancelFunc
-	nodes         map[string]boardAINodeCache
-	media         map[string]*boardBitmap
-	mediaErr      map[string]error
-	mediaPending  map[string]bool
-	mediaWanted   map[string]int
-	history       map[string]*aiImageHistory
-	compares      map[string]*aiCompareState
-	compareDiffs  map[string]*aiCompareDiffCache
-	videos        map[string]*ui.VideoPlayer
-	texts         map[string]boardAICardText
+	// batches are the runs in progress by their sequence number, each with
+	// its own nodes, so nodes of different runs, as image nodes of several
+	// providers, run at once; batchOf is the run each queued or running
+	// node belongs to.
+	batches      map[int]*boardAIBatch
+	batchOf      map[string]int
+	nodes        map[string]boardAINodeCache
+	media        map[string]*boardBitmap
+	mediaErr     map[string]error
+	mediaPending map[string]bool
+	mediaWanted  map[string]int
+	history      map[string]*aiImageHistory
+	compares     map[string]*aiCompareState
+	compareDiffs map[string]*aiCompareDiffCache
+	videos       map[string]*ui.VideoPlayer
+	texts        map[string]boardAICardText
 	// edit is the node the properties panel edits; before is the scene
 	// before its first change, so a typing session is one undo step.
 	edit, extraErr string
@@ -262,6 +267,13 @@ type boardAIState struct {
 	inlineFocused    string
 	focusInstruction bool
 	hoverTextArea    bool
+	// fieldHeights are the settings text fields' heights the user dragged,
+	// by key, and promptSizes the sizes of the text node editors opened
+	// over zoomed-out cards, by node, for the session; gripping is the node
+	// whose text grip the pointer holds.
+	fieldHeights map[string]float32
+	promptSizes  map[string]ui.Point
+	gripping     string
 	// voice is the voice-library row the speech settings have picked, and
 	// voiceName the name typed to save the node's reference audio.
 	voice, voiceName, voiceErr string
@@ -356,15 +368,45 @@ func (b *Board) aiNode(e *whiteboard.Element) *whiteboard.AINode {
 	return n
 }
 
-// AIRunning reports whether a run is in progress.
-func (b *Board) AIRunning() bool { return b.ai.cancel != nil }
+// boardAIBatch is one run of nodes: how to stop it and its record.
+type boardAIBatch struct {
+	cancel context.CancelFunc
+	trace  *boardAIRunTrace
+}
 
-// StopAI cancels the run in progress.
+// AIRunning reports whether a run is in progress.
+func (b *Board) AIRunning() bool { return len(b.ai.batches) > 0 }
+
+// AIRunSeq counts the runs started, so a caller can tell whether RunAI
+// started one.
+func (b *Board) AIRunSeq() int { return b.ai.runSeq }
+
+// AIRunInProgress reports whether the run numbered seq is in progress.
+func (b *Board) AIRunInProgress(seq int) bool {
+	_, ok := b.ai.batches[seq]
+	return ok
+}
+
+// AINodeRunning reports whether the node id is queued or running.
+func (b *Board) AINodeRunning(id string) bool {
+	_, ok := b.ai.batchOf[id]
+	return ok
+}
+
+// StopAI cancels every run in progress.
 func (b *Board) StopAI() {
-	if b.ai.cancel != nil {
-		b.ai.cancel()
-		if b.ai.runTrace != nil {
-			b.ai.runTrace.finishAll(true)
+	for _, batch := range b.ai.batches {
+		batch.cancel()
+		batch.trace.finishAll(true)
+	}
+}
+
+// StopAINode cancels the run the node id belongs to.
+func (b *Board) StopAINode(id string) {
+	if seq, ok := b.ai.batchOf[id]; ok {
+		if batch := b.ai.batches[seq]; batch != nil {
+			batch.cancel()
+			batch.trace.finishAll(true)
 		}
 	}
 }
@@ -749,10 +791,6 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 	if b.ReadOnly || o.AI == nil || o.AI.Prepare == nil {
 		return
 	}
-	if b.AIRunning() {
-		b.err = errors.New(i18n.T("AI 节点正在运行，请等待完成或先停止"))
-		return
-	}
 	b.flushAIEdit()
 	order, deps, err := b.Scene.AIPlan(ids, upstream)
 	if err != nil {
@@ -762,6 +800,13 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 	if len(order) == 0 {
 		return
 	}
+	// Other nodes may run meanwhile; a node runs in one run at a time.
+	for _, id := range order {
+		if b.AINodeRunning(id) {
+			b.err = errors.New(i18n.T("所选节点或其上游节点正在运行，请等待完成或先停止"))
+			return
+		}
+	}
 	runner, err := o.AI.Prepare()
 	if err != nil {
 		b.err = err
@@ -769,16 +814,25 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 	}
 	s := b.aiState()
 	s.runSeq++
-	s.runTrace = newBoardAIRunTrace(b.Scene, s.runSeq, order)
+	seq := s.runSeq
+	trace := newBoardAIRunTrace(b.Scene, seq, order)
+	s.runTrace = trace
 	s.runPillDismissed = false
+	if s.batchOf == nil {
+		s.batchOf = map[string]int{}
+	}
 	for _, id := range order {
 		s.runs[id] = &boardAIRun{status: "queued"}
+		s.batchOf[id] = seq
 	}
 	snap := b.Scene.Clone()
 	// Build the lazy lookup index before parallel workers read the snapshot.
 	snap.ElementByID(order[0])
 	ctx, cancel := context.WithCancel(context.Background())
-	s.cancel = cancel
+	if s.batches == nil {
+		s.batches = map[int]*boardAIBatch{}
+	}
+	s.batches[seq] = &boardAIBatch{cancel: cancel, trace: trace}
 	var mu sync.Mutex
 	results := map[string]*boardAIResult{}
 	// Without a dispatcher (tests, exports) the run is synchronous and its
@@ -794,7 +848,7 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 				r.status = "running"
 				r.startedAt = time.Now()
 			}
-			s.runTrace.markRunning(id)
+			trace.markRunning(id)
 		})
 		runOptions := o
 		runOptions.Dispatch = post
@@ -808,7 +862,7 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 					r.stream += stream
 					if progress != "" {
 						r.progress = progress
-						s.runTrace.markProgress(id, progress)
+						trace.markProgress(id, progress)
 					}
 				}
 			})
@@ -825,11 +879,15 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 		mu.Unlock()
 		post(func() {
 			b.applyAIResult(id, res, err, o)
+			trace.markFinished(b.Scene, id, s.runs[id])
+			if s.batchOf[id] == seq {
+				delete(s.batchOf, id)
+			}
 			pending--
 			if pending == 0 {
 				cancel()
-				s.cancel = nil
-				s.runTrace.finishAll(false)
+				delete(s.batches, seq)
+				trace.finishAll(false)
 			}
 		})
 	}
@@ -1334,9 +1392,6 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 		delete(s.runs, id)
 		return
 	}
-	defer func() {
-		s.runTrace.markFinished(b.Scene, id, s.runs[id])
-	}()
 	switch {
 	case errors.Is(err, context.Canceled):
 		r.status, r.err = "stopped", nil

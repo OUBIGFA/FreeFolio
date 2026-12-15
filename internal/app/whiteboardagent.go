@@ -189,11 +189,15 @@ func (a *App) boardAgentTools(d *document, deliver func(func())) []agent.Tool {
 				return "", err
 			}
 			b := d.board
+			seq := b.AIRunSeq()
 			b.RunAI(args.IDs, args.Upstream, false, options())
-			if !b.AIRunning() {
+			if b.AIRunSeq() == seq {
 				if err := b.LastError(); err != nil {
 					return "", err
 				}
+				return "finished", nil
+			}
+			if !b.AIRunInProgress(b.AIRunSeq()) {
 				return "finished", nil
 			}
 			return "started", nil

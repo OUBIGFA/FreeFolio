@@ -453,12 +453,9 @@ func TestExternalWatchAndConflict(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed([]mygo.FileEvent{{Op: mygo.FileRemove, Path: filepath.Base(file)}})
-	if a.doc != nil || len(sp.ExternalFiles) != 1 {
-		t.Fatal("missing entry not retained")
-	}
-	a.forgetExternal(sp, rel)
-	if len(sp.ExternalFiles) != 0 {
-		t.Fatal("cannot remove missing entry")
+	// The tab of a file that is gone closes with it.
+	if a.doc != nil || len(sp.ExternalFiles) != 0 {
+		t.Fatal("missing file's tab kept")
 	}
 }
 

@@ -344,3 +344,45 @@ func TestOneBotProviderRoutesImageModelsToMediaProtocol(t *testing.T) {
 		t.Fatalf("chat model protocol %q", s.Protocol)
 	}
 }
+
+func TestOneBotDisabledKeysStaySavedButUnused(t *testing.T) {
+	a, _ := newTestApp(t)
+	setupOneBot(a, "one, two")
+	a.qa.setAIKeyEnabled("one", false)
+	if s := a.qa.qaSettings(); s.APIKey != "two" || len(s.APIKeys) != 1 || len(a.qa.keys) != 2 {
+		t.Fatalf("disabled key used: %+v, listed %q", s.APIKeys, a.qa.keys)
+	}
+	keys, err := a.qa.readAIKeys()
+	if err != nil || len(keys.Active("test")) != 1 || keys.ActiveKeys()["test"][0] != "two" {
+		t.Fatalf("keyring active keys: %+v, %v", keys, err)
+	}
+	a.qa.setAIKeyEnabled("one", true)
+	if s := a.qa.qaSettings(); len(s.APIKeys) != 2 || s.APIKey != "one" {
+		t.Fatalf("re-enabled key unused: %+v", s.APIKeys)
+	}
+	a.qa.setAIKeyEnabled("two", false)
+	a.qa.removeAIKey("two")
+	if keys, _ := a.qa.readAIKeys(); len(keys.Disabled) != 0 {
+		t.Fatalf("removed key stayed disabled: %+v", keys.Disabled)
+	}
+}
+
+func TestOneBotNewConversationUsesDefaultModel(t *testing.T) {
+	a, _ := newTestApp(t)
+	setupOneBot(a, "key")
+	a.qa.addAIConnection("anthropic")
+	other := a.prefs.AI.Current()
+	other.Models = []agent.ModelInfo{{ID: "claude", Enabled: true}}
+	other.Model = "claude"
+	a.prefs.AI.DefaultModel = &prefs.AIModelRef{Connection: "test", Model: "test-model"}
+	a.qa.clearQA()
+	if c := a.prefs.AI.Current(); c.ID != "test" || c.Model != "test-model" || a.qa.qaSettings().APIKey != "key" {
+		t.Fatalf("new conversation model: %s/%s", c.ID, c.Model)
+	}
+	a.prefs.AI.Connections[0].Models[0].Enabled = false
+	a.qa.selectAIConnection(other.ID)
+	a.qa.clearQA()
+	if c := a.prefs.AI.Current(); c.ID != other.ID {
+		t.Fatalf("disabled default replaced the model: %s/%s", c.ID, c.Model)
+	}
+}

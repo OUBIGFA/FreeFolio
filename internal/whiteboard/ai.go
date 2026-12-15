@@ -100,6 +100,10 @@ type AIParams struct {
 	// the node, grouped. It only decides where results go, so it is left
 	// out of AIHash and toggling it keeps the cached result.
 	AutoSpread bool `json:"autoSpread,omitempty"`
+	// TextHeight is the card's text field height, in scene units, as the
+	// user dragged it; zero keeps the role's default. Layout only, so it
+	// is left out of AIHash.
+	TextHeight float64 `json:"textHeight,omitempty"`
 	// Layers and LayerResolution control decomposition independently of image batches.
 	Layers          int `json:"layers,omitempty"`
 	LayerResolution int `json:"layerResolution,omitempty"`
@@ -617,7 +621,7 @@ func (s *Scene) AIPlan(targets []string, upstream bool) ([]string, map[string][]
 func AIHash(n *AINode, inputs []string) string {
 	h := sha256.New()
 	params := n.Params
-	params.AutoSpread, params.ReferenceVoice = false, ""
+	params.AutoSpread, params.ReferenceVoice, params.TextHeight = false, "", 0
 	cfg, _ := json.Marshal(struct {
 		Role                           AIRole
 		Connection, Model, Instruction string

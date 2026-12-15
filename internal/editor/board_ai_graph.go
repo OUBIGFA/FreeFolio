@@ -31,6 +31,12 @@ const (
 	aiPort         = 5
 	aiCardRadius   = 12
 	aiPromptHeight = 80
+	aiConcatHeight = 68
+	// A dragged text field stays between these heights, and a card
+	// resized by its text grip at least aiCardMinWidth wide.
+	aiTextMinHeight = 30
+	aiTextMaxHeight = 1200
+	aiCardMinWidth  = 180
 )
 
 // aiCardLayout places a card's parts in its local coordinates.
@@ -69,7 +75,7 @@ func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	case whiteboard.AICompare:
 		return 26
 	case whiteboard.AIConcat:
-		return 68
+		return aiConcatHeight
 	case whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
 		return 0
 	}
@@ -82,8 +88,15 @@ func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	return promptH + 8 + 26 + 8 + 26
 }
 
+// aiPromptHeightFor is the height of a card's text field: the one the
+// user dragged its grip to, else the role's default.
 func aiPromptHeightFor(n *whiteboard.AINode) float32 {
-	if aiImageBatchCount(n) > 1 {
+	switch {
+	case n.Params.TextHeight > 0:
+		return float32(min(max(n.Params.TextHeight, aiTextMinHeight), aiTextMaxHeight))
+	case n.Role == whiteboard.AIConcat:
+		return aiConcatHeight
+	case aiImageBatchCount(n) > 1:
 		return 44
 	}
 	return aiPromptHeight
@@ -124,7 +137,9 @@ func aiInlineHasParams(n *whiteboard.AINode) bool {
 
 func aiNodeWidgetHeight(n *whiteboard.AINode, linkedPrompt bool) float32 {
 	switch n.Role {
-	case whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AICompare, whiteboard.AIConcat, whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
+	case whiteboard.AIConcat:
+		return aiPromptHeightFor(n)
+	case whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AICompare, whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
 		return aiWidgetHeightFor(n.Role, linkedPrompt)
 	}
 	var h float32

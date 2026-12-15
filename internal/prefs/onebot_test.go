@@ -150,3 +150,21 @@ func TestConnectionMediaProtocolRoutesByModel(t *testing.T) {
 		t.Fatalf("media protocol not kept: %v", err)
 	}
 }
+
+func TestUseDefaultModel(t *testing.T) {
+	a := AI{Active: "b", Connections: []AIConnection{
+		{ID: "a", Protocol: agent.Chat, Model: "x", Models: []agent.ModelInfo{{ID: "x", Enabled: true}, {ID: "y", Enabled: true}}},
+		{ID: "b", Protocol: agent.Chat, Model: "z", Models: []agent.ModelInfo{{ID: "z", Enabled: true}}},
+	}}
+	if changed, _ := a.UseDefaultModel(); changed {
+		t.Fatal("no default changed the model")
+	}
+	a.DefaultModel = &AIModelRef{Connection: "a", Model: "y"}
+	if changed, conn := a.UseDefaultModel(); !changed || !conn || a.Active != "a" || a.Current().Model != "y" {
+		t.Fatalf("default not selected: %+v", a)
+	}
+	a.DefaultModel = &AIModelRef{Connection: "a", Model: "gone"}
+	if changed, _ := a.UseDefaultModel(); changed || a.Current().Model != "y" {
+		t.Fatal("missing default changed the model")
+	}
+}

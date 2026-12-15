@@ -134,7 +134,7 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 		ui.Row(c.Key("change-head")).Gap(8).Padding(8, 12).AlignItems(ui.Center).
 			Background(t.Text.Alpha(0.02)).Children(func() {
 			ui.Icon(c, iconFile).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-			ui.Text(c, ch.Path).FontSize(12).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
+			ui.Text(c, oneBotChangeTitle(ch)).FontSize(12).FontWeight(600).SingleLine().Grow(1).MinWidth(0)
 			statusInk := t.TextMuted
 			switch ch.Status {
 			case "saved":
@@ -147,7 +147,7 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 		if ch.Explanation != "" {
 			ui.Text(c, ch.Explanation).FontSize(12).TextColor(t.TextMuted).LineHeight(1.45).Padding(8, 12, 4, 12)
 		}
-		if len(ch.Diff) == 0 {
+		if len(ch.Diff) == 0 && !oneBotFileOp(ch) {
 			before := ""
 			for _, target := range task.Targets {
 				if target.ID == ch.TargetID {
@@ -195,7 +195,7 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 			ui.Text(c, ch.Error).TextColor(t.Danger).FontSize(12).Padding(4, 12)
 		}
 		ui.Row(c.Key("change-actions")).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
-			if quietOneBotAction(c, "locate", i18n.T("定位原文")).Clicked() {
+			if !oneBotFileOp(ch) && quietOneBotAction(c, "locate", i18n.T("定位原文")).Clicked() {
 				ob.host.openAnywhere(task.SpaceID, ch.Path)
 				if ob.host.activeDocument() != nil {
 					if start, end, err := ob.host.activeDocument().ed.ResolveEdit(ch.Operation.Target); err == nil {
@@ -295,6 +295,24 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 	for i := len(candidate.Changes) - 1; i >= 0; i-- {
 		ch := candidate.Changes[i]
 		if ch.Status != "saved" && ch.Status != "applied" {
+			continue
+		}
+		if oneBotFileOp(ch) || ch.Operation.Kind == "replace_file" {
+			var err error
+			if oneBotFileOp(ch) {
+				err = ob.revertOneBotFileOp(task, ch)
+			} else if sp := ob.taskSpace(task); sp == nil {
+				err = errors.New(i18n.T("空间已不存在"))
+			} else if err = ob.oneBotRawFileFree(sp, ch.Path); err == nil {
+				if err = ob.writeOneBotRawFile(task, sp, ch, true); err == nil {
+					ob.reloadOneBotFile(sp, ch.Path)
+				}
+			}
+			if err != nil {
+				ch.Error = err.Error()
+			} else {
+				ch.Status, ch.Error = "reverted", ""
+			}
 			continue
 		}
 		if ch.Operation.Kind == "create_document" {
@@ -469,4 +487,20 @@ func (ob *qaState) oneBotHistoryView(c *ui.Context) {
 			})
 		}
 	})
+}
+
+// oneBotChangeTitle names a change in the review list: the file edited or
+// created, or what a file operation does.
+func oneBotChangeTitle(ch *oneBotChange) string {
+	switch ch.Operation.Kind {
+	case "delete_path":
+		return fmt.Sprintf(i18n.T("删除 %s"), ch.Path)
+	case "move_path":
+		return fmt.Sprintf(i18n.T("移动 %s → %s"), ch.Path, ch.To)
+	case "create_folder":
+		return fmt.Sprintf(i18n.T("新建文件夹 %s"), ch.Path)
+	case "create_document":
+		return fmt.Sprintf(i18n.T("新建 %s"), ch.Path)
+	}
+	return ch.Path
 }

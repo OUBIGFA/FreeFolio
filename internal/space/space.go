@@ -62,6 +62,10 @@ type Space struct {
 	// PinsCollapsed folds the pinned section away, as a click on Arc's
 	// space header does: only the pin holding the open document shows.
 	PinsCollapsed bool `json:"pinsCollapsed,omitempty"`
+	// TopFolders are the folders fixed at the top of their folder in the
+	// sidebar's list, by the pin a folder row shows on hover (version 19).
+	// Unlike Pins they stay in the list, ahead of their siblings.
+	TopFolders []string `json:"topFolders,omitempty"`
 	// LastOpen is the document shown when the space was left; LastAt the
 	// index of its top-level block at the top of the view then, where
 	// reading picks up (version 12).
@@ -268,6 +272,9 @@ func (s *Space) Renamed(from, to string) {
 	for i, p := range s.Pins {
 		s.Pins[i] = re(p)
 	}
+	for i, p := range s.TopFolders {
+		s.TopFolders[i] = re(p)
+	}
 	for i, p := range s.Expanded {
 		s.Expanded[i] = re(p)
 	}
@@ -290,10 +297,24 @@ func (s *Space) Unpin(rel string) {
 	s.Pins = slices.DeleteFunc(s.Pins, func(p string) bool { return p == rel })
 }
 
+// IsTopFolder reports whether the folder rel is fixed at the top of its
+// folder's list.
+func (s *Space) IsTopFolder(rel string) bool { return slices.Contains(s.TopFolders, rel) }
+
+// SetTopFolder fixes the folder rel at the top of its folder's list, or
+// lets it go back among its siblings.
+func (s *Space) SetTopFolder(rel string, on bool) {
+	s.TopFolders = slices.DeleteFunc(s.TopFolders, func(p string) bool { return p == rel })
+	if on {
+		s.TopFolders = append(s.TopFolders, rel)
+	}
+}
+
 // Forget drops rel, and what is under it, from the open folders, LastOpen
 // and the attachment folder, as after it is gone.
 func (s *Space) Forget(rel string) {
 	s.Pins = slices.DeleteFunc(s.Pins, func(p string) bool { return under(p, rel) })
+	s.TopFolders = slices.DeleteFunc(s.TopFolders, func(p string) bool { return under(p, rel) })
 	if s.AttachmentsDir != "" && under(s.AttachmentsDir, rel) {
 		s.AttachmentsDir = ""
 	}
@@ -531,7 +552,9 @@ func (st *State) ClearRecent(spaceID string) {
 // Version 16 adds optional per-note assets; existing spaces retain their location.
 // Version 17 persists recent documents separately from navigation history.
 // Version 18 persists the note list's selected folder in each space.
-const CurrentVersion = 18
+// Version 19 adds Space.TopFolders; older spaces fix none, so version 18
+// migrates unchanged.
+const CurrentVersion = 19
 
 // ErrNotFound reports a space ID the state does not have.
 var ErrNotFound = errors.New("space: not found")

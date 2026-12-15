@@ -521,7 +521,7 @@ func (gs *gitUIState) gitProvider(c gitsync.SpaceConfig) (agent.Provider, error)
 		if e != nil {
 			return nil, e
 		}
-		settings.APIKeys = slices.Clone(keys.Keys[conn.ID])
+		settings.APIKeys = keys.Active(conn.ID)
 		if len(settings.APIKeys) > 0 {
 			settings.APIKey = settings.APIKeys[0]
 		}

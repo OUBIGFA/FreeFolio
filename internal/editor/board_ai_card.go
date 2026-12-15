@@ -39,6 +39,9 @@ func (b *Board) aiPromptExpandedRect(e *whiteboard.Element, n *whiteboard.AINode
 	x, y, w, h := b.canvasRect(e.X, e.Y, e.W, e.H)
 	ew := max(w, float32(296))
 	eh := max(h, float32(172))
+	if size, ok := b.aiState().promptSizes[e.ID]; ok {
+		ew, eh = size.X, size.Y
+	}
 	if b.lastRect.W > 24 {
 		ew = min(ew, b.lastRect.W-16)
 	}
@@ -955,6 +958,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 								focusPrompt(el)
 							})
 						})
+						b.aiExpandedPromptGrip(c, o, id, rect)
 					})
 				case fullWidgets:
 					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Radius(8).Background(pal.mediaBg).Padding(8, 12, 8, 12).Children(func() {
@@ -963,6 +967,9 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							s.hoverTextArea = true
 						}
 						focusPrompt(el)
+						if !disabled {
+							b.aiCardTextGrip(c, o, id, false)
+						}
 					})
 				case !disabled:
 					hitW := max(w, float32(32))
@@ -1020,11 +1027,16 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					}
 				})
 			case whiteboard.AIConcat:
-				el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(12).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("拼接模板"))
-				if el.Hovered() {
-					s.hoverTextArea = true
-				}
-				focus(el)
+				ui.Box(c.Key("ai-inline-field-" + id)).WidthPercent(100).Grow(1).MinHeight(0).Children(func() {
+					el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(12).Fill().MinHeight(0).Disabled(disabled).Label(i18n.T("拼接模板"))
+					if el.Hovered() {
+						s.hoverTextArea = true
+					}
+					focus(el)
+					if !disabled {
+						b.aiCardTextGrip(c, o, id, true)
+					}
+				})
 			case whiteboard.AICutout:
 				ui.Row(c).Height(26).Children(func() { b.aiInlineModelSelect(c, o, id, n, disabled) })
 				if !n.AcceptsPrompt() {
@@ -1086,11 +1098,16 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							ph = i18n.T("描述视频画面或动作")
 						}
 						// Match the reserved area, including the text area's native minimum.
-						el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
-						if el.Hovered() {
-							s.hoverTextArea = true
-						}
-						focus(el)
+						ui.Box(c.Key("ai-inline-field-" + id)).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Shrink(0).Children(func() {
+							el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).Fill().MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
+							if el.Hovered() {
+								s.hoverTextArea = true
+							}
+							focus(el)
+							if !disabled {
+								b.aiCardTextGrip(c, o, id, true)
+							}
+						})
 					}
 				}
 				ui.Column(c.Key("inline-cfg-" + id)).Gap(8).Children(func() {
@@ -1119,8 +1136,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 
 func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool, iconScale float32) {
 	pal := aiNodePalette(n.Kind(), o.Theme.Dark)
-	run := b.ai.runs[id]
-	if b.AIRunning() && run != nil && (run.status == "running" || run.status == "queued") {
+	if b.AINodeRunning(id) {
 		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
 		btn.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
@@ -1129,18 +1145,18 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 			ui.Text(c, i18n.T("停止")).FontSize(11.5).FontWeight(600).TextColor(pal.danger).NoWrap()
 		})
 		if btn.Clicked() {
-			b.StopAI()
+			b.StopAINode(id)
 		}
 		return
 	}
 	btn := ui.ButtonBase(c.Key("inline-run-"+id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
-		Background(pal.cardBg).Border(1, pal.border).Focusable().Disabled(disabled || b.AIRunning()).
+		Background(pal.cardBg).Border(1, pal.border).Focusable().Disabled(disabled).
 		Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
 	ink := pal.secondary
 	if btn.Hovered() {
 		btn.Background(pal.accentSoft).Border(1, pal.accent.Alpha(0.45))
 		ink = pal.accent
-	} else if disabled || b.AIRunning() {
+	} else if disabled {
 		ink = pal.muted.Alpha(0.45)
 	}
 	btn.Children(func() {

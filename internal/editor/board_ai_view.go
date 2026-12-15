@@ -288,7 +288,7 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		b.ai.barFocus = b.ai.bar
 	}
 	if b.AIRunning() {
-		stop := ui.ButtonBase(c.Key("board-ai-stop")).Size(32, 32).Center().Radius(8).Background(st.dangerSoft).Focusable().Label(i18n.T("停止运行")).Tooltip(i18n.T("停止运行"))
+		stop := ui.ButtonBase(c.Key("board-ai-stop")).Size(32, 32).Center().Radius(8).Background(st.dangerSoft).Focusable().Label(i18n.T("停止全部运行")).Tooltip(i18n.T("停止全部运行"))
 		stop.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
 				ui.Icon(c, icon).FontSize(16).TextColor(st.danger)
@@ -297,17 +297,17 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		if stop.Clicked() {
 			b.StopAI()
 		}
-		return
-	}
-	has := false
-	for _, e := range b.Scene.Elements {
-		if b.aiNode(e) != nil {
-			has = true
-			break
+	} else {
+		has := false
+		for _, e := range b.Scene.Elements {
+			if b.aiNode(e) != nil {
+				has = true
+				break
+			}
 		}
-	}
-	if has && boardIconButton(c, "board-ai-run-all", "player-play", i18n.T("全部运行"), false).Clicked() {
-		b.RunAI(nil, false, false, o)
+		if has && boardIconButton(c, "board-ai-run-all", "player-play", i18n.T("全部运行"), false).Clicked() {
+			b.RunAI(nil, false, false, o)
+		}
 	}
 	if b.ai.runTrace != nil && boardFlatButton(c, "board-ai-run-log", i18n.T("运行记录"), b.ai.runDrawerOpen, st).Height(28).PaddingX(8).Clicked() {
 		b.ai.runDrawerOpen = !b.ai.runDrawerOpen
@@ -710,7 +710,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 		ui.Text(c, i18n.T("支持 GLB、OBJ 和 STL；结果不含 UV 与贴图")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIPrompt:
 		aiPropSection(c, o, "文字内容")
-		area := ui.TextArea(c.Key("board-ai-instruction"), &b.ai.buf.instruction).Placeholder(i18n.T("输入提示词或文本")).WidthPercent(100).Height(aiSettingsTextHeight(c, 140)).Label(i18n.T("文字内容"))
+		area := b.aiPanelTextArea(c, "board-ai-instruction", &b.ai.buf.instruction, 140, o.Theme).Placeholder(i18n.T("输入提示词或文本")).Label(i18n.T("文字内容"))
 		if s.focusInstruction {
 			area.Focus()
 			s.focusInstruction = false
@@ -740,7 +740,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	case whiteboard.AIConcat:
 		aiPropSection(c, o, "拼接模板")
 		ui.Text(c, i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(12).TextColor(o.Theme.TextMuted)
-		if ui.TextArea(c.Key("board-ai-template"), &b.ai.buf.template).WidthPercent(100).Height(aiSettingsTextHeight(c, 88)).Changed() {
+		if b.aiPanelTextArea(c, "board-ai-template", &b.ai.buf.template, 88, o.Theme).Changed() {
 			edit(func(n *whiteboard.AINode) { n.Params.Template = b.ai.buf.template })
 		}
 	}
@@ -759,7 +759,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 			// disabled and shows the source, as ComfyUI's widget inputs.
 			value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
 		}
-		area := ui.TextArea(c.Key("board-ai-instruction"), value).Placeholder(placeholder).WidthPercent(100).Height(aiSettingsTextHeight(c, 104)).Disabled(unsupported || linked != "" || b.ReadOnly || e.Locked).Label(i18n.T("指令")).Description(placeholder)
+		area := b.aiPanelTextArea(c, "board-ai-instruction", value, 104, o.Theme).Placeholder(placeholder).Disabled(unsupported || linked != "" || b.ReadOnly || e.Locked).Label(i18n.T("指令")).Description(placeholder)
 		if s.focusInstruction && !unsupported && linked == "" && !b.ReadOnly && !e.Locked {
 			area.Focus()
 			s.focusInstruction = false
@@ -1180,9 +1180,9 @@ func (b *Board) aiPresetRow(c *ui.Context, o BoardOptions, id string) {
 // the main one last: the less used runs, then running the node.
 func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
 	ui.Row(c.Key("board-ai-run")).Grow(1).Gap(12).Justify(ui.End).Wrap().AlignItems(ui.Center).Children(func() {
-		if b.AIRunning() {
+		if b.AINodeRunning(id) {
 			if ui.Button(c.Key("stop"), i18n.T("停止")).Height(aiFieldHeight).Clicked() {
-				b.StopAI()
+				b.StopAINode(id)
 			}
 			return
 		}
@@ -1222,7 +1222,7 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 	})
 	if out.Prompt != "" {
 		prompt := out.Prompt
-		ui.TextArea(c.Key("output-prompt"), &prompt).ReadOnly(true).Height(aiSettingsTextHeight(c, 64)).WidthPercent(100).FontSize(12).Label(i18n.T("服务改写的提示词："))
+		b.aiPanelTextArea(c, "output-prompt", &prompt, 64, o.Theme).ReadOnly(true).FontSize(12).Label(i18n.T("服务改写的提示词："))
 	}
 	ui.Row(c.Key("board-ai-out")).Gap(8).Wrap().Children(func() {
 		if out.Kind == "image" {
@@ -1363,7 +1363,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			s.parameterPage = 0
 			s.panel = !s.panel
 		}
-		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AIRunning() {
+		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AINodeRunning(e.ID) {
 			if _, failed := b.aiStatus(e, n); failed && !e.Locked {
 				if boardFlatButton(c, "board-ai-retry", i18n.T("重试"), false, st).Height(26).Clicked() {
 					b.RunAI([]string{e.ID}, false, true, o)

@@ -160,6 +160,9 @@ func (a *App) externalChanged(sp *space.Space, rel, full string, events []mygo.F
 			a.withDocument(d, a.checkDisk)
 		}
 	}
+	if f := a.files; f != nil && f.locations == sp && vault.Files(sp.ExternalFiles).Missing(rel) {
+		a.dropMissingFileTabs(f)
+	}
 	a.refreshExternalTree(sp)
 }
 

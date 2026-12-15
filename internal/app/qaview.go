@@ -199,7 +199,10 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 	})
 	wrap.Children(func() {
 		list := ui.List(c.Key("qa-scroll-"+spaceID+"-"+s.id), &s.list, len(rows)).Grow(1).MinHeight(0).Padding(24, 28).
-			Label(i18n.T("OneBot")).ItemKey(func(i int) any { return rows[i] })
+			Label(i18n.T("OneBot")).ItemKey(func(i int) any { return rows[i] }).
+			// One selection across the paragraphs of every row, not one
+			// per paragraph, so several paragraphs copy together.
+			Selectable()
 		list.Rows(func(row ui.ListRow) {
 			c := row.Context
 			r := rows[row.Index]

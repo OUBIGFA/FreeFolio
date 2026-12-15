@@ -80,7 +80,7 @@ func (ob *qaState) settingsForModel(connID, modelID string) (agent.Settings, err
 	if err != nil {
 		return agent.Settings{}, errors.New(i18n.T("无法读取 API Key：") + err.Error())
 	}
-	connKeys := slices.Clone(keys.Keys[conn.ID])
+	connKeys := keys.Active(conn.ID)
 	s := agent.Settings{
 		ConnectionID: conn.ID,
 		BaseURL:      strings.TrimSpace(conn.BaseURL),

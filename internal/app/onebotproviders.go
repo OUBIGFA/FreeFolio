@@ -20,9 +20,26 @@ import (
 
 // aiKeyring is credentials/ai-api-key: each connection's API keys by its ID.
 // Version 1 held one key per connection; it reads as a list of one.
+// Disabled lists the keys of a connection the user turned off: kept, but
+// never sent. Earlier builds ignore it and use every key.
 type aiKeyring struct {
-	Version int                 `json:"version"`
-	Keys    map[string][]string `json:"keys"`
+	Version  int                 `json:"version"`
+	Keys     map[string][]string `json:"keys"`
+	Disabled map[string][]string `json:"disabled,omitempty"`
+}
+
+// Active are the keys of the connection id that requests use.
+func (k aiKeyring) Active(id string) []string {
+	return slices.DeleteFunc(slices.Clone(k.Keys[id]), func(key string) bool { return slices.Contains(k.Disabled[id], key) })
+}
+
+// ActiveKeys are every connection's active keys, by connection ID.
+func (k aiKeyring) ActiveKeys() map[string][]string {
+	out := make(map[string][]string, len(k.Keys))
+	for id := range k.Keys {
+		out[id] = k.Active(id)
+	}
+	return out
 }
 
 // Legacy plaintext credentials are deliberately not reused. A malformed new
@@ -43,8 +60,9 @@ func (ob *qaState) readAIKeys() (aiKeyring, error) {
 		return out, nil
 	}
 	var raw struct {
-		Version int             `json:"version"`
-		Keys    json.RawMessage `json:"keys"`
+		Version  int                 `json:"version"`
+		Keys     json.RawMessage     `json:"keys"`
+		Disabled map[string][]string `json:"disabled"`
 	}
 	if err = json.Unmarshal(data, &raw); err != nil {
 		return out, err
@@ -63,6 +81,7 @@ func (ob *qaState) readAIKeys() (aiKeyring, error) {
 		if json.Unmarshal(raw.Keys, &out.Keys) != nil || out.Keys == nil {
 			return out, invalid
 		}
+		out.Disabled = raw.Disabled
 	default:
 		return out, invalid
 	}
@@ -97,12 +116,13 @@ func (ob *qaState) qaSettings() agent.Settings {
 		keys, err := ob.readAIKeys()
 		q.keyErr = err
 		if err == nil {
-			q.keys = keys.Keys[c.ID]
+			q.keys, q.keysOff = keys.Keys[c.ID], keys.Disabled[c.ID]
 		}
 	}
-	s := agent.Settings{ConnectionID: c.ID, BaseURL: strings.TrimSpace(c.BaseURL), Model: c.Model, APIKeys: slices.Clone(q.keys), KeyStrategy: c.KeyStrategy, Protocol: c.ProtocolFor(c.Model), Vendor: c.Vendor, Parameters: c.Parameters}
-	if len(q.keys) > 0 {
-		s.APIKey = q.keys[0]
+	active := slices.DeleteFunc(slices.Clone(q.keys), func(key string) bool { return slices.Contains(q.keysOff, key) })
+	s := agent.Settings{ConnectionID: c.ID, BaseURL: strings.TrimSpace(c.BaseURL), Model: c.Model, APIKeys: active, KeyStrategy: c.KeyStrategy, Protocol: c.ProtocolFor(c.Model), Vendor: c.Vendor, Parameters: c.Parameters}
+	if len(active) > 0 {
+		s.APIKey = active[0]
 	}
 	if c.Parameters.Temperature != nil {
 		value := *c.Parameters.Temperature
@@ -152,8 +172,39 @@ func (ob *qaState) saveAIKey() error {
 		ob.host.notify("无法保存 API Key：%s", err.Error())
 		return fmt.Errorf(i18n.T("无法保存 API Key：%s"), err.Error())
 	}
-	ob.keys, ob.keyID, ob.keyRead, ob.keyErr, ob.keyInput = list, c.ID, true, nil, ""
+	ob.keys, ob.keysOff, ob.keyID, ob.keyRead, ob.keyErr, ob.keyInput = list, keys.Disabled[c.ID], c.ID, true, nil, ""
 	return nil
+}
+
+// setAIKeyEnabled turns one key of the current connection on or off; an
+// off key stays saved but no request uses it.
+func (ob *qaState) setAIKeyEnabled(key string, on bool) {
+	c := ob.host.preferences().AI.Current()
+	if c == nil {
+		return
+	}
+	keys, err := ob.readAIKeys()
+	if err == nil {
+		off := slices.DeleteFunc(slices.Clone(keys.Disabled[c.ID]), func(k string) bool { return k == key })
+		if !on {
+			off = append(off, key)
+		}
+		if keys.Disabled == nil {
+			keys.Disabled = map[string][]string{}
+		}
+		if len(off) == 0 {
+			delete(keys.Disabled, c.ID)
+		} else {
+			keys.Disabled[c.ID] = off
+		}
+		err = ob.writeAIKeys(keys)
+	}
+	if err != nil {
+		ob.host.notify("无法保存 API Key：%s", err.Error())
+		return
+	}
+	ob.keyRead = false
+	ob.qaSettings()
 }
 
 func (ob *qaState) deleteAIKey(id string) error {
@@ -162,6 +213,7 @@ func (ob *qaState) deleteAIKey(id string) error {
 		return err
 	}
 	delete(keys.Keys, id)
+	delete(keys.Disabled, id)
 	return ob.writeAIKeys(keys)
 }
 
@@ -178,6 +230,11 @@ func (ob *qaState) removeAIKey(key string) {
 			delete(keys.Keys, c.ID)
 		} else {
 			keys.Keys[c.ID] = list
+		}
+		if off := slices.DeleteFunc(slices.Clone(keys.Disabled[c.ID]), func(k string) bool { return k == key }); len(off) == 0 {
+			delete(keys.Disabled, c.ID)
+		} else {
+			keys.Disabled[c.ID] = off
 		}
 		err = ob.writeAIKeys(keys)
 	}
@@ -233,6 +290,24 @@ func (ob *qaState) selectAIConnection(id string) {
 	if loaded && ob.host.preferences().AI.Current().Protocol == agent.ChatGPT && ob.host.chatGPT().chatGPTSession().Sharing {
 		ob.fetchModels()
 	}
+}
+
+// useDefaultModel switches OneBot to its default model, as each new
+// conversation begins.
+func (ob *qaState) useDefaultModel() {
+	ai := &ob.host.preferences().AI
+	previous := ai.Active
+	changed, connChanged := ai.UseDefaultModel()
+	if !changed {
+		return
+	}
+	if connChanged {
+		// Selecting the provider again resets its settings state.
+		next := ai.Active
+		ai.Active = previous
+		ob.selectAIConnection(next)
+	}
+	ob.host.savePrefs()
 }
 
 func (ob *qaState) removeAIConnection() {
