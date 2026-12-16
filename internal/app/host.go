@@ -121,6 +121,15 @@ func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.currentDi
 
 func (a *App) sidebarOnLeft() bool { return a.prefs.SidebarLeft || a.sidebarHorizontal() }
 
+// sidebarBarVisible reports whether the horizontal sidebar bar is currently
+// shown at the given edge (foot == true for bottom, foot == false for top).
+func (a *App) sidebarBarVisible(foot bool) bool {
+	if !a.sidebarHorizontal() || a.folded() || a.library.open || a.focus {
+		return false
+	}
+	return foot == (a.prefs.SidebarEdge == "bottom")
+}
+
 func (a *App) navigationChangeTag(from, to string) error {
 	sp := a.state.ActiveSpace()
 	if sp == nil {

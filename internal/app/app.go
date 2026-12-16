@@ -241,6 +241,9 @@ type App struct {
 	barLeave         time.Time
 	barResizing      bool
 	barDragH         float32
+	barLeftW         float32
+	barSideW         float32
+	barRightW        float32
 	barDoc           *document
 	barAnchor        ui.Element
 	floatShown       prefs.FloatingSidebar

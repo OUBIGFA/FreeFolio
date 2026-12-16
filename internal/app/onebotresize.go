@@ -36,7 +36,7 @@ func (ob *qaState) oneBotWidth(docked float32) float32 {
 // oneBotResizerTop is where the divider starts: under the header in the
 // spaces, the panel's full height under the file bar.
 func (ob *qaState) oneBotResizerTop(c *ui.Context) float32 {
-	if ob.host.fileLocations() != nil {
+	if ob.host.fileLocations() != nil || ob.host.sidebarBarVisible(false) {
 		return 0
 	}
 	return ob.oneBotHeadHeight(c)
@@ -50,7 +50,11 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 		return
 	}
 	hint := i18n.T("拖动调整宽度；双击恢复默认；方向键微调")
-	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(8).Right(ob.shown).Width(8).
+	bottom := float32(8)
+	if ob.host.sidebarBarVisible(true) {
+		bottom = 0
+	}
+	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(bottom).Right(ob.shown).Width(8).
 		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整 OneBot 宽度")).Description(hint)
 	set := func(w float32) {
 		ob.host.preferences().OneBotWidth = w

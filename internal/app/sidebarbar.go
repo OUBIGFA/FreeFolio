@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -17,12 +18,14 @@ const (
 // lists drop down from it.
 func (a *App) sidebarHorizontal() bool { return a.prefs.SidebarEdge != "" }
 
-// sidebarBar is the sidebar laid across the window, built where it goes:
-// above the page with foot unset, below it with foot set. From the start:
-// folding it away, history and quick lists (tags, favorites, common
-// entries); in the center the horizontal space bar with the sidebar + note
-// list dropdown to its right; at the end search, new document, sorting and
-// the sidebar's foot buttons. A narrow window drops the least used first.
+// sidebarBar is the sidebar laid across the full window, built where it goes:
+// under the title bar with foot unset, at the window foot with foot set.
+// Centered: folding it away, history and quick lists (tags, favorites, common
+// entries) right beside the horizontal space bar, with the sidebar + note list
+// dropdown to its right; at the end search, new document, sorting and the
+// sidebar's foot buttons. The space bar widens with the number of spaces up to
+// all remaining bar width and only shows an overflow menu when spaces do not
+// fit. A narrow window drops the least used controls first.
 func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	bottom := a.prefs.SidebarEdge == "bottom"
 	if !a.sidebarHorizontal() || foot != bottom {
@@ -47,16 +50,16 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	bar := ui.Row(c.Key("sidebar-bar")).Height(44).Gap(4).AlignItems(ui.Center).Shrink(0).
 		Role(ui.RoleToolbar).Label(i18n.T("侧边栏工具栏"))
 	if bottom {
-		bar.Margin(8, 0, 0, 0)
+		bar.Margin(8, 8, 8, 8)
 	} else {
-		bar.Margin(0, 0, 8, 0)
+		bar.Margin(0, 8, 8, 8)
 	}
 	width := bar.Bounds().W
-	roomy := width == 0 || width >= 960
-	spaceMaxW := float32(360)
-	if width > 0 {
-		spaceMaxW = min(380, max(120, width*0.36))
+	if width <= 0 {
+		winW, _ := c.Size()
+		width = max(0, winW-16)
 	}
+	roomy := width == 0 || width >= 960
 	searchW := float32(200)
 	switch {
 	case width > 0 && width < 720:
@@ -66,45 +69,112 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	case width > 0 && width < 1120:
 		searchW = 152
 	}
-	hoveredDrop := ""
-	var spaces ui.Element
-	bar.Children(func() {
-		label := i18n.T("收起侧边栏")
-		if iconButton(c, "toggle-sidebar", a.sidebarIcon(false), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
-			a.toggleSidebar()
-		}
-		if sp != nil && !drafting {
-			ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
+	hasSideDrop := sp != nil && !drafting
+	leftW := a.barLeftW
+	if leftW <= 0 {
+		leftW = 30
+		if hasSideDrop {
+			leftW += 4 + 90
 			if roomy || width >= 780 {
-				a.barDrop(c, "tags", i18n.T("标签"), bottom, &hoveredDrop)
+				leftW += 4 + 54
 			}
 			if len(a.state.Favorites) > 0 && (roomy || width >= 900) {
-				a.barDrop(c, "favorites", i18n.T("收藏"), bottom, &hoveredDrop)
+				leftW += 4 + 54
 			}
 			if roomy || width >= 960 {
-				a.navigation.workflowsMenu(c).Shrink(0)
+				leftW += 4 + 86
 			}
 		}
-		ui.Spacer(c).MinWidth(8)
+	}
+	sideW := float32(0)
+	if hasSideDrop {
+		sideW = a.barSideW
+		if sideW <= 0 {
+			sideW = 70
+		}
+	} else {
+		a.barSideW = 0
+	}
+	rightW := a.barRightW
+	if rightW <= 0 {
+		rightW = searchW + 100
+		if hasSideDrop && (width == 0 || width >= 660) {
+			rightW += 70
+		}
+	}
+	barOverhead := float32(24)
+	if hasSideDrop {
+		barOverhead = 28
+	}
+	spaceMaxW := float32(0)
+	if width > 0 {
+		spaceMaxW = max(84, width-leftW-sideW-rightW-barOverhead)
+	}
+
+	hoveredDrop := ""
+	var leftGroup, spaces, sideDrop, rightGroup ui.Element
+	bar.Children(func() {
+		ui.Spacer(c).MinWidth(0)
+		leftGroup = ui.Row(c.Key("bar-left-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+		leftGroup.Children(func() {
+			label := i18n.T("收起侧边栏")
+			if iconButton(c, "toggle-sidebar", a.sidebarIcon(false), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
+				a.toggleSidebar()
+			}
+			if hasSideDrop {
+				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
+				if roomy || width >= 780 {
+					a.barDrop(c, "tags", i18n.T("标签"), bottom, &hoveredDrop)
+				}
+				if len(a.state.Favorites) > 0 && (roomy || width >= 900) {
+					a.barDrop(c, "favorites", i18n.T("收藏"), bottom, &hoveredDrop)
+				}
+				if roomy || width >= 960 {
+					a.navigation.workflowsMenu(c).Shrink(0)
+				}
+			}
+		})
 		spaces = a.barSpaceBar(c, spaceMaxW, bottom)
-		if sp != nil && !drafting {
-			a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
+		if hasSideDrop {
+			sideDrop = a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
 		}
 		ui.Spacer(c).MinWidth(8)
-		a.searchButton(c).Width(searchW).Shrink(1)
-		if sp != nil && !drafting && (width == 0 || width >= 660) {
-			a.newDocRow(c)
-			a.sortButton(c, sp)
-		}
-		a.cloud.sidebarCloudActions(c)
-		if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
-			a.chooseExternalFiles()
-		}
-		if a.library.libraryFootButton(c).Size(28, 28).Shrink(0).Clicked() {
-			a.library.toggleLibrary()
-		}
-		if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28).Shrink(0).Clicked() {
-			a.openSettings(tabGeneral)
+		rightGroup = ui.Row(c.Key("bar-right-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+		rightGroup.Children(func() {
+			a.searchButton(c).Width(searchW).Shrink(0)
+			if hasSideDrop && (width == 0 || width >= 660) {
+				a.newDocRow(c)
+				a.sortButton(c, sp)
+			}
+			a.cloud.sidebarCloudActions(c)
+			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
+				a.chooseExternalFiles()
+			}
+			if a.library.libraryFootButton(c).Size(28, 28).Shrink(0).Clicked() {
+				a.library.toggleLibrary()
+			}
+			if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28).Shrink(0).Clicked() {
+				a.openSettings(tabGeneral)
+			}
+		})
+	})
+	trackWidth := func(el ui.Element, dst *float32) {
+		el.Draw(func(_ *ui.Painter, now ui.Rect) {
+			if now.W > 0 && math.Abs(float64(now.W-*dst)) > 0.5 {
+				*dst = now.W
+				c.AnimationFrame()
+			}
+		})
+	}
+	trackWidth(leftGroup, &a.barLeftW)
+	if hasSideDrop {
+		trackWidth(sideDrop, &a.barSideW)
+	}
+	trackWidth(rightGroup, &a.barRightW)
+	beforeBarW := bar.Bounds().W
+	bar.Draw(func(_ *ui.Painter, now ui.Rect) {
+		if now.W > 0 && math.Abs(float64(now.W-beforeBarW)) > 0.5 {
+			c.AnimationFrame()
 		}
 	})
 	switch {
@@ -147,7 +217,7 @@ func (a *App) closeBarMenu(suppressHover string) {
 
 // barDrop is one of the bar's dropdown triggers: hovering automatically
 // expands its panel, and clicking pins or closes it.
-func (a *App) barDrop(c *ui.Context, id, label string, up bool, hoveredDrop *string) {
+func (a *App) barDrop(c *ui.Context, id, label string, up bool, hoveredDrop *string) ui.Element {
 	b := dropButton(c, "bar-"+id, label, a.barMenu == id, up).Shrink(0)
 	if b.Hovered() {
 		*hoveredDrop = id
@@ -166,13 +236,14 @@ func (a *App) barDrop(c *ui.Context, id, label string, up bool, hoveredDrop *str
 		a.barAnchor = b
 	}
 	if !b.Clicked() {
-		return
+		return b
 	}
 	if a.barMenu == id && a.barMenuPinned {
 		a.closeBarMenu(id)
-		return
+		return b
 	}
 	a.openBarMenu(id, b, true)
+	return b
 }
 
 // barList drops the open list from its button: the full sidebar with its

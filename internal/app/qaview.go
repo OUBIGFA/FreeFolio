@@ -62,7 +62,7 @@ const fileQAHeadHeight = 40
 // oneBotHeadHeight keeps OneBot's header level with the toolbar beside it
 // in the spaces; under the file bar it needs no title bar room.
 func (ob *qaState) oneBotHeadHeight(c *ui.Context) float32 {
-	if ob.host.fileLocations() != nil {
+	if ob.host.fileLocations() != nil || ob.host.sidebarBarVisible(false) {
 		return fileQAHeadHeight
 	}
 	return max(ob.host.titleBar(c).Height, mainBarHeight)
@@ -85,42 +85,56 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			bar.Right = max(0, bar.Right-docked)
 		}
 		flat := ob.host.fileLocations() != nil
+		underBar := !flat && ob.host.sidebarBarVisible(false)
+		aboveBar := !flat && ob.host.sidebarBarVisible(true)
 		fill := pick(t, white, t.Surface)
 		qaCol := ui.Column(c.Key("qa")).Width(ob.oneBotWidth(docked)).Grow(1).MinHeight(0)
 		if flat {
 			qaCol.Background(fill).BorderWidth(0, 0, 0, 1).BorderColor(t.Border)
 		} else {
-			qaCol.Padding(0, 12, 12, 0)
+			bottomPad := float32(12)
+			if aboveBar {
+				bottomPad = 0
+			}
+			qaCol.Padding(0, 12, bottomPad, 0)
 		}
 		qaCol.Children(func() {
 			s := ob.qaSession(sp.ID)
 			name := ob.oneBotSpaceName(sp)
-			head := ui.Row(c.Key("qa-head")).Height(ob.oneBotHeadHeight(c)).Gap(8).AlignItems(ui.Center)
-			if flat {
-				head.Padding(0, 12, 0, 20).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
-			} else {
-				head.Padding(0, bar.Right, 0, 12).DragWindow()
+			drawHead := func() {
+				head := ui.Row(c.Key("qa-head")).Height(ob.oneBotHeadHeight(c)).Gap(8).AlignItems(ui.Center)
+				switch {
+				case flat:
+					head.Padding(0, 12, 0, 20).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
+				case underBar:
+					head.Padding(0, 12, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
+				default:
+					head.Padding(0, bar.Right, 0, 12).DragWindow()
+				}
+				head.Children(func() {
+					ob.assistantSelector(c, s)
+					ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(0.55)).NoWrap()
+					ui.Text(c, name).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+					ui.Spacer(c)
+					ob.oneBotHeaderMenu(c)
+					histBtn := iconButton(c, "qa-history", iconHistory, i18n.T("历史记录"), i18n.T("历史记录"), false)
+					if ob.historyOpen {
+						histBtn.Background(t.Accent.Alpha(0.14)).TextColor(t.Accent)
+					}
+					if histBtn.Clicked() {
+						ob.toggleOneBotHistory()
+					}
+					if iconButton(c, "qa-new", iconNewChat, i18n.T("新对话"), i18n.T("新对话（清空界面并重新开始）"), len(s.turns) == 0 && !ob.historyOpen).Clicked() {
+						ob.clearQA()
+					}
+					if iconButton(c, "qa-close", iconX, i18n.T("关闭 OneBot"), ob.host.withKey(i18n.T("关闭 OneBot"), "ask"), false).Clicked() {
+						ob.open = false
+					}
+				})
 			}
-			head.Children(func() {
-				ob.assistantSelector(c, s)
-				ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(0.55)).NoWrap()
-				ui.Text(c, name).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-				ui.Spacer(c)
-				ob.oneBotHeaderMenu(c)
-				histBtn := iconButton(c, "qa-history", iconHistory, i18n.T("历史记录"), i18n.T("历史记录"), false)
-				if ob.historyOpen {
-					histBtn.Background(t.Accent.Alpha(0.14)).TextColor(t.Accent)
-				}
-				if histBtn.Clicked() {
-					ob.toggleOneBotHistory()
-				}
-				if iconButton(c, "qa-new", iconNewChat, i18n.T("新对话"), i18n.T("新对话（清空界面并重新开始）"), len(s.turns) == 0 && !ob.historyOpen).Clicked() {
-					ob.clearQA()
-				}
-				if iconButton(c, "qa-close", iconX, i18n.T("关闭 OneBot"), ob.host.withKey(i18n.T("关闭 OneBot"), "ask"), false).Clicked() {
-					ob.open = false
-				}
-			})
+			if !underBar {
+				drawHead()
+			}
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(panelRadius).Background(fill)
@@ -152,6 +166,9 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				ob.dropHover = false
 			}
 			card.Children(func() {
+				if underBar {
+					drawHead()
+				}
 				if ob.historyOpen {
 					ob.oneBotHistoryPanel(c, sp.ID, s)
 					return

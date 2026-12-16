@@ -621,49 +621,82 @@ func (a *App) peekSidebar(c *ui.Context) {
 
 // main is the toolbar over the card holding the open document.
 func (a *App) main(c *ui.Context, docked float32) {
-	main := ui.Row(c.Key("main")).Grow(1).MinWidth(0).AlignItems(ui.Stretch)
-	main.Children(func() {
-		a.qa.oneBotResizer(c, docked)
-		target := float32(0)
-		if a.qa.open && a.state.ActiveSpace() != nil && (!a.spaceForm.open || a.spaceForm.id != "") {
-			target = a.qa.oneBotWidth(docked)
-		}
-		// Resolve resize input before both panels; only opening/closing animates.
-		motion := a.qa.oneBotMotion()
-		if motion == 0 {
-			a.qa.shown = main.Jump("qa-width", target)
-		} else {
-			a.qa.shown = main.Animate("qa-width", target, motion)
-		}
-		a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
-		left := float32(8)
-		if docked > 0.5 && a.prefs.SidebarLeft {
-			left = 0
-		}
-		panel := a.qa.shown
-		right := float32(8)
-		if panel < 0.5 && docked > 0.5 && !a.prefs.SidebarLeft {
-			right = 0
+	topBar := a.sidebarBarVisible(false)
+	bottomBar := a.sidebarBarVisible(true)
+	if a.sidebarHorizontal() && !topBar && !bottomBar {
+		a.closeBarMenu("")
+	}
+	drafting := a.spaceForm.open && a.spaceForm.id == ""
+	split := a.split != nil && !drafting
+
+	shell := ui.Column(c.Key("main-shell")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+	shell.Children(func() {
+		if topBar {
+			if split {
+				bar := a.titleBar(c)
+				height := float32(8)
+				if bar.Right > 0 || bar.Left > 0 {
+					height = max(height, bar.Height)
+				}
+				ui.Box(c.Key("split-top-band")).Height(height).Shrink(0).DragWindow()
+			} else {
+				ui.Column(c.Key("top-toolbar-wrap")).Padding(0, 8, 0, 8).Shrink(0).DragWindow().Children(func() {
+					a.toolbar(c, docked)
+				})
+			}
+			a.sidebarBar(c, false)
 		}
 
-		ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, 12, left).Children(func() {
-			if a.split != nil && !(a.spaceForm.open && a.spaceForm.id == "") {
-				a.sidebarBar(c, false)
-				a.splitView(c)
-				a.sidebarBar(c, true)
-				return
+		main := ui.Row(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+		main.Children(func() {
+			a.qa.oneBotResizer(c, docked)
+			target := float32(0)
+			if a.qa.open && a.state.ActiveSpace() != nil && !drafting {
+				target = a.qa.oneBotWidth(docked)
 			}
-			a.toolbar(c, docked)
-			a.sidebarBar(c, false)
-			card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(panelRadius).Clip()
-			w, _ := c.Size()
-			a.splitDropTarget(c, card)
-			a.tourMark("bookmarks", card)
-			card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel) })
-			a.sidebarBar(c, true)
+			// Resolve resize input before both panels; only opening/closing animates.
+			motion := a.qa.oneBotMotion()
+			if motion == 0 {
+				a.qa.shown = main.Jump("qa-width", target)
+			} else {
+				a.qa.shown = main.Animate("qa-width", target, motion)
+			}
+			a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+			left := float32(8)
+			if docked > 0.5 && a.prefs.SidebarLeft {
+				left = 0
+			}
+			panel := a.qa.shown
+			right := float32(8)
+			if panel < 0.5 && docked > 0.5 && !a.prefs.SidebarLeft {
+				right = 0
+			}
+			bottomPad := float32(12)
+			if bottomBar {
+				bottomPad = 0
+			}
+
+			ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, bottomPad, left).Children(func() {
+				if split {
+					a.splitView(c)
+					return
+				}
+				if !topBar {
+					a.toolbar(c, docked)
+				}
+				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(panelRadius).Clip()
+				w, _ := c.Size()
+				a.splitDropTarget(c, card)
+				a.tourMark("bookmarks", card)
+				card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel) })
+			})
+			if !drafting {
+				a.qa.qaPanel(c, docked)
+			}
 		})
-		if !a.spaceForm.open || a.spaceForm.id != "" {
-			a.qa.qaPanel(c, docked)
+
+		if bottomBar {
+			a.sidebarBar(c, true)
 		}
 	})
 }
@@ -792,7 +825,8 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	} else {
 		right = max(0, right-docked)
 	}
-	if a.qa.shown > 0.5 {
+	besideQA := a.qa.shown > 0.5 && !a.sidebarBarVisible(false)
+	if besideQA {
 		right = 0 // the question panel's header holds the window buttons' room
 	}
 	// Icon buttons sit edge to edge: each is 30 DIP around a 16 DIP glyph,
@@ -803,7 +837,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		// caption reserves so those reserves cannot shift the title.
 		toolbar.Padding(0)
 	}
-	if a.qa.shown > 0.5 {
+	if besideQA {
 		// A narrow document's controls must not paint or receive clicks over
 		// the question panel while it takes room beside the document.
 		toolbar.Clip()
@@ -877,7 +911,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 			start := ui.Row(c.Key("toolbar-start")).Shrink(0).Gap(0).AlignItems(ui.Center).PaddingStart(left).Children(leading)
 			// The page already has an 8-DIP outer inset; beside the question
 			// panel the toolbar supplies that inset itself.
-			if a.qa.shown > 0.5 {
+			if besideQA {
 				right += 8
 			}
 			end := ui.Row(c.Key("toolbar-end")).Shrink(0).Gap(0).AlignItems(ui.Center).PaddingEnd(right).MarginStart(ui.Auto).Children(actions)

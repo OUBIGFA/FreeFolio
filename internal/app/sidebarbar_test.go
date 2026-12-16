@@ -1,6 +1,9 @@
 package app
 
 import (
+	"fmt"
+	"math"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -61,6 +64,21 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			}
 			if spaceRect.X < 180 || spaceRect.X+spaceRect.W > 1220 {
 				t.Fatalf("space bar should be centered: %+v", spaceRect)
+			}
+			// Collapse button through common entries sit directly to the left of the space bar.
+			collapseRect, ok := tt.Find("收起侧边栏")
+			if !ok {
+				t.Fatal("collapse sidebar button missing")
+			}
+			commonRect, ok := tt.Find("常用入口")
+			if !ok {
+				t.Fatal("common entries button missing")
+			}
+			if collapseRect.X >= commonRect.X || commonRect.X+commonRect.W > spaceRect.X+1 {
+				t.Fatalf("expected collapse (%+v) .. common entries (%+v) left of space bar (%+v)", collapseRect, commonRect, spaceRect)
+			}
+			if gap := spaceRect.X - (commonRect.X + commonRect.W); gap > 16 {
+				t.Fatalf("common entries (%+v) should sit adjacent to space bar (%+v), got gap %g", commonRect, spaceRect, gap)
 			}
 
 			// Hovering the sidebar dropdown automatically expands the sidebar + note list panel.
@@ -159,6 +177,226 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			if _, ok := tt.Find("侧边栏工具栏"); !ok || a.folded() {
 				t.Fatal("a narrow window folded the bar")
 			}
+		})
+	}
+}
+
+func TestSidebarAcrossWindowFullWidthWithOneBotAndSplit(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		t.Run(edge, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetTitleBar(windowsTitleBar)
+			tt.SetSize(1400, 850)
+			a.prefs.SidebarEdge = edge
+			settle(tt)
+
+			barClosed, ok := tt.Find("侧边栏工具栏")
+			if !ok {
+				t.Fatal("sidebar bar missing")
+			}
+			spacesClosed, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing")
+			}
+
+			// Opening OneBot must not squeeze the horizontal sidebar bar.
+			a.qa.open = true
+			settle(tt)
+			barOpen, ok := tt.Find("侧边栏工具栏")
+			if !ok {
+				t.Fatal("sidebar bar missing with OneBot open")
+			}
+			spacesOpen, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing with OneBot open")
+			}
+			if barOpen.W < 1400-24 || math.Abs(float64(barOpen.W-barClosed.W)) > 1 {
+				t.Fatalf("OneBot squeezed horizontal sidebar bar: closed=%+v open=%+v", barClosed, barOpen)
+			}
+			if math.Abs(float64(spacesOpen.W-spacesClosed.W)) > 1 || math.Abs(float64(spacesOpen.X-spacesClosed.X)) > 1 {
+				t.Fatalf("OneBot shifted or resized space bar: closed=%+v open=%+v", spacesClosed, spacesOpen)
+			}
+			qaClose, ok := tt.Find("关闭 OneBot")
+			if !ok {
+				t.Fatal("OneBot header missing")
+			}
+			if edge == "top" {
+				if barOpen.Y < windowsTitleBar.Height-1 {
+					t.Fatalf("top bar overlapped title bar: %+v", barOpen)
+				}
+				if qaClose.Y < barOpen.Y+barOpen.H-1 {
+					t.Fatalf("OneBot header (%+v) should sit below top sidebar bar (%+v)", qaClose, barOpen)
+				}
+			} else {
+				if barOpen.Y+barOpen.H < 850-16 {
+					t.Fatalf("bottom bar should sit at window foot: %+v", barOpen)
+				}
+				if qaClose.Y >= barOpen.Y {
+					t.Fatalf("OneBot header (%+v) should sit above bottom sidebar bar (%+v)", qaClose, barOpen)
+				}
+			}
+
+			// Split view + OneBot keeps the bar full width and clear of window caption buttons.
+			a.addSplitPane()
+			settle(tt)
+			barSplit, ok := tt.Find("侧边栏工具栏")
+			if !ok {
+				t.Fatal("sidebar bar missing in split view")
+			}
+			if barSplit.W < 1400-24 {
+				t.Fatalf("split view squeezed horizontal sidebar bar: %+v", barSplit)
+			}
+			if edge == "top" && barSplit.Y < windowsTitleBar.Height-1 {
+				t.Fatalf("top bar overlapped title bar in split view: %+v", barSplit)
+			}
+		})
+	}
+}
+
+func TestSidebarAcrossWindowSpaceBarAdaptiveWidthAndOverflow(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		t.Run(edge, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1400, 850)
+			a.prefs.SidebarEdge = edge
+			a.state.Add("Space 2", t.TempDir())
+			settle(tt)
+
+			rect2, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing with 2 spaces")
+			}
+			if _, hasPicker := tt.Find("全部空间"); hasPicker {
+				t.Fatal("overflow menu should not appear when 2 spaces fit")
+			}
+
+			// 8 spaces should widen the space bar and show all spaces without an overflow dropdown.
+			for i := 3; i <= 8; i++ {
+				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+			}
+			settle(tt)
+			rect8, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing with 8 spaces")
+			}
+			if rect8.W <= rect2.W+180 {
+				t.Fatalf("space bar did not widen for 8 spaces: w2=%g w8=%g", rect2.W, rect8.W)
+			}
+			if _, hasPicker := tt.Find("全部空间"); hasPicker {
+				t.Fatalf("overflow menu should not appear when all 8 spaces fit: rect=%+v", rect8)
+			}
+			if _, ok := tt.Find("切换到 Space 8"); !ok {
+				t.Fatal("Space 8 icon missing from space bar")
+			}
+
+			// 12 spaces still fit on a 1400-wide bar and keep widening without a dropdown.
+			for i := 9; i <= 12; i++ {
+				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+			}
+			settle(tt)
+			rect12, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing with 12 spaces")
+			}
+			if rect12.W <= rect8.W+100 {
+				t.Fatalf("space bar did not widen further for 12 spaces: w8=%g w12=%g", rect8.W, rect12.W)
+			}
+			if _, hasPicker := tt.Find("全部空间"); hasPicker {
+				t.Fatalf("overflow menu should not appear when all 12 spaces fit: rect=%+v", rect12)
+			}
+
+			// Narrowing the window until 12 spaces cannot fit triggers the overflow dropdown.
+			tt.SetSize(860, 850)
+			settle(tt)
+			if _, hasPicker := tt.Find("全部空间"); !hasPicker {
+				t.Fatal("overflow menu should appear when spaces exceed available width")
+			}
+			if err := tt.Click("全部空间"); err != nil {
+				t.Fatalf("failed to open overflow space menu: %v", err)
+			}
+			settle(tt)
+			if !tt.HasText("Space 12") {
+				t.Fatal("overflow space menu did not list all spaces")
+			}
+			tt.Key(0, ui.KeyEscape)
+			settle(tt)
+
+			// Widening back hides the overflow dropdown again.
+			tt.SetSize(1400, 850)
+			settle(tt)
+			if _, hasPicker := tt.Find("全部空间"); hasPicker {
+				t.Fatal("overflow menu stayed after window widened enough to fit all spaces")
+			}
+
+			// Many spaces on a 1400-wide window genuinely overflow and show the dropdown.
+			for i := 13; i <= 24; i++ {
+				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+			}
+			settle(tt)
+			barRect, _ := tt.Find("侧边栏工具栏")
+			rect24, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing with 24 spaces")
+			}
+			if _, hasPicker := tt.Find("全部空间"); !hasPicker {
+				t.Fatal("overflow menu should appear when 24 spaces do not fit")
+			}
+			if rect24.X+rect24.W > barRect.X+barRect.W {
+				t.Fatalf("space bar overflowed toolbar: spaces=%+v bar=%+v", rect24, barRect)
+			}
+
+			// On an ultrawide screen, all 24 spaces fit directly without an overflow menu.
+			tt.SetSize(2560, 1080)
+			settle(tt)
+			if _, hasPicker := tt.Find("全部空间"); hasPicker {
+				t.Fatal("overflow menu should not appear on an ultrawide screen when all 24 spaces fit")
+			}
+			if _, ok := tt.Find("切换到 Space 24"); !ok {
+				t.Fatal("Space 24 icon missing on ultrawide screen")
+			}
+		})
+	}
+}
+
+func TestSidebarAcrossWindowSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect horizontal sidebar layouts")
+	setup := func(t *testing.T, edge string, spaces int, width, height int, onebot, split bool) (*App, *ui.Tester) {
+		t.Helper()
+		a, tt := newTestApp(t)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.SetTitleBar(windowsTitleBar)
+		tt.SetSize(width, height)
+		a.prefs.SidebarEdge = edge
+		for i := 2; i <= spaces; i++ {
+			a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+		}
+		a.qa.open = onebot
+		if split {
+			a.addSplitPane()
+		}
+		settle(tt)
+		return a, tt
+	}
+	cases := []struct {
+		name   string
+		edge   string
+		spaces int
+		w, h   int
+		onebot bool
+		split  bool
+	}{
+		{"top-onebot-8spaces", "top", 8, 1400, 850, true, false},
+		{"bottom-onebot-8spaces", "bottom", 8, 1400, 850, true, false},
+		{"top-overflow-22spaces", "top", 22, 1400, 850, true, false},
+		{"top-split-onebot", "top", 6, 1400, 850, true, true},
+		{"top-narrow-8spaces", "top", 8, 760, 620, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, tt := setup(t, tc.edge, tc.spaces, tc.w, tc.h, tc.onebot, tc.split)
+			savePNG(t, filepath.Join(dir, "sidebar-bar-"+tc.name+".png"), tt)
 		})
 	}
 }

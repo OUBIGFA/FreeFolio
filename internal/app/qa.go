@@ -74,6 +74,7 @@ type oneBotHost interface {
 	currentLook() spaceLook
 	docNodes() []*vault.Node
 	fileLocations() *space.Space
+	sidebarBarVisible(foot bool) bool
 	filePicker() func(done func(paths []string))
 	isDocOf(d dragged) bool
 	notify(format string, args ...any)

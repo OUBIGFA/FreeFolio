@@ -27,8 +27,9 @@ func (a *App) splitView(c *ui.Context) {
 	a.syncSplit()
 	s := a.split
 	bar := a.titleBar(c)
-	if a.files != nil {
-		// The file browser already owns the title bar above its split panes
+	if a.files != nil || a.sidebarBarVisible(false) {
+		// The file browser or full-width top sidebar already owns the title bar
+		// above its split panes.
 	} else if a.folded() {
 		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, bar.Right, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			ui.Spacer(c)

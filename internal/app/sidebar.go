@@ -1623,12 +1623,12 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 	// reads apart from the sidebar's gray above it; the chosen space is a
 	// tint on that surface (docs/ui-design.md, "Space bar").
 	barH := float32(44)
-	padV, padL := float32(4), float32(8)
+	padV, padL, padR, footGap := float32(4), float32(8), float32(4), float32(4)
 	itemGap := float32(8)
 	if inBar {
-		barH, padV, padL, itemGap = 38, 3, 6, 6
+		barH, padV, padL, padR, footGap, itemGap = 38, 3, 5, 5, 6, 6
 	}
-	foot := ui.Row(c.Key("spaces")).Height(barH).Padding(padV, 4, padV, padL).Gap(4).AlignItems(ui.Center).
+	foot := ui.Row(c.Key("spaces")).Height(barH).Padding(padV, padR, padV, padL).Gap(footGap).AlignItems(ui.Center).
 		Radius(panelRadius).Background(t.Surface).Border(1, t.Border)
 	if inBar {
 		foot.Shrink(1).MinWidth(0).Role(ui.RoleGroup).Label(i18n.T("空间栏"))
@@ -1645,35 +1645,63 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 		contentW := float32(count)*30 + float32(max(0, count-1))*itemGap
 		list := ui.ScrollHorizontal(c.Key("space-list")).Height(34).
 			FocusGroup(ui.Horizontal).TrackScroll(&a.spaceScroll).Scrollbars(false)
-		if inBar {
-			listMaxW := contentW
-			if maxW > 0 {
-				reserve := float32(46)
-				if len(a.state.Spaces) > 5 {
-					reserve += 52
-				}
-				listMaxW = max(30, maxW-reserve)
+		baseReserve := padL + padR + 2 + footGap + 30
+		barPickerReserve := float32(46)
+		switch {
+		case len(a.state.Spaces) >= 100:
+			barPickerReserve = 62
+		case len(a.state.Spaces) >= 10:
+			barPickerReserve = 54
+		}
+		availW := maxW
+		if !inBar {
+			availW = foot.Bounds().W
+			if availW <= 0 {
+				availW = max(0, a.sidebarW()-2*sidebarPadX)
 			}
-			list.Width(min(max(30, contentW), listMaxW)).MinWidth(30).Shrink(1)
+		}
+		fits := availW <= 0 || contentW+baseReserve <= availW+0.5
+		listMaxW := contentW
+		if inBar {
+			if fits {
+				list.Width(max(30, contentW)).MinWidth(30).Shrink(1)
+			} else {
+				listMaxW = max(30, availW-baseReserve-barPickerReserve)
+				list.Width(min(max(30, contentW), listMaxW)).MinWidth(30).Shrink(1)
+			}
 		} else {
 			list.Grow(1).MinWidth(0)
+			if !fits && availW > 0 {
+				listMaxW = max(30, availW-baseReserve-barPickerReserve-12)
+			}
+		}
+		if fits {
+			a.spaceScroll.X = 0
 		}
 		width := list.Bounds().W
-		overflow := width > 0 && contentW > width+1
+		overflow := !fits || (width > 0 && contentW > width+1)
 		if overflow {
+			scrollW := width
+			if scrollW <= 0 {
+				scrollW = listMaxW
+			}
 			list.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind == ui.InputScroll && ev.DX == 0 && ev.DY != 0 {
-					a.spaceScroll.X = max(0, min(contentW-width, a.spaceScroll.X+ev.DY))
+					a.spaceScroll.X = max(0, min(max(0, contentW-scrollW), a.spaceScroll.X+ev.DY))
 					return true
 				}
 				return false
 			})
 			list.Draw(func(p *ui.Painter, r ui.Rect) {
+				visibleW := r.W
+				if visibleW <= 0 {
+					visibleW = scrollW
+				}
 				fadeW := min(float32(14), r.W/4)
 				if a.spaceScroll.X > 1 {
 					p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: fadeW, H: r.H}, ui.LinearGradient{Angle: 90, From: t.Surface, To: t.Surface.Alpha(0)}, 0)
 				}
-				if a.spaceScroll.X < contentW-width-1 {
+				if a.spaceScroll.X < contentW-visibleW-1 {
 					p.FillGradient(ui.Rect{X: r.X + r.W - fadeW, Y: r.Y, W: fadeW, H: r.H}, ui.LinearGradient{Angle: 270, From: t.Surface, To: t.Surface.Alpha(0)}, 0)
 				}
 			})
@@ -1755,9 +1783,14 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 		if draft {
 			a.spaceBarFor = "draft"
 		}
-		if overflow || len(a.state.Spaces) > 5 {
-			ui.Box(c).Width(8).Shrink(0)
-			picker := ui.ButtonBase(c.Key("all-spaces")).Height(28).PaddingX(8).Gap(4).Radius(8).Center().Shrink(0).
+		if !fits {
+			pickerPad := float32(8)
+			if inBar {
+				pickerPad = 6
+			} else {
+				ui.Box(c).Width(8).Shrink(0)
+			}
+			picker := ui.ButtonBase(c.Key("all-spaces")).Height(28).PaddingX(pickerPad).Gap(4).Radius(8).Center().Shrink(0).
 				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
 				Label(i18n.T("全部空间")).Tooltip(fmt.Sprintf(i18n.T("全部空间（共 %d 个）"), len(a.state.Spaces)))
 			if picker.Hovered() {

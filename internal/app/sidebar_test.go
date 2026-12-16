@@ -301,6 +301,35 @@ func TestSpaceBarAllSpacesMenuOnOverflow(t *testing.T) {
 	}
 }
 
+func TestSpaceBarNormalModeHidesPickerWhenAllSpacesFit(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.SetSize(1600, 850)
+	for i := 2; i <= 8; i++ {
+		a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+	}
+	// Default 260px sidebar cannot fit 8 spaces, so the overflow menu appears.
+	settle(tt)
+	if _, ok := tt.Find("全部空间"); !ok {
+		t.Fatal("expected overflow menu when 8 spaces do not fit in default sidebar")
+	}
+	// Widening the sidebar enough for all 8 spaces removes the overflow menu.
+	a.prefs.SidebarWidth = 420
+	settle(tt)
+	if _, ok := tt.Find("全部空间"); ok {
+		t.Fatal("overflow menu should hide when widened sidebar fits all 8 spaces")
+	}
+	if _, ok := tt.Find("切换到 Space 8"); !ok {
+		t.Fatal("Space 8 icon should be directly visible when sidebar is wide enough")
+	}
+	// Narrowing back restores the overflow menu.
+	a.prefs.SidebarWidth = 260
+	settle(tt)
+	if _, ok := tt.Find("全部空间"); !ok {
+		t.Fatal("overflow menu did not return when sidebar narrowed")
+	}
+}
+
 func TestSpaceRestoresEditorAndTreeScroll(t *testing.T) {
 	a, tt := newTestApp(t)
 	first := a.state.ActiveSpace()
