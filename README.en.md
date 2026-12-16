@@ -97,7 +97,7 @@ FreeFolio saves notes automatically by default. If you turn off **Settings → W
 - **Recent documents and automatic backups.** **Settings → General → Show recent documents** stays off by default. When enabled, it shows up to six recent files from the current space. Automatic backups also stay off by default and need FreeFolio to remain running.
 - **3D requirements.** Download local models and the remeshing tool as needed. Local 3D generation needs compatible ComfyUI, hardware, and compliance with each model's license. Windows previews use GPU acceleration when available and otherwise use the CPU. Previews support static meshes, without full material effects or animation. Remeshing discards the original UV coordinates, materials, and textures. Cloud generation may incur charges.
 - **Whiteboard font changes.** The installer excludes whiteboard fonts; missing fonts fall back to system fonts. Previously downloaded fonts need a manual install action. FreeFolio does not install old cached fonts automatically. Formula fonts are unchanged.
-- **Updates and plugins.** On Windows, open **Settings → Update**. Select **Check for Updates**. When an update is available, select **Download and Install**. If the installer has already downloaded, select **Install and Restart**. On other platforms, builds without a signed update feed link to the download page. The plugin marketplace is unavailable.
+- **Updates.** On Windows, open **Settings → Update**. Select **Check for Updates**. When an update is available, select **Download and Install**. If the installer has already downloaded, select **Install and Restart**. On other platforms, builds without a signed update feed link to the download page.
 
 ## Sources and license
 

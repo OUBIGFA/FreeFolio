@@ -66,14 +66,6 @@ var (
 	iconGitBranch  = solar.Must("git-branch")
 )
 
-// iconSpaces follows the square.on.square outline used by Cra's Spaces
-// library page. Only the exposed edges of the rear square are drawn, so the
-// overlap stays clear on translucent themes without an opaque fill.
-var iconSpaces = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-<path d="M7 17H4.5A2.5 2.5 0 0 1 2 14.5v-10A2.5 2.5 0 0 1 4.5 2h10A2.5 2.5 0 0 1 17 4.5V7"/>
-<rect x="7" y="7" width="15" height="15" rx="2.5"/>
-</svg>`))
-
 // Icons of the space's color editor.
 var (
 	iconSparkles     = solar.Must("sparkles")

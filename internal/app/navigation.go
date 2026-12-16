@@ -487,7 +487,7 @@ func (p *navigationPanel) rail(c *ui.Context) {
 		for _, item := range []struct {
 			id, label string
 			icon      *ui.SVG
-		}{{"expand", "展开导航栏", iconSidebar}, {"new", "新建文档", iconPlus}, {"notes", "笔记列表", iconFile}, {"tags", "标签", iconStar}, {"tasks", "全部任务", iconCheck}, {"assets", "附件素材库", iconLink}, {"templates", "模板", iconFile}, {"trash", "最近删除", iconTrash}} {
+		}{{"expand", "展开导航栏", iconSidebar}, {"new", "新建文档", iconPlus}, {"notes", "笔记列表", iconFile}, {"tags", "标签", iconStar}, {"tasks", "全部任务", iconCheck}, {"assets", "附件素材库", iconLink}, {"templates", "模板", iconFile}} {
 			tip := i18n.T(item.label)
 			switch item.id {
 			case "expand":
@@ -513,8 +513,8 @@ func (p *navigationPanel) rail(c *ui.Context) {
 		}
 		ui.Spacer(c).MinHeight(4)
 		p.host.navigationSpaceRail(c)
-		if iconButton(c, "library", iconFolder, i18n.T("资料库"), p.host.withKey(i18n.T("资料库"), "library"), false).Size(32, 32).Clicked() {
-			p.host.navigationAction("library")
+		if iconButton(c, "trash", iconTrash, i18n.T("最近删除"), p.host.withKey(i18n.T("最近删除"), "trash"), false).Size(32, 32).Clicked() {
+			p.host.navigationAction("trash")
 		}
 		if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), p.host.withKey(i18n.T("设置"), "settings"), false).Size(32, 32).Clicked() {
 			p.host.navigationAction("settings")

@@ -29,7 +29,7 @@ FreeFolio v0.1.3 已发布本次采用的修复和功能。采用范围见[实�
 | F6 | 中 / 中 | 外部空间引用的文件被移走或删除后，当前缺少统一失效标记与批量清理入口 | 连同后续保护修复一起移植：权限错误不视作失效、保护未保存及写入中的文档、同步资料库缓存、处理分屏与独立窗口；清理对象只是失效引用。依据：[新增入口 bfe0b3f](https://github.com/Ciao1019/ArcMD/commit/bfe0b3f)、[后续修复 b50e191](https://github.com/Ciao1019/ArcMD/commit/b50e191)，本地 [external.go](../internal/app/external.go)、[files.go](../internal/vault/files.go) |
 | F7 | 中 / 小 | OneBot 引用正则排除了文件名中的 `#`；工具结果按字节硬截断可能截断中文字；Windows 反斜杠路径处理不统一 | 选择性移植引用解析、UTF-8 截断和路径归一化。依据：本地 [agent/space.go](../internal/agent/space.go)、[agent.go](../internal/agent/agent.go)、[spacefs/tools.go](../internal/spacefs/tools.go)，上游 v0.4.0；本次为静态核对 |
 | F8 | 中 / 小至中 | 浮层菜单上悬停时，底层编辑器仍仅按指针几何位置更新段落控件 | 借鉴实际遮挡命中判断，保留 FreeFolio 的只读指针、表格控件和滚动条避让。依据：本地 [editor/view.go](../internal/editor/view.go)，上游 v0.5.0、[#77](https://github.com/Ciao1019/ArcMD/issues/77)；本次未做目检 |
-| F9 | 中 / 小 | 插件 ZIP 安装主要按声明的解压大小累计，每个文件单独限流 | 借鉴整个归档的实际解压字节累计、超限报错和失败文件清理；保留当前 HTTPS、校验和、路径、权限检查及独立 WASM 协议。依据：本地 [registry.go](../internal/plugin/registry.go)，上游 v0.4.0 |
+| F9 | 中 / 小 | 插件 ZIP 安装主要按声明的解压大小累计，每个文件单独限流 | 历史记录（FreeFolio 后续已移除 `internal/plugin` 与资料库插件页）；原依据为 `internal/plugin/registry.go`、上游 v0.4.0 |
 | F10 | 中 / 中 | LaTeX 对换行间距、独立竖线、否定关系及部分长箭头支持较少 | 跟进 `\\[8pt]` 等换行参数、`\lvert` / `\lVert`、`\not` 和可伸缩箭头，并补标题目录中的公式显示。依据：上游 [tex 测试](https://github.com/Ciao1019/ArcMD/blob/e62e05a30d8b58512a2b5a41973d38fb0637e8e0/internal/tex/tex_test.go)、v0.5.0、[#78](https://github.com/Ciao1019/ArcMD/issues/78) |
 
 F1–F3 是已复现的问题；F4–F10 是代码对照后值得跟进的候选项，不代表已完成所有实际场景验收。
@@ -49,7 +49,7 @@ F1–F3 是已复现的问题；F4–F10 是代码对照后值得跟进的候选
 
 - **清除格式**：本地已有入口和撤销，且 [TestClearFormatKeepsLinks](../internal/editor/find_index_test.go) 明确要求保留超链接。上游会删除链接，可单独借鉴快捷键和表格选区支持，不能直接替换语义
 - **文档属性 / Frontmatter**：本地已有 [properties.go](../internal/editor/properties.go) 可视化属性编辑；上游新增的原始 YAML 高亮卡片属于补充呈现，不是填补完全缺失的能力
-- **启动优化**：本地已有 [launch.go](../internal/app/launch.go) 延后工作、[wasm.go](../internal/plugin/wasm.go) 首次调用初始化，以及初始化前的单实例锁。上游减少目录统计和延迟非活动空间恢复可继续评估，但需先测当前瓶颈；不照搬 ArcMD 的默认目录迁移或宣称未实测提速
+- **启动优化**：本地已有 [launch.go](../internal/app/launch.go) 延后工作与初始化前的单实例锁（`internal/plugin/wasm.go` 后续已随插件系统一并移除）。上游减少目录统计和延迟非活动空间恢复可继续评估，但需先测当前瓶颈；不照搬 ArcMD 的默认目录迁移或宣称未实测提速
 - **插件运行保护**：本地已有内存限制、调用超时、取消终止和标准输出上限，并使用不同插件协议；只补确实缺少的边界。不能把上游 256 MiB 上限机械覆盖本地 1 GiB 上限
 - **资料库整理**：本地已有点击切换空间与文件移动能力；上游卡片内拖动、自动展开等属于交互增强，优先级低于稳定性修复
 - **侧边栏密度**：紧凑 / 标准 / 舒适三档可以按需要增加；沿用 FreeFolio 图标和样式，不整体替换为上游主题

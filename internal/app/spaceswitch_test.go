@@ -202,7 +202,22 @@ func TestSpaceFolderGone(t *testing.T) {
 // way to the next space, for review.
 func TestSpaceSlideSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render the space switch")
-	a, tt := libraryApp(t)
+	a, tt := newTestApp(t)
+	for i, name := range []string{"Work", "Travel"} {
+		root := t.TempDir()
+		for _, f := range []string{name + " Plan.md", "Notes/" + name + " Ideas.md"} {
+			p := filepath.Join(root, f)
+			os.MkdirAll(filepath.Dir(p), 0o755)
+			if err := os.WriteFile(p, []byte("# "+name+"\n\nhello\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		s := a.state.Add(name, root)
+		s.SetTheme(space.NewTheme(i + 1))
+		s.SetIcon([]string{"💼", "✈️"}[i], "", "")
+		s.SetExpanded("Notes", true)
+	}
+	tt.Frame()
 	tt.SetSize(1240, 700)
 	for _, f := range []float32{0.33, 0.66} {
 		a.pager.swipe = f

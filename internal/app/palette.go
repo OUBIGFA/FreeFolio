@@ -83,14 +83,13 @@ type paletteCacheKey struct {
 	recentFirstCmd  string
 	lang            string
 	fileMode        bool
-	pluginsLen      int
 	folderPathsLen  int
 	searchBusy      bool
 }
 
 // action is a result of the command bar.
 type action struct {
-	kind  string // "文档", "最近", "内容", "空间", "命令", "插件"
+	kind  string // "文档", "最近", "内容", "空间", "命令"
 	title string
 	hint  string
 	run   func()
@@ -127,7 +126,6 @@ func paletteCommandQuery(q string) (string, bool) {
 }
 
 func (a *App) openPalette() {
-	a.ensurePluginsLoaded()
 	a.palette = palette{open: true}
 	if a.files != nil {
 		return
@@ -410,9 +408,7 @@ func (a *App) actions() []action {
 		a.prefs.NoteListCompact = !a.prefs.NoteListCompact
 		a.savePrefs()
 	})
-	cmd(i18n.T("资料库"), a.keyLabel("library"), a.library.toggleLibrary)
-	searchCmd(i18n.T("最近删除"), "", func() { a.library.openLibrary(libTrash) })
-	cmd(i18n.T("所有空间"), a.keyLabel("overview"), a.library.toggleOverview)
+	cmd(i18n.T("最近删除"), a.keyLabel("trash"), a.trashView.toggle)
 	if a.files == nil && a.filesAway != nil {
 		cmd(i18n.T("返回文件浏览"), a.keyLabel("file-mode"), func() { a.returnToFileMode() })
 	}
@@ -524,12 +520,10 @@ func (a *App) actions() []action {
 	cmd(i18n.T("本地 Agent 接入设置…"), "", func() { a.openSettings(tabAgents) })
 	cmd(i18n.T("安装本地 Agent Skill"), "", a.installAgentSkillsAction)
 	cmd(i18n.T("按标签浏览"), "#", func() { a.openPalette(); a.palette.query = "#" })
-	cmd(i18n.T("最近删除"), "", a.library.openTrash)
 	if len(a.state.Spaces) > 1 {
 		cmd(i18n.T("下一个空间"), a.keyLabel("next-space"), func() { a.stepSpace(1) })
 		cmd(i18n.T("上一个空间"), a.keyLabel("prev-space"), func() { a.stepSpace(-1) })
 	}
-	cmd(i18n.T("插件"), "", a.library.openPlugins)
 	cmd(i18n.T("设置"), a.keyLabel("settings"), func() { a.openSettings(tabGeneral) })
 	cmd(i18n.T("键盘快捷键"), "", func() { a.openSettings(tabShortcuts) })
 	cmd(i18n.T("关于 FreeFolio"), "", func() { a.openSettings(tabAbout) })
@@ -669,17 +663,6 @@ func (a *App) actions() []action {
 		cmd(i18n.T("在新窗口中打开当前文档"), "", func() { a.openInWindow(sp, rel) })
 		cmd(i18n.T("在文件管理器中显示文档"), "", func() { a.revealIn(sp, rel) })
 	}
-	for _, p := range a.installed {
-		if !p.Enabled {
-			continue
-		}
-		for _, pc := range p.Manifest.Contributes.Commands {
-			name := p.Manifest.Name
-			out = append(out, action{kind: i18n.T("插件"), title: pc.Title, hint: name, run: func() {
-				a.notify("%s 需要插件运行时支持，该功能正在开发中", name)
-			}})
-		}
-	}
 	cmd(i18n.T("自定义写作工具栏"), "", func() { a.palette.open = false; a.writing.open = true })
 	cmd(i18n.T("附件素材库"), "", func() { a.palette.open = false; a.assetBrowser.show() })
 	cmd(i18n.T("全部任务"), "", func() { a.palette.open = false; a.tasks.show(false) })
@@ -756,7 +739,6 @@ func (a *App) paletteKey() paletteCacheKey {
 		recentCmdsLen:   len(a.prefs.RecentCommands),
 		lang:            a.prefs.Language,
 		fileMode:        a.files != nil,
-		pluginsLen:      len(a.installed),
 		folderPathsLen:  len(p.folderPaths),
 		searchBusy:      a.search.busy,
 		picksLen:        len(a.picks),
@@ -801,7 +783,7 @@ func (a *App) computeResults() []action {
 			var out []action
 			seen := map[string]bool{}
 			for _, act := range all {
-				if (act.kind == i18n.T("命令") || act.kind == i18n.T("插件")) && act.urgent {
+				if act.kind == i18n.T("命令") && act.urgent {
 					out = append(out, act)
 					seen[act.title] = true
 				}
@@ -817,7 +799,7 @@ func (a *App) computeResults() []action {
 				}
 			}
 			for _, act := range all {
-				if (act.kind == i18n.T("命令") || act.kind == i18n.T("插件")) && !seen[act.title] {
+				if act.kind == i18n.T("命令") && !seen[act.title] {
 					out = append(out, act)
 				}
 			}
@@ -829,7 +811,7 @@ func (a *App) computeResults() []action {
 		}
 		var ms []scored
 		for _, act := range all {
-			if act.kind != i18n.T("命令") && act.kind != i18n.T("插件") {
+			if act.kind != i18n.T("命令") {
 				continue
 			}
 			s, ok := fuzzy.Score(cmdQuery, act.title)
@@ -1282,8 +1264,6 @@ func paletteKindIcon(kind string) *ui.SVG {
 		return iconCommand
 	case i18n.T("空间"):
 		return iconFolder
-	case i18n.T("插件"):
-		return iconPlugins
 	case i18n.T("内容"):
 		return iconSearch
 	case i18n.T("最近"):

@@ -62,7 +62,7 @@ func TestFeaturesSnapshot(t *testing.T) {
 			case "trash":
 				a.trashFile = os.RemoveAll
 				a.trash("Journal")
-				a.library.openTrash()
+				a.trashView.openTrash()
 			case "shortcuts":
 				a.openSettings(tabShortcuts)
 			case "backlinks":

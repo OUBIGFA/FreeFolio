@@ -219,11 +219,6 @@ func (a *App) cachedMissingExternal(sp *space.Space) int {
 	if sp == nil || !sp.IsExternal() {
 		return 0
 	}
-	if a.library.open && a.library.page == libSpaces {
-		if nodes, ok := a.library.trees[sp.ID]; ok {
-			return countMissingNodes(nodes)
-		}
-	}
 	if sp == a.state.ActiveSpace() {
 		return countMissingNodes(a.tree)
 	}
@@ -247,21 +242,6 @@ func (a *App) refreshExternalTree(sp *space.Space) {
 	delete(a.pageTrees, sp.ID)
 	if sp == a.state.ActiveSpace() {
 		a.refreshTree()
-	}
-	if a.library.open && a.library.page == libSpaces {
-		if a.library.trees == nil {
-			a.library.trees = map[string][]*vault.Node{}
-		}
-		if a.library.errs == nil {
-			a.library.errs = map[string]error{}
-		}
-		if sp.ID == a.treeFor {
-			a.library.trees[sp.ID], a.library.errs[sp.ID] = a.tree, a.treeErr
-		} else {
-			a.library.trees[sp.ID], a.library.errs[sp.ID] = readTree(sp)
-		}
-	} else if a.library.trees != nil {
-		delete(a.library.trees, sp.ID)
 	}
 }
 

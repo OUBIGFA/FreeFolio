@@ -6,7 +6,6 @@ v0.11.1 opens the window and draws the interface on the GPU from Go (`package ui
 ```
 cmd/freefolio ──▶ internal/app ──▶ internal/space    spaces and spaces.json
                    │      ├──▶ internal/vault    documents and import files in a space folder
-                   │      ├──▶ internal/plugin   manifests, registry, install, Host contract
                    │      ├──▶ internal/document rich document model, codec and transactions
                    │      ├──▶ internal/editor   native layout, input and interchange
                    │      └──▶ internal/fuzzy    command bar ranking
@@ -15,7 +14,7 @@ cmd/freefolio ──▶ internal/app ──▶ internal/space    spaces and spac
 ```
 
 The domain packages never import MyGo, so they test without a window and can
-serve the CLI, the MCP server or a future plugin host. Only the UI tier imports
+serve the CLI or the MCP server. Only the UI tier imports
 MyGo: `cmd/freefolio`, `internal/app`, `internal/editor` (with `dbview`), the
 `internal/mindmap` widget, the `internal/solar` icons and `resources`. The
 dependency direction is cmd → app → editor → domain packages; only
@@ -84,7 +83,7 @@ implements:
 | Whiteboard image windows (`boardImages`) | `boardImageFeature`, `boardImageHost` | `boardimage*.go` |
 | 3D preview windows (`model3D`) | `model3DFeature`, `model3DHost` | `model3dview.go`; domain decoding/rendering in `internal/model3d` |
 | MDZip (`mdzFiles`) | `mdzFeature`, `mdzHost` | `mdz.go` |
-| Library (`library`) | `library`, `libraryHost` | `library.go` |
+| Recently deleted (`trashView`) | `trashPanel`, `trashHost` | `trash.go` |
 | PDF pages (`pdfPages`) | `pdfPagesState`, `pdfPagesHost` | `pdfpages.go` |
 | PDF export (`pdfExports`) | `pdfExportFeature`, `pdfExportHost` | `pdfexport.go` |
 | Bookmarks (`bookmarks`) | `bookmarkFeature`, `bookmarksHost` | `bookmarks.go` |
@@ -132,7 +131,7 @@ snapshots cannot show the compositor's decorations.
 | `icons.go` | Interface icons (Solar via `internal/solar`, a few Lucide glyphs) |
 | `palette.go` | Command bar: actions, fuzzy ranking, keyboard navigation |
 | `dialogs.go`, `spacedraft.go`, `spaceeditor.go`, `spaceicons.go` | Space drafts and anchored property editors |
-| `favorites.go`, `library.go` | Global favorite tiles and the library |
+| `favorites.go`, `trash.go` | Global favorite tiles and recently deleted |
 | `openfile.go` | System file-open routing into the deepest registered folder or an in-memory file session |
 | `relocate.go` | Document moves with attachments, undo states and snapshots |
 | `pdfexport.go` | Cancellable, page-by-page PDF export and printing |
@@ -362,7 +361,7 @@ The installer registers `.excalidraw` as an editable whiteboard; compound
 The deepest matching Space owns an opened file, including favorites and opens
 from file mode; files outside all registered folders open in file mode in the
 same window. Opening a space document restores the suspended workspace first.
-Only selected paths are held in memory. Search, the library and the space
+Only selected paths are held in memory. Search, recently deleted and the space
 registry exclude them. The shared editor reads and saves at the original path.
 Save As writes the committed model to the chosen destination and replaces the
 current file tab; outside file mode it routes the destination by folder ownership.
@@ -394,10 +393,6 @@ mode skip it. `internal/pdfdoc` (ArcMD) parses geometry, text and outlines in
 pure Go and renders pages through the system library at run time via purego:
 PDFKit on macOS, Poppler on Linux, WinRT on Windows. `editor.PDFView` draws
 pages, thumbnails, contents and find.
-
-## Plugins
-
-See [plugins.md](plugins.md).
 
 ### Reading and inline editing
 

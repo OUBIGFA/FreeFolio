@@ -61,7 +61,7 @@ type updateHost interface {
 	focusMode() bool
 	folded() bool
 	leaveDocs(docs []*document, proceed func()) bool
-	libraryOpen() bool
+	trashOpen() bool
 	motionReduced() bool
 	openSettings(tab string)
 	preferences() *prefs.Prefs
@@ -423,7 +423,7 @@ func (up *updateState) updateToastTick() {
 		u.toast = nil
 		return
 	}
-	visible := !up.host.focusMode() && (!up.host.folded() || up.host.libraryOpen())
+	visible := !up.host.focusMode() && (!up.host.folded() || up.host.trashOpen())
 	if t := update.Toast(n, u.told, visible); t != nil {
 		u.toast, u.told, u.toastFrames = t, t, 0
 	}

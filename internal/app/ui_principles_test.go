@@ -37,7 +37,7 @@ func TestPaletteCommandModeQuickCreateAndContextPriority(t *testing.T) {
 	}
 	foundCloudSync := false
 	for _, act := range a.results() {
-		if act.kind != "命令" && act.kind != "插件" {
+		if act.kind != "命令" {
 			t.Fatalf("non-command result in > mode: %+v", act)
 		}
 		if act.title == "设置：云端同步" {

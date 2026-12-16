@@ -18,7 +18,6 @@ type launch struct {
 	pending       bool
 	warmed        bool
 	savePrefs     bool
-	loadPlugins   bool
 	migrateSpaces bool
 	deferSearch   bool
 	deferTree     bool
@@ -129,26 +128,6 @@ func (a *App) runDeferredStartup() {
 	if a.launch.deferSearch {
 		a.launch.deferSearch = false
 		a.refreshSearch()
-	}
-	if a.launch.loadPlugins {
-		a.launch.loadPlugins = false
-		if a.win != nil {
-			win := a.win
-			plugins := a.plugins
-			go func() {
-				installed, broken, err := plugins.Scan()
-				win.Update(func() {
-					if err != nil {
-						a.notify("读取插件文件夹失败；%v", err)
-						return
-					}
-					a.installed, a.brokenPlugins = installed, broken
-					a.syncFormatPlugins()
-				})
-			}()
-		} else {
-			a.reloadPlugins()
-		}
 	}
 	if a.launch.migrateSpaces {
 		a.launch.migrateSpaces = false

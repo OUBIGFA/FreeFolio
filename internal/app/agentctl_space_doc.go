@@ -424,9 +424,6 @@ func (a *App) ctlSpaceRemove(raw []byte) (any, error) {
 		}
 		a.refreshSearch()
 		a.syncWatches()
-		if a.library.open {
-			a.library.loadLibrary()
-		}
 	}
 	return map[string]any{
 		"removedID":   removedID,
@@ -1744,8 +1741,8 @@ func (a *App) ctlDocDelete(raw []byte) (any, error) {
 			return nil, err
 		}
 		a.noteExternalWrite(sp, restoredRel)
-		if a.library.open {
-			a.library.loadLibrary()
+		if a.trashView.open {
+			a.trashView.reload()
 		}
 		return map[string]any{
 			"space":        sp.Name,
@@ -1814,8 +1811,8 @@ func (a *App) safeTrashInSpace(sp *space.Space, rel string) (map[string]any, err
 	a.state.Forget(sp.ID, rel)
 	_ = a.saveStateStrict()
 	a.noteExternalWrite(sp, rel)
-	if a.library.open {
-		a.library.loadLibrary()
+	if a.trashView.open {
+		a.trashView.reload()
 	}
 	out := map[string]any{
 		"space":    sp.Name,

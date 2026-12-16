@@ -211,16 +211,16 @@ func (a *App) View(c *ui.Context) {
 			target = navigationRailWidth
 		}
 		inner := a.sidebarW()
-		if a.library.open {
-			// The library takes over the sidebar, widened for its rail,
-			// shown even when the sidebar is folded away.
-			inner = a.library.libraryWidth(winW)
+		if a.trashView.open {
+			// Recently deleted takes over the sidebar, shown even when the
+			// sidebar is folded away.
+			inner = a.trashView.width()
 			target = inner
 		}
 		// Dragged, or the window resized, the edge follows at once; across
 		// the window the sidebar is the bar, never a column folding away.
 		motion := slide
-		if a.layoutResizing() || a.sidebarHorizontal() && !a.library.open {
+		if a.layoutResizing() || a.sidebarHorizontal() && !a.trashView.open {
 			motion = 0
 		}
 		if motion == 0 {
@@ -229,46 +229,38 @@ func (a *App) View(c *ui.Context) {
 			docked = dock.Animate("width", target, motion)
 		}
 		dock.Width(docked).Hidden(docked < 0.5).Children(func() {
-			if a.folded() && !a.library.open && !a.sidebarHorizontal() {
+			if a.folded() && !a.trashView.open && !a.sidebarHorizontal() {
 				a.navigation.rail(c)
 				return
 			}
 			if docked < 0.5 {
 				return
 			}
-			if a.library.open {
-				a.library.libraryView(c, inner)
-				if a.prefs.SidebarLeft {
-					// Keep the brand in the leading title-bar band while the
-					// library rail runs full height underneath without a seam.
-					bar := a.titleBar(c)
-					ui.Row(c.Key("library-brand")).Absolute().Top(0).Left(0).Height(max(bar.Height, mainBarHeight)).
-						Padding(0, 12, 0, bar.Left+12).AlignItems(ui.Center).DragWindow().
-						Children(func() { brand(c, "", true) })
-				}
+			if a.trashView.open {
+				a.trashView.view(c, inner)
 				return
 			}
 			side := ui.Column(c.Key("side")).Width(a.sidebarW()).Grow(1)
-			// Back from the library, the spaces fade in again, as Arc's.
+			// Back from recently deleted, the spaces fade in again.
 			pose := ui.Pose{}
-			if a.library.frames == 0 {
+			if a.trashView.frames == 0 {
 				pose.Fade = 1
 			}
-			side.AnimatePose(pose, ui.Animation{Duration: librarySlideIn, Ease: ui.EaseOut})
-			if a.library.frames++; a.library.frames == 1 {
+			side.AnimatePose(pose, ui.Animation{Duration: trashSlideIn, Ease: ui.EaseOut})
+			if a.trashView.frames++; a.trashView.frames == 1 {
 				c.AnimationFrame()
 			}
 			side.Children(func() { a.sidebar(c, false) })
 			a.sidebarResizer(c, docked)
 		})
-		if a.navigation.three && !a.folded() && !a.library.open && !a.settingsOpen && !a.sidebarHorizontal() {
+		if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
 			ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
 			a.splitResizing = a.splitResizing || a.navigation.dragging
 			docked += a.navigation.width
 		}
 		a.main(c, docked)
 	})
-	if a.folded() && docked <= navigationRailWidth+0.5 && !a.library.open && !a.focus && !a.sidebarHorizontal() {
+	if a.folded() && docked <= navigationRailWidth+0.5 && !a.trashView.open && !a.focus && !a.sidebarHorizontal() {
 		a.peekSidebar(c)
 	} else {
 		a.peek = false
@@ -317,7 +309,7 @@ func (a *App) sidebarW() float32 {
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 	floating := a.folded() && a.sidebarPinned()
 	barDrop := a.sidebarHorizontal() && a.barMenu == "sidebar"
-	if a.folded() && !floating || a.library.open || docked < sidebarMin-1 {
+	if a.folded() && !floating || a.trashView.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
 		return
 	}
@@ -507,10 +499,8 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.flush()
 	case a.pressed(c, "settings"):
 		a.openSettings(tabGeneral)
-	case a.pressed(c, "overview"):
-		a.library.toggleOverview()
-	case a.pressed(c, "library"):
-		a.library.toggleLibrary()
+	case a.pressed(c, "trash"):
+		a.trashView.toggle()
 	case a.pressed(c, "file-mode"):
 		a.returnToFileMode()
 	case a.pressed(c, "mindmap"):
@@ -867,8 +857,8 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		if a.doc != nil && a.doc.loadErr == nil {
 			a.addSplitButton(c, a.addSplitPane)
 		}
-		// A narrow pane, as beside the library, keeps its room for the path.
-		if a.doc != nil && a.doc.loadErr == nil && !a.library.open && toolbar.LayoutBounds().W >= 560 {
+		// A narrow pane, as beside recently deleted, keeps its room for the path.
+		if a.doc != nil && a.doc.loadErr == nil && !a.trashView.open && toolbar.LayoutBounds().W >= 560 {
 			a.documentCorner(c, a.doc)
 			if toolbar.LayoutBounds().W >= 900 || a.navigation.three && toolbar.LayoutBounds().W >= 720 {
 				a.docSync.button(c, a.doc)

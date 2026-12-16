@@ -17,7 +17,7 @@ import (
 )
 
 // newHeadlessApp constructs a lightweight App backed by ConfigDir and
-// DocumentsDir without opening windows, scanning plugins, or loading UI caches.
+// DocumentsDir without opening windows or loading UI caches.
 func newHeadlessApp(cfg Config) (*App, error) {
 	a := &App{
 		cfg:       cfg,

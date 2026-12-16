@@ -45,7 +45,7 @@ func (a *App) openSettings(tab string) {
 	a.refreshAgentSkillsCache()
 }
 
-// moreMenu keeps document actions at hand. Library and settings lead to
+// moreMenu keeps document actions at hand. Recently deleted and settings lead to
 // app-wide tools without repeating their individual pages here.
 func (a *App) moreMenu(c *ui.Context) {
 	b := iconButton(c, "more", iconEllipsis, i18n.T("更多"), i18n.T("更多"), false).Role(ui.RoleMenuButton).Shrink(0)
@@ -123,8 +123,8 @@ func (a *App) moreMenu(c *ui.Context) {
 		if m.Item(i18n.T("另存为")).Disabled(noText).Chosen() {
 			a.chooseSaveAs()
 		}
-		if a.menuKey(m.Item(i18n.T("资料库")), "library").Chosen() {
-			a.library.toggleLibrary()
+		if a.menuKey(m.Item(i18n.T("最近删除")), "trash").Chosen() {
+			a.trashView.toggle()
 		}
 		if a.menuKey(m.Item(i18n.T("设置")), "settings").Chosen() {
 			a.openSettings(tabGeneral)
@@ -499,7 +499,7 @@ func (a *App) settingsGeneral(c *ui.Context) {
 	settingsGroup(c, "places", func() {
 		a.writing.spaceDefaults(c)
 		settingsSeparator(c)
-		folderRow(c, "config", i18n.T("配置文件夹（spaces.json、插件）"), a.cfg.ConfigDir)
+		folderRow(c, "config", i18n.T("配置文件夹（spaces.json）"), a.cfg.ConfigDir)
 	})
 	settingsSection(c, i18n.T("窗口"))
 	settingsGroup(c, "closing", func() {

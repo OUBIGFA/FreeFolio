@@ -36,15 +36,6 @@ func Convert(name string, data []byte) (md string, err error) {
 			md, err = "", fmt.Errorf("formats: %s: malformed file (%v)", f.Name, r)
 		}
 	}()
-	if f.Plugin != "" {
-		pluginMu.RLock()
-		fn := pluginConvert
-		pluginMu.RUnlock()
-		if fn == nil {
-			return "", fmt.Errorf("formats: the plugin %s is not running", f.Plugin)
-		}
-		return fn(f, name, data)
-	}
 	conv := converterFor(f.Ext)
 	if conv == nil {
 		return "", ErrUnsupported

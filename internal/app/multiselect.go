@@ -333,7 +333,7 @@ func (a *App) activePickedGroup() []string {
 func (a *App) modalOrOverlayBlocksEsc() bool {
 	return a.palette.open || a.settingsOpen || a.replace.open || a.tagRename.open ||
 		a.versions.open || a.pdfExports.job != nil ||
-		a.library.open || a.spaceForm.open || a.renaming != "" ||
+		a.trashView.open || a.spaceForm.open || a.renaming != "" ||
 		(a.preview.shown != nil && !a.preview.closing) || a.carrying != nil || a.carried != nil
 }
 

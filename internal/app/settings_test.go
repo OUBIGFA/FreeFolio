@@ -224,7 +224,7 @@ func TestToolbarCorner(t *testing.T) {
 
 func TestFixedSettingsFitMinimumWindow(t *testing.T) {
 	for tab, labels := range map[string][]string{
-		tabGeneral:    {"新空间的默认位置", "配置文件夹（spaces.json、插件）"},
+		tabGeneral:    {"新空间的默认位置", "配置文件夹（spaces.json）"},
 		tabAppearance: {"界面语言", "正文字体", "页面宽度", "正文字号", "行距", "恢复默认外观"},
 		tabWriting:    {"打字机滚动", "打开文档时画出手绘标注", "专注模式淡化其他段落", "括号与引号自动配对", "中英文之间自动加空格", "代码块自动换行", "宽表格延展到页边"},
 		tabSpaces:     {"新建空间"}, tabUpdates: {"检查更新"}, tabAbout: {"重新观看"}, tabAI: {"输入模型名称", "获取模型"},

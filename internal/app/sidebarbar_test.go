@@ -43,7 +43,7 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			if slices.Contains(tt.Texts(), "文件") || slices.Contains(tt.Texts(), "笔记") {
 				t.Fatalf("files/notes buttons should be removed from horizontal bar: %v", tt.Texts())
 			}
-			// Space bar is horizontal and centered; sidebar dropdown is to its right; search is on the right side.
+			// Space bar is horizontal and centered; sidebar dropdown sits directly to the left of search.
 			spaceRect, ok := tt.Find("空间栏")
 			if !ok {
 				t.Fatal("horizontal space bar missing")
@@ -59,11 +59,17 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			if sideBtn.X < spaceRect.X+spaceRect.W-1 {
 				t.Fatalf("sidebar dropdown (%+v) should sit to the right of space bar (%+v)", sideBtn, spaceRect)
 			}
-			if searchRect.X < sideBtn.X+sideBtn.W-1 {
-				t.Fatalf("search (%+v) should sit to the right of center controls (%+v)", searchRect, sideBtn)
+			if gap := searchRect.X - (sideBtn.X + sideBtn.W); gap < -1 || gap > 16 {
+				t.Fatalf("sidebar dropdown (%+v) should sit directly left of search (%+v), got gap %g", sideBtn, searchRect, gap)
 			}
-			if spaceRect.X < 180 || spaceRect.X+spaceRect.W > 1220 {
-				t.Fatalf("space bar should be centered: %+v", spaceRect)
+			if _, ok := tt.Find("最近删除"); !ok {
+				t.Fatal("recently deleted button missing from horizontal bar")
+			}
+			if _, ok := tt.Find("资料库"); ok {
+				t.Fatal("removed library button should not appear in horizontal bar")
+			}
+			if diff := math.Abs(float64(spaceRect.X + spaceRect.W/2 - 700)); diff > 2 {
+				t.Fatalf("space bar should center on full window (700): rect=%+v center=%g", spaceRect, spaceRect.X+spaceRect.W/2)
 			}
 			// Collapse button through common entries sit directly to the left of the space bar.
 			collapseRect, ok := tt.Find("收起侧边栏")
@@ -217,6 +223,9 @@ func TestSidebarAcrossWindowFullWidthWithOneBotAndSplit(t *testing.T) {
 			if math.Abs(float64(spacesOpen.W-spacesClosed.W)) > 1 || math.Abs(float64(spacesOpen.X-spacesClosed.X)) > 1 {
 				t.Fatalf("OneBot shifted or resized space bar: closed=%+v open=%+v", spacesClosed, spacesOpen)
 			}
+			if diff := math.Abs(float64(spacesOpen.X + spacesOpen.W/2 - 700)); diff > 2 {
+				t.Fatalf("space bar lost window center with OneBot open: %+v", spacesOpen)
+			}
 			qaClose, ok := tt.Find("关闭 OneBot")
 			if !ok {
 				t.Fatal("OneBot header missing")
@@ -350,6 +359,13 @@ func TestSidebarAcrossWindowSpaceBarAdaptiveWidthAndOverflow(t *testing.T) {
 			// On an ultrawide screen, all 24 spaces fit directly without an overflow menu.
 			tt.SetSize(2560, 1080)
 			settle(tt)
+			rectUltra, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing on ultrawide screen")
+			}
+			if diff := math.Abs(float64(rectUltra.X + rectUltra.W/2 - 1280)); diff > 2 {
+				t.Fatalf("space bar should center on ultrawide window (1280): rect=%+v center=%g", rectUltra, rectUltra.X+rectUltra.W/2)
+			}
 			if _, hasPicker := tt.Find("全部空间"); hasPicker {
 				t.Fatal("overflow menu should not appear on an ultrawide screen when all 24 spaces fit")
 			}

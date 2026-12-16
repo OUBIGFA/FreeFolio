@@ -1286,8 +1286,8 @@ func (a *App) ctlDatabaseRecords(raw []byte) (any, error) {
 			}
 			trashInfo = tRes
 		}
-		if a.library.open {
-			a.library.loadLibrary()
+		if a.trashView.open {
+			a.trashView.reload()
 		}
 		if err := a.saveDBStoreForControl(sp, dbRel, st, liveDoc); err != nil {
 			return nil, err

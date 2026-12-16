@@ -59,7 +59,7 @@ func (a *App) wirePanels() {
 	a.fonts.host = a
 	a.qa.host = a
 	a.mdzFiles.host = a
-	a.library.host = a
+	a.trashView.host = a
 	a.pdfPages.host = a
 	a.bookmarks.host = a
 	a.boardAI.host = a
@@ -124,7 +124,7 @@ func (a *App) sidebarOnLeft() bool { return a.prefs.SidebarLeft || a.sidebarHori
 // sidebarBarVisible reports whether the horizontal sidebar bar is currently
 // shown at the given edge (foot == true for bottom, foot == false for top).
 func (a *App) sidebarBarVisible(foot bool) bool {
-	if !a.sidebarHorizontal() || a.folded() || a.library.open || a.focus {
+	if !a.sidebarHorizontal() || a.folded() || a.trashView.open || a.focus {
 		return false
 	}
 	return foot == (a.prefs.SidebarEdge == "bottom")
@@ -233,14 +233,12 @@ func (a *App) navigationAction(id string) {
 		}
 	case "new-space":
 		a.newSpaceForm()
-	case "library":
-		a.library.toggleLibrary()
 	case "new":
 		a.newDoc("")
 	case "templates":
 		a.openTemplatesFolder()
 	case "trash":
-		a.library.openTrash()
+		a.trashView.toggle()
 	case "settings":
 		a.openSettings(tabGeneral)
 	default:
@@ -476,9 +474,9 @@ func (a *App) reservedCombos() []editor.Combo {
 	return a.cachedReserved
 }
 
-// dismissForLibrary closes what the library replaces: the space form, a
+// dismissForTrash closes what recently deleted replaces: the space form, a
 // rename and the command bar.
-func (a *App) dismissForLibrary() {
+func (a *App) dismissForTrash() {
 	a.spaceForm = spaceForm{}
 	a.renaming, a.renameInList = "", false
 	a.palette.open = false
@@ -606,7 +604,7 @@ func (a *App) releaseOneBotDocument(d *document) {
 
 func (a *App) currentLook() spaceLook { return a.look }
 func (a *App) focusMode() bool        { return a.focus }
-func (a *App) libraryOpen() bool      { return a.library.open }
+func (a *App) trashOpen() bool        { return a.trashView.open }
 
 // savePrefsAfterLaunch saves prefs.json now, or once a deferred launch has
 // shown the window; an unreadable prefs file is left untouched.

@@ -221,7 +221,7 @@ func TestVersionHistory(t *testing.T) {
 	}
 }
 
-// What is deleted can be put back from the library's recently deleted page.
+// What is deleted can be put back from the recently deleted panel.
 func TestRecentlyDeleted(t *testing.T) {
 	a, tt := newTestApp(t)
 	var trashed []string
@@ -233,7 +233,7 @@ func TestRecentlyDeleted(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root(a), "Journal/Ideas.md")); !os.IsNotExist(err) {
 		t.Fatal("still there")
 	}
-	a.library.openTrash()
+	a.trashView.openTrash()
 	settle(tt)
 	if !tt.HasText("最近删除") || !tt.HasText("Ideas") || !tt.HasText("Personal / Journal · 刚刚删除") {
 		t.Fatalf("window: %q", tt.Texts())
@@ -241,7 +241,7 @@ func TestRecentlyDeleted(t *testing.T) {
 	if err := tt.Click("恢复 Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
-	if a.doc == nil || a.doc.rel != "Journal/Ideas.md" || a.library.open {
+	if a.doc == nil || a.doc.rel != "Journal/Ideas.md" || a.trashView.open {
 		t.Fatalf("restored doc %+v", a.doc)
 	}
 	if items, _ := a.bin.List(time.Now()); len(items) != 0 {

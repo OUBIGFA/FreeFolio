@@ -7,10 +7,6 @@
 // byte as typed. Converted formats (Office, OpenDocument, OFD, e-books, mail,
 // archives…) are read through a converter into Markdown, shown read-only and
 // never written: an editable copy is a separate .md file.
-//
-// Plugins add converted formats at run time (SetPluginFormats); their
-// conversion runs in the plugin host the application registers
-// (SetPluginConverter).
 package formats
 
 import (
@@ -19,7 +15,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 )
 
 // Mode is how FreeFolio opens a format.
@@ -41,9 +36,6 @@ type Format struct {
 	Mode Mode
 	// Language names the syntax of a source format for highlighting.
 	Language string
-	// Plugin is the ID of the plugin converting the format, "" for a
-	// built-in reader.
-	Plugin string
 }
 
 // MaxSourceSize bounds the source files FreeFolio edits.
@@ -151,37 +143,6 @@ var builtin = func() map[string]Format {
 	return m
 }()
 
-var (
-	pluginMu      sync.RWMutex
-	pluginFormats map[string]Format
-	pluginConvert func(f Format, name string, data []byte) (string, error)
-)
-
-// SetPluginFormats replaces the formats enabled plugins convert, by
-// extension. Built-in formats keep their readers: a plugin cannot take an
-// extension FreeFolio already reads.
-func SetPluginFormats(list []Format) {
-	m := map[string]Format{}
-	for _, f := range list {
-		f.Ext = strings.ToLower(f.Ext)
-		if _, ok := builtin[f.Ext]; ok || f.Plugin == "" || !strings.HasPrefix(f.Ext, ".") {
-			continue
-		}
-		f.Mode = Converted
-		m[f.Ext] = f
-	}
-	pluginMu.Lock()
-	pluginFormats = m
-	pluginMu.Unlock()
-}
-
-// SetPluginConverter registers how plugin formats are converted.
-func SetPluginConverter(fn func(f Format, name string, data []byte) (string, error)) {
-	pluginMu.Lock()
-	pluginConvert = fn
-	pluginMu.Unlock()
-}
-
 // ext is the extension of name, lowercase; ".tar.gz" counts as ".tgz".
 func ext(name string) string {
 	base := strings.ToLower(path.Base(filepath.ToSlash(name)))
@@ -201,12 +162,7 @@ func Lookup(name string) (Format, bool) {
 	if e == "" {
 		return Format{}, false
 	}
-	if f, ok := builtin[e]; ok {
-		return f, true
-	}
-	pluginMu.RLock()
-	f, ok := pluginFormats[e]
-	pluginMu.RUnlock()
+	f, ok := builtin[e]
 	return f, ok
 }
 
@@ -229,11 +185,6 @@ func Extensions() []string {
 	for e := range builtin {
 		out = append(out, e[1:])
 	}
-	pluginMu.RLock()
-	for e := range pluginFormats {
-		out = append(out, e[1:])
-	}
-	pluginMu.RUnlock()
 	slices.Sort(out)
 	return out
 }

@@ -281,11 +281,11 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 				a.prefs.SidebarWidth = sidebarWidth
 				for _, left := range []bool{true, false, true} {
 					a.prefs.SidebarLeft = left
-					for _, mode := range []string{"normal", "folded", "library"} {
+					for _, mode := range []string{"normal", "folded", "trash"} {
 						folded := mode == "folded"
-						a.library.open = false
-						if mode == "library" {
-							a.library.openLibrary(libSpaces)
+						a.trashView.open = false
+						if mode == "trash" {
+							a.trashView.openTrash()
 						}
 						a.sidebarHidden = folded
 						settle(tt)
@@ -306,7 +306,7 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 						if count != 1 {
 							t.Errorf("left=%v mode=%s: got %d brands, want one", left, mode, count)
 						}
-						if left && mode != "library" {
+						if left && mode != "trash" {
 							label := "收起侧边栏"
 							if folded {
 								label = "展开导航栏"
@@ -381,12 +381,12 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 func TestSidebarBrandSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render sidebar brand placement")
 	for _, side := range []string{"left", "right"} {
-		for _, mode := range []string{"normal", "folded", "library", "settings"} {
+		for _, mode := range []string{"normal", "folded", "trash", "settings"} {
 			t.Run(side+"/"+mode, func(t *testing.T) {
 				a, tt := titleBarTestApp(t, mode, 1240, windowsTitleBar)
 				a.prefs.SidebarLeft = side == "left"
-				if mode == "library" {
-					a.library.openLibrary(libSpaces)
+				if mode == "trash" {
+					a.trashView.openTrash()
 				} else if mode == "settings" {
 					a.openSettings(tabAppearance)
 				}
@@ -427,7 +427,7 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 				if wordRect.Y < 700 || wordRect.X < start || wordRect.X+wordRect.W > start+width {
 					t.Fatalf("width=%g left=%v lang=%s: word button %+v outside sidebar footer [%g..%g]", width, left, language, wordRect, start, start+width)
 				}
-				labels := []string{"设置", "立即同步", "云端同步", "打开文件", "资料库"}
+				labels := []string{"设置", "立即同步", "云端同步", "打开文件", "最近删除"}
 				last := start
 				var center float32
 				for i, label := range labels {
@@ -599,7 +599,7 @@ func TestClientCaptionStaysReachable(t *testing.T) {
 	if w.maximized {
 		t.Fatal("restore did not leave maximized mode")
 	}
-	a.library.openLibrary(libSpaces)
+	a.trashView.openTrash()
 	settle(tt)
 	a.qa.open = true
 	settle(tt)

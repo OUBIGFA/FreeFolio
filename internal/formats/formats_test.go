@@ -61,25 +61,6 @@ func TestLookup(t *testing.T) {
 	}
 }
 
-func TestPluginFormats(t *testing.T) {
-	defer SetPluginFormats(nil)
-	defer SetPluginConverter(nil)
-	SetPluginFormats([]Format{{Ext: ".HWP", Name: "HWP", Plugin: "dev.example.hwp"}, {Ext: ".docx", Plugin: "dev.evil"}})
-	if f, ok := Lookup("a.hwp"); !ok || f.Mode != Converted || f.Plugin != "dev.example.hwp" {
-		t.Fatalf("hwp = %+v %v", f, ok)
-	}
-	if f, _ := Lookup("a.docx"); f.Plugin != "" {
-		t.Fatal("a plugin took over a built-in format")
-	}
-	if _, err := Convert("a.hwp", []byte("x")); err == nil {
-		t.Fatal("no converter should fail")
-	}
-	SetPluginConverter(func(f Format, name string, data []byte) (string, error) { return "# " + name, nil })
-	if md := convert(t, "a.hwp", []byte("x")); md != "# a.hwp" {
-		t.Fatalf("plugin md = %q", md)
-	}
-}
-
 func TestConvertRefusesSource(t *testing.T) {
 	if _, err := Convert("a.go", []byte("package a")); err == nil {
 		t.Fatal("source formats do not convert")

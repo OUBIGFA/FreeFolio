@@ -240,8 +240,8 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Clicked() {
 				a.chooseExternalFiles()
 			}
-			if a.library.libraryFootButton(c).Size(28, 28).Clicked() {
-				a.library.toggleLibrary()
+			if a.trashView.footButton(c).Size(28, 28).Clicked() {
+				a.trashView.toggle()
 			}
 		})
 	})
@@ -1554,7 +1554,7 @@ func (a *App) listMenu(m *ui.Menu, sp *space.Space) {
 		revealDir(sp.Root)
 	}
 	if m.Item(i18n.T("最近删除")).Chosen() {
-		a.library.openTrash()
+		a.trashView.openTrash()
 	}
 }
 

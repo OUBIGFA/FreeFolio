@@ -20,18 +20,19 @@ func (a *App) sidebarHorizontal() bool { return a.prefs.SidebarEdge != "" }
 
 // sidebarBar is the sidebar laid across the full window, built where it goes:
 // under the title bar with foot unset, at the window foot with foot set.
-// Centered: folding it away, history and quick lists (tags, favorites, common
-// entries) right beside the horizontal space bar, with the sidebar + note list
-// dropdown to its right; at the end search, new document, sorting and the
-// sidebar's foot buttons. The space bar widens with the number of spaces up to
-// all remaining bar width and only shows an overflow menu when spaces do not
-// fit. A narrow window drops the least used controls first.
+// The horizontal space bar centers on the full window (clamping cleanly when
+// room runs tight), with folding, history and quick lists (tags, favorites,
+// common entries) directly to its left; at the trailing end sit the sidebar +
+// note list dropdown (left of search), search, new document, sorting and foot
+// buttons. The space bar widens with the number of spaces up to all remaining
+// bar width and only shows an overflow menu when spaces do not fit.
+// A narrow window drops the least used controls first.
 func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	bottom := a.prefs.SidebarEdge == "bottom"
 	if !a.sidebarHorizontal() || foot != bottom {
 		return
 	}
-	if a.folded() || a.library.open || a.focus {
+	if a.folded() || a.trashView.open || a.focus {
 		a.closeBarMenu("")
 		return
 	}
@@ -86,36 +87,45 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			}
 		}
 	}
-	sideW := float32(0)
-	if hasSideDrop {
-		sideW = a.barSideW
-		if sideW <= 0 {
-			sideW = 70
-		}
-	} else {
-		a.barSideW = 0
-	}
 	rightW := a.barRightW
 	if rightW <= 0 {
 		rightW = searchW + 100
+		if hasSideDrop {
+			rightW += 70
+		}
 		if hasSideDrop && (width == 0 || width >= 660) {
 			rightW += 70
 		}
 	}
-	barOverhead := float32(24)
-	if hasSideDrop {
-		barOverhead = 28
-	}
+	const barOverhead = float32(20)
 	spaceMaxW := float32(0)
 	if width > 0 {
-		spaceMaxW = max(84, width-leftW-sideW-rightW-barOverhead)
+		spaceMaxW = max(84, width-leftW-rightW-barOverhead)
+	}
+	spaceCount := len(a.state.Spaces)
+	if drafting {
+		spaceCount++
+	}
+	// Matches spaceBarView(inBar=true): padL(5)+padR(5)+border(2)+gap(6)+add(30)=48.
+	const barSpaceBaseW = float32(48)
+	spacesW := max(30, float32(spaceCount)*30+float32(max(0, spaceCount-1))*6) + barSpaceBaseW
+	if spaceMaxW > 0 && spacesW > spaceMaxW {
+		spacesW = spaceMaxW
+	}
+	leadW := float32(0)
+	if width > 0 {
+		leadIdeal := width/2 - spacesW/2 - leftW - 4
+		leadMax := width - (16 + rightW) - leftW - 4 - spacesW
+		leadW = max(0, min(leadMax, leadIdeal))
 	}
 
 	hoveredDrop := ""
-	var leftGroup, spaces, sideDrop, rightGroup ui.Element
+	var leftGroup, spaces, rightGroup ui.Element
 	bar.Children(func() {
-		ui.Spacer(c).MinWidth(0)
 		leftGroup = ui.Row(c.Key("bar-left-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+		if leadW > 0 {
+			leftGroup.Margin(0, 0, 0, leadW)
+		}
 		leftGroup.Children(func() {
 			label := i18n.T("收起侧边栏")
 			if iconButton(c, "toggle-sidebar", a.sidebarIcon(false), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
@@ -135,12 +145,12 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			}
 		})
 		spaces = a.barSpaceBar(c, spaceMaxW, bottom)
-		if hasSideDrop {
-			sideDrop = a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
-		}
 		ui.Spacer(c).MinWidth(8)
 		rightGroup = ui.Row(c.Key("bar-right-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
 		rightGroup.Children(func() {
+			if hasSideDrop {
+				a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
+			}
 			a.searchButton(c).Width(searchW).Shrink(0)
 			if hasSideDrop && (width == 0 || width >= 660) {
 				a.newDocRow(c)
@@ -150,8 +160,8 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
 				a.chooseExternalFiles()
 			}
-			if a.library.libraryFootButton(c).Size(28, 28).Shrink(0).Clicked() {
-				a.library.toggleLibrary()
+			if a.trashView.footButton(c).Size(28, 28).Shrink(0).Clicked() {
+				a.trashView.toggle()
 			}
 			if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28).Shrink(0).Clicked() {
 				a.openSettings(tabGeneral)
@@ -167,9 +177,6 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		})
 	}
 	trackWidth(leftGroup, &a.barLeftW)
-	if hasSideDrop {
-		trackWidth(sideDrop, &a.barSideW)
-	}
 	trackWidth(rightGroup, &a.barRightW)
 	beforeBarW := bar.Bounds().W
 	bar.Draw(func(_ *ui.Painter, now ui.Rect) {

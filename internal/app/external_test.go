@@ -54,10 +54,6 @@ func TestLooseFilesStayOutOfSearchAndLibrary(t *testing.T) {
 	if len(a.textHits("unique content")) != 0 || len(a.textHits("secret sibling")) != 0 {
 		t.Fatal("search indexed a loose file")
 	}
-	a.library.loadLibrary()
-	if _, ok := a.library.trees[space.ExternalID]; ok {
-		t.Fatal("library contains loose documents")
-	}
 	restarted, err := New(a.cfg)
 	// A launch picks up the space's last document, never the file browser.
 	if err != nil || restarted.files != nil || restarted.doc == nil || restarted.doc.space.IsExternal() {

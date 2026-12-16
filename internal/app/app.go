@@ -4,7 +4,7 @@
 // a toolbar with the document's address, the document in a rounded card,
 // a command bar, and the spaces at the sidebar's foot.
 //
-// The package holds state and draws it; files, spaces, plugins and the
+// The package holds state and draws it; files, spaces and the
 // Markdown editing engine live in their own packages.
 package app
 
@@ -26,10 +26,8 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
-	"github.com/OUBIGFA/FreeFolio/internal/formats"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/OUBIGFA/FreeFolio/internal/plugin"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -45,7 +43,7 @@ var Version = cmp.Or(mygo.App.Version(), freefolio.SourceVersion())
 
 // Config says where FreeFolio keeps its files.
 type Config struct {
-	// ConfigDir holds spaces.json and the plugins folder.
+	// ConfigDir holds spaces.json and application state.
 	ConfigDir string
 	// DocumentsDir is where the folders of new spaces go by default.
 	DocumentsDir string
@@ -157,15 +155,6 @@ type App struct {
 	stateSaveRunning bool
 	stateSaveDone    chan struct{}
 	state            *space.State
-	plugins          *plugin.Manager
-
-	installed     []*plugin.Installed
-	brokenPlugins []plugin.Broken
-	// converters run the enabled format plugins; pluginFormats keys the
-	// formats they contribute, to refresh the spaces when it changes
-	// (formats.go).
-	converters    *plugin.Converters
-	pluginFormats string
 	// pdfPages is the window editing a PDF's pages (pdfpages.go).
 	pdfPages pdfPagesState
 
@@ -242,7 +231,6 @@ type App struct {
 	barResizing      bool
 	barDragH         float32
 	barLeftW         float32
-	barSideW         float32
 	barRightW        float32
 	barDoc           *document
 	barAnchor        ui.Element
@@ -330,8 +318,8 @@ type App struct {
 	// preview is the card a folder or a document shows when the pointer
 	// rests on it (preview.go).
 	preview preview
-	// overview shows every space at once, as Zen's.
-	library   library
+	// trashView is the recently deleted sidebar mode (trash.go).
+	trashView trashPanel
 	spaceForm spaceForm
 	// settingsOpen shows the settings window on settingsTab.
 	settingsOpen bool
@@ -410,7 +398,7 @@ type App struct {
 	// (focus.go).
 	focus, narrow, narrowShown bool
 	// versions is the history window (versions.go); bin keeps what was
-	// deleted recently, which the library lists (trash.go).
+	// deleted recently, which the trash panel lists (trash.go).
 	versions versionsPanel
 	bin      trashbin.Bin
 	// printFile, when set, takes the PDF to print in place of the system's
@@ -468,16 +456,14 @@ func New(cfg Config) (*App, error) {
 		restoringStartup: true,
 		cfg:              cfg,
 		store:            space.NewStore(filepath.Join(cfg.ConfigDir, "spaces.json")),
-		plugins:          plugin.NewManager(filepath.Join(cfg.ConfigDir, "plugins")),
-		converters:       plugin.NewConverters(plugin.NewWASMHost()),
 		sessions:         make(map[string]*spaceSession),
 		openDocs:         make(map[place]*document),
 		prefStore:        prefs.Store{Path: filepath.Join(cfg.ConfigDir, "prefs.json")},
 		remote:           newRemoteImages(filepath.Join(cfg.ConfigDir, "cache", "images")),
 		bin:              trashbin.Bin{Dir: filepath.Join(cfg.ConfigDir, "trash")},
 		qa:               qaState{secrets: prefs.Secrets{Dir: filepath.Join(cfg.ConfigDir, "credentials")}},
-		// The spaces fade in on coming back from the library, not at start.
-		library: library{frames: 1},
+		// The spaces fade in on coming back from recently deleted, not at start.
+		trashView: trashPanel{frames: 1},
 	}
 	a.wirePanels()
 	// Boards bundle no fonts; a Xiaolai downloaded to the font library is
@@ -573,7 +559,6 @@ func New(cfg Config) (*App, error) {
 	a.updates.startUpdates()
 	if cfg.DeferStartup {
 		a.launch.migrateSpaces = true
-		a.launch.loadPlugins = true
 		a.launch.deferSearch = true
 		a.launch.deferTree = true
 	} else {
@@ -584,7 +569,6 @@ func New(cfg Config) (*App, error) {
 				a.notify("迁移空间 %s 的系统文件夹失败；%v", sp.Name, err)
 			}
 		}
-		a.reloadPlugins()
 	}
 	a.recovery.prepare()
 	launchFiles := a.looseLaunchFiles(cfg.LaunchArgs, cfg.LaunchDir)
@@ -616,7 +600,6 @@ func New(cfg Config) (*App, error) {
 	if !a.prefs.TourSeen && !a.prefsBroken {
 		a.startTour()
 	}
-	formats.SetPluginConverter(a.convertWithPlugin)
 	return a, nil
 }
 
@@ -679,8 +662,8 @@ func (a *App) showSpaceHome() bool {
 	}
 	a.finishSpaceEdit()
 	a.settingsOpen = false
-	if a.library.open {
-		a.library.open, a.library.frames = false, 0
+	if a.trashView.open {
+		a.trashView.close()
 	}
 	a.suspendSplit()
 	// The document left behind closes unless something still holds it (a
@@ -2216,23 +2199,6 @@ func (a *App) revealInFinder(rel string) { a.revealIn(a.state.ActiveSpace(), rel
 func (a *App) revealIn(sp *space.Space, rel string) {
 	if p, err := resolveFile(sp, rel); err == nil {
 		mygo.Shell.ShowItemInFolder(p)
-	}
-}
-
-// reloadPlugins scans the plugins folder again.
-func (a *App) reloadPlugins() {
-	a.launch.loadPlugins = false
-	var err error
-	a.installed, a.brokenPlugins, err = a.plugins.Scan()
-	if err != nil {
-		a.notify("读取插件文件夹失败；%v", err)
-	}
-	a.syncFormatPlugins()
-}
-
-func (a *App) ensurePluginsLoaded() {
-	if a.launch.loadPlugins {
-		a.reloadPlugins()
 	}
 }
 

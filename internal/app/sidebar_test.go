@@ -242,7 +242,7 @@ func TestSpaceBarOverflowAndKeyboard(t *testing.T) {
 	tt.SetSize(640, 420)
 	a.narrowShown = true
 	settle(tt)
-	for _, label := range []string{"新建空间", "资料库"} {
+	for _, label := range []string{"新建空间", "最近删除"} {
 		r, ok := tt.Find(label)
 		if !ok || r.X < 640-sidebarWidth || r.X+r.W > 640 {
 			t.Fatalf("%s overflowed the sidebar: %+v", label, r)

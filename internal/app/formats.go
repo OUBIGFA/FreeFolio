@@ -7,21 +7,18 @@ package app
 // its Markdown as a new, editable copy.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/formats"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/OUBIGFA/FreeFolio/internal/plugin"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
@@ -271,35 +268,6 @@ func (a *App) formatActions(cmd func(string, string, func())) {
 	cmd(i18n.T("版本历史"), a.keyLabel("history"), a.versions.show)
 }
 
-// syncFormatPlugins hands the formats of the enabled wasm plugins to the
-// formats package, and refreshes the spaces' lists when they change.
-func (a *App) syncFormatPlugins() {
-	var list []formats.Format
-	var exts []string
-	for _, p := range a.installed {
-		if !p.Enabled || p.Manifest.Runtime != plugin.RuntimeWASM {
-			continue
-		}
-		for _, f := range p.Manifest.Contributes.Formats {
-			for _, e := range f.Extensions {
-				list = append(list, formats.Format{Ext: e, Name: f.Name, Mode: formats.Converted, Plugin: p.Manifest.ID})
-				exts = append(exts, p.Manifest.ID+e)
-			}
-		}
-	}
-	if a.converters != nil {
-		a.converters.Set(a.installed)
-	}
-	formats.SetPluginFormats(list)
-	key := strings.Join(exts, "|")
-	if key != a.pluginFormats {
-		a.pluginFormats = key
-		if a.state != nil {
-			a.refreshTree()
-		}
-	}
-}
-
 // openFilters are the open dialog's filters: every document FreeFolio
 // opens, then Markdown and PDF on their own.
 func openFilters() []mygo.FileFilter {
@@ -310,11 +278,4 @@ func openFilters() []mygo.FileFilter {
 		{Name: "MDZip", Extensions: []string{"mdz"}},
 		{Name: "PDF", Extensions: []string{"pdf"}},
 	}
-}
-
-// convertWithPlugin is the formats package's converter for plugin formats.
-func (a *App) convertWithPlugin(_ formats.Format, name string, data []byte) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	return a.converters.Convert(ctx, name, data)
 }

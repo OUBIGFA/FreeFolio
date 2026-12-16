@@ -1,12 +1,10 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/OUBIGFA/FreeFolio/internal/plugin"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -93,15 +91,6 @@ func TestDeferStartupDefersNonEssentialWorkUntilAfterFirstFrame(t *testing.T) {
 	seed.captureSplits()
 	seed.saveState()
 
-	pluginDir := filepath.Join(cfg.ConfigDir, "plugins", "dev.freefolio.demo")
-	if err := os.MkdirAll(pluginDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	const manifest = `{"id":"dev.freefolio.demo","name":"Demo","version":"0.1.0","runtime":"wasm","main":"plugin.wasm"}`
-	if err := os.WriteFile(filepath.Join(pluginDir, plugin.ManifestFile), []byte(manifest), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	prefsStore := prefs.Store{Path: filepath.Join(cfg.ConfigDir, "prefs.json")}
 	p, err := prefsStore.Load()
 	if err != nil {
@@ -120,9 +109,6 @@ func TestDeferStartupDefersNonEssentialWorkUntilAfterFirstFrame(t *testing.T) {
 
 	if !a.search.cacheLoaded || a.search.index == nil {
 		t.Fatalf("expected cached list metadata before first frame: loaded=%v index=%v", a.search.cacheLoaded, a.search.index)
-	}
-	if !a.launch.loadPlugins || len(a.installed) != 0 {
-		t.Fatalf("expected plugin scan to be deferred before first frame: loadPlugins=%v count=%d", a.launch.loadPlugins, len(a.installed))
 	}
 	if !a.launch.savePrefs {
 		t.Fatal("expected PendingUpdate prefs persistence to be deferred")
@@ -154,14 +140,11 @@ func TestDeferStartupDefersNonEssentialWorkUntilAfterFirstFrame(t *testing.T) {
 
 	a.finishLaunch()
 
-	if a.launch.pending || a.launch.savePrefs || a.launch.deferSearch || a.launch.loadPlugins || a.launch.migrateSpaces {
+	if a.launch.pending || a.launch.savePrefs || a.launch.deferSearch || a.launch.migrateSpaces {
 		t.Fatalf("expected all deferred launch flags cleared, got %+v", a.launch)
 	}
 	if !a.search.cacheLoaded || a.search.index == nil || a.search.index.Len() == 0 {
 		t.Fatalf("expected search index populated after finishLaunch: loaded=%v index=%v", a.search.cacheLoaded, a.search.index)
-	}
-	if a.launch.loadPlugins || len(a.installed) != 1 || a.installed[0].Manifest.ID != "dev.freefolio.demo" {
-		t.Fatalf("expected demo plugin scanned after finishLaunch: loadPlugins=%v installed=%+v", a.launch.loadPlugins, a.installed)
 	}
 	if diskPrefs, err := prefsStore.Load(); err != nil || diskPrefs.PendingUpdate != "" {
 		t.Fatalf("expected PendingUpdate cleared on disk after finishLaunch, got %q (err=%v)", diskPrefs.PendingUpdate, err)

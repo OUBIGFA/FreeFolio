@@ -18,7 +18,7 @@
 | `go.mod`、`go.sum`、`mygo.json`、`LICENSE`、`CHANGELOG.md` | Git 跟踪 | 依赖锁定、打包元数据与许可依据 | `tools/check_repo.py` 校验 `go-mod.json` |
 | `assets/FreeFolio-logo.png` | Git 跟踪并精确登记 | 维护者自供 FreeFolio 品牌图，从 `dist/` 复制至受跟踪路径 | `references/repository-exceptions.json` SHA-256 |
 | `resources/icon.*`、`internal/app/assets/ghost/*.png`、`internal/app/testdata/qabot/*.png`、`internal/editor/fonts/*.ttf` | Git 跟踪并精确登记 | 打包图标、原生幽灵动画素材、测试夹具与嵌入式 KaTeX 字体 | `references/repository-exceptions.json` SHA-256 |
-| `docs/architecture.md`、`docs/plugins.md` | Git 跟踪 | 架构与插件契约技术文档 | `tools/check_repo.py` 相对链接检查 |
+| `docs/architecture.md` | Git 跟踪 | 架构技术文档 | `tools/check_repo.py` 相对链接检查 |
 | `references/` 边界与例外登记 | Git 跟踪 | 公开边界规则与精确例外清单 | `tools/check_repo.py` 与 `tests/repository` |
 | `third_party/` 来源、许可正文与 `manifests/` | Git 跟踪 | 第三方组件归属、上游基线与依赖校验 | `tools/check_repo.py` 校验 `upstreams.json` 与 `go-mod.json` |
 | `.github/workflows/repository-check.yml`、`.python-version` | Git 跟踪 | 最小权限只读仓库卫生检查 CI | GitHub Actions |
