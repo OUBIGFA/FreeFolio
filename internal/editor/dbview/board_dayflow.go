@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -310,7 +311,7 @@ func renderBoardColumnRenameBox(
 
 	ui.Row(c.Key("bcol-rename:"+g.Key)).Height(42).Padding(8, 8).Gap(8).AlignItems(ui.Center).
 		Background(pal.Paper).Border(1, pal.BorderStrong).Radius(8).Children(func() {
-		in := ui.TextInput(c.Key("bcol-rin"), &st.BoardRenamingColDraft).
+		in := chrome.TextInput(c.Key("bcol-rin"), &st.BoardRenamingColDraft).
 			Grow(1).MinWidth(0).Height(28).Padding(4, 8).Radius(8).
 			Background(pal.Surface).TextColor(pal.Text).AutoFocus().Label(i18n.T("重命名列"))
 		if st.BoardRenamingColPending {
@@ -326,7 +327,7 @@ func renderBoardColumnRenameBox(
 			commit()
 			return
 		}
-		if ui.PrimaryButton(c.Key("bcol-rok"), i18n.T("保存")).Height(26).Padding(0, 12).Clicked() {
+		if chrome.PrimaryButton(c.Key("bcol-rok"), i18n.T("保存")).Height(26).Padding(0, 12).Clicked() {
 			commit()
 		}
 	})

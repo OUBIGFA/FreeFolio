@@ -63,6 +63,7 @@ type oneBotHost interface {
 	appConfig() Config
 	boardAgentTools(d *document, deliver func(func())) []agent.Tool
 	boardOnScreen() bool
+	layoutResizing() bool
 	cachedTree(id string) []*vault.Node
 	chatGPT() *chatGPTState
 	chatImageTool(d *document) *agent.Tool
@@ -969,6 +970,10 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	}
 	writableAll = append(writableAll, writableRels...)
 	tooled := settings.Capabilities.Tools != agent.Unsupported
+	var references []agent.Tool
+	if tooled && !sp.IsExternal() {
+		references = ob.referenceTools(spaceID, question)
+	}
 	editTask := ob.captureOneBotEditableDocs(sp, writableAll)
 	if editTask == nil && tooled {
 		// With no editable current document, as on the home page or by a
@@ -1005,6 +1010,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			}
 		} else {
 			tools = append(tools, agent.WebTool())
+			tools = append(tools, references...)
 		}
 		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", SpaceAccess: wholeSpace, Now: now})
 		if board != nil && settings.Capabilities.Tools != agent.Unsupported {
@@ -1032,6 +1038,9 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\n" + agent.SpaceAccess(workspace.Stat != nil) + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
 				tools = workspace.Tools(tools)
 			}
+		}
+		if len(references) > 0 {
+			system += "\nUse reference_space for the other spaces explicitly requested this turn, including those holding full local paths the user gave; pass such a path as is. They are read-only. Refer to their sources as plain space name, path and line numbers. Do not use local citation links for them."
 		}
 		ag := &agent.Agent{
 			Provider:        provider,
@@ -1762,6 +1771,7 @@ type qaStepMeta struct {
 
 func stepMeta(call agent.ToolCall) qaStepMeta {
 	var args struct {
+		Space   string `json:"space"`
 		Query   string `json:"query"`
 		Pattern string `json:"pattern"`
 		Path    string `json:"path"`
@@ -1773,6 +1783,8 @@ func stepMeta(call agent.ToolCall) qaStepMeta {
 	}
 	_ = json.Unmarshal([]byte(call.Args), &args)
 	switch call.Name {
+	case agent.ToolReference:
+		return qaStepMeta{verb: i18n.T("跨空间读取"), active: i18n.T("正在跨空间读取"), subject: args.Space, scope: args.Path}
 	case agent.ToolPruneContext:
 		return qaStepMeta{verb: i18n.T("整理上下文"), active: i18n.T("正在整理上下文")}
 	case agent.ToolWebFetch:

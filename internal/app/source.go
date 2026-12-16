@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -579,7 +580,7 @@ func (sm *sourceFeature) sourceFindBar(c *ui.Context, d *document, pg editor.Pag
 					f.replace = !f.replace
 				}
 			}
-			in := ui.TextInput(c.Key("source-find-query"), &f.query).Width(240).Height(28).
+			in := chrome.TextInput(c.Key("source-find-query"), &f.query).Width(240).Height(28).
 				Placeholder(i18n.T("在源码中查找…")).Label(i18n.T("查找")).FontSize(12.5)
 			if f.focusQuery {
 				in.Focus()
@@ -632,7 +633,7 @@ func (sm *sourceFeature) sourceFindBar(c *ui.Context, d *document, pg editor.Pag
 		if f.replace && d.sourceEditable() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Box(c).Width(26)
-				rin := ui.TextInput(c.Key("source-find-with"), &f.with).Width(240).Height(28).
+				rin := chrome.TextInput(c.Key("source-find-with"), &f.with).Width(240).Height(28).
 					Placeholder(i18n.T("替换为…")).Label(i18n.T("替换为")).FontSize(12.5)
 				if rin.Submitted() && len(f.matches) > 0 {
 					f.replaceOne = true

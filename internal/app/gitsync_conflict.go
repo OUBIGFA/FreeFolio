@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -136,7 +137,7 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, repo gitsync.Re
 			}
 			ui.Row(c).Wrap().Gap(8).Children(func() {
 				if stale {
-					if ui.PrimaryButton(c.Key("restart"), i18n.T("保留旧结果并重新拉取")).Disabled(locked).Clicked() {
+					if chrome.PrimaryButton(c.Key("restart"), i18n.T("保留旧结果并重新拉取")).Disabled(locked).Clicked() {
 						gs.runGit(id, "restart-merge", false)
 					}
 				} else {
@@ -144,10 +145,10 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, repo gitsync.Re
 					if p.PushAfter {
 						label = i18n.T("完成合并并推送")
 					}
-					if ui.PrimaryButton(c.Key("finish"), label).Disabled(locked || left > 0).Clicked() {
+					if chrome.PrimaryButton(c.Key("finish"), label).Disabled(locked || left > 0).Clicked() {
 						gs.runGit(id, "finish", false)
 					}
-					if ui.Button(c.Key("abort"), i18n.T("取消合并")).Disabled(locked).Clicked() {
+					if chrome.Button(c.Key("abort"), i18n.T("取消合并")).Disabled(locked).Clicked() {
 						gs.runGit(id, "cancel-merge", false)
 					}
 				}
@@ -168,7 +169,7 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, repo gitsync.Re
 					ui.Text(c, cf.Path).FontSize(14).FontWeight(600).TextColor(ink).Grow(1).MinWidth(0)
 					settingsBadge(c, label, tone)
 					if cf.Path != gs.reviewPath[id] {
-						if ui.Button(c.Key("view"), i18n.T("查看")).Disabled(locked).Clicked() {
+						if chrome.Button(c.Key("view"), i18n.T("查看")).Disabled(locked).Clicked() {
 							gs.viewGitConflict(id, cf.Path)
 						}
 					}
@@ -233,10 +234,10 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 			ui.Row(c.Key("locations")).Wrap().AlignItems(ui.Center).Gap(8).Children(func() {
 				ui.Text(c, fmt.Sprintf(i18n.T("冲突 %d/%d · 合并稿第 %d 行"), f.at+1, len(v.Blocks), f.lines[f.at])).FontSize(14).FontWeight(600).TextColor(t.Text)
 				if len(v.Blocks) > 1 {
-					if ui.Button(c.Key("prev"), i18n.T("上一处")).Disabled(f.at == 0).Clicked() {
+					if chrome.Button(c.Key("prev"), i18n.T("上一处")).Disabled(f.at == 0).Clicked() {
 						f.at--
 					}
-					if ui.Button(c.Key("next"), i18n.T("下一处")).Disabled(f.at+1 == len(v.Blocks)).Clicked() {
+					if chrome.Button(c.Key("next"), i18n.T("下一处")).Disabled(f.at+1 == len(v.Blocks)).Clicked() {
 						f.at++
 					}
 				}
@@ -264,7 +265,7 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 						if f.choices[f.at] == choice.id {
 							label = "✓ " + label
 						}
-						if ui.Button(c.Key(choice.id), label).Disabled(locked).Clicked() {
+						if chrome.Button(c.Key(choice.id), label).Disabled(locked).Clicked() {
 							f.choices[f.at] = choice.id
 							f.updateLocations()
 							if next := slices.Index(f.choices, ""); next >= 0 {
@@ -276,7 +277,7 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 					if f.choices[f.at] == "edit" {
 						editLabel = "✓ " + editLabel
 					}
-					if ui.Button(c.Key("manual"), editLabel).Disabled(locked).Clicked() {
+					if chrome.Button(c.Key("manual"), editLabel).Disabled(locked).Clicked() {
 						text, ok := f.edits[f.at]
 						if !ok {
 							text = b.Local
@@ -287,7 +288,7 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 						f.edit = text
 						f.editing = true
 					}
-					if ui.PrimaryButton(c.Key("apply"), i18n.T("采用所选片段")).Disabled(locked || slices.Contains(f.choices, "")).Clicked() {
+					if chrome.PrimaryButton(c.Key("apply"), i18n.T("采用所选片段")).Disabled(locked || slices.Contains(f.choices, "")).Clicked() {
 						gs.runGit(id, "edit", false)
 					}
 				})
@@ -297,7 +298,7 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 			ui.Text(c, i18n.T("编辑此处")).FontSize(13).FontWeight(600)
 			ui.TextArea(c.Key("edit"), &f.edit).Height(84).Label(i18n.T("编辑此处")).Disabled(locked)
 			ui.Row(c).Gap(8).Wrap().Children(func() {
-				if ui.PrimaryButton(c, i18n.T("采用编辑内容")).Disabled(locked).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("采用编辑内容")).Disabled(locked).Clicked() {
 					if f.edits == nil {
 						f.edits = map[int]string{}
 					}
@@ -309,7 +310,7 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 						f.at = next
 					}
 				}
-				if ui.Button(c, i18n.T("返回对照")).Clicked() {
+				if chrome.Button(c, i18n.T("返回对照")).Clicked() {
 					f.editing = false
 				}
 			})
@@ -325,11 +326,11 @@ func (gs *gitUIState) gitConflictDetail(c *ui.Context, id string, f *gitConflict
 				if choice.id == "remote" && !v.RemoteExists {
 					label = i18n.T("采用远端删除")
 				}
-				if ui.Button(c.Key(choice.id), label).Disabled(locked).Clicked() {
+				if chrome.Button(c.Key(choice.id), label).Disabled(locked).Clicked() {
 					gs.runGit(id, choice.id, false)
 				}
 			}
-			if !v.Binary && len(v.Blocks) == 0 && v.LocalExists && v.RemoteExists && ui.Button(c.Key("auto"), i18n.T("采用自动合并结果")).Disabled(locked).Clicked() {
+			if !v.Binary && len(v.Blocks) == 0 && v.LocalExists && v.RemoteExists && chrome.Button(c.Key("auto"), i18n.T("采用自动合并结果")).Disabled(locked).Clicked() {
 				gs.runGit(id, "edit", false)
 			}
 		})

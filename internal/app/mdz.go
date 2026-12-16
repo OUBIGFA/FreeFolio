@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
@@ -736,7 +737,7 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 	}
 	if m.mediaBoard != nil || m.mediaPDF != nil {
 		ui.Column(c.Key("mdz-media")).Grow(1).MinHeight(0).Children(func() {
-			if ui.Button(c, i18n.T("返回文档")).Clicked() {
+			if chrome.Button(c, i18n.T("返回文档")).Clicked() {
 				m.mediaBoard = nil
 				m.mediaPDF = nil
 				m.mediaPath = ""
@@ -771,7 +772,7 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 			ui.Text(c, i18n.T("无法打开 MDZip 文档")).FontSize(16).FontWeight(600).TextColor(dt.Text)
 			ui.Text(c, mdzErrorMessage(m.loadErr)).FontSize(13).TextColor(dt.TextMuted).MaxWidth(440).TextAlign(ui.Center)
 			if d.space != nil && d.rel != "" {
-				if ui.Button(c.Key("mdz-err-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
+				if chrome.Button(c.Key("mdz-err-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
 					mz.host.revealIn(d.space, d.rel)
 				}
 			}
@@ -787,7 +788,7 @@ func (mz *mdzFeature) mdzView(c *ui.Context, d *document, width float32, focus b
 				ui.Text(c, i18n.T("压缩包内没有 Markdown 文档")).FontSize(16).FontWeight(600).TextColor(dt.Text)
 				ui.Text(c, i18n.T("该 .mdz 归档中未找到可阅读的 .md 或 .markdown 文件")).FontSize(13).TextColor(dt.TextMuted).MaxWidth(420).TextAlign(ui.Center)
 				if d.space != nil && d.rel != "" {
-					if ui.Button(c.Key("mdz-empty-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
+					if chrome.Button(c.Key("mdz-empty-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
 						mz.host.revealIn(d.space, d.rel)
 					}
 				}

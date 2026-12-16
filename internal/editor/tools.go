@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -852,7 +853,7 @@ func (e *Editor) goalPopover(c *ui.Context, anchor ui.Element) {
 		}
 		panel.Children(func() {
 			ui.Text(c, i18n.T("字数目标")).FontSize(12).TextColor(caption)
-			in := ui.TextInput(c.Key("goal-input"), &e.goalText).Placeholder(i18n.T("例如 1500")).AutoFocus().Label(i18n.T("字数目标"))
+			in := chrome.TextInput(c.Key("goal-input"), &e.goalText).Placeholder(i18n.T("例如 1500")).AutoFocus().Label(i18n.T("字数目标"))
 			set := func() {
 				n, err := strconv.Atoi(strings.TrimSpace(e.goalText))
 				if err == nil && n >= 0 && n <= 1000000 {
@@ -869,10 +870,10 @@ func (e *Editor) goalPopover(c *ui.Context, anchor ui.Element) {
 				e.RequestFocus = true
 			}
 			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("goal-cancel"), i18n.T("取消")).Clicked() {
+				if chrome.Button(c.Key("goal-cancel"), i18n.T("取消")).Clicked() {
 					e.goalEditing = false
 				}
-				if ui.PrimaryButton(c.Key("goal-set"), i18n.T("设定")).Clicked() {
+				if chrome.PrimaryButton(c.Key("goal-set"), i18n.T("设定")).Clicked() {
 					set()
 				}
 			})

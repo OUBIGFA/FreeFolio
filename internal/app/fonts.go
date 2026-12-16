@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -66,10 +67,14 @@ func (fs *fontState) bodyFont() string {
 	return fs.resolveFace(fs.host.preferences().BodyFamily(), fs.bodyWeight())
 }
 func (fs *fontState) interfaceFont() string {
+	family := fs.host.preferences().InterfaceFont
 	if fs.open && fs.targetUI && fs.previewing {
-		return fs.resolveFace(fs.preview, fs.interfaceWeight())
+		family = fs.preview
 	}
-	return fs.resolveFace(fs.host.preferences().InterfaceFont, fs.interfaceWeight())
+	if family == "" {
+		return chrome.DefaultUIFont()
+	}
+	return fs.resolveFace(family, fs.interfaceWeight())
 }
 func (fs *fontState) bodyWeight() int {
 	if fs.open && !fs.targetUI && fs.previewing {
@@ -372,7 +377,11 @@ func (fs *fontState) fontChoices() []fontChoice {
 	match := func(s string) bool {
 		return strings.Contains(strings.ToLower(s), strings.ToLower(strings.TrimSpace(f.query)))
 	}
-	rows = append(rows, fontChoice{label: i18n.T("跟随系统字体")})
+	defaultLabel := i18n.T("跟随系统字体")
+	if f.targetUI {
+		defaultLabel = i18n.T("应用默认字体")
+	}
+	rows = append(rows, fontChoice{label: defaultLabel})
 	byName := map[string]ui.FontFamily{}
 	catalogNames := map[string]bool{}
 	for _, entry := range fontlibrary.Catalog {
@@ -565,12 +574,9 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 	w, h := c.Size()
 	chromeFont := fs.host.preferences().InterfaceFont
 	if chromeFont == "" {
-		chromeFont = "system-ui"
+		chromeFont = chrome.DefaultUIFont()
 	}
 	previewUIFont := fs.interfaceFont()
-	if previewUIFont == "" {
-		previewUIFont = "system-ui"
-	}
 	activeFont := fs.host.preferences().BodyFamily()
 	if f.targetUI {
 		activeFont = fs.host.preferences().InterfaceFont
@@ -632,6 +638,9 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 			activeLabel := activeFont
 			if activeLabel == "" {
 				activeLabel = i18n.T("跟随系统字体")
+				if f.targetUI {
+					activeLabel = i18n.T("应用默认字体")
+				}
 			}
 			ui.Row(c.Key("font-picker-header")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				drag("font-picker-drag", func() {
@@ -642,18 +651,18 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 					ui.Spacer(c)
 				})
 				if activeFont != "" {
-					if ui.Button(c.Key("font-reset"), i18n.T("恢复默认")).Clicked() {
+					if chrome.Button(c.Key("font-reset"), i18n.T("恢复默认")).Clicked() {
 						fs.chooseFont("")
 						return
 					}
 				}
 				pin("font-picker-pin")
-				if ui.Button(c.Key("font-close"), i18n.T("取消预览")).Clicked() {
+				if chrome.Button(c.Key("font-close"), i18n.T("取消预览")).Clicked() {
 					fs.closeFontPicker()
 				}
 			})
 			ui.Column(c.Key("font-picker-filters")).Shrink(0).Gap(12).Children(func() {
-				input := ui.TextInput(c.Key("font-query"), &f.query).Placeholder(i18n.T("搜索字体")).Label(i18n.T("搜索字体")).AutoFocus()
+				input := chrome.TextInput(c.Key("font-query"), &f.query).Placeholder(i18n.T("搜索字体")).Label(i18n.T("搜索字体")).AutoFocus()
 				if input.Submitted() && len(rows) > 0 {
 					choose(rows[f.index])
 					return
@@ -715,7 +724,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				ui.Column(c.Key("font-busy")).Shrink(0).Padding(12, 20).Gap(8).Background(t.Surface).Radius(8).Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, text).FontSize(12.5).Grow(1)
-						if f.cancel != nil && ui.Button(c.Key("font-cancel-download"), i18n.T("取消下载")).Clicked() {
+						if f.cancel != nil && chrome.Button(c.Key("font-cancel-download"), i18n.T("取消下载")).Clicked() {
 							f.cancel()
 						}
 					})
@@ -750,6 +759,9 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 						specimenFont := row.name
 						if specimenFont == "" {
 							specimenFont = "system-ui"
+							if f.targetUI {
+								specimenFont = chrome.DefaultUIFont()
+							}
 						}
 						b := ui.ButtonBase(c.Key("pick")).Label(row.label).Grow(1).MinWidth(0).Justify(ui.Start).Cursor(ui.CursorPointer)
 						b.Children(func() {
@@ -798,7 +810,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 							if f.systemInstalled[row.download.ID] {
 								ui.Text(c, i18n.T("已安装")).FontSize(12).TextColor(t.TextMuted)
 							} else if f.installed[row.download.ID] {
-								if ui.Button(c.Key("remove"), i18n.T("移除字体")).Disabled(f.busy != "").Clicked() {
+								if chrome.Button(c.Key("remove"), i18n.T("移除字体")).Disabled(f.busy != "").Clicked() {
 									fs.removeFont(*row.download)
 								}
 							} else {
@@ -848,9 +860,12 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 					family = fs.preview
 				}
 				weights := fs.weights[fontlibrary.FamilyKey(family)]
+				if f.targetUI && family == "" {
+					weights = []int{400, 500, 600}
+				}
 				ui.Row(c.Key("font-weight-row")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("字体粗细")).FontSize(13).TextColor(t.TextMuted)
-					ui.Button(c.Key("font-weight"), fontWeightLabel(weight)).Disabled(len(weights) == 0).Menu(func(m *ui.Menu) {
+					chrome.Button(c.Key("font-weight"), fontWeightLabel(weight)).Disabled(len(weights) == 0).Menu(func(m *ui.Menu) {
 						for _, value := range weights {
 							if m.Item(fontWeightLabel(value)).Checked(value == weight).Chosen() {
 								fs.previewFont(family)
@@ -884,8 +899,8 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 						})
 						ui.Spacer(c)
 						ui.Row(c.Key("font-ui-preview-actions")).Height(36).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-							ui.Button(c.Key("preview-btn-settings"), i18n.T("设置")).Width(80).Height(32)
-							ui.PrimaryButton(c.Key("preview-btn-save"), i18n.T("保存")).Width(80).Height(32)
+							chrome.Button(c.Key("preview-btn-settings"), i18n.T("设置")).Width(80).Height(28)
+							chrome.PrimaryButton(c.Key("preview-btn-save"), i18n.T("保存")).Width(80).Height(28)
 						})
 					})
 				} else if f.sample != nil {
@@ -901,7 +916,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				}
 				ui.Row(c.Key("font-preview-footer")).Height(34).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Spacer(c)
-					if ui.PrimaryButton(c.Key("font-apply"), i18n.T("应用字体")).Disabled(len(rows) == 0).Clicked() && len(rows) > 0 {
+					if chrome.PrimaryButton(c.Key("font-apply"), i18n.T("应用字体")).Disabled(len(rows) == 0).Clicked() && len(rows) > 0 {
 						choose(rows[f.index])
 					}
 				})

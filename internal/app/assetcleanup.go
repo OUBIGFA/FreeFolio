@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/assetcleanup"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -300,24 +301,24 @@ func (a *App) cleanupView(c *ui.Context) {
 			})
 			if s.confirmed && selected > 0 && !s.busy {
 				modalBanner(c, "cleanup-confirm-bar", fmt.Sprintf(i18n.T("即将把 %d 个附件（%s）移到系统回收站，并保留恢复副本"), selected, byteSize(size)), "warning", func() {
-					if ui.Button(c.Key("cleanup-cancel-confirm"), i18n.T("取消")).Clicked() {
+					if chrome.Button(c.Key("cleanup-cancel-confirm"), i18n.T("取消")).Clicked() {
 						s.confirmed = false
 					}
 				})
 			}
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("cleanup-refresh"), i18n.T("重新检查")).Disabled(s.busy).Clicked() {
+				if chrome.Button(c.Key("cleanup-refresh"), i18n.T("重新检查")).Disabled(s.busy).Clicked() {
 					a.scanUnusedAssets()
 				}
 				ui.Spacer(c)
-				if ui.Button(c.Key("cleanup-close"), i18n.T("关闭")).Disabled(s.busy).Clicked() {
+				if chrome.Button(c.Key("cleanup-close"), i18n.T("关闭")).Disabled(s.busy).Clicked() {
 					s.open = false
 				}
 				label := i18n.T("移到回收站")
 				if s.confirmed {
 					label = i18n.T("确认移到回收站")
 				}
-				if ui.PrimaryButton(c.Key("cleanup-recycle"), label).Disabled(s.busy || selected == 0).Clicked() {
+				if chrome.PrimaryButton(c.Key("cleanup-recycle"), label).Disabled(s.busy || selected == 0).Clicked() {
 					if s.confirmed {
 						a.recycleUnusedAssets()
 					} else {

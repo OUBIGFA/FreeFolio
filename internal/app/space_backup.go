@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -270,7 +271,7 @@ func (p *backupPanel) view(c *ui.Context) {
 					}
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("备份空间")).FontSize(14).Grow(1)
-						ui.MenuButton(c.Key("space"), spaceLabel, func(m *ui.Menu) {
+						chrome.MenuButton(c.Key("space"), spaceLabel, func(m *ui.Menu) {
 							for _, sp := range p.host.spaces().Spaces {
 								if !sp.IsExternal() && m.Item(sp.Name).Checked(p.spaceID == sp.ID).Chosen() {
 									p.spaceID = sp.ID
@@ -279,19 +280,19 @@ func (p *backupPanel) view(c *ui.Context) {
 						}).Label(i18n.T("备份空间"))
 					})
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.TextInput(c.Key("directory"), &p.directory).Label(i18n.T("备份目录")).Placeholder(i18n.T("备份目录")).Grow(1).MinWidth(0)
-						if ui.Button(c, i18n.T("选择目录")).Shrink(0).Clicked() {
+						chrome.TextInput(c.Key("directory"), &p.directory).Label(i18n.T("备份目录")).Placeholder(i18n.T("备份目录")).Grow(1).MinWidth(0)
+						if chrome.Button(c, i18n.T("选择目录")).Shrink(0).Clicked() {
 							p.choose("directory")
 						}
 					})
-					ui.Checkbox(c.Key("encrypted"), &p.encrypt, i18n.T("使用密码加密备份"))
+					chrome.InlineSwitch(c.Key("encrypted"), &p.encrypt, i18n.T("使用密码加密备份"))
 					if p.encrypt {
-						ui.TextInput(c.Key("password"), &p.password).Password().Label(i18n.T("备份密码")).Placeholder(i18n.T("备份密码"))
+						chrome.TextInput(c.Key("password"), &p.password).Password().Label(i18n.T("备份密码")).Placeholder(i18n.T("备份密码"))
 						ui.Text(c, i18n.T("密码仅在本次运行期间保留，重启后需重新输入")).FontSize(12).TextColor(t.TextMuted)
 					}
 					settingsSeparator(c)
 					ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-						ui.MenuButton(c.Key("schedule"), i18n.T("自动备份")+" · "+scheduleLabel, func(m *ui.Menu) {
+						chrome.MenuButton(c.Key("schedule"), i18n.T("自动备份")+" · "+scheduleLabel, func(m *ui.Menu) {
 							for _, v := range scheduleChoices {
 								if m.Item(i18n.T(v.label)).Checked(p.host.preferences().BackupDays == v.days).Chosen() {
 									pr := p.host.preferences()
@@ -305,7 +306,7 @@ func (p *backupPanel) view(c *ui.Context) {
 								}
 							}
 						}).Label(i18n.T("自动备份"))
-						ui.MenuButton(c.Key("retention"), fmt.Sprintf(i18n.T("保留 %d 份"), keepCount), func(m *ui.Menu) {
+						chrome.MenuButton(c.Key("retention"), fmt.Sprintf(i18n.T("保留 %d 份"), keepCount), func(m *ui.Menu) {
 							for _, n := range []int{5, 10, 20, 50} {
 								if m.Item(fmt.Sprint(n)).Checked(keepCount == n).Chosen() {
 									p.host.preferences().BackupKeep = n
@@ -314,7 +315,7 @@ func (p *backupPanel) view(c *ui.Context) {
 							}
 						}).Label(i18n.T("保留备份数"))
 						ui.Spacer(c)
-						if ui.PrimaryButton(c, i18n.T("立即备份")).Disabled(p.busy).Clicked() {
+						if chrome.PrimaryButton(c, i18n.T("立即备份")).Disabled(p.busy).Clicked() {
 							pr := p.host.preferences()
 							pr.BackupDirectory = p.directory
 							pr.BackupSpace = p.spaceID
@@ -351,11 +352,11 @@ func (p *backupPanel) view(c *ui.Context) {
 						})
 					}
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-						ui.TextInput(c.Key("source"), &p.source).Label(i18n.T("备份文件")).Placeholder(i18n.T("备份文件")).Grow(1).MinWidth(0)
-						if ui.Button(c, i18n.T("选择备份")).Shrink(0).Clicked() {
+						chrome.TextInput(c.Key("source"), &p.source).Label(i18n.T("备份文件")).Placeholder(i18n.T("备份文件")).Grow(1).MinWidth(0)
+						if chrome.Button(c, i18n.T("选择备份")).Shrink(0).Clicked() {
 							p.choose("source")
 						}
-						if ui.Button(c, i18n.T("检查并预览")).Disabled(p.busy).Shrink(0).Clicked() {
+						if chrome.Button(c, i18n.T("检查并预览")).Disabled(p.busy).Shrink(0).Clicked() {
 							p.inspect()
 						}
 					})
@@ -368,11 +369,11 @@ func (p *backupPanel) view(c *ui.Context) {
 							}
 						})
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.TextInput(c.Key("parent"), &p.parent).Label(i18n.T("恢复位置")).Placeholder(i18n.T("恢复位置")).Grow(1).MinWidth(0)
-							if ui.Button(c, i18n.T("选择恢复位置")).Shrink(0).Clicked() {
+							chrome.TextInput(c.Key("parent"), &p.parent).Label(i18n.T("恢复位置")).Placeholder(i18n.T("恢复位置")).Grow(1).MinWidth(0)
+							if chrome.Button(c, i18n.T("选择恢复位置")).Shrink(0).Clicked() {
 								p.choose("parent")
 							}
-							if ui.PrimaryButton(c, i18n.T("恢复到新文件夹")).Disabled(p.busy || p.parent == "").Shrink(0).Clicked() {
+							if chrome.PrimaryButton(c, i18n.T("恢复到新文件夹")).Disabled(p.busy || p.parent == "").Shrink(0).Clicked() {
 								p.restore()
 							}
 						})
@@ -380,7 +381,7 @@ func (p *backupPanel) view(c *ui.Context) {
 				})
 				if p.result != "" {
 					modalBanner(c, "backup-result", p.result, "success", func() {
-						if ui.Button(c, i18n.T("打开结果位置")).Height(28).Clicked() {
+						if chrome.Button(c, i18n.T("打开结果位置")).Height(28).Clicked() {
 							target := p.result
 							if info, err := os.Stat(target); err == nil && !info.IsDir() {
 								target = filepath.Dir(target)
@@ -398,12 +399,12 @@ func (p *backupPanel) view(c *ui.Context) {
 					ui.Spinner(c).TextColor(t.Accent)
 					ui.Text(c, i18n.T("正在处理备份")).FontSize(13).TextColor(t.TextMuted)
 					ui.Spacer(c)
-					if ui.Button(c, i18n.T("取消")).Clicked() && p.cancel != nil {
+					if chrome.Button(c, i18n.T("取消")).Clicked() && p.cancel != nil {
 						p.cancel()
 					}
 				} else {
 					ui.Spacer(c)
-					if ui.Button(c, i18n.T("关闭")).Clicked() {
+					if chrome.Button(c, i18n.T("关闭")).Clicked() {
 						p.open = false
 					}
 				}

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -113,7 +114,7 @@ func renderFeedQuickCompose(
 	ui.Row(c.Key("feed-compose")).Padding(16, 20).Radius(12).
 		Background(pal.Paper).Border(1, pal.Border).Gap(12).AlignItems(ui.Center).
 		Shadow(0, 1, 3, 0, pal.ShadowEdge).Children(func() {
-		in := ui.TextInput(c.Key("feed-quick-in"), &st.FeedQuickDraft).
+		in := chrome.TextInput(c.Key("feed-quick-in"), &st.FeedQuickDraft).
 			Placeholder(i18n.T("快速发布一条动态，回车创建…")).Label(i18n.T("快速发布")).
 			Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
 			Background(pal.Surface).TextColor(pal.Text)
@@ -122,7 +123,7 @@ func renderFeedQuickCompose(
 			return
 		}
 		canPost := strings.TrimSpace(st.FeedQuickDraft) != ""
-		btn := ui.PrimaryButton(c.Key("feed-quick-btn"), i18n.T("发布")).Height(32).Padding(0, 20).Disabled(!canPost)
+		btn := chrome.PrimaryButton(c.Key("feed-quick-btn"), i18n.T("发布")).Height(28).Padding(0, 20).Disabled(!canPost)
 		if btn.Clicked() && canPost {
 			post()
 		}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -1213,6 +1214,7 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 			if !df.dbPeek.popup.pinned {
 				backdrop.Transition(ui.ElementTransition{
 					Duration: 150 * time.Millisecond,
+					Colors:   true,
 					Enter:    &ui.Motion{Opacity: 0},
 					Exit:     &ui.Motion{Opacity: 0},
 				})
@@ -1220,6 +1222,7 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 			if df.dbPeek.popup.dx == 0 && df.dbPeek.popup.dy == 0 {
 				panel.Transition(ui.ElementTransition{
 					Animation:    &modalSpring,
+					Colors:       true,
 					ExitDuration: 130 * time.Millisecond,
 					Enter:        &ui.Motion{Y: 12, Scale: 0.96, Opacity: 0.85},
 					Exit:         &ui.Motion{Y: 10, Scale: 0.97, Opacity: 0},
@@ -1715,7 +1718,7 @@ func (df *databaseFeature) databaseViewTree(c *ui.Context, sp *space.Space, n *v
 					Margin(0, 0, 0, indent).Padding(0, 12, 0, 16).Radius(8).Gap(12).
 					Background(glass(t)).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, dbview.ViewIcon(vw.Type)).FontSize(13).TextColor(t.Accent)
-					in := ui.TextInput(c.Key("dbv-in:"+vw.ID), &df.dbViewRename.draft).
+					in := chrome.TextInput(c.Key("dbv-in:"+vw.ID), &df.dbViewRename.draft).
 						Grow(1).MinWidth(0).Height(24).Padding(0, 8).Radius(8).
 						Background(t.Background).Border(1, t.Accent).FontSize(13).TextColor(t.Text).
 						AutoFocus().Label(i18n.T("视图名称"))

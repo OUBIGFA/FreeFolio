@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -115,9 +116,18 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		} else {
 			right += bar.Right
 		}
-		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center)
-		if !floating {
+		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center).Gap(4)
+		switch {
+		case !floating:
 			top.DragWindow()
+		case a.peekPinned:
+			// Pinned, the floating sidebar moves by its top bar.
+			top.Cursor(ui.CursorGrab)
+			if dx, dy, held := top.Dragged(); held {
+				top.Cursor(ui.CursorGrabbing)
+				a.peekDX += dx
+				a.peekDY += dy
+			}
 		}
 		top.Children(func() {
 			if showBrand {
@@ -126,9 +136,22 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			if a.prefs.SidebarLeft {
 				ui.Spacer(c)
 			}
+			if floating {
+				label := i18n.T("固定悬浮侧边栏")
+				if a.peekPinned {
+					label = i18n.T("取消固定")
+				}
+				pin := iconButton(c, "pin-sidebar", iconPin, label, label, false).Checked(a.peekPinned)
+				if a.peekPinned {
+					pin.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
+				}
+				if pin.Clicked() {
+					a.togglePeekPin()
+				}
+			}
 			label := i18n.T("收起侧边栏")
 			if floating {
-				label = i18n.T("固定侧边栏")
+				label = i18n.T("停靠侧边栏")
 			}
 			if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
 				a.toggleSidebar()
@@ -143,7 +166,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
 			}
 			label := i18n.T("搜索或打开文档")
-			search := ui.Button(c.Key("search"), "").Label(label).Tooltip(a.withKey(label, "palette")).Justify(ui.Start).Height(32).PaddingX(12).Grow(1).MinWidth(32).Background(field(t))
+			search := chrome.Button(c.Key("search"), "").Label(label).Tooltip(a.withKey(label, "palette")).Justify(ui.Start).Height(28).PaddingX(12).Grow(1).MinWidth(32).Background(field(t))
 			width := search.Bounds().W
 			search.Children(func() {
 				ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
@@ -1347,7 +1370,7 @@ func (a *App) renameField(c *ui.Context) {
 	// The row being renamed is usually the chosen one, whose Selected state
 	// hands its children the accent text color (white); the row itself is
 	// drawn transparent, so the field must keep the theme's text color.
-	in := ui.TextInput(c.Key("rename"), &a.newName).Grow(1).MinWidth(0).Height(26).Padding(4, 8).
+	in := chrome.TextInput(c.Key("rename"), &a.newName).Grow(1).MinWidth(0).Height(26).Padding(4, 8).
 		TextColor(c.Theme().Text).AutoFocus().Label(i18n.T("名称"))
 	switch {
 	case c.Shortcut(0, ui.KeyEscape):
@@ -1848,7 +1871,7 @@ func (a *App) newDocRow(c *ui.Context) {
 		a.newDocPulse = c.Now()
 		a.newDoc("")
 	}
-	// Match the exact 32-DIP height of the search field beside it.
+	// Match the exact 28-DIP height of the search field beside it.
 	slot := func(row ui.Element) float32 {
 		lit := row.Animate("lit", b2f(row.Hovered()), 180*time.Millisecond)
 		fill, border := dashedSlotColors(t, lit)
@@ -1863,7 +1886,7 @@ func (a *App) newDocRow(c *ui.Context) {
 	}
 	if a.state.ActiveSpace().IsExternal() {
 		label := i18n.T("打开文件")
-		row := ui.Row(c.Key("new-doc-row")).Height(32).Shrink(0).PaddingX(12).Gap(8).Radius(controlRadius).Center().
+		row := ui.Row(c.Key("new-doc-row")).Height(28).Shrink(0).PaddingX(10).Gap(6).Radius(controlRadius).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label).Tooltip(i18n.T("只添加选中的文件，保留原位置"))
 		alpha := slot(row)
 		row.Children(func() {
@@ -1879,7 +1902,7 @@ func (a *App) newDocRow(c *ui.Context) {
 	}
 	if a.sidebarW() < 300 {
 		label := i18n.T("新建")
-		row := ui.Row(c.Key("new-menu")).Size(32, 32).Shrink(0).Radius(controlRadius).Center().
+		row := ui.Row(c.Key("new-menu")).Size(28, 28).Shrink(0).Radius(controlRadius).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).Label(label).Tooltip(i18n.T("新建文档或白板"))
 		alpha := slot(row)
 		row.Children(func() { ui.Icon(c, iconPlus).FontSize(14).TextColor(t.Text.Alpha(alpha)) })
@@ -1893,17 +1916,17 @@ func (a *App) newDocRow(c *ui.Context) {
 		})
 		return
 	}
-	row := ui.Row(c.Key("new-row")).Height(32).Shrink(0).Radius(controlRadius).AlignItems(ui.Center)
+	row := ui.Row(c.Key("new-row")).Height(28).Shrink(0).Radius(controlRadius).AlignItems(ui.Center)
 	alpha := slot(row)
 	wide := a.sidebarW() >= 400
 	part := func(key string, icon *ui.SVG, label, tip, short string) ui.Element {
-		b := ui.Row(c.Key(key)).Height(32).MinWidth(30).PaddingX(12).Gap(8).Radius(controlRadius).Center().
+		b := ui.Row(c.Key(key)).Height(28).MinWidth(28).PaddingX(10).Gap(6).Radius(controlRadius).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label).Tooltip(tip)
 		if b.Hovered() {
 			b.Background(t.Text.Alpha(0.06))
 		}
 		b.Children(func() {
-			ui.Icon(c, icon).FontSize(15).TextColor(t.Text.Alpha(alpha))
+			ui.Icon(c, icon).FontSize(14).TextColor(t.Text.Alpha(alpha))
 			if wide {
 				ui.Text(c, short).FontSize(13).FontWeight(500).TextColor(t.Text.Alpha(alpha)).NoWrap()
 			}

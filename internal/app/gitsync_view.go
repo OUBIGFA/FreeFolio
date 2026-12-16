@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -89,7 +90,7 @@ func gitFieldRow(c *ui.Context, key, label, note, placeholder string, value *str
 				ui.Text(c, note).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4)
 			}
 		})
-		ui.TextInput(c.Key("input"), value).FillWidth().Placeholder(placeholder).Label(label).Disabled(disabled)
+		chrome.TextInput(c.Key("input"), value).FillWidth().Placeholder(placeholder).Label(label).Disabled(disabled)
 	})
 }
 
@@ -108,7 +109,7 @@ func gitFieldPair(c *ui.Context, key string, twoCol, disabled bool, left, right 
 			}
 			ui.Column(c.Key(spec.key)).Grow(w).MinWidth(0).Gap(8).Children(func() {
 				ui.Text(c, spec.label).FontSize(14)
-				ui.TextInput(c.Key("input"), spec.value).FillWidth().Placeholder(spec.placeholder).Label(spec.label).Disabled(disabled)
+				chrome.TextInput(c.Key("input"), spec.value).FillWidth().Placeholder(spec.placeholder).Label(spec.label).Disabled(disabled)
 			})
 		}
 	})
@@ -180,7 +181,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			msg = i18n.T("正在执行 Git 同步")
 		}
 		gitStatusBanner(c, "git-status-banner", msg, "accent", true, nil, func() {
-			if ui.Button(c.Key("git-cancel"), i18n.T("取消当前操作")).Clicked() {
+			if chrome.Button(c.Key("git-cancel"), i18n.T("取消当前操作")).Clicked() {
 				gs.cancelGit()
 			}
 		})
@@ -210,13 +211,13 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 						ui.Text(c.Key(change.Path), change.Path).TextColor(t.Danger)
 					}
 				}
-				if ui.Button(c.Key("open"), i18n.T("打开仓库文件夹")).Clicked() {
+				if chrome.Button(c.Key("open"), i18n.T("打开仓库文件夹")).Clicked() {
 					mygo.Shell.OpenPath(sp.Root)
 				}
 			})
 		}
 		if path := s.archive[sp.ID]; path != "" {
-			if ui.Button(c.Key("archived-result"), i18n.T("打开旧合并副本")).Tooltip(path).Clicked() {
+			if chrome.Button(c.Key("archived-result"), i18n.T("打开旧合并副本")).Tooltip(path).Clicked() {
 				mygo.Shell.OpenPath(path)
 			}
 		}
@@ -227,13 +228,13 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 	settingsGroup(c, "git-account", func() {
 		settingRow(c, "git-auth-row", i18n.T("授权账号"), i18n.T("在浏览器中登录并授权即可，首次连接会自动准备所需组件"), func() {
 			if len(s.accounts) == 0 {
-				if ui.PrimaryButton(c.Key("login"), i18n.T("连接 GitHub")).Disabled(s.busy || !s.loaded).Clicked() {
+				if chrome.PrimaryButton(c.Key("login"), i18n.T("连接 GitHub")).Disabled(s.busy || !s.loaded).Clicked() {
 					gs.gitLogin()
 				}
-			} else if ui.Button(c.Key("login"), i18n.T("连接 GitHub")).Disabled(s.busy || !s.loaded).Clicked() {
+			} else if chrome.Button(c.Key("login"), i18n.T("连接 GitHub")).Disabled(s.busy || !s.loaded).Clicked() {
 				gs.gitLogin()
 			}
-			if ui.Button(c.Key("access"), i18n.T("管理仓库授权")).Clicked() {
+			if chrome.Button(c.Key("access"), i18n.T("管理仓库授权")).Clicked() {
 				mygo.Shell.OpenExternal("https://github.com/settings/applications")
 			}
 		})
@@ -263,7 +264,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 					}
 				})
 				settingsBadge(c, i18n.T("已连接"), "success")
-				if ui.Button(c.Key("disconnect"), i18n.T("断开账号")).Disabled(s.busy).Clicked() {
+				if chrome.Button(c.Key("disconnect"), i18n.T("断开账号")).Disabled(s.busy).Clicked() {
 					gs.gitDisconnect(account.ID)
 				}
 			})
@@ -298,7 +299,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				ui.Text(c, i18n.T("暂无可同步的空间")).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			}
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
+				chrome.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 					for _, item := range gs.host.spaces().Spaces {
 						if item.IsExternal() {
 							continue
@@ -311,10 +312,10 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 						}
 					}
 				}).Disabled(s.busy)
-				if sp != nil && ui.Button(c.Key("inspect"), i18n.T("检查仓库")).Disabled(s.busy || !s.loaded).Clicked() {
+				if sp != nil && chrome.Button(c.Key("inspect"), i18n.T("检查仓库")).Disabled(s.busy || !s.loaded).Clicked() {
 					gs.refreshGit(sp.ID)
 				}
-				if sp != nil && ui.Button(c.Key("exclusions"), i18n.T("同步排除")).Disabled(locked).Clicked() {
+				if sp != nil && chrome.Button(c.Key("exclusions"), i18n.T("同步排除")).Disabled(locked).Clicked() {
 					gs.openGitExclusions(sp.ID)
 				}
 			})
@@ -322,7 +323,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		if sp != nil && (gs.creation == nil || gs.creation.space != sp.ID) && cfg.Binding.Remote == "" && (!known || repo.Head == "" && len(repo.Remotes) == 0) {
 			settingsSeparator(c)
 			settingRow(c, "create", i18n.T("创建私有仓库"), i18n.T("为尚未使用 Git 的空间创建仓库，先检查文件再确认上传"), func() {
-				if ui.Button(c.Key("prepare"), i18n.T("创建私有仓库")).Disabled(locked || len(s.accounts) == 0).Clicked() {
+				if chrome.Button(c.Key("prepare"), i18n.T("创建私有仓库")).Disabled(locked || len(s.accounts) == 0).Clicked() {
 					gs.prepareGitRepository(sp.ID)
 				}
 			})
@@ -343,17 +344,17 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				}
 			})
 			ui.Row(c.Key("git-repo-actions")).Padding(8, 0, 20, 0).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-				if ui.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || blocked).Clicked() {
+				if chrome.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || blocked).Clicked() {
 					gs.runGit(sp.ID, "sync", false)
 				}
 				for _, action := range []struct{ id, label string }{{"pull", "拉取"}, {"commit", "提交"}, {"push", "推送"}} {
-					if ui.Button(c.Key(action.id), i18n.T(action.label)).Disabled(locked || blocked).Clicked() {
+					if chrome.Button(c.Key(action.id), i18n.T(action.label)).Disabled(locked || blocked).Clicked() {
 						gs.runGit(sp.ID, action.id, false)
 					}
 				}
 				ui.Spacer(c)
 				if path, e := gitsync.GitHubRepository(cfg.Binding.URL); e == nil {
-					if ui.Button(c.Key("remote"), i18n.T("在 GitHub 中查看")).Clicked() {
+					if chrome.Button(c.Key("remote"), i18n.T("在 GitHub 中查看")).Clicked() {
 						mygo.Shell.OpenExternal("https://github.com/" + path)
 					}
 				}
@@ -408,7 +409,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			accountNote = i18n.T("请先连接 GitHub 账号")
 		}
 		settingDetailRow(c, "account", i18n.T("同步账号"), accountNote, func() {
-			ui.PopoverMenuButton(c.Key("pick"), accountName, func(m *ui.Menu) {
+			chrome.PopoverMenuButton(c.Key("pick"), accountName, func(m *ui.Menu) {
 				for _, account := range s.accounts {
 					if m.Item(account.Login).Checked(account.ID == cfg.Account).Chosen() {
 						cfg.Account = account.ID
@@ -426,7 +427,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			if label == "" {
 				label = i18n.T("检查仓库后选择")
 			}
-			btn := ui.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
+			btn := chrome.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 				names := []string{}
 				for name := range repo.Remotes {
 					names = append(names, name)
@@ -452,7 +453,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				if repo.Branch != "" && cfg.Binding.Branch != "" && repo.Branch != cfg.Binding.Branch {
 					settingsBadge(c, fmt.Sprintf(i18n.T("当前分支：%s"), repo.Branch), "accent")
 				}
-				if ui.Button(c.Key("bind"), i18n.T("绑定当前分支")).Disabled(locked).Clicked() {
+				if chrome.Button(c.Key("bind"), i18n.T("绑定当前分支")).Disabled(locked).Clicked() {
 					cfg.Binding.Branch = repo.Branch
 					cfg.Binding.URL = repo.Remotes[cfg.Binding.Remote]
 					cfg.Binding.Root = repo.Root
@@ -489,7 +490,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			settingsSeparator(c)
 			if cfg.Plan == "daily" {
 				settingRow(c, "daily", i18n.T("每天同步时间"), i18n.T("24 小时制，例如 21:00"), func() {
-					ui.TextInput(c.Key("input"), &cfg.DailyTime).Width(112).Placeholder("21:00").
+					chrome.TextInput(c.Key("input"), &cfg.DailyTime).Width(112).Placeholder("21:00").
 						Label(i18n.T("每天同步时间")).Disabled(locked)
 				})
 			} else {
@@ -567,7 +568,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 	})
 
 	ui.Row(c.Key("git-save-bar")).Padding(8, 0, 20, 0).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
-		if ui.Button(c.Key("backups"), i18n.T("打开 Git 恢复备份")).Clicked() {
+		if chrome.Button(c.Key("backups"), i18n.T("打开 Git 恢复备份")).Clicked() {
 			backup := repo.BackupDir
 			if backup == "" {
 				backup = filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state")
@@ -578,7 +579,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		}
 		if !known {
 			if path, e := gitsync.GitHubRepository(cfg.Binding.URL); e == nil {
-				if ui.Button(c.Key("remote"), i18n.T("在 GitHub 中查看")).Clicked() {
+				if chrome.Button(c.Key("remote"), i18n.T("在 GitHub 中查看")).Clicked() {
 					mygo.Shell.OpenExternal("https://github.com/" + path)
 				}
 			}
@@ -587,7 +588,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		if gs.gitConfigDirty(sp.ID) {
 			settingsBadge(c, i18n.T("有未保存更改"), "accent")
 		}
-		if ui.PrimaryButton(c.Key("git-save"), i18n.T("保存 Git 同步设置")).Disabled(locked).Clicked() {
+		if chrome.PrimaryButton(c.Key("git-save"), i18n.T("保存 Git 同步设置")).Disabled(locked).Clicked() {
 			gs.saveGitSync()
 		}
 	})
@@ -608,7 +609,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 			ui.TextArea(c.Key("git-message"), &s.commitMessage).MinHeight(64).Label(i18n.T("本次提交说明")).Placeholder(placeholder).Disabled(locked)
 			ui.Row(c.Key("git-message-actions")).Gap(12).Wrap().Children(func() {
 				if !creating {
-					genBtn := ui.Button(c.Key("generate"), i18n.T("OneBot 生成说明")).Disabled(locked || cfg.Connection == "" || len(repo.Changes) == 0)
+					genBtn := chrome.Button(c.Key("generate"), i18n.T("OneBot 生成说明")).Disabled(locked || cfg.Connection == "" || len(repo.Changes) == 0)
 					if cfg.Connection == "" {
 						genBtn.Tooltip(i18n.T("请选择生成提交说明的 OneBot 模型"))
 					}
@@ -616,7 +617,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 						gs.runGit(id, "generate", false)
 					}
 				}
-				if ui.Button(c.Key("diff"), i18n.T("查看选定改动")).Disabled(locked || len(repo.Changes) == 0).Clicked() {
+				if chrome.Button(c.Key("diff"), i18n.T("查看选定改动")).Disabled(locked || len(repo.Changes) == 0).Clicked() {
 					gs.runGit(id, "diff", false)
 				}
 			})
@@ -633,7 +634,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 			}
 			ui.Row(c.Key("git-changes-toolbar")).Padding(12, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf(i18n.T("已选 %d / %d 个文件"), selectedCount, len(repo.Changes))).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-				if ui.Button(c.Key("select-all"), i18n.T("全选")).Disabled(locked).Clicked() {
+				if chrome.Button(c.Key("select-all"), i18n.T("全选")).Disabled(locked).Clicked() {
 					if s.checked[id] == nil {
 						s.checked[id] = map[string]bool{}
 					}
@@ -641,7 +642,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 						s.checked[id][change.Path] = true
 					}
 				}
-				if ui.Button(c.Key("select-none"), i18n.T("清空选择")).Disabled(locked).Clicked() {
+				if chrome.Button(c.Key("select-none"), i18n.T("清空选择")).Disabled(locked).Clicked() {
 					if s.checked[id] == nil {
 						s.checked[id] = map[string]bool{}
 					}
@@ -687,7 +688,7 @@ func (gs *gitUIState) gitWorkspaceChangesView(c *ui.Context, id string, repo git
 			ui.Column(c.Key("git-diff-box")).Padding(16, 0).Gap(8).Children(func() {
 				ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("选定文件的改动")).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Grow(1)
-					if ui.Button(c.Key("hide-diff"), i18n.T("收起预览")).Clicked() {
+					if chrome.Button(c.Key("hide-diff"), i18n.T("收起预览")).Clicked() {
 						s.preview = ""
 					}
 				})
@@ -715,7 +716,7 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 		note = i18n.T("请先在「设置 → OneBot」中启用文本模型")
 	}
 	settingDetailRow(c, "git-model", i18n.T("OneBot 模型"), note, func() {
-		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			for _, conn := range gs.host.preferences().AI.Connections {
 				for _, model := range conn.Models {
 					if !model.Enabled || conn.GenerationOnly(model.ID) || len(model.Capabilities.Output) > 0 && !slices.Contains(model.Capabilities.Output, "text") {

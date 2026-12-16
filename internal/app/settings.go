@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -200,10 +201,10 @@ func (a *App) settingsView(c *ui.Context) {
 						// Custom neutral nav rail keeps inactive icons muted so only
 						// the active page carries the space accent (visual-design 90/10).
 						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).PaddingX(16).Gap(4).Children(func() {
-							rowH := grid4(min(36, h/15))
+							rowH := float32(28)
 							for _, tab := range tabs {
 								active := tab.id == a.settingsTab
-								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, 12).Gap(10).Radius(controlRadius).
+								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, 8).Gap(8).Radius(controlRadius).
 									AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 									Role(ui.RoleTab).Selected(active).Label(tab.label)
 								icCol := t.TextMuted
@@ -221,9 +222,9 @@ func (a *App) settingsView(c *ui.Context) {
 								}
 								item.Children(func() {
 									if svg := settingsIcons[tab.icon]; svg != nil {
-										ui.Icon(c, svg).FontSize(16).TextColor(icCol).Shrink(0)
+										ui.Icon(c, svg).FontSize(14).TextColor(icCol).Shrink(0)
 									}
-									ui.Text(c, tab.label).FontSize(13.5).FontWeight(weight).TextColor(txtCol).SingleLine().Grow(1).MinWidth(0)
+									ui.Text(c, tab.label).FontSize(13).FontWeight(weight).TextColor(txtCol).SingleLine().Grow(1).MinWidth(0)
 								})
 								if item.Clicked() {
 									a.settingsTab = tab.id
@@ -240,6 +241,9 @@ func (a *App) settingsView(c *ui.Context) {
 						a.settingsOpen = false
 					}
 				}
+				if !compact {
+					ui.Box(c.Key("settings-divider")).Width(1).Background(t.Text.Alpha(0.08)).Shrink(0)
+				}
 				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Margin(0, 12, 12, 0).Clip()
 				if compact {
 					pane.Margin(0).Radius(0)
@@ -252,7 +256,7 @@ func (a *App) settingsView(c *ui.Context) {
 							back()
 							ui.Text(c, i18n.T("设置")).FontSize(14).FontWeight(600).PaddingX(8)
 							ui.Spacer(c)
-							button := ui.Button(c.Key("settings-pages"), "").Role(ui.RoleMenuButton).Label(i18n.T("选择设置页面")).Gap(12).Children(func() {
+							button := chrome.Button(c.Key("settings-pages"), "").Role(ui.RoleMenuButton).Label(i18n.T("选择设置页面")).Gap(12).Children(func() {
 								ui.Text(c, current).SingleLine()
 								ui.Icon(c, iconChevronDown).FontSize(13)
 							})
@@ -269,9 +273,9 @@ func (a *App) settingsView(c *ui.Context) {
 					if a.settingsTab == tabSpaces || a.settingsTab == tabShortcuts {
 						container = ui.Column
 					}
-					padY, padX := grid4(min(48, h/16)), max(float32(16), grid4(min(48, w/24)))
+					padY, padX := grid4(min(28, h/24)), max(float32(16), grid4(min(48, w/24)))
 					container(c.Key("content")).Grow(1).MinHeight(0).Padding(padY, padX).AlignItems(ui.Center).Children(func() {
-						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(680, w-rail-12-2*padX))).Grow(1).MinHeight(0).Gap(grid4(min(16, h/40))).Children(func() {
+						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(680, w-rail-13-2*padX))).Grow(1).MinHeight(0).Gap(8).Children(func() {
 							switch a.settingsTab {
 							case tabAppearance:
 								a.settingsAppearance(c)
@@ -316,13 +320,13 @@ func (a *App) settingsView(c *ui.Context) {
 // settingsHeading is a page's title. The page explains itself by its
 // layout, so no line of description follows it.
 func settingsHeading(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(28).FontWeight(600).Padding(0, 0, 8, 4)
+	ui.Text(c, title).FontSize(16).FontWeight(600).Padding(0, 0, 8, 0)
 }
 
 // settingsSection is the title above a group's card, with more room above
 // it than below so it belongs to the card it heads.
 func settingsSection(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(15).FontWeight(600).Padding(16, 0, 0, 4)
+	ui.Text(c, title).FontSize(13).FontWeight(600).Padding(16, 0, 0, 0)
 }
 
 // settingsGroup holds a section's rows on one card.
@@ -333,13 +337,13 @@ func settingsGroup(c *ui.Context, key string, rows func()) {
 // settingsCard is the card a group stands on: the surface over the page's
 // gray, rounded as a panel, its rows inset by its padding.
 func settingsCard(c *ui.Context, key string) ui.Element {
-	return ui.Column(c.Key(key)).Background(c.Theme().Surface).Radius(panelRadius).Padding(4, 20).Clip()
+	return ui.Column(c.Key(key)).Background(c.Theme().Surface).Radius(panelRadius).Padding(4, 16).Clip()
 }
 
 // settingsSeparator is the hairline between the rows of a card, inset by
 // the card's padding; long groups scan row by row with it.
 func settingsSeparator(c *ui.Context) {
-	ui.Box(c).Height(1).Shrink(0).Background(c.Theme().Border.Alpha(0.6))
+	ui.Box(c).Height(1).Shrink(0).Background(c.Theme().Text.Alpha(0.07))
 }
 
 // settingsOverview heads a long page (sync, updates): a card whose first
@@ -356,10 +360,10 @@ func settingsOverview(c *ui.Context, key, title, summary, tone string, control, 
 	case "success":
 		ink = t.Success
 	}
-	settingsCard(c, key).Padding(20).Gap(16).Children(func() {
+	settingsCard(c, key).Padding(16).Gap(12).Children(func() {
 		ui.Row(c.Key("head")).Gap(24).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-				ui.Text(c, title).FontSize(17).FontWeight(600)
+				ui.Text(c, title).FontSize(14).FontWeight(600)
 				if summary != "" {
 					ui.Text(c.Key("summary"), summary).FontSize(13).TextColor(ink).LineHeight(1.5)
 				}
@@ -382,14 +386,14 @@ func settingsOverview(c *ui.Context, key, title, summary, tone string, control, 
 func settingsDisclosure(c *ui.Context, key string, open *bool) bool {
 	t := c.Theme()
 	label := i18n.T("更多选项")
-	row := ui.Row(c.Key(key)).Height(44).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
+	row := ui.Row(c.Key(key)).Height(36).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Focusable().Role(ui.RoleButton).Label(label).Expanded(*open)
 	icon := iconChevronRight
 	if *open {
 		icon = iconChevronDown
 	}
 	row.Children(func() {
-		ui.Text(c, label).FontSize(14).TextColor(t.Accent)
+		ui.Text(c, label).FontSize(13).TextColor(t.Accent)
 		ui.Icon(c, icon).FontSize(13).TextColor(t.Accent)
 	})
 	if row.Clicked() {
@@ -410,8 +414,8 @@ func settingsBadge(c *ui.Context, text, tone string) {
 	case "success":
 		bg, ink = t.Success.Alpha(0.12), t.Success
 	}
-	ui.Box(c).Padding(4, 8).Radius(999).Background(bg).Shrink(0).Children(func() {
-		ui.Text(c, text).FontSize(12).FontWeight(500).TextColor(ink).NoWrap()
+	ui.Box(c).Padding(2, 8).Radius(5).Background(bg).Shrink(0).Children(func() {
+		ui.Text(c, text).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
 	})
 }
 
@@ -440,9 +444,9 @@ func settingsBanner(c *ui.Context, key, text, tone string, action func()) {
 func settingsRowInset(c *ui.Context) float32 {
 	_, h := c.Size()
 	if h < 560 {
-		return 8
+		return 4
 	}
-	return 12
+	return 8
 }
 
 // settingRow is a group's row: its label, and its control at the end, as
@@ -464,10 +468,10 @@ func settingDetailRow(c *ui.Context, key, label, detail string, control func()) 
 
 func settingRowBase(c *ui.Context, key, label, detail string, control func()) ui.Element {
 	t := c.Theme()
-	row := ui.Row(c.Key(key)).Padding(settingsRowInset(c), 0).Gap(24).AlignItems(ui.Center).MinHeight(52)
+	row := ui.Row(c.Key(key)).Padding(settingsRowInset(c), 0).Gap(16).AlignItems(ui.Center).MinHeight(40)
 	row.Children(func() {
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-			ui.Text(c, label).FontSize(14)
+			ui.Text(c, label).FontSize(13)
 			if detail != "" {
 				ui.Text(c, detail).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
 			}
@@ -480,7 +484,7 @@ func settingRowBase(c *ui.Context, key, label, detail string, control func()) ui
 // folderRow is a labeled folder with a button that opens it.
 func folderRow(c *ui.Context, key, label, dir string) {
 	settingDetailRow(c, key, label, shortPath(dir), func() {
-		if ui.Button(c.Key("open"), i18n.T("在文件管理器中显示")).Tooltip(dir).Clicked() {
+		if chrome.Button(c.Key("open"), i18n.T("在文件管理器中显示")).Tooltip(dir).Clicked() {
 			os.MkdirAll(dir, 0o755)
 			revealDir(dir)
 		}
@@ -528,13 +532,13 @@ func (a *App) settingsWriting(c *ui.Context) {
 	settingsSection(c, i18n.T("工具"))
 	settingsGroup(c, "writing-tools", func() {
 		settingRow(c, "workflows", i18n.T("自定义常用入口"), "", func() {
-			if ui.Button(c, i18n.T("编辑")).Clicked() {
+			if chrome.Button(c, i18n.T("编辑")).Clicked() {
 				a.workflows.open = true
 			}
 		})
 		settingsSeparator(c)
 		settingRow(c, "toolbar", i18n.T("自定义写作工具栏"), "", func() {
-			if ui.Button(c, i18n.T("编辑")).Clicked() {
+			if chrome.Button(c, i18n.T("编辑")).Clicked() {
 				a.writing.open = true
 			}
 		})
@@ -733,7 +737,9 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			}
 			if value == "" {
 				value = i18n.T("跟随系统字体")
-				if !forUI && a.prefs.Font != "" {
+				if forUI {
+					value = i18n.T("应用默认字体")
+				} else if a.prefs.Font != "" {
 					value = a.prefs.Font
 				}
 			}
@@ -743,7 +749,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			}
 			value += " · " + fontWeightLabel(normalizedFontWeight(weight))
 			settingRow(c, label, label, "", func() {
-				if ui.Button(c.Key("choose-font"), value).MaxWidth(300).Clicked() {
+				if chrome.Button(c.Key("choose-font"), value).MaxWidth(300).Clicked() {
 					a.fonts.openFontPicker(forUI)
 				}
 			})
@@ -753,7 +759,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 		}
 		settingsSeparator(c)
 		settingRow(c, "board-fonts", i18n.T("白板字体"), "", func() {
-			if ui.Button(c.Key("board-fonts"), i18n.T("下载白板字体")).Clicked() {
+			if chrome.Button(c.Key("board-fonts"), i18n.T("下载白板字体")).Clicked() {
 				a.fonts.openBoardFonts()
 			}
 		})
@@ -790,7 +796,7 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			})
 		}
 	})
-	if ui.Button(c.Key("appearance-reset"), i18n.T("恢复默认外观")).AlignSelf(ui.Start).Clicked() {
+	if chrome.Button(c.Key("appearance-reset"), i18n.T("恢复默认外观")).AlignSelf(ui.Start).Clicked() {
 		a.prefs.FontSize, a.prefs.LineHeight, a.prefs.Font, a.prefs.Page = 0, 0, "", ""
 		a.prefs.BodyFont, a.prefs.InterfaceFont = "", ""
 		a.prefs.BodyFontWeight, a.prefs.InterfaceFontWeight = 0, 0
@@ -946,7 +952,7 @@ func (a *App) settingsSpaces(c *ui.Context) {
 				ui.Text(c, i18n.T("返回空间后才能新建、编辑或移除空间")).FontSize(13).TextColor(t.TextMuted)
 			}
 		})
-		if ui.Button(c.Key("settings-new-space"), i18n.T("新建空间")).Disabled(a.files != nil).Clicked() {
+		if chrome.Button(c.Key("settings-new-space"), i18n.T("新建空间")).Disabled(a.files != nil).Clicked() {
 			a.settingsOpen = false
 			a.newSpaceForm()
 		}
@@ -985,14 +991,14 @@ func (a *App) settingsSpaces(c *ui.Context) {
 					actions := ui.Row(c.Key("actions")).Shrink(0).Gap(8).AlignItems(ui.Center)
 					revealOnIntent(spaceRow, actions)
 					actions.Children(func() {
-						if ui.Button(c.Key("edit"), i18n.T("编辑")).Label(i18n.T("编辑 ") + s.Name).Disabled(a.files != nil).Clicked() {
+						if chrome.Button(c.Key("edit"), i18n.T("编辑")).Label(i18n.T("编辑 ") + s.Name).Disabled(a.files != nil).Clicked() {
 							a.settingsOpen = false
 							a.editSpace(s)
 						}
-						if ui.Button(c.Key("reveal"), i18n.T("显示")).Label(i18n.T("在文件管理器中显示 ") + s.Name).Disabled(s.IsExternal()).Clicked() {
+						if chrome.Button(c.Key("reveal"), i18n.T("显示")).Label(i18n.T("在文件管理器中显示 ") + s.Name).Disabled(s.IsExternal()).Clicked() {
 							revealDir(s.Root)
 						}
-						if ui.Button(c.Key("remove"), i18n.T("移除")).Label(i18n.T("从 FreeFolio 移除 ") + s.Name).Disabled(s.IsExternal() || len(a.state.Spaces) < 2 || a.files != nil).
+						if chrome.Button(c.Key("remove"), i18n.T("移除")).Label(i18n.T("从 FreeFolio 移除 ") + s.Name).Disabled(s.IsExternal() || len(a.state.Spaces) < 2 || a.files != nil).
 							Tooltip(i18n.T("只删除记录，文件夹保留")).Clicked() {
 							a.removeSpace(s.ID)
 						}
@@ -1003,12 +1009,12 @@ func (a *App) settingsSpaces(c *ui.Context) {
 		settingsSection(c, i18n.T("空间工具"))
 		settingsGroup(c, "space-tools", func() {
 			settingRow(c, "space-tool-import", i18n.T("导入已有笔记"), i18n.T("从 Obsidian、Logseq、Typora、iA Writer 或思源复制导入，原文件不变"), func() {
-				if ui.Button(c.Key("import-existing-notes"), i18n.T("导入")).Label(i18n.T("导入已有笔记")).Clicked() {
+				if chrome.Button(c.Key("import-existing-notes"), i18n.T("导入")).Label(i18n.T("导入已有笔记")).Clicked() {
 					a.openImportGuide()
 				}
 			})
 			cleanup := func() {
-				if ui.Button(c.Key("scan-unused-assets"), i18n.T("清理")).Label(i18n.T("清理未使用附件")).Disabled(active == nil || active.IsExternal()).Clicked() {
+				if chrome.Button(c.Key("scan-unused-assets"), i18n.T("清理")).Label(i18n.T("清理未使用附件")).Disabled(active == nil || active.IsExternal()).Clicked() {
 					a.scanUnusedAssets()
 				}
 			}
@@ -1068,7 +1074,7 @@ func (a *App) settingsAbout(c *ui.Context) {
 		})
 		settingsSeparator(c)
 		settingRow(c, "about-tour", i18n.T("新手教程"), "", func() {
-			if ui.Button(c.Key("replay-tour"), i18n.T("重新观看")).Disabled(a.files != nil).Clicked() {
+			if chrome.Button(c.Key("replay-tour"), i18n.T("重新观看")).Disabled(a.files != nil).Clicked() {
 				a.startTour()
 			}
 		})

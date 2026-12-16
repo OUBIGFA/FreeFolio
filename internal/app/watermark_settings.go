@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"path/filepath"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/watermark"
@@ -56,7 +57,7 @@ func (a *App) settingsWatermark(c *ui.Context) {
 		if kind == 0 {
 			settingRow(c, "watermark-text", i18n.T("水印文字"), "", func() {
 				before := w.Text
-				ui.TextInput(c.Key("text"), &w.Text).Placeholder(i18n.T("如作者名或网址")).Width(240).Label(i18n.T("水印文字"))
+				chrome.TextInput(c.Key("text"), &w.Text).Placeholder(i18n.T("如作者名或网址")).Width(240).Label(i18n.T("水印文字"))
 				if w.Text != before {
 					a.savePrefs()
 				}
@@ -79,7 +80,7 @@ func (a *App) settingsWatermark(c *ui.Context) {
 				detail = shortPath(w.Image)
 			}
 			settingDetailRow(c, "watermark-image", i18n.T("水印图片"), detail, func() {
-				if ui.Button(c.Key("pick"), i18n.T("选择图片")).Clicked() {
+				if chrome.Button(c.Key("pick"), i18n.T("选择图片")).Clicked() {
 					a.pickWatermarkImage()
 				}
 			})
@@ -94,7 +95,7 @@ func (a *App) settingsWatermark(c *ui.Context) {
 			}
 		}
 		settingRow(c, "watermark-position", i18n.T("位置"), "", func() {
-			ui.Select(c.Key("select"), &chosen, labels).Width(160).Label(i18n.T("水印位置"))
+			chrome.Select(c.Key("select"), &chosen, labels).Width(160).Label(i18n.T("水印位置"))
 		})
 		for i, l := range labels {
 			if l == chosen && watermark.Positions[i] != n.Position {

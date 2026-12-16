@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
@@ -126,7 +127,7 @@ func (a *App) settingsQuickNote(c *ui.Context) {
 			}
 		}
 		settingDetailRow(c, "quick-note-header", i18n.T("快速笔记"), statusText, func() {
-			if ui.Button(c.Key("open-quick-note"), i18n.T("打开快速笔记")).Clicked() {
+			if chrome.Button(c.Key("open-quick-note"), i18n.T("打开快速笔记")).Clicked() {
 				a.savePrefs()
 				a.openQuickNote()
 			}
@@ -139,8 +140,8 @@ func (a *App) settingsQuickNote(c *ui.Context) {
 			if runtime.GOOS == "darwin" {
 				placeholder = "Cmd+Shift+Space"
 			}
-			field := ui.TextInput(c.Key("key"), &a.prefs.QuickNoteShortcut).Placeholder(placeholder).Label(i18n.T("快速笔记快捷键")).Width(180)
-			apply := ui.Button(c.Key("apply"), i18n.T("应用"))
+			field := chrome.TextInput(c.Key("key"), &a.prefs.QuickNoteShortcut).Placeholder(placeholder).Label(i18n.T("快速笔记快捷键")).Width(180)
+			apply := chrome.Button(c.Key("apply"), i18n.T("应用"))
 			if field.Submitted() || apply.Clicked() {
 				a.savePrefs()
 				a.configureQuickShortcut()
@@ -168,7 +169,7 @@ func (a *App) settingsQuickNote(c *ui.Context) {
 		settingRow(c, "quick-space", i18n.T("保存空间"), "", func() {
 			choice := labels[at]
 			before := choice
-			ui.Select(c.Key("space"), &choice, labels).Label(i18n.T("快速笔记保存空间")).Width(220)
+			chrome.Select(c.Key("space"), &choice, labels).Label(i18n.T("快速笔记保存空间")).Width(220)
 			if choice != before {
 				for i, label := range labels {
 					if choice == label {
@@ -182,7 +183,7 @@ func (a *App) settingsQuickNote(c *ui.Context) {
 		settingsSeparator(c)
 		settingRow(c, "quick-folder", i18n.T("保存文件夹"), i18n.T("空间内的相对目录，默认 Quick Notes"), func() {
 			before := a.prefs.QuickNoteFolder
-			field := ui.TextInput(c.Key("folder"), &a.prefs.QuickNoteFolder).Placeholder("Quick Notes").Label(i18n.T("快速笔记文件夹")).Width(220)
+			field := chrome.TextInput(c.Key("folder"), &a.prefs.QuickNoteFolder).Placeholder("Quick Notes").Label(i18n.T("快速笔记文件夹")).Width(220)
 			if field.Submitted() || before != a.prefs.QuickNoteFolder {
 				a.savePrefs()
 			}

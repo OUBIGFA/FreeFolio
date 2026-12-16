@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/update"
 	"github.com/egoist/mygo/ui"
@@ -306,7 +307,7 @@ func (up *updateState) updateOverview(c *ui.Context) {
 				})
 			})
 			ui.Row(c).Shrink(0).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("check-now"), i18n.T("检查更新")).Disabled(busy).Clicked() {
+				if chrome.Button(c.Key("check-now"), i18n.T("检查更新")).Disabled(busy).Clicked() {
 					up.checkForUpdates()
 				}
 			})
@@ -329,7 +330,7 @@ func (up *updateState) updateOverview(c *ui.Context) {
 								ui.Text(c, fmt.Sprintf("%d%%", pct)).FontSize(12).FontWeight(500).TextColor(t.Accent)
 							}
 						})
-						if ui.Button(c.Key("cancel-download"), i18n.T("取消")).Clicked() {
+						if chrome.Button(c.Key("cancel-download"), i18n.T("取消")).Clicked() {
 							up.cancelUpdateDownload()
 						}
 					})
@@ -345,11 +346,11 @@ func (up *updateState) updateOverview(c *ui.Context) {
 		ui.Row(c.Key("update-actions")).Padding(8, 0, 20, 0).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
 			switch {
 			case !up.updatesEnabled():
-				if ui.Button(c.Key("download-page"), i18n.T("前往下载页面")).Clicked() {
+				if chrome.Button(c.Key("download-page"), i18n.T("前往下载页面")).Clicked() {
 					up.openUpdatePage(update.ReleaseURL(""))
 				}
 			case u.phase == phaseFailed:
-				if ui.PrimaryButton(c.Key("retry-update"), i18n.T("重试")).Clicked() {
+				if chrome.PrimaryButton(c.Key("retry-update"), i18n.T("重试")).Clicked() {
 					if u.release != nil {
 						u.ready = ""
 						up.installUpdate()
@@ -357,21 +358,21 @@ func (up *updateState) updateOverview(c *ui.Context) {
 						up.checkUpdates(true)
 					}
 				}
-				if ui.Button(c.Key("manual-download"), i18n.T("手动下载")).Clicked() {
+				if chrome.Button(c.Key("manual-download"), i18n.T("手动下载")).Clicked() {
 					up.openUpdatePage(update.ReleaseURL(""))
 				}
 			case u.ready != "":
-				if ui.PrimaryButton(c.Key("install-update"), i18n.T("安装并重新启动")).Clicked() {
+				if chrome.PrimaryButton(c.Key("install-update"), i18n.T("安装并重新启动")).Clicked() {
 					up.installUpdate()
 				}
-				if ui.Button(c.Key("release-page"), i18n.T("查看发布页")).Clicked() {
+				if chrome.Button(c.Key("release-page"), i18n.T("查看发布页")).Clicked() {
 					up.openUpdatePage(update.ReleaseURL(u.ready))
 				}
 			case u.release != nil:
-				if ui.PrimaryButton(c.Key("download-install"), i18n.T("下载并安装")).Clicked() {
+				if chrome.PrimaryButton(c.Key("download-install"), i18n.T("下载并安装")).Clicked() {
 					up.installUpdate()
 				}
-				if ui.Button(c.Key("release-page"), i18n.T("查看发布页")).Clicked() {
+				if chrome.Button(c.Key("release-page"), i18n.T("查看发布页")).Clicked() {
 					up.openUpdatePage(update.ReleaseURL(u.release.Version()))
 				}
 			}

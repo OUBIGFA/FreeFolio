@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -121,7 +122,7 @@ func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view 
 		}
 
 		if st.EditingTitle && !opts.ReadOnly {
-			in := ui.TextInput(c.Key("db-title-in"), &st.TitleDraft).
+			in := chrome.TextInput(c.Key("db-title-in"), &st.TitleDraft).
 				FontSize(19).FontWeight(600).TextColor(pal.Text).
 				Grow(1).MinWidth(120).Height(34).Padding(4, 12).Radius(8).
 				Background(pal.Surface).Border(1, pal.Accent).AutoFocus().Label(i18n.T("数据库名称"))
@@ -204,10 +205,10 @@ func renderHeaderRightActions(c *ui.Context, st *State, db *database.Database, v
 }
 
 func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, view database.ViewConfig, opts Options, pal Palette) {
-	split := ui.Row(c.Key("db-new-split")).Height(29).Radius(8).AlignItems(ui.Center).Shrink(0).
+	split := ui.Row(c.Key("db-new-split")).Height(28).Radius(6).AlignItems(ui.Center).Shrink(0).
 		Background(pal.Accent).Clip()
 	split.Children(func() {
-		newBtn := ui.Row(c.Key("db-new-rec")).Height(29).Padding(0, 16).Gap(8).AlignItems(ui.Center).
+		newBtn := ui.Row(c.Key("db-new-rec")).Height(28).Padding(0, 12).Gap(6).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label("+ " + i18n.T("新建")).
 			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 		if newBtn.Hovered() {
@@ -223,7 +224,7 @@ func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, vie
 
 		ui.Box(c).Width(1).Height(15).Background(pal.AccentText.Alpha(0.24)).Shrink(0)
 
-		tplBtn := ui.Box(c.Key("db-tpl-menu")).Size(25, 29).Center().
+		tplBtn := ui.Box(c.Key("db-tpl-menu")).Size(24, 28).Center().
 			Cursor(ui.CursorPointer).Focusable().
 			Role(ui.RoleButton).Label(i18n.T("模板菜单")).Tooltip(i18n.T("记录模板")).
 			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
@@ -263,7 +264,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 						renaming := st.RenameViewID == vc.ID
 
 						if renaming {
-							in := ui.TextInput(c.Key("vren:"+vc.ID), &st.RenameViewText).
+							in := chrome.TextInput(c.Key("vren:"+vc.ID), &st.RenameViewText).
 								Width(120).Height(28).Padding(4, 12).Radius(8).
 								Background(pal.Surface).Border(1, pal.Accent).TextColor(pal.Text).AutoFocus().Label(i18n.T("视图名称"))
 							if st.RenameViewPending {
@@ -528,7 +529,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 		for _, p := range db.Properties {
 			if (p.Type == database.PropStatus || p.Type == database.PropSelect) && len(p.Options) > 0 {
 				prop := p
-				btn := ui.Button(c.Key("bulk-set-"+prop.ID), i18n.T("设置")+prop.Name).Height(24).Padding(0, 12)
+				btn := chrome.Button(c.Key("bulk-set-"+prop.ID), i18n.T("设置")+prop.Name).Height(24).Padding(0, 12)
 				btn.PopoverMenuButton(func(m *ui.Menu) {
 					for _, opt := range prop.Options {
 						optName := opt.Name
@@ -553,7 +554,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 
 		ui.Spacer(c)
 
-		if ui.Button(c.Key("bulk-trash"), i18n.T("移到废纸篓")).Height(24).Padding(0, 16).TextColor(pal.Danger).Clicked() {
+		if chrome.Button(c.Key("bulk-trash"), i18n.T("移到废纸篓")).Height(24).Padding(0, 16).TextColor(pal.Danger).Clicked() {
 			var trashPaths []string
 			for _, r := range selected {
 				if bp, err := st.Store.DeleteRecord(r.ID); err == nil && bp != "" {
@@ -568,7 +569,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 				opts.OnChanged(nil)
 			}
 		}
-		if ui.Button(c.Key("bulk-clear"), i18n.T("取消选择")).Height(24).Padding(0, 12).Clicked() {
+		if chrome.Button(c.Key("bulk-clear"), i18n.T("取消选择")).Height(24).Padding(0, 12).Clicked() {
 			st.ClearSelection()
 		}
 	})
@@ -585,7 +586,7 @@ func renderPlannedViewPlaceholder(c *ui.Context, st *State, view database.ViewCo
 		for _, v := range db.Views {
 			if v.Type == database.ViewTable {
 				tableID := v.ID
-				if ui.PrimaryButton(c.Key("back-to-table"), i18n.T("切回表格视图")).Height(30).Padding(0, 20).Clicked() {
+				if chrome.PrimaryButton(c.Key("back-to-table"), i18n.T("切回表格视图")).Height(30).Padding(0, 20).Clicked() {
 					st.SetActiveView(tableID)
 				}
 				break

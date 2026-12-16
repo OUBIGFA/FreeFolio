@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -354,24 +355,24 @@ func (v *versionsPanel) view(c *ui.Context) {
 		ui.Column(c.Key("versions-body")).Size(w, h).Padding(20).Gap(20).Children(func() {
 			ui.Row(c).Height(max(36, bar.Height)).Padding(0, bar.Right, 0, bar.Left).AlignItems(ui.Center).Gap(16).DragWindow().Children(func() {
 				ui.Icon(c, iconHistory).FontSize(16).TextColor(t.TextMuted)
-				if ui.Button(c.Key("history-return"), i18n.T("返回当前文档")).Clicked() {
+				if chrome.Button(c.Key("history-return"), i18n.T("返回当前文档")).Clicked() {
 					v.open = false
 				}
 				ui.Text(c, i18n.T("版本历史 · ")+v.for_.title()).FontSize(16).FontWeight(600).Grow(1).SingleLine().MinWidth(0)
-				if ui.Button(c.Key("version-milestone-new"), i18n.T("保存里程碑")).Clicked() {
+				if chrome.Button(c.Key("version-milestone-new"), i18n.T("保存里程碑")).Clicked() {
 					v.creating = !v.creating
 					v.createLabel = ""
 					v.createFocused = false
 				}
 				if v.doc != nil {
-					if ui.PrimaryButton(c.Key("version-restore"), i18n.T("恢复此版本")).Clicked() {
+					if chrome.PrimaryButton(c.Key("version-restore"), i18n.T("恢复此版本")).Clicked() {
 						v.restoreVersion()
 					}
 				}
 			})
 			if v.creating {
 				ui.Row(c.Key("version-milestone-bar")).AlignItems(ui.Center).Gap(12).Children(func() {
-					in := ui.TextInput(c.Key("version-milestone-input"), &v.createLabel).
+					in := chrome.TextInput(c.Key("version-milestone-input"), &v.createLabel).
 						Placeholder(i18n.T("里程碑名称（如：定稿 v1）")).
 						Label(i18n.T("里程碑名称（如：定稿 v1）")).
 						Background(field(t)).Grow(1).MinWidth(0).Padding(8, 16)
@@ -384,12 +385,12 @@ func (v *versionsPanel) view(c *ui.Context) {
 					if in.Submitted() {
 						v.createMilestone()
 					}
-					saveBtn := ui.PrimaryButton(c.Key("version-milestone-save"), i18n.T("保存")).
+					saveBtn := chrome.PrimaryButton(c.Key("version-milestone-save"), i18n.T("保存")).
 						Disabled(strings.TrimSpace(v.createLabel) == "")
 					if saveBtn.Clicked() {
 						v.createMilestone()
 					}
-					if ui.Button(c.Key("version-milestone-cancel"), i18n.T("取消")).Clicked() {
+					if chrome.Button(c.Key("version-milestone-cancel"), i18n.T("取消")).Clicked() {
 						v.creating, v.createLabel, v.createFocused = false, "", false
 					}
 				})
@@ -443,7 +444,7 @@ func (v *versionsPanel) view(c *ui.Context) {
 							shownCount++
 							if v.renamingFile == ver.File {
 								ui.Row(c.Key("version-rename-row:"+ver.File)).Padding(8, 8).Children(func() {
-									in := ui.TextInput(c.Key("version-rename:"+ver.File), &v.renameLabel).
+									in := chrome.TextInput(c.Key("version-rename:"+ver.File), &v.renameLabel).
 										Placeholder(i18n.T("里程碑名称（如：定稿 v1）")).
 										Label(i18n.T("命名里程碑")).
 										Background(field(t)).Grow(1).MinWidth(0).Padding(8, 12)
@@ -533,7 +534,7 @@ func (v *versionsPanel) view(c *ui.Context) {
 						segmentedChoice(c.Key("history-mode"), &mode, i18n.T("正文预览"), i18n.T("文字差异"))
 						v.showDiff = mode == 1
 						if !v.showDiff {
-							ui.Checkbox(c.Key("history-marks"), &v.showMarks, i18n.T("显示改动"))
+							chrome.InlineSwitch(c.Key("history-marks"), &v.showMarks, i18n.T("显示改动"))
 						}
 					})
 					if v.board != nil {

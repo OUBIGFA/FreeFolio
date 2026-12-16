@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -125,26 +126,19 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	running := run != nil && (run.status == "running" || run.status == "queued")
 	status, failed := b.aiStatus(e, n)
 
-	// Soft grounded elevation separates the node card cleanly from the whiteboard surface.
-	cardShadow := ui.RGBA(0, 0, 0, 0.06)
-	if dark {
-		cardShadow = ui.RGBA(0, 0, 0, 0.28)
-	}
-	p.Shadow(card, aiCardRadius, 0, 2, 10, 0, cardShadow)
 	p.Fill(card, pal.cardBg, aiCardRadius)
 	p.Clip(card, aiCardRadius, func() {
-		// Subtle tinted header band + 1px hairline anchors the card's title and run action.
-		p.Fill(ui.Rect{W: w, H: aiHeader}, pal.headerBg, 0)
-		p.Fill(ui.Rect{Y: aiHeader - 1, W: w, H: 1}, pal.divider, 0)
 		if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, pal.muted, zoom)
+			tint := aiCategoryColor(aiRoleTone(n.Role), dark)
+			p.Fill(ui.Rect{X: aiPad, Y: (aiHeader - 24) / 2, W: 24, H: 24}, tint.Alpha(0.16), 6)
+			paintBoardIcon(p, icon, ui.Rect{X: aiPad + 4, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, tint, zoom)
 		}
-		tx := float32(aiPad + boardCompactIconSize + 8)
+		tx := float32(aiPad + 24 + 8)
 		maxW := w - tx - aiPad
 		if l.headerRun.W > 0 {
 			maxW = l.headerRun.X - tx - 8
 		}
-		titleFontSize := float32(13.5)
+		titleFontSize := float32(13)
 		if zoom < 0.5 {
 			titleFontSize = min(float32(22), 13.5/max(float32(0.45), zoom))
 		}
@@ -194,8 +188,6 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 
 		// Status footer, on the card itself.
 		fy := h - aiFooter
-		p.Fill(ui.Rect{Y: fy, W: w, H: aiFooter}, pal.footerBg, 0)
-		p.Fill(ui.Rect{Y: fy, W: w, H: 1}, pal.divider.Alpha(0.75), 0)
 		if running && run != nil {
 			if frac, ok := parseAIProgressFraction(run.progress); ok && frac > 0 {
 				p.Fill(ui.Rect{Y: fy, W: w * frac, H: 2}, pal.accent, 0)
@@ -1021,7 +1013,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				}
 			case whiteboard.AINote:
 				ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-					focus(ui.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入引用的笔记名称")).FontSize(12).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("引用的笔记")))
+					focus(chrome.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入引用的笔记名称")).FontSize(12).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("引用的笔记")))
 					if n.Note != "" && o.OpenWiki != nil && boardFlatButton(c, "inline-open-note-"+id, i18n.T("打开"), false, st).Height(28).Clicked() {
 						o.OpenWiki(n.Note, false)
 					}
@@ -1042,13 +1034,13 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				if !n.AcceptsPrompt() {
 					empty := ""
 					note := i18n.T("此模型不支持提示词")
-					ui.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(28).Disabled(true).Label(i18n.T("抠图说明")).Description(note)
+					chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(28).Disabled(true).Label(i18n.T("抠图说明")).Description(note)
 				} else if src := b.aiPromptSource(n); src != "" {
 					empty := ""
 					note := fmt.Sprintf(i18n.T("已连接：%s"), src)
-					ui.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(28).Disabled(true).Label(i18n.T("抠图说明")).Description(note)
+					chrome.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(28).Disabled(true).Label(i18n.T("抠图说明")).Description(note)
 				} else {
-					focus(ui.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("可选：指定对象或材质，如「左边的人」或「透明玻璃」")).FontSize(11.5).WidthPercent(100).Height(28).Disabled(disabled).Label(i18n.T("抠图说明")))
+					focus(chrome.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("可选：指定对象或材质，如「左边的人」或「透明玻璃」")).FontSize(11.5).WidthPercent(100).Height(28).Disabled(disabled).Label(i18n.T("抠图说明")))
 				}
 			case whiteboard.AIUpscale:
 				ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -1076,13 +1068,13 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					if !effective.AcceptsPrompt() {
 						empty := ""
 						note := i18n.T("当前模式无需提示词")
-						ui.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+						chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
 					} else if src != "" {
 						// Linked: the upstream text is the instruction. The
 						// field shows the source, never the hidden own value.
 						empty := ""
 						note := fmt.Sprintf(i18n.T("已连接：%s"), src)
-						ui.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+						chrome.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
 					} else {
 						ph := i18n.T("输入指令或要求")
 						switch n.Role {
@@ -1149,12 +1141,12 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		}
 		return
 	}
-	btn := ui.ButtonBase(c.Key("inline-run-"+id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
-		Background(pal.cardBg).Border(1, pal.border).Focusable().Disabled(disabled).
+	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
+		Focusable().Disabled(disabled).
 		Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
 	ink := pal.secondary
-	if btn.Hovered() {
-		btn.Background(pal.accentSoft).Border(1, pal.accent.Alpha(0.45))
+	if btn.Hovered() || btn.FocusVisible() {
+		btn.Background(pal.accentSoft)
 		ink = pal.accent
 	} else if disabled {
 		ink = pal.muted.Alpha(0.45)

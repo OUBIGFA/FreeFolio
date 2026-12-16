@@ -335,6 +335,10 @@ func (f *FS) Read(rel string, start, end int) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return p.readLines(rel, start, end)
+}
+
+func (p *Page) readLines(rel string, start, end int) (string, error) {
 	n := len(p.Lines)
 	if n == 0 {
 		return "(empty document)\n", nil

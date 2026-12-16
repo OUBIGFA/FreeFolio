@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -106,7 +107,7 @@ func renderRelationConfigSection(
 
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("目标数据库")).FontSize(12.5).TextColor(pal.Text)
-		tb := ui.Button(c.Key("cfg-rel-target"), targetLbl).Height(28).Padding(0, 16)
+		tb := chrome.Button(c.Key("cfg-rel-target"), targetLbl).Height(28).Padding(0, 16)
 		tb.PopoverMenuButton(func(m *ui.Menu) {
 			if m.Item(i18n.T("当前数据库（自关联）")).Checked(cfg.TargetDB == "").Chosen() {
 				next := prop.Clone()
@@ -156,10 +157,10 @@ func renderRelationConfigSection(
 				})
 			}
 		})
-		ui.TextInput(c.Key("cfg-rel-back"), &st.EditRelationBackName).
+		chrome.TextInput(c.Key("cfg-rel-back"), &st.EditRelationBackName).
 			Placeholder(i18n.T("对端属性名称…")).Label(i18n.T("对端属性名称")).
 			Height(30).Padding(8, 12).Radius(8).Background(pal.Paper).Border(1, pal.Border).TextColor(pal.Text)
-		if ui.PrimaryButton(c.Key("cfg-rel-sync"), i18n.T("启用双向关联")).Height(28).Padding(0, 20).Clicked() {
+		if chrome.PrimaryButton(c.Key("cfg-rel-sync"), i18n.T("启用双向关联")).Height(28).Padding(0, 20).Clicked() {
 			if _, err := st.Store.SetupTwoWayRelation(prop.ID, cfg.TargetDB, st.EditRelationBackName); err != nil {
 				if opts.OnNotify != nil {
 					opts.OnNotify(err.Error())
@@ -210,7 +211,7 @@ func renderRollupConfigSection(
 
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("关联属性")).FontSize(12.5).TextColor(pal.Text)
-		rb := ui.Button(c.Key("cfg-ro-rel"), relName).Height(28).Padding(0, 16)
+		rb := chrome.Button(c.Key("cfg-ro-rel"), relName).Height(28).Padding(0, 16)
 		rb.PopoverMenuButton(func(m *ui.Menu) {
 			if len(relProps) == 0 {
 				m.Item(i18n.T("暂无关联属性")).Disabled(true)
@@ -252,7 +253,7 @@ func renderRollupConfigSection(
 
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("目标属性")).FontSize(12.5).TextColor(pal.Text)
-		tb := ui.Button(c.Key("cfg-ro-tgt"), targetName).Height(28).Padding(0, 16)
+		tb := chrome.Button(c.Key("cfg-ro-tgt"), targetName).Height(28).Padding(0, 16)
 		tb.PopoverMenuButton(func(m *ui.Menu) {
 			if len(targetProps) == 0 {
 				m.Item(i18n.T("请先配置关联属性")).Disabled(true)
@@ -293,7 +294,7 @@ func renderRollupConfigSection(
 	}
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("计算方式")).FontSize(12.5).TextColor(pal.Text)
-		ab := ui.Button(c.Key("cfg-ro-agg"), aggregationLabel(rcfg.Calculate)).Height(28).Padding(0, 16)
+		ab := chrome.Button(c.Key("cfg-ro-agg"), aggregationLabel(rcfg.Calculate)).Height(28).Padding(0, 16)
 		ab.PopoverMenuButton(func(m *ui.Menu) {
 			for _, agg := range rollupAggs {
 				cand := agg
@@ -334,7 +335,7 @@ func renderFormulaConfigSection(
 					continue
 				}
 				cand := p
-				chip := ui.Button(c.Key("fmc:"+cand.ID), cand.Name).Height(22).Padding(0, 12)
+				chip := chrome.Button(c.Key("fmc:"+cand.ID), cand.Name).Height(22).Padding(0, 12)
 				if chip.Clicked() {
 					st.EditFormulaExpr += fmt.Sprintf(`prop(%q)`, cand.Name)
 				}
@@ -345,7 +346,7 @@ func renderFormulaConfigSection(
 				{"round()", i18n.T(`round(值, 2)`)},
 			} {
 				sc := snip
-				if ui.Button(c.Key("fms:"+sc.label), sc.label).Height(22).Padding(0, 12).Clicked() {
+				if chrome.Button(c.Key("fms:"+sc.label), sc.label).Height(22).Padding(0, 12).Clicked() {
 					st.EditFormulaExpr += sc.insert
 				}
 			}
@@ -373,7 +374,7 @@ func renderFormulaConfigSection(
 		}
 
 		ui.Row(c).Justify(ui.End).Padding(4, 0, 0, 0).Children(func() {
-			if ui.PrimaryButton(c.Key("cfg-fm-save"), i18n.T("保存公式")).Height(28).Padding(0, 20).
+			if chrome.PrimaryButton(c.Key("cfg-fm-save"), i18n.T("保存公式")).Height(28).Padding(0, 20).
 				Disabled(syntaxErr != nil).Clicked() {
 				next := prop.Clone()
 				next.Formula = &database.FormulaConfig{Expression: st.EditFormulaExpr}
@@ -417,7 +418,7 @@ func renderNumberFormatSection(
 	}
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("数字格式")).FontSize(12.5).TextColor(pal.Text)
-		fb := ui.Button(c.Key("cfg-num-fmt"), fmtLabel).Height(26).Padding(0, 12)
+		fb := chrome.Button(c.Key("cfg-num-fmt"), fmtLabel).Height(26).Padding(0, 12)
 		fb.PopoverMenuButton(func(m *ui.Menu) {
 			for _, f := range formats {
 				cand := f
@@ -442,7 +443,7 @@ func renderNumberFormatSection(
 		ui.Row(c.Key("cfg-num-show")).Gap(4).Children(func() {
 			for _, s := range styles {
 				cand := s
-				btn := ui.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 12)
+				btn := chrome.Button(c.Key(cand.id), cand.label).Height(24).Padding(0, 12)
 				if nc.ShowAs == cand.id {
 					btn.Background(pal.AccentSoft).TextColor(pal.Accent)
 				}

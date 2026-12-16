@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
@@ -102,14 +103,14 @@ func (a *App) customIcon(c *ui.Context, f *spaceForm) {
 	ui.Column(c.Key("custom-icon")).Grow(1).MinHeight(0).Gap(16).Margin(20, 0, 0, 0).Children(func() {
 		ui.Text(c, i18n.T("文字或表情")).FontSize(12).TextColor(t.TextMuted)
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			in := ui.TextInput(c.Key("custom-text"), &p.text).Grow(1).MinWidth(0).Height(30).Padding(4, 12).Radius(controlRadius).
+			in := chrome.TextInput(c.Key("custom-text"), &p.text).Grow(1).MinWidth(0).Height(30).Padding(4, 12).Radius(controlRadius).
 				Placeholder(i18n.T("最多 3 个字符")).Label(i18n.T("自定义图标文字")).AutoFocus().
 				Background(t.Background.Alpha(0.3)).Border(1, t.Text.Alpha(0.14))
 			if in.Changed() {
 				p.text = clipRunes(p.text, customIconRunes)
 			}
 			text := strings.TrimSpace(p.text)
-			use := ui.Button(c.Key("custom-use"), i18n.T("使用")).Height(30).Disabled(text == "")
+			use := chrome.Button(c.Key("custom-use"), i18n.T("使用")).Height(30).Disabled(text == "")
 			if text != "" && (use.Clicked() || in.Submitted()) {
 				f.icon, f.symbol, f.image = text, "", ""
 				f.iconsOpen = false
@@ -120,7 +121,7 @@ func (a *App) customIcon(c *ui.Context, f *spaceForm) {
 			if bmp := a.spaceIconImage(f.image); bmp != nil {
 				ui.Image(c, bmp).Size(36, 36).Radius(8).Shrink(0)
 			}
-			if ui.Button(c.Key("custom-image"), i18n.T("选择图片")).Height(30).Clicked() {
+			if chrome.Button(c.Key("custom-image"), i18n.T("选择图片")).Height(30).Clicked() {
 				a.pickSpaceIcon(f.id)
 			}
 		})

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -270,14 +271,14 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 			ui.Column(c.Key("edit-link-body")).Padding(12, 16).Gap(12).Children(func() {
 				ui.Column(c).Gap(4).Children(func() {
 					ui.Text(c, i18n.T("链接文字")).FontSize(11.5).TextColor(t.TextMuted)
-					label := ui.TextInput(c.Key("link-label"), &e.linkText).Label(i18n.T("链接文字")).Placeholder(i18n.T("链接文字"))
+					label := chrome.TextInput(c.Key("link-label"), &e.linkText).Label(i18n.T("链接文字")).Placeholder(i18n.T("链接文字"))
 					if label.Submitted() {
 						apply = true
 					}
 				})
 				ui.Column(c).Gap(4).Children(func() {
 					ui.Text(c, i18n.T("链接地址")).FontSize(11.5).TextColor(t.TextMuted)
-					address := ui.TextInput(c.Key("link-address"), &e.linkURL).Label(i18n.T("链接地址")).Placeholder("https://")
+					address := chrome.TextInput(c.Key("link-address"), &e.linkURL).Label(i18n.T("链接地址")).Placeholder("https://")
 					if !e.linkOpened {
 						address.Focus()
 						e.linkOpened = true
@@ -299,7 +300,7 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 				if e.linkQuietAction(c, "open-link", iconArrowUpRight, i18n.T("打开链接"), false, false, e.linkURL == "" || !safeHTMLURL(e.linkURL)).Clicked() && e.openLink != nil {
 					e.openLink(e.linkURL)
 				}
-				if ui.PrimaryButton(c.Key("apply-link"), i18n.T("应用链接")).Height(28).FontSize(12).Disabled(!safeHTMLURL(e.linkURL)).Clicked() {
+				if chrome.PrimaryButton(c.Key("apply-link"), i18n.T("应用链接")).Height(28).FontSize(12).Disabled(!safeHTMLURL(e.linkURL)).Clicked() {
 					apply = true
 				}
 			})

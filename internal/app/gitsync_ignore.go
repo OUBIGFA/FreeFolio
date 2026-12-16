@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -101,7 +102,7 @@ func (gs *gitUIState) gitExclusionsView(c *ui.Context, id string, locked bool) {
 	settingsGroup(c, "git-exclusions", func() {
 		ui.Column(c).Padding(16, 0).Gap(12).Children(func() {
 			ui.Text(c, i18n.T("勾选不想同步的文件或文件夹，保存后保留本地文件，已上传内容将在下次提交时从云端当前版本移除")).FontSize(12.5).LineHeight(1.45)
-			ui.TextInput(c.Key("filter"), &draft.filter).FillWidth().Placeholder(i18n.T("筛选文件或文件夹")).Label(i18n.T("筛选文件或文件夹")).Disabled(locked)
+			chrome.TextInput(c.Key("filter"), &draft.filter).FillWidth().Placeholder(i18n.T("筛选文件或文件夹")).Label(i18n.T("筛选文件或文件夹")).Disabled(locked)
 		})
 		settingsSeparator(c)
 		ui.Scroll(c.Key("entries")).Height(320).Padding(8, scrollbarGutter, 8, 0).Gap(4).Children(func() {
@@ -144,13 +145,13 @@ func (gs *gitUIState) gitExclusionsView(c *ui.Context, id string, locked bool) {
 		})
 	})
 	ui.Row(c.Key("git-exclusion-actions")).Gap(12).Wrap().Children(func() {
-		if ui.PrimaryButton(c.Key("save"), i18n.T("保存同步排除")).Disabled(locked).Clicked() {
+		if chrome.PrimaryButton(c.Key("save"), i18n.T("保存同步排除")).Disabled(locked).Clicked() {
 			gs.saveGitExclusions(id)
 		}
-		if ui.Button(c.Key("refresh"), i18n.T("重新读取")).Disabled(locked).Clicked() {
+		if chrome.Button(c.Key("refresh"), i18n.T("重新读取")).Disabled(locked).Clicked() {
 			gs.openGitExclusions(id)
 		}
-		if ui.Button(c.Key("cancel"), i18n.T("取消")).Disabled(locked).Clicked() {
+		if chrome.Button(c.Key("cancel"), i18n.T("取消")).Disabled(locked).Clicked() {
 			gs.exclusions = nil
 		}
 	})

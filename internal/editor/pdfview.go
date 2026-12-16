@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfdoc"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
@@ -1288,7 +1289,7 @@ func (v *PDFViewer) findBarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 
 	bar.Children(func() {
 		ui.Icon(c, iconSearchPDF).FontSize(14).TextColor(t.TextMuted)
-		in := ui.TextInput(c.Key("pdf-find-input"), &v.FindQuery).
+		in := chrome.TextInput(c.Key("pdf-find-input"), &v.FindQuery).
 			Placeholder(i18n.T("在 PDF 中查找")).Label(i18n.T("在 PDF 中查找")).
 			FontSize(13).Padding(8, 8).Grow(1).MinWidth(0)
 		if v.FindFocus {
@@ -1385,7 +1386,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 			}
 
 			if v.PageInputOpen {
-				pin := ui.TextInput(c.Key("pdf-page-in"), &v.PageInputText).Width(56).FontSize(12.5).
+				pin := chrome.TextInput(c.Key("pdf-page-in"), &v.PageInputText).Width(56).FontSize(12.5).
 					Padding(4, 8).Label(i18n.T("跳转到页码"))
 				if v.PageInputFocus {
 					pin.Focus()

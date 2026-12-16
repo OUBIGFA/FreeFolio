@@ -3,6 +3,7 @@ package dbview
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -189,7 +190,7 @@ func renderCardTitleRow(
 	tp := db.TitleProperty()
 	editing := tp != nil && st.Editing && st.EditRecordID == rec.ID && st.EditPropID == tp.ID && !opts.ReadOnly
 	if editing {
-		in := ui.TextInput(c.Key("card-title-in:"+rec.ID), &st.EditText).
+		in := chrome.TextInput(c.Key("card-title-in:"+rec.ID), &st.EditText).
 			Grow(1).MinWidth(0).Height(26).Padding(4, 8).Radius(8).
 			Background(pal.Paper).Border(1, pal.Accent).TextColor(pal.Text).
 			AutoFocus().Label(tp.Name)

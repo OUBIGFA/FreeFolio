@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -330,6 +331,7 @@ func (bi *boardImageFeature) saveBoardImage(w *boardImageWindow, generate bool) 
 func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) {
 	c.Root().Font(bi.host.interfaceFont())
 	t := c.Theme()
+	c.Root().Background(t.Background)
 	bar := c.TitleBar()
 	d := w.doc
 	source := d.board.Scene.ElementByID(w.nodeID)
@@ -381,7 +383,7 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 					}
 				}
 				if !w.editing {
-					if w.exportPath != "" && ui.Button(c.Key("save-image-as"), i18n.T("另存为")).Label(i18n.T("图片另存为")).Disabled(w.saving || w.loading).Clicked() {
+					if w.exportPath != "" && chrome.Button(c.Key("save-image-as"), i18n.T("另存为")).Label(i18n.T("图片另存为")).Disabled(w.saving || w.loading).Clicked() {
 						w.saving, w.err = true, ""
 						parent, _ := w.win.(*mygo.Window)
 						bi.saveBoardImageAs(parent, w.exportPath, bi.host.boardFileReader(w.doc), func(err error) {
@@ -392,16 +394,16 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 							bi.redrawBoardImage(w)
 						})
 					}
-					if ui.PrimaryButton(c.Key("start-image-annotation"), i18n.T("标注图片")).Disabled(!canEdit || w.loading || w.image == nil).Clicked() {
+					if chrome.PrimaryButton(c.Key("start-image-annotation"), i18n.T("标注图片")).Disabled(!canEdit || w.loading || w.image == nil).Clicked() {
 						w.editing = true
 						w.image.Board.Tool = editor.ToolFreedraw
 						w.image.Board.RequestFocus = true
 					}
 				} else {
-					if ui.Button(c.Key("save-annotation-reference"), i18n.T("保存为参考图")).Disabled(!canEdit || w.saving || w.loading || w.image == nil).Clicked() {
+					if chrome.Button(c.Key("save-annotation-reference"), i18n.T("保存为参考图")).Disabled(!canEdit || w.saving || w.loading || w.image == nil).Clicked() {
 						bi.saveBoardImage(w, false)
 					}
-					if ui.PrimaryButton(c.Key("annotation-generate"), i18n.T("用于生图")).Disabled(!canEdit || w.saving || w.loading || w.image == nil).Clicked() {
+					if chrome.PrimaryButton(c.Key("annotation-generate"), i18n.T("用于生图")).Disabled(!canEdit || w.saving || w.loading || w.image == nil).Clicked() {
 						bi.saveBoardImage(w, true)
 					}
 				}
@@ -431,7 +433,7 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 							errText = i18n.T("无法显示图片")
 						}
 						ui.Text(c, errText).FontSize(13).TextColor(t.Danger).LineHeight(1.45)
-						if ui.Button(c.Key("board-image-close-err"), i18n.T("关闭")).Clicked() && w.win != nil {
+						if chrome.Button(c.Key("board-image-close-err"), i18n.T("关闭")).Clicked() && w.win != nil {
 							w.win.Close()
 						}
 					})
@@ -509,13 +511,13 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 				})
 				ui.Text(c, i18n.T("保存为参考图后关闭，或放弃这次标注")).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
 				ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-					if ui.Button(c, i18n.T("继续编辑")).Clicked() {
+					if chrome.Button(c, i18n.T("继续编辑")).Clicked() {
 						w.confirmClose = false
 					}
-					if ui.Button(c, i18n.T("放弃标注")).Clicked() {
+					if chrome.Button(c, i18n.T("放弃标注")).Clicked() {
 						bi.discardBoardImage(w)
 					}
-					if ui.PrimaryButton(c, i18n.T("保存并关闭")).Disabled(!canEdit || w.saving).Clicked() {
+					if chrome.PrimaryButton(c, i18n.T("保存并关闭")).Disabled(!canEdit || w.saving).Clicked() {
 						bi.saveBoardImage(w, false)
 					}
 				})

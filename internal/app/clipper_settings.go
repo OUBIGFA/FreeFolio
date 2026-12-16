@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/clipper"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -49,16 +50,16 @@ func (cf *clipperFeature) settings(c *ui.Context) {
 	settingsSection(c, i18n.T("浏览器剪藏"))
 	settingsGroup(c, "web-clipper", func() {
 		settingRow(c, "clip-extension", i18n.T("浏览器扩展"), "", func() {
-			if ui.Button(c, i18n.T("查看安装说明")).Clicked() {
+			if chrome.Button(c, i18n.T("查看安装说明")).Clicked() {
 				c.OpenURL(clipper.ExtensionRepoURL)
 			}
 		})
 		settingsSeparator(c)
 		settingRow(c, "clip-connection", i18n.T("浏览器连接"), "", func() {
-			if ui.Button(c, i18n.T("一键安装连接")).Disabled(cf.busy).Clicked() {
+			if chrome.Button(c, i18n.T("一键安装连接")).Disabled(cf.busy).Clicked() {
 				cf.install(false)
 			}
-			if ui.Button(c, i18n.T("移除连接")).Disabled(cf.busy).Clicked() {
+			if chrome.Button(c, i18n.T("移除连接")).Disabled(cf.busy).Clicked() {
 				cf.install(true)
 			}
 		})

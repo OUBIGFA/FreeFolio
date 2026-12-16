@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -757,6 +758,7 @@ func (e *Editor) imagePreview(c *ui.Context) {
 		if !v.popup.pinned {
 			backdrop.Transition(ui.ElementTransition{
 				Duration: 150 * time.Millisecond,
+				Colors:   true,
 				Enter:    &ui.Motion{Opacity: 0},
 			})
 		}
@@ -765,6 +767,7 @@ func (e *Editor) imagePreview(c *ui.Context) {
 		if v.popup.dx == 0 && v.popup.dy == 0 {
 			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
+				Colors:   true,
 				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
 			})
 		}
@@ -776,23 +779,23 @@ func (e *Editor) imagePreview(c *ui.Context) {
 			if v.actual {
 				label = i18n.T("适应窗口")
 			}
-			if ui.Button(c, label).Clicked() {
+			if chrome.Button(c, label).Clicked() {
 				v.actual = !v.actual
 				v.scroll = ui.ScrollState{}
 				v.zoom, v.pan = 0, ui.Point{}
 			}
 			vw, vh := w-24, h-66
-			if ui.Button(c, "−").Label(i18n.T("缩小图片")).Clicked() {
+			if chrome.Button(c, "−").Label(i18n.T("缩小图片")).Clicked() {
 				v.zoomAt(v.scaleFor(vw, vh)/1.15, vw/2, vh/2, vw, vh)
 			}
 			ui.Text(c, fmt.Sprintf("%.0f%%", v.scaleFor(vw, vh)*100)).FontSize(12).Width(42)
-			if ui.Button(c, "+").Label(i18n.T("放大图片")).Clicked() {
+			if chrome.Button(c, "+").Label(i18n.T("放大图片")).Clicked() {
 				v.zoomAt(v.scaleFor(vw, vh)*1.15, vw/2, vh/2, vw, vh)
 			}
 			if floatingPinButton(c, "image-preview-pin", v.popup.pinned).Clicked() {
 				v.popup.pinned = !v.popup.pinned
 			}
-			if ui.Button(c, i18n.T("关闭")).Tooltip(i18n.T("关闭 (Esc)")).Clicked() {
+			if chrome.Button(c, i18n.T("关闭")).Tooltip(i18n.T("关闭 (Esc)")).Clicked() {
 				v.open = false
 			}
 		})
@@ -880,7 +883,7 @@ func (e *Editor) embedNotice(c *ui.Context, key string, row row, o Options) {
 	if !editing {
 		return
 	}
-	in := ui.TextInput(c.Key(key+":address"), &e.embedEdit.draft).Label(i18n.T("嵌入地址")).FontSize(13).
+	in := chrome.TextInput(c.Key(key+":address"), &e.embedEdit.draft).Label(i18n.T("嵌入地址")).FontSize(13).
 		Absolute().Left(r.X+14).Top(r.Y+r.H-embedPadY-embedInputH).Size(r.W-28, embedInputH).AutoFocus()
 	close := func() { e.embedEdit.id, e.embedEdit.draft, e.ready = "", "", false }
 	switch {

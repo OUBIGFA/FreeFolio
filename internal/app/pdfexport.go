@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -168,7 +169,7 @@ func (pe *pdfExportFeature) pdfExportView(c *ui.Context) {
 					status = fmt.Sprintf(i18n.T("已完成 %d / %d 页"), job.page, len(job.tops))
 				}
 				ui.Text(c, status).Label(i18n.T("导出进度"))
-				if ui.Button(c.Key("cancel-pdf"), i18n.T("取消导出")).Clicked() {
+				if chrome.Button(c.Key("cancel-pdf"), i18n.T("取消导出")).Clicked() {
 					job.open = false
 				}
 			})

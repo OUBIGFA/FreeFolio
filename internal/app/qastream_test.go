@@ -173,6 +173,9 @@ func TestQAToolResetDiscardsQueuedPresentation(t *testing.T) {
 
 func qaSettle(t *testing.T, tt *ui.Tester, turn *qaTurn) {
 	t.Helper()
+	// A turn asked outside a frame shows in the next one, as a window
+	// draws after the key or click that asked it.
+	tt.Frame()
 	for range 800 {
 		if !turn.revealing {
 			tt.Frame()

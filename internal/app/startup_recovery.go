@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -114,10 +115,10 @@ func (r *startupRecovery) view(c *ui.Context) {
 		ui.Column(c).Width(min(400, max(240, w-88))).Gap(20).Children(func() {
 			modalHeader(c, "recovery-head", iconHistory, i18n.T("上次未完成恢复文档"), drag, pin, nil, nil)
 			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("dismiss"), i18n.T("稍后处理")).Clicked() {
+				if chrome.Button(c.Key("dismiss"), i18n.T("稍后处理")).Clicked() {
 					r.prompt = false
 				}
-				if ui.PrimaryButton(c.Key("retry"), i18n.T("重新恢复")).Clicked() {
+				if chrome.PrimaryButton(c.Key("retry"), i18n.T("重新恢复")).Clicked() {
 					r.retry()
 				}
 			})

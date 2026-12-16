@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -545,18 +546,18 @@ func (rs *resourceState) settingsResourceRow(c *ui.Context, item localresource.R
 					ui.Text(c, i18n.T("正在移除资源")).FontSize(12).TextColor(t.TextMuted)
 				case activeDL:
 				case s.confirm == item.ID:
-					if ui.Button(c.Key("confirm"), i18n.T("移到回收站")).Clicked() {
+					if chrome.Button(c.Key("confirm"), i18n.T("移到回收站")).Clicked() {
 						rs.resourceAction(item, true)
 					}
-					if ui.Button(c.Key("keep"), i18n.T("取消")).Clicked() {
+					if chrome.Button(c.Key("keep"), i18n.T("取消")).Clicked() {
 						s.confirm = ""
 					}
 				case s.installed[item.ID]:
-					if ui.Button(c.Key("remove"), i18n.T("删除")).Label(i18n.T("删除") + " " + item.Name).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
+					if chrome.Button(c.Key("remove"), i18n.T("删除")).Label(i18n.T("删除") + " " + item.Name).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
 						s.confirm = item.ID
 					}
 				default:
-					if ui.Button(c.Key("download"), i18n.T("下载")).Label(i18n.T("下载") + " " + item.Name).Disabled(s.busy != "" || s.installed == nil).Clicked() {
+					if chrome.Button(c.Key("download"), i18n.T("下载")).Label(i18n.T("下载") + " " + item.Name).Disabled(s.busy != "" || s.installed == nil).Clicked() {
 						rs.resourceAction(item, false)
 					}
 				}
@@ -617,18 +618,18 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 					ui.Text(c, i18n.T("正在移除资源")).FontSize(12).TextColor(t.TextMuted)
 				case activeDL:
 				case s.confirm == pack.ID:
-					if ui.Button(c.Key("confirm"), i18n.T("移到回收站")).Clicked() {
+					if chrome.Button(c.Key("confirm"), i18n.T("移到回收站")).Clicked() {
 						rs.packAction(pack, true)
 					}
-					if ui.Button(c.Key("keep"), i18n.T("取消")).Clicked() {
+					if chrome.Button(c.Key("keep"), i18n.T("取消")).Clicked() {
 						s.confirm = ""
 					}
 				case installed:
-					if ui.Button(c.Key("remove"), i18n.T("删除")).Label(i18n.T("删除") + " " + pack.Name).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
+					if chrome.Button(c.Key("remove"), i18n.T("删除")).Label(i18n.T("删除") + " " + pack.Name).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
 						s.confirm = pack.ID
 					}
 				default:
-					if ui.Button(c.Key("download"), i18n.T("下载")).Label(i18n.T("下载") + " " + pack.Name).Disabled(s.busy != "" || s.installed == nil).Clicked() {
+					if chrome.Button(c.Key("download"), i18n.T("下载")).Label(i18n.T("下载") + " " + pack.Name).Disabled(s.busy != "" || s.installed == nil).Clicked() {
 						rs.packAction(pack, false)
 					}
 				}
@@ -844,12 +845,12 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		settingsSeparator(c)
 		settingRow(c, "path", i18n.T("资源目录"), shortPath(root)+" · "+i18n.T("更改位置会迁移已下载资源"), func() {
 			if s.busy == resourceBusyMigrate {
-				if s.cancel != nil && ui.Button(c.Key("cancel-migrate"), i18n.T("取消")).Clicked() {
+				if s.cancel != nil && chrome.Button(c.Key("cancel-migrate"), i18n.T("取消")).Clicked() {
 					s.cancel()
 				}
 				return
 			}
-			if ui.Button(c.Key("change"), i18n.T("更改位置")).Tooltip(root).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
+			if chrome.Button(c.Key("change"), i18n.T("更改位置")).Tooltip(root).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
 				rs.chooseResourceDirectory()
 			}
 		})
@@ -932,10 +933,10 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 				dirNote = shortPath(dirNote)
 			}
 			settingRow(c, "comfy-dir", i18n.T("ComfyUI 目录"), dirNote, func() {
-				if rs.host.preferences().ComfyUI.Dir != "" && ui.Button(c.Key("clear-comfy"), i18n.T("清除")).Disabled(s.comfyBusy || rs.resourcesDownloading()).Clicked() {
+				if rs.host.preferences().ComfyUI.Dir != "" && chrome.Button(c.Key("clear-comfy"), i18n.T("清除")).Disabled(s.comfyBusy || rs.resourcesDownloading()).Clicked() {
 					rs.setComfyDirectory("")
 				}
-				if ui.Button(c.Key("pick-comfy"), i18n.T("选择目录")).Tooltip(rs.host.preferences().ComfyUI.Dir).Disabled(s.comfyBusy || rs.resourcesDownloading()).Clicked() {
+				if chrome.Button(c.Key("pick-comfy"), i18n.T("选择目录")).Tooltip(rs.host.preferences().ComfyUI.Dir).Disabled(s.comfyBusy || rs.resourcesDownloading()).Clicked() {
 					rs.chooseComfyDirectory()
 				}
 			})
@@ -964,11 +965,11 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			}
 			settingRow(c, "comfy-status", i18n.T("连接状态"), status, func() {
 				resourceStatusBadge(c, statusBadge, statusAccent)
-				if rs.comfyManager().Running() && ui.Button(c.Key("stop-comfy"), i18n.T("停止引擎")).Disabled(s.comfyBusy).Clicked() {
+				if rs.comfyManager().Running() && chrome.Button(c.Key("stop-comfy"), i18n.T("停止引擎")).Disabled(s.comfyBusy).Clicked() {
 					rs.stopComfyUI()
 				}
 				canProbe := !s.comfyBusy && s.busy == "" && (rs.host.preferences().ComfyUI.Dir != "" || strings.TrimSpace(rs.host.preferences().ComfyUI.URL) != "")
-				if ui.Button(c.Key("probe-comfy"), i18n.T("检测并启动")).Disabled(!canProbe).Clicked() {
+				if chrome.Button(c.Key("probe-comfy"), i18n.T("检测并启动")).Disabled(!canProbe).Clicked() {
 					rs.probeComfyUI()
 				}
 			})
@@ -985,7 +986,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			}
 			settingsSeparator(c)
 			settingRow(c, "comfy-url", i18n.T("服务地址（可选）"), i18n.T("连接已运行的服务时填写；留空则按所选目录启动"), func() {
-				if ui.TextInput(c.Key("comfy-url-input"), &s.comfyURL).Placeholder("http://127.0.0.1:8188").Width(210).Disabled(s.comfyBusy || rs.resourcesDownloading()).Changed() {
+				if chrome.TextInput(c.Key("comfy-url-input"), &s.comfyURL).Placeholder("http://127.0.0.1:8188").Width(210).Disabled(s.comfyBusy || rs.resourcesDownloading()).Changed() {
 					rs.host.preferences().ComfyUI.URL = strings.TrimSpace(s.comfyURL)
 					rs.host.savePrefs()
 					s.comfyCaps = nil
@@ -1002,7 +1003,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			settingsBanner(c, "comfy-ready-banner", fmt.Sprintf(i18n.T("ComfyUI 已连接：%s"), dev), "accent", nil)
 		} else {
 			settingsBanner(c, "comfy-need-banner", i18n.T("先在「ComfyUI 模型」页连接引擎"), "", func() {
-				if ui.Button(c.Key("goto-comfy"), i18n.T("前往配置")).Clicked() {
+				if chrome.Button(c.Key("goto-comfy"), i18n.T("前往配置")).Clicked() {
 					s.tab = 1
 				}
 			})

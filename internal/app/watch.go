@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -414,11 +415,11 @@ func (a *App) conflictBarFor(c *ui.Context, d *document) {
 		Background(t.Warning.Alpha(0.14)).Role(ui.RoleStatus).Children(func() {
 		ui.Icon(c, iconAlert).FontSize(15).TextColor(t.Warning)
 		ui.Text(c, msg).Grow(1).MinWidth(0)
-		if ui.Button(c.Key("theirs"), theirs).Clicked() {
+		if chrome.Button(c.Key("theirs"), theirs).Clicked() {
 			a.activateDocument(d)
 			a.useDisk()
 		}
-		if ui.PrimaryButton(c.Key("mine"), mine).Clicked() {
+		if chrome.PrimaryButton(c.Key("mine"), mine).Clicked() {
 			a.activateDocument(d)
 			a.keepMine()
 		}

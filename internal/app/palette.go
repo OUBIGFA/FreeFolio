@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fuzzy"
@@ -1090,7 +1091,7 @@ func (a *App) paletteView(c *ui.Context) {
 			}
 			if p.folders {
 				ui.Row(c).Padding(0, 16).Children(func() {
-					ui.Checkbox(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
+					chrome.InlineSwitch(c.Key("collapse-others"), &p.collapseOthers, i18n.T("跳转时收起其他目录"))
 				})
 			}
 			trimmed := strings.TrimSpace(p.query)
@@ -1123,13 +1124,13 @@ func (a *App) paletteView(c *ui.Context) {
 					if hasFilters || canQuickCreate {
 						ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 							if canQuickCreate {
-								if ui.PrimaryButton(c.Key("palette-quick-create"), fmt.Sprintf(i18n.T("新建文档「%s」"), trimmed)).Clicked() {
+								if chrome.PrimaryButton(c.Key("palette-quick-create"), fmt.Sprintf(i18n.T("新建文档「%s」"), trimmed)).Clicked() {
 									p.open = false
 									a.newDocWithTitle(a.currentDir(), trimmed)
 								}
 							}
 							if hasFilters {
-								if ui.Button(c.Key("palette-clear-filters"), i18n.T("清除筛选")).Clicked() {
+								if chrome.Button(c.Key("palette-clear-filters"), i18n.T("清除筛选")).Clicked() {
 									p.matchField, p.scopeSpace, p.scopeDir, p.includeExcluded = "", "", "", false
 									p.index = 0
 								}

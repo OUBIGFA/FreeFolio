@@ -81,14 +81,51 @@ func NewEditWorkspace(files []EditFile, newPaths []string) (*EditWorkspace, erro
 }
 
 func (w *EditWorkspace) path(p string) (string, error) {
-	if w.Root != "" {
-		q := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
-		root := strings.TrimRight(strings.ReplaceAll(w.Root, "\\", "/"), "/") + "/"
-		if len(q) > len(root) && strings.EqualFold(q[:len(root)], root) {
-			p = q[len(root):]
-		}
+	if rel, ok := SpacePath(w.Root, p); ok && rel != "" {
+		p = rel
 	}
 	return editPath(p)
+}
+
+// PastedPath normalizes a local path as users paste it: quotes trimmed,
+// slashes for backslashes, repeated separators collapsed. A path with a
+// doubled backslash past a UNC prefix was copied with Markdown or JSON
+// escapes, such as D:\\\Notes for D:\Notes, which are undone first.
+func PastedPath(p string) string {
+	p = strings.Trim(strings.TrimSpace(p), "\"'`“”「」『』")
+	if len(p) > 2 && strings.Contains(p[2:], `\\`) {
+		var b strings.Builder
+		for i := 0; i < len(p); i++ {
+			if p[i] == '\\' && i+1 < len(p) && strings.IndexByte(`!"#$%&'()*+,-./:;<=>?@[\]^_{|}~`+"`", p[i+1]) >= 0 {
+				i++
+			}
+			b.WriteByte(p[i])
+		}
+		p = b.String()
+	}
+	p = strings.ReplaceAll(p, `\`, "/")
+	for strings.Contains(p, "//") {
+		p = strings.ReplaceAll(p, "//", "/")
+	}
+	return p
+}
+
+// SpacePath returns the space path of p when p, a full local path in any
+// pasted form, lies in the space folder root; "" names root itself.
+func SpacePath(root, p string) (string, bool) {
+	if root == "" {
+		return "", false
+	}
+	q := PastedPath(p)
+	r := strings.TrimSuffix(PastedPath(root), "/")
+	if strings.EqualFold(q, r) {
+		return "", true
+	}
+	r += "/"
+	if len(q) > len(r) && strings.EqualFold(q[:len(r)], r) {
+		return q[len(r):], true
+	}
+	return "", false
 }
 
 func editPath(p string) (string, error) {

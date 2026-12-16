@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/egoist/mygo/ui"
@@ -77,7 +78,7 @@ func (rs *resourceState) resourceDownloadControls(c *ui.Context, s *resourceTran
 	if s.installing {
 		ui.Row(c.Key("install-progress")).WidthPercent(100).Gap(12).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T("正在安装模型组件")).FontSize(12).TextColor(t.TextMuted).Grow(1)
-			if ui.Button(c.Key("stop"), i18n.T("停止")).Disabled(s.stopping).Clicked() {
+			if chrome.Button(c.Key("stop"), i18n.T("停止")).Disabled(s.stopping).Clicked() {
 				rs.stopResourceDownload(s)
 			}
 		})
@@ -114,13 +115,13 @@ func (rs *resourceState) resourceDownloadControls(c *ui.Context, s *resourceTran
 			})
 			ui.Row(c.Key("dl-buttons")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				if s.paused {
-					if ui.PrimaryButton(c.Key("resume"), i18n.T("继续下载")).Clicked() {
+					if chrome.PrimaryButton(c.Key("resume"), i18n.T("继续下载")).Clicked() {
 						s.resume()
 					}
-				} else if ui.Button(c.Key("pause"), i18n.T("暂停")).Disabled(s.pausing || s.stopping).Clicked() {
+				} else if chrome.Button(c.Key("pause"), i18n.T("暂停")).Disabled(s.pausing || s.stopping).Clicked() {
 					rs.pauseResourceDownload(s)
 				}
-				if ui.Button(c.Key("stop"), i18n.T("停止")).Disabled(s.stopping).Clicked() {
+				if chrome.Button(c.Key("stop"), i18n.T("停止")).Disabled(s.stopping).Clicked() {
 					rs.stopResourceDownload(s)
 				}
 			})

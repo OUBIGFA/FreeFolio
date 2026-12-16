@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -267,7 +268,7 @@ func renderTimelineSubToolbar(
 			st.TimelineScrollX.X = max(0, st.TimelineScrollX.X-laneW*0.45)
 		}
 
-		todayBtn := ui.Button(c.Key("tl-today"), i18n.T("今天")).Height(26).Padding(0, 16)
+		todayBtn := chrome.Button(c.Key("tl-today"), i18n.T("今天")).Height(26).Padding(0, 16)
 		if todayBtn.Clicked() {
 			target := todayX - laneW*0.28
 			st.TimelineScrollX.X = min(maxScroll, max(0, target))
@@ -454,7 +455,7 @@ func renderTimelineAddRow(
 		row.Background(pal.RowHover)
 	}
 	row.Children(func() {
-		inner := ui.Row(c).Absolute().Left(0).Top(0).Bottom(0).Width(200).Translate(scrollX, 0).
+		inner := ui.Row(c).Absolute().Left(scrollX).Top(0).Bottom(0).Width(200).
 			Padding(0, 20).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		inner.Children(func() {
 			ui.Icon(c, iconPlus).FontSize(13).TextColor(pal.TextMuted)

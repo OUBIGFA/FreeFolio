@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/clipper"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -432,9 +433,9 @@ func (p *publishingPanel) view(c *ui.Context) {
 			ui.Scroll(c.Key("publishing-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				modalCard(c, "publishing-config").Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("标题")).Grow(1).MinWidth(0)
+						chrome.TextInput(c.Key("title"), &p.title).Label(i18n.T("标题")).Grow(1).MinWidth(0)
 						if p.mode != "publish" {
-							ui.MenuButton(c.Key("template"), templateLabel, func(m *ui.Menu) {
+							chrome.MenuButton(c.Key("template"), templateLabel, func(m *ui.Menu) {
 								for _, v := range templateChoices {
 									if m.Item(i18n.T(v.label)).Checked(p.template == v.id).Chosen() {
 										p.template = v.id
@@ -443,34 +444,34 @@ func (p *publishingPanel) view(c *ui.Context) {
 									}
 								}
 							}).Label(i18n.T("版式模板"))
-						} else if ui.Button(c, i18n.T("生成预览")).Disabled(p.busy).Shrink(0).Clicked() {
+						} else if chrome.Button(c, i18n.T("生成预览")).Disabled(p.busy).Shrink(0).Clicked() {
 							p.build()
 						}
 					})
 					if p.mode != "publish" {
 						ui.Row(c).Gap(12).Wrap().AlignItems(ui.Center).Children(func() {
-							ui.MenuButton(c.Key("pub-width"), fmt.Sprintf("%d px", p.width), func(m *ui.Menu) {
+							chrome.MenuButton(c.Key("pub-width"), fmt.Sprintf("%d px", p.width), func(m *ui.Menu) {
 								for _, v := range []int{480, 720, 1080} {
 									if m.Item(fmt.Sprintf("%d px", v)).Checked(p.width == v).Chosen() {
 										p.width = v
 									}
 								}
 							}).Label(i18n.T("宽度"))
-							ui.MenuButton(c.Key("pub-size"), fmt.Sprintf("%d px", p.fontSize), func(m *ui.Menu) {
+							chrome.MenuButton(c.Key("pub-size"), fmt.Sprintf("%d px", p.fontSize), func(m *ui.Menu) {
 								for _, v := range []int{14, 18, 24, 32} {
 									if m.Item(fmt.Sprintf("%d px", v)).Checked(p.fontSize == v).Chosen() {
 										p.fontSize = v
 									}
 								}
 							}).Label(i18n.T("字号"))
-							ui.Checkbox(c, &p.dark, i18n.T("深色"))
+							chrome.InlineSwitch(c, &p.dark, i18n.T("深色"))
 							ui.Spacer(c)
-							if ui.Button(c, i18n.T("生成预览")).Disabled(p.busy).Clicked() {
+							if chrome.Button(c, i18n.T("生成预览")).Disabled(p.busy).Clicked() {
 								p.build()
 							}
 						})
 						if p.template != "note" {
-							ui.TextInput(c.Key("subtitle"), &p.subtitle).Label(i18n.T("副标题")).Placeholder(i18n.T("副标题"))
+							chrome.TextInput(c.Key("subtitle"), &p.subtitle).Label(i18n.T("副标题")).Placeholder(i18n.T("副标题"))
 							ui.TextArea(c.Key("body"), &p.body).Height(104).Label(i18n.T("卡片正文"))
 						}
 					}
@@ -480,7 +481,7 @@ func (p *publishingPanel) view(c *ui.Context) {
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.Spinner(c).TextColor(t.Accent)
 							ui.Text(c, i18n.T("正在生成预览")).FontSize(13).TextColor(t.TextMuted).Grow(1)
-							if ui.Button(c, i18n.T("取消")).Clicked() && p.cancel != nil {
+							if chrome.Button(c, i18n.T("取消")).Clicked() && p.cancel != nil {
 								p.cancel()
 							}
 						})
@@ -511,8 +512,8 @@ func (p *publishingPanel) view(c *ui.Context) {
 					modalCard(c, "publishing-picgo").Children(func() {
 						ui.Text(c, i18n.T("本地图片已嵌入副本，公众号等平台可能需要公开图片地址")).FontSize(12).TextColor(t.TextMuted)
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-							ui.TextInput(c.Key("picgo"), &p.endpoint).Label("PicGo").Grow(1).MinWidth(0)
-							if ui.Button(c, i18n.T("上传图片并替换发布副本链接")).Disabled(p.busy).Shrink(0).Clicked() {
+							chrome.TextInput(c.Key("picgo"), &p.endpoint).Label("PicGo").Grow(1).MinWidth(0)
+							if chrome.Button(c, i18n.T("上传图片并替换发布副本链接")).Disabled(p.busy).Shrink(0).Clicked() {
 								p.publishImages()
 							}
 						})
@@ -527,24 +528,24 @@ func (p *publishingPanel) view(c *ui.Context) {
 				}
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, i18n.T("关闭")).Clicked() {
+				if chrome.Button(c, i18n.T("关闭")).Clicked() {
 					p.open = false
 				}
 				ui.Spacer(c)
 				if p.mode == "publish" {
-					if ui.Button(c, i18n.T("导出发布 HTML")).Disabled(p.html == "" || !ready).Clicked() {
+					if chrome.Button(c, i18n.T("导出发布 HTML")).Disabled(p.html == "" || !ready).Clicked() {
 						p.save("html")
 					}
-					if ui.PrimaryButton(c, i18n.T("复制排版内容")).Disabled(p.html == "" || !ready).Clicked() {
+					if chrome.PrimaryButton(c, i18n.T("复制排版内容")).Disabled(p.html == "" || !ready).Clicked() {
 						c.Services().WriteClipboardData(transfer.New(transfer.NewItem(transfer.Bytes(transfer.HTML, []byte(p.html)), transfer.Bytes(transfer.Text, []byte(p.doc.PlainText())))))
 					}
 				} else {
 					for _, kind := range []string{"png", "jpg"} {
-						if ui.Button(c, strings.ToUpper(kind)).Disabled(p.image == nil || !ready).Clicked() {
+						if chrome.Button(c, strings.ToUpper(kind)).Disabled(p.image == nil || !ready).Clicked() {
 							p.save(kind)
 						}
 					}
-					if ui.PrimaryButton(c, i18n.T("复制图片")).Disabled(p.image == nil || !ready).Clicked() {
+					if chrome.PrimaryButton(c, i18n.T("复制图片")).Disabled(p.image == nil || !ready).Clicked() {
 						var b bytes.Buffer
 						if err := png.Encode(&b, p.image); err != nil {
 							p.err = err.Error()

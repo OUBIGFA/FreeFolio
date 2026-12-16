@@ -3,19 +3,20 @@ package editor
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
 
 func (b *Board) libraryPanel(c *ui.Context, o BoardOptions) {
-	ui.TextInput(c.Key("board-library-search"), &b.libraryQuery).Placeholder(i18n.T("搜索组件")).WidthPercent(100)
+	chrome.TextInput(c.Key("board-library-search"), &b.libraryQuery).Placeholder(i18n.T("搜索组件")).WidthPercent(100)
 	var user []whiteboard.LibraryItem
 	if o.UserLibrary != nil {
 		user = o.UserLibrary()
 	}
 	ui.Row(c).Gap(8).Children(func() {
-		if o.ImportLibrary != nil && ui.Button(c, i18n.T("导入素材库")).Clicked() {
+		if o.ImportLibrary != nil && chrome.Button(c, i18n.T("导入素材库")).Clicked() {
 			o.ImportLibrary(func(items []whiteboard.LibraryItem, err error) {
 				if err != nil {
 					b.err = err
@@ -26,13 +27,13 @@ func (b *Board) libraryPanel(c *ui.Context, o BoardOptions) {
 				}
 			})
 		}
-		if o.ExportLibrary != nil && ui.Button(c, i18n.T("导出素材库")).Clicked() {
+		if o.ExportLibrary != nil && chrome.Button(c, i18n.T("导出素材库")).Clicked() {
 			o.ExportLibrary(user)
 		}
 	})
 	if len(b.SelectedIDs()) > 0 && o.SaveLibrary != nil {
-		ui.TextInput(c.Key("board-library-name"), &b.libraryName).Placeholder(i18n.T("组件名称")).WidthPercent(100)
-		if ui.Button(c, i18n.T("保存选中图形")).Disabled(strings.TrimSpace(b.libraryName) == "").Clicked() {
+		chrome.TextInput(c.Key("board-library-name"), &b.libraryName).Placeholder(i18n.T("组件名称")).WidthPercent(100)
+		if chrome.Button(c, i18n.T("保存选中图形")).Disabled(strings.TrimSpace(b.libraryName) == "").Clicked() {
 			item, err := b.Scene.LibrarySelection(b.SelectedIDs(), strings.TrimSpace(b.libraryName), "自定义")
 			if err != nil {
 				b.err = err
@@ -106,7 +107,7 @@ func (b *Board) mermaidPanel(c *ui.Context, o BoardOptions) {
 	}
 	ui.Text(c, i18n.T("将流程图或时序图转成可编辑图形")).FontSize(13)
 	ui.TextArea(c.Key("board-mermaid-input"), &b.mermaidInput).Height(230).WidthPercent(100).Font("monospace").FontSize(13)
-	if ui.Button(c, i18n.T("插入图形")).Clicked() {
+	if chrome.Button(c, i18n.T("插入图形")).Clicked() {
 		s, err := MermaidBoard(b.mermaidInput, whiteboard.Point{})
 		if err != nil {
 			b.err = err

@@ -127,6 +127,78 @@
       "license": "OFL-1.1",
       "bytes": 12228,
       "sha256": "95b6d2f1a50173bfedb8c63e1d1c99b10427d0a4df4201cb44513b226951a22b"
+    },
+    {
+      "path": "internal/chrome/fonts/GoogleSansCode-Regular.ttf",
+      "reason": "Private UI subset of GoogleSansCode-Regular.ttf, original SHA-256 cad6b1598275b60dfbbe80e9d8296ab5cec72cb2ec53d8f6f031e280f85355a9",
+      "source": "https://fonts.google.com/specimen/Google+Sans+Code",
+      "license": "OFL-1.1",
+      "bytes": 3524,
+      "sha256": "d43406c1234b8dc012239f46038691fc58f0115076c35250049f67bbea652bd5"
+    },
+    {
+      "path": "internal/chrome/fonts/GoogleSansCode-Medium.ttf",
+      "reason": "Private UI subset of GoogleSansCode-Medium.ttf, original SHA-256 4ada510e97edad5659d1e0641942b174b37640ed64b6db676316156b19a6e115",
+      "source": "https://fonts.google.com/specimen/Google+Sans+Code",
+      "license": "OFL-1.1",
+      "bytes": 3484,
+      "sha256": "a19788be2c72e2b1aa85ae2c7426d0b455c5f2fcde6bc33e72699f9c41d08c5c"
+    },
+    {
+      "path": "internal/chrome/fonts/GoogleSansCode-SemiBold.ttf",
+      "reason": "Private UI subset of GoogleSansCode-SemiBold.ttf, original SHA-256 1f7156b1cfd584e77defad3f9a333e2414c618e112307f1f9398ef1ef946f297",
+      "source": "https://fonts.google.com/specimen/Google+Sans+Code",
+      "license": "OFL-1.1",
+      "bytes": 3500,
+      "sha256": "173dcb8f86deec13f5310131330726e43903902cd7c475352c81b664ae79a238"
+    },
+    {
+      "path": "internal/chrome/fonts/GoogleSans-Regular.ttf",
+      "reason": "Private UI subset of GoogleSans-Regular.ttf, original SHA-256 fd018e042be1bf3da7756a7312cdde4961dd0a031dcdd60e4e61dc404bf1cd4c",
+      "source": "https://fonts.google.com/specimen/Google+Sans",
+      "license": "OFL-1.1",
+      "bytes": 55476,
+      "sha256": "88ef4bbccfe282e9b4e939930a1381ee81d4859e5a6d9acf2c907c65e31833c0"
+    },
+    {
+      "path": "internal/chrome/fonts/GoogleSans-Medium.ttf",
+      "reason": "Private UI subset of GoogleSans-Medium.ttf, original SHA-256 98759b03cf024f37b21f35ff63127464f8a07afdf4f29b245c1c598e743a75db",
+      "source": "https://fonts.google.com/specimen/Google+Sans",
+      "license": "OFL-1.1",
+      "bytes": 55504,
+      "sha256": "760a3f6db0fe99c5bb7f5c5aec3204216a097cc3c2309536e7c08d60f370d533"
+    },
+    {
+      "path": "internal/chrome/fonts/GoogleSans-SemiBold.ttf",
+      "reason": "Private UI subset of GoogleSans-SemiBold.ttf, original SHA-256 e7fc0ba277a7abe870aedebc4ed6aff9b2adc0a88fdf907c41ac88cb0e2eb55c",
+      "source": "https://fonts.google.com/specimen/Google+Sans",
+      "license": "OFL-1.1",
+      "bytes": 55524,
+      "sha256": "7b51c57722755fe6ceed058647700ac4b75fc0871aa305dbff8295571ad8ef91"
+    },
+    {
+      "path": "internal/chrome/fonts/NotoSansSC-Regular.ttf",
+      "reason": "Private UI subset of NotoSansSC-Regular.ttf, original SHA-256 d45f67f0a7c0ca3f256950777ce6a61cc7ce5f9696d02900cbbaac25f8aa7d16",
+      "source": "https://fonts.google.com/specimen/Noto+Sans+SC",
+      "license": "OFL-1.1",
+      "bytes": 2171872,
+      "sha256": "71c3ef9869aff305de48d6507b18192b4d236e8f0eef4dbec3fdd3caff1254bb"
+    },
+    {
+      "path": "internal/chrome/fonts/NotoSansSC-Medium.ttf",
+      "reason": "Private UI subset of NotoSansSC-Medium.ttf, original SHA-256 b30853d205f3ecdde938b1488c735ee15a2e870d31331b992fdc53971e23ec4a",
+      "source": "https://fonts.google.com/specimen/Noto+Sans+SC",
+      "license": "OFL-1.1",
+      "bytes": 2170740,
+      "sha256": "ee4456f2f8b0d8972b7bda7b090eed201a9e2c07bd25b15fb9e5dd5f03c718f3"
+    },
+    {
+      "path": "internal/chrome/fonts/NotoSansSC-SemiBold.ttf",
+      "reason": "Private UI subset of NotoSansSC-SemiBold.ttf, original SHA-256 b5eb7510dff58e0626c72c0861d83a3ed2be1d03047cf90a623682b8667bc5ff",
+      "source": "https://fonts.google.com/specimen/Noto+Sans+SC",
+      "license": "OFL-1.1",
+      "bytes": 2170132,
+      "sha256": "d3b2da834714dcace9111a6a117f46ef3c7b12b4caee0842429635d2be40e06c"
     }
   ]
 }

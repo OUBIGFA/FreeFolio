@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -86,6 +87,7 @@ func (a *App) View(c *ui.Context) {
 		return
 	}
 	winW, _ := c.Size()
+	a.resized = winW != a.winW
 	a.winW = winW
 	if winW > 0 {
 		a.narrowTick(winW)
@@ -127,6 +129,7 @@ func (a *App) View(c *ui.Context) {
 		a.look = mixLooks(x, y, float32(pos-float64(lo)))
 	}
 	t := spaceTheme(base, a.look)
+	t.Font = a.fonts.interfaceFont()
 	c.SetTheme(t)
 	a.syncTree()
 	if !a.launch.pending {
@@ -162,12 +165,12 @@ func (a *App) View(c *ui.Context) {
 	if !a.prefs.SidebarLeft {
 		frame.Reverse()
 	}
-	vibrant := c.Vibrancy()
-	if vibrant {
-		c.Root().Background(ui.Transparent)
-	}
-	look := a.look
-	frame.Draw(func(p *ui.Painter, r ui.Rect) { look.paint(p, r, 0, vibrant) })
+	// The chrome is an opaque solid surface; declaring it on Root and frame
+	// keeps MyGo's opaque-background stack intact so DirectWrite uses ClearType
+	// subpixel rendering across the sidebar, note list, toolbar, and overlays.
+	bg := a.look.opaqueTop()
+	c.Root().Background(bg)
+	frame.Background(bg)
 	// Files dragged in from the system land in the active space's root,
 	// or the sidebar folder under them (filedrop.go).
 	a.fileDrop.kind = fileDropNone
@@ -208,9 +211,9 @@ func (a *App) View(c *ui.Context) {
 			inner = a.library.libraryWidth(winW)
 			target = inner
 		}
-		// Dragged, the edge follows the pointer at once.
+		// Dragged, or the window resized, the edge follows at once.
 		motion := slide
-		if a.sidebarResizing {
+		if a.layoutResizing() {
 			motion = 0
 		}
 		docked = dock.Animate("width", target, motion)
@@ -550,6 +553,9 @@ func (a *App) peekSidebar(c *ui.Context) {
 	// not close it before the animated panel reaches the pointer.
 	over := inside && (x < 8 || a.peek && x < a.sidebarW()+12)
 	switch {
+	case a.peekPinned:
+		a.peek = true
+		a.peekLeave = time.Time{}
 	case a.palette.open || a.settingsOpen:
 		a.peek = false
 		a.peekLeave = time.Time{}
@@ -567,12 +573,22 @@ func (a *App) peekSidebar(c *ui.Context) {
 			a.peekLeave = time.Time{}
 		}
 	}
-	look := a.look
 	ui.Overlay(c, func() {
 		_, h := c.Size()
-		panel := ui.Column(c.Key("peek")).Absolute().Top(6).Width(a.sidebarW()).Height(h-12).
+		sw := a.sidebarW()
+		if a.peekPinned {
+			// Kept inside the window, at least minH tall, its foot at the
+			// window's as the top bar drags it down.
+			minH := min(h-12, 320)
+			a.peekDY = max(0, min(a.peekDY, h-12-minH))
+			if room := max(0, w-12-sw); a.prefs.SidebarLeft {
+				a.peekDX = max(0, min(a.peekDX, room))
+			} else {
+				a.peekDX = max(-room, min(a.peekDX, 0))
+			}
+		}
+		panel := ui.Column(c.Key("peek")).Absolute().Top(6+a.peekDY).Width(sw).Height(h-12-a.peekDY).
 			Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
-			Draw(func(p *ui.Painter, r ui.Rect) { look.paint(p, r, 12, false) }).
 			Shadow(0, 8, 24, 0, floatShadow(t)).Clip()
 		target := float32(0)
 		if a.peek {
@@ -581,10 +597,10 @@ func (a *App) peekSidebar(c *ui.Context) {
 		v := panel.Animate("in", target, 150*time.Millisecond)
 		offset := (a.sidebarW() + 24) * (1 - v)
 		if a.prefs.SidebarLeft {
-			panel.Left(6)
+			panel.Left(6 + a.peekDX)
 			offset = -offset
 		} else {
-			panel.Right(6)
+			panel.Right(6 - a.peekDX)
 		}
 		panel.Translate(offset, 0).Hidden(v < 0.01 && !a.peek)
 		panel.Children(func() { a.sidebar(c, true) })
@@ -666,14 +682,14 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32) {
 			ui.Text(c, i18n.T("文档无法打开")).FontSize(18).FontWeight(600)
 			ui.Text(c, d.loadErr.Error()).FontSize(13).TextColor(t.Danger).MaxWidth(460).TextAlign(ui.Center)
 			ui.Row(c).Gap(12).Wrap().Justify(ui.Center).Children(func() {
-				if ui.PrimaryButton(c.Key("load-err-reload"), i18n.T("重新载入")).Clicked() {
+				if chrome.PrimaryButton(c.Key("load-err-reload"), i18n.T("重新载入")).Clicked() {
 					a.activateDocument(d)
 					a.reload()
 				}
-				if ui.Button(c.Key("load-err-reveal"), i18n.T("在文件管理器中显示文档")).Clicked() {
+				if chrome.Button(c.Key("load-err-reveal"), i18n.T("在文件管理器中显示文档")).Clicked() {
 					a.revealIn(d.space, d.rel)
 				}
-				if ui.Button(c.Key("load-err-close"), i18n.T("关闭文档")).Clicked() {
+				if chrome.Button(c.Key("load-err-close"), i18n.T("关闭文档")).Clicked() {
 					a.activateDocument(d)
 					a.closeShownDoc()
 				}
@@ -860,7 +876,7 @@ func centeredTitle(c *ui.Context, bar, start, end ui.Element, content func()) {
 	clearance := min(b.W/2-from, to-b.W/2)
 	title := ui.Row(c.Key("centered-title")).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Clip()
 	if clearance >= 12 {
-		title.LeftPercent(50).TranslatePercent(-50, 0).Width(2 * clearance)
+		title.Left(b.W/2 - clearance).Width(2 * clearance)
 	} else {
 		title.Left(from).Width(max(0, to-from))
 	}
@@ -948,7 +964,7 @@ func (a *App) address(c *ui.Context) {
 			}
 		}
 		ui.Column(c).MinWidth(0).Shrink(1).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, path.Base(a.doc.rel)).FontSize(15).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
+			ui.Text(c, path.Base(a.doc.rel)).FontSize(13).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
 			breadcrumb := a.doc.space.Name
 			if dir := path.Dir(a.doc.rel); dir != "." {
 				breadcrumb += " / " + strings.ReplaceAll(dir, "/", " / ")
@@ -984,7 +1000,7 @@ const sourceApplyDelay = 300 * time.Millisecond
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string, disabled bool) ui.Element {
 	return quietButton(c, key, func(b ui.Element) ui.Element {
 		return b.Size(30, 30).Padding(0).Center().Label(label).Tooltip(tip).Disabled(disabled).
-			Children(func() { ui.Icon(c, icon).FontSize(16) })
+			Children(func() { ui.Icon(c, icon).FontSize(15) })
 	})
 }
 
@@ -1063,7 +1079,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 				if sp != nil {
 					ui.Row(c).WidthPercent(100).Justify(ui.Center).AlignItems(ui.Center).Gap(20).Children(func() {
 						a.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 34, t.Accent)
-						ui.Text(c, sp.Name).FontSize(24).FontWeight(600).SingleLine().MinWidth(0)
+						ui.Text(c, sp.Name).FontSize(20).FontWeight(600).SingleLine().MinWidth(0)
 					})
 				}
 				switch {
@@ -1074,11 +1090,11 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 							ui.Text(c, i18n.T("读取空间文件夹失败")+" "+a.treeErr.Error()).FontSize(13).TextColor(t.Danger).MaxWidth(400).TextAlign(ui.Center)
 						})
 						ui.Row(c).Gap(8).Justify(ui.Center).Children(func() {
-							if ui.PrimaryButton(c.Key("empty-tree-retry"), i18n.T("重试读取")).Clicked() {
+							if chrome.PrimaryButton(c.Key("empty-tree-retry"), i18n.T("重试读取")).Clicked() {
 								a.refreshTree()
 							}
 							if sp != nil && !sp.IsExternal() {
-								if ui.Button(c.Key("empty-tree-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
+								if chrome.Button(c.Key("empty-tree-reveal"), i18n.T("在文件管理器中显示")).Clicked() {
 									revealDir(sp.Root)
 								}
 							}
@@ -1094,22 +1110,22 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 				}
 				ui.Row(c).WidthPercent(100).Justify(ui.Center).Gap(12).Wrap().Children(func() {
 					if sp.IsExternal() {
-						if ui.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Tooltip(i18n.T("打开文件") + " (" + combo(ui.Cmd, ui.KeyO).Label() + ")").Clicked() {
+						if chrome.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Tooltip(i18n.T("打开文件") + " (" + combo(ui.Cmd, ui.KeyO).Label() + ")").Clicked() {
 							activate()
 							a.chooseExternalFiles()
 						}
 					} else {
-						if ui.PrimaryButton(c.Key("empty-new"), i18n.T("新建文档")).Tooltip(a.withKey(i18n.T("新建文档"), "new-doc")).Clicked() {
+						if chrome.PrimaryButton(c.Key("empty-new"), i18n.T("新建文档")).Tooltip(a.withKey(i18n.T("新建文档"), "new-doc")).Clicked() {
 							activate()
 							a.newDoc("")
 						}
 						// A whiteboard is the other kind of page a space starts with.
-						if ui.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.withKey(i18n.T("新建白板"), "new-board")).Clicked() {
+						if chrome.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.withKey(i18n.T("新建白板"), "new-board")).Clicked() {
 							activate()
 							a.newWhiteboard("")
 						}
 					}
-					if ui.Button(c.Key("empty-palette"), i18n.T("命令栏")).Tooltip(a.withKey(i18n.T("命令栏"), "palette")).Clicked() {
+					if chrome.Button(c.Key("empty-palette"), i18n.T("命令栏")).Tooltip(a.withKey(i18n.T("命令栏"), "palette")).Clicked() {
 						activate()
 						a.openPalette()
 						if a.split != nil {

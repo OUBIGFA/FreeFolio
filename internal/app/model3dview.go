@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
@@ -244,6 +245,7 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 	w.now = c.Now()
 	c.Root().Font(mf.host.interfaceFont())
 	t := c.Theme()
+	c.Root().Background(t.Background)
 	bar := c.TitleBar()
 	headerH := max(52, bar.Height)
 	if hasAppWindowControls() {
@@ -275,7 +277,7 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 		ui.Column(c.Key("model3d-body")).Grow(1).MinHeight(0).Padding(12, 16, 16, 16).Gap(12).Children(func() {
 			ui.Row(c.Key("model3d-toolbar")).Gap(8).Wrap().AlignItems(ui.Center).DragWindow().Children(func() {
 				button := func(key, label string, fn func()) {
-					if ui.Button(c.Key(key), i18n.T(label)).Disabled(w.model == nil).Clicked() {
+					if chrome.Button(c.Key(key), i18n.T(label)).Disabled(w.model == nil).Clicked() {
 						fn()
 						mf.render(w)
 					}
@@ -284,11 +286,11 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 				button("zoom-out", "缩小", func() { w.view.Distance = math.Min(12, w.view.Distance/.85) })
 				button("reset", "复位视角", resetView)
 				wire := w.view.Wireframe
-				if ui.Checkbox(c.Key("wireframe"), &wire, i18n.T("线框")).Disabled(w.model == nil).Changed() {
+				if chrome.InlineSwitch(c.Key("wireframe"), &wire, i18n.T("线框")).Disabled(w.model == nil).Changed() {
 					w.view.Wireframe = wire
 					mf.render(w)
 				}
-				if ui.Button(c.Key("export"), i18n.T("导出 3D 文件")).Disabled(len(w.data) == 0 || w.exporting).Clicked() {
+				if chrome.Button(c.Key("export"), i18n.T("导出 3D 文件")).Disabled(len(w.data) == 0 || w.exporting).Clicked() {
 					mf.export(w)
 				}
 			})

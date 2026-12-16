@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -13,7 +14,7 @@ import (
 // spaceNameField occupies the title's original bounds. Enter or blur
 // commits a nonempty name; Escape restores the saved name.
 func (a *App) spaceNameField(c *ui.Context, f *spaceForm) {
-	in := ui.TextInput(c.Key("space-name"), &f.name).Grow(1).MinWidth(0).Height(30).
+	in := chrome.TextInput(c.Key("space-name"), &f.name).Grow(1).MinWidth(0).Height(30).
 		Margin(0, 0, 0, 8).Padding(4, 0).FontSize(13).FontWeight(600).Radius(8).
 		Background(field(c.Theme())).Border(0, ui.Transparent).AutoFocus().Label(i18n.T("空间名称"))
 	if !f.focused {
@@ -89,7 +90,7 @@ func (a *App) spaceDraft(c *ui.Context, f *spaceForm) {
 			}
 			pickerAnchor = icon
 
-			name := ui.TextInput(c.Key("space-name"), &f.name).Grow(1).MinWidth(0).Height(fieldH).Padding(0, 4).FontSize(13).
+			name := chrome.TextInput(c.Key("space-name"), &f.name).Grow(1).MinWidth(0).Height(fieldH).Padding(0, 4).FontSize(13).
 				Placeholder(i18n.T("空间名称")).Label(i18n.T("名称")).AutoFocus().Background(ui.Transparent).Border(0, ui.Transparent)
 			if name.Submitted() {
 				a.submitSpace()
@@ -132,7 +133,7 @@ func (a *App) spaceDraft(c *ui.Context, f *spaceForm) {
 
 		ui.Spacer(c)
 		blank := strings.TrimSpace(f.name) == ""
-		if ui.PrimaryButton(c.Key("space-submit"), i18n.T("创建空间")).Height(fieldH).Radius(fieldR).FontSize(13).
+		if chrome.PrimaryButton(c.Key("space-submit"), i18n.T("创建空间")).Height(fieldH).Radius(fieldR).FontSize(13).
 			Tooltip("Enter").Disabled(blank).Clicked() {
 			a.submitSpace()
 		}

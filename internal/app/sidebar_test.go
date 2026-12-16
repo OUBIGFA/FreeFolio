@@ -162,7 +162,7 @@ func TestSidebarWidthAndPinning(t *testing.T) {
 	if !a.peek {
 		t.Fatal("briefly leaving the floating panel made it disappear")
 	}
-	if err := tt.Click("固定侧边栏"); err != nil {
+	if err := tt.Click("停靠侧边栏"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
@@ -580,5 +580,73 @@ func TestFolderHoverPinFixesFolderAtTopOfList(t *testing.T) {
 	sp.Renamed("Zulu", "Yankee")
 	if !sp.IsTopFolder("Yankee") {
 		t.Fatal("rename lost the fixed folder")
+	}
+}
+
+// Pinned, the floating sidebar stays as the pointer leaves, moves by its top
+// bar and shows the note list in place; unpinned it comes and goes again.
+func TestFloatingSidebarPin(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.Click("收起侧边栏")
+	tt.Advance(time.Second)
+	tt.Move(1197, 400)
+	tt.Move(1020, 400)
+	tt.Advance(time.Second)
+	if err := tt.Click("固定悬浮侧边栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(500, 400)
+	tt.Advance(time.Second)
+	if !a.peekPinned || !a.peek || !tt.HasText("Journal") {
+		t.Fatal("pinned floating sidebar closed as the pointer left")
+	}
+	pin, ok := tt.Find("取消固定")
+	if !ok {
+		t.Fatal("no unpin button")
+	}
+	x, y := pin.X+120, pin.Y+pin.H/2
+	tt.Press(x, y)
+	tt.Move(x-300, y+40)
+	tt.Frame()
+	tt.Release(x-300, y+40)
+	tt.Frame()
+	moved, _ := tt.Find("取消固定")
+	if a.peekDX != -300 || a.peekDY != 40 || moved.X != pin.X-300 || moved.Y != pin.Y+40 {
+		t.Fatalf("dragging the top bar: offset %v,%v button %+v -> %+v", a.peekDX, a.peekDY, pin, moved)
+	}
+	tt.Press(moved.X+120, moved.Y)
+	tt.Move(moved.X+120-5000, moved.Y-5000)
+	tt.Frame()
+	tt.Release(moved.X+120-5000, moved.Y-5000)
+	tt.Frame()
+	if room := a.winW - 12 - a.sidebarW(); a.peekDX != -room || a.peekDY != 0 {
+		t.Fatalf("dragged out of the window: %v,%v", a.peekDX, a.peekDY)
+	}
+	// The rail's note list opens in the pinned panel, not by docking it.
+	a.navigation.listMode = true
+	a.navigationAction("notes")
+	tt.Frame()
+	if !a.folded() || !a.peekPinned || !tt.HasText("搜索当前列表") {
+		t.Fatal("note list left the pinned floating sidebar")
+	}
+	if err := tt.Click("取消固定"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(500, 400)
+	tt.Advance(time.Second)
+	if a.peekPinned || a.peek || a.peekDX != 0 || a.peekDY != 0 {
+		t.Fatal("unpinned sidebar did not return to its edge and hide")
+	}
+	tt.Move(1197, 400)
+	tt.Move(1020, 400)
+	tt.Advance(time.Second)
+	tt.Click("固定悬浮侧边栏")
+	tt.Frame()
+	if err := tt.Click("停靠侧边栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if a.folded() || a.peekPinned {
+		t.Fatal("docking kept the floating pin")
 	}
 }

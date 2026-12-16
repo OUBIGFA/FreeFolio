@@ -17,6 +17,7 @@ var boardToolIcons = map[BoardTool]string{ToolHand: "hand", ToolSelect: "selecti
 
 // Compact icons keep at least a one-pixel stroke at the board's normal zoom.
 const boardCompactIconSize = 16
+const boardToolSize = 28
 
 func boardIcon(name string) *ui.SVG {
 	if value, ok := boardIcons.Load(name); ok {
@@ -50,17 +51,17 @@ func boardScaledIcon(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, 
 
 func boardIconButton(c *ui.Context, key, name, label string, active bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(32, 32).Center().Radius(8).Focusable().Label(label).Tooltip(label)
+	b := ui.ButtonBase(c.Key(key)).Size(boardToolSize, boardToolSize).Center().Radius(6).Focusable().Label(label).Tooltip(label)
 	ink := t.Text
 	if active {
 		b.Background(t.Accent.Alpha(.14))
 		ink = t.Accent
-	} else if b.Hovered() {
+	} else if b.Hovered() || b.FocusVisible() {
 		b.Background(t.SurfaceHover)
 	}
 	b.Children(func() {
 		if icon := boardIcon(name); icon != nil {
-			ui.Icon(c, icon).FontSize(18).TextColor(ink)
+			ui.Icon(c, icon).FontSize(14).TextColor(ink)
 		}
 	})
 	return b

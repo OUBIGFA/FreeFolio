@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -51,7 +52,7 @@ func templatesPopover(
 				}
 
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
-					if ui.Button(c.Key("tpl-back"), i18n.T("返回")).Height(24).Padding(0, 12).Clicked() {
+					if chrome.Button(c.Key("tpl-back"), i18n.T("返回")).Height(24).Padding(0, 12).Clicked() {
 						st.EditingTemplateID = ""
 						return
 					}
@@ -59,10 +60,10 @@ func templatesPopover(
 				})
 
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.TextInput(c.Key("tpl-icon"), &st.TplIconDraft).
+					chrome.TextInput(c.Key("tpl-icon"), &st.TplIconDraft).
 						Placeholder("🚀").Label(i18n.T("图标")).
 						Width(52).Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text)
-					ui.TextInput(c.Key("tpl-name"), &st.TplNameDraft).
+					chrome.TextInput(c.Key("tpl-name"), &st.TplNameDraft).
 						Placeholder(i18n.T("模板名称（支持 {{date}}）")).Label(i18n.T("模板名称")).
 						Grow(1).MinWidth(0).Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text)
 				})
@@ -77,7 +78,7 @@ func templatesPopover(
 						}
 						ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, i18n.T("默认")+statusProp.Name).FontSize(12).TextColor(pal.TextMuted)
-							sb := ui.Button(c.Key("tpl-st"), lbl).Height(26).Padding(0, 12)
+							sb := chrome.Button(c.Key("tpl-st"), lbl).Height(26).Padding(0, 12)
 							sb.PopoverMenuButton(func(m *ui.Menu) {
 								if m.Item(i18n.T("不设置")).Checked(st.TplStatusDraft == "").Chosen() {
 									st.TplStatusDraft = ""
@@ -105,7 +106,7 @@ func templatesPopover(
 				})
 
 				ui.Row(c).Justify(ui.End).Gap(8).Children(func() {
-					if ui.PrimaryButton(c.Key("tpl-save"), i18n.T("保存模板")).Height(28).Padding(0, 20).Clicked() {
+					if chrome.PrimaryButton(c.Key("tpl-save"), i18n.T("保存模板")).Height(28).Padding(0, 20).Clicked() {
 						next := curTpl.Clone()
 						next.Name = strings.TrimSpace(st.TplNameDraft)
 						next.Icon = strings.TrimSpace(st.TplIconDraft)
@@ -214,7 +215,7 @@ func templatesPopover(
 			}
 
 			if !opts.ReadOnly {
-				if ui.PrimaryButton(c.Key("tpl-new"), "+ "+i18n.T("新建模板")).Height(28).Padding(0, 20).Clicked() {
+				if chrome.PrimaryButton(c.Key("tpl-new"), "+ "+i18n.T("新建模板")).Height(28).Padding(0, 20).Clicked() {
 					nt := database.Template{
 						ID:   "tpl_" + database.NewID()[:6],
 						Name: i18n.T("新记录模板") + " {{date}}",

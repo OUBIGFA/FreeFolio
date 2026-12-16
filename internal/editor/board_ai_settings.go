@@ -143,14 +143,9 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		pad, colGap, sectionGap = 12, 12, 12
 	}
 	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
-		popup.Width(width).Radius(16).Background(ins.shellBg).Border(1, st.border).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).Clip()
+		popup.Width(width).Radius(10).Background(ins.shellBg).Border(1, st.border).Shadow(0, 6, 20, 0, floatShadow(ins.dark)).Clip()
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
-			// Elevated header bar: role identity, quiet inline rename, view switch, pin, close.
-			hdrPadV := float32(12)
-			if winH < 600 {
-				hdrPadV = 8
-			}
-			ui.Row(c.Key("settings-heading")).WidthPercent(100).Background(ins.cardBg).Padding(hdrPadV, pad).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("settings-heading")).WidthPercent(100).Padding(8, pad, 0, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 				drag("settings-drag", func() {
 					if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
 						ui.Icon(c, icon).FontSize(16).TextColor(st.activeInk).Shrink(0)
@@ -211,7 +206,6 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					s.panel = false
 				}
 			})
-			ui.Box(c).Height(1).WidthPercent(100).Background(st.divider)
 			body := ui.Column(c.Key("settings-body")).WidthPercent(100).Padding(pad, pad, pad, pad).Gap(sectionGap)
 			body.Children(func() {
 				if s.parameterView {
@@ -227,7 +221,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					if winH < 600 {
 						barPadV, barPadH = 8, 12
 					}
-					bar := ui.Column(c.Key("settings-identity")).WidthPercent(100).Background(ins.cardBg).Radius(12).Padding(barPadV, barPadH).Gap(8)
+					bar := ui.Column(c.Key("settings-identity")).WidthPercent(100).Background(ins.cardBg).Radius(8).Padding(barPadV, barPadH).Gap(8)
 					bar.Children(func() {
 						if hasModel {
 							h := float32(aiFieldHeight)
@@ -303,10 +297,8 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					}
 				}
 			})
-			// Elevated action footer with clear primary/secondary/quiet hierarchy.
 			if !s.parameterView && aiRunnableRole(n.Role) && winH >= 600 {
-				ui.Box(c).Height(1).WidthPercent(100).Background(st.divider)
-				ui.Row(c.Key("settings-footer")).WidthPercent(100).Background(ins.cardBg).Padding(12, pad).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("settings-footer")).WidthPercent(100).Padding(0, pad, 12, pad).AlignItems(ui.Center).Children(func() {
 					b.aiRunControls(c, o, id)
 				})
 			}

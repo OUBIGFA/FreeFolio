@@ -10,7 +10,7 @@ import (
 // Repeatedly squeezing a media-heavy canvas forces expensive GPU presentation
 // during every sidebar animation frame. Keep its viewport and switch once.
 func (ob *qaState) oneBotMotion() time.Duration {
-	if ob.dragging || ob.resizing {
+	if ob.dragging || ob.resizing || ob.host.layoutResizing() {
 		return 0
 	}
 	if ob.host.boardOnScreen() {

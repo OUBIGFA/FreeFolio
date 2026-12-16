@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -34,16 +35,16 @@ func (b *Board) aiErrorDialog(c *ui.Context, o BoardOptions) {
 		}
 		ui.Row(c).Gap(12).Children(func() {
 			if s.errorNodeID != "" && !b.ReadOnly {
-				if ui.Button(c.Key("retry-error-node"), i18n.T("重试节点")).Disabled(b.AINodeRunning(s.errorNodeID)).Clicked() {
+				if chrome.Button(c.Key("retry-error-node"), i18n.T("重试节点")).Disabled(b.AINodeRunning(s.errorNodeID)).Clicked() {
 					id := s.errorNodeID
 					s.errorOpen = false
 					b.RunAI([]string{id}, false, true, o)
 				}
 			}
-			if ui.Button(c.Key("copy-error"), i18n.T("复制完整错误")).Clicked() {
+			if chrome.Button(c.Key("copy-error"), i18n.T("复制完整错误")).Clicked() {
 				b.services.WriteClipboard(s.errorText)
 			}
-			if ui.Button(c.Key("close-error"), i18n.T("关闭")).Clicked() {
+			if chrome.Button(c.Key("close-error"), i18n.T("关闭")).Clicked() {
 				s.errorOpen = false
 			}
 		})

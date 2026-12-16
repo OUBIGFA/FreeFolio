@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"github.com/egoist/mygo/ui"
@@ -468,7 +469,7 @@ func (e *Editor) propsField(c *ui.Context, id, current, label string, commit fun
 	}
 	// Even padding, not a fixed height, centers the line in the box: a
 	// height of 26 left less room than the line and pushed the text down.
-	in := ui.TextInput(c.Key(id), &draft).Label(label).FontSize(13).Padding(8, 8).Grow(1).MinWidth(0)
+	in := chrome.TextInput(c.Key(id), &draft).Label(label).FontSize(13).Padding(8, 8).Grow(1).MinWidth(0)
 	was, now := ps.focused[id], in.Focused()
 	ps.focused[id] = now
 	e.quietField(c, in, now, 8, 8)
@@ -550,7 +551,7 @@ func (e *Editor) propertiesView(c *ui.Context) {
 		ps := e.propsState()
 		if ps.adding {
 			ui.Row(c.Key("property-new")).Height(propsRowH).Gap(12).AlignItems(ui.Center).Children(func() {
-				name := ui.TextInput(c.Key("property-new-name"), &ps.newName).Label(i18n.T("新属性名")).
+				name := chrome.TextInput(c.Key("property-new-name"), &ps.newName).Label(i18n.T("新属性名")).
 					Placeholder(i18n.T("属性名")).FontSize(13).Padding(8, 8).Width(propsKeyW).Shrink(0)
 				if !ps.focused["new"] {
 					name.Focus()

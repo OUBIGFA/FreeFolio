@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/assetlibrary"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -204,8 +205,8 @@ func (a *assetLibrary) view(c *ui.Context) {
 				}
 			}, func() { a.open = false })
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c, &a.query).Placeholder(i18n.T("按名称或标签筛选")).Label(i18n.T("按名称或标签筛选")).Grow(1).MinWidth(0)
-				ui.MenuButton(c.Key("asset-kind"), kindLabel, func(m *ui.Menu) {
+				chrome.TextInput(c, &a.query).Placeholder(i18n.T("按名称或标签筛选")).Label(i18n.T("按名称或标签筛选")).Grow(1).MinWidth(0)
+				chrome.MenuButton(c.Key("asset-kind"), kindLabel, func(m *ui.Menu) {
 					for _, v := range kindChoices {
 						if m.Item(i18n.T(v.label)).Checked(a.kind == v.id).Chosen() {
 							a.kind = v.id
@@ -214,8 +215,8 @@ func (a *assetLibrary) view(c *ui.Context) {
 				}).Label(i18n.T("类型"))
 			})
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-				ui.Checkbox(c, &a.recent, i18n.T("最近 30 天"))
-				ui.Checkbox(c, &a.duplicates, i18n.T("仅显示相同文件"))
+				chrome.InlineSwitch(c, &a.recent, i18n.T("最近 30 天"))
+				chrome.InlineSwitch(c, &a.duplicates, i18n.T("仅显示相同文件"))
 			})
 			if a.err != "" {
 				modalBanner(c, "asset-err", a.err, "danger", nil)
@@ -243,7 +244,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 					ui.Column(c).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("没有符合条件的附件")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
 						if hasFilter {
-							if ui.Button(c.Key("asset-clear-filters"), i18n.T("清除筛选")).Clicked() {
+							if chrome.Button(c.Key("asset-clear-filters"), i18n.T("清除筛选")).Clicked() {
 								a.query, a.kind, a.recent, a.duplicates = "", "", false, false
 							}
 						}
@@ -287,7 +288,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 										}
 									})
 									ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-										if ui.Button(c, i18n.T("插入")).Height(28).Disabled(!libraryCanInsert(a.host.activeDocument())).Clicked() {
+										if chrome.Button(c, i18n.T("插入")).Height(28).Disabled(!libraryCanInsert(a.host.activeDocument())).Clicked() {
 											a.host.insertLibraryAsset(a.host.activeDocument(), item.Path)
 											a.open = false
 										}
@@ -321,7 +322,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf(i18n.T("%d 个附件"), len(filtered))).FontSize(12).TextColor(t.TextMuted)
 				ui.Spacer(c)
-				if ui.Button(c, i18n.T("关闭")).Clicked() {
+				if chrome.Button(c, i18n.T("关闭")).Clicked() {
 					a.open = false
 				}
 			})

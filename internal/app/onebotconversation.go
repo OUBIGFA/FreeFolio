@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/transfer"
@@ -251,6 +252,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 						ob.pickOneBotAttachments()
 					}
 					if sp := ob.qaActiveSpace(); sp != nil && ob.host.fileLocations() == nil {
+						ob.referenceMenu(m, sp.ID)
 						if ob.activeScopeDoc(sp) != "" {
 							if m.Item(i18n.T("切换到整个空间")).Chosen() {
 								ob.scopeSpace, ob.scopeDoc = "", ""
@@ -441,7 +443,7 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 					}
 				}
 				if totalModels >= 6 {
-					ui.TextInput(c.Key("model-search"), &ob.modelPickerQuery).WidthPercent(100).Height(30).
+					chrome.TextInput(c.Key("model-search"), &ob.modelPickerQuery).WidthPercent(100).Height(30).
 						Placeholder(i18n.T("搜索模型")).Label(i18n.T("搜索模型")).AutoFocus()
 				}
 
@@ -545,7 +547,7 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 								labels[i] = reasoningLabel(v)
 							}
 							current := reasoningLabel(activeConn.Parameters.Reasoning)
-							ui.Select(c.Key("picker-reasoning"), &current, labels).Width(116).Height(26).FontSize(12).Label(i18n.T("推理强度"))
+							chrome.Select(c.Key("picker-reasoning"), &current, labels).Width(116).Height(26).FontSize(12).Label(i18n.T("推理强度"))
 							if i := slices.Index(labels, current); i >= 0 && values[i] != activeConn.Parameters.Reasoning {
 								activeConn.Parameters.Reasoning = values[i]
 								ob.host.savePrefs()

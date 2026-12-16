@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -143,7 +144,7 @@ func (a *App) unsavedPromptView(c *ui.Context) {
 				ui.Text(c, i18n.T("已关闭自动保存，如果不保存，未保存的修改将会丢失")).FontSize(13).LineHeight(1.5).TextColor(t.TextMuted)
 			})
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("discard"), i18n.T("不保存")).Clicked() {
+				if chrome.Button(c.Key("discard"), i18n.T("不保存")).Clicked() {
 					a.unsaved = unsavedPrompt{}
 					for _, d := range docs {
 						a.discardEdits(d)
@@ -153,10 +154,10 @@ func (a *App) unsavedPromptView(c *ui.Context) {
 					}
 				}
 				ui.Spacer(c)
-				if ui.Button(c.Key("cancel"), i18n.T("取消")).Clicked() {
+				if chrome.Button(c.Key("cancel"), i18n.T("取消")).Clicked() {
 					a.unsaved = unsavedPrompt{}
 				}
-				if ui.PrimaryButton(c.Key("save"), i18n.T("保存")).Clicked() {
+				if chrome.PrimaryButton(c.Key("save"), i18n.T("保存")).Clicked() {
 					a.unsaved = unsavedPrompt{}
 					if a.flushDocs(docs) && proceed != nil {
 						proceed()

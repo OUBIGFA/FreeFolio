@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -270,7 +271,7 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 // qaRoundButton is the round send or stop button beside the field.
 func qaRoundButton(c *ui.Context, key string, icon *ui.SVG, label string, disabled bool) ui.Element {
 	t := c.Theme()
-	b := ui.Box(c.Key(key)).Size(32, 32).Radius(16).Center().Focusable().Role(ui.RoleButton).Label(label).Tooltip(label).Disabled(disabled)
+	b := ui.Box(c.Key(key)).Size(28, 28).Radius(14).Center().Focusable().Role(ui.RoleButton).Label(label).Tooltip(label).Disabled(disabled)
 	fill, ink := t.Accent, t.AccentText
 	if disabled {
 		fill, ink = t.Text.Alpha(0.08), t.Text.Alpha(0.3)
@@ -301,7 +302,7 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 			ui.Column(c.Key("qa-unset-card")).WidthPercent(100).Gap(12).Padding(16, 20).Radius(12).AlignItems(ui.Center).
 				Background(t.Text.Alpha(0.03)).Border(1, t.Border).Children(func() {
 				ui.Text(c, err.Error()).FontSize(12.5).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
-				if ui.PrimaryButton(c.Key("qa-setup"), i18n.T("设置模型")).Clicked() {
+				if chrome.PrimaryButton(c.Key("qa-setup"), i18n.T("设置模型")).Clicked() {
 					ob.host.openSettings(tabAI)
 				}
 			})
@@ -363,8 +364,11 @@ func qaQuietIconAction(c *ui.Context, key string, icon *ui.SVG, label, tooltip s
 
 func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn *qaTurn) {
 	t := c.Theme()
+	// Only its entrance animates: its place and size follow the panel's
+	// width at once while the panel is dragged or the window resized.
 	qCol := ui.Column(c.Key("q")).Gap(8).AlignItems(ui.End).Transition(ui.ElementTransition{
 		Duration: 180 * time.Millisecond,
+		Colors:   true,
 		Enter:    &ui.Motion{Y: 5, Opacity: 0},
 	})
 	qCol.Children(func() {
@@ -388,10 +392,10 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 					return
 				}
 				ui.Row(c.Key("edit-actions")).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
-					if ui.Button(c.Key("edit-cancel"), i18n.T("取消")).FontSize(12).Clicked() {
+					if chrome.Button(c.Key("edit-cancel"), i18n.T("取消")).FontSize(12).Clicked() {
 						ob.cancelEditQATurn()
 					}
-					if ui.PrimaryButton(c.Key("edit-save"), i18n.T("保存并发送")).FontSize(12).Disabled(!canSave).Clicked() {
+					if chrome.PrimaryButton(c.Key("edit-save"), i18n.T("保存并发送")).FontSize(12).Disabled(!canSave).Clicked() {
 						ob.submitEditQATurn(spaceID)
 					}
 				})
@@ -582,13 +586,13 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 				ui.Text(c, qaErrorText(turn.err)).FontSize(13).LineHeight(1.45).TextColor(t.Danger).Selectable().Shrink(1).MinWidth(0)
 			})
 			ui.Row(c).Gap(12).Children(func() {
-				if chatGPTUsageLimit(turn.err) && ui.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
+				if chatGPTUsageLimit(turn.err) && chrome.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
 					ob.host.chatGPT().openChatGPTUsage()
 				}
-				if ui.Button(c.Key("retry"), i18n.T("重试")).Clicked() {
+				if chrome.Button(c.Key("retry"), i18n.T("重试")).Clicked() {
 					ob.retryQA(spaceID, turn)
 				}
-				if ob.qaReady() != nil && ui.Button(c.Key("setup"), i18n.T("设置模型")).Clicked() {
+				if ob.qaReady() != nil && chrome.Button(c.Key("setup"), i18n.T("设置模型")).Clicked() {
 					ob.host.openSettings(tabAI)
 				}
 			})

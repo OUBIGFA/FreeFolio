@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -106,7 +107,7 @@ func optionCellPopover(
 	}
 
 	ui.Column(c.Key("opt-pop")).Width(248).Gap(8).Padding(8).Children(func() {
-		in := ui.TextInput(c.Key("opt-search"), &st.EditOptionQuery).
+		in := chrome.TextInput(c.Key("opt-search"), &st.EditOptionQuery).
 			Placeholder(i18n.T("搜索或输入新选项…")).Label(i18n.T("选项搜索")).
 			Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 		if in.Submitted() {
@@ -302,7 +303,7 @@ func dateCellPopover(
 
 	ui.Column(c.Key("date-pop")).Width(272).Gap(12).Padding(8).Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			startIn := ui.TextInput(c.Key("date-start"), &st.EditDateStart).
+			startIn := chrome.TextInput(c.Key("date-start"), &st.EditDateStart).
 				Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期")).
 				Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 			if startIn.Focused() && st.EditDateEditingEnd {
@@ -316,7 +317,7 @@ func dateCellPopover(
 			}
 			if st.EditDateHasEnd {
 				ui.Text(c, "→").FontSize(12).TextColor(pal.TextMuted)
-				endIn := ui.TextInput(c.Key("date-end"), &st.EditDateEnd).
+				endIn := chrome.TextInput(c.Key("date-end"), &st.EditDateEnd).
 					Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期")).
 					Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 				if endIn.Focused() && !st.EditDateEditingEnd {
@@ -364,7 +365,7 @@ func dateCellPopover(
 		})
 
 		ui.Row(c).Gap(8).Children(func() {
-			if ui.Button(c.Key("date-today"), i18n.T("今天")).Height(26).Padding(0, 12).Clicked() {
+			if chrome.Button(c.Key("date-today"), i18n.T("今天")).Height(26).Padding(0, 12).Clicked() {
 				d := now.Format("2006-01-02")
 				st.EditDateCursor = now
 				if st.EditDateHasEnd && st.EditDateEditingEnd {
@@ -374,7 +375,7 @@ func dateCellPopover(
 				}
 				commitDate()
 			}
-			if ui.Button(c.Key("date-tomorrow"), i18n.T("明天")).Height(26).Padding(0, 12).Clicked() {
+			if chrome.Button(c.Key("date-tomorrow"), i18n.T("明天")).Height(26).Padding(0, 12).Clicked() {
 				tm := now.AddDate(0, 0, 1)
 				d := tm.Format("2006-01-02")
 				st.EditDateCursor = tm
@@ -385,7 +386,7 @@ func dateCellPopover(
 				}
 				commitDate()
 			}
-			if ui.Button(c.Key("date-nextweek"), i18n.T("下周")).Height(26).Padding(0, 12).Clicked() {
+			if chrome.Button(c.Key("date-nextweek"), i18n.T("下周")).Height(26).Padding(0, 12).Clicked() {
 				nw := now.AddDate(0, 0, 7)
 				d := nw.Format("2006-01-02")
 				st.EditDateCursor = nw
@@ -397,7 +398,7 @@ func dateCellPopover(
 				commitDate()
 			}
 			ui.Spacer(c)
-			if ui.Button(c.Key("date-clear"), i18n.T("清除")).Height(26).Padding(0, 12).Clicked() {
+			if chrome.Button(c.Key("date-clear"), i18n.T("清除")).Height(26).Padding(0, 12).Clicked() {
 				st.EditDateStart = ""
 				st.EditDateEnd = ""
 				st.EditDateHasEnd = false
@@ -437,13 +438,13 @@ func listCellPopover(
 
 	ui.Column(c.Key("list-pop")).Width(240).Gap(8).Padding(8).Children(func() {
 		ui.Row(c).Gap(8).Children(func() {
-			in := ui.TextInput(c.Key("list-add-in"), &st.EditListItemDraft).
+			in := chrome.TextInput(c.Key("list-add-in"), &st.EditListItemDraft).
 				Placeholder(i18n.T("输入名称后回车添加…")).Label(prop.Name).
 				Grow(1).MinWidth(0).Height(28).Padding(4, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 			if in.Submitted() {
 				addItem()
 			}
-			if ui.Button(c.Key("list-add-btn"), i18n.T("添加")).Height(28).Padding(0, 12).Clicked() {
+			if chrome.Button(c.Key("list-add-btn"), i18n.T("添加")).Height(28).Padding(0, 12).Clicked() {
 				addItem()
 			}
 		})
@@ -575,7 +576,7 @@ func relationCellPopover(
 			})
 		}
 
-		in := ui.TextInput(c.Key("rel-search"), &st.RelationQuery).
+		in := chrome.TextInput(c.Key("rel-search"), &st.RelationQuery).
 			Placeholder(i18n.T("搜索关联记录…")).Label(i18n.T("搜索关联记录")).
 			Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text).AutoFocus()
 

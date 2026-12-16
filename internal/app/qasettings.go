@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -32,17 +33,17 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 			if conn != nil && strings.TrimSpace(conn.Name) != "" {
 				selectorLabel = conn.Name
 			}
-			ui.MenuButton(c.Key("connections"), selectorLabel, func(m *ui.Menu) {
+			chrome.MenuButton(c.Key("connections"), selectorLabel, func(m *ui.Menu) {
 				for _, item := range ob.host.preferences().AI.Connections {
 					if m.Item(item.Name).Checked(ob.host.preferences().AI.Active == item.ID).Chosen() {
 						ob.selectAIConnection(item.ID)
 					}
 				}
 			}).Label(i18n.T("选择供应商"))
-			if ui.Button(c.Key("add"), i18n.T("添加供应商")).Clicked() {
+			if chrome.Button(c.Key("add"), i18n.T("添加供应商")).Clicked() {
 				ob.addAIConnection("openai")
 			}
-			ui.MenuButton(c.Key("presets"), i18n.T("常用服务"), func(m *ui.Menu) {
+			chrome.MenuButton(c.Key("presets"), i18n.T("常用服务"), func(m *ui.Menu) {
 				for _, preset := range agent.Presets {
 					if m.Item(preset.Name).Chosen() {
 						ob.addAIConnection(preset.ID)
@@ -58,7 +59,7 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 					tone = ""
 				}
 				settingsBadge(c, status, tone)
-				if ui.Button(c.Key("remove"), i18n.T("移除供应商")).Disabled(conn.Protocol == agent.ChatGPT && ob.host.chatGPT().busyID != "").Clicked() {
+				if chrome.Button(c.Key("remove"), i18n.T("移除供应商")).Disabled(conn.Protocol == agent.ChatGPT && ob.host.chatGPT().busyID != "").Clicked() {
 					ob.removeAIConnection()
 				}
 			}
@@ -120,44 +121,44 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 	t := c.Theme()
 	settingsGroup(c, "models-group", func() {
 		ui.Row(c.Key("models")).Padding(20, 0, 12, 0).Gap(12).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c.Key("search"), &ob.modelSearch).Grow(1).Placeholder(i18n.T("搜索模型")).Label(i18n.T("搜索模型"))
+			chrome.TextInput(c.Key("search"), &ob.modelSearch).Grow(1).Placeholder(i18n.T("搜索模型")).Label(i18n.T("搜索模型"))
 			label := i18n.T("获取模型")
 			if ob.modelsBusy {
 				label = i18n.T("获取中")
 			}
-			if ui.Button(c.Key("fetch"), label).Disabled(ob.modelsBusy || ob.modelListSettings().CheckService() != nil).Clicked() {
+			if chrome.Button(c.Key("fetch"), label).Disabled(ob.modelsBusy || ob.modelListSettings().CheckService() != nil).Clicked() {
 				ob.fetchModels()
 			}
-			if ob.modelsBusy && ui.Button(c.Key("cancel"), i18n.T("取消")).Clicked() {
+			if ob.modelsBusy && chrome.Button(c.Key("cancel"), i18n.T("取消")).Clicked() {
 				ob.cancelModelFetch()
 			}
 		})
 		ui.Row(c.Key("model-actions")).Padding(0, 0, 16, 0).Gap(12).AlignItems(ui.Center).Wrap().Children(func() {
 			ui.Text(c, ob.modelsNote()).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(100)
-			if ui.Button(c.Key("all"), i18n.T("全选")).Clicked() {
+			if chrome.Button(c.Key("all"), i18n.T("全选")).Clicked() {
 				for i := range conn.Models {
 					conn.Models[i].Enabled = true
 				}
 				ob.host.savePrefs()
 			}
-			if ui.Button(c.Key("none"), i18n.T("清空选择")).Clicked() {
+			if chrome.Button(c.Key("none"), i18n.T("清空选择")).Clicked() {
 				for i := range conn.Models {
 					conn.Models[i].Enabled = false
 				}
 				conn.Model = ""
 				ob.host.savePrefs()
 			}
-			if ui.Button(c.Key("capabilities"), i18n.T("更新模型能力")).Disabled(ob.modelsBusy || conn.Protocol == agent.ChatGPT || conn.Vendor == "" || conn.Vendor == "custom").Clicked() {
+			if chrome.Button(c.Key("capabilities"), i18n.T("更新模型能力")).Disabled(ob.modelsBusy || conn.Protocol == agent.ChatGPT || conn.Vendor == "" || conn.Vendor == "custom").Clicked() {
 				ob.fetchModelCapabilities()
 			}
 			if ob.clearModelsFor == conn.ID {
-				if ui.Button(c.Key("confirm-clear"), i18n.T("确认清空模型")).Clicked() {
+				if chrome.Button(c.Key("confirm-clear"), i18n.T("确认清空模型")).Clicked() {
 					ob.clearProviderModels()
 				}
-				if ui.Button(c.Key("cancel-clear"), i18n.T("取消")).Clicked() {
+				if chrome.Button(c.Key("cancel-clear"), i18n.T("取消")).Clicked() {
 					ob.clearModelsFor = ""
 				}
-			} else if ui.Button(c.Key("clear-models"), i18n.T("清空模型")).Disabled(len(conn.Models) == 0).Tooltip(i18n.T("移除此供应商的所有模型，保留供应商和 Key")).Clicked() {
+			} else if chrome.Button(c.Key("clear-models"), i18n.T("清空模型")).Disabled(len(conn.Models) == 0).Tooltip(i18n.T("移除此供应商的所有模型，保留供应商和 Key")).Clicked() {
 				ob.clearModelsFor = conn.ID
 			}
 		})
@@ -246,11 +247,11 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 		settingsSeparator(c)
 		ui.Row(c.Key("manual")).Padding(16, 0).Gap(16).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T("手动添加模型")).FontSize(14).Width(112).Shrink(0)
-			in := ui.TextInput(c.Key("field"), &ob.manualName).Grow(1).Placeholder(i18n.T("输入模型名称")).Label(i18n.T("输入模型名称"))
+			in := chrome.TextInput(c.Key("field"), &ob.manualName).Grow(1).Placeholder(i18n.T("输入模型名称")).Label(i18n.T("输入模型名称"))
 			if in.Submitted() {
 				ob.addManualAIModel()
 			}
-			if ui.Button(c.Key("add"), i18n.T("添加模型")).Disabled(strings.TrimSpace(ob.manualName) == "").Clicked() {
+			if chrome.Button(c.Key("add"), i18n.T("添加模型")).Disabled(strings.TrimSpace(ob.manualName) == "").Clicked() {
 				ob.addManualAIModel()
 			}
 		})
@@ -270,7 +271,7 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 			settingsSeparator(c)
 			settingRow(c, "temperature", i18n.T("温度"), "", func() {
 				custom := conn.Parameters.Temperature != nil
-				if ui.Checkbox(c.Key("custom"), &custom, i18n.T("自定义温度")).Changed() {
+				if chrome.InlineSwitch(c.Key("custom"), &custom, i18n.T("自定义温度")).Changed() {
 					if custom {
 						v := 0.7
 						conn.Parameters.Temperature = &v
@@ -304,7 +305,7 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 				labels[i] = reasoningLabel(v)
 			}
 			current := reasoningLabel(conn.Parameters.Reasoning)
-			ui.Select(c.Key("field"), &current, labels).Width(120).Label(i18n.T("推理强度"))
+			chrome.Select(c.Key("field"), &current, labels).Width(120).Label(i18n.T("推理强度"))
 			if i := slices.Index(labels, current); i >= 0 && values[i] != conn.Parameters.Reasoning {
 				conn.Parameters.Reasoning = values[i]
 				ob.host.savePrefs()
@@ -340,7 +341,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 	}
 	settingsGroup(c, "provider-config", func() {
 		formRow("name", "供应商名称", func() {
-			if ui.TextInput(c.Key("field"), &conn.Name).Grow(1).Label(i18n.T("供应商名称")).Changed() {
+			if chrome.TextInput(c.Key("field"), &conn.Name).Grow(1).Label(i18n.T("供应商名称")).Changed() {
 				ob.host.savePrefs()
 			}
 		})
@@ -359,7 +360,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				labels[i] = oneBotProtocolLabel(p)
 			}
 			current := oneBotProtocolLabel(conn.Protocol)
-			ui.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("接口协议"))
+			chrome.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("接口协议"))
 			for i, label := range labels {
 				if label == current && protocols[i] != conn.Protocol {
 					conn.Protocol = protocols[i]
@@ -383,7 +384,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 						current = labels[i]
 					}
 				}
-				ui.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("生图协议"))
+				chrome.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("生图协议"))
 				for i, label := range labels {
 					if label == current && protocols[i] != conn.MediaProtocol {
 						conn.MediaProtocol = protocols[i]
@@ -401,7 +402,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 		}
 		settingsSeparator(c)
 		formRow("address", "服务地址", func() {
-			if ui.TextInput(c.Key("field"), &conn.BaseURL).Grow(1).Placeholder("https://api.example.com/v1").Label(i18n.T("服务地址")).Changed() {
+			if chrome.TextInput(c.Key("field"), &conn.BaseURL).Grow(1).Placeholder("https://api.example.com/v1").Label(i18n.T("服务地址")).Changed() {
 				ob.cancelModelFetch()
 				ob.host.savePrefs()
 			}
@@ -413,11 +414,11 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 			if agent.IsLocal(conn.BaseURL) {
 				placeholder = i18n.T("本机服务可以不填")
 			}
-			in := ui.TextInput(c.Key("field"), &ob.keyInput).Password().Grow(1).Placeholder(placeholder).Label(i18n.T("粘贴 API Key"))
+			in := chrome.TextInput(c.Key("field"), &ob.keyInput).Password().Grow(1).Placeholder(placeholder).Label(i18n.T("粘贴 API Key"))
 			if in.Submitted() {
 				ob.saveAIKey()
 			}
-			if ui.Button(c.Key("save"), i18n.T("添加")).Disabled(strings.TrimSpace(ob.keyInput) == "").Clicked() {
+			if chrome.Button(c.Key("save"), i18n.T("添加")).Disabled(strings.TrimSpace(ob.keyInput) == "").Clicked() {
 				ob.saveAIKey()
 			}
 		})
@@ -481,7 +482,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 		formRow("key-test", "连接测试", func() {
 			if needModel {
 				ui.Text(c, i18n.T("请先在「模型」页获取或添加并勾选至少一个模型，再测试密钥")).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-				if ui.Button(c.Key("go-models"), i18n.T("前往模型页")).Shrink(0).Clicked() {
+				if chrome.Button(c.Key("go-models"), i18n.T("前往模型页")).Shrink(0).Clicked() {
 					if strings.TrimSpace(ob.keyInput) != "" {
 						_ = ob.saveAIKey()
 					}
@@ -519,7 +520,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 			if busy {
 				label = i18n.T("测试中")
 			}
-			if ui.Button(c.Key("run"), label).Disabled(busy).Shrink(0).Clicked() {
+			if chrome.Button(c.Key("run"), label).Disabled(busy).Shrink(0).Clicked() {
 				if len(ob.keys) == 0 && strings.TrimSpace(ob.keyInput) != "" {
 					if err := ob.saveAIKey(); err == nil && len(ob.keys) > 0 {
 						keys = ob.keys
@@ -547,7 +548,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 				strategies := []string{agent.KeyRoundRobin, agent.KeyRandom, agent.KeyFailover}
 				labels := []string{i18n.T("轮询"), i18n.T("随机"), i18n.T("故障转移")}
 				current := labels[max(0, slices.Index(strategies, conn.KeyStrategy))]
-				ui.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("多 Key 策略"))
+				chrome.Select(c.Key("field"), &current, labels).Grow(1).Label(i18n.T("多 Key 策略"))
 				if i := slices.Index(labels, current); i >= 0 && strategies[i] != conn.KeyStrategy {
 					conn.KeyStrategy = strategies[i]
 					ob.host.savePrefs()
@@ -651,7 +652,7 @@ func (ob *qaState) modelCapabilitiesView(c *ui.Context, m *agent.ModelInfo) {
 			ui.Row(c.Key(item.name)).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T(item.name)).FontSize(12.5).Grow(1)
 				value := strings.Join(*item.value, ", ")
-				if ui.TextInput(c.Key("field"), &value).Width(240).Placeholder("text, image, pdf").Changed() {
+				if chrome.TextInput(c.Key("field"), &value).Width(240).Placeholder("text, image, pdf").Changed() {
 					var values []string
 					for _, v := range strings.Split(value, ",") {
 						if v = strings.TrimSpace(v); v != "" {
@@ -682,7 +683,7 @@ func (ob *qaState) modelCapabilitiesView(c *ui.Context, m *agent.ModelInfo) {
 			m.Source = "user"
 			ob.host.savePrefs()
 		}
-		if m.UserOverride && ui.Button(c.Key("reset"), i18n.T("恢复自动识别")).AlignSelf(ui.Start).Clicked() {
+		if m.UserOverride && chrome.Button(c.Key("reset"), i18n.T("恢复自动识别")).AlignSelf(ui.Start).Clicked() {
 			m.UserOverride = false
 			m.Capabilities = agent.Capabilities{}
 			m.Source = ""
@@ -738,7 +739,7 @@ func (ob *qaState) oneBotImageModelPicker(c *ui.Context) {
 		}
 	}
 	settingRow(c, "image-model", i18n.T("生图模型"), note, func() {
-		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			if m.Item(i18n.T("自动")).Subtitle(i18n.T("使用首个可用的生图模型")).Checked(ai.ImageModel == nil).Chosen() {
 				ai.ImageModel = nil
 				ob.host.savePrefs()
@@ -785,7 +786,7 @@ func (ob *qaState) oneBotDefaultModelPicker(c *ui.Context) {
 		}
 	}
 	settingRow(c, "default-model", i18n.T("默认模型"), note, func() {
-		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			if m.Item(i18n.T("上次使用的模型")).Subtitle(i18n.T("不指定默认模型")).Checked(ai.DefaultModel == nil).Chosen() {
 				ai.DefaultModel = nil
 				ob.host.savePrefs()

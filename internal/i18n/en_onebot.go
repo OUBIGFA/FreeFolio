@@ -2,6 +2,9 @@ package i18n
 
 // enOneBot translates OneBot conversations, AI connections and ChatGPT sign-in.
 var enOneBot = map[string]string{
+	"参考其他空间（只读）":             "Reference another space (read-only)",
+	"跨空间读取":                  "Read from another space",
+	"正在跨空间读取":                "Reading from another space",
 	"当前修改范围不能删除、移动或新建文件夹":    "This editing scope cannot delete, move or create folders",
 	"%s 有未保存的修改，请先保存":        "%s has unsaved edits; save it first",
 	"没有保留副本，请在系统回收站中找回":      "No copy was kept; restore it from the system trash",

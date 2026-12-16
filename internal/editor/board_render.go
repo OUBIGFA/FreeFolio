@@ -274,14 +274,21 @@ func (b *Board) prepareImages(o BoardOptions) {
 }
 func (b *Board) paint(p *ui.Painter, r ui.Rect, dark bool, controls bool) {
 	b.pixelScale = p.Scale()
-	p.Fill(r, boardColor(b.Scene.AppState.ViewBackgroundColor, dark), 0)
+	background := boardColor(b.Scene.AppState.ViewBackgroundColor, dark)
+	if controls && !b.options.ImageAnnotation && strings.EqualFold(b.Scene.AppState.ViewBackgroundColor, "#ffffff") {
+		background = ui.Hex("#F2F2F5")
+		if dark {
+			background = ui.Hex("#0B0B0C")
+		}
+	}
+	p.Fill(r, background, 0)
 	if b.ShowGrid && controls {
 		step := b.Scene.AppState.GridSize * b.Zoom
 		if step > 0 {
 			for step < 16 {
 				step *= 2
 			}
-			dot := boardColor("#ced4da", dark).Alpha(0.7)
+			dot := boardColor("#141418", dark).Alpha(0.12)
 			startX := math.Mod(math.Mod(b.PanX, step)+step, step)
 			startY := math.Mod(math.Mod(b.PanY, step)+step, step)
 			for x := startX; x < float64(r.W); x += step {

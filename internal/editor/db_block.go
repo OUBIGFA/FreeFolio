@@ -7,6 +7,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
@@ -703,7 +704,7 @@ func (e *Editor) databasePickerControl(c *ui.Context, surface ui.Element, o Opti
 		panel := ui.Column(c.Key("db-picker")).Absolute().Left(x).Top(y).Width(pickerW).MaxHeight(maxH).
 			Padding(12).Gap(8)
 		e.popover(c, panel).Children(func() {
-			in := ui.TextInput(c.Key("db-pick-q"), &e.dbPickerQuery).
+			in := chrome.TextInput(c.Key("db-pick-q"), &e.dbPickerQuery).
 				Placeholder(i18n.T("搜索要关联的数据库或视图…")).Label(i18n.T("搜索要关联的数据库或视图")).
 				Height(30).Padding(8, 12).Radius(8).Background(t.Background).TextColor(t.Text).AutoFocus()
 			if in.Shortcut(0, ui.KeyEscape) {

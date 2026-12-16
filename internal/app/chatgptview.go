@@ -6,6 +6,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chatgpt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -18,13 +19,13 @@ var chatGPTMarkData []byte
 var chatGPTMark = ui.MustParseSVG(chatGPTMarkData)
 
 func chatGPTSignInButton(c *ui.Context, label string, disabled bool) ui.Element {
-	e := ui.Row(c.Key("signin")).Height(38).Padding(12, 20).Gap(12).AlignItems(ui.Center).Radius(8).Background(white).TextColor(black).Border(1, black.Alpha(0.3)).Focusable().Role(ui.RoleButton).Label(label).Cursor(ui.CursorPointer).Disabled(disabled)
+	e := ui.Row(c.Key("signin")).Height(28).Padding(0, 12).Gap(8).AlignItems(ui.Center).Radius(controlRadius).Background(white).TextColor(black).Border(1, black.Alpha(0.16)).Focusable().Role(ui.RoleButton).Label(label).Cursor(ui.CursorPointer).Disabled(disabled)
 	if e.Hovered() {
 		e.Background(ui.RGB(240, 240, 240))
 	}
 	e.Children(func() {
-		ui.Icon(c, chatGPTMark).Size(21, 21)
-		ui.Text(c, label).FontSize(14).TextColor(black).NoWrap()
+		ui.Icon(c, chatGPTMark).Size(16, 16)
+		ui.Text(c, label).FontSize(13).TextColor(black).NoWrap()
 	})
 	return e
 }
@@ -61,7 +62,7 @@ func (cg *chatGPTState) chatGPTAccountView(c *ui.Context) {
 		ui.Text(c, i18n.T("授权后，OneBot 中符合条件的请求使用你的 ChatGPT 套餐或点数；具体模型和额度由账号决定")).FontSize(12.5).TextColor(t.TextMuted).LineHeight(1.45)
 		ui.Row(c.Key("actions")).Gap(12).Wrap().Children(func() {
 			if g.busyID == id && g.cancel != nil {
-				if ui.Button(c.Key("cancel"), i18n.T("取消登录")).Clicked() {
+				if chrome.Button(c.Key("cancel"), i18n.T("取消登录")).Clicked() {
 					cg.cancelChatGPTSignIn()
 				}
 			} else {
@@ -72,14 +73,14 @@ func (cg *chatGPTState) chatGPTAccountView(c *ui.Context) {
 				if chatGPTSignInButton(c, label, g.busyID != "" || g.loading[id]).Clicked() {
 					cg.startChatGPTSignIn(false)
 				}
-				if s.Status == chatgpt.Connected && !s.Sharing && ui.Button(c.Key("consent"), i18n.T("允许使用 ChatGPT 套餐")).Disabled(g.busyID != "").Clicked() {
+				if s.Status == chatgpt.Connected && !s.Sharing && chrome.Button(c.Key("consent"), i18n.T("允许使用 ChatGPT 套餐")).Disabled(g.busyID != "").Clicked() {
 					cg.startChatGPTSignIn(true)
 				}
-				if (s.Status != chatgpt.Disconnected || s.Pending) && ui.Button(c.Key("disconnect"), i18n.T("断开 ChatGPT 连接")).Disabled(g.busyID != "").Clicked() {
+				if (s.Status != chatgpt.Disconnected || s.Pending) && chrome.Button(c.Key("disconnect"), i18n.T("断开 ChatGPT 连接")).Disabled(g.busyID != "").Clicked() {
 					cg.disconnectChatGPT(false)
 				}
 			}
-			if ui.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
+			if chrome.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
 				cg.openChatGPTUsage()
 			}
 		})
@@ -125,10 +126,10 @@ func (cg *chatGPTState) chatGPTWelcomeView(c *ui.Context) {
 		})
 		ui.Text(c, i18n.T("OneBot 中符合条件的请求将使用你的 ChatGPT 套餐或点数；你可以随时在 ChatGPT 设置中查看用量和调整此应用的限额")).FontSize(13)
 		ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
+			if chrome.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
 				cg.openChatGPTUsage()
 			}
-			if ui.Button(c.Key("ok"), i18n.T("知道了")).Clicked() {
+			if chrome.Button(c.Key("ok"), i18n.T("知道了")).Clicked() {
 				cg.host.preferences().AI.ChatGPTWelcomeSeen = true
 				cg.welcome = false
 				cg.host.savePrefs()

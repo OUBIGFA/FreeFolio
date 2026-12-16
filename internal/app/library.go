@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pinyin"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -574,7 +575,7 @@ func (lb *library) libraryTrash(c *ui.Context) {
 	ui.Row(c.Key("trash-search")).Height(34).Shrink(0).Margin(top, 20, 8, 20).Radius(controlRadius).PaddingX(16).Gap(12).
 		AlignItems(ui.Center).Background(t.Surface).Children(func() {
 		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
-		ui.TextInput(c.Key("trash-query"), &l.query).Grow(1).MinWidth(0).Height(24).Padding(0).
+		chrome.TextInput(c.Key("trash-query"), &l.query).Grow(1).MinWidth(0).Height(24).Padding(0).
 			Placeholder(i18n.T("搜索最近删除")).Label(i18n.T("搜索最近删除")).TextColor(t.Text).
 			Background(ui.Transparent).Border(0, ui.Transparent).FontSize(13).AutoFocus()
 	})

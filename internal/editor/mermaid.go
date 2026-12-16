@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
@@ -1009,6 +1010,7 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 		if !v.popup.pinned {
 			backdrop.Transition(ui.ElementTransition{
 				Duration: 150 * time.Millisecond,
+				Colors:   true,
 				Enter:    &ui.Motion{Opacity: 0},
 			})
 		}
@@ -1017,6 +1019,7 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 		if v.popup.dx == 0 && v.popup.dy == 0 {
 			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
+				Colors:   true,
 				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
 			})
 		}
@@ -1028,7 +1031,7 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 			if v.fitAll && v.zoom == 0 {
 				fitLabel = i18n.T("原始大小")
 			}
-			if ui.Button(c, fitLabel).Clicked() {
+			if chrome.Button(c, fitLabel).Clicked() {
 				if v.fitAll && v.zoom == 0 {
 					v.fitAll = false
 					v.zoom = 1
@@ -1043,17 +1046,17 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 				}
 				v.clampPan(vw, vh)
 			}
-			if ui.Button(c, "−").Label(i18n.T("缩小图表")).Clicked() {
+			if chrome.Button(c, "−").Label(i18n.T("缩小图表")).Clicked() {
 				v.zoomAt(v.scaleFor(vw, vh)/1.2, vw/2, vh/2, vw, vh)
 			}
 			ui.Text(c, fmt.Sprintf("%.0f%%", v.scaleFor(vw, vh)*100)).FontSize(12).Width(44).TextAlign(ui.Center)
-			if ui.Button(c, "+").Label(i18n.T("放大图表")).Clicked() {
+			if chrome.Button(c, "+").Label(i18n.T("放大图表")).Clicked() {
 				v.zoomAt(v.scaleFor(vw, vh)*1.2, vw/2, vh/2, vw, vh)
 			}
 			if floatingPinButton(c, "mermaid-preview-pin", v.popup.pinned).Clicked() {
 				v.popup.pinned = !v.popup.pinned
 			}
-			if ui.Button(c, i18n.T("关闭")).Tooltip(i18n.T("关闭 (Esc)")).Clicked() {
+			if chrome.Button(c, i18n.T("关闭")).Tooltip(i18n.T("关闭 (Esc)")).Clicked() {
 				v.open = false
 			}
 		})

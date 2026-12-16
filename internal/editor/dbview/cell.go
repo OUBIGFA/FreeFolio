@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -126,7 +127,7 @@ func cellViewStyled(
 				inH, inPadX, inRad = 32, 8, 6
 				inBg, inBorder = be.headerBg, be.primary
 			}
-			in := ui.TextInput(c.Key("in"), &st.EditText).Grow(1).MinWidth(0).Height(inH).Padding(4, inPadX).
+			in := chrome.TextInput(c.Key("in"), &st.EditText).Grow(1).MinWidth(0).Height(inH).Padding(4, inPadX).
 				TextColor(pal.Text).Background(inBg).Radius(inRad).Border(1, inBorder).
 				AutoFocus().Label(prop.Name)
 			if st.EditFocusPending {

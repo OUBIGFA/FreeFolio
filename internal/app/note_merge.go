@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -130,7 +131,7 @@ func (p *mergePanel) view(c *ui.Context) {
 			modalHeader(c, "merge-head", iconFile, i18n.T("合并笔记"), drag, pin, nil, func() { p.open = false })
 			ui.Scroll(c.Key("merge-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
 				modalCard(c, "merge-config").Children(func() {
-					ui.TextInput(c.Key("title"), &p.title).Label(i18n.T("新笔记标题"))
+					chrome.TextInput(c.Key("title"), &p.title).Label(i18n.T("新笔记标题"))
 					settingsSeparator(c)
 					ui.Text(c, i18n.T("合并顺序")).FontSize(13).FontWeight(600).TextColor(t.TextMuted)
 					ui.Scroll(c.Key("source-order")).MaxHeight(150).PaddingEnd(scrollbarGutter).Gap(0).Children(func() {
@@ -160,14 +161,14 @@ func (p *mergePanel) view(c *ui.Context) {
 				modalBanner(c, "merge-err", p.err, "danger", nil)
 			}
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, i18n.T("重新预览")).Clicked() {
+				if chrome.Button(c, i18n.T("重新预览")).Clicked() {
 					p.rebuild()
 				}
 				ui.Spacer(c)
-				if ui.Button(c, i18n.T("取消")).Clicked() {
+				if chrome.Button(c, i18n.T("取消")).Clicked() {
 					p.open = false
 				}
-				if ui.PrimaryButton(c, i18n.T("创建合并笔记")).Disabled(p.busy || p.err != "").Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("创建合并笔记")).Disabled(p.busy || p.err != "").Clicked() {
 					p.save()
 				}
 			})

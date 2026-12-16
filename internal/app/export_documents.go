@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/docx"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -398,7 +399,7 @@ func (x *documentExports) view(c *ui.Context) {
 			if x.busy {
 				modalBanner(c, "export-busy", i18n.T("正在导出文档"), "accent", nil)
 				ui.Row(c).Justify(ui.End).Children(func() {
-					if ui.Button(c, i18n.T("取消")).Clicked() {
+					if chrome.Button(c, i18n.T("取消")).Clicked() {
 						x.cancel.Store(true)
 					}
 				})
@@ -426,7 +427,7 @@ func (x *documentExports) view(c *ui.Context) {
 				})
 			}
 			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.Button(c, i18n.T("关闭")).Clicked() {
+				if chrome.Button(c, i18n.T("关闭")).Clicked() {
 					x.open = false
 				}
 			})

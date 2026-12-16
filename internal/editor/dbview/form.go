@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -244,12 +245,12 @@ func renderFormFillCard(
 					FontSize(13).FontWeight(500).TextColor(okFg).SingleLine().Grow(1).MinWidth(0)
 				if opts.OnOpenRecord != nil && st.FormLastRecordID != "" {
 					if rec := st.Store.Record(st.FormLastRecordID); rec != nil {
-						if ui.Button(c.Key("form-view-rec"), i18n.T("查看记录")).Height(24).Padding(0, 12).Clicked() {
+						if chrome.Button(c.Key("form-view-rec"), i18n.T("查看记录")).Height(24).Padding(0, 12).Clicked() {
 							opts.OnOpenRecord(rec, resolveCardOpenMode(view))
 						}
 					}
 				}
-				if ui.Button(c.Key("form-done-close"), i18n.T("关闭")).Height(24).Padding(0, 12).Clicked() {
+				if chrome.Button(c.Key("form-done-close"), i18n.T("关闭")).Height(24).Padding(0, 12).Clicked() {
 					st.FormSubmittedTitle = ""
 				}
 			})
@@ -279,11 +280,11 @@ func renderFormFillCard(
 
 		if !opts.ReadOnly {
 			ui.Row(c.Key("form-actions")).Gap(12).Justify(ui.End).Padding(8, 0, 0, 0).Children(func() {
-				if ui.Button(c.Key("form-reset"), i18n.T("清空")).Height(32).Padding(0, 20).Clicked() {
+				if chrome.Button(c.Key("form-reset"), i18n.T("清空")).Height(28).Padding(0, 20).Clicked() {
 					resetFormInputs(st, &fcfg, db)
 					st.FormSubmittedTitle = ""
 				}
-				if ui.PrimaryButton(c.Key("form-submit"), submitText).Height(32).Padding(0, 28).Clicked() {
+				if chrome.PrimaryButton(c.Key("form-submit"), submitText).Height(28).Padding(0, 28).Clicked() {
 					submitDatabaseForm(st, db, fcfg, fields, opts)
 				}
 			})
@@ -424,7 +425,7 @@ func renderFormFieldInput(
 			startPtr := formDraftPtr(st.FormTextDrafts, prop.ID)
 			endPtr := formDraftPtr(st.FormDateEndDrafts, prop.ID)
 			ui.Row(c.Key("ff-date:" + prop.ID)).Gap(8).AlignItems(ui.Center).Children(func() {
-				sin := ui.TextInput(c.Key("ff-ds:"+prop.ID), startPtr).
+				sin := chrome.TextInput(c.Key("ff-ds:"+prop.ID), startPtr).
 					Placeholder("YYYY-MM-DD").Label(lbl).
 					Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
 					Background(pal.Surface).Border(1, borderCol).TextColor(pal.Text).Disabled(opts.ReadOnly)
@@ -432,7 +433,7 @@ func renderFormFieldInput(
 					delete(st.FormErrors, prop.ID)
 				}
 				ui.Text(c, "–").FontSize(13).TextColor(pal.TextMuted)
-				ein := ui.TextInput(c.Key("ff-de:"+prop.ID), endPtr).
+				ein := chrome.TextInput(c.Key("ff-de:"+prop.ID), endPtr).
 					Placeholder(i18n.T("结束日期（可选）")).Label(lbl+" "+i18n.T("结束日期")).
 					Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
 					Background(pal.Surface).Border(1, pal.Border).TextColor(pal.Text).Disabled(opts.ReadOnly)
@@ -440,7 +441,7 @@ func renderFormFieldInput(
 					delete(st.FormErrors, prop.ID)
 				}
 				if !opts.ReadOnly {
-					if ui.Button(c.Key("ff-dtoday:"+prop.ID), i18n.T("今天")).Height(32).Padding(0, 16).Clicked() {
+					if chrome.Button(c.Key("ff-dtoday:"+prop.ID), i18n.T("今天")).Height(28).Padding(0, 16).Clicked() {
 						now := opts.Now
 						if now.IsZero() {
 							now = time.Now()
@@ -458,7 +459,7 @@ func renderFormFieldInput(
 			} else if prop.Type == database.PropPerson || prop.Type == database.PropFiles || prop.Type == database.PropRelation {
 				ph = i18n.T("多个条目可用逗号分隔…")
 			}
-			in := ui.TextInput(c.Key("ff-in:"+prop.ID), formDraftPtr(st.FormTextDrafts, prop.ID)).
+			in := chrome.TextInput(c.Key("ff-in:"+prop.ID), formDraftPtr(st.FormTextDrafts, prop.ID)).
 				Placeholder(ph).Label(lbl).
 				Height(34).Padding(8, 16).Radius(8).
 				Background(pal.Surface).Border(1, borderCol).TextColor(pal.Text).Disabled(opts.ReadOnly)
@@ -651,7 +652,7 @@ func renderFormBuilderCard(
 
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Text(c, i18n.T("表单标题")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
-			in := ui.TextInput(c.Key("fb-title"), &st.FormTitleDraft).
+			in := chrome.TextInput(c.Key("fb-title"), &st.FormTitleDraft).
 				Height(32).Padding(8, 16).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 			if in.Changed() || in.Submitted() {
 				next := st.FormTitleDraft
@@ -661,7 +662,7 @@ func renderFormBuilderCard(
 
 		ui.Column(c).Gap(8).Children(func() {
 			ui.Text(c, i18n.T("表单说明")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
-			in := ui.TextInput(c.Key("fb-desc"), &st.FormDescDraft).
+			in := chrome.TextInput(c.Key("fb-desc"), &st.FormDescDraft).
 				Placeholder(i18n.T("向填写者展示的说明文字…")).
 				Height(32).Padding(8, 16).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 			if in.Changed() || in.Submitted() {
@@ -673,7 +674,7 @@ func renderFormBuilderCard(
 		ui.Row(c).Gap(24).AlignItems(ui.Center).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				ui.Text(c, i18n.T("提交按钮文案")).FontSize(12.5).FontWeight(600).TextColor(pal.Text)
-				in := ui.TextInput(c.Key("fb-subtxt"), &st.FormSubmitTextDraft).
+				in := chrome.TextInput(c.Key("fb-subtxt"), &st.FormSubmitTextDraft).
 					Height(30).Padding(8, 12).Radius(8).Background(pal.Surface).TextColor(pal.Text)
 				if in.Changed() || in.Submitted() {
 					next := st.FormSubmitTextDraft

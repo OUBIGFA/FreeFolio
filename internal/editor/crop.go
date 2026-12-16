@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"image"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -147,15 +148,15 @@ func (e *Editor) cropView(c *ui.Context) {
 			}
 		})
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-			if ui.Button(c.Key("crop-reset"), i18n.T("重置")).Clicked() {
+			if chrome.Button(c.Key("crop-reset"), i18n.T("重置")).Clicked() {
 				k.x0, k.y0, k.x1, k.y1 = 0, 0, float32(iw), float32(ih)
 			}
 			ui.Box(c).Grow(1)
-			if ui.Button(c.Key("crop-cancel"), i18n.T("取消")).Tooltip(i18n.T("取消 (Esc)")).Clicked() {
+			if chrome.Button(c.Key("crop-cancel"), i18n.T("取消")).Tooltip(i18n.T("取消 (Esc)")).Clicked() {
 				k.open = false
 			}
 			whole := k.cropRect() == image.Rect(0, 0, iw, ih)
-			if ui.PrimaryButton(c.Key("crop-apply"), i18n.T("裁剪")).Disabled(whole).Clicked() {
+			if chrome.PrimaryButton(c.Key("crop-apply"), i18n.T("裁剪")).Disabled(whole).Clicked() {
 				k.open = false
 				if e.cropImage != nil {
 					e.cropImage(k.id, k.url, k.cropRect())

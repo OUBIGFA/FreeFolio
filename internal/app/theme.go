@@ -12,12 +12,10 @@ import (
 // Design tokens. Colors come from the window's theme and the active
 // space's look; nothing else in the package names a color.
 
-// Radii follow the visual-design scale (8–40): controls take the small
-// end, panels the middle and floating dialogs the large end.
 const (
-	controlRadius = 8
-	panelRadius   = 16
-	dialogRadius  = 24
+	controlRadius = 6
+	panelRadius   = 8
+	dialogRadius  = 10
 
 	// scrollbarGutter matches MyGo's default overlay scrollbar track width
 	// (ThumbWidth 6 + 3 DIP margin on each side) so scrolled content and row
@@ -146,7 +144,7 @@ func spaceEditorSurface(dark bool) (ui.Color, ui.Color, ui.Color) {
 func spaceTheme(base *ui.Theme, l spaceLook) *ui.Theme {
 	t := mixThemes(neutralTheme(false), neutralTheme(true), l.darkness)
 	t.Dark = l.Dark
-	t.Font, t.FontSize, t.ScrollbarWidth = base.Font, base.FontSize, base.ScrollbarWidth
+	t.Font, t.FontSize, t.ScrollbarWidth = base.Font, base.FontSize*13/14, base.ScrollbarWidth
 	t.Spacing = chromeSpacing
 	t.Text, t.TextMuted = l.text, l.muted
 	t.Background = l.opaqueTop()

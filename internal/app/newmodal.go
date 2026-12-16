@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/fuzzy"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -330,7 +331,7 @@ func (a *App) newModalView(c *ui.Context) {
 					}
 					head.Children(func() {
 						ui.Icon(c, iconSearch).FontSize(16).TextColor(pal.muted)
-						in := ui.TextInput(c.Key("new-modal-input"), &m.query).
+						in := chrome.TextInput(c.Key("new-modal-input"), &m.query).
 							Placeholder(i18n.T("输入名称，或选择要新建的类型…")).
 							AutoFocus().Label(i18n.T("新建")).FontSize(15).FontWeight(500).
 							TextColor(pal.text).Background(ui.Transparent).BorderWidth(0).

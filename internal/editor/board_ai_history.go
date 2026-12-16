@@ -410,7 +410,7 @@ func (b *Board) paintAIImageHistory(p *ui.Painter, e *whiteboard.Element, n *whi
 			picture := ui.Rect{X: cell.X, Y: cell.Y, W: cell.W, H: max(0, cell.H-26)}
 			draw(rel, picture)
 			strip := ui.Rect{X: cell.X, Y: cell.Y + picture.H, W: cell.W, H: cell.H - picture.H}
-			p.Fill(strip, pal.footerBg, 0)
+			p.Fill(strip, pal.cardBg, 0)
 			p.Line(cell.X, cell.Y+picture.H, cell.X+cell.W, cell.Y+picture.H, 1, pal.divider.Alpha(0.75))
 			// Corner tile badge kept clear of center image pixels.
 			if picture.W >= 64 && picture.H >= 48 {

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -316,20 +317,20 @@ func (a *App) settingsShortcuts(c *ui.Context) {
 		ui.Column(c).Grow(1).Children(func() {
 			settingsHeading(c, i18n.T("快捷键"))
 		})
-		if ui.Button(c.Key("keys-reset-all"), i18n.T("全部恢复默认")).Disabled(!hasCustom).Clicked() {
+		if chrome.Button(c.Key("keys-reset-all"), i18n.T("全部恢复默认")).Disabled(!hasCustom).Clicked() {
 			a.resetKeys("")
 			a.recording = ""
 		}
 	})
 	ui.Row(c.Key("shortcut-filter-row")).Gap(12).AlignItems(ui.Center).Children(func() {
-		ui.TextInput(c.Key("shortcut-filter"), &a.shortcutQuery).Placeholder(i18n.T("筛选快捷键")).Label(i18n.T("筛选快捷键")).Grow(1).MinWidth(0)
+		chrome.TextInput(c.Key("shortcut-filter"), &a.shortcutQuery).Placeholder(i18n.T("筛选快捷键")).Label(i18n.T("筛选快捷键")).Grow(1).MinWidth(0)
 		if a.shortcutQuery != "" {
 			if iconButton(c, "shortcut-filter-clear", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
 				a.shortcutQuery = ""
 			}
 		}
 		if hasCustom {
-			ui.Checkbox(c.Key("shortcut-custom-only"), &a.shortcutCustomOnly, i18n.T("仅显示已修改"))
+			chrome.InlineSwitch(c.Key("shortcut-custom-only"), &a.shortcutCustomOnly, i18n.T("仅显示已修改"))
 		}
 	})
 	q := strings.ToLower(strings.TrimSpace(a.shortcutQuery))
@@ -368,7 +369,7 @@ func (a *App) settingsShortcuts(c *ui.Context) {
 			settingsGroup(c, "shortcut-empty", func() {
 				ui.Column(c).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("没有匹配的快捷键")).FontSize(13).TextColor(t.TextMuted)
-					if ui.Button(c.Key("shortcut-empty-clear"), i18n.T("清除筛选")).Clicked() {
+					if chrome.Button(c.Key("shortcut-empty-clear"), i18n.T("清除筛选")).Clicked() {
 						a.shortcutQuery = ""
 						a.shortcutCustomOnly = false
 					}

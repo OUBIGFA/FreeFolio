@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
@@ -41,7 +42,15 @@ func (a *App) toggleSidebar() {
 	} else {
 		a.sidebarHidden = !a.sidebarHidden
 	}
-	a.peek = false
+	a.peek, a.peekPinned, a.peekDX, a.peekDY = false, false, 0, 0
+	a.peekLeave = time.Time{}
+}
+
+// togglePeekPin pins the floating sidebar open or, unpinned, returns it to
+// its edge, to come and go with the pointer again.
+func (a *App) togglePeekPin() {
+	a.peekPinned = !a.peekPinned
+	a.peekDX, a.peekDY = 0, 0
 	a.peekLeave = time.Time{}
 }
 
@@ -152,7 +161,7 @@ func (a *App) focusView(c *ui.Context) {
 			if a.doc == nil || a.doc.loadErr != nil {
 				ui.Column(c).Grow(1).Center().Gap(16).Children(func() {
 					ui.Text(c, i18n.T("专注模式下没有可编辑的文档")).TextColor(c.Theme().TextMuted)
-					if ui.Button(c.Key("focus-leave"), i18n.T("退出专注模式")).Clicked() {
+					if chrome.Button(c.Key("focus-leave"), i18n.T("退出专注模式")).Clicked() {
 						a.toggleFocus()
 					}
 				})

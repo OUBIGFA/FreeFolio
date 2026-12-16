@@ -15,7 +15,7 @@ const module = "github.com/OUBIGFA/FreeFolio/"
 // uiTier may import MyGo: the window, the editors and the widget and icon
 // packages they draw with. Every other package stays testable without a
 // window and usable from the CLI and MCP server.
-var uiTier = []string{"cmd/freefolio", "internal/app", "internal/editor", "internal/mindmap", "internal/solar", "resources"}
+var uiTier = []string{"cmd/freefolio", "internal/app", "internal/chrome", "internal/editor", "internal/mindmap", "internal/solar", "resources"}
 
 func within(pkg string, roots ...string) bool {
 	for _, r := range roots {

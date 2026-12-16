@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -344,7 +345,7 @@ func (b *Board) aiImageButtons(c *ui.Context, o BoardOptions, id string, flat bo
 		if flat {
 			button = boardFlatButton(c, "node-to-image", i18n.T("转为图片"), false, st).Height(26)
 		} else {
-			button = ui.Button(c.Key("node-to-image"), i18n.T("转为图片")).Height(28)
+			button = chrome.Button(c.Key("node-to-image"), i18n.T("转为图片")).Height(28)
 		}
 		if button.Clicked() {
 			b.convertNodeToImage(id, o)
@@ -356,7 +357,7 @@ func (b *Board) aiImageButtons(c *ui.Context, o BoardOptions, id string, flat bo
 		if flat {
 			button = boardFlatButton(c, "save-image-as", i18n.T("另存为"), false, st).Height(26)
 		} else {
-			button = ui.Button(c.Key("save-image-as"), i18n.T("另存为")).Height(28)
+			button = chrome.Button(c.Key("save-image-as"), i18n.T("另存为")).Height(28)
 		}
 		if button.Label(i18n.T("图片另存为")).Tooltip(i18n.T("另存当前历史图片")).Clicked() {
 			o.AI.SaveImage(rel)
@@ -372,7 +373,7 @@ func (b *Board) aiImageButtons(c *ui.Context, o BoardOptions, id string, flat bo
 				o.AI.ReplaceImage(id)
 			}
 		} else {
-			if ui.Button(c.Key("replace-node-image"), i18n.T("更换图片")).Height(28).Disabled(annotateDisabled).Clicked() {
+			if chrome.Button(c.Key("replace-node-image"), i18n.T("更换图片")).Height(28).Disabled(annotateDisabled).Clicked() {
 				o.AI.ReplaceImage(id)
 			}
 		}
@@ -386,10 +387,10 @@ func (b *Board) aiImageButtons(c *ui.Context, o BoardOptions, id string, flat bo
 		}
 		return
 	}
-	if ui.Button(c.Key("view-node-image"), i18n.T("查看图片")).Height(28).Clicked() {
+	if chrome.Button(c.Key("view-node-image"), i18n.T("查看图片")).Height(28).Clicked() {
 		b.OpenAIImage(id, false, o)
 	}
-	if ui.Button(c.Key("annotate-node-image"), i18n.T("标注图片")).Height(28).Disabled(annotateDisabled).Clicked() {
+	if chrome.Button(c.Key("annotate-node-image"), i18n.T("标注图片")).Height(28).Disabled(annotateDisabled).Clicked() {
 		b.OpenAIImage(id, true, o)
 	}
 }

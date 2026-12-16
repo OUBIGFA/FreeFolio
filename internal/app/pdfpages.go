@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfedit"
@@ -394,9 +395,9 @@ func (pp *pdfPagesState) pdfPagesView(c *ui.Context) {
 						op := pdfOps[i]
 						var b ui.Element
 						if s.op == op.id {
-							b = ui.PrimaryButton(c.Key("pdf-op-"+op.id), i18n.T(op.title))
+							b = chrome.PrimaryButton(c.Key("pdf-op-"+op.id), i18n.T(op.title))
 						} else {
-							b = ui.Button(c.Key("pdf-op-"+op.id), i18n.T(op.title))
+							b = chrome.Button(c.Key("pdf-op-"+op.id), i18n.T(op.title))
 						}
 						if b.Clicked() && !s.busy {
 							s.op, s.err = op.id, ""
@@ -411,15 +412,15 @@ func (pp *pdfPagesState) pdfPagesView(c *ui.Context) {
 			ui.Text(c, note).FontSize(12).TextColor(t.TextMuted)
 			switch s.op {
 			case pdfOpRotate, pdfOpRemove, pdfOpExtract:
-				ui.TextInput(c.Key("pdf-pages-sel"), &s.pages).Placeholder(i18n.T("页码，如 1-3, 5；留空为全部")).Label(i18n.T("页码"))
+				chrome.TextInput(c.Key("pdf-pages-sel"), &s.pages).Placeholder(i18n.T("页码，如 1-3, 5；留空为全部")).Label(i18n.T("页码"))
 			case pdfOpSplit:
-				ui.TextInput(c.Key("pdf-pages-span"), &s.span).Placeholder(i18n.T("每份页数")).Label(i18n.T("每份页数"))
+				chrome.TextInput(c.Key("pdf-pages-span"), &s.span).Placeholder(i18n.T("每份页数")).Label(i18n.T("每份页数"))
 			case pdfOpMerge:
 				label := i18n.T("选择要合并的 PDF")
 				if n := len(s.merge); n > 0 {
 					label = fmt.Sprintf(i18n.T("已选 %d 个 PDF，继续添加"), n)
 				}
-				if ui.Button(c.Key("pdf-merge-pick"), label).Clicked() {
+				if chrome.Button(c.Key("pdf-merge-pick"), label).Clicked() {
 					pp.chooseMergePDFs()
 				}
 				for i, m := range s.merge {
@@ -433,9 +434,9 @@ func (pp *pdfPagesState) pdfPagesView(c *ui.Context) {
 						key := c.Key(fmt.Sprintf("pdf-deg-%d", deg))
 						var b ui.Element
 						if s.degrees == deg {
-							b = ui.PrimaryButton(key, label)
+							b = chrome.PrimaryButton(key, label)
 						} else {
-							b = ui.Button(key, label)
+							b = chrome.Button(key, label)
 						}
 						if b.Clicked() {
 							s.degrees = deg
@@ -451,20 +452,20 @@ func (pp *pdfPagesState) pdfPagesView(c *ui.Context) {
 				case pdfOpDecrypt:
 					label = i18n.T("当前密码")
 				}
-				ui.TextInput(c.Key("pdf-pages-password"), &s.password).Password().Placeholder(label).Label(label)
+				chrome.TextInput(c.Key("pdf-pages-password"), &s.password).Password().Placeholder(label).Label(label)
 			}
 			if s.err != "" {
 				ui.Text(c, s.err).FontSize(12).TextColor(t.Danger)
 			}
 			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("pdf-pages-cancel"), i18n.T("取消")).Clicked() {
+				if chrome.Button(c.Key("pdf-pages-cancel"), i18n.T("取消")).Clicked() {
 					s.open = false
 				}
 				go_ := i18n.T("执行")
 				if s.busy {
 					go_ = i18n.T("正在处理")
 				}
-				if ui.PrimaryButton(c.Key("pdf-pages-go"), go_).Disabled(s.busy).Clicked() {
+				if chrome.PrimaryButton(c.Key("pdf-pages-go"), go_).Disabled(s.busy).Clicked() {
 					pp.runPDFPages()
 				}
 			})

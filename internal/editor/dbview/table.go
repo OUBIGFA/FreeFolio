@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -508,7 +509,7 @@ func renderColumnHeaderCell(
 			}
 
 			if renaming {
-				in := ui.TextInput(c.Key("hdr-ren"), &st.RenamingPropText).Grow(1).MinWidth(0).Height(28).
+				in := chrome.TextInput(c.Key("hdr-ren"), &st.RenamingPropText).Grow(1).MinWidth(0).Height(28).
 					Padding(4, 8).Radius(8).Background(be.cardBg).Border(1, be.primary).
 					TextColor(pal.Text).AutoFocus().Label(i18n.T("属性名称"))
 				if st.RenamingPropPending {
@@ -720,7 +721,7 @@ func renderAddRow(
 		row.Background(be.rowHover)
 	}
 	row.Children(func() {
-		inner := ui.Row(c).Absolute().Left(0).Top(0).Bottom(0).Width(200).Translate(scrollX, 0).
+		inner := ui.Row(c).Absolute().Left(scrollX).Top(0).Bottom(0).Width(200).
 			Padding(0, 24).Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		ink := be.metaInk
 		if addHovered || inner.Hovered() {

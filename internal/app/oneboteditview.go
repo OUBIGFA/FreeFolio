@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -22,7 +23,7 @@ func (ob *qaState) oneBotScopeView(c *ui.Context) {
 		if task := ob.editTask; task != nil {
 			label = oneBotScopeLabel(task.Scope)
 		}
-		ui.MenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.MenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			for _, scope := range []string{"selection", "section", "document", "documents", "new"} {
 				if m.Item(oneBotScopeLabel(scope)).Chosen() {
 					if ob.editTask != nil && ob.editTask.Running {
@@ -38,7 +39,7 @@ func (ob *qaState) oneBotScopeView(c *ui.Context) {
 			}
 		})
 		before := ob.host.preferences().AI.Direct
-		ui.Checkbox(c.Key("direct"), &ob.host.preferences().AI.Direct, i18n.T("直接修改"))
+		chrome.InlineSwitch(c.Key("direct"), &ob.host.preferences().AI.Direct, i18n.T("直接修改"))
 		if before != ob.host.preferences().AI.Direct {
 			ob.host.savePrefs()
 		}
@@ -52,14 +53,14 @@ func (ob *qaState) oneBotScopeView(c *ui.Context) {
 		value := fmt.Sprint(n)
 		ui.Combobox(c.Key("count"), &value, []string{"1", "2", "3", "4", "5"}).Width(70)
 		fmt.Sscan(value, &ob.editCount)
-		if ui.Button(c.Key("three"), i18n.T("提供三个方案")).Clicked() {
+		if chrome.Button(c.Key("three"), i18n.T("提供三个方案")).Clicked() {
 			ob.editCount = 3
 			ob.host.preferences().AI.Direct = false
 			ob.host.savePrefs()
 		}
 	})
 	if ob.editScope == "new" {
-		ui.TextInput(c.Key("new-path"), &ob.editNewPath).Placeholder("New document.md").Label(i18n.T("新文档路径"))
+		chrome.TextInput(c.Key("new-path"), &ob.editNewPath).Placeholder("New document.md").Label(i18n.T("新文档路径"))
 	}
 	if task := ob.editTask; task != nil && len(task.Targets) > 0 {
 		paths := map[string]bool{}
@@ -74,7 +75,7 @@ func (ob *qaState) oneBotScopeView(c *ui.Context) {
 		ui.Text(c, strings.Join(names, " · ")).FontSize(12).TextColor(c.Theme().TextMuted)
 	}
 	if ob.editDocumentsOpen {
-		ui.TextInput(c.Key("find-doc"), &ob.editDocQuery).Placeholder(i18n.T("搜索文档"))
+		chrome.TextInput(c.Key("find-doc"), &ob.editDocQuery).Placeholder(i18n.T("搜索文档"))
 		for _, node := range ob.host.docNodes() {
 			if !strings.Contains(strings.ToLower(node.Path), strings.ToLower(ob.editDocQuery)) {
 				continue
@@ -88,7 +89,7 @@ func (ob *qaState) oneBotScopeView(c *ui.Context) {
 				}
 			}
 		}
-		if ui.Button(c.Key("confirm-docs"), i18n.T("使用选定文档")).Clicked() {
+		if chrome.Button(c.Key("confirm-docs"), i18n.T("使用选定文档")).Clicked() {
 			ob.beginOneBotEdit("documents")
 			ob.editDocumentsOpen = false
 		}

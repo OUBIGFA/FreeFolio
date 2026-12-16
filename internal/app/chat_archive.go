@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/chatarchive"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo"
@@ -135,14 +136,14 @@ func (p *chatArchivePanel) view(c *ui.Context) {
 							}
 							ui.Text(c, detail).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(p.file)
 						})
-						if ui.Button(c, i18n.T("选择对话导出文件")).Disabled(p.busy).Shrink(0).Clicked() {
+						if chrome.Button(c, i18n.T("选择对话导出文件")).Disabled(p.busy).Shrink(0).Clicked() {
 							p.choose()
 						}
 					})
 					settingsSeparator(c)
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("导入目标空间")).FontSize(14).Grow(1).MinWidth(0)
-						ui.MenuButton(c.Key("archive-space"), targetLabel, func(m *ui.Menu) {
+						chrome.MenuButton(c.Key("archive-space"), targetLabel, func(m *ui.Menu) {
 							for _, sp := range p.host.spaces().Spaces {
 								if !sp.IsExternal() {
 									if m.Item(sp.Name).Checked(p.spaceID == sp.ID).Chosen() {
@@ -201,10 +202,10 @@ func (p *chatArchivePanel) view(c *ui.Context) {
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Spacer(c)
-				if ui.Button(c, i18n.T("关闭")).Clicked() {
+				if chrome.Button(c, i18n.T("关闭")).Clicked() {
 					p.open = false
 				}
-				if ui.PrimaryButton(c, i18n.T("确认导入")).Disabled(p.busy || len(p.items) == 0).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("确认导入")).Disabled(p.busy || len(p.items) == 0).Clicked() {
 					p.save()
 				}
 			})

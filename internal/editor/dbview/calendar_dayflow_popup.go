@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -103,7 +104,7 @@ func renderCalendarEventDetailPopover(
 				ui.Text(c, i18n.T("事件标题")).FontSize(11.5).FontWeight(500).TextColor(pal.TextMuted)
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 					if !opts.ReadOnly && tp != nil {
-						tin := ui.TextInput(c.Key("cdp-tin"), &st.CalendarDetailTitleDraft).
+						tin := chrome.TextInput(c.Key("cdp-tin"), &st.CalendarDetailTitleDraft).
 							Grow(1).MinWidth(0).Height(32).Padding(0, 16).Radius(8).
 							Background(pal.Paper).Border(1, pal.BorderStrong).TextColor(pal.Text).
 							Label(i18n.T("事件标题"))

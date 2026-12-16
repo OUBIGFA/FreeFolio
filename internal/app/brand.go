@@ -3,6 +3,7 @@ package app
 import (
 	"sync"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/resources"
 	"github.com/egoist/mygo/ui"
 )
@@ -37,7 +38,7 @@ func brand(c *ui.Context, context string, compact bool) {
 // until hovered. A toolbar of one keeps the native look wherever it sits.
 func quietButton(c *ui.Context, key string, content func(b ui.Element) ui.Element) ui.Element {
 	var b ui.Element
-	ui.Toolbar(c.Key(key+"-bar"), func() { b = content(ui.Button(c.Key(key), "")) }).Padding(0).Gap(0).Shrink(0)
+	ui.Toolbar(c.Key(key+"-bar"), func() { b = content(chrome.Button(c.Key(key), "")) }).Padding(0).Gap(0).Shrink(0)
 	return b
 }
 

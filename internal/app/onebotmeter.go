@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -304,11 +305,11 @@ func (ob *qaState) oneBotContextMeter(c *ui.Context, s *qaSession, busy, ctxClea
 
 				ui.Box(c.Key("sep")).Height(1).Background(t.Border.Alpha(0.7))
 				ui.Row(c.Key("actions")).Gap(8).Children(func() {
-					if ui.Button(c.Key("compact"), i18n.T("压缩上下文")).Grow(1).Height(28).FontSize(12).Disabled(busy || s.compacting || turns < 2).Clicked() {
+					if chrome.Button(c.Key("compact"), i18n.T("压缩上下文")).Grow(1).Height(28).FontSize(12).Disabled(busy || s.compacting || turns < 2).Clicked() {
 						ob.meterOpen = false
 						ob.compactOneBotContext(s.spaceID)
 					}
-					if ui.Button(c.Key("clear"), i18n.T("清除上下文")).Grow(1).Height(28).FontSize(12).Disabled(busy || s.compacting || ctxCleared).Clicked() {
+					if chrome.Button(c.Key("clear"), i18n.T("清除上下文")).Grow(1).Height(28).FontSize(12).Disabled(busy || s.compacting || ctxCleared).Clicked() {
 						ob.meterOpen = false
 						ob.clearOneBotContext(s.spaceID)
 					}

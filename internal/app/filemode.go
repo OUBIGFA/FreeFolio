@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -517,8 +518,10 @@ func (a *App) fileView(c *ui.Context) {
 			a.qa.toggleQA()
 		}
 	}
+	a.resized = w != a.winW
 	a.winW = w
 	a.qa.resizing = false
+	c.Root().Background(t.Background)
 	ui.Column(c.Key("file-mode")).Fill().Background(t.Background).Children(func() {
 		if f.closing && len(f.order) == 0 {
 			return
@@ -862,7 +865,7 @@ func (a *App) fileEmptyFor(c *ui.Context, activate func()) {
 	area.Children(func() {
 		ui.Image(c, brandLogo()).Size(44, 44)
 		ui.Text(c, i18n.T("没有打开的文件")).FontSize(17).FontWeight(600).TextAlign(ui.Center)
-		if ui.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Margin(8, 0, 0, 0).Clicked() {
+		if chrome.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Margin(8, 0, 0, 0).Clicked() {
 			activate()
 			a.chooseExternalFiles()
 		}

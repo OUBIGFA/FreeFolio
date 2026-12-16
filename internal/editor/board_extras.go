@@ -3,6 +3,7 @@ package editor
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -19,7 +20,7 @@ type boardSearchState struct {
 
 func (b *Board) searchPanel(c *ui.Context) {
 	s := &b.search
-	field := ui.TextInput(c.Key("board-search-input"), &s.query).Placeholder(i18n.T("搜索白板内容")).Label(i18n.T("搜索白板内容")).WidthPercent(100)
+	field := chrome.TextInput(c.Key("board-search-input"), &s.query).Placeholder(i18n.T("搜索白板内容")).Label(i18n.T("搜索白板内容")).WidthPercent(100)
 	if s.focus {
 		field.Focus()
 		s.focus = false
@@ -80,7 +81,7 @@ func (b *Board) searchPanel(c *ui.Context) {
 func (b *Board) outlinePanel(c *ui.Context, o BoardOptions) {
 	ui.Text(c, i18n.T("每行一个主题，用缩进表示子主题")).FontSize(13)
 	ui.TextArea(c.Key("board-outline-input"), &b.outline).Height(230).WidthPercent(100).Label(i18n.T("文字大纲"))
-	if ui.Button(c, i18n.T("插入思维导图")).Disabled(strings.TrimSpace(b.outline) == "" || b.ReadOnly).Clicked() {
+	if chrome.Button(c, i18n.T("插入思维导图")).Disabled(strings.TrimSpace(b.outline) == "" || b.ReadOnly).Clicked() {
 		s, err := whiteboard.OutlineScene(b.outline, boardMeasure)
 		if err != nil {
 			b.err = err

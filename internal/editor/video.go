@@ -4,6 +4,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
 	"strconv"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -133,7 +134,7 @@ func (e *Editor) videoControls(c *ui.Context) {
 				Background(pg.Scrim).Radius(8).Children(func() {
 				ui.Text(c, i18n.T("无法播放视频")).FontSize(13).TextColor(pg.OnScrim)
 				if e.openLink != nil && r.H >= 64 {
-					if ui.Button(key("open"), i18n.T("在浏览器中打开")).Clicked() {
+					if chrome.Button(key("open"), i18n.T("在浏览器中打开")).Clicked() {
 						e.openLink(s.src)
 						e.stopVideo()
 					}

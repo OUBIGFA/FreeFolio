@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/textfind"
@@ -302,7 +303,7 @@ func (e *Editor) findBox(c *ui.Context) {
 		return b
 	}
 	field := func(key, placeholder string, value *string, focus bool) ui.Element {
-		in := ui.TextInput(c.Key(key), value).Placeholder(placeholder).Label(placeholder).FontSize(14).Padding(8, 12).Grow(1).MinWidth(0)
+		in := chrome.TextInput(c.Key(key), value).Placeholder(placeholder).Label(placeholder).FontSize(14).Padding(8, 12).Grow(1).MinWidth(0)
 		if focus {
 			in.Focus()
 		}

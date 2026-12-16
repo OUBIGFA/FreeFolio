@@ -3,6 +3,7 @@ package app
 import (
 	"slices"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo"
@@ -175,14 +176,14 @@ func (w *writingPanel) view(c *ui.Context) {
 				})
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c, i18n.T("使用常用工具")).Clicked() {
+				if chrome.Button(c, i18n.T("使用常用工具")).Clicked() {
 					w.setItems([]string{"table", "code", "link", "bold"})
 				}
-				if ui.Button(c, i18n.T("清空工具栏")).Clicked() {
+				if chrome.Button(c, i18n.T("清空工具栏")).Clicked() {
 					w.setItems(nil)
 				}
 				ui.Spacer(c)
-				if ui.PrimaryButton(c, i18n.T("完成")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("完成")).Clicked() {
 					w.open = false
 				}
 			})

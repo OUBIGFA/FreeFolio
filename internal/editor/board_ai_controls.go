@@ -34,9 +34,9 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 	if theme.Dark {
 		return aiInspectorPalette{
 			chrome:          st,
-			shellBg:         theme.Background,
+			shellBg:         st.surface,
 			cardBg:          st.surface,
-			fieldBg:         theme.Background,
+			fieldBg:         st.surfaceMuted,
 			fieldHover:      st.hover,
 			fieldBorder:     st.border,
 			segActiveBg:     st.hover,
@@ -68,9 +68,9 @@ func aiCardSpacing(c *ui.Context) (padV, padH, gap float32, compact bool) {
 	case winH < 600:
 		return 8, 12, 8, true
 	case winH < 760:
-		return 12, 16, 12, false
+		return 12, 12, 8, false
 	default:
-		return 16, 16, 12, false
+		return 12, 12, 12, false
 	}
 }
 
@@ -79,26 +79,16 @@ func aiCardSpacing(c *ui.Context) (padV, padH, gap float32, compact bool) {
 func aiSettingsCard(c *ui.Context, theme *ui.Theme, key string, fill func()) {
 	ins := aiInspectorColors(theme)
 	padV, padH, gap, _ := aiCardSpacing(c)
-	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Background(ins.cardBg).Radius(12).Padding(padV, padH).Gap(gap).Children(fill)
+	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Background(ins.cardBg).Radius(8).Padding(padV, padH).Gap(gap).Children(fill)
 }
 
-// aiCardHeader renders a crisp section heading with an optional right-aligned
-// utility action (such as resetting defaults or paging) and a subtle hairline.
 func aiCardHeader(c *ui.Context, theme *ui.Theme, title string, action func()) {
 	st := boardChromeFor(theme)
-	_, winH := c.Size()
-	gap := float32(8)
-	if winH < 600 {
-		gap = 4
-	}
-	ui.Column(c.Key("hdr-" + title)).WidthPercent(100).Gap(gap).Children(func() {
-		ui.Row(c.Key("hdr-row-" + title)).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, i18n.T(title)).FontSize(13).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
-			if action != nil {
-				action()
-			}
-		})
-		ui.Box(c).Height(1).WidthPercent(100).Background(st.divider)
+	ui.Row(c.Key("hdr-row-" + title)).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Text(c, i18n.T(title)).FontSize(13).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+		if action != nil {
+			action()
+		}
 	})
 }
 

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -273,7 +274,7 @@ func (a *App) replaceView(c *ui.Context) {
 				if r.opts.Regex {
 					placeholder = i18n.T("正则表达式")
 				}
-				ui.TextInput(c.Key("replace-find"), &r.find).Grow(1).AutoFocus().Placeholder(placeholder).Label(i18n.T("查找"))
+				chrome.TextInput(c.Key("replace-find"), &r.find).Grow(1).AutoFocus().Placeholder(placeholder).Label(i18n.T("查找"))
 			})
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T("替换")).Width(36).TextColor(t.TextMuted)
@@ -281,12 +282,12 @@ func (a *App) replaceView(c *ui.Context) {
 				if r.opts.Regex {
 					placeholder = i18n.T("替换为（可用 $1 引用分组，留空即删除）")
 				}
-				ui.TextInput(c.Key("replace-with"), &r.with).Grow(1).Placeholder(placeholder).Label(i18n.T("替换为"))
+				chrome.TextInput(c.Key("replace-with"), &r.with).Grow(1).Placeholder(placeholder).Label(i18n.T("替换为"))
 			})
 			ui.Row(c.Key("replace-options")).Gap(24).AlignItems(ui.Center).PaddingStart(68).Children(func() {
-				ui.Checkbox(c.Key("replace-case"), &r.opts.CaseSensitive, i18n.T("区分大小写"))
-				ui.Checkbox(c.Key("replace-word"), &r.opts.WholeWord, i18n.T("全词匹配"))
-				ui.Checkbox(c.Key("replace-regex"), &r.opts.Regex, i18n.T("使用正则表达式"))
+				chrome.InlineSwitch(c.Key("replace-case"), &r.opts.CaseSensitive, i18n.T("区分大小写"))
+				chrome.InlineSwitch(c.Key("replace-word"), &r.opts.WholeWord, i18n.T("全词匹配"))
+				chrome.InlineSwitch(c.Key("replace-regex"), &r.opts.Regex, i18n.T("使用正则表达式"))
 			})
 			scope := 0
 			if r.everywhere {
@@ -323,10 +324,10 @@ func (a *App) replaceView(c *ui.Context) {
 					summary = fmt.Sprintf(i18n.T("%d 篇文档，共 %d 处"), len(hits), total)
 				}
 				ui.Text(c, summary).FontSize(12).TextColor(t.TextMuted).Grow(1)
-				if ui.Button(c.Key("replace-cancel"), i18n.T("取消")).Clicked() {
+				if chrome.Button(c.Key("replace-cancel"), i18n.T("取消")).Clicked() {
 					r.open = false
 				}
-				if ui.PrimaryButton(c.Key("replace-go"), i18n.T("全部替换")).Disabled(len(hits) == 0).Clicked() {
+				if chrome.PrimaryButton(c.Key("replace-go"), i18n.T("全部替换")).Disabled(len(hits) == 0).Clicked() {
 					a.replaceEverywhere()
 				}
 			})

@@ -1,7 +1,10 @@
 package app
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -137,5 +140,45 @@ func TestOneBotDividerDoubleClickRestoresDefault(t *testing.T) {
 	settle(tt)
 	if a.prefs.OneBotWidth != 0 || a.qa.shown != qaWidth {
 		t.Fatal("double-click did not restore default width")
+	}
+}
+
+// The conversation follows the panel's width in the frame it changes: a
+// slide chasing each new width trails behind the pointer.
+func TestOneBotConversationFollowsResizeAtOnce(t *testing.T) {
+	a, tt := qaApp(t, &scripted{steps: []func(agent.Request) agent.Message{reply("好的")}})
+	a.qa.open = true
+	tt.SetSize(1400, 850)
+	settle(tt)
+	question := strings.Repeat("请把这段话整理成更短的说明", 12)
+	a.qa.ask(a.state.ActiveSpace().ID, question, nil)
+	settle(tt)
+	edge, ok := tt.Find("调整 OneBot 宽度")
+	if !ok {
+		t.Fatal("missing divider")
+	}
+	x, y := edge.X+edge.W/2, edge.Y+edge.H/2
+	before, _ := tt.Find(question)
+	tt.Press(x, y)
+	tt.Move(x-120, y)
+	tt.Frame()
+	tt.Frame()
+	during, ok := tt.Find(question)
+	tt.Release(x-120, y)
+	settle(tt)
+	after, _ := tt.Find(question)
+	if !ok || during != after || during == before {
+		t.Fatalf("question lagged the drag: before %+v during %+v after %+v", before, during, after)
+	}
+	a.prefs.OneBotWidth = 900
+	settle(tt)
+	tt.SetSize(1000, 850)
+	tt.Frame()
+	docked := float32(0)
+	if !a.folded() {
+		docked = a.sidebarW()
+	}
+	if want := a.qa.oneBotWidth(docked); a.qa.shown != want {
+		t.Fatalf("panel slid after the window resized: shown %v want %v", a.qa.shown, want)
 	}
 }

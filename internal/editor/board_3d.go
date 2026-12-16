@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -98,7 +99,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 		aiPropDivider(c, o)
 		ui.Column(c.Key("3d-task-box")).WidthPercent(100).Gap(6).Children(func() {
 			ui.Text(c, fmt.Sprintf(i18n.T("已保存任务：%s，运行将继续查询"), n.Task3D.ID)).FontSize(12).TextColor(st.muted)
-			if ui.Button(c.Key("3d-clear-task"), i18n.T("清除任务并允许重新生成")).AlignSelf(ui.Start).Disabled(disabled || b.AIRunning()).Tooltip(i18n.T("再次生成可能重新计费")).Clicked() {
+			if chrome.Button(c.Key("3d-clear-task"), i18n.T("清除任务并允许重新生成")).AlignSelf(ui.Start).Disabled(disabled || b.AIRunning()).Tooltip(i18n.T("再次生成可能重新计费")).Clicked() {
 				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Task3D = nil })
 			}
 		})

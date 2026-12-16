@@ -5,6 +5,7 @@ import (
 	"slices"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -254,7 +255,7 @@ func (b *Board) groupControls(c *ui.Context, o BoardOptions) {
 			} else {
 				// This native input shares the title's screen coordinates and fixed
 				// size. Its value contains only committed IME text.
-				input := ui.TextInput(c.Key("board-group-name:"+group.ID), &b.groupNameInput).
+				input := chrome.TextInput(c.Key("board-group-name:"+group.ID), &b.groupNameInput).
 					Absolute().Left(x).Top(y).Width(max(w, 80)).Height(boardGroupHeader).
 					Padding(4, 8).FontSize(boardGroupTitleFont.Size).FontWeight(500).
 					Label(i18n.T("分组名称"))
@@ -311,7 +312,7 @@ func (b *Board) groupControls(c *ui.Context, o BoardOptions) {
 		b.groupRename = ""
 	}
 	if b.isolatedGroup != "" {
-		if ui.Button(c.Key("board-group-done"), i18n.T("完成组内编辑")).Absolute().Right(12).Top(64).Clicked() {
+		if chrome.Button(c.Key("board-group-done"), i18n.T("完成组内编辑")).Absolute().Right(12).Top(64).Clicked() {
 			b.exitGroup()
 		}
 	}

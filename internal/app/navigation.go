@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -607,7 +608,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				})
 			})
 			ui.Row(c.Key("note-list-search-row")).Gap(4).AlignItems(ui.Center).Children(func() {
-				ui.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表")).Grow(1).MinWidth(0)
+				chrome.TextInput(c.Key("search"), &p.query).Placeholder(i18n.T("搜索当前列表")).Label(i18n.T("搜索当前列表")).Grow(1).MinWidth(0)
 				if p.query != "" {
 					if iconButton(c, "clear-search", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
 						p.query = ""
@@ -745,7 +746,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				switch {
 				case hasFilter:
 					ui.Text(c, i18n.T("没有符合搜索的项目")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
-					if ui.Button(c.Key("empty-clear-filter"), i18n.T("清除筛选")).Clicked() {
+					if chrome.Button(c.Key("empty-clear-filter"), i18n.T("清除筛选")).Clicked() {
 						p.query, p.tag, p.filter = "", "", ""
 						if cur := p.host.navigationCurrent(); cur != "" {
 							p.locate(cur)
@@ -755,18 +756,18 @@ func (p *navigationPanel) view(c *ui.Context) {
 					ui.Text(c, i18n.T("当前文件夹暂无笔记")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
 					ui.Row(c).Gap(8).Wrap().Justify(ui.Center).Children(func() {
 						if canCreate {
-							if ui.PrimaryButton(c.Key("empty-folder-new"), i18n.T("新建文档")).Clicked() {
+							if chrome.PrimaryButton(c.Key("empty-folder-new"), i18n.T("新建文档")).Clicked() {
 								p.host.navigationNewDoc(p.folder)
 							}
 						}
-						if ui.Button(c.Key("empty-folder-all"), i18n.T("查看全部文件夹")).Clicked() {
+						if chrome.Button(c.Key("empty-folder-all"), i18n.T("查看全部文件夹")).Clicked() {
 							p.selectFolder("")
 						}
 					})
 				default:
 					ui.Text(c, i18n.T("此空间暂无笔记")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
 					if canCreate {
-						if ui.PrimaryButton(c.Key("empty-space-new"), i18n.T("新建文档")).Clicked() {
+						if chrome.PrimaryButton(c.Key("empty-space-new"), i18n.T("新建文档")).Clicked() {
 							p.host.navigationNewDoc("")
 						}
 					}
@@ -795,10 +796,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 			if pinned {
 				top, bottom := float32(0), float32(0)
 				if !pinnedAt(row.Index - 1) {
-					top = controlRadius
+					top = panelRadius
 				}
 				if !pinnedAt(row.Index + 1) {
-					bottom = controlRadius
+					bottom = panelRadius
 				}
 				group.Background(pinnedFill(t)).Radius(top, top, bottom, bottom)
 			}
@@ -854,20 +855,20 @@ func (p *navigationPanel) view(c *ui.Context) {
 						})
 						if !compact {
 							if item.Snippet != "" {
-								ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted).SingleLine().Opacity(0.78)
+								ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted.Alpha(0.78)).SingleLine()
 							}
 							if len(item.Tags) > 0 {
-								ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted).SingleLine().Opacity(0.72)
+								ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted.Alpha(0.72)).SingleLine()
 							}
 						}
 					})
 				}
 				if renaming {
 					filled = true
-					ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(controlRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
+					ui.Row(c.Key(item.Path)).Height(height).Padding(8, 12).AlignItems(ui.Center).Radius(panelRadius).Background(t.Accent.Alpha(.10)).Children(renderContent)
 					return
 				}
-				button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(controlRadius).Label(i18n.T("打开笔记 ") + title).Focusable().Cursor(ui.CursorPointer)
+				button := ui.ButtonBase(c.Key(item.Path)).Height(height).Padding(8, 12).Justify(ui.Start).Radius(panelRadius).Label(i18n.T("打开笔记 ") + title).Focusable().Cursor(ui.CursorPointer)
 				if sp := p.host.navigationSpace(); sp != nil {
 					button.Drag(dragged{sp.ID, item.Path})
 					if button.Dragging() {
@@ -1121,7 +1122,7 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 			modalHeader(c, "tag-edit-head", iconHash, p.tagFrom, drag, pin, nil, func() { p.tagEditing = false })
 			var nameInput ui.Element
 			modalCard(c, "tag-edit-card").Children(func() {
-				nameInput = ui.TextInput(c.Key("name"), &p.tagTo).AutoFocus().Label(i18n.T("新的标签名"))
+				nameInput = chrome.TextInput(c.Key("name"), &p.tagTo).AutoFocus().Label(i18n.T("新的标签名"))
 				ui.Text(c, i18n.T("留空移除属性标签，正文与笔记保留")).FontSize(13).TextColor(c.Theme().TextMuted)
 			})
 			applyTag := func() {
@@ -1140,10 +1141,10 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 				modalBanner(c, "tag-edit-err", p.tagError, "danger", nil)
 			}
 			ui.Row(c).Justify(ui.End).Gap(12).Children(func() {
-				if ui.Button(c, i18n.T("取消")).Clicked() {
+				if chrome.Button(c, i18n.T("取消")).Clicked() {
 					p.tagEditing = false
 				}
-				if ui.PrimaryButton(c, i18n.T("应用")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("应用")).Clicked() {
 					applyTag()
 				}
 			})

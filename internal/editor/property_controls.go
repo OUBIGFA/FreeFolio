@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
@@ -250,7 +251,7 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 	ui.PopoverBase(c.Key("property-calendar"), b, &open, func(panel ui.Element) {
 		propertyPopover(c, panel)
 		ui.Column(c).Gap(12).Children(func() {
-			input := ui.TextInput(c.Key("date-text"), &ps.query).Label(i18n.T("日期值")).Placeholder("YYYY-MM-DD").FontSize(13)
+			input := chrome.TextInput(c.Key("date-text"), &ps.query).Label(i18n.T("日期值")).Placeholder("YYYY-MM-DD").FontSize(13)
 			submit := func() {
 				if err := validatePropertyValue(e.propertyType(p), ps.query); err != "" {
 					ps.err = err
@@ -280,13 +281,13 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 				}
 			}
 			ui.Row(c).Gap(8).Children(func() {
-				if ui.Button(c, i18n.T("今天")).Clicked() {
+				if chrome.Button(c, i18n.T("今天")).Clicked() {
 					now := c.Now()
 					ps.date = time.Date(now.Year(), now.Month(), now.Day(), ps.date.Hour(), ps.date.Minute(), ps.date.Second(), ps.date.Nanosecond(), ps.date.Location())
 					e.commitPropertyValue(i, p, ps.date.Format(ps.dateLayout))
 					open = false
 				}
-				if ui.Button(c, i18n.T("清空")).Clicked() {
+				if chrome.Button(c, i18n.T("清空")).Clicked() {
 					kind := e.propertyType(p)
 					if e.setPropertyType != nil {
 						if err := e.setPropertyType(p.key, kind); err != nil {
@@ -299,7 +300,7 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 					open = false
 				}
 				ui.Spacer(c)
-				if ui.PrimaryButton(c, i18n.T("完成")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("完成")).Clicked() {
 					submit()
 				}
 			})
@@ -320,7 +321,7 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 	ui.PopoverBase(c.Key("property-tags"), anchor, &open, func(panel ui.Element) {
 		propertyPopover(c, panel)
 		ui.Column(c).Gap(8).Children(func() {
-			input := ui.TextInput(c.Key("filter"), &ps.query).Placeholder(i18n.T("搜索或新增标签")).Label(i18n.T("搜索或新增标签")).AutoFocus()
+			input := chrome.TextInput(c.Key("filter"), &ps.query).Placeholder(i18n.T("搜索或新增标签")).Label(i18n.T("搜索或新增标签")).AutoFocus()
 			query := wiki.PropertyTag(ps.query)
 			all := e.propertyTags()
 			all = slices.Clone(all)
@@ -366,7 +367,7 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 				}
 			})
 			if query != "" && !seen[strings.ToLower(query)] {
-				if ui.Button(c, fmt.Sprintf(i18n.T("添加标签 %s"), query)).Clicked() {
+				if chrome.Button(c, fmt.Sprintf(i18n.T("添加标签 %s"), query)).Clicked() {
 					e.setProperty(i, append(slices.Clone(p.values), query), true)
 					ps.query = ""
 				}
@@ -389,11 +390,11 @@ func (e *Editor) propertyListEditor(c *ui.Context, anchor ui.Element, i int, p p
 	ui.PopoverBase(c.Key("edit-item"), anchor, &open, func(panel ui.Element) {
 		propertyPopover(c, panel)
 		ui.Column(c).Gap(8).Children(func() {
-			input := ui.TextInput(c, &ps.query).Label(i18n.T("列表值")).AutoFocus()
+			input := chrome.TextInput(c, &ps.query).Label(i18n.T("列表值")).AutoFocus()
 			submitted := input.Submitted()
 			doneClicked := false
 			ui.Row(c).Justify(ui.End).Children(func() {
-				doneClicked = ui.PrimaryButton(c, i18n.T("完成")).Clicked()
+				doneClicked = chrome.PrimaryButton(c, i18n.T("完成")).Clicked()
 			})
 			if submitted || doneClicked {
 				values := slices.Clone(p.values)

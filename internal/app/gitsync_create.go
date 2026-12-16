@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -189,7 +190,7 @@ func (gs *gitUIState) gitCreateRepositoryView(c *ui.Context, id string, repo git
 					label = account.Login
 				}
 			}
-			ui.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
+			chrome.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 				for _, account := range gs.accounts {
 					if m.Item(account.Login).Checked(account.ID == cfg.Account).Chosen() {
 						cfg.Account = account.ID
@@ -206,13 +207,13 @@ func (gs *gitUIState) gitCreateRepositoryView(c *ui.Context, id string, repo git
 		selected = selected || gs.checked[id][change.Path]
 	}
 	ui.Row(c.Key("git-create-actions")).Gap(12).Wrap().Children(func() {
-		if ui.PrimaryButton(c.Key("confirm"), i18n.T("创建私有仓库并上传")).Disabled(locked || cfg.Account == "" || !selected || !gitsync.ValidRepositoryName(gs.creation.name)).Clicked() {
+		if chrome.PrimaryButton(c.Key("confirm"), i18n.T("创建私有仓库并上传")).Disabled(locked || cfg.Account == "" || !selected || !gitsync.ValidRepositoryName(gs.creation.name)).Clicked() {
 			gs.createGitRepository(id)
 		}
-		if ui.Button(c.Key("refresh"), i18n.T("重新检查待上传文件")).Disabled(locked).Clicked() {
+		if chrome.Button(c.Key("refresh"), i18n.T("重新检查待上传文件")).Disabled(locked).Clicked() {
 			gs.prepareGitRepository(id)
 		}
-		if ui.Button(c.Key("cancel"), i18n.T("取消")).Disabled(locked).Clicked() {
+		if chrome.Button(c.Key("cancel"), i18n.T("取消")).Disabled(locked).Clicked() {
 			gs.creation = nil
 		}
 	})

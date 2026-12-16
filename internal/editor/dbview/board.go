@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -1011,7 +1012,7 @@ func renderAddBoardGroupSlot(
 			Animation: &dbSpringSnappy,
 			Enter:     &ui.Motion{Scale: 0.96, Opacity: 0},
 		}).Children(func() {
-		in := ui.TextInput(c.Key("board-new-grp-in"), &st.NewGroupName).
+		in := chrome.TextInput(c.Key("board-new-grp-in"), &st.NewGroupName).
 			Placeholder(i18n.T("分组名称…")).Label(i18n.T("分组名称")).
 			Height(30).Padding(8, 12).Radius(8).Background(pal.Paper).TextColor(pal.Text).AutoFocus()
 		if st.NewGroupFocusPending {
@@ -1028,11 +1029,11 @@ func renderAddBoardGroupSlot(
 			return
 		}
 		ui.Row(c).Gap(8).Justify(ui.End).Children(func() {
-			if ui.Button(c.Key("bng-cancel"), i18n.T("取消")).Height(26).Padding(0, 12).Clicked() {
+			if chrome.Button(c.Key("bng-cancel"), i18n.T("取消")).Height(26).Padding(0, 12).Clicked() {
 				st.AddingGroup = false
 				st.NewGroupName = ""
 			}
-			if ui.PrimaryButton(c.Key("bng-ok"), i18n.T("创建")).Height(26).Padding(0, 16).Clicked() {
+			if chrome.PrimaryButton(c.Key("bng-ok"), i18n.T("创建")).Height(26).Padding(0, 16).Clicked() {
 				commit()
 			}
 		})

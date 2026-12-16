@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -45,11 +46,11 @@ func (fs *fontState) boardFontsView(c *ui.Context) {
 							if fs.progress != nil && fs.total > 0 {
 								ui.Progress(c.Key("progress"), min(1, float64(fs.progress.Load())/float64(fs.total))).Width(72)
 							}
-							if ui.Button(c.Key("cancel"), i18n.T("取消")).Clicked() && fs.cancel != nil {
+							if chrome.Button(c.Key("cancel"), i18n.T("取消")).Clicked() && fs.cancel != nil {
 								fs.cancel()
 							}
 							c.After(100 * time.Millisecond)
-						} else if ui.Button(c.Key("download"), i18n.T("下载并安装")).Disabled(fs.busy != "" || fs.loading).Clicked() {
+						} else if chrome.Button(c.Key("download"), i18n.T("下载并安装")).Disabled(fs.busy != "" || fs.loading).Clicked() {
 							fs.downloadAndInstallFont(font, true)
 						}
 					})

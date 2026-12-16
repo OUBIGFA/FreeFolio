@@ -127,3 +127,27 @@ type editProviderFunc func(context.Context, Request, func(Delta)) (Response, err
 func (f editProviderFunc) Complete(c context.Context, r Request, d func(Delta)) (Response, error) {
 	return f(c, r, d)
 }
+
+func TestSpacePathAcceptsPastedForms(t *testing.T) {
+	root := `D:\Notes Box\Example`
+	want := "04-数据库与白板/需求迭代管理.db.md"
+	for _, p := range []string{
+		`D:\Notes Box\Example\04-数据库与白板\需求迭代管理.db.md`,
+		`"D:\\Notes Box\Example\04-数据库与白板\需求迭代管理.db.md"`,
+		`D:\Notes Box\Example\04-数据库与白板\需求迭代管理.db.md`,
+		`d:/notes box//Example/04-数据库与白板/需求迭代管理.db.md`,
+		`「D:\Notes Box\Example\04-数据库与白板\需求迭代管理.db.md」`,
+	} {
+		if rel, ok := SpacePath(root, p); !ok || rel != want {
+			t.Fatalf("%s: %q %v", p, rel, ok)
+		}
+	}
+	for _, p := range []string{`D:\Notes Box\Example2\a.md`, `C:\Example\a.md`, "a.md"} {
+		if rel, ok := SpacePath(root, p); ok {
+			t.Fatalf("%s inside as %q", p, rel)
+		}
+	}
+	if rel, ok := SpacePath(`D:\Notes\`, `D:\Notes`); !ok || rel != "" {
+		t.Fatalf("root itself: %q %v", rel, ok)
+	}
+}

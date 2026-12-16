@@ -5,6 +5,7 @@ import (
 	"path"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -72,10 +73,10 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 				ui.Text(c, path.Base(n.Params.ReferenceAudio)).FontSize(12).SingleLine()
 			}
 			ui.Row(c).Gap(8).Wrap().Children(func() {
-				if o.AI != nil && o.AI.PickReferenceAudio != nil && ui.Button(c.Key("moss-reference"), i18n.T("选择参考音频")).Disabled(disabled).Clicked() {
+				if o.AI != nil && o.AI.PickReferenceAudio != nil && chrome.Button(c.Key("moss-reference"), i18n.T("选择参考音频")).Disabled(disabled).Clicked() {
 					o.AI.PickReferenceAudio(id)
 				}
-				if n.Params.ReferenceAudio != "" && ui.Button(c.Key("clear-reference"), i18n.T("使用预设音色")).Disabled(disabled).Clicked() {
+				if n.Params.ReferenceAudio != "" && chrome.Button(c.Key("clear-reference"), i18n.T("使用预设音色")).Disabled(disabled).Clicked() {
 					_ = b.SetAIReferenceAudio(id, "")
 				}
 			})
@@ -114,13 +115,13 @@ func (b *Board) aiVoiceLibrary(c *ui.Context, o BoardOptions, id string, n *whit
 					s.voice = v
 				}
 				ui.Row(c).Gap(8).Wrap().Children(func() {
-					if o.AI.UseVoice != nil && ui.Button(c.Key("voice-use"), i18n.T("使用此音色")).Disabled(disabled).Clicked() {
+					if o.AI.UseVoice != nil && chrome.Button(c.Key("voice-use"), i18n.T("使用此音色")).Disabled(disabled).Clicked() {
 						o.AI.UseVoice(id, s.voice)
 					}
-					if o.AI.PreviewVoice != nil && ui.Button(c.Key("voice-play"), i18n.T("试听")).Clicked() {
+					if o.AI.PreviewVoice != nil && chrome.Button(c.Key("voice-play"), i18n.T("试听")).Clicked() {
 						o.AI.PreviewVoice(s.voice)
 					}
-					if o.AI.DeleteVoice != nil && ui.Button(c.Key("voice-delete"), i18n.T("从音色库删除")).Tooltip(i18n.T("录音移到系统回收站，已使用此音色的白板不受影响")).Clicked() {
+					if o.AI.DeleteVoice != nil && chrome.Button(c.Key("voice-delete"), i18n.T("从音色库删除")).Tooltip(i18n.T("录音移到系统回收站，已使用此音色的白板不受影响")).Clicked() {
 						o.AI.DeleteVoice(s.voice)
 						s.voice = ""
 					}
@@ -130,8 +131,8 @@ func (b *Board) aiVoiceLibrary(c *ui.Context, o BoardOptions, id string, n *whit
 				return
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).WidthPercent(100).Children(func() {
-				ui.TextInput(c.Key("voice-name"), &s.voiceName).Placeholder(i18n.T("音色名称，如「旁白」")).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("音色名称"))
-				if ui.Button(c.Key("voice-save"), i18n.T("保存到音色库")).Disabled(disabled || strings.TrimSpace(s.voiceName) == "").Clicked() {
+				chrome.TextInput(c.Key("voice-name"), &s.voiceName).Placeholder(i18n.T("音色名称，如「旁白」")).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("音色名称"))
+				if chrome.Button(c.Key("voice-save"), i18n.T("保存到音色库")).Disabled(disabled || strings.TrimSpace(s.voiceName) == "").Clicked() {
 					name := s.voiceName
 					s.voiceErr = ""
 					o.AI.SaveVoice(id, name, func(err error) {

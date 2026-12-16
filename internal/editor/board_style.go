@@ -22,10 +22,10 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	if t.Dark {
 		return boardChrome{
 			dark:         true,
-			surface:      t.Surface,
-			surfaceMuted: t.Surface.Mix(t.Text, 0.055),
-			border:       t.Border,
-			divider:      t.Border.Alpha(0.75),
+			surface:      ui.Hex("#161618"),
+			surfaceMuted: ui.Hex("#232326"),
+			border:       ui.Hex("#29292F"),
+			divider:      t.Text.Alpha(0.08),
 			shadow:       ui.RGBA(0, 0, 0, 0.18),
 			hover:        t.SurfaceHover,
 			activeBg:     t.Accent.Alpha(0.20),
@@ -40,10 +40,10 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	// paper's gray surface.
 	return boardChrome{
 		dark:         false,
-		surface:      t.Background,
-		surfaceMuted: t.Surface,
-		border:       t.Border,
-		divider:      t.Border.Alpha(0.65),
+		surface:      ui.Hex("#FFFFFF"),
+		surfaceMuted: ui.Hex("#F2F2F5"),
+		border:       ui.Hex("#DCDCE3"),
+		divider:      t.Text.Alpha(0.08),
 		shadow:       ui.RGBA(0, 0, 0, 0.06),
 		hover:        t.SurfaceHover,
 		activeBg:     t.Accent.Alpha(0.14),
@@ -66,7 +66,7 @@ func floatShadow(dark bool) ui.Color {
 }
 
 func boardSurface(el ui.Element, st boardChrome) ui.Element {
-	return el.Background(st.surface).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(st.dark))
+	return el.Background(st.surface).Border(1, st.border).Radius(8).Shadow(0, 2, 8, 0, st.shadow)
 }
 
 func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.Rect, st boardChrome) ui.Element {
@@ -138,10 +138,10 @@ const boardStylePanelW = 248
 // boardSegmented is a row of exclusive choices on a muted track, the chosen
 // one raised on the surface, as the settings pages' segmented controls.
 func boardSegmented(c *ui.Context, key string, current *int, labels []string, st boardChrome) {
-	ui.Row(c.Key(key)).Height(32).Padding(4).Gap(4).Radius(12).Background(st.surfaceMuted).Shrink(0).Role(ui.RoleRadioGroup).Children(func() {
+	ui.Row(c.Key(key)).Height(28).Padding(2).Gap(2).Radius(8).Background(st.surfaceMuted).Shrink(0).Role(ui.RoleRadioGroup).Children(func() {
 		for i, label := range labels {
 			on := i == *current
-			item := ui.ButtonBase(c.Key(i)).Height(24).PaddingX(12).Center().Radius(8).Focusable().Role(ui.RoleRadio).Checked(on).Label(label)
+			item := ui.ButtonBase(c.Key(i)).Height(24).PaddingX(8).Center().Radius(6).Focusable().Role(ui.RoleRadio).Checked(on).Label(label)
 			ink := st.muted
 			switch {
 			case on:
@@ -163,7 +163,7 @@ func boardSectionLabel(c *ui.Context, st boardChrome, text string) {
 }
 
 func boardFlatButton(c *ui.Context, id, label string, active bool, st boardChrome) ui.Element {
-	e := ui.ButtonBase(c.Key(id)).Height(28).PaddingX(12).Center().Radius(8).Focusable().Label(label)
+	e := ui.ButtonBase(c.Key(id)).Height(26).PaddingX(8).Center().Radius(6).Focusable().Label(label)
 	textColor := st.text
 	if active {
 		e.Background(st.activeBg)
@@ -191,36 +191,30 @@ func boardSwatch(c *ui.Context, key, color, label string, active, dark bool, st 
 }
 
 type aiNodeColors struct {
-	accent, accentSoft         ui.Color
-	cardBg, headerBg, footerBg ui.Color
-	mediaBg, divider, border   ui.Color
-	ink, secondary, muted      ui.Color
-	success                    ui.Color
-	danger, dangerSoft, shadow ui.Color
+	accent, accentSoft       ui.Color
+	cardBg                   ui.Color
+	mediaBg, divider, border ui.Color
+	ink, secondary, muted    ui.Color
+	success                  ui.Color
+	danger, dangerSoft       ui.Color
 }
 
-// aiNodePalette is a node card's neutral surface system. Subtle header/footer
-// tints and 1px hairlines separate title, ports, controls, preview, and status
-// without resorting to rainbow fills or heavy frames.
 func aiNodePalette(kind string, dark bool) aiNodeColors {
 	if dark {
 		accent := ui.Hex("#5B93FF")
 		return aiNodeColors{
 			accent:     accent,
 			accentSoft: accent.Alpha(0.16),
-			cardBg:     ui.Hex("#232323"),
-			headerBg:   ui.Hex("#292929"),
-			footerBg:   ui.Hex("#262626"),
-			mediaBg:    ui.Hex("#1A1A1A"),
-			divider:    ui.Hex("#333333"),
-			border:     ui.Hex("#3A3A3A"),
+			cardBg:     ui.Hex("#161618"),
+			mediaBg:    ui.Hex("#232326"),
+			divider:    ui.Hex("#29292F"),
+			border:     ui.Hex("#29292F"),
 			ink:        ui.Hex("#EDEDED"),
 			secondary:  ui.Hex("#C8C8C8"),
 			muted:      ui.Hex("#A0A0A0"),
 			success:    ui.Hex("#22C55E"),
 			danger:     ui.Hex("#F76964"),
 			dangerSoft: ui.Hex("#F76964").Alpha(0.16),
-			shadow:     floatShadow(true),
 		}
 	}
 	accent := ui.Hex("#2563EB")
@@ -228,18 +222,15 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 		accent:     accent,
 		accentSoft: accent.Alpha(0.10),
 		cardBg:     ui.Hex("#FFFFFF"),
-		headerBg:   ui.Hex("#FAFAFA"),
-		footerBg:   ui.Hex("#FAFAFA"),
-		mediaBg:    ui.Hex("#F5F5F5"),
+		mediaBg:    ui.Hex("#F2F2F5"),
 		divider:    ui.Hex("#EBEBEB"),
-		border:     ui.Hex("#D6D6D6"),
+		border:     ui.Hex("#DCDCE3"),
 		ink:        ui.Hex("#181818"),
 		secondary:  ui.Hex("#3D3D3D"),
 		muted:      ui.Hex("#6A6A6A"),
 		success:    ui.Hex("#16A34A"),
 		danger:     ui.Hex("#D83931"),
 		dangerSoft: ui.Hex("#D83931").Alpha(0.10),
-		shadow:     floatShadow(false),
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -426,7 +427,7 @@ func (ob *qaState) oneBotRenameModelPicker(c *ui.Context) {
 		}
 	}
 	settingRow(c, "rename-model", i18n.T("任务命名模型"), note, func() {
-		ui.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			follow := ai.RenameModel == nil || ai.RenameModel.Connection == "" || ai.RenameModel.Model == ""
 			if m.Item(i18n.T("跟随对话模型")).Checked(follow).Chosen() {
 				ai.RenameModel = nil
@@ -479,7 +480,7 @@ func (ob *qaState) oneBotConversationTitleBar(c *ui.Context, spaceID string, s *
 				ob.cancelInlineRenameConversation()
 				return
 			}
-			input := ui.TextInput(c.Key("qa-task-rename-input"), &ob.renameEditText).
+			input := chrome.TextInput(c.Key("qa-task-rename-input"), &ob.renameEditText).
 				Grow(1).MinWidth(0).Height(28).Padding(4, 8).
 				Placeholder(i18n.T("输入任务名称")).Label(i18n.T("任务名称"))
 			if !ob.renameEditFocused {

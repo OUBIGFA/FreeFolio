@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -1283,7 +1284,7 @@ func renderCalendarEventTitleInput(
 	opts Options,
 	height float32,
 ) {
-	in := ui.TextInput(c.Key(key), &st.EditText).
+	in := chrome.TextInput(c.Key(key), &st.EditText).
 		Grow(1).MinWidth(0).Height(height).Padding(0, 8).Radius(8).
 		Background(pal.Paper).Border(1, pal.Accent).TextColor(pal.Text).
 		AutoFocus().Label(tp.Name)

@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -31,7 +32,7 @@ func colorRulesPopover(
 			ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, i18n.T("条件着色规则")).FontSize(13.5).FontWeight(600).TextColor(pal.Text)
 				if len(view.Colors) > 0 {
-					if ui.Button(c.Key("clr-clear"), i18n.T("清空")).Height(24).Padding(0, 12).Clicked() {
+					if chrome.Button(c.Key("clr-clear"), i18n.T("清空")).Height(24).Padding(0, 12).Clicked() {
 						saveColors(nil)
 					}
 				}
@@ -87,7 +88,7 @@ func colorRulesPopover(
 									})
 
 									// Property picker.
-									pBtn := ui.Button(c.Key("prop"), prop.Name).Height(26).Padding(0, 12)
+									pBtn := chrome.Button(c.Key("prop"), prop.Name).Height(26).Padding(0, 12)
 									pBtn.PopoverMenuButton(func(m *ui.Menu) {
 										for _, p := range db.Properties {
 											cand := p
@@ -116,7 +117,7 @@ func colorRulesPopover(
 											database.OpIsEmpty, database.OpIsNotEmpty,
 										}
 									}
-									opBtn := ui.Button(c.Key("op"), filterOpLabel(r.Op)).Height(26).Padding(0, 12)
+									opBtn := chrome.Button(c.Key("op"), filterOpLabel(r.Op)).Height(26).Padding(0, 12)
 									opBtn.PopoverMenuButton(func(m *ui.Menu) {
 										for _, cand := range ops {
 											co := cand
@@ -171,7 +172,7 @@ func colorRulesPopover(
 									if *slot == "" && !r.Value.IsEmpty() {
 										*slot = r.Value.PlainString()
 									}
-									in := ui.TextInput(c.Key("val"), slot).
+									in := chrome.TextInput(c.Key("val"), slot).
 										Placeholder(i18n.T("条件匹配值…")).Label(fmt.Sprintf("%s: %s", i18n.T("条件匹配值"), cur.ID)).
 										Height(28).Padding(4, 12).Radius(8).Background(pal.Paper).Border(1, pal.Border).TextColor(pal.Text)
 									if in.Changed() || in.Submitted() {
@@ -201,7 +202,7 @@ func colorRulesPopover(
 			}
 
 			if !opts.ReadOnly && len(db.Properties) > 0 {
-				if ui.Button(c.Key("cr-add"), "+ "+i18n.T("添加着色规则")).Height(28).Padding(0, 16).Clicked() {
+				if chrome.Button(c.Key("cr-add"), "+ "+i18n.T("添加着色规则")).Height(28).Padding(0, 16).Clicked() {
 					p := db.Properties[0]
 					defVal := database.EmptyValue()
 					for _, cand := range db.Properties {

@@ -43,7 +43,10 @@ func galleryView(
 	cols := max(1, int((availW+gap)/(minCardW+gap)))
 	cardW := (availW - float32(cols-1)*gap) / float32(cols)
 	props := visibleNonTitleProps(db, &view)
-	animatePos := measuredW > 120
+	// Cards slide to new slots on reorder, not while the gallery's width
+	// changes, where each frame's slide would trail the resize.
+	animatePos := measuredW > 120 && measuredW == st.galleryWidth
+	st.galleryWidth = measuredW
 
 	scroller.Children(func() {
 		ui.Column(c.Key("gallery-body")).Padding(20, padX, 36, padX).Gap(24).Children(func() {

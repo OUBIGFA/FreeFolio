@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -264,7 +265,7 @@ func (ob *qaState) assistantSettings(c *ui.Context) {
 	settingsGroup(c, "assistants", func() {
 		ui.Row(c).Padding(12, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T("自定义助手")).FontSize(15).FontWeight(600).Grow(1)
-			if ui.Button(c, i18n.T("添加助手")).Clicked() {
+			if chrome.Button(c, i18n.T("添加助手")).Clicked() {
 				ob.editAssistant(prefs.Assistant{ID: model.NewID(), Avatar: "builtin:ask"})
 			}
 		})
@@ -273,7 +274,7 @@ func (ob *qaState) assistantSettings(c *ui.Context) {
 			ui.Row(c.Key(p.ID)).MinHeight(40).Gap(8).AlignItems(ui.Center).Children(func() {
 				ob.assistantAvatar(c, &p, 24)
 				ui.Text(c, p.Name).Grow(1).MinWidth(0).SingleLine()
-				if ui.Button(c, i18n.T("编辑")).Label(i18n.T("编辑助手") + " " + p.Name).Clicked() {
+				if chrome.Button(c, i18n.T("编辑")).Label(i18n.T("编辑助手") + " " + p.Name).Clicked() {
 					ob.editAssistant(p)
 				}
 			})
@@ -284,11 +285,11 @@ func (ob *qaState) assistantSettings(c *ui.Context) {
 		}
 		settingsSeparator(c)
 		ui.Column(c.Key(p.ID+"-form")).Gap(8).Padding(12, 0).Children(func() {
-			ui.TextInput(c.Key("name"), &p.Name).Placeholder(i18n.T("助手名称")).Label(i18n.T("助手名称"))
+			chrome.TextInput(c.Key("name"), &p.Name).Placeholder(i18n.T("助手名称")).Label(i18n.T("助手名称"))
 			ob.assistantPromptField(c, p)
 			ui.Row(c).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
 				ob.assistantAvatar(c, p, 28)
-				ui.MenuButton(c.Key("builtin"), i18n.T("内置头像"), func(m *ui.Menu) {
+				chrome.MenuButton(c.Key("builtin"), i18n.T("内置头像"), func(m *ui.Menu) {
 					for _, v := range assistantIcons {
 						if m.Item(i18n.T(v.label)).Checked(p.Avatar == "builtin:"+v.id).Chosen() {
 							p.Avatar = "builtin:" + v.id
@@ -296,21 +297,21 @@ func (ob *qaState) assistantSettings(c *ui.Context) {
 						}
 					}
 				})
-				if ui.Button(c, i18n.T("本地图片")).Clicked() {
+				if chrome.Button(c, i18n.T("本地图片")).Clicked() {
 					ob.pickAssistantAvatar(p)
 				}
-				if ui.Button(c, i18n.T("图片网址")).Clicked() {
+				if chrome.Button(c, i18n.T("图片网址")).Clicked() {
 					ob.assistantURLMode = true
 				}
 			})
 			if ob.assistantURLMode {
-				ui.TextInput(c.Key("url"), &ob.assistantURL).Label(i18n.T("头像网址")).Placeholder("https://…")
+				chrome.TextInput(c.Key("url"), &ob.assistantURL).Label(i18n.T("头像网址")).Placeholder("https://…")
 			}
 			if ob.assistantError != "" {
 				ui.Text(c, ob.assistantError).TextColor(c.Theme().Danger).Wrap()
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ai.Assistant(p.ID) != nil && ui.Button(c, i18n.T("删除助手")).Clicked() {
+				if ai.Assistant(p.ID) != nil && chrome.Button(c, i18n.T("删除助手")).Clicked() {
 					removed := *ai.Assistant(p.ID)
 					if ob.saveAssistants(slices.DeleteFunc(slices.Clone(ai.Assistants), func(v prefs.Assistant) bool { return v.ID == p.ID })) {
 						ob.assistantDraft = nil
@@ -322,10 +323,10 @@ func (ob *qaState) assistantSettings(c *ui.Context) {
 					}
 				}
 				ui.Spacer(c)
-				if ui.Button(c, i18n.T("取消")).Clicked() {
+				if chrome.Button(c, i18n.T("取消")).Clicked() {
 					ob.assistantDraft = nil
 				}
-				if ui.PrimaryButton(c, i18n.T("保存助手")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("保存助手")).Clicked() {
 					ob.saveAssistantDraft()
 				}
 			})

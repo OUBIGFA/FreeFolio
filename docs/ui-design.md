@@ -67,52 +67,52 @@ colors:
 
 ## Typography
 
-字阶采用清晰的字号与字重对比：标题加粗加深使用 `{colors.light.text}` / `{colors.dark.text}`，正文保持常规字重，次要信息使用 `TextMuted`。最大字重不超过 600，不使用小于 11 的字号。
+默认界面字体采用应用私有内嵌子集（`internal/chrome/ui_fonts.go`）：数字使用 Google Sans Code、西文使用 Google Sans、简体中文使用 Noto Sans SC（均含 Regular 400 / Medium 500 / SemiBold 600 三个字重，保留 `system-ui` 回退；`tools/prepare_ui_fonts.py` 在构建子集时自动补齐缺失的 `STAT` `wght` 轴值，避免 Windows DirectWrite 算法合成加粗导致 `T`/`y` 等字形变形）。外观设置仍允许用户切换到系统字体。字阶采用清晰的字号与字重对比：标题加粗加深使用 `{colors.light.text}` / `{colors.dark.text}`，正文保持常规字重，次要信息使用 `TextMuted`。最大字重不超过 600，不使用小于 11 的字号。
 
 ```yaml
 typography:
   page-title:
-    fontFamily: system-ui
-    fontSize: 28px
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
+    fontSize: 16px
     fontWeight: 600
-    lineHeight: 1.25
+    lineHeight: 1.35
   modal-title:
-    fontFamily: system-ui
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
     fontSize: 16px
     fontWeight: 600
     lineHeight: 1.35
   section-title:
-    fontFamily: system-ui
-    fontSize: 15px
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
+    fontSize: 13px
     fontWeight: 600
     lineHeight: 1.4
   note-list-title:
-    fontFamily: system-ui
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
     fontSize: 15.5px
     fontWeight: 400
     lineHeight: 1.35
   card-title:
-    fontFamily: system-ui
-    fontSize: 14px
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
+    fontSize: 13px
     fontWeight: 600
     lineHeight: 1.35
   body:
-    fontFamily: system-ui
-    fontSize: 14px
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
+    fontSize: 13px
     fontWeight: 400
     lineHeight: 1.45
   caption:
-    fontFamily: system-ui
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.45
   badge:
-    fontFamily: system-ui
-    fontSize: 12px
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
+    fontSize: 11.5px
     fontWeight: 500
     lineHeight: 1.2
   meta:
-    fontFamily: system-ui
+    fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
     fontSize: 11.5px
     fontWeight: 400
     lineHeight: 1.2
@@ -120,14 +120,14 @@ typography:
 
 | 层级 | 字号 / 字重 | 颜色 | 对应角色 |
 | --- | --- | --- | --- |
-| 页面标题（`settingsHeading`） | 28 / 600 | `Text` | 设置页主标题 |
+| 页面标题（`settingsHeading`） | 16 / 600 | `Text` | 设置页主标题 |
 | 弹窗标题（`modalHeader`） | 16 / 600 | `Text` | 弹窗与 AI 全部设置标题 |
-| 分组标题（`settingsSection`） | 15 / 600 | `Text` | 设置分组标题、搜索空间分组标题 |
+| 分组标题（`settingsSection`） | 13 / 600 | `Text` | 设置分组标题、搜索空间分组标题 |
 | 摘要列表标题 | 15.5 / 400 | `Text` | 笔记列表摘要模式标题 |
-| 卡片标题 | 14 / 600 | `Text` | AI 节点卡片标题、参数分组标题 |
-| 行标签、列表项 | 14 / 400 | `Text` | 设置行、列表项、搜索文件标题 |
+| 卡片标题 | 13 / 600 | `Text` | AI 节点卡片标题、参数分组标题 |
+| 行标签、列表项 | 13 / 400 | `Text` | 设置行、列表项、搜索文件标题 |
 | 行内数据、说明 | 13 / 400 | `TextMuted` | 辅助说明、字段标签、搜索正文摘要 |
-| 徽标、计数 | 12 / 500 | 对应色 | 状态徽标、摘要模式正文摘录 |
+| 徽标、计数 | 11.5 / 500 | 对应色 | 状态徽标、摘要模式正文摘录 |
 | 日期与标签 | 11.5 / 400 | `TextMuted` | 笔记列表日期与标签 |
 
 - **字体粗细选择**：展示真实可用字重，预览与已保存选择分开；命名样式不同但 OS/2 字重相同的旧式中文字体分别选择实际字形。
@@ -199,23 +199,22 @@ spacing:
 
 ## Shapes
 
-圆角按控件、卡片、面板、对话框四级递增（取值范围 8–40px），胶囊形使用 `999px`。面板与工具栏的折叠方向图标统一指向面板移动的目标方向。
+圆角按控件、卡片与面板、对话框紧凑分级递增，胶囊形使用 `999px`。面板与工具栏的折叠方向图标统一指向面板移动的目标方向。
 
 ```yaml
 rounded:
-  control: 8px
-  card: 12px
-  panel: 16px
-  dialog: 24px
+  control: 6px
+  card: 8px
+  panel: 8px
+  dialog: 10px
   full: 999px
 ```
 
 | 常量 / 用途 | 令牌 | 值 | 适用对象 |
 | --- | --- | --- | --- |
-| `controlRadius` | `{rounded.control}` | 8px | 按钮、输入框、列表行、提示条 |
-| 卡片圆角 | `{rounded.card}` | 12px | `modalCard`、白板浮动面板、AI 节点卡片 |
-| `panelRadius` | `{rounded.panel}` | 16px | 设置卡片、空间栏底板、属性浮层、弹窗面板 |
-| `dialogRadius` | `{rounded.dialog}` | 24px | 命令栏、新建栏等浮动对话框 |
+| `controlRadius` | `{rounded.control}` | 6px | 按钮、输入框、侧栏与设置导航项、提示条 |
+| `panelRadius` | `{rounded.panel}` | 8px | 设置卡片、空间栏底板、`modalCard`、白板浮动面板、笔记列表行与置顶组 |
+| `dialogRadius` | `{rounded.dialog}` | 10px | 弹窗面板、AI 节点卡片与属性浮层、命令栏与新建栏 |
 | 胶囊圆角 | `{rounded.full}` | 999px | 胶囊标签、状态圆点 |
 
 - **封面上的目录**：文档有封面时，停靠目录的列表放在页面底色（`t.Background`，浅色为白色）的 12 DIP 圆角底板上，底板高度随目录内容，避开滚动条轨道；收起后的“展开目录”按钮同样使用页面底色。离开封面后底板与页面同色，不形成额外卡片。
@@ -233,6 +232,7 @@ rounded:
 | `surface-enter` | `toastEnter`、`bannerEnter` | 200ms | 0ms | `ease-out` | 提示条与更新卡片进场 |
 
 - **克制与无障碍**：不使用弹簧回弹、放大弹出或悬停上浮；入场位移不超过 8 DIP，缩放不小于 0.96（参见 `toastEnter`、`bannerEnter`）；严格遵守系统的“减弱动态效果”设置（`motionReduced`）。
+- **拖动与缩放即时跟随**：拖动分隔线、侧边栏边缘或缩放窗口期间，面板宽度和随之重排的内容（对话气泡、画廊卡片、窗口尺寸的弹窗与遮罩）在同一帧到位，不做位置或尺寸过渡；`ElementTransition` 只需入场、退场时显式限定 `Colors` 等属性，不留空（留空即全部属性过渡）。打开、关闭与重新排序仍按上表过渡。
 - **操作反馈不做动效**：复制、勾选任务、查找跳转、新建和关闭文档等操作只切换图标、文案或颜色（如“复制”变为“已复制”1.5 秒），不做缩放弹出、脉冲光圈或回弹。
 - **按意图显露操作**：次要操作使用 `revealOnIntent(row, actions)`，指针悬停在行上或键盘焦点进入行内时才显示，控件仍保留在 Tab 焦点顺序中（例如空间列表的编辑、显示、移除按钮，空间库卡片的拖动和菜单，OneBot 历史中的删除按钮）。
 - **文档图片交互**：打开文档或指针悬停时不显示任何控件；用户点击图片或键盘聚焦到图片后，才显示尺寸手柄和“放大查看”；光标离开图片即收起（`imageChosen`）。
@@ -258,8 +258,8 @@ components:
     textColor: "{colors.light.on-primary}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
-    padding: "{spacing.sm}"
-    height: 32px
+    padding: "0 12px"
+    height: 28px
   button-quiet:
     backgroundColor: "{colors.light.surface-hover}"
     textColor: "{colors.light.text}"
@@ -404,12 +404,13 @@ components:
 
 | 文件 | 原语 / 组件 | 用途 |
 | --- | --- | --- |
+| `internal/chrome/controls.go` | `Button`、`PrimaryButton`、`Select`、`TextInput`、`MenuButton`、`PopoverMenuButton`、`InlineSwitch` | 全应用统一的 28 DIP / 6px 圆角紧凑控件与行内开关 |
 | `internal/app/modal_chrome.go` | `styleModalPanel`、`modalHeader`、`modalCard`、`modalBanner` | 弹窗面板、固定顶栏、无边框分组白卡与状态条 |
 | `internal/app/modal_chrome.go` | `quietTextButton`、`quietReorderButtons` | 弱化次要文字按钮与紧凑排序箭头按钮 |
 | `internal/app/settings.go` | `settingsHeading`、`settingsSection`、`settingsGroup`、`settingsCard`、`settingsSeparator`、`settingsOverview`、`settingsBanner`、`settingRow`、`settingDetailRow`、`toggleRow` | 设置页标题、分组、白卡、内缩分隔线与开关行 |
 | `internal/app/brand.go` | `quietButton`、`shellAction`、`iconButton` | 标题栏/侧边栏 30×30 静默图标按钮与标准三点菜单 |
-| `internal/editor/board_style.go` | `floatShadow`、`boardSurface`、`boardStylePanelW`、`boardSegmented`、`aiNodePalette` | 白板浮层阴影、面板底板、分段开关与 AI 节点中性配色 |
-| `internal/editor/board_ai_view.go` | `aiField`、`aiPropSection`、`aiFieldHeight` | 白板 AI 节点表单字段、分组标题与固定控件高度（32） |
+| `internal/editor/board_style.go` | `floatShadow`、`boardSurface`、`boardStylePanelW`、`boardSegmented`、`aiNodePalette` | 白板浮层阴影、面板底板、分段开关与单层无投影 AI 节点配色（默认交互画布浅色 `#F2F2F5` / 深色 `#0B0B0C`、卡片 `#FFFFFF` / `#161618`、24×24 类别色角标，导出仍保留文档背景色） |
+| `internal/editor/board_ai_view.go` | `aiField`、`aiPropSection`、`aiFieldHeight` | 白板 AI 节点表单字段、分组标题与固定控件高度（28） |
 
 ## Do's and Don'ts
 

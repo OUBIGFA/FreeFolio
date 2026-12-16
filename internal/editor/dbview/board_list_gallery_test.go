@@ -490,3 +490,29 @@ func TestDayflowBoardAssigneeFilterPriorityAndKeyboardMove(t *testing.T) {
 		t.Fatalf("expected column rename to update record status to 研发中, got %q", got)
 	}
 }
+
+// Cards take their new slots in the frame the gallery's width changes:
+// sliding there each frame would trail the panel or window being resized.
+func TestGalleryCardsFollowWidthChangeAtOnce(t *testing.T) {
+	st := buildTestStore(t)
+	db := st.Database()
+	if err := st.AddView(database.ViewConfig{ID: "view_gallery", Name: "画廊", Type: database.ViewGallery, Properties: slices.Clone(db.Views[0].Properties)}, true); err != nil {
+		t.Fatal(err)
+	}
+	_, tt, _, _, _ := makeTesterWithOptions(t, st, nil)
+	tt.SetSize(1200, 800)
+	tt.Frame()
+	tt.Advance(time.Second)
+	tt.Frame()
+	before, _ := tt.Find("质量验收")
+	tt.SetSize(1000, 800)
+	tt.Frame()
+	tt.Frame()
+	during, ok := tt.Find("质量验收")
+	tt.Advance(time.Second)
+	tt.Frame()
+	after, _ := tt.Find("质量验收")
+	if !ok || during != after || during == before {
+		t.Fatalf("card slid after the width changed: before %+v during %+v after %+v", before, during, after)
+	}
+}

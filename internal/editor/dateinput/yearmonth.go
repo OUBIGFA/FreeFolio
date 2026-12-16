@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -63,7 +64,7 @@ func YearMonth(c *ui.Context, date *time.Time) bool {
 			months[i] = fmt.Sprintf(i18n.T("%d月"), i+1)
 		}
 		choice := months[month-1]
-		if ui.Select(c.Key("month"), &choice, months[:]).MinWidth(0).Width(76).PaddingX(6).Gap(4).Height(28).Label(i18n.T("月份")).Changed() {
+		if chrome.Select(c.Key("month"), &choice, months[:]).MinWidth(0).Width(76).PaddingX(6).Gap(4).Height(28).Label(i18n.T("月份")).Changed() {
 			month = time.Month(slices.Index(months[:], choice) + 1)
 		}
 	})

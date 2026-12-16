@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -164,7 +165,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 							}
 							changed := false
 							aiField(c, "native-field-"+key, field.Label, func(compact bool) {
-								in := ui.TextInput(c.Key("native-text-"+key), buf).Disabled(fieldDisabled).Label(i18n.T(field.Label))
+								in := chrome.TextInput(c.Key("native-text-"+key), buf).Disabled(fieldDisabled).Label(i18n.T(field.Label))
 								if compact {
 									in.WidthPercent(50).Height(28)
 								} else {

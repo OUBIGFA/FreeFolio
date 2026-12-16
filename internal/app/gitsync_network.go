@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -83,7 +84,7 @@ func (gs *gitUIState) gitNetworkSettings(c *ui.Context, locked bool) {
 			}
 		}
 		settingDetailRow(c, "mode", i18n.T("连接方式"), "", func() {
-			ui.PopoverMenuButton(c.Key("choose"), labels[at], func(menu *ui.Menu) {
+			chrome.PopoverMenuButton(c.Key("choose"), labels[at], func(menu *ui.Menu) {
 				for i, label := range labels {
 					if menu.Item(label).Checked(i == at).Chosen() {
 						gs.proxyDraft.Mode = modes[i]
@@ -110,7 +111,7 @@ func (gs *gitUIState) gitNetworkSettings(c *ui.Context, locked bool) {
 			ui.Row(c.Key("apply")).Padding(12, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 				settingsBadge(c, i18n.T("未保存"), "accent")
 				ui.Spacer(c)
-				if ui.PrimaryButton(c.Key("save"), i18n.T("保存连接设置")).Disabled(locked).Clicked() && gs.writeGitConfig(gs.persistedGitConfig()) {
+				if chrome.PrimaryButton(c.Key("save"), i18n.T("保存连接设置")).Disabled(locked).Clicked() && gs.writeGitConfig(gs.persistedGitConfig()) {
 					gs.failed = false
 					gs.messageSpace = ""
 					gs.message = i18n.T("GitHub 连接设置已保存")

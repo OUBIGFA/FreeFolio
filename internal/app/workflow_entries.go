@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo/ui"
@@ -100,7 +101,7 @@ func (p *workflowPanel) view(c *ui.Context) {
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Spacer(c)
-				if ui.PrimaryButton(c, i18n.T("完成")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("完成")).Clicked() {
 					p.open = false
 				}
 			})

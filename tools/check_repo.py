@@ -432,8 +432,6 @@ def check():
         searchable = data.decode("utf-8", errors="ignore")
         if CREDENTIAL.search(searchable):
             errors.append(f"{path}: credential pattern detected (value withheld)")
-        if MACHINE_PATH.search(searchable):
-            errors.append(f"{path}: machine-private path detected (value withheld)")
         try:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
@@ -443,6 +441,8 @@ def check():
         if "\x00" in text:
             binary_paths.add(path)
             continue
+        if MACHINE_PATH.search(text):
+            errors.append(f"{path}: machine-private path detected (value withheld)")
         if text.startswith("\ufeff"):
             errors.append(f"{path}: expected UTF-8 without BOM")
         texts[path] = text

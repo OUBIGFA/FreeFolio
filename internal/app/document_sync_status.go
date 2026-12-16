@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -280,16 +281,16 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 				ui.Text(c, i18n.T("远端确认不代表另一台设备已下载")).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4).Grow(1).MinWidth(0)
 			})
 			ui.Row(c.Key("document-sync-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
-				if ui.Button(c.Key("document-sync-cloud"), i18n.T("云端同步")).Clicked() {
+				if chrome.Button(c.Key("document-sync-cloud"), i18n.T("云端同步")).Clicked() {
 					s.open = false
 					s.host.openSettings(tabCloud)
 				}
-				if ui.Button(c.Key("document-sync-git"), i18n.T("GitHub 同步")).Clicked() {
+				if chrome.Button(c.Key("document-sync-git"), i18n.T("GitHub 同步")).Clicked() {
 					s.open = false
 					s.host.openSettings(tabGit)
 				}
 				ui.Spacer(c)
-				ui.PrimaryButton(c.Key("document-sync-now"), "").Label(i18n.T("立即同步")).Role(ui.RoleMenuButton).Children(func() {
+				chrome.PrimaryButton(c.Key("document-sync-now"), "").Label(i18n.T("立即同步")).Role(ui.RoleMenuButton).Children(func() {
 					ui.Text(c, i18n.T("立即同步")).SingleLine()
 					ui.Icon(c, iconChevronDown).FontSize(13)
 				}).Menu(s.host.sidebarSyncMenu)

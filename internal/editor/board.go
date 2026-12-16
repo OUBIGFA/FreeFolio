@@ -46,6 +46,7 @@ const (
 type BoardOptions struct {
 	// ImageAnnotation keeps the image inspector's tools and base image protected.
 	ImageAnnotation bool
+	InterfaceFont   string
 	// DismissImage handles Escape while inspecting, never while annotating.
 	DismissImage      func()
 	Theme             *ui.Theme

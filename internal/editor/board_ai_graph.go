@@ -24,12 +24,12 @@ import (
 
 // Card geometry, in scene units.
 const (
-	aiHeader       = 44
+	aiHeader       = 40
 	aiSlotRow      = 24
 	aiFooter       = 28
-	aiPad          = 16
+	aiPad          = 12
 	aiPort         = 5
-	aiCardRadius   = 12
+	aiCardRadius   = 10
 	aiPromptHeight = 80
 	aiConcatHeight = 68
 	// A dragged text field stays between these heights, and a card

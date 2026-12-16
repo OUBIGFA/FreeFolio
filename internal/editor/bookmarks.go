@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
@@ -457,7 +458,7 @@ func (e *Editor) bookmarkSection(c *ui.Context) {
 			}
 		}
 		if b.renaming == id {
-			input := ui.TextInput(c.Key("bookmark-name:"+id), &b.name).Placeholder(BlockExcerpt(block)).
+			input := chrome.TextInput(c.Key("bookmark-name:"+id), &b.name).Placeholder(BlockExcerpt(block)).
 				Label(i18n.T("书签名称")).FontSize(14).Padding(8, 12)
 			// The field asks for the focus until it has it; only then does
 			// leaving it keep the name.

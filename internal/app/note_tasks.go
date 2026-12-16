@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dateinput"
@@ -326,11 +327,11 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 						ui.Text(c, p.editing.Item.Text).FontSize(15).FontWeight(600)
 						ui.Column(c).Gap(8).Children(func() {
 							ui.Text(c, i18n.T("截止日期")).FontSize(13).TextColor(t.TextMuted)
-							ui.TextInput(c, &p.metadata.Due).Placeholder("YYYY-MM-DD").Label(i18n.T("截止日期"))
+							chrome.TextInput(c, &p.metadata.Due).Placeholder("YYYY-MM-DD").Label(i18n.T("截止日期"))
 						})
 						ui.Column(c).Gap(8).Children(func() {
 							ui.Text(c, i18n.T("提醒时间")).FontSize(13).TextColor(t.TextMuted)
-							ui.TextInput(c, &p.metadata.Reminder).Placeholder("YYYY-MM-DDTHH:MM").Label(i18n.T("提醒时间"))
+							chrome.TextInput(c, &p.metadata.Reminder).Placeholder("YYYY-MM-DDTHH:MM").Label(i18n.T("提醒时间"))
 						})
 						repeatLabel := i18n.T("不重复")
 						repeatChoices := []struct{ id, label string }{{"", "不重复"}, {"daily", "每天"}, {"weekly", "每周"}, {"monthly", "每月"}}
@@ -341,7 +342,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 						}
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("重复")).FontSize(14).Grow(1)
-							ui.MenuButton(c.Key("task-repeat"), repeatLabel, func(m *ui.Menu) {
+							chrome.MenuButton(c.Key("task-repeat"), repeatLabel, func(m *ui.Menu) {
 								for _, v := range repeatChoices {
 									if m.Item(i18n.T(v.label)).Checked(p.metadata.Repeat == v.id).Chosen() {
 										p.metadata.Repeat = v.id
@@ -349,12 +350,12 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 								}
 							}).Label(i18n.T("重复"))
 						})
-						ui.Checkbox(c, &p.metadata.Today, i18n.T("今天重点"))
+						chrome.InlineSwitch(c, &p.metadata.Today, i18n.T("今天重点"))
 						ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-							if ui.Button(c, i18n.T("取消")).Clicked() {
+							if chrome.Button(c, i18n.T("取消")).Clicked() {
 								p.editing = nil
 							}
-							if ui.PrimaryButton(c, i18n.T("保存")).Clicked() {
+							if chrome.PrimaryButton(c, i18n.T("保存")).Clicked() {
 								p.apply(*p.editing, p.metadata, p.editing.Item.Checked)
 							}
 						})
@@ -366,9 +367,9 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 					return
 				}
 				ui.Row(c).Gap(16).Wrap().AlignItems(ui.Center).Children(func() {
-					ui.Checkbox(c, &p.todayOnly, i18n.T("今天"))
-					ui.Checkbox(c, &p.showDone, i18n.T("显示已完成"))
-					if ui.Checkbox(c, &p.host.preferences().TaskReminders, i18n.T("应用内任务提醒")).Changed() {
+					chrome.InlineSwitch(c, &p.todayOnly, i18n.T("今天"))
+					chrome.InlineSwitch(c, &p.showDone, i18n.T("显示已完成"))
+					if chrome.InlineSwitch(c, &p.host.preferences().TaskReminders, i18n.T("应用内任务提醒")).Changed() {
 						p.host.savePrefs()
 					}
 				})
@@ -419,7 +420,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 						ui.Column(c).Padding(20, 12).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("没有符合条件的任务")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
 							if len(p.items) > 0 && (p.todayOnly || !p.showDone) {
-								if ui.Button(c.Key("tasks-show-all"), i18n.T("显示全部任务")).Clicked() {
+								if chrome.Button(c.Key("tasks-show-all"), i18n.T("显示全部任务")).Clicked() {
 									p.todayOnly = false
 									p.showDone = true
 								}
@@ -430,7 +431,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T("提醒仅在 FreeFolio 运行时显示")).FontSize(12).TextColor(t.TextMuted).Grow(1).MinWidth(0)
-				if ui.Button(c, i18n.T("关闭")).Shrink(0).Clicked() {
+				if chrome.Button(c, i18n.T("关闭")).Shrink(0).Clicked() {
 					p.open = false
 				}
 			})
@@ -481,8 +482,8 @@ func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {
 			}
 		})
 		ui.Row(c).Gap(12).Children(func() {
-			ui.TextInput(c, &p.from).Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期")).Grow(1)
-			ui.TextInput(c, &p.to).Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期")).Grow(1)
+			chrome.TextInput(c, &p.from).Placeholder("YYYY-MM-DD").Label(i18n.T("开始日期")).Grow(1)
+			chrome.TextInput(c, &p.to).Placeholder("YYYY-MM-DD").Label(i18n.T("结束日期")).Grow(1)
 		})
 	})
 	modalCard(c, "daily-list").Gap(0).Children(func() {
@@ -517,7 +518,7 @@ func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {
 		}
 	})
 	ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-		if ui.Button(c, i18n.T("生成回顾草稿")).Disabled(p.generating).Clicked() {
+		if chrome.Button(c, i18n.T("生成回顾草稿")).Disabled(p.generating).Clicked() {
 			p.generateReview()
 		}
 		if p.generating {
@@ -528,7 +529,7 @@ func (p *noteTasksPanel) dailyView(c *ui.Context, h float32) {
 		modalCard(c, "daily-draft").Children(func() {
 			ui.TextArea(c, &p.draft).Lines(4, 10)
 			ui.Row(c).Justify(ui.End).Children(func() {
-				if ui.PrimaryButton(c, i18n.T("保存回顾草稿")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("保存回顾草稿")).Clicked() {
 					sp := p.host.spaces().ActiveSpace()
 					if sp != nil {
 						raw, _ := json.Marshal(map[string]any{"space": sp.ID, "title": "Review " + time.Now().Format("2006-01-02"), "content": p.draft})

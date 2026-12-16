@@ -201,10 +201,12 @@ type App struct {
 	splitResizing   bool
 	// sidebarResizing is set while the sidebar's edge is dragged, from
 	// the width sidebarDrag the pointer has taken it to; winW is the
-	// window's width as the frame began.
+	// window's width as the frame began; resized is set in a frame whose
+	// window width differs from the last one's.
 	sidebarResizing bool
 	sidebarDrag     float32
 	winW            float32
+	resized         bool
 	sessions        map[string]*spaceSession
 	// openDocs are the pinned documents kept open behind the one shown
 	// (opendocs.go).
@@ -226,6 +228,10 @@ type App struct {
 	sidebarHidden bool
 	peek          bool
 	peekLeave     time.Time
+	// peekPinned keeps the floating sidebar open, wherever peekDX and
+	// peekDY have dragged it from its edge, until it is unpinned or docks.
+	peekPinned     bool
+	peekDX, peekDY float32
 	// renaming is the path of the file or folder whose name is being
 	// edited in the sidebar, and newName the name typed.
 	renaming      string
@@ -772,7 +778,6 @@ func (a *App) Run() error {
 			StateKey:             "main",
 			TitleBarStyle:        mygo.TitleBarHidden,
 			TrafficLightPosition: &mygo.Point{X: 18, Y: 20},
-			Vibrancy:             mygo.VibrancySidebar,
 		}, a.View)
 		main := a.win
 		// Called off the main thread, Close is posted to it: the frame that

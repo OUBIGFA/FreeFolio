@@ -101,6 +101,7 @@ type State struct {
 	BoardScrollY         ui.ScrollState
 	ListScroll           ui.ListState
 	GalleryScroll        ui.ScrollState
+	galleryWidth         float32
 
 	AddingGroup          bool
 	NewGroupName         string

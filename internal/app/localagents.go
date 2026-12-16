@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/agentmcp"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 	"os"
@@ -66,10 +67,10 @@ func (a *App) settingsLocalAgents(c *ui.Context, sep func(), row func(key, label
 	settingsSection(c, i18n.T("Agent Skill 技能包"))
 	settingsGroup(c, "local-agent", func() {
 		row("agent-skill", i18n.T("Agent Skill 技能包"), skillNote, func() {
-			if ui.PrimaryButton(c.Key("install-skill"), i18n.T("一键安装 Skill")).Clicked() {
+			if chrome.PrimaryButton(c.Key("install-skill"), i18n.T("一键安装 Skill")).Clicked() {
 				a.installAgentSkillsAction()
 			}
-			if ui.Button(c.Key("copy-skill"), i18n.T("复制 Skill 内容")).Clicked() {
+			if chrome.Button(c.Key("copy-skill"), i18n.T("复制 Skill 内容")).Clicked() {
 				c.WriteClipboard(agentmcp.SkillMarkdown(binCmd))
 				a.notify("已复制 Agent Skill 内容")
 			}
@@ -101,7 +102,7 @@ func (a *App) settingsLocalAgents(c *ui.Context, sep func(), row func(key, label
 	settingsSection(c, i18n.T("MCP Server 接入"))
 	settingsGroup(c, "local-agent-mcp", func() {
 		row("agent-mcp", i18n.T("MCP Server 配置"), i18n.T("通过 freefolio mcp 接入；窗口打开时经本机 IPC 实时刷新并保留 ⌘Z 撤销"), func() {
-			if ui.Button(c.Key("copy-mcp"), i18n.T("复制 MCP 配置")).Clicked() {
+			if chrome.Button(c.Key("copy-mcp"), i18n.T("复制 MCP 配置")).Clicked() {
 				c.WriteClipboard(agentmcp.MCPConfigJSON(binCmd))
 				a.notify("已复制 MCP 配置 JSON")
 			}
@@ -119,14 +120,14 @@ func (a *App) settingsLocalAgents(c *ui.Context, sep func(), row func(key, label
 	settingsSection(c, i18n.T("规范与命令路径"))
 	settingsGroup(c, "local-agent-spec", func() {
 		row("agent-format-spec", i18n.T("富格式规范"), i18n.T("供自定义 Agent 了解文档、白板与多维数据库的读写约定"), func() {
-			if ui.Button(c.Key("copy-format-spec"), i18n.T("复制富格式规范")).Clicked() {
+			if chrome.Button(c.Key("copy-format-spec"), i18n.T("复制富格式规范")).Clicked() {
 				c.WriteClipboard(agentmcp.FormatGuide("all"))
 				a.notify("已复制 FreeFolio 富格式规范")
 			}
 		})
 		sep()
 		row("agent-bin-path", i18n.T("CLI 命令路径"), shortPath(binCmd), func() {
-			if ui.Button(c.Key("copy-bin-path"), i18n.T("复制路径")).Tooltip(binCmd).Clicked() {
+			if chrome.Button(c.Key("copy-bin-path"), i18n.T("复制路径")).Tooltip(binCmd).Clicked() {
 				c.WriteClipboard(binCmd)
 				a.notify("已复制 CLI 命令路径")
 			}

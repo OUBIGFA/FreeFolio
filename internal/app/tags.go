@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -131,7 +132,7 @@ func (a *App) tagRenameView(c *ui.Context) {
 			})
 			ui.Text(c, fmt.Sprintf(i18n.T("%d 篇文档使用这个标签；其下的标签（#%s/…）一起改名；代码中的不变"), a.tagCount(r.from), r.from)).
 				FontSize(12).TextColor(t.TextMuted)
-			in := ui.TextInput(c.Key("tag-rename-to"), &r.to).AutoFocus().Placeholder(i18n.T("新的标签名")).Label(i18n.T("新的标签名"))
+			in := chrome.TextInput(c.Key("tag-rename-to"), &r.to).AutoFocus().Placeholder(i18n.T("新的标签名")).Label(i18n.T("新的标签名"))
 			name := strings.TrimPrefix(strings.TrimSpace(r.to), "#")
 			valid := wiki.ValidTag(name) && name != r.from
 			hint := ""
@@ -155,10 +156,10 @@ func (a *App) tagRenameView(c *ui.Context) {
 				submit()
 			}
 			ui.Row(c).Gap(12).Justify(ui.End).Children(func() {
-				if ui.Button(c.Key("tag-rename-cancel"), i18n.T("取消")).Clicked() {
+				if chrome.Button(c.Key("tag-rename-cancel"), i18n.T("取消")).Clicked() {
 					r.open = false
 				}
-				if ui.PrimaryButton(c.Key("tag-rename-go"), i18n.T("重命名")).Disabled(!valid).Clicked() {
+				if chrome.PrimaryButton(c.Key("tag-rename-go"), i18n.T("重命名")).Disabled(!valid).Clicked() {
 					submit()
 				}
 			})

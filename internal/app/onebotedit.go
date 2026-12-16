@@ -522,6 +522,9 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 			}
 		}
 		readTools = append(readTools, agent.WebTool())
+		if sp := ob.qaSpaceByID(task.SpaceID); sp != nil && !sp.IsExternal() {
+			readTools = append(readTools, ob.referenceTools(task.SpaceID, instruction)...)
+		}
 	}
 	deliver := func(f func()) { f() }
 	if !ob.sync && ob.host.window() != nil {

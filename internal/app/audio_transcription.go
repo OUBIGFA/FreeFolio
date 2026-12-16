@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -205,7 +206,7 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 								ui.Text(c, i18n.T("本地转写支持最大 256 MiB、最长 60 分钟的音频")).FontSize(13).TextColor(t.TextMuted).LineHeight(1.45)
 							})
 							ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
-								ui.MenuButton(c.Key("transcription-model"), label, func(m *ui.Menu) {
+								chrome.MenuButton(c.Key("transcription-model"), label, func(m *ui.Menu) {
 									for _, item := range localresource.ASRModels {
 										name := item.Name
 										if !rs.installed[item.ID] {
@@ -218,7 +219,7 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 										}
 									}
 								}).Label(i18n.T("转写模型")).Disabled(p.busy)
-								if ui.Button(c, i18n.T("管理转写模型")).Disabled(p.busy).Clicked() {
+								if chrome.Button(c, i18n.T("管理转写模型")).Disabled(p.busy).Clicked() {
 									p.open = false
 									rs.tab = 6
 									p.host.openSettings(tabResources)
@@ -241,7 +242,7 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 							}
 							ui.Text(c, fileLabel).FontSize(13).TextColor(t.TextMuted).SingleLine().Tooltip(p.file)
 						})
-						if ui.Button(c, i18n.T("选择要转写的音频")).Disabled(p.busy).Shrink(0).Clicked() {
+						if chrome.Button(c, i18n.T("选择要转写的音频")).Disabled(p.busy).Shrink(0).Clicked() {
 							p.choose()
 						}
 					})
@@ -270,23 +271,23 @@ func (p *transcriptionPanel) view(c *ui.Context) {
 			ui.Row(c.Key("transcription-footer")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Spacer(c)
 				if p.busy {
-					if ui.Button(c, i18n.T("取消")).Clicked() {
+					if chrome.Button(c, i18n.T("取消")).Clicked() {
 						p.cancel()
 					}
 				} else {
-					if ui.Button(c, i18n.T("关闭")).Clicked() {
+					if chrome.Button(c, i18n.T("关闭")).Clicked() {
 						p.open = false
 					}
 					if p.text != "" {
 						d := p.host.activeDocument()
 						canInsert := acceptsAttachments(d) && !d.ed.ReadOnly && !d.ed.Composing() && !d.sourceComposing && !d.source
-						if ui.Button(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
+						if chrome.Button(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
 							p.start()
 						}
-						if ui.PrimaryButton(c, i18n.T("插入当前笔记")).Disabled(!canInsert).Clicked() {
+						if chrome.PrimaryButton(c, i18n.T("插入当前笔记")).Disabled(!canInsert).Clicked() {
 							p.insert()
 						}
-					} else if ui.PrimaryButton(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
+					} else if chrome.PrimaryButton(c, i18n.T("开始转写")).Disabled(p.file == "" || !ready).Clicked() {
 						p.start()
 					}
 				}

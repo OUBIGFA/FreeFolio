@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -543,10 +544,10 @@ func (cs *cloudState) cloudOverwriteChoices(c *ui.Context) {
 	valid := cs.cloudRecoveryValid() && s.config.Enabled && !s.broken
 	ui.Text(c, fmt.Sprintf(i18n.T("覆盖范围：%s，单侧文件保留并补齐"), s.recovery.name)).FontSize(12).TextColor(c.Theme().TextMuted)
 	ui.Row(c).Gap(12).Wrap().Children(func() {
-		if ui.Button(c.Key("prefer-remote"), i18n.T("以云端为准")).Disabled(!valid).Clicked() {
+		if chrome.Button(c.Key("prefer-remote"), i18n.T("以云端为准")).Disabled(!valid).Clicked() {
 			s.confirmReconcile = "remote"
 		}
-		if ui.Button(c.Key("prefer-local"), i18n.T("以本地为准")).Disabled(!valid).Clicked() {
+		if chrome.Button(c.Key("prefer-local"), i18n.T("以本地为准")).Disabled(!valid).Clicked() {
 			s.confirmReconcile = "local"
 		}
 	})
@@ -562,14 +563,14 @@ func (cs *cloudState) cloudOverwriteChoices(c *ui.Context) {
 	}
 	ui.Text(c, hint).FontSize(12).TextColor(c.Theme().Text)
 	ui.Row(c).Gap(12).Children(func() {
-		if ui.PrimaryButton(c.Key("confirm-overwrite"), i18n.T("确认覆盖并同步")).Disabled(!valid).Clicked() {
+		if chrome.PrimaryButton(c.Key("confirm-overwrite"), i18n.T("确认覆盖并同步")).Disabled(!valid).Clicked() {
 			direction := s.confirmReconcile
 			if cs.saveCloudSync() {
 				s.reconcile, s.resolve, s.recheck = direction, nil, false
 				cs.startCloudSync(false, true)
 			}
 		}
-		if ui.Button(c.Key("cancel-overwrite"), i18n.T("取消覆盖")).Clicked() {
+		if chrome.Button(c.Key("cancel-overwrite"), i18n.T("取消覆盖")).Clicked() {
 			s.confirmReconcile = ""
 		}
 	})
@@ -608,14 +609,14 @@ func (cs *cloudState) cloudRecoveryActions(c *ui.Context) {
 		}
 		ui.Text(c, i18n.T(hint)).FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.Row(c).Gap(12).Wrap().Children(func() {
-			if remoteChanged && ui.PrimaryButton(c.Key("recheck"), i18n.T("重新核对并同步")).Disabled(s.broken || !s.config.Enabled).Clicked() {
+			if remoteChanged && chrome.PrimaryButton(c.Key("recheck"), i18n.T("重新核对并同步")).Disabled(s.broken || !s.config.Enabled).Clicked() {
 				if cs.saveCloudSync() {
 					s.recheck = true
 					s.resolve = nil
 					cs.startCloudSync(false, true)
 				}
 			}
-			if ui.Button(c.Key("settings"), i18n.T(label)).Clicked() {
+			if chrome.Button(c.Key("settings"), i18n.T(label)).Clicked() {
 				s.recoveryFocus = target
 			}
 		})
@@ -644,20 +645,20 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 			cs.setCloudEnabled(enabled)
 		}
 	}, func() {
-		if ui.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || !cfg.Enabled).Clicked() {
+		if chrome.PrimaryButton(c.Key("sync"), i18n.T("立即同步")).Disabled(locked || !cfg.Enabled).Clicked() {
 			if cs.saveCloudSync() {
 				cs.startCloudSync(false, true)
 			}
 		}
-		if s.busy && ui.Button(c.Key("cancel"), i18n.T("取消同步")).Clicked() {
+		if s.busy && chrome.Button(c.Key("cancel"), i18n.T("取消同步")).Clicked() {
 			cs.cancelCloudSync()
 		}
-		if ui.Button(c.Key("probe"), i18n.T("测试连接")).Disabled(locked).Clicked() {
+		if chrome.Button(c.Key("probe"), i18n.T("测试连接")).Disabled(locked).Clicked() {
 			if cs.saveCloudSync() {
 				cs.startCloudSync(true, true)
 			}
 		}
-		if ui.Button(c.Key("save"), i18n.T("保存同步设置")).Disabled(locked).Clicked() {
+		if chrome.Button(c.Key("save"), i18n.T("保存同步设置")).Disabled(locked).Clicked() {
 			cs.saveCloudSync()
 		}
 	}, func() {
@@ -698,10 +699,10 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 						}
 						cs.startCloudSync(false, true)
 					}
-					if ui.Button(c.Key("local"), i18n.T("保留本地版本")).Disabled(s.busy).Clicked() {
+					if chrome.Button(c.Key("local"), i18n.T("保留本地版本")).Disabled(s.busy).Clicked() {
 						choose(true)
 					}
-					if ui.Button(c.Key("remote"), remoteLabel).Disabled(s.busy).Clicked() {
+					if chrome.Button(c.Key("remote"), remoteLabel).Disabled(s.busy).Clicked() {
 						choose(false)
 					}
 				})
@@ -813,7 +814,7 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 				if on {
 					ui.Row(c.Key("remote-row")).Padding(0, 0, 20, 44).Gap(16).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("远端空间目录")).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-						if ui.TextInput(c.Key("remote"), &remote).Grow(1).MinWidth(0).Placeholder(sp.Name).
+						if chrome.TextInput(c.Key("remote"), &remote).Grow(1).MinWidth(0).Placeholder(sp.Name).
 							Label(i18n.T("远端空间目录") + " · " + sp.Name).Disabled(locked).Changed() {
 							cfg.Spaces[sp.ID] = remote
 						}
@@ -848,7 +849,7 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 			settingsSeparator(c)
 			if cfg.Schedule == "daily" {
 				settingRow(c, "daily", i18n.T("每天同步时间"), i18n.T("24 小时制，例如 21:00"), func() {
-					ui.TextInput(c.Key("input"), &cfg.DailyTime).Width(112).Placeholder("21:00").
+					chrome.TextInput(c.Key("input"), &cfg.DailyTime).Width(112).Placeholder("21:00").
 						Label(i18n.T("每天同步时间")).Disabled(locked)
 				})
 			} else {
@@ -882,7 +883,7 @@ func (cs *cloudState) settingsCloudSync(c *ui.Context) {
 			cloudNumberRow(c, "retention", i18n.T("每个文件保留的远端备份数"), i18n.T("远端覆盖或删除前保留的历史副本数量"), &cfg.KeepSnapshots, 1, 100, locked)
 			settingsSeparator(c)
 			settingRow(c, "backups-row", i18n.T("本地恢复备份"), i18n.T("同步替换或删除本地文件前的恢复副本"), func() {
-				if ui.Button(c.Key("backups"), i18n.T("打开恢复备份")).Clicked() {
+				if chrome.Button(c.Key("backups"), i18n.T("打开恢复备份")).Clicked() {
 					mygo.Shell.OpenPath(filepath.Join(cs.host.appConfig().ConfigDir, "sync-state", "backups"))
 				}
 			})
@@ -1092,7 +1093,7 @@ type cloudFieldSpec struct {
 func cloudFieldRow(c *ui.Context, key, label, placeholder string, value *string, password, disabled bool) {
 	ui.Column(c.Key(key)).Padding(settingsRowInset(c), 0).Gap(8).Children(func() {
 		ui.Text(c, label).FontSize(14)
-		in := ui.TextInput(c.Key("input"), value).FillWidth().Placeholder(placeholder).Label(label).Disabled(disabled)
+		in := chrome.TextInput(c.Key("input"), value).FillWidth().Placeholder(placeholder).Label(label).Disabled(disabled)
 		if password {
 			in.Password()
 		}
@@ -1110,7 +1111,7 @@ func cloudFieldPair(c *ui.Context, key string, twoCol, disabled bool, left, righ
 		for _, spec := range []cloudFieldSpec{left, right} {
 			ui.Column(c.Key(spec.key)).Grow(1).MinWidth(0).Gap(8).Children(func() {
 				ui.Text(c, spec.label).FontSize(14)
-				in := ui.TextInput(c.Key("input"), spec.value).FillWidth().Placeholder(spec.placeholder).Label(spec.label).Disabled(disabled)
+				in := chrome.TextInput(c.Key("input"), spec.value).FillWidth().Placeholder(spec.placeholder).Label(spec.label).Disabled(disabled)
 				if spec.password {
 					in.Password()
 				}

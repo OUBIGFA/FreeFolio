@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -17,7 +18,7 @@ func (w *writingPanel) navigationSettings(c *ui.Context) {
 			if width == 0 {
 				width = 248
 			}
-			ui.MenuButton(c.Key("outline-width"), fmt.Sprintf("%g px", width), func(m *ui.Menu) {
+			chrome.MenuButton(c.Key("outline-width"), fmt.Sprintf("%g px", width), func(m *ui.Menu) {
 				for _, v := range []float32{160, 200, 248, 320, 400} {
 					if m.Item(fmt.Sprintf("%g px", v)).Checked(v == width).Chosen() {
 						w.host.preferences().OutlineWidth = v

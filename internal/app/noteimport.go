@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/noteimport"
@@ -219,12 +220,12 @@ func (a *App) importGuideView(c *ui.Context) {
 					ui.Column(c).Padding(16, 20).Gap(12).Children(func() {
 						ui.Text(c, i18n.T("笔记来源路径")).FontSize(13).FontWeight(500).TextColor(t.TextMuted)
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
-							ui.TextInput(c.Key("import-source"), &s.source).Label(i18n.T("笔记来源路径")).
+							chrome.TextInput(c.Key("import-source"), &s.source).Label(i18n.T("笔记来源路径")).
 								Placeholder(i18n.T("选择笔记文件夹或导出 ZIP")).Disabled(s.busy).Grow(1).MinWidth(0)
-							if ui.Button(c.Key("import-folder"), i18n.T("选择文件夹")).Disabled(s.busy).Shrink(0).Clicked() {
+							if chrome.Button(c.Key("import-folder"), i18n.T("选择文件夹")).Disabled(s.busy).Shrink(0).Clicked() {
 								a.chooseImportSource(true)
 							}
-							if ui.Button(c.Key("import-file"), i18n.T("选择文件或 ZIP")).Disabled(s.busy).Shrink(0).Clicked() {
+							if chrome.Button(c.Key("import-file"), i18n.T("选择文件或 ZIP")).Disabled(s.busy).Shrink(0).Clicked() {
 								a.chooseImportSource(false)
 							}
 						})
@@ -246,7 +247,7 @@ func (a *App) importGuideView(c *ui.Context) {
 					}
 					settingRow(c, "import-target-row", i18n.T("导入目标空间"), i18n.T("在目标空间内新建文件夹，不覆盖已有笔记"), func() {
 						before := selected
-						ui.Select(c.Key("import-target"), &selected, labels).Label(i18n.T("导入目标空间")).Width(240).Disabled(s.busy)
+						chrome.Select(c.Key("import-target"), &selected, labels).Label(i18n.T("导入目标空间")).Width(240).Disabled(s.busy)
 						if selected != before {
 							for i, label := range labels {
 								if label == selected {
@@ -263,7 +264,7 @@ func (a *App) importGuideView(c *ui.Context) {
 						if s.preview != nil {
 							ui.Text(c, fmt.Sprintf("%d / %d", s.done.Load(), len(s.preview.Items))).FontSize(12).TextColor(t.TextMuted)
 						}
-						if ui.Button(c, i18n.T("取消")).Height(28).Clicked() && s.cancel != nil {
+						if chrome.Button(c, i18n.T("取消")).Height(28).Clicked() && s.cancel != nil {
 							s.cancel()
 						}
 					})
@@ -322,15 +323,15 @@ func (a *App) importGuideView(c *ui.Context) {
 				}
 			})
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Justify(ui.End).Children(func() {
-				if s.preview != nil && ui.Button(c, i18n.T("重新扫描")).Disabled(s.busy).Clicked() {
+				if s.preview != nil && chrome.Button(c, i18n.T("重新扫描")).Disabled(s.busy).Clicked() {
 					s.rescan = true
 					a.runNoteImport()
 				}
-				if ui.Button(c.Key("import-close"), i18n.T("关闭")).Disabled(s.busy).Clicked() {
+				if chrome.Button(c.Key("import-close"), i18n.T("关闭")).Disabled(s.busy).Clicked() {
 					s.open = false
 				}
 				if s.result != nil && s.result.Folder != "" {
-					if ui.Button(c.Key("import-open"), i18n.T("打开导入报告")).Clicked() {
+					if chrome.Button(c.Key("import-open"), i18n.T("打开导入报告")).Clicked() {
 						if sp := a.state.Get(s.resultSpace); sp != nil {
 							a.settingsOpen = false
 							s.open = false
@@ -345,7 +346,7 @@ func (a *App) importGuideView(c *ui.Context) {
 						label = i18n.T("继续未完成项")
 					}
 				}
-				if ui.PrimaryButton(c.Key("import-confirm"), label).Disabled(s.busy || strings.TrimSpace(s.source) == "" || s.spaceID == "").Clicked() {
+				if chrome.PrimaryButton(c.Key("import-confirm"), label).Disabled(s.busy || strings.TrimSpace(s.source) == "" || s.spaceID == "").Clicked() {
 					a.runNoteImport()
 				}
 			})

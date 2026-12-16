@@ -211,8 +211,9 @@ func (a *App) mergeSource(rel string) (string, error) {
 func (a *App) navigationAction(id string) {
 	switch id {
 	case "expand", "notes", "tags":
-		// The rail restores the sidebar through the same path as its shortcut.
-		if a.folded() {
+		// The rail restores the sidebar through the same path as its shortcut;
+		// a pinned floating sidebar shows the note list in place.
+		if a.folded() && (id == "expand" || !a.peekPinned) {
 			a.toggleSidebar()
 		}
 	case "new-space":
@@ -527,6 +528,11 @@ func (a *App) fileLocations() *space.Space {
 	}
 	return a.files.locations
 }
+
+// layoutResizing reports whether the window or the sidebar's edge is
+// resizing this frame: panels sized from them follow at once, as a slide
+// chasing every frame's new width lags behind the pointer.
+func (a *App) layoutResizing() bool { return a.resized || a.sidebarResizing }
 
 // boardOnScreen reports whether a whiteboard shows in the document area.
 // Squeezing a media-heavy canvas every animation frame is costly, so side

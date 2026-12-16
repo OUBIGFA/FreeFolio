@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -32,6 +33,9 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 	if o.Theme == nil {
 		o.Theme = c.Theme()
 	}
+	if o.InterfaceFont == "" {
+		o.InterfaceFont = chrome.DefaultUIFont()
+	}
 	b.ReadOnly = o.ReadOnly
 	b.options = o
 	b.reduceMotion = c.Preferences().ReduceMotion
@@ -53,7 +57,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 	}
 	b.services = c.Services()
 	b.ShowGrid = b.Scene.AppState.GridModeEnabled
-	root := ui.Box(c.Key("whiteboard-root")).Grow(1).WidthPercent(100).MinWidth(0).MinHeight(0).Clip()
+	root := ui.Box(c.Key("whiteboard-root")).Font(o.InterfaceFont).FontSize(13).Grow(1).WidthPercent(100).MinWidth(0).MinHeight(0).Clip()
 	root.Children(func() {
 		viewport := ui.Box(c.Key("board-viewport")).Fill()
 		viewport.HandleInput(func(ev ui.InputEvent) bool {
@@ -181,7 +185,7 @@ func boardButton(c *ui.Context, id, label string, active bool) ui.Element {
 func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
 	ui.Row(c.Key("board-toolbar-wrap")).Absolute().Top(12).Left(8).Right(8).Justify(ui.Center).PassThrough().Children(func() {
-		boardSurface(ui.Row(c.Key("board-toolbar")).Padding(8).Gap(4).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
+		boardSurface(ui.Row(c.Key("board-toolbar")).Padding(4).Gap(4).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
 			lock := "unlocked"
 			if b.ToolLocked {
 				lock = "locked"
@@ -283,12 +287,15 @@ func (b *Board) toolCapacity(o BoardOptions) int {
 	available := b.lastRect.W - 104
 	if o.AI != nil {
 		available -= 104
+		if b.ai.runTrace != nil {
+			available -= 80
+		}
 	}
 	for index, def := range boardTools {
-		available -= 34
+		available -= boardToolSize + 4
 		switch def.tool {
 		case ToolRect, ToolArrow, ToolText, ToolImage:
-			available -= 9
+			available -= 13
 		}
 		if available < 0 {
 			return max(1, index)
@@ -298,7 +305,7 @@ func (b *Board) toolCapacity(o BoardOptions) int {
 }
 func (b *Board) footer(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Row(c.Key("board-footer")).Absolute().Bottom(12).Left(12).Gap(4).Padding(8, 8).AlignItems(ui.Center), st).Children(func() {
+	boardSurface(ui.Row(c.Key("board-footer")).Absolute().Bottom(12).Left(12).Gap(4).Padding(4).AlignItems(ui.Center), st).Children(func() {
 		run := func(id string) {
 			b.RunAction(id, o)
 			b.RequestFocus = true
@@ -356,7 +363,7 @@ func (b *Board) propSelect(c *ui.Context, key, label, current string, options []
 		}
 	}
 	before := value
-	ui.Select(c.Key("board-property-"+key), &value, labels).WidthPercent(100).Height(28).FontSize(12.5)
+	chrome.Select(c.Key("board-property-"+key), &value, labels).WidthPercent(100).Height(28).FontSize(12.5)
 	if value != before {
 		for i, label := range labels {
 			if value == label {
@@ -430,7 +437,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 		})
 		round := e.Roundness != nil
 		beforeRound := round
-		ui.Checkbox(c.Key("board-roundness"), &round, i18n.T("圆角"))
+		chrome.InlineSwitch(c.Key("board-roundness"), &round, i18n.T("圆角"))
 		if round != beforeRound {
 			b.ChangeProperty("round", round, o)
 		}
@@ -460,7 +467,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 			fonts := []string{"1 Virgil", "2 Sans", "3 Cascadia", "5 Excalifont", "6 Nunito", "7 Lilita One", "8 Comic Shanns", "9 Arial", "10 Assistant"}
 			current := v + " " + whiteboard.FontName(e.FontFamily)
 			selected := current
-			ui.Select(c.Key("board-font"), &selected, fonts).WidthPercent(100).Height(28).FontSize(12.5)
+			chrome.Select(c.Key("board-font"), &selected, fonts).WidthPercent(100).Height(28).FontSize(12.5)
 			if selected != current {
 				n, _ := strconv.Atoi(strings.Fields(selected)[0])
 				b.ChangeProperty("font", n, o)
@@ -487,7 +494,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 		if e.IsLinear() || b.Tool == ToolArrow || b.Tool == ToolLine {
 			ui.Box(c).Height(1).Margin(4, 0).Background(st.divider)
 			dim := e.DimArrow
-			if ui.Checkbox(c.Key("board-dim0-arrow"), &dim, i18n.T("dim0 箭头")).Changed() {
+			if chrome.InlineSwitch(c.Key("board-dim0-arrow"), &dim, i18n.T("dim0 箭头")).Changed() {
 				b.ChangeProperty("dim0-arrow", dim, o)
 			}
 			routing := "sharp"
@@ -777,8 +784,8 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 				}
 			})
 		case strings.HasPrefix(b.panel, "color:"):
-			ui.TextInput(c.Key("board-color-input"), &b.propertyInput).WidthPercent(100)
-			if ui.Button(c, i18n.T("应用颜色")).Clicked() {
+			chrome.TextInput(c.Key("board-color-input"), &b.propertyInput).WidthPercent(100)
+			if chrome.Button(c, i18n.T("应用颜色")).Clicked() {
 				v := strings.TrimSpace(b.propertyInput)
 				if len(v) == 7 && v[0] == '#' {
 					if _, err := strconv.ParseUint(v[1:], 16, 24); err == nil {
@@ -788,24 +795,24 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 				}
 			}
 		case b.panel == "link":
-			ui.TextInput(c.Key("board-link-input"), &b.propertyInput).WidthPercent(100)
+			chrome.TextInput(c.Key("board-link-input"), &b.propertyInput).WidthPercent(100)
 			if o.WikiSuggest != nil {
 				for _, name := range o.WikiSuggest(strings.Trim(b.propertyInput, "[]")) {
-					if ui.Button(c, name).Clicked() {
+					if chrome.Button(c, name).Clicked() {
 						b.propertyInput = "[[" + name + "]]"
 					}
 				}
 			}
-			if ui.Button(c, i18n.T("保存链接")).Clicked() {
+			if chrome.Button(c, i18n.T("保存链接")).Clicked() {
 				b.ChangeProperty("link", b.propertyInput, o)
 				b.panel = ""
 			}
 		case b.panel == "crop":
 			for i, label := range []string{"X", "Y", "宽度", "高度"} {
 				boardSectionLabel(c, st, i18n.T(label))
-				ui.TextInput(c.Key(fmt.Sprint("crop", i)), &b.cropValues[i]).WidthPercent(100)
+				chrome.TextInput(c.Key(fmt.Sprint("crop", i)), &b.cropValues[i]).WidthPercent(100)
 			}
-			if ui.Button(c, i18n.T("应用裁剪")).Clicked() {
+			if chrome.Button(c, i18n.T("应用裁剪")).Clicked() {
 				var vs [4]float64
 				valid := true
 				for i, v := range b.cropValues {
@@ -845,8 +852,8 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 				}
 			})
 		case b.panel == "frame-name":
-			ui.TextInput(c.Key("board-frame-name"), &b.propertyInput).WidthPercent(100)
-			if ui.Button(c, i18n.T("重命名画框")).Clicked() {
+			chrome.TextInput(c.Key("board-frame-name"), &b.propertyInput).WidthPercent(100)
+			if chrome.Button(c, i18n.T("重命名画框")).Clicked() {
 				b.edit(o, func() {
 					for _, id := range b.SelectedIDs() {
 						if e := b.Scene.ElementByID(id); e != nil && e.IsFrame() {

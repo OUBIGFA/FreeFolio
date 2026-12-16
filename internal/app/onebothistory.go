@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -792,7 +793,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 					Background(t.Danger.Alpha(0.08)).Children(func() {
 					ui.Icon(c, iconAlert).FontSize(16).TextColor(t.Danger)
 					ui.Text(c, i18n.T("无法读取历史记录：")+ob.historyErr.Error()).FontSize(12).LineHeight(1.45).TextColor(t.Danger).TextAlign(ui.Center)
-					if ui.Button(c.Key("qa-history-retry"), i18n.T("重试")).Clicked() {
+					if chrome.Button(c.Key("qa-history-retry"), i18n.T("重试")).Clicked() {
 						ob.loadOneBotConversations()
 					}
 				})
@@ -818,7 +819,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 			}
 			box.Children(func() {
 				ui.Icon(c, iconSearch).FontSize(13).TextColor(t.TextMuted).Shrink(0)
-				ui.TextInput(c.Key("qa-history-search"), &ob.historyQuery).Grow(1).MinWidth(0).
+				chrome.TextInput(c.Key("qa-history-search"), &ob.historyQuery).Grow(1).MinWidth(0).
 					Border(0, t.Border).Background(ui.Color{}).Padding(0).
 					Label(i18n.T("搜索历史对话")).Placeholder(i18n.T("搜索历史对话"))
 				if ob.historyQuery != "" {
@@ -872,7 +873,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 				card.Background(bg).Children(func() {
 					if editing {
 						ui.Row(c.Key("rename-edit")).Grow(1).MinWidth(0).Gap(8).Padding(4, 4).AlignItems(ui.Center).Children(func() {
-							input := ui.TextInput(c.Key("input"), &ob.renameEditText).Grow(1).MinWidth(0).Height(28).Padding(4, 8).
+							input := chrome.TextInput(c.Key("input"), &ob.renameEditText).Grow(1).MinWidth(0).Height(28).Padding(4, 8).
 								Placeholder(i18n.T("输入任务名称")).Label(i18n.T("任务名称"))
 							if !ob.renameEditFocused {
 								input.Focus()
