@@ -217,6 +217,7 @@ func (a *App) closeBarMenu(suppressHover string) {
 	a.barMenuPinned = false
 	a.barLeave = time.Time{}
 	a.barResizing = false
+	a.barSpacePickerOpen = false
 	if suppressHover != "" {
 		a.barSuppressHover = suppressHover
 	}
@@ -276,8 +277,8 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 		}
 		a.barPanel(c, "bar-list", labels[a.barMenu], a.barAnchor, panelW, -1, up, true, hoveredDrop, func() {
 			ui.Row(c.Key("bar-sidebar-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c.Key("bar-side")).Width(sw).Shrink(0).MinHeight(0).Padding(10, 0, 10, 0).Gap(8).Children(func() {
-					a.barSidebarBody(c)
+				ui.Column(c.Key("bar-side")).Width(sw).Shrink(0).MinHeight(0).Padding(10, 0, 12, 0).Gap(8).Children(func() {
+					a.barSidebarBody(c, sw)
 					a.sidebarResizer(c, sw)
 				})
 				if listW > 0 {
@@ -306,8 +307,8 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 
 // barSidebarBody renders the sidebar contents inside the horizontal bar's
 // dropdown panel, reusing favorites, navigation tools (including expanding
-// the note list), and the space file pager.
-func (a *App) barSidebarBody(c *ui.Context) {
+// the note list), the space file pager, and the bottom space bar.
+func (a *App) barSidebarBody(c *ui.Context, sideW float32) {
 	if len(a.state.Favorites) > 0 {
 		ui.Text(c, i18n.T("收藏文档")).PaddingStart(20).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
 	}
@@ -319,6 +320,7 @@ func (a *App) barSidebarBody(c *ui.Context) {
 		a.pagerView(c)
 	}
 	a.updates.updateBanner(c)
+	ui.Column(c.Key("bar-space-switcher")).PaddingX(20).Shrink(0).Children(func() { a.barDropdownSpaceBar(c, sideW) })
 }
 
 // barPanel is a panel dropped from anchor, below it or above it with up
@@ -404,7 +406,7 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w, h
 			}
 		})
 		if key != "space-draft" && !a.barMenuPinned {
-			keep := hoveredDrop == a.barMenu || panel.Hovered() || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != ""
+			keep := hoveredDrop == a.barMenu || panel.Hovered() || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
 			if !keep {
 				if px, py, inside := c.Root().PointerPosition(); inside {
 					pb := panel.Bounds()

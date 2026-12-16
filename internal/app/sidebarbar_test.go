@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -376,15 +377,138 @@ func TestSidebarAcrossWindowSpaceBarAdaptiveWidthAndOverflow(t *testing.T) {
 	}
 }
 
+func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		t.Run(edge, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1400, 850)
+			a.prefs.SidebarEdge = edge
+			otherRoot := t.TempDir()
+			if err := os.WriteFile(filepath.Join(otherRoot, "OtherNote.md"), []byte("# Other\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			other := a.state.Add("Other", otherRoot)
+			settle(tt)
+
+			// Open the sidebar dropdown by hovering its button.
+			sideBtn, ok := tt.Find("侧边栏")
+			if !ok {
+				t.Fatal("sidebar dropdown trigger missing")
+			}
+			tt.Move(sideBtn.X+sideBtn.W/2, sideBtn.Y+sideBtn.H/2)
+			settle(tt)
+			dialog, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+			if !ok || dialog.Bounds.W <= 0 || dialog.Bounds.H <= 0 {
+				t.Fatalf("sidebar dropdown dialog missing: %+v", dialog)
+			}
+			panelRect := dialog.Bounds
+			inPanel := func(r ui.Rect) bool {
+				return r.W > 0 && r.H > 0 &&
+					r.X >= panelRect.X-1 && r.X+r.W <= panelRect.X+panelRect.W+1 &&
+					r.Y >= panelRect.Y-1 && r.Y+r.H <= panelRect.Y+panelRect.H+1
+			}
+			findInPanel := func(name string) (ui.Rect, bool) {
+				for _, info := range tt.AccessAll() {
+					if info.Name == name && inPanel(info.Bounds) {
+						return info.Bounds, true
+					}
+				}
+				return ui.Rect{}, false
+			}
+
+			// The dropdown carries a bottom space bar with space buttons and "+".
+			otherBtn, ok := findInPanel("切换到 Other")
+			if !ok {
+				t.Fatalf("dropdown space bar button missing inside panel %+v", panelRect)
+			}
+			addBtn, ok := findInPanel("新建空间")
+			if !ok {
+				t.Fatalf("dropdown add-space button missing inside panel %+v", panelRect)
+			}
+			if otherBtn.Y < panelRect.Y+panelRect.H-80 || addBtn.Y < panelRect.Y+panelRect.H-80 {
+				t.Fatalf("dropdown space bar should sit near panel foot %+v: other=%+v add=%+v", panelRect, otherBtn, addBtn)
+			}
+
+			// Clicking another space inside the dropdown switches space and keeps the dropdown open.
+			tt.ClickAt(otherBtn.X+otherBtn.W/2, otherBtn.Y+otherBtn.H/2)
+			settle(tt)
+			if a.state.ActiveSpace() != other {
+				t.Fatalf("dropdown space bar did not switch to Other: active=%v", a.state.ActiveSpace())
+			}
+			if a.barMenu != "sidebar" || !tt.HasText("OtherNote") {
+				t.Fatalf("dropdown should stay open showing the new space: menu=%q texts=%v", a.barMenu, tt.Texts())
+			}
+
+			// Opening a note from the newly switched space closes the dropdown as usual.
+			if err := tt.Click("OtherNote"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.doc == nil || a.doc.rel != "OtherNote.md" || a.barMenu != "" {
+				t.Fatalf("opening note after dropdown space switch: doc=%v menu=%q", a.doc, a.barMenu)
+			}
+
+			// With 8 spaces on a 1400px window, the horizontal toolbar fits all spaces
+			// while the narrower dropdown space bar independently overflows and scrolls.
+			for i := 3; i <= 8; i++ {
+				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+			}
+			settle(tt)
+			if err := tt.Click("侧边栏"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			dialog, ok = tt.AccessByRole(ui.RoleDialog, "侧边栏")
+			if !ok {
+				t.Fatal("pinned sidebar dropdown missing")
+			}
+			panelRect = dialog.Bounds
+			pickerRect, ok := findInPanel("全部空间")
+			if !ok {
+				t.Fatalf("dropdown space bar should show overflow picker for 8 spaces inside %+v", panelRect)
+			}
+			barRect, _ := tt.Find("侧边栏工具栏")
+			for _, info := range tt.AccessAll() {
+				if info.Name == "全部空间" && info.Bounds.Y >= barRect.Y-1 && info.Bounds.Y+info.Bounds.H <= barRect.Y+barRect.H+1 {
+					t.Fatalf("horizontal toolbar space bar should still fit 8 spaces without picker: %+v", info.Bounds)
+				}
+			}
+
+			// Scrolling the dropdown space bar persists independently from the toolbar bar's fits reset.
+			a.barSpaceScroll.X = 48
+			settle(tt)
+			if a.barSpaceScroll.X == 0 {
+				t.Fatal("horizontal toolbar reset dropdown space bar scroll offset")
+			}
+
+			// Switching space via the dropdown's overflow picker keeps the dropdown open.
+			tt.ClickAt(pickerRect.X+pickerRect.W/2, pickerRect.Y+pickerRect.H/2)
+			settle(tt)
+			if err := tt.ChooseMenuItem("Space 8"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.state.ActiveSpace() == nil || a.state.ActiveSpace().Name != "Space 8" {
+				t.Fatalf("overflow picker did not switch to Space 8: %v", a.state.ActiveSpace())
+			}
+			if a.barMenu != "sidebar" {
+				t.Fatalf("dropdown closed after switching via overflow picker: menu=%q", a.barMenu)
+			}
+		})
+	}
+}
+
 func TestSidebarAcrossWindowSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect horizontal sidebar layouts")
-	setup := func(t *testing.T, edge string, spaces int, width, height int, onebot, split bool) (*App, *ui.Tester) {
+	setup := func(t *testing.T, edge string, spaces int, width, height int, onebot, split, openDropdown, hideList bool) (*App, *ui.Tester) {
 		t.Helper()
 		a, tt := newTestApp(t)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.SetTitleBar(windowsTitleBar)
 		tt.SetSize(width, height)
 		a.prefs.SidebarEdge = edge
+		a.prefs.NoteListHidden = hideList
 		for i := 2; i <= spaces; i++ {
 			a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
 		}
@@ -393,25 +517,36 @@ func TestSidebarAcrossWindowSnapshot(t *testing.T) {
 			a.addSplitPane()
 		}
 		settle(tt)
+		if openDropdown {
+			if err := tt.Click("侧边栏"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+		}
 		return a, tt
 	}
 	cases := []struct {
-		name   string
-		edge   string
-		spaces int
-		w, h   int
-		onebot bool
-		split  bool
+		name         string
+		edge         string
+		spaces       int
+		w, h         int
+		onebot       bool
+		split        bool
+		openDropdown bool
+		hideList     bool
 	}{
-		{"top-onebot-8spaces", "top", 8, 1400, 850, true, false},
-		{"bottom-onebot-8spaces", "bottom", 8, 1400, 850, true, false},
-		{"top-overflow-22spaces", "top", 22, 1400, 850, true, false},
-		{"top-split-onebot", "top", 6, 1400, 850, true, true},
-		{"top-narrow-8spaces", "top", 8, 760, 620, false, false},
+		{"top-onebot-8spaces", "top", 8, 1400, 850, true, false, false, false},
+		{"bottom-onebot-8spaces", "bottom", 8, 1400, 850, true, false, false, false},
+		{"top-overflow-22spaces", "top", 22, 1400, 850, true, false, false, false},
+		{"top-split-onebot", "top", 6, 1400, 850, true, true, false, false},
+		{"top-narrow-8spaces", "top", 8, 760, 620, false, false, false, false},
+		{"top-dropdown-3spaces", "top", 3, 1400, 850, false, false, true, false},
+		{"bottom-dropdown-8spaces", "bottom", 8, 1400, 850, false, false, true, false},
+		{"top-dropdown-collapsed-list", "top", 4, 1400, 850, false, false, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, tt := setup(t, tc.edge, tc.spaces, tc.w, tc.h, tc.onebot, tc.split)
+			_, tt := setup(t, tc.edge, tc.spaces, tc.w, tc.h, tc.onebot, tc.split, tc.openDropdown, tc.hideList)
 			savePNG(t, filepath.Join(dir, "sidebar-bar-"+tc.name+".png"), tt)
 		})
 	}

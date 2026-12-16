@@ -1598,25 +1598,59 @@ func (a *App) spaceEditMenu(m *ui.Menu, sp *space.Space) {
 	attachments.Disabled(sp.IsExternal())
 }
 
+type spaceBarMode uint8
+
+const (
+	spaceBarSidebar spaceBarMode = iota
+	spaceBarHorizontal
+	spaceBarDropdown
+)
+
 // spaceBar is the foot of the sidebar, as Arc's: the library at the left,
 // the spaces spread evenly across the middle (scrolling when they do not
 // fit), the chosen one bright and the others faint, and + at the right.
 func (a *App) spaceBar(c *ui.Context) {
-	a.spaceBarView(c, false, 0, true)
+	a.spaceBarView(c, spaceBarSidebar, 0, true)
 }
 
 // barSpaceBar renders the horizontal space bar compactly inside the top or
 // bottom sidebar bar, keeping its width snug to its spaces up to maxW.
 func (a *App) barSpaceBar(c *ui.Context, maxW float32, up bool) ui.Element {
-	return a.spaceBarView(c, true, maxW, up)
+	return a.spaceBarView(c, spaceBarHorizontal, maxW, up)
 }
 
-func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.Element {
+// barDropdownSpaceBar renders the space bar at the foot of the horizontal
+// sidebar's dropdown panel, matching the normal sidebar layout while keeping
+// its own scroll and overflow menu state independent from the toolbar bar.
+func (a *App) barDropdownSpaceBar(c *ui.Context, sideW float32) {
+	a.spaceBarView(c, spaceBarDropdown, sideW, true)
+}
+
+func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, up bool) ui.Element {
+	inBar := mode == spaceBarHorizontal
+	inDropdown := mode == spaceBarDropdown
 	t := c.Theme()
 	active := a.state.ActiveSpace()
-	changed := active != nil && a.spaceBarFor != active.ID
+	scroll := &a.spaceScroll
+	lastFor := &a.spaceBarFor
+	springSource := "sidebar"
+	if inBar {
+		springSource = "bar"
+	} else if inDropdown {
+		scroll = &a.barSpaceScroll
+		lastFor = &a.barSpaceBarFor
+		springSource = "dropdown"
+	}
+	changed := active != nil && *lastFor != active.ID
 	if active != nil {
-		a.spaceBarFor = active.ID
+		*lastFor = active.ID
+	}
+	switchTo := func(id string) {
+		a.switchSpace(id)
+		if inDropdown && a.barMenu == "sidebar" {
+			a.barDoc = a.doc
+			a.barLeave = time.Time{}
+		}
 	}
 	draft := a.spaceForm.open && a.spaceForm.id == ""
 	// The bar stands on a surface of its own, a hairline round it, so it
@@ -1632,11 +1666,13 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 		Radius(panelRadius).Background(t.Surface).Border(1, t.Border)
 	if inBar {
 		foot.Shrink(1).MinWidth(0).Role(ui.RoleGroup).Label(i18n.T("空间栏"))
-		if maxW > 0 {
-			foot.MaxWidth(maxW)
+		if widthHint > 0 {
+			foot.MaxWidth(widthHint)
 		}
 	}
-	a.tourMark("spaces", foot)
+	if !inDropdown {
+		a.tourMark("spaces", foot)
+	}
 	foot.Children(func() {
 		count := len(a.state.Spaces)
 		if draft {
@@ -1644,7 +1680,7 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 		}
 		contentW := float32(count)*30 + float32(max(0, count-1))*itemGap
 		list := ui.ScrollHorizontal(c.Key("space-list")).Height(34).
-			FocusGroup(ui.Horizontal).TrackScroll(&a.spaceScroll).Scrollbars(false)
+			FocusGroup(ui.Horizontal).TrackScroll(scroll).Scrollbars(false)
 		baseReserve := padL + padR + 2 + footGap + 30
 		barPickerReserve := float32(46)
 		switch {
@@ -1653,11 +1689,15 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 		case len(a.state.Spaces) >= 10:
 			barPickerReserve = 54
 		}
-		availW := maxW
+		availW := widthHint
+		sideW := a.sidebarW()
+		if inDropdown && widthHint > 0 {
+			sideW = widthHint
+		}
 		if !inBar {
 			availW = foot.Bounds().W
 			if availW <= 0 {
-				availW = max(0, a.sidebarW()-2*sidebarPadX)
+				availW = max(0, sideW-2*sidebarPadX)
 			}
 		}
 		fits := availW <= 0 || contentW+baseReserve <= availW+0.5
@@ -1676,7 +1716,7 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 			}
 		}
 		if fits {
-			a.spaceScroll.X = 0
+			scroll.X = 0
 		}
 		width := list.Bounds().W
 		overflow := !fits || (width > 0 && contentW > width+1)
@@ -1687,7 +1727,7 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 			}
 			list.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind == ui.InputScroll && ev.DX == 0 && ev.DY != 0 {
-					a.spaceScroll.X = max(0, min(max(0, contentW-scrollW), a.spaceScroll.X+ev.DY))
+					scroll.X = max(0, min(max(0, contentW-scrollW), scroll.X+ev.DY))
 					return true
 				}
 				return false
@@ -1698,10 +1738,10 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 					visibleW = scrollW
 				}
 				fadeW := min(float32(14), r.W/4)
-				if a.spaceScroll.X > 1 {
+				if scroll.X > 1 {
 					p.FillGradient(ui.Rect{X: r.X, Y: r.Y, W: fadeW, H: r.H}, ui.LinearGradient{Angle: 90, From: t.Surface, To: t.Surface.Alpha(0)}, 0)
 				}
-				if a.spaceScroll.X < contentW-visibleW-1 {
+				if scroll.X < contentW-visibleW-1 {
 					p.FillGradient(ui.Rect{X: r.X + r.W - fadeW, Y: r.Y, W: fadeW, H: r.H}, ui.LinearGradient{Angle: 270, From: t.Surface, To: t.Surface.Alpha(0)}, 0)
 				}
 			})
@@ -1731,7 +1771,7 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 					if on && changed || b.FocusVisible() {
 						b.ScrollIntoView()
 					}
-					targeted := a.spaceIconDrag(c, b, s, on)
+					targeted := a.spaceIconDrag(c, b, s, on, springSource)
 					if b.Hovered() && !on || targeted {
 						b.Background(hoverFill(t))
 					}
@@ -1763,17 +1803,18 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 								a.editSpaceProperty(s, "icon")
 							}
 						} else {
-							a.switchSpace(s.ID)
+							switchTo(s.ID)
 						}
 					}
-					if f := &a.spaceForm; f.open && f.id == s.ID && f.edit == "icon" {
+					showIconPicker := !inBar || a.barMenu != "sidebar"
+					if f := &a.spaceForm; showIconPicker && f.open && f.id == s.ID && f.edit == "icon" {
 						a.iconPicker(c, f, b)
 					}
 				}
 				if f := &a.spaceForm; draft {
 					// The draft takes its place at the end, chosen.
 					d := ui.Box(c.Key("space-draft")).Size(30, 30).Shrink(0).Center().Label(i18n.T("新空间"))
-					if changed || a.spaceBarFor != "draft" {
+					if changed || *lastFor != "draft" {
 						d.ScrollIntoView()
 					}
 					d.Children(func() { a.spaceBarGlyph(c, f.icon, f.symbol, f.image, f.name, true, false) })
@@ -1781,9 +1822,13 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 			})
 		})
 		if draft {
-			a.spaceBarFor = "draft"
+			*lastFor = "draft"
 		}
-		if !fits {
+		if fits {
+			if inDropdown {
+				a.barSpacePickerOpen = false
+			}
+		} else {
 			pickerPad := float32(8)
 			if inBar {
 				pickerPad = 6
@@ -1797,7 +1842,7 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 				picker.Background(hoverFill(t))
 			}
 			picker.Children(func() {
-				if inBar || a.sidebarW() >= 260 {
+				if inBar || sideW >= 260 {
 					ui.Text(c, fmt.Sprint(len(a.state.Spaces))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
 				}
 				chev := iconChevronUp
@@ -1806,21 +1851,26 @@ func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.
 				}
 				ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted)
 			})
-			picker.PopoverMenuButton(func(m *ui.Menu) {
+			buildPicker := func(m *ui.Menu) {
 				for i, s := range a.state.Spaces {
 					item := m.Item(s.Name).Checked(active != nil && s.ID == active.ID)
 					if i < 9 {
 						item.Shortcut(ui.Cmd, spaceKeys[i])
 					}
 					if item.Chosen() {
-						a.switchSpace(s.ID)
+						switchTo(s.ID)
 					}
 				}
 				m.Separator()
 				if m.Item(i18n.T("新建空间")).Chosen() {
 					a.newSpaceForm()
 				}
-			})
+			}
+			if inDropdown {
+				picker.PopoverMenuButton(buildPicker, ui.PopoverMenuButtonOptions{Open: &a.barSpacePickerOpen})
+			} else {
+				picker.PopoverMenuButton(buildPicker)
+			}
 		}
 		add := iconButton(c, "add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Shrink(0)
 		// A folder dragged from the file manager onto + becomes a space of

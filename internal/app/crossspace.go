@@ -22,8 +22,9 @@ const spaceSpringDelay = 500 * time.Millisecond
 
 // spaceSpring is the space icon held under a drag, and since when.
 type spaceSpring struct {
-	id    string
-	since time.Time
+	id     string
+	source string
+	since  time.Time
 }
 
 // foreignKey stands for a dragged row of another space in resolveDrop,
@@ -45,7 +46,7 @@ func (a *App) sees(d dragged) { a.carrying = &d }
 // spaceIconDrag makes the space bar's icon b of the space s take rows:
 // it reports whether one is over it, opens s after it rests there, and
 // moves it to the end of s's root when let go.
-func (a *App) spaceIconDrag(c *ui.Context, b ui.Element, s *space.Space, on bool) bool {
+func (a *App) spaceIconDrag(c *ui.Context, b ui.Element, s *space.Space, on bool, source string) bool {
 	if s.IsExternal() {
 		return false
 	}
@@ -59,7 +60,7 @@ func (a *App) spaceIconDrag(c *ui.Context, b ui.Element, s *space.Space, on bool
 	}
 	d, over := ui.DragOver[dragged](b)
 	if !over {
-		if a.spaceSpring.id == s.ID {
+		if a.spaceSpring.id == s.ID && a.spaceSpring.source == source {
 			a.spaceSpring = spaceSpring{}
 		}
 		return false
@@ -68,12 +69,16 @@ func (a *App) spaceIconDrag(c *ui.Context, b ui.Element, s *space.Space, on bool
 		return d.space != s.ID
 	}
 	switch wait := spaceSpringDelay - c.Now().Sub(a.spaceSpring.since); {
-	case a.spaceSpring.id != s.ID:
-		a.spaceSpring = spaceSpring{s.ID, c.Now()}
+	case a.spaceSpring.id != s.ID || a.spaceSpring.source != source:
+		a.spaceSpring = spaceSpring{id: s.ID, source: source, since: c.Now()}
 		c.After(spaceSpringDelay)
 	case wait <= 0:
 		a.spaceSpring = spaceSpring{}
 		a.switchSpace(s.ID)
+		if source == "dropdown" && a.barMenu == "sidebar" {
+			a.barDoc = a.doc
+			a.barLeave = time.Time{}
+		}
 	default:
 		c.After(wait)
 	}

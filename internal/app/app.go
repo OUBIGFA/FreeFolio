@@ -224,18 +224,21 @@ type App struct {
 	floatEditing, floatHeld bool
 	// barMenu is the list dropped from the horizontal sidebar
 	// (sidebarbar.go), from barAnchor, while barDoc stays the document.
-	barMenu          string
-	barMenuPinned    bool
-	barSuppressHover string
-	barLeave         time.Time
-	barResizing      bool
-	barDragH         float32
-	barLeftW         float32
-	barRightW        float32
-	barDoc           *document
-	barAnchor        ui.Element
-	floatShown       prefs.FloatingSidebar
-	floatWin         [3]float32
+	barMenu            string
+	barMenuPinned      bool
+	barSuppressHover   string
+	barLeave           time.Time
+	barResizing        bool
+	barDragH           float32
+	barLeftW           float32
+	barRightW          float32
+	barDoc             *document
+	barAnchor          ui.Element
+	barSpaceScroll     ui.ScrollState
+	barSpaceBarFor     string
+	barSpacePickerOpen bool
+	floatShown         prefs.FloatingSidebar
+	floatWin           [3]float32
 	// renaming is the path of the file or folder whose name is being
 	// edited in the sidebar, and newName the name typed.
 	renaming      string
