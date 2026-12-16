@@ -96,24 +96,58 @@ type AIConnection struct {
 
 func (a *AI) Current() *AIConnection { return a.Find(a.Active) }
 
+// CurrentModelValid reports whether the currently selected connection and
+// model can be used for OneBot conversations.
+func (a *AI) CurrentModelValid() bool {
+	c := a.Current()
+	if c == nil || strings.TrimSpace(c.Model) == "" || c.GenerationOnly(c.Model) {
+		return false
+	}
+	if len(c.Models) == 0 {
+		return true
+	}
+	return slices.ContainsFunc(c.Models, func(m agent.ModelInfo) bool {
+		return m.ID == c.Model && m.Enabled
+	})
+}
+
+// SelectModelRef selects ref when its connection and model are enabled for
+// conversations, reporting whether selection changed, connection changed, and
+// whether ref is valid.
+func (a *AI) SelectModelRef(ref *AIModelRef) (changed, connChanged, ok bool) {
+	if ref == nil {
+		return false, false, false
+	}
+	c := a.Find(ref.Connection)
+	if c == nil || strings.TrimSpace(ref.Model) == "" || c.GenerationOnly(ref.Model) {
+		return false, false, false
+	}
+	if len(c.Models) > 0 && !slices.ContainsFunc(c.Models, func(m agent.ModelInfo) bool { return m.ID == ref.Model && m.Enabled }) {
+		return false, false, false
+	}
+	if a.Active == c.ID && c.Model == ref.Model {
+		return false, false, true
+	}
+	connChanged = a.Active != c.ID
+	a.Active, c.Model = c.ID, ref.Model
+	return true, connChanged, true
+}
+
+// EnsureDefaultFallback falls back to DefaultModel only when the currently
+// selected model or provider is missing, disabled, or non-conversation.
+func (a *AI) EnsureDefaultFallback() (changed, connChanged bool) {
+	if a.CurrentModelValid() {
+		return false, false
+	}
+	return a.UseDefaultModel()
+}
+
 // UseDefaultModel selects DefaultModel while it is an enabled conversation
 // model, reporting whether the model and the connection changed. A default
 // turned off or removed leaves the selection.
 func (a *AI) UseDefaultModel() (changed, connChanged bool) {
-	ref := a.DefaultModel
-	if ref == nil {
-		return false, false
-	}
-	c := a.Find(ref.Connection)
-	if c == nil || c.GenerationOnly(ref.Model) || !slices.ContainsFunc(c.Models, func(m agent.ModelInfo) bool { return m.ID == ref.Model && m.Enabled }) {
-		return false, false
-	}
-	if a.Active == c.ID && c.Model == ref.Model {
-		return false, false
-	}
-	connChanged = a.Active != c.ID
-	a.Active, c.Model = c.ID, ref.Model
-	return true, connChanged
+	changed, connChanged, _ = a.SelectModelRef(a.DefaultModel)
+	return changed, connChanged
 }
 func (a *AI) Find(id string) *AIConnection {
 	for i := range a.Connections {

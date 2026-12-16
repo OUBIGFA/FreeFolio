@@ -61,6 +61,7 @@ type navigationHost interface {
 	navigationChangeTag(string, string) error
 	navigationTitleBar(*ui.Context) ui.TitleBar
 	navigationTemplateMenu(*ui.Menu)
+	sidebarOnLeft() bool
 	withKey(string, string) string
 }
 
@@ -99,12 +100,20 @@ type navigationPanel struct {
 
 // Layout chooses columns from actual remaining room, preserving the user's
 // list state while the middle column joins the sidebar in small windows.
-func (p *navigationPanel) layout(width, sidebar, reserved float32, folded bool) {
+func (p *navigationPanel) layout(width, sidebar, reserved float32, folded, overlay bool) {
 	prevRoom := p.roomForThree
-	p.roomForThree = !folded && width-sidebar-reserved >= noteListWidth+noteListThreeColDocMin
+	if overlay {
+		p.roomForThree = !folded && width-sidebar-24 >= noteListMinWidth
+	} else {
+		p.roomForThree = !folded && width-sidebar-reserved >= noteListWidth+noteListThreeColDocMin
+	}
 	hidden := p.host.preferences().NoteListHidden
 	p.three = p.roomForThree && !hidden
-	p.maximumWidth = max(noteListMinWidth, min(noteListMaxWidth, width-sidebar-reserved-noteListMinDocumentWidth))
+	if overlay {
+		p.maximumWidth = max(noteListMinWidth, min(noteListMaxWidth, width-sidebar-24))
+	} else {
+		p.maximumWidth = max(noteListMinWidth, min(noteListMaxWidth, width-sidebar-reserved-noteListMinDocumentWidth))
+	}
 	preferred := p.host.preferences().NoteListWidth
 	if preferred == 0 {
 		preferred = noteListWidth
@@ -144,7 +153,7 @@ func (p *navigationPanel) selectFolder(folder string) {
 // toggleIcon points where the note list goes: toward the sidebar's edge to
 // collapse it, toward the page to expand it.
 func (p *navigationPanel) toggleIcon(expand bool) *ui.SVG {
-	if p.host.preferences().SidebarLeft == expand {
+	if p.host.sidebarOnLeft() == expand {
 		return iconChevronLast
 	}
 	return iconChevronFirst
@@ -463,24 +472,7 @@ func (p *navigationPanel) tools(c *ui.Context) {
 		})
 		ui.Spacer(c).MinWidth(0)
 		// Let the menu label yield space before the fixed expand button reaches the edge.
-		workflows := ui.ButtonBase(c.Key("workflows")).Height(28).Padding(0, 8).Radius(controlRadius).MinWidth(0).Shrink(1).
-			Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("常用入口"))
-		tooltipIfTruncated(workflows, i18n.T("常用入口"))
-		wInk := t.TextMuted
-		if workflows.Hovered() || workflows.FocusVisible() {
-			workflows.Background(hoverFill(t))
-			wInk = t.Text
-		}
-		workflows.Children(func() {
-			ui.Text(c, i18n.T("常用入口")).FontSize(12.5).TextColor(wInk).SingleLine().MinWidth(0)
-			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(wInk).Shrink(0)
-		}).Menu(func(m *ui.Menu) {
-			for _, item := range workflowActions {
-				if m.Item(i18n.T(item.label)).Chosen() {
-					p.host.navigationAction(item.id)
-				}
-			}
-		})
+		p.workflowsMenu(c).MinWidth(0).Shrink(1)
 		if p.roomForThree && p.host.preferences().NoteListHidden {
 			if iconButton(c, "expand-note-list", p.toggleIcon(true), i18n.T("展开笔记列表"), i18n.T("展开笔记列表"), false).Shrink(0).Clicked() {
 				p.expandColumn()
@@ -1007,7 +999,8 @@ func (p *navigationPanel) selection(c *ui.Context) {
 func (p *navigationPanel) resizer(c *ui.Context) {
 	// Keep the resize hit area without a painted grip.
 	h := ui.Box(c.Key("note-list-resizer")).Absolute().Top(52).Bottom(0).Width(8).Focusable().Cursor(ui.CursorResizeEW).Role(ui.RoleSplitter).Label(i18n.T("调整笔记列表宽度"))
-	if p.host.preferences().SidebarLeft {
+	onLeft := p.host.sidebarOnLeft()
+	if onLeft {
 		h.Right(0)
 	} else {
 		h.Left(0)
@@ -1023,7 +1016,7 @@ func (p *navigationPanel) resizer(c *ui.Context) {
 			p.dragWidth = p.width
 			p.dragStartWidth = p.host.preferences().NoteListWidth
 		}
-		if !p.host.preferences().SidebarLeft {
+		if !onLeft {
 			dx = -dx
 		}
 		p.dragWidth += dx
@@ -1149,5 +1142,42 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 				}
 			})
 		})
+	})
+}
+
+// workflowsMenu is the menu of common entries, a drop button.
+func (p *navigationPanel) workflowsMenu(c *ui.Context) ui.Element {
+	return dropButton(c, "workflows", i18n.T("常用入口"), false, false).Menu(func(m *ui.Menu) {
+		for _, item := range workflowActions {
+			if m.Item(i18n.T(item.label)).Chosen() {
+				p.host.navigationAction(item.id)
+			}
+		}
+	})
+}
+
+// dropButton is a quiet button that opens a list: its text and a chevron
+// toward where the list drops, up when up is set; open tints it.
+func dropButton(c *ui.Context, key, text string, open, up bool) ui.Element {
+	t := c.Theme()
+	b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, 8).Radius(controlRadius).
+		Gap(4).AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(text).Role(ui.RoleMenuButton)
+	tooltipIfTruncated(b, text)
+	ink := t.TextMuted
+	switch {
+	case open:
+		b.Background(navigationFill(t))
+		ink = t.Accent
+	case b.Hovered() || b.FocusVisible():
+		b.Background(hoverFill(t))
+		ink = t.Text
+	}
+	chevron := iconChevronDown
+	if up {
+		chevron = iconChevronUp
+	}
+	return b.Children(func() {
+		ui.Text(c, text).FontSize(12.5).TextColor(ink).SingleLine().MinWidth(0)
+		ui.Icon(c, chevron).FontSize(12).TextColor(ink).Shrink(0)
 	})
 }

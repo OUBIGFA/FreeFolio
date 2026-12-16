@@ -240,7 +240,7 @@ func (ob *qaState) captureOneBotEditableDocs(sp *space.Space, rels []string) *on
 		seen[rel] = true
 		var d *document
 		for _, open := range ob.host.residentDocuments() {
-			if open.space == sp && open.rel == rel {
+			if open.space != nil && open.space.ID == sp.ID && open.rel == rel {
 				d = open
 				break
 			}
@@ -359,13 +359,13 @@ func (ob *qaState) oneBotTargetDoc(task *oneBotTask, target *oneBotTarget) (*doc
 	target.doc = nil
 	// Reopening requires semantic equality with the persisted original target;
 	// Markdown imports assign fresh IDs, so bind only after exact block matching.
-	sp := ob.taskSpace(task)
+	sp, rel := ob.oneBotPathSpace(task, target.Path)
 	if sp == nil {
 		return nil, errors.New(i18n.T("空间已不存在"))
 	}
 	var d *document
 	for _, open := range ob.host.residentDocuments() {
-		if open.space == sp && open.rel == target.Path {
+		if open.space == sp && open.rel == rel {
 			d = open
 			break
 		}
@@ -379,11 +379,11 @@ func (ob *qaState) oneBotTargetDoc(task *oneBotTask, target *oneBotTarget) (*doc
 		}
 	}
 	if d == nil {
-		text, err := readFile(sp, target.Path)
+		text, err := readFile(sp, rel)
 		if err != nil {
 			return nil, err
 		}
-		d = openDocument(sp, target.Path, text, false)
+		d = openDocument(sp, rel, text, false)
 	}
 	if d.loadErr != nil {
 		return nil, d.loadErr
@@ -453,6 +453,7 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 	if task == nil || task.Running || task.Applying {
 		return
 	}
+	ob.ensureDefaultModelFallback()
 	if err := ob.qaReady(); err != nil {
 		task.Error = err.Error()
 		return
@@ -522,9 +523,7 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 			}
 		}
 		readTools = append(readTools, agent.WebTool())
-		if sp := ob.qaSpaceByID(task.SpaceID); sp != nil && !sp.IsExternal() {
-			readTools = append(readTools, ob.referenceTools(task.SpaceID, instruction)...)
-		}
+		readTools = append(readTools, ob.referenceTools(task.SpaceID, false)...)
 	}
 	deliver := func(f func()) { f() }
 	if !ob.sync && ob.host.window() != nil {
@@ -635,23 +634,23 @@ func (ob *qaState) continueOneBotTask(previous *oneBotTask) (*oneBotTask, error)
 			if ch.Operation.Kind != "create_document" || ch.Status != "saved" {
 				continue
 			}
-			sp := ob.taskSpace(previous)
+			sp, rel := ob.oneBotPathSpace(previous, ch.Path)
 			if sp == nil {
 				return nil, model.ErrEditConflict
 			}
 			var d *document
 			for _, open := range ob.host.residentDocuments() {
-				if open.space.ID == sp.ID && open.rel == ch.Path {
+				if open.space.ID == sp.ID && open.rel == rel {
 					d = open
 					break
 				}
 			}
 			if d == nil {
-				text, err := readFile(sp, ch.Path)
+				text, err := readFile(sp, rel)
 				if err != nil {
 					return nil, err
 				}
-				d = openDocument(sp, ch.Path, text, false)
+				d = openDocument(sp, rel, text, false)
 			}
 			if d.loadErr != nil {
 				return nil, d.loadErr

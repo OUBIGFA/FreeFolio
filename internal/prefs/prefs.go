@@ -75,7 +75,21 @@ import (
 // so version 40 migrates unchanged.
 // Version 42 adds AI.DefaultModel; nil keeps the model last chosen, so
 // version 41 migrates unchanged.
-const CurrentVersion = 42
+// Version 43 adds FloatingSidebar and SidebarEdge; nil keeps the folded
+// sidebar peeking from the window's edge and empty keeps it at the side
+// SidebarLeft chooses, so version 42 migrates unchanged.
+const CurrentVersion = 43
+
+// FloatingSidebar is where the pinned floating sidebar is, as the user left
+// it: its left and top in the window, its note list beside it not counted,
+// and its height; a zero height is where it peeks out. Its width is the
+// docked sidebar's. A smaller window keeps it inside without changing
+// these, so the larger one puts it back.
+type FloatingSidebar struct {
+	X      float32 `json:"x"`
+	Y      float32 `json:"y"`
+	Height float32 `json:"height"`
+}
 
 // ComfyUIPrefs configures an optional local ComfyUI installation or running
 // server URL reused by FreeFolio for GPU-accelerated workflows.
@@ -130,22 +144,31 @@ type Prefs struct {
 	MindMapBothSides         bool                         `json:"mindMapBothSides,omitempty"`
 	// SidebarLeft opts out of the default right-hand workspace sidebar.
 	SidebarLeft bool `json:"sidebarLeft,omitempty"`
+	// SidebarEdge lays the sidebar across the window, "top" under the title
+	// bar or "bottom" at its foot; empty keeps it at SidebarLeft's side.
+	SidebarEdge string `json:"sidebarEdge,omitempty"`
 	// GrayFolderIcons renders sidebar folder icons in a uniform light gray
 	// instead of the active space's accent color.
 	GrayFolderIcons bool `json:"grayFolderIcons,omitempty"`
 	// SidebarWidth is the docked sidebar's width as dragged; 0 is the
 	// standard width.
-	SidebarWidth        float32 `json:"sidebarWidth,omitempty"`
-	NoteListWidth       float32 `json:"noteListWidth,omitempty"`
-	NoteListHidden      bool    `json:"noteListHidden,omitempty"`
-	NoteListCompact     bool    `json:"noteListCompact,omitempty"`
-	PropertiesCollapsed bool    `json:"propertiesCollapsed,omitempty"`
-	BackupDirectory     string  `json:"backupDirectory,omitempty"`
-	BackupSpace         string  `json:"backupSpace,omitempty"`
-	BackupDays          int     `json:"backupDays,omitempty"`
-	BackupKeep          int     `json:"backupKeep,omitempty"`
-	BackupEncrypted     bool    `json:"backupEncrypted,omitempty"`
-	BackupNext          string  `json:"backupNext,omitempty"`
+	SidebarWidth float32 `json:"sidebarWidth,omitempty"`
+	// SidebarBarHeight remembers the horizontal sidebar dropdown panel's
+	// height when dragged; 0 sizes it automatically to fit the window.
+	SidebarBarHeight float32 `json:"sidebarBarHeight,omitempty"`
+	// FloatingSidebar pins the folded sidebar open as a floating panel;
+	// nil lets it peek out from the window's edge.
+	FloatingSidebar     *FloatingSidebar `json:"floatingSidebar,omitempty"`
+	NoteListWidth       float32          `json:"noteListWidth,omitempty"`
+	NoteListHidden      bool             `json:"noteListHidden,omitempty"`
+	NoteListCompact     bool             `json:"noteListCompact,omitempty"`
+	PropertiesCollapsed bool             `json:"propertiesCollapsed,omitempty"`
+	BackupDirectory     string           `json:"backupDirectory,omitempty"`
+	BackupSpace         string           `json:"backupSpace,omitempty"`
+	BackupDays          int              `json:"backupDays,omitempty"`
+	BackupKeep          int              `json:"backupKeep,omitempty"`
+	BackupEncrypted     bool             `json:"backupEncrypted,omitempty"`
+	BackupNext          string           `json:"backupNext,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size
 	// limits are applied by the view without overwriting this preference.
 	OneBotWidth float32 `json:"oneBotWidth,omitempty"`

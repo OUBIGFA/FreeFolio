@@ -191,7 +191,8 @@ func (a *App) View(c *ui.Context) {
 	if a.split != nil {
 		reserved += 400
 	}
-	a.navigation.layout(winW, a.sidebarW(), reserved, a.folded())
+	// The pinned floating sidebar shows the note list beside it, as docked.
+	a.navigation.layout(winW, a.sidebarW(), reserved, a.folded() && !a.sidebarPinned(), a.sidebarHorizontal())
 	frame.Children(func() {
 		if a.focus {
 			a.focusView(c)
@@ -201,7 +202,12 @@ func (a *App) View(c *ui.Context) {
 		// what is in it keeps its width, cut by the column.
 		dock := ui.Column(c.Key("dock")).Shrink(0).Clip()
 		target := a.sidebarW()
-		if a.folded() {
+		switch {
+		case a.sidebarHorizontal():
+			// Across the window, the sidebar is a bar over the page
+			// (sidebarbar.go); the column holds only the library.
+			target = 0
+		case a.folded():
 			target = navigationRailWidth
 		}
 		inner := a.sidebarW()
@@ -211,14 +217,19 @@ func (a *App) View(c *ui.Context) {
 			inner = a.library.libraryWidth(winW)
 			target = inner
 		}
-		// Dragged, or the window resized, the edge follows at once.
+		// Dragged, or the window resized, the edge follows at once; across
+		// the window the sidebar is the bar, never a column folding away.
 		motion := slide
-		if a.layoutResizing() {
+		if a.layoutResizing() || a.sidebarHorizontal() && !a.library.open {
 			motion = 0
 		}
-		docked = dock.Animate("width", target, motion)
+		if motion == 0 {
+			docked = dock.Jump("width", target)
+		} else {
+			docked = dock.Animate("width", target, motion)
+		}
 		dock.Width(docked).Hidden(docked < 0.5).Children(func() {
-			if a.folded() && !a.library.open {
+			if a.folded() && !a.library.open && !a.sidebarHorizontal() {
 				a.navigation.rail(c)
 				return
 			}
@@ -250,14 +261,14 @@ func (a *App) View(c *ui.Context) {
 			side.Children(func() { a.sidebar(c, false) })
 			a.sidebarResizer(c, docked)
 		})
-		if a.navigation.three && !a.library.open && !a.settingsOpen {
+		if a.navigation.three && !a.folded() && !a.library.open && !a.settingsOpen && !a.sidebarHorizontal() {
 			ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
 			a.splitResizing = a.splitResizing || a.navigation.dragging
 			docked += a.navigation.width
 		}
 		a.main(c, docked)
 	})
-	if a.folded() && docked <= navigationRailWidth+0.5 && !a.library.open && !a.focus {
+	if a.folded() && docked <= navigationRailWidth+0.5 && !a.library.open && !a.focus && !a.sidebarHorizontal() {
 		a.peekSidebar(c)
 	} else {
 		a.peek = false
@@ -298,29 +309,38 @@ func (a *App) sidebarW() float32 {
 	return min(max(w, sidebarMin), hi)
 }
 
-// sidebarResizer is the docked sidebar's inner edge: dragging it sets the
-// width, a double click goes back to the standard one or, from it, to the
-// widest, and the arrow keys move it by 10. The hit area has no painted grip.
+// sidebarResizer is the sidebar's inner edge, docked or pinned floating:
+// dragging it sets the width, a double click goes back to the standard one
+// or, from it, to the widest, and the arrow keys move it by 10. Floating,
+// its outer edge stays as docked it stays at the window's. The hit area has
+// no painted grip.
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
-	if a.folded() || a.library.open || docked < sidebarMin-1 {
+	floating := a.folded() && a.sidebarPinned()
+	barDrop := a.sidebarHorizontal() && a.barMenu == "sidebar"
+	if a.folded() && !floating || a.library.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
 		return
 	}
+	onLeft := a.prefs.SidebarLeft || barDrop
 	label := i18n.T("调整侧边栏宽度")
 	hint := i18n.T("拖动调整宽度；双击恢复默认，默认宽度时双击展开到最宽")
 	h := ui.Box(c.Key("sidebar-resizer")).Absolute().Top(0).Bottom(0).Width(8).Cursor(ui.CursorResizeEW).
 		Focusable().Role(ui.RoleSplitter).Label(label).Description(hint)
-	if a.prefs.SidebarLeft {
+	if onLeft {
 		h.Right(0)
 	} else {
 		h.Left(0)
 	}
 	a.resizerTip(c, h, hint)
 	set := func(w float32) {
+		old := a.sidebarW()
 		a.prefs.SidebarWidth = w
 		a.prefs.SidebarWidth = a.sidebarW()
 		if a.prefs.SidebarWidth == sidebarWidth {
 			a.prefs.SidebarWidth = 0
+		}
+		if floating && !onLeft {
+			a.floatEdit().X -= a.sidebarW() - old
 		}
 	}
 	dx, _, held := h.Dragged()
@@ -329,7 +349,7 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 			a.sidebarResizing, a.sidebarDrag = true, a.sidebarW()
 		}
 		// The sidebar on the right widens as its left edge goes left.
-		if !a.prefs.SidebarLeft {
+		if !onLeft {
 			dx = -dx
 		}
 		a.sidebarDrag += dx
@@ -339,7 +359,7 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 		a.savePrefs()
 	}
 	step := float32(10)
-	if !a.prefs.SidebarLeft {
+	if !onLeft {
 		step = -step
 	}
 	switch {
@@ -553,7 +573,7 @@ func (a *App) peekSidebar(c *ui.Context) {
 	// not close it before the animated panel reaches the pointer.
 	over := inside && (x < 8 || a.peek && x < a.sidebarW()+12)
 	switch {
-	case a.peekPinned:
+	case a.sidebarPinned():
 		a.peek = true
 		a.peekLeave = time.Time{}
 	case a.palette.open || a.settingsOpen:
@@ -575,19 +595,11 @@ func (a *App) peekSidebar(c *ui.Context) {
 	}
 	ui.Overlay(c, func() {
 		_, h := c.Size()
-		sw := a.sidebarW()
-		if a.peekPinned {
-			// Kept inside the window, at least minH tall, its foot at the
-			// window's as the top bar drags it down.
-			minH := min(h-12, 320)
-			a.peekDY = max(0, min(a.peekDY, h-12-minH))
-			if room := max(0, w-12-sw); a.prefs.SidebarLeft {
-				a.peekDX = max(0, min(a.peekDX, room))
-			} else {
-				a.peekDX = max(-room, min(a.peekDX, 0))
-			}
+		if a.sidebarPinned() {
+			a.floatingSidebar(c, w, h)
+			return
 		}
-		panel := ui.Column(c.Key("peek")).Absolute().Top(6+a.peekDY).Width(sw).Height(h-12-a.peekDY).
+		panel := ui.Column(c.Key("peek")).Absolute().Top(6).Width(a.sidebarW()).Height(h-12).
 			Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
 			Shadow(0, 8, 24, 0, floatShadow(t)).Clip()
 		target := float32(0)
@@ -597,10 +609,10 @@ func (a *App) peekSidebar(c *ui.Context) {
 		v := panel.Animate("in", target, 150*time.Millisecond)
 		offset := (a.sidebarW() + 24) * (1 - v)
 		if a.prefs.SidebarLeft {
-			panel.Left(6 + a.peekDX)
+			panel.Left(6)
 			offset = -offset
 		} else {
-			panel.Right(6 - a.peekDX)
+			panel.Right(6)
 		}
 		panel.Translate(offset, 0).Hidden(v < 0.01 && !a.peek)
 		panel.Children(func() { a.sidebar(c, true) })
@@ -636,15 +648,19 @@ func (a *App) main(c *ui.Context, docked float32) {
 
 		ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, 12, left).Children(func() {
 			if a.split != nil && !(a.spaceForm.open && a.spaceForm.id == "") {
+				a.sidebarBar(c, false)
 				a.splitView(c)
+				a.sidebarBar(c, true)
 				return
 			}
 			a.toolbar(c, docked)
+			a.sidebarBar(c, false)
 			card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(panelRadius).Clip()
 			w, _ := c.Size()
 			a.splitDropTarget(c, card)
 			a.tourMark("bookmarks", card)
 			card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel) })
+			a.sidebarBar(c, true)
 		})
 		if !a.spaceForm.open || a.spaceForm.id != "" {
 			a.qa.qaPanel(c, docked)
@@ -793,6 +809,13 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		toolbar.Clip()
 	}
 	leading := func() {
+		// Folded away, the bar across the window comes back from here.
+		if a.sidebarHorizontal() && a.folded() {
+			label := i18n.T("展开侧边栏")
+			if iconButton(c, "expand-sidebar", a.sidebarIcon(true), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
+				a.toggleSidebar()
+			}
+		}
 		if (!a.prefs.SidebarLeft || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		}

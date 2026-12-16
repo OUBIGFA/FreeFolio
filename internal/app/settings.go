@@ -185,6 +185,7 @@ func (a *App) settingsView(c *ui.Context) {
 	back := func() {
 		if iconButton(c, "settings-back", iconBack, i18n.T("返回"), i18n.T("返回")+" (Esc)", false).Clicked() {
 			a.settingsOpen = false
+			a.qa.ensureDefaultModelFallback()
 		}
 	}
 	ui.Overlay(c.Key("settings"), func() {
@@ -239,6 +240,7 @@ func (a *App) settingsView(c *ui.Context) {
 						a.shortcutCustomOnly = false
 					} else {
 						a.settingsOpen = false
+						a.qa.ensureDefaultModelFallback()
 					}
 				}
 				if !compact {
@@ -684,14 +686,24 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			}
 		})
 		settingsSeparator(c)
+		// Left and right keep the column; top and bottom lay it across the
+		// window, which keeps the side for coming back.
+		edges := []string{"", "", "top", "bottom"}
 		side := 1
-		if a.prefs.SidebarLeft {
+		switch {
+		case a.prefs.SidebarEdge == "top":
+			side = 2
+		case a.prefs.SidebarEdge == "bottom":
+			side = 3
+		case a.prefs.SidebarLeft:
 			side = 0
 		}
 		settingRow(c, "sidebar-position", i18n.T("侧边栏位置"), "", func() {
-			segmentedChoice(c.Key("choice"), &side, i18n.T("左侧"), i18n.T("右侧")).Label(i18n.T("侧边栏位置"))
-			if left := side == 0; a.prefs.SidebarLeft != left {
-				a.prefs.SidebarLeft = left
+			segmentedChoice(c.Key("choice"), &side, i18n.T("左侧"), i18n.T("右侧"), i18n.T("顶部"), i18n.T("底部")).Label(i18n.T("侧边栏位置"))
+			left := side == 0 || side > 1 && a.prefs.SidebarLeft
+			if a.prefs.SidebarLeft != left || a.prefs.SidebarEdge != edges[side] {
+				a.prefs.SidebarLeft, a.prefs.SidebarEdge = left, edges[side]
+				a.barMenu = ""
 				a.savePrefs()
 			}
 		})

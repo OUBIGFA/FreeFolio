@@ -28,12 +28,12 @@ func (a *App) narrowTick(w float32) {
 // folded reports whether the sidebar is folded away: by ⌘\, or by a
 // narrow window unless shown there.
 func (a *App) folded() bool {
-	return a.sidebarHidden || a.narrow && !a.narrowShown
+	return a.sidebarHidden || a.narrow && !a.narrowShown && !a.sidebarHorizontal()
 }
 
 func (a *App) toggleSidebar() {
 	a.finishSpaceEdit()
-	if a.narrow {
+	if a.narrow && !a.sidebarHorizontal() {
 		if a.folded() {
 			a.sidebarHidden, a.narrowShown = false, true
 		} else {
@@ -42,15 +42,7 @@ func (a *App) toggleSidebar() {
 	} else {
 		a.sidebarHidden = !a.sidebarHidden
 	}
-	a.peek, a.peekPinned, a.peekDX, a.peekDY = false, false, 0, 0
-	a.peekLeave = time.Time{}
-}
-
-// togglePeekPin pins the floating sidebar open or, unpinned, returns it to
-// its edge, to come and go with the pointer again.
-func (a *App) togglePeekPin() {
-	a.peekPinned = !a.peekPinned
-	a.peekDX, a.peekDY = 0, 0
+	a.peek = false
 	a.peekLeave = time.Time{}
 }
 

@@ -386,3 +386,51 @@ func TestOneBotNewConversationUsesDefaultModel(t *testing.T) {
 		t.Fatalf("disabled default replaced the model: %s/%s", c.ID, c.Model)
 	}
 }
+
+func TestOneBotDefaultModelIsFallbackOnly(t *testing.T) {
+	a, _ := newTestApp(t)
+	setupOneBot(a, "key-default")
+	a.qa.addAIConnection("Second")
+	second := a.prefs.AI.Current()
+	second.BaseURL = "https://api.example.com/v1"
+	second.Models = []agent.ModelInfo{{ID: "custom-model", Enabled: true}}
+	second.Model = "custom-model"
+	a.qa.keyInput = "key-second"
+	if err := a.qa.saveAIKey(); err != nil {
+		t.Fatal(err)
+	}
+	a.prefs.AI.DefaultModel = &prefs.AIModelRef{Connection: "test", Model: "test-model"}
+	a.savePrefs()
+
+	// Relaunching must preserve the user's chosen model instead of resetting to DefaultModel.
+	reloaded, err := New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := reloaded.prefs.AI.Current(); c == nil || c.ID != second.ID || c.Model != "custom-model" {
+		t.Fatalf("relaunch overwrote user selection: %+v", c)
+	}
+
+	// Opening OneBot or asking keeps the valid user selection.
+	a.qa.ensureDefaultModelFallback()
+	if c := a.prefs.AI.Current(); c.ID != second.ID || c.Model != "custom-model" {
+		t.Fatalf("fallback replaced valid user model: %s/%s", c.ID, c.Model)
+	}
+
+	// Disabling the selected model triggers fallback to DefaultModel.
+	second.Models[0].Enabled = false
+	a.qa.ensureDefaultModelFallback()
+	if c := a.prefs.AI.Current(); c.ID != "test" || c.Model != "test-model" {
+		t.Fatalf("disabled model did not fall back to default: %s/%s", c.ID, c.Model)
+	}
+
+	// Re-enabling and removing the active provider's key triggers fallback to DefaultModel.
+	second.Models[0].Enabled = true
+	a.qa.selectAIConnection(second.ID)
+	second.Model = "custom-model"
+	a.qa.removeAIKey("key-second")
+	a.qa.ensureDefaultModelFallback()
+	if c := a.prefs.AI.Current(); c.ID != "test" || c.Model != "test-model" {
+		t.Fatalf("unready provider did not fall back to default: %s/%s", c.ID, c.Model)
+	}
+}

@@ -119,6 +119,8 @@ func (a *App) navigationTitleBar(c *ui.Context) ui.TitleBar { return a.titleBar(
 
 func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.currentDir()) }
 
+func (a *App) sidebarOnLeft() bool { return a.prefs.SidebarLeft || a.sidebarHorizontal() }
+
 func (a *App) navigationChangeTag(from, to string) error {
 	sp := a.state.ActiveSpace()
 	if sp == nil {
@@ -213,8 +215,12 @@ func (a *App) navigationAction(id string) {
 	case "expand", "notes", "tags":
 		// The rail restores the sidebar through the same path as its shortcut;
 		// a pinned floating sidebar shows the note list in place.
-		if a.folded() && (id == "expand" || !a.peekPinned) {
+		switch {
+		case !a.folded():
+		case id == "expand" || !a.sidebarPinned():
 			a.toggleSidebar()
+		case id == "notes" && a.navigation.roomForThree && a.prefs.NoteListHidden:
+			a.navigation.expandColumn()
 		}
 	case "new-space":
 		a.newSpaceForm()
@@ -897,3 +903,15 @@ func (a *App) oneBotMovePath(sp *space.Space, from, to string) (string, error) {
 // reloadFromDisk has an open document take up its file's text again after
 // OneBot wrote it.
 func (a *App) reloadFromDisk(d *document) { a.withDocument(d, a.checkDisk) }
+
+// noteOneBotApplied refreshes trees, open databases and search caches after
+// OneBot writes or creates files in sp, even when the user switched spaces.
+func (a *App) noteOneBotApplied(sp *space.Space, rel string) {
+	if sp == nil {
+		return
+	}
+	a.noteExternalWrite(sp, rel)
+	if !a.isLiveWindow() {
+		a.databases.refreshOpenDatabases(sp.ID)
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -519,6 +520,13 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 										}
 										ob.host.preferences().AI.Current().Model = model.ID
 										ob.host.savePrefs()
+										if sp := ob.qaActiveSpace(); sp != nil {
+											sess := ob.qaSession(sp.ID)
+											sess.modelRef = &prefs.AIModelRef{Connection: conn.ID, Model: model.ID}
+											if len(sess.turns) > 0 {
+												ob.saveOneBotConversation(sp.ID, sess)
+											}
+										}
 										ob.modelPickerOpen = false
 									}
 								}
@@ -593,13 +601,13 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 	}
 	t := c.Theme()
 	ui.Column(c.Key("onebot-edit-reply")).Gap(12).Children(func() {
-		if task.Error != "" {
-			ui.Text(c, task.Error).TextColor(t.Danger).FontSize(13)
-		}
 		if task.Stopped {
 			ui.Text(c, i18n.T("已停止，未应用的内容保留为草稿")).FontSize(13).TextColor(t.TextMuted)
 		}
 		if task.Running || task.Applying {
+			if task.Error != "" {
+				ui.Text(c, task.Error).TextColor(t.Danger).FontSize(13)
+			}
 			label := i18n.T("正在生成修改")
 			if task.Applying {
 				label = i18n.T("正在应用并保存")
@@ -615,6 +623,9 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 			return
 		}
 		if len(task.Candidates) == 0 {
+			if task.Error != "" {
+				ui.Text(c, task.Error).TextColor(t.Danger).FontSize(13)
+			}
 			return
 		}
 		if task.Selected < 0 || task.Selected >= len(task.Candidates) {
@@ -662,9 +673,15 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 			return
 		}
 		if !candidate.Complete {
+			if task.Error != "" {
+				ui.Text(c, task.Error).TextColor(t.Danger).FontSize(13)
+			}
 			return
 		}
 		if len(candidate.Changes) == 0 {
+			if task.Error != "" {
+				ui.Text(c, task.Error).TextColor(t.Danger).FontSize(13)
+			}
 			text := candidate.Text
 			if strings.TrimSpace(text) == "" {
 				text = i18n.T("没有产生修改")
@@ -774,6 +791,13 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 					}
 				})
 			})
+			if task.Error != "" {
+				ui.Row(c.Key("apply-error")).Gap(8).Padding(8, 12).AlignItems(ui.Start).
+					Background(t.Danger.Alpha(0.06)).BorderWidth(1, 0, 0, 0).BorderColor(t.Danger.Alpha(0.22)).Children(func() {
+					ui.Icon(c, iconAlert).FontSize(13).TextColor(t.Danger).Padding(2, 0, 0, 0).Shrink(0)
+					ui.Text(c, task.Error).TextColor(t.Danger).FontSize(12).LineHeight(1.45).Selectable().Grow(1).MinWidth(0)
+				})
+			}
 			if task.ShowDiff {
 				for i, ch := range candidate.Changes {
 					ui.Box(c.Key(fmt.Sprintf("sep-%d", i))).Height(1).Background(t.Border.Alpha(0.7))

@@ -205,10 +205,10 @@ func TestOneBotRegenerateEditAndContinue(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	qaSettle(t, tt, s.turns[1])
+	qaSettle(t, tt, s.turns[0])
 	tt.Frame()
-	if len(s.turns) != 2 || s.turns[1].answer != "继续后的结尾。" {
-		t.Fatalf("continue generation failed: turns=%d", len(s.turns))
+	if len(s.turns) != 1 || s.turns[0].answer != "编辑后重发回复继续后的结尾。" {
+		t.Fatalf("continue generation failed: turns=%d answer=%q", len(s.turns), s.turns[0].answer)
 	}
 }
 

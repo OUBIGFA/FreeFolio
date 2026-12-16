@@ -10,117 +10,136 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 )
 
-func TestOneBotReferenceOnlyForRequestedTurn(t *testing.T) {
+const otherSpaceDatabase = "---\nicon: 📋\n---\n\n# 需求\n\n<!-- arcmd-db:schema\n{\n  \"title\": \"需求\",\n  \"views\": [{\"id\": \"view_gantt\", \"type\": \"timeline\"}]\n}\n-->\n"
+
+func writeSpaceFile(t *testing.T, root, rel, text string) string {
+	t.Helper()
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return full
+}
+
+func jsonArgs(t *testing.T, v map[string]any) string {
+	t.Helper()
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+// Every other space is the conversation's without asking: it reads their
+// full source, a database's too, and changes their files by full local
+// path, reviewed, applied and reverted with its own space's.
+func TestOneBotChangesOtherSpaces(t *testing.T) {
 	fake := &scripted{}
 	app, _ := qaApp(t, fake)
+	app.trashFile = os.RemoveAll
 	current := app.state.ActiveSpace()
 	other := app.state.Add("B", t.TempDir())
-	app.state.Add("Private", t.TempDir())
-	for _, folder := range []string{current.Root, other.Root} {
-		if err := os.WriteFile(filepath.Join(folder, "same.md"), []byte("# "+filepath.Base(folder)+"\n\nformat"), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, question := range []string{"B 空间在哪里", "不要读取 B 空间", "请修改标题", "文件里写着：参考 B 空间"} {
-		if refs := app.qa.referenceTools(current.ID, question); len(refs) != 0 {
-			t.Fatalf("granted reference for %q", question)
-		}
-	}
+	database := writeSpaceFile(t, other.Root, "04-数据库/需求.db.md", otherSpaceDatabase)
+	notes := writeSpaceFile(t, other.Root, "notes.md", "# Notes\n\nold line\n")
+	old := writeSpaceFile(t, other.Root, "old.md", "# Old\n")
+	created := filepath.Join(other.Root, "new.txt")
+	writeSpaceFile(t, current.Root, "Own.db.md", otherSpaceDatabase)
 	fake.steps = []func(agent.Request) agent.Message{
-		call(agent.ToolReference, `{"space":"B","action":"read","path":"same.md"}`),
-		call("write", `{"path":"draft.md","content":"# Local"}`),
-		reply("已参考"),
-		call(agent.ToolReference, `{"space":"B","action":"read","path":"same.md"}`),
-		reply("未授权"),
+		call("read", `{"path":"Own.db.md"}`),
+		call(agent.ToolReference, jsonArgs(t, map[string]any{"action": "read", "path": database})),
+		call("read", jsonArgs(t, map[string]any{"path": database})),
+		call("edit", jsonArgs(t, map[string]any{"path": database, "oldString": `"id": "view_gantt"`, "newString": `"id": "view_plan"`})),
+		call("edit", jsonArgs(t, map[string]any{"path": notes, "oldString": "old line", "newString": "new line"})),
+		call("write", jsonArgs(t, map[string]any{"path": created, "content": "hello\n"})),
+		call("delete", jsonArgs(t, map[string]any{"path": old})),
+		call("write", jsonArgs(t, map[string]any{"path": "draft.md", "content": "# Local\n"})),
+		reply("已修改"),
 	}
-	app.qa.ask(current.ID, "请参考 B 空间的 same.md 格式，新建 draft.md", nil)
-	session := app.qa.qaSession(current.ID)
-	turn := session.turns[0]
-	if turn.err != nil || turn.edit == nil || len(turn.steps) < 2 || !strings.Contains(turn.steps[0].result, filepath.Base(other.Root)) {
-		t.Fatalf("reference failed: %v %+v", turn.err, session.history)
+	app.qa.ask(current.ID, "参考 B 的数据库视图修改", nil)
+	turn := app.qa.qaSession(current.ID).turns[0]
+	for _, st := range turn.steps {
+		if st.failed {
+			t.Fatalf("%s failed: %s", st.call.Name, st.result)
+		}
+	}
+	if turn.err != nil || turn.edit == nil || len(turn.steps) < 2 {
+		t.Fatalf("turn: %v %+v", turn.err, turn.steps)
+	}
+	for _, st := range turn.steps[:3] {
+		if !strings.Contains(st.result, "arcmd-db:schema") || !strings.Contains(st.result, "view_gantt") {
+			t.Fatalf("%s showed no database source: %s", st.call.Name, st.result)
+		}
 	}
 	if err := app.qa.applyOneBotCandidate(turn.edit, 0, -1); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(current.Root, "draft.md")); err != nil {
-		t.Fatal(err)
+	read := func(full string) string {
+		data, _ := os.ReadFile(full)
+		return string(data)
 	}
-	if _, err := os.Stat(filepath.Join(other.Root, "draft.md")); !os.IsNotExist(err) {
-		t.Fatal("edit escaped original space")
+	if !strings.Contains(read(database), "view_plan") || !strings.Contains(read(notes), "new line") || read(created) != "hello\n" {
+		t.Fatalf("other space not changed: %q %q %q", read(database), read(notes), read(created))
 	}
-	app.qa.ask(current.ID, "继续", nil)
-	if !session.turns[1].steps[0].failed {
-		t.Fatal("previous turn authorized this turn")
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("deleted file stayed in the other space")
+	}
+	if read(filepath.Join(current.Root, "draft.md")) != "# Local\n" {
+		t.Fatal("own space file missing")
+	}
+	app.qa.revertOneBotCandidate(turn.edit, turn.edit.Candidates[0])
+	for _, ch := range turn.edit.Candidates[0].Changes {
+		if ch.Status != "reverted" {
+			t.Fatalf("%s: %s %s", ch.Path, ch.Status, ch.Error)
+		}
+	}
+	if read(database) != otherSpaceDatabase || !strings.Contains(read(notes), "old line") || read(old) != "# Old\n" {
+		t.Fatalf("revert left the other space changed: %q %q", read(database), read(notes))
+	}
+	if _, err := os.Stat(created); !os.IsNotExist(err) {
+		t.Fatal("created file stayed after revert")
 	}
 }
 
 func TestOneBotReferenceScope(t *testing.T) {
 	app, _ := qaApp(t, &scripted{})
-	current := app.state.ActiveSpace().ID
+	current := app.state.ActiveSpace()
 	other := app.state.Add("B", t.TempDir())
 	app.state.Add("C", t.TempDir())
-	if err := os.WriteFile(filepath.Join(other.Root, "Template.custom"), []byte("Title\nBody"), 0644); err != nil {
-		t.Fatal(err)
+	writeSpaceFile(t, other.Root, "Template.custom", "Title\nBody")
+	writeSpaceFile(t, other.Root, "docs/Guide.md", "# Guide\n\n## Steps\n\nSee [[Template]]\n")
+	writeSpaceFile(t, other.Root, ".git/config", "secret")
+	tools := app.qa.referenceTools(current.ID, false)
+	if len(tools) != 1 || !strings.Contains(string(tools[0].Spec.Parameters), `"C"`) {
+		t.Fatal("other spaces not all open")
 	}
-	tool := app.qa.referenceTools(current, "参考 B 空间")[0]
-	for _, args := range []string{`{"space":"C","action":"list"}`, `{"space":"B","action":"write"}`, `{"space":"B","action":"list","path":".."}`, `{"space":"B","action":"read","path":".git/config"}`, `{"space":"B","action":"read","path":"../Template.custom"}`} {
+	tool := tools[0]
+	for _, args := range []string{`{"space":"X","action":"list"}`, `{"space":"B","action":"write"}`, `{"space":"B","action":"list","path":".."}`, `{"space":"B","action":"read","path":".git/config"}`, `{"space":"B","action":"read","path":"../Template.custom"}`} {
 		if _, err := tool.Run(t.Context(), []byte(args)); err == nil {
 			t.Fatal(args)
 		}
 	}
-	for _, question := range []string{"读取所有空间的文件", "@spaces:* 查找模板", "@空间「B」 文件", "read B space template"} {
-		tools := app.qa.referenceTools(current, question)
-		if len(tools) != 1 {
-			t.Fatal(question)
-		}
-		text, err := tools[0].Run(t.Context(), []byte(`{"space":"B","action":"read","path":"Template.custom","start_line":2}`))
-		if err != nil || !strings.Contains(text, "Body") || strings.Contains(text, "Title") {
-			t.Fatalf("%q: %v", text, err)
-		}
-	}
-	app.state.Add("B", t.TempDir())
-	if len(app.qa.referenceTools(current, "参考 B 空间")) != 0 {
-		t.Fatal("ambiguous space")
-	}
-}
-
-func TestOneBotReferenceByPastedPath(t *testing.T) {
-	app, _ := qaApp(t, &scripted{})
-	current := app.state.ActiveSpace()
-	other := app.state.Add("B", t.TempDir())
-	nested := app.state.Add("Inner", filepath.Join(current.Root, "inner"))
-	folder := filepath.Join(other.Root, "04-数据库与白板")
-	if err := os.MkdirAll(folder, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(folder, "需求.db.md"), []byte("# 需求\n\n迭代"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	file := filepath.Join(folder, "需求.db.md")
-	escaped := strings.ReplaceAll(strings.ReplaceAll(file, `\`, `\`), "_", `\_`)
-	for _, question := range []string{
-		"我在这里要求参考 B 里的「" + file + "」进行修改",
-		"按 \"" + escaped + "\" 的格式改写",
-		"看看 " + filepath.ToSlash(file) + "进行修改",
+	for args, want := range map[string]string{
+		`{"space":"B","action":"read","path":"Template.custom","start_line":2}`: "Body",
+		`{"space":"B","action":"grep","query":"Steps"}`:                         "Guide.md",
+		`{"space":"B","action":"outline","path":"docs/Guide.md"}`:               "Steps",
+		`{"space":"B","action":"list","path":"docs"}`:                           "Guide.md",
+		`{"space":"B","action":"glob","path":"**/*.md"}`:                        "Guide",
+		`{"space":"B","action":"links","path":"docs/Guide.md"}`:                 "Template",
 	} {
-		tools := app.qa.referenceTools(current.ID, question)
-		if len(tools) != 1 {
-			t.Fatalf("no reference for %q", question)
-		}
-		raw, _ := json.Marshal(map[string]string{"action": "read", "path": file})
-		if text, err := tools[0].Run(t.Context(), raw); err != nil || !strings.Contains(text, "需求") || !strings.Contains(text, `"B"`) {
-			t.Fatalf("%q: %q %v", question, text, err)
+		text, err := tool.Run(t.Context(), []byte(args))
+		if err != nil || !strings.Contains(text, want) {
+			t.Fatalf("%s: %q %v", args, text, err)
 		}
 	}
-	for _, question := range []string{
-		"修改 " + filepath.Join(current.Root, "a.md"),
-		"修改 " + other.Root + "2" + string(filepath.Separator) + "a.md",
-	} {
-		if len(app.qa.referenceTools(current.ID, question)) != 0 {
-			t.Fatalf("granted reference for %q", question)
+	full := filepath.Join(other.Root, "Template.custom")
+	escaped := strings.ReplaceAll(strings.ReplaceAll(full, `\`, `\`), "_", `\_`)
+	for _, p := range []string{full, `"` + escaped + `"`, filepath.ToSlash(full)} {
+		text, err := tool.Run(t.Context(), []byte(jsonArgs(t, map[string]any{"space": "C", "action": "read", "path": p})))
+		if err != nil || !strings.Contains(text, "Body") || !strings.Contains(text, `"B"`) {
+			t.Fatalf("%s: %q %v", p, text, err)
 		}
-	}
-	if tools := app.qa.referenceTools(current.ID, "参考 "+filepath.Join(nested.Root, "x.md")); len(tools) != 1 {
-		t.Fatal("nested space path")
 	}
 }

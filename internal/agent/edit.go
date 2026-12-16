@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/fileedit"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 // Model-facing schemas/descriptions are adapted from OpenCode's MIT tools.
@@ -40,6 +41,10 @@ type EditWorkspace struct {
 	// Root is the space folder; an absolute path inside it names the same
 	// file as its space path, as users and models often write one.
 	Root string
+	// Others are the folders of the other spaces, for a space-wide turn:
+	// the full local path of one of their files names it, and stays its
+	// path through the turn, staged and reviewed with the rest.
+	Others []string
 	// Load supplies another writable file on first use, so a turn may edit
 	// any document the host allows without loading them all up front.
 	Load func(ctx context.Context, path string) (string, error)
@@ -81,10 +86,34 @@ func NewEditWorkspace(files []EditFile, newPaths []string) (*EditWorkspace, erro
 }
 
 func (w *EditWorkspace) path(p string) (string, error) {
-	if rel, ok := SpacePath(w.Root, p); ok && rel != "" {
-		p = rel
+	root, rel, ok := OwnerOf(append([]string{w.Root}, w.Others...), p)
+	switch {
+	case !ok || root == w.Root && rel == "":
+		return editPath(p)
+	case root == w.Root:
+		return editPath(rel)
 	}
-	return editPath(p)
+	key := strings.TrimSuffix(PastedPath(root), "/")
+	if rel == "" {
+		return key, nil
+	}
+	rel, err := editPath(rel)
+	if err != nil {
+		return "", err
+	}
+	return key + "/" + rel, nil
+}
+
+// OwnerOf returns the deepest of the space folders roots holding p, a full
+// local path in any pasted form, and p's space path in it.
+func OwnerOf(roots []string, p string) (root, rel string, ok bool) {
+	depth := -1
+	for _, r := range roots {
+		if s, in := SpacePath(r, p); in && len(r) > depth {
+			root, rel, ok, depth = r, s, true, len(r)
+		}
+	}
+	return root, rel, ok
 }
 
 // PastedPath normalizes a local path as users paste it: quotes trimmed,
@@ -126,6 +155,12 @@ func SpacePath(root, p string) (string, bool) {
 		return q[len(r):], true
 	}
 	return "", false
+}
+
+// readsAsTyped reports whether the space reader shows p's own lines: a
+// Markdown document does, a database or a whiteboard does not.
+func readsAsTyped(p string) bool {
+	return vault.IsMarkdown(p) || strings.EqualFold(path.Ext(p), ".arcmd")
 }
 
 func editPath(p string) (string, error) {
@@ -286,14 +321,23 @@ func (w *EditWorkspace) Tools(references []Tool) []Tool {
 			// A file not edited yet reads through the space reader, which
 			// shows the same Markdown lines; it joins the snapshot when
 			// first edited.
-			if !ok && referenceRead != nil {
-				args, _ := json.Marshal(map[string]any{"path": origin, "start_line": offset, "end_line": offset + limit - 1})
+			args, _ := json.Marshal(map[string]any{"path": origin, "start_line": offset, "end_line": offset + limit - 1})
+			// The space reader shows a database or whiteboard as a summary,
+			// so those read as typed, from the file, when the turn can load it.
+			if !ok && referenceRead != nil && (w.Load == nil || readsAsTyped(origin)) {
 				if text, err := referenceRead(ctx, args); err == nil || w.Load == nil {
 					return text, err
 				}
 			}
 			if !ok && w.Load != nil {
 				if err := w.ensure(ctx, origin); err != nil {
+					// A PDF or converted file has no text to edit: show
+					// what the space reader makes of it.
+					if referenceRead != nil {
+						if text, rerr := referenceRead(ctx, args); rerr == nil {
+							return text, nil
+						}
+					}
 					return "", err
 				}
 				s, ok = w.current[origin]

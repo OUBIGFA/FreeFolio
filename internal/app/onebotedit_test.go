@@ -627,3 +627,45 @@ func TestOneBotStepLimitKeepsDraftForReview(t *testing.T) {
 		t.Fatalf("partial draft: err=%v edit=%+v", turn.err, turn.edit)
 	}
 }
+
+// Mixing edits to the currently open document with batch file creation inside
+// a not-yet-created nested folder succeeds even after switching spaces while
+// OneBot worked.
+func TestOneBotApplyMixedEditAndNestedCreatesAfterSpaceSwitch(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	a.open("Welcome.md")
+	spaceA := a.state.ActiveSpace()
+	spaceB := a.state.Add("Other", t.TempDir())
+
+	editArgs, _ := json.Marshal(map[string]string{"path": "Welcome.md", "oldString": "Welcome", "newString": "Updated Welcome"})
+	create1, _ := json.Marshal(map[string]string{"path": "02_ASSETS/项目排期管理/任务1.md", "content": "# 任务1\n"})
+	create2, _ := json.Marshal(map[string]string{"path": "02_ASSETS/项目排期管理/任务2.md", "content": "# 任务2\n"})
+	fake.steps = []func(agent.Request) agent.Message{
+		func(r agent.Request) agent.Message {
+			a.switchSpace(spaceB.ID)
+			return call("edit", string(editArgs))(r)
+		},
+		call("write", string(create1)),
+		call("write", string(create2)),
+		reply("已完成全部修改"),
+	}
+
+	a.qa.ask(spaceA.ID, "更新当前文档并创建排期文件", nil)
+	turn := a.qa.qaSession(spaceA.ID).turns[0]
+	if turn.err != nil || turn.edit == nil {
+		t.Fatalf("turn failed: err=%v edit=%v", turn.err, turn.edit)
+	}
+	if err := a.qa.applyOneBotCandidate(turn.edit, 0, -1); err != nil {
+		t.Fatalf("apply failed after space switch: %v", err)
+	}
+	for _, rel := range []string{"02_ASSETS/项目排期管理/任务1.md", "02_ASSETS/项目排期管理/任务2.md"} {
+		if _, err := os.Stat(filepath.Join(spaceA.Root, filepath.FromSlash(rel))); err != nil {
+			t.Fatalf("created file missing %s: %v", rel, err)
+		}
+	}
+	welcomeDisk, err := os.ReadFile(filepath.Join(spaceA.Root, "Welcome.md"))
+	if err != nil || !strings.Contains(string(welcomeDisk), "Updated Welcome") {
+		t.Fatalf("open document edit not saved: %q %v", welcomeDisk, err)
+	}
+}

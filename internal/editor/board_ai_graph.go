@@ -256,9 +256,9 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 	if n.ImageHistory() && len(n.Outputs) >= 2 {
 		histH := float32(26)
 		if h := b.aiHistory(e, n); h.compare {
-			histH = 56
+			histH = 72
 			if h.mode != "two" && h.mode != "four" {
-				histH = 86
+				histH = 104
 			}
 		}
 		gap := float32(6)

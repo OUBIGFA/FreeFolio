@@ -327,3 +327,65 @@ func TestAIImageHistoryToolbarAvailableAtLowZoom(t *testing.T) {
 		t.Fatalf("Current = %d, want 0", got)
 	}
 }
+
+func TestBoardAIImageHistoryCompareControlsStayWithinHistoryBounds(t *testing.T) {
+	f := &fakeAI{}
+	o := f.options(t)
+	b := NewBoard(whiteboard.NewScene())
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1200, 900)
+	tt.Frame()
+	id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{400, 330}, o)
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		n.AddOutputs([]whiteboard.AIOutput{{Kind: "image", Path: "a.png"}})
+		n.AddOutputs([]whiteboard.AIOutput{{Kind: "image", Path: "b.png"}})
+	})
+	tt.Frame()
+	if err := tt.Click("对比图片"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	e := b.Scene.ElementByID(id)
+	l := b.aiLayout(e, b.aiNode(e))
+	x, y, _, _ := b.canvasRect(e.X, e.Y, e.W, e.H)
+	z := float32(b.Zoom)
+	histLeft := x + l.history.X*z
+	histRight := x + (l.history.X+l.history.W)*z
+	histTop := y + l.history.Y*z
+	histBottom := y + (l.history.Y+l.history.H)*z
+	for _, name := range []string{"上张图片", "图片历史", "下张图片", "退出对比", "滑杆", "对比图片 A", "对比图片 B"} {
+		info, ok := tt.Access(name)
+		if !ok {
+			t.Fatalf("missing control %q", name)
+		}
+		if info.Bounds.X < histLeft-0.5 || info.Bounds.X+info.Bounds.W > histRight+0.5 ||
+			info.Bounds.Y < histTop-0.5 || info.Bounds.Y+info.Bounds.H > histBottom+0.5 {
+			t.Fatalf("control %q bounds %+v overflow history container [%.1f..%.1f, %.1f..%.1f]", name, info.Bounds, histLeft, histRight, histTop, histBottom)
+		}
+	}
+	sizeInfo, ok := tt.Access("尺寸")
+	if !ok {
+		t.Fatal("missing size control")
+	}
+	if sizeInfo.Bounds.W < 106 {
+		t.Fatalf("size control width = %.1f, want >= 106 so 1024×1024 does not truncate", sizeInfo.Bounds.W)
+	}
+}
+
+func TestAIHistoryLabelsOmitZeroRun(t *testing.T) {
+	imgNode := &whiteboard.AINode{
+		Role:    whiteboard.AIImage,
+		Outputs: []whiteboard.AIOutput{{Kind: "image", Path: "a.png"}, {Kind: "image", Path: "b.png", Run: 2}},
+	}
+	_, labels := aiHistoryLabels(imgNode)
+	if len(labels) != 2 || labels[0] != "第 1 张" || labels[1] != "第 2 张 · 第 2 次" {
+		t.Fatalf("image labels = %v", labels)
+	}
+	layerNode := &whiteboard.AINode{
+		Role:    whiteboard.AILayers,
+		Outputs: []whiteboard.AIOutput{{Kind: "image", Path: "l1.png"}},
+	}
+	_, layerLabels := aiHistoryLabels(layerNode)
+	if len(layerLabels) != 1 || layerLabels[0] != "第 1 层" {
+		t.Fatalf("layer labels = %v", layerLabels)
+	}
+}

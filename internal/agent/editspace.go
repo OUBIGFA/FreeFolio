@@ -204,7 +204,14 @@ func (w *EditWorkspace) setText(key string, created bool, s string) {
 // but its hidden folders, else only the paths the turn was given.
 func (w *EditWorkspace) writable(p string) error {
 	if w.Stat != nil {
-		for _, seg := range strings.Split(p, "/") {
+		rel := p
+		if _, r, ok := OwnerOf(w.Others, p); ok {
+			if r == "" {
+				return fmt.Errorf("%s is a space's folder, which stays in place", p)
+			}
+			rel = r
+		}
+		for _, seg := range strings.Split(rel, "/") {
 			if strings.HasPrefix(seg, ".") || seg == "node_modules" {
 				return fmt.Errorf("%s is in a hidden folder, which this space keeps out of reach", p)
 			}

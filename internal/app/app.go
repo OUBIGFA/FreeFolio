@@ -228,10 +228,23 @@ type App struct {
 	sidebarHidden bool
 	peek          bool
 	peekLeave     time.Time
-	// peekPinned keeps the floating sidebar open, wherever peekDX and
-	// peekDY have dragged it from its edge, until it is unpinned or docks.
-	peekPinned     bool
-	peekDX, peekDY float32
+	// floatEditing is set while the pinned floating sidebar moves or sizes,
+	// floatHeld in a frame a grip or its top bar holds the pointer;
+	// floatShown is where it shows this frame in floatWin, the window's
+	// width and height and the note list's width beside it.
+	floatEditing, floatHeld bool
+	// barMenu is the list dropped from the horizontal sidebar
+	// (sidebarbar.go), from barAnchor, while barDoc stays the document.
+	barMenu          string
+	barMenuPinned    bool
+	barSuppressHover string
+	barLeave         time.Time
+	barResizing      bool
+	barDragH         float32
+	barDoc           *document
+	barAnchor        ui.Element
+	floatShown       prefs.FloatingSidebar
+	floatWin         [3]float32
 	// renaming is the path of the file or folder whose name is being
 	// edited in the sidebar, and newName the name typed.
 	renaming      string
@@ -511,9 +524,9 @@ func New(cfg Config) (*App, error) {
 	wg.Wait()
 	if prefsErr == nil {
 		a.prefs = loadedPrefs
-		// Each launch starts OneBot with its default model, saved with the
-		// next change of the preferences.
-		a.prefs.AI.UseDefaultModel()
+		// Remember the user's chosen model across launches; only fall back to
+		// DefaultModel when the remembered model or provider is no longer valid.
+		a.prefs.AI.EnsureDefaultFallback()
 	} else {
 		a.prefs, a.prefsBroken = &prefs.Prefs{Version: prefs.CurrentVersion}, true
 		a.notify("读取偏好设置失败，本次使用默认设置且不会覆盖原文件；%v", prefsErr)

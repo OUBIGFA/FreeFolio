@@ -239,6 +239,7 @@ var enWhiteboardAI = map[string]string{
 	"使用第 %d 张图片":                 "Use image %d",
 	"查看第 %d 张图片":                 "View image %d",
 	"图片对比分隔线":                    "Image comparison divider",
+	"第 %d 张":                     "Image %d",
 	"第 %d 张 · 第 %d 次":            "Image %d · Run %d",
 	"第 %d 次 · %d/%d":             "Run %d · %d/%d",
 	"描述画面或输入提示词":                 "Describe the image or enter a prompt",

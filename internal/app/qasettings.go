@@ -763,7 +763,7 @@ func (ob *qaState) oneBotImageModelPicker(c *ui.Context) {
 func (ob *qaState) oneBotDefaultModelPicker(c *ui.Context) {
 	ai := &ob.host.preferences().AI
 	label := i18n.T("上次使用的模型")
-	note := i18n.T("新建对话和启动时使用；在对话中切换模型不会改变默认模型")
+	note := i18n.T("新建对话或当前模型与供应商失效时兜底使用；平时记住你在对话中选择的模型")
 	type choice struct{ conn, model, name string }
 	var choices []choice
 	for _, conn := range ai.Connections {
@@ -798,7 +798,7 @@ func (ob *qaState) oneBotDefaultModelPicker(c *ui.Context) {
 				checked := ai.DefaultModel != nil && *ai.DefaultModel == prefs.AIModelRef{Connection: ch.conn, Model: ch.model}
 				if m.Item(ch.name).Checked(checked).Chosen() {
 					ai.DefaultModel = &prefs.AIModelRef{Connection: ch.conn, Model: ch.model}
-					ob.useDefaultModel()
+					ob.ensureDefaultModelFallback()
 					ob.host.savePrefs()
 				}
 			}

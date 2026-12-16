@@ -84,6 +84,18 @@ func (a *App) sidebarRowIconSize() float32 {
 
 // The panel marks its edge; the arrow shows the next open or close action.
 func (a *App) sidebarIcon(folded bool) *ui.SVG {
+	switch a.prefs.SidebarEdge {
+	case "top":
+		if folded {
+			return iconPanelTopOpen
+		}
+		return iconPanelTopClose
+	case "bottom":
+		if folded {
+			return iconPanelBottomOpen
+		}
+		return iconPanelBottomClose
+	}
 	if a.prefs.SidebarLeft {
 		if folded {
 			return iconPanelLeftOpen
@@ -120,13 +132,12 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		switch {
 		case !floating:
 			top.DragWindow()
-		case a.peekPinned:
+		case a.sidebarPinned():
 			// Pinned, the floating sidebar moves by its top bar.
 			top.Cursor(ui.CursorGrab)
 			if dx, dy, held := top.Dragged(); held {
 				top.Cursor(ui.CursorGrabbing)
-				a.peekDX += dx
-				a.peekDY += dy
+				a.moveFloating(dx, dy)
 			}
 		}
 		top.Children(func() {
@@ -138,11 +149,11 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			}
 			if floating {
 				label := i18n.T("固定悬浮侧边栏")
-				if a.peekPinned {
+				if a.sidebarPinned() {
 					label = i18n.T("取消固定")
 				}
-				pin := iconButton(c, "pin-sidebar", iconPin, label, label, false).Checked(a.peekPinned)
-				if a.peekPinned {
+				pin := iconButton(c, "pin-sidebar", iconPin, label, label, false).Checked(a.sidebarPinned())
+				if a.sidebarPinned() {
 					pin.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
 				}
 				if pin.Clicked() {
@@ -157,7 +168,6 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 				a.toggleSidebar()
 			}
 		})
-		t := c.Theme()
 		// Keep navigation, search and document actions on one row. Compact
 		// labels give the search room without moving either edge's controls.
 		newDocHere := sp != nil && !(a.spaceForm.open && a.spaceForm.id == "")
@@ -165,26 +175,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			if newDocHere {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
 			}
-			label := i18n.T("搜索或打开文档")
-			search := chrome.Button(c.Key("search"), "").Label(label).Tooltip(a.withKey(label, "palette")).Justify(ui.Start).Height(28).PaddingX(12).Grow(1).MinWidth(32).Background(field(t))
-			width := search.Bounds().W
-			search.Children(func() {
-				ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
-				if width >= 88 {
-					text := label
-					if width < 150 {
-						text = i18n.T("搜索")
-					}
-					ui.Text(c, text).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-				}
-				ui.Spacer(c)
-				if width >= 190 {
-					ui.Text(c, a.bookmarks.firstKey("palette")).FontSize(11).TextColor(t.TextMuted).NoWrap()
-				}
-			})
-			if search.Clicked() {
-				a.openPalette()
-			}
+			a.searchButton(c).Grow(1)
 			if newDocHere {
 				a.newDocRow(c)
 				a.sortButton(c, sp)
@@ -1611,6 +1602,16 @@ func (a *App) spaceEditMenu(m *ui.Menu, sp *space.Space) {
 // the spaces spread evenly across the middle (scrolling when they do not
 // fit), the chosen one bright and the others faint, and + at the right.
 func (a *App) spaceBar(c *ui.Context) {
+	a.spaceBarView(c, false, 0, true)
+}
+
+// barSpaceBar renders the horizontal space bar compactly inside the top or
+// bottom sidebar bar, keeping its width snug to its spaces up to maxW.
+func (a *App) barSpaceBar(c *ui.Context, maxW float32, up bool) ui.Element {
+	return a.spaceBarView(c, true, maxW, up)
+}
+
+func (a *App) spaceBarView(c *ui.Context, inBar bool, maxW float32, up bool) ui.Element {
 	t := c.Theme()
 	active := a.state.ActiveSpace()
 	changed := active != nil && a.spaceBarFor != active.ID
@@ -1621,18 +1622,43 @@ func (a *App) spaceBar(c *ui.Context) {
 	// The bar stands on a surface of its own, a hairline round it, so it
 	// reads apart from the sidebar's gray above it; the chosen space is a
 	// tint on that surface (docs/ui-design.md, "Space bar").
-	foot := ui.Row(c.Key("spaces")).Height(44).Padding(4, 4, 4, 8).Gap(4).AlignItems(ui.Center).
+	barH := float32(44)
+	padV, padL := float32(4), float32(8)
+	itemGap := float32(8)
+	if inBar {
+		barH, padV, padL, itemGap = 38, 3, 6, 6
+	}
+	foot := ui.Row(c.Key("spaces")).Height(barH).Padding(padV, 4, padV, padL).Gap(4).AlignItems(ui.Center).
 		Radius(panelRadius).Background(t.Surface).Border(1, t.Border)
+	if inBar {
+		foot.Shrink(1).MinWidth(0).Role(ui.RoleGroup).Label(i18n.T("空间栏"))
+		if maxW > 0 {
+			foot.MaxWidth(maxW)
+		}
+	}
 	a.tourMark("spaces", foot)
 	foot.Children(func() {
-		list := ui.ScrollHorizontal(c.Key("space-list")).Grow(1).MinWidth(0).Height(34).
-			FocusGroup(ui.Horizontal).TrackScroll(&a.spaceScroll).Scrollbars(false)
-		width := list.Bounds().W
 		count := len(a.state.Spaces)
 		if draft {
 			count++
 		}
-		contentW := float32(count)*30 + float32(max(0, count-1))*4
+		contentW := float32(count)*30 + float32(max(0, count-1))*itemGap
+		list := ui.ScrollHorizontal(c.Key("space-list")).Height(34).
+			FocusGroup(ui.Horizontal).TrackScroll(&a.spaceScroll).Scrollbars(false)
+		if inBar {
+			listMaxW := contentW
+			if maxW > 0 {
+				reserve := float32(46)
+				if len(a.state.Spaces) > 5 {
+					reserve += 52
+				}
+				listMaxW = max(30, maxW-reserve)
+			}
+			list.Width(min(max(30, contentW), listMaxW)).MinWidth(30).Shrink(1)
+		} else {
+			list.Grow(1).MinWidth(0)
+		}
+		width := list.Bounds().W
 		overflow := width > 0 && contentW > width+1
 		if overflow {
 			list.HandleInput(func(ev ui.InputEvent) bool {
@@ -1654,7 +1680,11 @@ func (a *App) spaceBar(c *ui.Context) {
 		}
 		list.Children(func() {
 			// As wide as the bar at least, so a few spaces spread across it.
-			ui.Row(c.Key("space-row")).MinWidth(width).Height(34).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
+			row := ui.Row(c.Key("space-row")).Height(34).Gap(itemGap).Justify(ui.Start).AlignItems(ui.Center)
+			if !inBar {
+				row.MinWidth(width)
+			}
+			row.Children(func() {
 				for i, s := range a.state.Spaces {
 					tip := s.Name
 					if i < 9 {
@@ -1734,10 +1764,14 @@ func (a *App) spaceBar(c *ui.Context) {
 				picker.Background(hoverFill(t))
 			}
 			picker.Children(func() {
-				if a.sidebarW() >= 260 {
+				if inBar || a.sidebarW() >= 260 {
 					ui.Text(c, fmt.Sprint(len(a.state.Spaces))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
 				}
-				ui.Icon(c, iconChevronUp).FontSize(13).TextColor(t.TextMuted)
+				chev := iconChevronUp
+				if inBar && !up {
+					chev = iconChevronDown
+				}
+				ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted)
 			})
 			picker.PopoverMenuButton(func(m *ui.Menu) {
 				for i, s := range a.state.Spaces {
@@ -1768,6 +1802,7 @@ func (a *App) spaceBar(c *ui.Context) {
 			a.newSpaceForm()
 		}
 	})
+	return foot
 }
 
 // spaceRailBar is the vertical twin of spaceBar for the collapsed icon rail,
@@ -2015,4 +2050,31 @@ func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered b
 	}
 	delete(a.pageTrees, sp.ID)
 	return true
+}
+
+// searchButton opens the command bar, as a field: its label and shortcut
+// shown as its width allows.
+func (a *App) searchButton(c *ui.Context) ui.Element {
+	t := c.Theme()
+	label := i18n.T("搜索或打开文档")
+	search := chrome.Button(c.Key("search"), "").Label(label).Tooltip(a.withKey(label, "palette")).Justify(ui.Start).Height(28).PaddingX(12).MinWidth(32).Background(field(t))
+	width := search.Bounds().W
+	search.Children(func() {
+		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
+		if width >= 88 {
+			text := label
+			if width < 150 {
+				text = i18n.T("搜索")
+			}
+			ui.Text(c, text).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+		}
+		ui.Spacer(c)
+		if width >= 190 {
+			ui.Text(c, a.bookmarks.firstKey("palette")).FontSize(11).TextColor(t.TextMuted).NoWrap()
+		}
+	})
+	if search.Clicked() {
+		a.openPalette()
+	}
+	return search
 }

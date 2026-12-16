@@ -21,6 +21,7 @@ var enWhiteboard = map[string]string{
 	"基础采样偏移":             "Base sampling shift",
 	"最大采样偏移":             "Maximum sampling shift",
 	"此模型不支持遮罩":           "This model does not support masks",
+	"第 %d 层":             "Layer %d",
 	"第 %d 层 · 第 %d 次":    "Layer %d · Run %d",
 	"保留输入比例，每层保存为透明 PNG": "Keep the input aspect ratio and save each layer as a transparent PNG",
 	"处理长边":               "Working long edge",

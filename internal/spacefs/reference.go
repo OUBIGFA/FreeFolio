@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strings"
 	"unicode/utf8"
 
@@ -58,7 +59,10 @@ func (f *FS) ReadReference(rel string, start, end int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if vault.IsDocument(rel) {
+	// Markdown reads as the space reader shows it; a database, whiteboard
+	// or any other text file as typed, its source, which the reader would
+	// only summarize; a PDF or converted file as the reader converts it.
+	if vault.IsMarkdown(rel) || strings.EqualFold(path.Ext(rel), ".arcmd") || vault.IsPDF(rel) || vault.IsMDZ(rel) || vault.IsConverted(rel) {
 		return f.Read(rel, start, end)
 	}
 	info, err := os.Stat(full)

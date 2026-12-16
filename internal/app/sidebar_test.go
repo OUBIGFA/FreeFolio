@@ -584,69 +584,116 @@ func TestFolderHoverPinFixesFolderAtTopOfList(t *testing.T) {
 }
 
 // Pinned, the floating sidebar stays as the pointer leaves, moves by its top
-// bar and shows the note list in place; unpinned it comes and goes again.
+// bar, sizes by its edges and shows the note list beside it, as docked. The
+// preferences keep it; a smaller window moves it inside and the larger one
+// puts it back; unpinned it peeks from the edge again.
 func TestFloatingSidebarPin(t *testing.T) {
 	a, tt := newTestApp(t)
+	tt.SetSize(1400, 850)
+	settle(tt)
 	tt.Click("收起侧边栏")
 	tt.Advance(time.Second)
-	tt.Move(1197, 400)
-	tt.Move(1020, 400)
+	tt.Move(1397, 400)
+	tt.Move(1250, 400)
 	tt.Advance(time.Second)
 	if err := tt.Click("固定悬浮侧边栏"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(500, 400)
+	tt.Move(300, 400)
 	tt.Advance(time.Second)
-	if !a.peekPinned || !a.peek || !tt.HasText("Journal") {
+	if !a.sidebarPinned() || !a.peek || !tt.HasText("Journal") {
 		t.Fatal("pinned floating sidebar closed as the pointer left")
 	}
-	pin, ok := tt.Find("取消固定")
-	if !ok {
-		t.Fatal("no unpin button")
+	if !tt.HasText("搜索当前列表") {
+		t.Fatalf("no note list beside the pinned sidebar: %v", tt.Texts())
 	}
-	x, y := pin.X+120, pin.Y+pin.H/2
-	tt.Press(x, y)
-	tt.Move(x-300, y+40)
-	tt.Frame()
-	tt.Release(x-300, y+40)
-	tt.Frame()
-	moved, _ := tt.Find("取消固定")
-	if a.peekDX != -300 || a.peekDY != 40 || moved.X != pin.X-300 || moved.Y != pin.Y+40 {
-		t.Fatalf("dragging the top bar: offset %v,%v button %+v -> %+v", a.peekDX, a.peekDY, pin, moved)
+	drag := func(label string, x, y, dx, dy float32) {
+		t.Helper()
+		tt.Press(x, y)
+		tt.Move(x+dx, y+dy)
+		tt.Frame()
+		tt.Release(x+dx, y+dy)
+		tt.Frame()
 	}
-	tt.Press(moved.X+120, moved.Y)
-	tt.Move(moved.X+120-5000, moved.Y-5000)
-	tt.Frame()
-	tt.Release(moved.X+120-5000, moved.Y-5000)
-	tt.Frame()
-	if room := a.winW - 12 - a.sidebarW(); a.peekDX != -room || a.peekDY != 0 {
-		t.Fatalf("dragged out of the window: %v,%v", a.peekDX, a.peekDY)
+	f := a.prefs.FloatingSidebar
+	start := *f
+	// The bottom edge sizes it up from the window's foot, then the top bar
+	// moves it, and the left edge widens it.
+	drag("bottom", f.X+a.sidebarW()/2, f.Y+f.Height, 0, -300)
+	if f.Height != start.Height-300 || f.Y != start.Y {
+		t.Fatalf("bottom edge: %+v -> %+v", start, *f)
 	}
-	// The rail's note list opens in the pinned panel, not by docking it.
-	a.navigation.listMode = true
-	a.navigationAction("notes")
-	tt.Frame()
-	if !a.folded() || !a.peekPinned || !tt.HasText("搜索当前列表") {
-		t.Fatal("note list left the pinned floating sidebar")
+	pin, _ := tt.Find("取消固定")
+	drag("top bar", pin.X+100, pin.Y+pin.H/2, -200, 120)
+	if f.X != start.X-200 || f.Y != start.Y+120 {
+		t.Fatalf("top bar: %+v -> %+v", start, *f)
 	}
-	if err := tt.Click("取消固定"); err != nil {
+	// The same edges as docked set the same widths: the sidebar's between
+	// it and the note list, its outer edge staying; the note list's outside.
+	before, width := *f, a.sidebarW()
+	edge, _ := tt.Find("调整侧边栏宽度")
+	drag("sidebar edge", edge.X+edge.W/2, edge.Y+edge.H/2, -60, 0)
+	if a.sidebarW() != width+60 || a.prefs.SidebarWidth != width+60 || f.X != before.X-60 {
+		t.Fatalf("sidebar edge: width %v -> %v, %+v -> %+v", width, a.sidebarW(), before, *f)
+	}
+	list := a.navigation.width
+	edge, _ = tt.Find("调整笔记列表宽度")
+	drag("note list edge", edge.X+edge.W/2, edge.Y+edge.H/2, -40, 0)
+	if a.navigation.width != list+40 || a.prefs.NoteListWidth != list+40 || f.X != before.X-60 {
+		t.Fatalf("note list edge: width %v -> %v, %+v", list, a.navigation.width, *f)
+	}
+	placed := *f
+	p, err := a.prefStore.Load()
+	if err != nil || p.FloatingSidebar == nil || *p.FloatingSidebar != placed {
+		t.Fatalf("place not saved: %+v %v", p.FloatingSidebar, err)
+	}
+	// Collapsing and expanding the note list keeps the sidebar in place.
+	shown, _ := tt.Find("取消固定")
+	if err := tt.Click("收起笔记列表"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Move(500, 400)
-	tt.Advance(time.Second)
-	if a.peekPinned || a.peek || a.peekDX != 0 || a.peekDY != 0 {
-		t.Fatal("unpinned sidebar did not return to its edge and hide")
-	}
-	tt.Move(1197, 400)
-	tt.Move(1020, 400)
-	tt.Advance(time.Second)
-	tt.Click("固定悬浮侧边栏")
 	tt.Frame()
+	if tt.HasText("搜索当前列表") {
+		t.Fatal("note list stayed after collapsing")
+	}
+	if err := tt.Click("展开笔记列表"); err != nil {
+		t.Fatalf("no expand button in the pinned sidebar: %v", err)
+	}
+	tt.Frame()
+	if again, _ := tt.Find("取消固定"); again != shown || !tt.HasText("搜索当前列表") {
+		t.Fatalf("note list toggle moved the sidebar: %+v -> %+v", shown, again)
+	}
+	// A small window moves it inside; the large one puts it back.
+	tt.SetSize(700, 520)
+	tt.Frame()
+	small, _ := tt.Find("取消固定")
+	if small.X+small.W > 700 || small.Y < 0 || *f != placed {
+		t.Fatalf("small window: button %+v, place %+v", small, *f)
+	}
+	tt.SetSize(1400, 850)
+	tt.Frame()
+	if back, _ := tt.Find("取消固定"); back != shown {
+		t.Fatalf("window size back did not restore the place: %+v -> %+v", shown, back)
+	}
+	// Docking and folding again keeps the pin.
 	if err := tt.Click("停靠侧边栏"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if a.folded() || a.peekPinned {
-		t.Fatal("docking kept the floating pin")
+	tt.Click("收起侧边栏")
+	tt.Advance(time.Second)
+	if !a.peek || !a.sidebarPinned() || !tt.HasText("Journal") {
+		t.Fatal("folding again lost the pinned floating sidebar")
+	}
+	if err := tt.Click("取消固定"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Move(300, 400)
+	tt.Advance(time.Second)
+	if a.sidebarPinned() || a.peek {
+		t.Fatal("unpinned sidebar did not return to peeking")
+	}
+	if p, _ := a.prefStore.Load(); p.FloatingSidebar != nil {
+		t.Fatal("unpinning was not saved")
 	}
 }

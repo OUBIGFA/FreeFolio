@@ -27,6 +27,7 @@ const (
 
 type oneBotConversation struct {
 	AssistantID   string            `json:"assistantId,omitempty"`
+	ModelRef      *prefs.AIModelRef `json:"modelRef,omitempty"`
 	Version       int               `json:"version"`
 	ID            string            `json:"id"`
 	SpaceID       string            `json:"space"`
@@ -280,6 +281,7 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 	}
 	conv := oneBotConversation{
 		AssistantID:   s.assistantID,
+		ModelRef:      s.modelRef,
 		Version:       oneBotConversationVersion,
 		ID:            s.id,
 		SpaceID:       spaceID,
@@ -523,6 +525,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 
 	loaded := &qaSession{
 		assistantID:   conv.AssistantID,
+		modelRef:      conv.ModelRef,
 		id:            conv.ID,
 		title:         conv.Title,
 		titleSource:   conv.TitleSource,
@@ -551,6 +554,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 		}
 	}
 	ob.sessions[spaceID] = loaded
+	ob.applyConversationModel(conv.ModelRef)
 	ob.cancelInlineRenameConversation()
 	ob.editTask = nil
 	ob.editMode = false

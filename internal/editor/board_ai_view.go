@@ -1215,10 +1215,11 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 		aiPropSection(c, o, fmt.Sprintf(i18n.T("结果 %d/%d"), n.Current+1, len(n.Outputs)))
 		ui.Spacer(c)
 		if len(n.Outputs) > 1 {
-			if boardButton(c, "prop-prev", "‹", false).Height(26).MinWidth(26).Label(i18n.T("上一个结果")).Disabled(n.Current <= 0).Clicked() {
+			st := boardChromeFor(o.Theme)
+			if boardFlatIconButton(c, "prop-prev", iconChevronLeft, 14, i18n.T("上一个结果"), false, n.Current <= 0, st, 0).Clicked() {
 				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Current-- })
 			}
-			if boardButton(c, "prop-next", "›", false).Height(26).MinWidth(26).Label(i18n.T("下一个结果")).Disabled(n.Current >= len(n.Outputs)-1).Clicked() {
+			if boardFlatIconButton(c, "prop-next", iconChevronRight, 14, i18n.T("下一个结果"), false, n.Current >= len(n.Outputs)-1, st, 0).Clicked() {
 				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Current++ })
 			}
 		}
@@ -1404,7 +1405,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			if n.ImageHistory() {
 				cur = b.aiHistoryCurrent(e, n)
 			}
-			if boardFlatButton(c, "board-ai-prev", "‹", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("上一个结果")).Disabled(cur <= 0).Clicked() {
+			if boardFlatIconButton(c, "board-ai-prev", iconChevronLeft, 14, i18n.T("上一个结果"), false, cur <= 0, st, 0).Clicked() {
 				if n.ImageHistory() {
 					b.aiSelectImage(o, e, n, cur-1)
 				} else {
@@ -1412,7 +1413,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 				}
 			}
 			ui.Text(c, fmt.Sprintf("%d/%d", cur+1, len(n.Outputs))).FontSize(11.5).TextColor(st.muted).PaddingX(4)
-			if boardFlatButton(c, "board-ai-next", "›", false, st).Height(26).MinWidth(24).PaddingX(8).Label(i18n.T("下一个结果")).Disabled(cur >= len(n.Outputs)-1).Clicked() {
+			if boardFlatIconButton(c, "board-ai-next", iconChevronRight, 14, i18n.T("下一个结果"), false, cur >= len(n.Outputs)-1, st, 0).Clicked() {
 				if n.ImageHistory() {
 					b.aiSelectImage(o, e, n, cur+1)
 				} else {

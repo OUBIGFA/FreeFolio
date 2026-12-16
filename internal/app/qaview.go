@@ -461,7 +461,7 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 					ob.retryQA(spaceID, turn)
 				}
 			}
-			if !s.running() && isLast && (turn.stopped || turn.finishReason == "length") {
+			if !s.running() && isLast && (turn.stopped || turn.finishReason == "length" || (turn.err != nil && canContinueQATurn(turn))) {
 				cont := ui.Row(c.Key("continue")).Height(24).Padding(0, 12).Gap(8).Radius(8).AlignItems(ui.Center).
 					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("继续生成"))
 				if cont.Hovered() {
@@ -493,7 +493,7 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 						ob.copyQAText(c, fmt.Sprintf("acopy-%p", turn), qaPlainCopyText(turn.answer))
 					}
 				}
-				if isLast && (turn.answer != "" || turn.stopped) {
+				if isLast && (canContinueQATurn(turn) || turn.stopped) {
 					if m.Item(i18n.T("从此轮继续生成")).Disabled(s.running()).Chosen() {
 						ob.continueQA(spaceID, turn)
 					}
@@ -552,8 +552,12 @@ func (ob *qaState) qaContextBreak(c *ui.Context, spaceID string, s *qaSession, t
 
 func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 	t := c.Theme()
-	if (turn.running || turn.revealing) && turn.displayAnswer() == "" && len(turn.steps) == 0 {
+	continuing := turn.running && turn.continueBase > 0 && len(turn.answer) == turn.continueBase
+	if ((turn.running || turn.revealing) && turn.displayAnswer() == "" && len(turn.steps) == 0) || continuing {
 		label := i18n.T("正在查找")
+		if continuing {
+			label = i18n.T("继续生成")
+		}
 		switch {
 		case turn.compacting:
 			label = i18n.T("正在压缩上下文")
@@ -586,6 +590,13 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 				ui.Text(c, qaErrorText(turn.err)).FontSize(13).LineHeight(1.45).TextColor(t.Danger).Selectable().Shrink(1).MinWidth(0)
 			})
 			ui.Row(c).Gap(12).Children(func() {
+				s := ob.qaSession(spaceID)
+				isLast := s != nil && len(s.turns) > 0 && s.turns[len(s.turns)-1] == turn
+				if !s.running() && isLast && canContinueQATurn(turn) {
+					if chrome.Button(c.Key("continue-err"), i18n.T("继续生成")).Clicked() {
+						ob.continueQA(spaceID, turn)
+					}
+				}
 				if chatGPTUsageLimit(turn.err) && chrome.Button(c.Key("usage"), i18n.T("管理用量")).Clicked() {
 					ob.host.chatGPT().openChatGPTUsage()
 				}

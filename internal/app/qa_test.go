@@ -354,6 +354,36 @@ func TestQAStopAndRetry(t *testing.T) {
 	}
 }
 
+func TestQAContinueResumesInPlaceAfterInterrupt(t *testing.T) {
+	model := &scripted{}
+	a, tt := qaApp(t, model)
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+	sp := a.state.ActiveSpace().ID
+	s := a.qa.qaSession(sp)
+
+	turn := &qaTurn{question: "写一段总结", running: true, answer: "第一部分"}
+	s.turns = append(s.turns, turn)
+	s.history = append(s.history, agent.Message{Role: agent.User, Text: "写一段总结"})
+	a.qa.finishQA(s, turn, nil, agent.ErrStreamCut)
+	tt.Frame()
+	if !tt.HasText("继续生成") || !tt.HasText("回答中途断开了，可继续生成或重试") {
+		t.Fatalf("cut-off error should offer continue: %q", tt.Texts())
+	}
+
+	model.steps = []func(agent.Request) agent.Message{reply("，第二部分")}
+	a.qa.continueQA(sp, turn)
+	tt.Frame()
+	qaSettle(t, tt, turn)
+	if len(s.turns) != 1 {
+		t.Fatalf("continue should resume in place, got %d turns", len(s.turns))
+	}
+	if turn.answer != "第一部分，第二部分" || turn.err != nil || turn.stopped {
+		t.Fatalf("continued answer mismatch: %+v", turn)
+	}
+}
+
 func TestQAKeyStoreErrorIsShown(t *testing.T) {
 	a, _ := newTestApp(t)
 	setupOneBot(a, "")

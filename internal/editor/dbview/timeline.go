@@ -335,27 +335,20 @@ func renderTimelineHeaderRow(
 				dayStart := max(0, int(math.Floor(float64(visStart/spec.dayW)))-1)
 				dayEnd := min(totalDays-1, int(math.Ceil(float64(visEnd/spec.dayW)))+1)
 
-				// Sticky current-month label at left visible edge before first month boundary.
-				firstVisDayIdx := min(totalDays-1, max(0, int(math.Floor(float64(scrollX/spec.dayW)))))
-				firstVisDay := originDay.AddDate(0, 0, firstVisDayIdx)
-				stickyMonthX := canvasX + scrollX + 8
-				nextMonthX := canvasX + float32(totalDays)*spec.dayW
+				txCenter := canvasX + todayX + spec.dayW*0.5
+				showTodayBadge := txCenter >= canvasX+visStart-20 && txCenter <= canvasX+visEnd+20
+				todayBadgeW := min(max(float32(26), spec.dayW-4), float32(32))
+				todayBadgeLeft := txCenter - todayBadgeW*0.5
+				todayBadgeRight := todayBadgeLeft + todayBadgeW
 
 				for dIdx := dayStart; dIdx <= dayEnd; dIdx++ {
 					day := originDay.AddDate(0, 0, dIdx)
 					x := canvasX + float32(dIdx)*spec.dayW
 					isTodayCol := day.Year() == today.Year() && day.Month() == today.Month() && day.Day() == today.Day()
 
-					// Top tier: month/year markers on 1st of month.
-					if day.Day() == 1 {
-						if dIdx > 0 {
-							p.Line(x, r.Y, x, r.Y+24, 1, pal.BorderStrong)
-						}
-						if x > stickyMonthX && x < nextMonthX {
-							nextMonthX = x
-						}
-						lbl := fmt.Sprintf("%d/%02d", day.Year(), int(day.Month()))
-						p.Text(x+6, r.Y+5, lbl, 11.5, pal.TextMuted)
+					// Top tier: vertical month divider on 1st of month.
+					if day.Day() == 1 && dIdx > 0 {
+						p.Line(x, r.Y, x, r.Y+24, 1, pal.BorderStrong)
 					}
 
 					// Bottom tier ticks by zoom density.
@@ -378,34 +371,77 @@ func renderTimelineHeaderRow(
 					case "biweek":
 						if day.Weekday() == time.Monday || day.Day() == 1 {
 							p.Line(x, r.Y+24, x, r.Y+tlHeaderH, 1, pal.Border)
-							if !isTodayCol {
-								p.Text(x+3, r.Y+29, fmt.Sprintf("%d", day.Day()), 10.5, pal.TextMuted)
+							dLbl := fmt.Sprintf("%d", day.Day())
+							dW, _ := p.MeasureText(32, ui.Span{Text: dLbl, Size: 10.5})
+							if dW <= 0 {
+								dW = 14
+							}
+							if !isTodayCol && (!showTodayBadge || x+3+dW <= todayBadgeLeft-2 || x+3 >= todayBadgeRight+2) {
+								p.Text(x+3, r.Y+29, dLbl, 10.5, pal.TextMuted)
 							}
 						}
 					case "month":
 						if day.Weekday() == time.Monday {
 							p.Line(x, r.Y+24, x, r.Y+tlHeaderH, 1, pal.Border)
-							if !isTodayCol {
-								p.Text(x+3, r.Y+29, fmt.Sprintf("%d", day.Day()), 10.5, pal.TextMuted)
+							dLbl := fmt.Sprintf("%d", day.Day())
+							dW, _ := p.MeasureText(32, ui.Span{Text: dLbl, Size: 10.5})
+							if dW <= 0 {
+								dW = 14
+							}
+							if !isTodayCol && (!showTodayBadge || x+3+dW <= todayBadgeLeft-2 || x+3 >= todayBadgeRight+2) {
+								p.Text(x+3, r.Y+29, dLbl, 10.5, pal.TextMuted)
 							}
 						}
 					default: // quarter, year
 						if day.Day() == 1 {
 							p.Line(x, r.Y+24, x, r.Y+tlHeaderH, 1, pal.Border)
-							p.Text(x+4, r.Y+29, fmt.Sprintf(i18n.T("%d月"), int(day.Month())), 10.5, pal.TextMuted)
+							mLbl := fmt.Sprintf(i18n.T("%d月"), int(day.Month()))
+							mW, _ := p.MeasureText(48, ui.Span{Text: mLbl, Size: 10.5})
+							if mW <= 0 {
+								mW = 24
+							}
+							if !showTodayBadge || x+4+mW <= todayBadgeLeft-2 || x+4 >= todayBadgeRight+2 {
+								p.Text(x+4, r.Y+29, mLbl, 10.5, pal.TextMuted)
+							}
 						}
 					}
 				}
 
-				if nextMonthX-stickyMonthX >= 68 {
-					p.Text(stickyMonthX, r.Y+5, fmt.Sprintf("%d/%02d", firstVisDay.Year(), int(firstVisDay.Month())), 11.5, pal.TextMuted)
+				// Draw each visible month label once, pinned smoothly to the left visible
+				// edge and pushed out by the next month's boundary so labels never double-draw.
+				visLeft := canvasX + scrollX
+				visRight := canvasX + min(canvasW, scrollX+viewportW)
+				firstDay := originDay.AddDate(0, 0, dayStart)
+				lastDay := originDay.AddDate(0, 0, dayEnd)
+				curMonth := time.Date(firstDay.Year(), firstDay.Month(), 1, 0, 0, 0, 0, firstDay.Location())
+				for !curMonth.After(lastDay) {
+					nextMonth := curMonth.AddDate(0, 1, 0)
+					mStartX := canvasX + float32(daysBetween(originDay, curMonth))*spec.dayW
+					mEndX := canvasX + float32(daysBetween(originDay, nextMonth))*spec.dayW
+					if mEndX > visLeft && mStartX < visRight {
+						lbl := fmt.Sprintf("%d/%02d", curMonth.Year(), int(curMonth.Month()))
+						lw, _ := p.MeasureText(120, ui.Span{Text: lbl, Size: 11.5})
+						if lw <= 0 {
+							lw = 46
+						}
+						spanStart := max(mStartX, canvasX)
+						cellLeft := max(spanStart, visLeft)
+						if mEndX-spanStart >= lw+10 && mEndX > cellLeft+2 {
+							lx := max(spanStart+6, visLeft+8)
+							if lx+lw+6 > mEndX {
+								lx = mEndX - lw - 6
+							}
+							p.Clip(ui.Rect{X: cellLeft, Y: r.Y, W: mEndX - cellLeft, H: 24}, 0, func() {
+								p.Text(lx, r.Y+5, lbl, 11.5, pal.TextMuted)
+							})
+						}
+					}
+					curMonth = nextMonth
 				}
 
 				// Today badge centered in Today's column.
-				txCenter := canvasX + todayX + spec.dayW*0.5
-				if txCenter >= canvasX+visStart-20 && txCenter <= canvasX+visEnd+20 {
-					bw := min(max(float32(26), spec.dayW-4), float32(32))
-					badge := ui.Rect{X: txCenter - bw*0.5, Y: r.Y + 27, W: bw, H: 18}
+				if showTodayBadge {
+					badge := ui.Rect{X: todayBadgeLeft, Y: r.Y + 27, W: todayBadgeW, H: 18}
 					p.Fill(badge, pal.Danger, 9)
 					p.Text(txCenter-7.5, badge.Y+2.5, fmt.Sprintf("%02d", today.Day()), 10.5, pal.OnSolid)
 				}

@@ -1282,11 +1282,11 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		aspectVals, aspectLabels, curAspect := aiImageAspectChoices(o, n, true, hasImageInput)
 		// "Follow input" is the longest ratio label; keep it readable instead
 		// of letting the size control squeeze it to its first character.
-		ratioMinW := float32(64)
+		ratioMinW, ratioGrow := float32(58), float32(0.95)
 		if hasImageInput {
-			ratioMinW = 100
+			ratioMinW, ratioGrow = 96, 1.35
 		}
-		ui.Row(c.Key(key("ratio-control"))).Grow(1).MinWidth(ratioMinW).Children(func() {
+		ui.Row(c.Key(key("ratio-control"))).Grow(ratioGrow).MinWidth(ratioMinW).Children(func() {
 			if v, ok := b.aiInlineSelect(c, o, key("ratio"), i18n.T("画幅比例"), curAspect, aspectVals, aspectLabels, disabled); ok {
 				set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 			}
@@ -1295,8 +1295,8 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		size := ui.Row(c.Key(key("size-control"))).Grow(1).MinWidth(0)
 		if !nativeSize {
 			// Pixel dimensions need room for both axes and the dropdown arrow.
-			// The four minimums together fit the default 348 DIP content width.
-			size.MinWidth(92)
+			// The four minimums together fit the default 356 DIP content width.
+			size.Grow(1.55).MinWidth(108)
 		}
 		size.Children(func() {
 			if v, ok := b.aiInlineSelect(c, o, key("size"), i18n.T("尺寸"), curSize, values, labels, disabled); ok {
@@ -1309,7 +1309,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			}
 		})
 		count := strconv.Itoa(max(1, p.Count))
-		ui.Row(c.Key(key("count-control"))).Grow(1).MinWidth(48).Children(func() {
+		ui.Row(c.Key(key("count-control"))).Grow(0.75).MinWidth(48).Children(func() {
 			if v, ok := b.aiInlineSelect(c, o, key("count"), i18n.T("数量"), count, []string{"1", "2", "3", "4"}, []string{"×1", "×2", "×3", "×4"}, disabled); ok {
 				k, _ := strconv.Atoi(v)
 				set(func(p *whiteboard.AIParams) { p.Count = k })
@@ -1318,7 +1318,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		if nativeSize || strings.HasPrefix(n.Connection, "comfyui") {
 			return
 		}
-		ui.Row(c.Key(key("quality-control"))).Grow(1).MinWidth(56).Children(func() {
+		ui.Row(c.Key(key("quality-control"))).Grow(1.05).MinWidth(56).Children(func() {
 			if v, ok := b.aiInlineSelect(c, o, key("quality"), i18n.T("质量"), p.Quality, []string{"", "low", "medium", "high"}, translated("质量", "低", "中", "高"), disabled); ok {
 				set(func(p *whiteboard.AIParams) { p.Quality = v })
 			}

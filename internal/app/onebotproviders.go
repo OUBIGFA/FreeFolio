@@ -310,6 +310,83 @@ func (ob *qaState) useDefaultModel() {
 	ob.host.savePrefs()
 }
 
+// ensureDefaultModelFallback falls back to DefaultModel only when the user's
+// currently selected model or provider is missing or disabled.
+func (ob *qaState) ensureDefaultModelFallback() {
+	ai := &ob.host.preferences().AI
+	previous := ai.Active
+	changed, connChanged := ai.EnsureDefaultFallback()
+	if !changed {
+		if ai.DefaultModel == nil || ob.qaReady() == nil {
+			return
+		}
+		// Avoid switching away while a ChatGPT login is in flight or when the
+		// credential store itself could not be read.
+		if ob.keyErr != nil {
+			return
+		}
+		if cur := ai.Current(); cur != nil && cur.Protocol == agent.ChatGPT && ob.host.chatGPT().busyID == cur.ID {
+			return
+		}
+		prevModel := ""
+		if cur := ai.Current(); cur != nil {
+			prevModel = cur.Model
+		}
+		changed, connChanged = ai.UseDefaultModel()
+		if !changed {
+			return
+		}
+		if connChanged {
+			next := ai.Active
+			ai.Active = previous
+			ob.selectAIConnection(next)
+		}
+		if ob.qaReady() != nil {
+			// DefaultModel is not ready either; keep the user's original choice.
+			if connChanged {
+				ob.selectAIConnection(previous)
+			}
+			if cur := ai.Find(previous); cur != nil {
+				cur.Model = prevModel
+			}
+			return
+		}
+		ob.host.savePrefs()
+		return
+	}
+	if connChanged {
+		next := ai.Active
+		ai.Active = previous
+		ob.selectAIConnection(next)
+	}
+	ob.host.savePrefs()
+}
+
+// applyConversationModel restores a conversation's remembered model when valid,
+// or falls back to DefaultModel if that model or provider is no longer usable.
+func (ob *qaState) applyConversationModel(ref *prefs.AIModelRef) {
+	if ref == nil {
+		ob.ensureDefaultModelFallback()
+		return
+	}
+	ai := &ob.host.preferences().AI
+	previous := ai.Active
+	changed, connChanged, ok := ai.SelectModelRef(ref)
+	if !ok {
+		ob.useDefaultModel()
+		return
+	}
+	if !changed {
+		return
+	}
+	if connChanged {
+		next := ai.Active
+		ai.Active = previous
+		ob.selectAIConnection(next)
+	}
+	ob.host.savePrefs()
+}
+
 func (ob *qaState) removeAIConnection() {
 	id := ob.host.preferences().AI.Active
 	if id == "" {
@@ -334,7 +411,11 @@ func (ob *qaState) removeAIConnection() {
 	ob.host.preferences().AI.Active = ""
 	ob.keyRead = false
 	ob.keyInput = ""
-	if len(ob.host.preferences().AI.Connections) > 0 {
+	if changed, _ := ob.host.preferences().AI.UseDefaultModel(); changed {
+		next := ob.host.preferences().AI.Active
+		ob.host.preferences().AI.Active = ""
+		ob.selectAIConnection(next)
+	} else if len(ob.host.preferences().AI.Connections) > 0 {
 		ob.selectAIConnection(ob.host.preferences().AI.Connections[0].ID)
 	} else {
 		ob.host.savePrefs()

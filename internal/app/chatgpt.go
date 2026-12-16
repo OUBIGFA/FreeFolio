@@ -269,7 +269,11 @@ func (cg *chatGPTState) disconnectChatGPT(remove bool) {
 			delete(g.errors, id)
 			if cg.host.preferences().AI.Active == id {
 				cg.host.preferences().AI.Active = ""
-				if len(cg.host.preferences().AI.Connections) > 0 {
+				if changed, _ := cg.host.preferences().AI.UseDefaultModel(); changed {
+					next := cg.host.preferences().AI.Active
+					cg.host.preferences().AI.Active = ""
+					cg.host.selectAIConnection(next)
+				} else if len(cg.host.preferences().AI.Connections) > 0 {
 					cg.host.selectAIConnection(cg.host.preferences().AI.Connections[0].ID)
 				}
 			}

@@ -763,15 +763,19 @@ func renderDayOrWeekTimeGrid(
 			gridRow.Children(func() {
 				// Left Hour Gutter (00:00 .. 23:00 + current time badge).
 				gutter := ui.Box(c.Key("cal-tg-gutter")).Width(dfTimeGutterW).Height(totalGridH).Shrink(0)
+				badgeY := max(0, min(totalGridH-18, nowY-9))
 				gutter.Draw(func(p *ui.Painter, r ui.Rect) {
 					for h := 1; h < 24; h++ {
-						y := r.Y + float32(h)*dfHourHeight
+						localY := float32(h) * dfHourHeight
+						if todayCol >= 0 && localY+7 > badgeY-2 && localY-7 < badgeY+20 {
+							continue
+						}
+						y := r.Y + localY
 						p.Text(r.X+10, y-7, fmt.Sprintf("%02d:00", h), 11, pal.TextMuted)
 					}
 				})
 				if todayCol >= 0 {
 					gutter.Children(func() {
-						badgeY := max(0, min(totalGridH-18, nowY-9))
 						ui.Box(c.Key("cal-now-badge")).Absolute().Right(6).Top(badgeY).Height(18).Padding(0, 8).
 							Radius(8).Background(df.nowBadgeBg).Center().Children(func() {
 							ui.Text(c, now.Format("15:04")).FontSize(11).FontWeight(600).TextColor(df.nowBadgeFg).NoWrap()

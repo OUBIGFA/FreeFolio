@@ -177,6 +177,28 @@ func boardFlatButton(c *ui.Context, id, label string, active bool, st boardChrom
 	return e
 }
 
+func boardFlatIconButton(c *ui.Context, id string, icon *ui.SVG, iconSize float32, label string, active, disabled bool, st boardChrome, zoom float32) ui.Element {
+	e := ui.ButtonBase(c.Key(id)).Size(26, 26).Center().Radius(6).Focusable().Disabled(disabled).Label(label).Tooltip(label)
+	ink := st.text
+	switch {
+	case disabled:
+		ink = st.muted.Alpha(0.45)
+	case active:
+		e.Background(st.activeBg)
+		ink = st.activeInk
+	case e.Hovered() || e.FocusVisible():
+		e.Background(st.hover)
+	}
+	e.Children(func() {
+		if zoom > 0 {
+			boardScaledIcon(c, icon, iconSize, ink, zoom)
+		} else {
+			ui.Icon(c, icon).FontSize(iconSize).TextColor(ink)
+		}
+	})
+	return e
+}
+
 func boardSwatch(c *ui.Context, key, color, label string, active, dark bool, st boardChrome) ui.Element {
 	el := ui.ButtonBase(c.Key(key)).Size(22, 22).Radius(8).Background(boardColor(color, dark)).Border(1, st.border).Focusable().Label(label)
 	if color == "transparent" {

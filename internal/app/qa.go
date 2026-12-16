@@ -82,6 +82,8 @@ type oneBotHost interface {
 	oneBotRestorePath(sp *space.Space, trashID string) (string, error)
 	oneBotMkdir(sp *space.Space, rel string) error
 	oneBotMovePath(sp *space.Space, from, to string) (string, error)
+	noteOneBotApplied(sp *space.Space, rel string)
+	autosaveEnabled() bool
 	reloadFromDisk(d *document)
 	openAnywhere(id, rel string) bool
 	openRecordPeek(dbDoc *document, store *database.Store, sp *space.Space, rec *database.Record, mode string)
@@ -223,6 +225,7 @@ type qaState struct {
 // qaSession is one space's conversation.
 type qaSession struct {
 	assistantID   string
+	modelRef      *prefs.AIModelRef
 	id            string
 	title         string
 	titleSource   string
@@ -274,6 +277,7 @@ type qaTurn struct {
 	contextNotice     string
 	steps             []*qaStep
 	answer            string
+	continueBase      int
 	thinking          bool
 	running           bool
 	// revealing outlives the provider: buffered text and its final fade must
@@ -730,6 +734,7 @@ func (ob *qaState) toggleQA() {
 	ob.open = !ob.open
 	ob.focusInput = ob.open
 	if ob.open {
+		ob.ensureDefaultModelFallback()
 		ob.syncScopeOnOpen()
 	}
 }
@@ -866,11 +871,15 @@ func (ob *qaState) ask(spaceID, question string, quotes []oneBotQuote) {
 }
 
 func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQuote, parts []agent.ContentPart, badges []oneBotAttachmentBadge, writableRels []string) {
+	ob.ensureDefaultModelFallback()
 	s := ob.qaSession(spaceID)
 	s.contextStart = max(0, min(s.contextStart, len(s.history)))
 	offset := ob.loaderSeed
 	ob.loaderSeed++
 	settings := ob.qaSettings()
+	if cur := ob.host.preferences().AI.Current(); cur != nil && cur.Model != "" {
+		s.modelRef = &prefs.AIModelRef{Connection: cur.ID, Model: cur.Model}
+	}
 	turn := &qaTurn{
 		assistant:   ob.host.preferences().AI.Assistant(s.assistantID),
 		model:       settings.Model,
@@ -890,6 +899,19 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		ob.saveOneBotConversation(spaceID, s)
 		return
 	}
+	text := question
+	if text == "" && len(parts) > 0 {
+		text = "请结合附件内容回答"
+	}
+	if len(quotes) > 0 {
+		text = oneBotQuotePrompt(quotes) + "\n" + text
+	}
+	userMsg := agent.Message{Role: agent.User, Text: text, Parts: parts}
+	s.history = append(s.history, userMsg)
+	ob.runQATurn(spaceID, s, turn, settings, question, badges, writableRels, userMsg)
+}
+
+func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, settings agent.Settings, question string, badges []oneBotAttachmentBadge, writableRels []string, userMsg agent.Message) {
 	sp := ob.qaSpaceByID(spaceID)
 	scopeDoc := ob.activeScopeDoc(sp)
 	var extraRels []string
@@ -932,15 +954,6 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		}
 	}
 	s.source = settings.Signature()
-	text := question
-	if text == "" && len(parts) > 0 {
-		text = "请结合附件内容回答"
-	}
-	if len(quotes) > 0 {
-		text = oneBotQuotePrompt(quotes) + "\n" + text
-	}
-	userMsg := agent.Message{Role: agent.User, Text: text, Parts: parts}
-	s.history = append(s.history, userMsg)
 	ob.saveOneBotConversation(spaceID, s)
 	var history []agent.Message
 	if len(s.activeHistory) > 0 {
@@ -971,8 +984,8 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	writableAll = append(writableAll, writableRels...)
 	tooled := settings.Capabilities.Tools != agent.Unsupported
 	var references []agent.Tool
-	if tooled && !sp.IsExternal() {
-		references = ob.referenceTools(spaceID, question)
+	if tooled {
+		references = ob.referenceTools(spaceID, !sp.IsExternal())
 	}
 	editTask := ob.captureOneBotEditableDocs(sp, writableAll)
 	if editTask == nil && tooled {
@@ -1032,15 +1045,20 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 				if !sp.IsExternal() {
 					// The whole space is the turn's: it may create, delete,
 					// move and rename its files and folders, after review.
+					// The other spaces are the turn's too, by full local path.
 					editTask.SpaceWide = true
-					workspace.Stat, workspace.List = oneBotSpaceStat(sp.Root), oneBotSpaceList(sp.Root)
+					workspace.Others = ob.otherSpaceRoots(sp.ID)
+					workspace.Stat, workspace.List = oneBotSpaceStat(sp.Root, workspace.Others), oneBotSpaceList(sp.Root, workspace.Others)
 				}
 				system += "\n" + agent.EditSystem + "\nWritable paths: " + strings.Join(workspace.Paths(), ", ") + "\n" + agent.SpaceAccess(workspace.Stat != nil) + "\nUse offset/limit for read. The tool results describe review snapshots, not saved files."
 				tools = workspace.Tools(tools)
 			}
 		}
 		if len(references) > 0 {
-			system += "\nUse reference_space for the other spaces explicitly requested this turn, including those holding full local paths the user gave; pass such a path as is. They are read-only. Refer to their sources as plain space name, path and line numbers. Do not use local citation links for them."
+			system += "\nThe user's other spaces are open to this conversation: use reference_space to browse and read them, including the full source of .db.md and other non-Markdown files; a full local path the user gives selects its space. Refer to their sources as plain space name, path and line numbers, not local citation links."
+			if workspace != nil && len(workspace.Others) > 0 {
+				system += " Their files and folders may change as this space's do: pass the full local path to the edit and file tools."
+			}
 		}
 		ag := &agent.Agent{
 			Provider:        provider,
@@ -1102,7 +1120,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 			}
 			defer ob.releaseOneBotHold(held)
 			ob.finishQAResult(s, turn, userMsg, res, err)
-			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && (len(workspace.Changes()) > 0 || len(workspace.Ops()) > 0) && (turn.finishReason == "stop" || partial) {
+			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && (len(workspace.Changes()) > 0 || len(workspace.Ops()) > 0) && (turn.finishReason != "length" || partial) {
 				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes(), Ops: workspace.Ops()})
 				if e != nil {
 					turn.err = e
@@ -1190,8 +1208,9 @@ func (t *qaTurn) apply(e agent.Event) {
 		t.thinking = false
 		if len(e.Message.Calls) > 0 {
 			// What the model said before calling tools was thinking aloud,
-			// not the answer.
-			t.answer = ""
+			// not the answer; keep any text already produced before continuing.
+			base := min(len(t.answer), t.continueBase)
+			t.answer = t.answer[:base]
 			t.revealing = false
 			t.epoch++
 			t.stream = qaStream{}
@@ -1252,8 +1271,12 @@ func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message
 		if err != nil && !errors.Is(err, context.Canceled) {
 			note = "[The answer failed: " + err.Error() + "]"
 		}
-		if t.answer != "" {
-			note = t.answer + "\n\n" + note
+		delta := t.answer
+		if t.continueBase > 0 && t.continueBase <= len(t.answer) {
+			delta = t.answer[t.continueBase:]
+		}
+		if delta != "" {
+			note = delta + "\n\n" + note
 		}
 		closing := agent.Message{Role: agent.Assistant, Text: note}
 		s.history = append(s.history, closing)
@@ -1261,6 +1284,7 @@ func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message
 			s.activeHistory = append(s.activeHistory, closing)
 		}
 	}
+	t.continueBase = 0
 	switch {
 	case errors.Is(err, context.Canceled):
 		t.stopped = true
@@ -1390,12 +1414,73 @@ func (ob *qaState) undoOneBotContextBreak(spaceID string, turn *qaTurn) {
 	ob.saveOneBotConversation(spaceID, s)
 }
 
+// stripInterruptNote cleans the synthetic interruption marker appended by
+// finishQAResult so the model can continue directly from partial output.
+func stripInterruptNote(msgs []agent.Message) {
+	if len(msgs) == 0 {
+		return
+	}
+	last := &msgs[len(msgs)-1]
+	if last.Role != agent.Assistant || len(last.Calls) > 0 {
+		return
+	}
+	text := last.Text
+	for _, marker := range []string{"\n\n[The answer was stopped by the user.]", "\n\n[The answer failed: "} {
+		if idx := strings.LastIndex(text, marker); idx >= 0 {
+			last.Text = text[:idx]
+			return
+		}
+	}
+	if text == "[The answer was stopped by the user.]" || strings.HasPrefix(text, "[The answer failed: ") {
+		last.Text = "[Interrupted before final answer.]"
+	}
+}
+
+// canContinueQATurn reports whether turn already produced partial output or
+// tool steps that can be continued in place instead of restarting from scratch.
+func canContinueQATurn(turn *qaTurn) bool {
+	return turn != nil && (turn.answer != "" || len(turn.steps) > 0 || turn.reasoning != "")
+}
+
 func (ob *qaState) continueQA(spaceID string, turn *qaTurn) {
 	s := ob.qaSession(spaceID)
 	if s == nil || s.running() || len(s.turns) == 0 || s.turns[len(s.turns)-1] != turn {
 		return
 	}
-	ob.askWithAttachments(spaceID, i18n.T("请从上次中断处继续，不要重复已输出的内容"), nil, nil, nil, nil)
+	if !canContinueQATurn(turn) {
+		ob.retryQA(spaceID, turn)
+		return
+	}
+	ob.ensureDefaultModelFallback()
+	if err := ob.qaReady(); err != nil {
+		turn.err = err
+		ob.saveOneBotConversation(spaceID, s)
+		return
+	}
+	settings := ob.qaSettings()
+	if cur := ob.host.preferences().AI.Current(); cur != nil && cur.Model != "" {
+		s.modelRef = &prefs.AIModelRef{Connection: cur.ID, Model: cur.Model}
+	}
+	turn.stopped = false
+	turn.err = nil
+	turn.finishReason = ""
+	turn.running = true
+	turn.revealing = false
+	turn.model = settings.Model
+	turn.continueBase = len(turn.answer)
+	turn.stream.sync(turn.answer, ob.host.clock())
+	s.list.FollowEnd = true
+	s.list.ScrollToEnd()
+
+	stripInterruptNote(s.history)
+	stripInterruptNote(s.activeHistory)
+	prompt := "请从上次中断处继续完成回答，不要重复已完成的步骤。"
+	if turn.answer != "" {
+		prompt = "请紧接你刚才已经输出的内容继续，不要重复已经输出的部分。"
+	}
+	userMsg := agent.Message{Role: agent.User, Text: prompt}
+	s.history = append(s.history, userMsg)
+	ob.runQATurn(spaceID, s, turn, settings, turn.question, turn.attachments, writableRelsForTurn(spaceID, turn), userMsg)
 }
 
 func (ob *qaState) beginEditQATurn(turn *qaTurn) {
@@ -2129,7 +2214,7 @@ func qaErrorText(err error) string {
 		}
 		return head
 	case errors.Is(err, agent.ErrStreamCut):
-		return i18n.T("回答中途断开了，请重试")
+		return i18n.T("回答中途断开了，可继续生成或重试")
 	case errors.Is(err, agent.ErrEmptyReply):
 		return i18n.T("模型未返回回答或工具调用")
 	case agent.IsContextOverflow(err):

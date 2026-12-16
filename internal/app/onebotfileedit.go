@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
@@ -51,11 +52,11 @@ func (ob *qaState) prepareOneBotFileCandidate(task *oneBotTask, draft agent.File
 			if !task.SpaceWide && (change.Path != task.NewPath || task.NewPath == "") {
 				return nil, errors.New(i18n.T("新文档路径未获指定"))
 			}
-			sp := ob.taskSpace(task)
+			sp, rel := ob.oneBotPathSpace(task, change.Path)
 			if sp == nil || sp.IsExternal() {
 				return nil, errors.New(i18n.T("请在空间中创建文档"))
 			}
-			if _, err := vault.Resolve(sp.Root, change.Path); err != nil {
+			if _, err := vault.Resolve(sp.Root, rel); err != nil {
 				return nil, err
 			}
 			if !task.SpaceWide && !strings.EqualFold(path.Ext(change.Path), ".md") {
@@ -198,11 +199,15 @@ func oneBotFileOp(ch *oneBotChange) bool {
 
 // oneBotSpaceStat and oneBotSpaceList let a space-wide turn see the files
 // and folders of the space at root, off the main thread.
-func oneBotSpaceStat(root string) func(context.Context, string) (bool, bool, error) {
-	return func(_ context.Context, rel string) (bool, bool, error) {
-		full, err := vault.Resolve(root, rel)
-		if err != nil {
-			return false, false, err
+func oneBotSpaceStat(root string, others []string) func(context.Context, string) (bool, bool, error) {
+	return func(_ context.Context, p string) (bool, bool, error) {
+		base, rel := oneBotRoot(root, others, p)
+		full := base
+		if rel != "" {
+			var err error
+			if full, err = vault.Resolve(base, rel); err != nil {
+				return false, false, err
+			}
 		}
 		info, err := os.Stat(full)
 		if errors.Is(err, os.ErrNotExist) {
@@ -215,12 +220,13 @@ func oneBotSpaceStat(root string) func(context.Context, string) (bool, bool, err
 	}
 }
 
-func oneBotSpaceList(root string) func(context.Context, string) ([]agent.DirEntry, error) {
+func oneBotSpaceList(root string, others []string) func(context.Context, string) ([]agent.DirEntry, error) {
 	return func(_ context.Context, dir string) ([]agent.DirEntry, error) {
-		full := root
-		if dir != "" {
+		base, rel := oneBotRoot(root, others, dir)
+		full := base
+		if rel != "" {
 			var err error
-			if full, err = vault.Resolve(root, dir); err != nil {
+			if full, err = vault.Resolve(base, rel); err != nil {
 				return nil, err
 			}
 		}
@@ -236,6 +242,15 @@ func oneBotSpaceList(root string) func(context.Context, string) ([]agent.DirEntr
 		}
 		return out, nil
 	}
+}
+
+// oneBotRoot is the folder and space path of a turn's path: root's for a
+// space path, another space's for the full local path of one of its files.
+func oneBotRoot(root string, others []string, p string) (string, string) {
+	if other, rel, ok := agent.OwnerOf(others, p); ok {
+		return other, rel
+	}
+	return root, p
 }
 
 // oneBotWorkspaceLoader lets a conversation edit any Markdown document of
@@ -261,51 +276,64 @@ func (ob *qaState) oneBotWorkspaceLoader(task *oneBotTask, deliver func(func()))
 	}
 }
 
-func (ob *qaState) loadOneBotEditable(task *oneBotTask, rel string) (string, error) {
+func (ob *qaState) loadOneBotEditable(task *oneBotTask, p string) (string, error) {
 	for _, t := range task.Targets {
-		if t.Path == rel && t.Whole {
+		if t.Path == p && t.Whole {
 			return t.Markdown, nil
 		}
 	}
-	if text, ok := task.raw[rel]; ok {
+	if text, ok := task.raw[p]; ok {
 		return text, nil
 	}
-	if task.SpaceWide && vault.IsSource(rel) {
-		return ob.loadOneBotRawFile(task, rel)
+	markdown := vault.IsMarkdown(p) || strings.EqualFold(path.Ext(p), ".arcmd")
+	// A space-wide turn edits any other text file as typed: code, data, a
+	// database's or a whiteboard's source.
+	if task.SpaceWide && !markdown {
+		return ob.loadOneBotRawFile(task, p)
 	}
-	if vault.IsDatabase(rel) || !vault.IsMarkdown(rel) && !strings.EqualFold(path.Ext(rel), ".arcmd") {
-		return "", fmt.Errorf("%s is not a text document; edit Markdown (.md, .arcmd) and plain text files, or move or delete this file", rel)
+	if !markdown {
+		return "", fmt.Errorf("%s is not a text document; edit Markdown (.md, .arcmd) and plain text files, or move or delete this file", p)
 	}
-	extra := ob.captureOneBotEditableDocs(ob.taskSpace(task), []string{rel})
+	sp, rel := ob.oneBotPathSpace(task, p)
+	extra := ob.captureOneBotEditableDocs(sp, []string{rel})
 	if extra == nil {
-		return "", fmt.Errorf("%s cannot be edited: it does not exist, is read-only, is being typed in, or changed on disk", rel)
+		return "", fmt.Errorf("%s cannot be edited: it does not exist, is read-only, is being typed in, or changed on disk", p)
 	}
-	task.Targets = append(task.Targets, extra.Targets[0])
+	target := extra.Targets[0]
+	target.Path = p
+	task.Targets = append(task.Targets, target)
 	if len(task.Targets) > 1 {
 		task.Scope = "documents"
 	}
-	return extra.Targets[0].Markdown, nil
+	return target.Markdown, nil
 }
 
-// loadOneBotRawFile captures a plain text file (code, configuration, data)
-// as typed, for a space-wide turn to edit.
-func (ob *qaState) loadOneBotRawFile(task *oneBotTask, rel string) (string, error) {
-	sp := ob.taskSpace(task)
+// loadOneBotRawFile captures a text file other than Markdown as typed, for
+// a space-wide turn to edit; a PDF, archive, converted or binary file has
+// no text to edit.
+func (ob *qaState) loadOneBotRawFile(task *oneBotTask, p string) (string, error) {
+	sp, rel := ob.oneBotPathSpace(task, p)
 	if sp == nil {
 		return "", errors.New(i18n.T("空间已不存在"))
 	}
+	if vault.IsPDF(rel) || vault.IsMDZ(rel) || vault.IsConverted(rel) {
+		return "", fmt.Errorf("%s has no text to edit; read it, or move or delete it", p)
+	}
 	for _, d := range ob.host.residentDocuments() {
 		if d.space.ID == sp.ID && d.rel == rel && (d.dirty() || d.saving || d.ed.Composing()) {
-			return "", fmt.Errorf("%s has unsaved edits in an open tab; ask the user to save it first", rel)
+			return "", fmt.Errorf("%s has unsaved edits in an open tab; ask the user to save it first", p)
 		}
 	}
 	text, err := readFile(sp, rel)
 	if err != nil {
 		return "", err
 	}
+	if len(text) > 8<<20 || !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
+		return "", fmt.Errorf("%s is not UTF-8 text up to 8 MiB; it can be moved or deleted, not edited", p)
+	}
 	if task.raw == nil {
 		task.raw = map[string]string{}
 	}
-	task.raw[rel] = text
+	task.raw[p] = text
 	return text, nil
 }

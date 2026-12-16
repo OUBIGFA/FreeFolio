@@ -197,7 +197,9 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 		}
 		ui.Row(c.Key("change-actions")).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
 			if !oneBotFileOp(ch) && quietOneBotAction(c, "locate", i18n.T("定位原文")).Clicked() {
-				ob.host.openAnywhere(task.SpaceID, ch.Path)
+				if sp, rel := ob.oneBotPathSpace(task, ch.Path); sp != nil {
+					ob.host.openAnywhere(sp.ID, rel)
+				}
 				if ob.host.activeDocument() != nil {
 					if start, end, err := ob.host.activeDocument().ed.ResolveEdit(ch.Operation.Target); err == nil {
 						ob.host.activeDocument().ed.SetSelection(start, end)
@@ -302,11 +304,11 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 			var err error
 			if oneBotFileOp(ch) {
 				err = ob.revertOneBotFileOp(task, ch)
-			} else if sp := ob.taskSpace(task); sp == nil {
+			} else if sp, rel := ob.oneBotPathSpace(task, ch.Path); sp == nil {
 				err = errors.New(i18n.T("空间已不存在"))
-			} else if err = ob.oneBotRawFileFree(sp, ch.Path); err == nil {
-				if err = ob.writeOneBotRawFile(task, sp, ch, true); err == nil {
-					ob.reloadOneBotFile(sp, ch.Path)
+			} else if err = ob.oneBotRawFileFree(sp, rel); err == nil {
+				if err = ob.writeOneBotRawFile(task, sp, rel, ch, true); err == nil {
+					ob.reloadOneBotFile(sp, rel)
 				}
 			}
 			if err != nil {
@@ -379,27 +381,27 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 }
 
 func (ob *qaState) revertOneBotCreation(task *oneBotTask, ch *oneBotChange) error {
-	sp := ob.taskSpace(task)
+	sp, rel := ob.oneBotPathSpace(task, ch.Path)
 	if sp == nil {
 		return errors.New(i18n.T("空间已不存在"))
 	}
 	for _, d := range ob.host.residentDocuments() {
-		if d.space.ID == sp.ID && d.rel == ch.Path && (d.dirty() || d.saving) {
+		if d.space.ID == sp.ID && d.rel == rel && (d.dirty() || d.saving) {
 			return model.ErrEditConflict
 		}
 	}
-	disk, err := readFile(sp, ch.Path)
+	disk, err := readFile(sp, rel)
 	if err != nil {
 		return err
 	}
 	if disk != ch.NewText {
 		return model.ErrEditConflict
 	}
-	full, err := resolveFile(sp, ch.Path)
+	full, err := resolveFile(sp, rel)
 	if err != nil {
 		return err
 	}
-	kept, err := ob.host.trashBin().Add(sp.ID, sp.Name, sp.Root, ch.Path, time.Now())
+	kept, err := ob.host.trashBin().Add(sp.ID, sp.Name, sp.Root, rel, time.Now())
 	if err != nil {
 		return err
 	}
@@ -407,11 +409,11 @@ func (ob *qaState) revertOneBotCreation(task *oneBotTask, ch *oneBotChange) erro
 		return err
 	}
 	for _, d := range ob.host.residentDocuments() {
-		if d.space.ID == sp.ID && d.rel == ch.Path {
+		if d.space.ID == sp.ID && d.rel == rel {
 			ob.host.replaceReferences(d, nil)
 		}
 	}
-	ob.host.spaces().Forget(sp.ID, ch.Path)
+	ob.host.spaces().Forget(sp.ID, rel)
 	ob.host.saveState()
 	ob.host.refreshTree()
 	ob.host.offerUndo(i18n.T("已移到废纸篓"), ch.Path, func() { ob.host.restoreDeleted(kept) })
