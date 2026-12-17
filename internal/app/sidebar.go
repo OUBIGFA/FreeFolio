@@ -122,8 +122,12 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		if floating {
 			height = max(bar.Height, 40)
 		}
+		onLeft := a.prefs.SidebarLeft
+		if floating {
+			onLeft = a.sidebarOnLeft()
+		}
 		showBrand := a.prefs.SidebarLeft && !floating
-		if a.prefs.SidebarLeft {
+		if onLeft {
 			left += bar.Left
 		} else {
 			right += bar.Right
@@ -144,7 +148,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			if showBrand {
 				brand(c, "", true)
 			}
-			if a.prefs.SidebarLeft {
+			if onLeft {
 				ui.Spacer(c)
 			}
 			if floating {
@@ -160,12 +164,14 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 					a.togglePeekPin()
 				}
 			}
-			label := i18n.T("收起侧边栏")
-			if floating {
-				label = i18n.T("停靠侧边栏")
-			}
-			if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
-				a.toggleSidebar()
+			if !floating || !a.sidebarHorizontal() {
+				label := i18n.T("收起侧边栏")
+				if floating {
+					label = i18n.T("停靠侧边栏")
+				}
+				if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
+					a.toggleSidebar()
+				}
 			}
 		})
 		// Keep navigation, search and document actions on one row. Compact
@@ -187,7 +193,13 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		padded := func(key string, fn func()) { ui.Column(c.Key(key)).PaddingX(20).Children(fn) }
 		if f := &a.spaceForm; f.open && f.id == "" {
 			ui.Column(c.Key("space-form-pad")).Grow(1).MinHeight(0).PaddingX(20).Children(func() { a.spaceDraft(c, f) })
-			padded("foot", func() { a.spaceBar(c) })
+			padded("foot", func() {
+				if floating && a.sidebarHorizontal() {
+					a.barDropdownSpaceBar(c, a.sidebarW())
+				} else {
+					a.spaceBar(c)
+				}
+			})
 			return
 		}
 		if len(a.state.Favorites) > 0 {
@@ -202,7 +214,13 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		}
 		a.updates.updateBanner(c)
 		// The spaces sit at the foot, over the settings, as Arc's.
-		ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() { a.spaceBar(c) })
+		ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() {
+			if floating && a.sidebarHorizontal() {
+				a.barDropdownSpaceBar(c, a.sidebarW())
+			} else {
+				a.spaceBar(c)
+			}
+		})
 		ui.Row(c.Key("sidebar-settings")).Padding(4, 20, 0, 20).Gap(4).AlignItems(ui.Center).Children(func() {
 			showWord := hasWordCount(a.doc)
 			// Keep "设置" labeled when the sidebar has enough room; otherwise
@@ -1806,7 +1824,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 							switchTo(s.ID)
 						}
 					}
-					showIconPicker := !inBar || a.barMenu != "sidebar"
+					showIconPicker := !inBar || (a.barMenu != "sidebar" && !a.floatingSidebarVisible())
 					if f := &a.spaceForm; showIconPicker && f.open && f.id == s.ID && f.edit == "icon" {
 						a.iconPicker(c, f, b)
 					}

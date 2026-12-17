@@ -265,6 +265,12 @@ func (a *App) View(c *ui.Context) {
 	} else {
 		a.peek = false
 		a.peekLeave = time.Time{}
+		if a.sidebarHorizontal() && a.floatingSidebarVisible() {
+			ui.Overlay(c.Key("floating-sidebar-overlay"), func() {
+				w, h := c.Size()
+				a.floatingSidebar(c, w, h)
+			})
+		}
 	}
 	a.dragOverlayView(c)
 	a.previewView(c)
@@ -307,13 +313,12 @@ func (a *App) sidebarW() float32 {
 // its outer edge stays as docked it stays at the window's. The hit area has
 // no painted grip.
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
-	floating := a.folded() && a.sidebarPinned()
-	barDrop := a.sidebarHorizontal() && a.barMenu == "sidebar"
+	floating := a.floatingSidebarVisible()
 	if a.folded() && !floating || a.trashView.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
 		return
 	}
-	onLeft := a.prefs.SidebarLeft || barDrop
+	onLeft := a.sidebarOnLeft()
 	label := i18n.T("调整侧边栏宽度")
 	hint := i18n.T("拖动调整宽度；双击恢复默认，默认宽度时双击展开到最宽")
 	h := ui.Box(c.Key("sidebar-resizer")).Absolute().Top(0).Bottom(0).Width(8).Cursor(ui.CursorResizeEW).
@@ -833,15 +838,15 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		toolbar.Clip()
 	}
 	leading := func() {
+		if (!a.prefs.SidebarLeft || a.sidebarHorizontal() || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
+			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
+		}
 		// Folded away, the bar across the window comes back from here.
 		if a.sidebarHorizontal() && a.folded() {
 			label := i18n.T("展开侧边栏")
 			if iconButton(c, "expand-sidebar", a.sidebarIcon(true), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
 				a.toggleSidebar()
 			}
-		}
-		if (!a.prefs.SidebarLeft || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
-			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		}
 		// The history's arrows live beside the sidebar's search field; with
 		// the sidebar folded away they come back here to stay reachable.

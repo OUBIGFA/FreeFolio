@@ -11,9 +11,36 @@ import (
 // floatingMinHeight is the shortest the pinned floating sidebar sizes to.
 const floatingMinHeight = 420
 
-// sidebarPinned reports whether the folded sidebar floats pinned open,
+// sidebarPinned reports whether the floating sidebar is pinned open,
 // which the preferences keep across windows and launches.
 func (a *App) sidebarPinned() bool { return a.prefs.FloatingSidebar != nil }
+
+// floatingSidebarVisible reports whether the pinned floating sidebar overlay
+// is shown this frame: while folded on left/right edges, or whenever pinned
+// in top/bottom horizontal mode.
+func (a *App) floatingSidebarVisible() bool {
+	if !a.sidebarPinned() || a.trashView.open || a.focus {
+		return false
+	}
+	return a.sidebarHorizontal() || a.folded()
+}
+
+// pinFloatingSidebarFrom pins the floating sidebar open, seeding its initial
+// frame from r when non-empty so pinning from a dropdown keeps it in place
+// instead of jumping to an edge.
+func (a *App) pinFloatingSidebarFrom(r ui.Rect) {
+	if r.W > 0 && r.H > 0 {
+		a.prefs.FloatingSidebar = &prefs.FloatingSidebar{
+			X:      r.X,
+			Y:      r.Y,
+			Height: max(floatingMinHeight, r.H),
+		}
+	} else {
+		a.prefs.FloatingSidebar = &prefs.FloatingSidebar{}
+	}
+	a.peekLeave = time.Time{}
+	a.savePrefs()
+}
 
 // togglePeekPin pins the floating sidebar open where it peeks out or,
 // unpinned, returns it to the edge, to come and go with the pointer again.
@@ -30,7 +57,7 @@ func (a *App) togglePeekPin() {
 // floatingLead is how much of the note list, shown beside the floating
 // sidebar, lies left of it: all of it with the sidebar on the right.
 func (a *App) floatingLead(list float32) float32 {
-	if a.prefs.SidebarLeft {
+	if a.sidebarOnLeft() {
 		return 0
 	}
 	return list
@@ -78,7 +105,7 @@ func (a *App) floatingSidebar(c *ui.Context, w, h float32) {
 	if f.Height == 0 {
 		// Pinned, it stays where it peeked out.
 		*f = prefs.FloatingSidebar{X: 6, Y: 6, Height: h - 12}
-		if !a.prefs.SidebarLeft {
+		if !a.sidebarOnLeft() {
 			f.X = w - 6 - sw
 		}
 	}
@@ -94,7 +121,7 @@ func (a *App) floatingSidebar(c *ui.Context, w, h float32) {
 	panel := ui.Row(c.Key("peek")).Absolute().Left(left).Top(shown.Y).Width(sw+list).Height(shown.Height).
 		AlignItems(ui.Stretch).Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
 		Shadow(0, 8, 24, 0, floatShadow(t)).Clip()
-	if !a.prefs.SidebarLeft {
+	if !a.sidebarOnLeft() {
 		panel.Reverse()
 	}
 	panel.Children(func() {

@@ -32,6 +32,13 @@ func (a *App) splitView(c *ui.Context) {
 		// above its split panes.
 	} else if a.folded() {
 		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, bar.Right, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
+			if a.sidebarHorizontal() {
+				ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
+				label := i18n.T("展开侧边栏")
+				if iconButton(c, "expand-sidebar", a.sidebarIcon(true), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
+					a.toggleSidebar()
+				}
+			}
 			ui.Spacer(c)
 			a.moreMenu(c)
 		})

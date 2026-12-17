@@ -499,33 +499,409 @@ func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
 	}
 }
 
-func TestSidebarAcrossWindowSnapshot(t *testing.T) {
-	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect horizontal sidebar layouts")
-	setup := func(t *testing.T, edge string, spaces int, width, height int, onebot, split, openDropdown, hideList bool) (*App, *ui.Tester) {
-		t.Helper()
-		a, tt := newTestApp(t)
-		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-		tt.SetTitleBar(windowsTitleBar)
-		tt.SetSize(width, height)
-		a.prefs.SidebarEdge = edge
-		a.prefs.NoteListHidden = hideList
-		for i := 2; i <= spaces; i++ {
-			a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
-		}
-		a.qa.open = onebot
-		if split {
-			a.addSplitPane()
-		}
-		settle(tt)
-		if openDropdown {
+func TestSidebarAcrossWindowFloatingPin(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		t.Run(edge, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1400, 850)
+			a.prefs.SidebarEdge = edge
+			settle(tt)
+
+			sideBtn, ok := tt.Find("侧边栏")
+			if !ok {
+				t.Fatal("sidebar dropdown trigger missing")
+			}
+			tt.Move(sideBtn.X+sideBtn.W/2, sideBtn.Y+sideBtn.H/2)
+			settle(tt)
+			if a.barMenu != "sidebar" {
+				t.Fatalf("sidebar dropdown did not open on hover: menu=%q", a.barMenu)
+			}
+			// Pin from the dropdown using the unified floating sidebar.
+			if err := tt.Click("固定悬浮侧边栏"); err != nil {
+				t.Fatalf("pin button missing in horizontal sidebar dropdown: %v", err)
+			}
+			settle(tt)
+			if !a.sidebarPinned() || !a.floatingSidebarVisible() || a.barMenu != "" {
+				t.Fatalf("pin did not promote dropdown to floating sidebar: pinned=%v visible=%v menu=%q", a.sidebarPinned(), a.floatingSidebarVisible(), a.barMenu)
+			}
+			// Moving pointer away and opening a document keeps the pinned floating sidebar open.
+			tt.Move(100, 400)
+			tt.Advance(time.Second)
+			settle(tt)
+			if !tt.HasText("Journal") || !tt.HasText("搜索当前列表") {
+				t.Fatalf("pinned floating sidebar did not stay open with note list: %v", tt.Texts())
+			}
+			if err := tt.Click("Ideas"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.doc == nil || a.doc.rel != "Journal/Ideas.md" || !a.floatingSidebarVisible() || !tt.HasText("Journal") {
+				t.Fatalf("opening a note closed the pinned floating sidebar: doc=%v visible=%v", a.doc, a.floatingSidebarVisible())
+			}
+			if _, ok := tt.Find("停靠侧边栏"); ok {
+				t.Fatal("horizontal floating sidebar should not show vertical dock button")
+			}
+
+			drag := func(x, y, dx, dy float32) {
+				t.Helper()
+				tt.Press(x, y)
+				tt.Move(x+dx, y+dy)
+				tt.Frame()
+				tt.Release(x+dx, y+dy)
+				tt.Frame()
+			}
+			f := a.prefs.FloatingSidebar
+			start := *f
+			// Drag height via bottom grip.
+			drag(f.X+a.sidebarW()/2, f.Y+f.Height, 0, -120)
+			if math.Abs(float64(f.Height-(start.Height-120))) > 1 && f.Height != floatingMinHeight {
+				t.Fatalf("bottom grip did not resize floating sidebar: %+v -> %+v", start, *f)
+			}
+			afterH := *f
+			// Drag top bar to reposition freely.
+			unpinRect, ok := tt.Find("取消固定")
+			if !ok {
+				t.Fatal("unpin button missing in pinned floating sidebar")
+			}
+			drag(unpinRect.X-80, unpinRect.Y+unpinRect.H/2, -160, 40)
+			if f.X == afterH.X && f.Y == afterH.Y {
+				t.Fatalf("top bar drag did not move floating sidebar: %+v -> %+v", afterH, *f)
+			}
+			// Resize sidebar width and note-list width via the same edge resizers.
+			widthBefore := a.sidebarW()
+			sideEdge, ok := tt.Find("调整侧边栏宽度")
+			if !ok {
+				t.Fatal("sidebar width resizer missing")
+			}
+			drag(sideEdge.X+sideEdge.W/2, sideEdge.Y+sideEdge.H/2, 50, 0)
+			if math.Abs(float64(a.sidebarW()-(widthBefore+50))) > 1 {
+				t.Fatalf("sidebar width drag failed: %v -> %v", widthBefore, a.sidebarW())
+			}
+			listBefore := a.navigation.width
+			listEdge, ok := tt.Find("调整笔记列表宽度")
+			if !ok {
+				t.Fatal("note list width resizer missing")
+			}
+			drag(listEdge.X+listEdge.W/2, listEdge.Y+listEdge.H/2, 40, 0)
+			if math.Abs(float64(a.navigation.width-(listBefore+40))) > 1 {
+				t.Fatalf("note list width drag failed: %v -> %v", listBefore, a.navigation.width)
+			}
+			// Collapse and expand note list inside the floating sidebar.
+			if err := tt.Click("收起笔记列表"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if tt.HasText("搜索当前列表") {
+				t.Fatal("note list did not collapse inside floating sidebar")
+			}
+			if err := tt.Click("展开笔记列表"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if !tt.HasText("搜索当前列表") {
+				t.Fatal("note list did not re-expand inside floating sidebar")
+			}
+
+			// Persists in prefs and is shared directly with left/right folded mode.
+			placed := *a.prefs.FloatingSidebar
+			p, err := a.prefStore.Load()
+			if err != nil || p.FloatingSidebar == nil || *p.FloatingSidebar != placed {
+				t.Fatalf("floating sidebar place not saved: %+v %v", p.FloatingSidebar, err)
+			}
+			a.prefs.SidebarEdge = ""
+			a.sidebarHidden = true
+			settle(tt)
+			if !a.sidebarPinned() || !a.peek || !tt.HasText("Journal") || *a.prefs.FloatingSidebar != placed {
+				t.Fatalf("switching to folded left/right mode did not share floating sidebar: pinned=%v peek=%v place=%+v", a.sidebarPinned(), a.peek, a.prefs.FloatingSidebar)
+			}
+
+			// Return to horizontal mode and unpin via "取消固定".
+			a.prefs.SidebarEdge = edge
+			a.sidebarHidden = false
+			settle(tt)
+			if err := tt.Click("取消固定"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.sidebarPinned() || a.floatingSidebarVisible() || tt.HasText("搜索当前列表") {
+				t.Fatalf("unpin did not close floating sidebar: pinned=%v visible=%v", a.sidebarPinned(), a.floatingSidebarVisible())
+			}
+			if p, _ := a.prefStore.Load(); p.FloatingSidebar != nil {
+				t.Fatal("unpinning was not saved")
+			}
+
+			// Pin again and verify clicking "侧边栏" in the horizontal bar also unpins cleanly.
 			if err := tt.Click("侧边栏"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
-		}
-		return a, tt
+			if err := tt.Click("固定悬浮侧边栏"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if !a.sidebarPinned() {
+				t.Fatal("re-pinning failed")
+			}
+			if err := tt.Click("侧边栏"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.sidebarPinned() || a.barMenu != "" {
+				t.Fatalf("clicking sidebar bar button while pinned did not unpin cleanly: pinned=%v menu=%q", a.sidebarPinned(), a.barMenu)
+			}
+		})
 	}
-	cases := []struct {
+}
+
+func TestSidebarAcrossWindowFoldedBrandBeforeExpand(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		for _, left := range []bool{false, true} {
+			for _, split := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s/left=%t/split=%t", edge, left, split), func(t *testing.T) {
+					a, tt := newTestApp(t)
+					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+					tt.SetTitleBar(windowsTitleBar)
+					tt.SetSize(1400, 850)
+					a.prefs.SidebarEdge = edge
+					a.prefs.SidebarLeft = left
+					if split {
+						a.addSplitPane()
+					}
+					settle(tt)
+
+					a.toggleSidebar()
+					settle(tt)
+					brandRect, ok := tt.Find("FreeFolio")
+					if !ok {
+						t.Fatal("brand missing when horizontal bar is folded")
+					}
+					expandRect, ok := tt.Find("展开侧边栏")
+					if !ok {
+						t.Fatal("expand sidebar icon missing when horizontal bar is folded")
+					}
+					if brandRect.X+brandRect.W > expandRect.X+1 {
+						t.Fatalf("expand sidebar icon (%+v) must sit after brand (%+v)", expandRect, brandRect)
+					}
+					if err := tt.Click("展开侧边栏"); err != nil {
+						t.Fatal(err)
+					}
+					settle(tt)
+					if a.folded() {
+						t.Fatal("clicking expand icon did not restore horizontal bar")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestPlanBarFileArea(t *testing.T) {
+	const pickerW, compactW = float32(44), float32(60)
+	// Tier 1: plenty of room fits every item at its full natural width.
+	nat := []float32{80, 120, 180}
+	t1 := planBarFileArea(nat, 450, pickerW, compactW)
+	if t1.overflow || len(t1.widths) != 3 {
+		t.Fatalf("tier 1 expected full fit: %+v", t1)
+	}
+	for i, w := range nat {
+		if t1.widths[i] != w || t1.truncated[i] {
+			t.Fatalf("tier 1 item %d = (%g, trunc=%v), want (%g, false)", i, t1.widths[i], t1.truncated[i], w)
+		}
+	}
+	// Tier 2: room runs tight so only the long item truncates while short ones stay full.
+	t2 := planBarFileArea(nat, 345, pickerW, compactW)
+	if t2.overflow || len(t2.widths) != 3 {
+		t.Fatalf("tier 2 expected all 3 items without overflow: %+v", t2)
+	}
+	if t2.truncated[0] || t2.widths[0] != 80 || t2.truncated[1] || t2.widths[1] != 120 {
+		t.Fatalf("tier 2 should preserve short names: %+v", t2)
+	}
+	if !t2.truncated[2] || t2.widths[2] < barFileMinItemW || t2.widths[2] >= nat[2] {
+		t.Fatalf("tier 2 should truncate only long item: %+v", t2)
+	}
+	// Tier 3A: tighter room falls back to partial chips + overflow dropdown.
+	t3a := planBarFileArea(nat, 220, pickerW, compactW)
+	if !t3a.overflow || len(t3a.widths) == 0 || len(t3a.widths) >= len(nat) {
+		t.Fatalf("tier 3A expected partial chips + overflow: %+v", t3a)
+	}
+	if t3a.boxW > 220.5 {
+		t.Fatalf("tier 3A exceeded maxW: %+v", t3a)
+	}
+	// Tier 3B: very narrow room collapses to compact dropdown only.
+	t3b := planBarFileArea(nat, 90, pickerW, compactW)
+	if !t3b.overflow || len(t3b.widths) != 0 || t3b.boxW > 90.5 {
+		t.Fatalf("tier 3B expected compact dropdown only: %+v", t3b)
+	}
+}
+
+func TestSidebarAcrossWindowFileArea(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		t.Run(edge, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1400, 850)
+			a.prefs.SidebarEdge = edge
+			sp := a.state.ActiveSpace()
+			// Removing default favorite and having no pins hides the file area.
+			a.state.Favorites = nil
+			sp.Pins = nil
+			settle(tt)
+			if _, ok := tt.Find("文件区域"); ok {
+				t.Fatal("file area should stay hidden when there are no favorites or pinned files")
+			}
+
+			// Create documents and a folder; add a cross-space favorite, a pinned file, and a pinned folder.
+			otherRoot := t.TempDir()
+			if err := os.WriteFile(filepath.Join(otherRoot, "CrossFav.md"), []byte("# CrossFav\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(otherRoot, "OtherPin.md"), []byte("# OtherPin\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			other := a.state.Add("Other", otherRoot)
+			if err := os.WriteFile(filepath.Join(sp.Root, "PinOne.md"), []byte("# PinOne\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(filepath.Join(sp.Root, "PinnedDir"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			a.refreshTree()
+			a.state.ToggleFavorite(other.ID, "CrossFav.md")
+			sp.Pin("PinOne.md", 0)
+			sp.Pin("PinnedDir", 1)
+			other.Pin("OtherPin.md", 0)
+			settle(tt)
+
+			areaRect, ok := tt.Find("文件区域")
+			if !ok {
+				t.Fatal("file area missing with favorites and pinned files")
+			}
+			collapseRect, ok := tt.Find("收起侧边栏")
+			if !ok {
+				t.Fatal("collapse button missing")
+			}
+			spaceRect, ok := tt.Find("空间栏")
+			if !ok {
+				t.Fatal("space bar missing")
+			}
+			if areaRect.X+areaRect.W > collapseRect.X {
+				t.Fatalf("file area (%+v) should sit at far left before collapse (%+v)", areaRect, collapseRect)
+			}
+			if diff := math.Abs(float64(spaceRect.X + spaceRect.W/2 - 700)); diff > 2 {
+				t.Fatalf("space bar lost center with file area: %+v", spaceRect)
+			}
+			if _, ok := tt.Find("CrossFav"); !ok {
+				t.Fatal("cross-space favorite missing in file area")
+			}
+			if _, ok := tt.Find("PinOne"); !ok {
+				t.Fatal("current space pinned file missing in file area")
+			}
+			if _, ok := tt.Find("PinnedDir"); ok {
+				t.Fatal("pinned folder should not appear in file area")
+			}
+			if _, ok := tt.Find("OtherPin"); ok {
+				t.Fatal("other space pinned file should not appear in file area")
+			}
+			if _, ok := tt.Find("全部文件"); ok {
+				t.Fatal("overflow dropdown should not appear when all files fit")
+			}
+
+			// Clicking a file in the file area opens it.
+			if err := tt.Click("PinOne"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.doc == nil || a.doc.rel != "PinOne.md" {
+				t.Fatalf("clicking pinned file in file area did not open it: %v", a.doc)
+			}
+			if err := tt.Click("CrossFav"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.doc == nil || a.doc.space != other || a.doc.rel != "CrossFav.md" {
+				t.Fatalf("clicking cross-space favorite did not open it: %v", a.doc)
+			}
+
+			// Switching space updates pinned files while keeping favorites.
+			a.switchSpace(other.ID)
+			settle(tt)
+			if _, ok := tt.Find("CrossFav"); !ok {
+				t.Fatal("favorite disappeared after space switch")
+			}
+			if _, ok := tt.Find("OtherPin"); !ok {
+				t.Fatal("new active space pinned file missing after space switch")
+			}
+			if _, ok := tt.Find("PinOne"); ok {
+				t.Fatal("previous space pinned file lingered after space switch")
+			}
+			a.switchSpace(sp.ID)
+			settle(tt)
+
+			// Add long-named pinned files to verify Tier 2 truncation and Tier 3 dropdown.
+			longTitle := "Architecture Design Specification With Very Long Name"
+			if err := os.WriteFile(filepath.Join(sp.Root, longTitle+".md"), []byte("# Long\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			a.refreshTree()
+			sp.Pin(longTitle+".md", 1)
+			settle(tt)
+			longRect, ok := tt.Find(longTitle)
+			if !ok {
+				t.Fatal("long pinned file should still be visible in Tier 2")
+			}
+			if _, ok := tt.Find("全部文件"); ok {
+				t.Fatal("Tier 2 truncation should not show overflow dropdown yet")
+			}
+			// Compare width against its full width on an ultrawide window.
+			tt.SetSize(2200, 850)
+			settle(tt)
+			fullLongRect, ok := tt.Find(longTitle)
+			if !ok {
+				t.Fatal("long pinned file missing on ultrawide window")
+			}
+			if longRect.W >= fullLongRect.W-4 {
+				t.Fatalf("expected long filename to truncate on 1400px: 1400=%+v 2200=%+v", longRect, fullLongRect)
+			}
+
+			// Add more pinned files and narrow window to trigger Tier 3 overflow dropdown.
+			for i := 2; i <= 7; i++ {
+				name := fmt.Sprintf("ExtraPinnedNote%d.md", i)
+				if err := os.WriteFile(filepath.Join(sp.Root, name), []byte("# Note\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				sp.Pin(name, len(sp.Pins))
+			}
+			a.refreshTree()
+			tt.SetSize(1020, 850)
+			settle(tt)
+			if _, ok := tt.Find("全部文件"); !ok {
+				t.Fatal("overflow dropdown button should appear when files cannot fit")
+			}
+			if err := tt.Click("全部文件"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if err := tt.ChooseMenuItem("ExtraPinnedNote7"); err != nil {
+				t.Fatalf("failed to open overflowed file from dropdown: %v", err)
+			}
+			settle(tt)
+			if a.doc == nil || a.doc.rel != "ExtraPinnedNote7.md" {
+				t.Fatalf("choosing file from overflow menu did not open it: %v", a.doc)
+			}
+			// Widening back enough hides the overflow dropdown again.
+			tt.SetSize(2560, 1080)
+			settle(tt)
+			if _, ok := tt.Find("全部文件"); ok {
+				t.Fatal("overflow dropdown stayed after window widened enough to show all files")
+			}
+		})
+	}
+}
+
+func TestSidebarAcrossWindowSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect horizontal sidebar layouts")
+	type snapCase struct {
 		name         string
 		edge         string
 		spaces       int
@@ -533,20 +909,79 @@ func TestSidebarAcrossWindowSnapshot(t *testing.T) {
 		onebot       bool
 		split        bool
 		openDropdown bool
+		pinFloat     bool
+		folded       bool
 		hideList     bool
-	}{
-		{"top-onebot-8spaces", "top", 8, 1400, 850, true, false, false, false},
-		{"bottom-onebot-8spaces", "bottom", 8, 1400, 850, true, false, false, false},
-		{"top-overflow-22spaces", "top", 22, 1400, 850, true, false, false, false},
-		{"top-split-onebot", "top", 6, 1400, 850, true, true, false, false},
-		{"top-narrow-8spaces", "top", 8, 760, 620, false, false, false, false},
-		{"top-dropdown-3spaces", "top", 3, 1400, 850, false, false, true, false},
-		{"bottom-dropdown-8spaces", "bottom", 8, 1400, 850, false, false, true, false},
-		{"top-dropdown-collapsed-list", "top", 4, 1400, 850, false, false, true, true},
+		dark         bool
+		pinnedFiles  []string
+	}
+	setup := func(t *testing.T, tc snapCase) (*App, *ui.Tester) {
+		t.Helper()
+		a, tt := newTestApp(t)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.SetTitleBar(windowsTitleBar)
+		tt.SetSize(tc.w, tc.h)
+		a.prefs.SidebarEdge = tc.edge
+		a.prefs.NoteListHidden = tc.hideList
+		if tc.dark {
+			a.prefs.Appearance = "dark"
+		}
+		sp := a.state.ActiveSpace()
+		for _, title := range tc.pinnedFiles {
+			rel := title + ".md"
+			if err := os.WriteFile(filepath.Join(sp.Root, rel), []byte("# "+title+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			sp.Pin(rel, len(sp.Pins))
+		}
+		if len(tc.pinnedFiles) > 0 {
+			a.refreshTree()
+		}
+		for i := 2; i <= tc.spaces; i++ {
+			a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+		}
+		a.qa.open = tc.onebot
+		if tc.split {
+			a.addSplitPane()
+		}
+		settle(tt)
+		if tc.openDropdown || tc.pinFloat {
+			if err := tt.Click("侧边栏"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+		}
+		if tc.pinFloat {
+			if err := tt.Click("固定悬浮侧边栏"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+		}
+		if tc.folded {
+			a.toggleSidebar()
+			settle(tt)
+		}
+		return a, tt
+	}
+	cases := []snapCase{
+		{name: "top-onebot-8spaces", edge: "top", spaces: 8, w: 1400, h: 850, onebot: true},
+		{name: "bottom-onebot-8spaces", edge: "bottom", spaces: 8, w: 1400, h: 850, onebot: true},
+		{name: "top-overflow-22spaces", edge: "top", spaces: 22, w: 1400, h: 850, onebot: true},
+		{name: "top-split-onebot", edge: "top", spaces: 6, w: 1400, h: 850, onebot: true, split: true},
+		{name: "top-narrow-8spaces", edge: "top", spaces: 8, w: 760, h: 620},
+		{name: "top-dropdown-3spaces", edge: "top", spaces: 3, w: 1400, h: 850, openDropdown: true},
+		{name: "bottom-dropdown-8spaces", edge: "bottom", spaces: 8, w: 1400, h: 850, openDropdown: true},
+		{name: "top-dropdown-collapsed-list", edge: "top", spaces: 4, w: 1400, h: 850, openDropdown: true, hideList: true},
+		{name: "top-file-area-full", edge: "top", spaces: 4, w: 1400, h: 850, pinnedFiles: []string{"Roadmap", "Specs"}},
+		{name: "top-file-area-full-dark", edge: "top", spaces: 4, w: 1400, h: 850, dark: true, pinnedFiles: []string{"Roadmap", "Specs"}},
+		{name: "top-file-area-truncated", edge: "top", spaces: 4, w: 1400, h: 850, pinnedFiles: []string{"Roadmap", "Long Architecture Design Specification Document"}},
+		{name: "bottom-file-area-overflow", edge: "bottom", spaces: 6, w: 1000, h: 720, pinnedFiles: []string{"Roadmap", "Specs", "Design", "ReleasePlan", "Checklist", "Retro"}},
+		{name: "top-floating-pinned", edge: "top", spaces: 4, w: 1400, h: 850, pinFloat: true, pinnedFiles: []string{"Roadmap"}},
+		{name: "top-folded-brand-expand", edge: "top", spaces: 4, w: 1400, h: 850, folded: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, tt := setup(t, tc.edge, tc.spaces, tc.w, tc.h, tc.onebot, tc.split, tc.openDropdown, tc.hideList)
+			_, tt := setup(t, tc)
 			savePNG(t, filepath.Join(dir, "sidebar-bar-"+tc.name+".png"), tt)
 		})
 	}
