@@ -745,6 +745,12 @@
       "sourceUrl": "https://github.com/tianma-if/edgeever",
       "revision": "83849d7f44b25d43812a432300a2a94484b1489b",
       "scope": "Independent native implementations of responsive navigation and note lists, bulk organization, specialized clipping, publishing copies and share cards, import adapters, and workspace backup/restore. No AGPL source, tests, assets, runtime or build files copied. Hosted publishing, forms, mobile apps and ACP are excluded. See third_party/edgeever/README.md and docs/navigation-and-workflows.md."
+    },
+    {
+      "name": "OpenTV",
+      "sourceUrl": "https://github.com/nexu-io/opentv",
+      "revision": "c8e0ce89b9105e8127dc40aee9dccb81e7f47744",
+      "scope": "Native Go + MyGo adaptations of OpenTV's Apache-2.0 node-graph and Agent UI patterns: arrowless semantic Bezier links with flowing pulses and slot pills, port-click quick-connect spawning, downstream stale tracking, downstream runs, A/B node branching, multi-select AI node bar, active canvas node list, barycenter auto-layout, OneBot queued follow-ups, slash commands, @ context mentions, plan-only mode, whiteboard step locate, collapsible long prompts, and pinned/all-space history. Excludes React, Electron, Node.js, hosted billing, telemetry, and proprietary sidecars. License and NOTICE retained in third_party/opentv/."
     }
   ],
   "maintainerCodeReuse": [

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -192,6 +193,8 @@ type AINode struct {
 	Outputs     []AIOutput    `json:"outputs,omitempty"`
 	Current     int           `json:"current,omitempty"`
 	InputHash   string        `json:"inputHash,omitempty"`
+	Stale       bool          `json:"stale,omitempty"`
+	StaleReason string        `json:"staleReason,omitempty"`
 	Error       string        `json:"error,omitempty"`
 	Runs        int           `json:"runs,omitempty"`
 }
@@ -540,6 +543,198 @@ func (s *Scene) AIDependencies() map[string][]string {
 		}
 	}
 	return deps
+}
+
+// AIDownstream returns every downstream AI node ID reachable from startIDs,
+// excluding startIDs themselves, in BFS order.
+// Adapted from OpenTV's findDownstreamNodeIds (Apache-2.0).
+func (s *Scene) AIDownstream(startIDs []string) []string {
+	if len(startIDs) == 0 {
+		return nil
+	}
+	outgoing := map[string][]string{}
+	for _, e := range s.Elements {
+		n := AINodeOf(e)
+		if n == nil {
+			continue
+		}
+		for _, sl := range AISlots(s.AIInputNode(n)) {
+			if sl.Disabled {
+				continue
+			}
+			if from := s.AILinkSource(n, sl.Name); from != nil && from.ID != e.ID {
+				if !slices.Contains(outgoing[from.ID], e.ID) {
+					outgoing[from.ID] = append(outgoing[from.ID], e.ID)
+				}
+			}
+		}
+	}
+	visited := make(map[string]bool, len(startIDs))
+	queue := make([]string, 0, len(startIDs))
+	for _, id := range startIDs {
+		if id != "" && !visited[id] {
+			visited[id] = true
+			queue = append(queue, id)
+		}
+	}
+	var downstream []string
+	for head := 0; head < len(queue); head++ {
+		cur := queue[head]
+		for _, next := range outgoing[cur] {
+			if !visited[next] {
+				visited[next] = true
+				downstream = append(downstream, next)
+				queue = append(queue, next)
+			}
+		}
+	}
+	return downstream
+}
+
+// MarkAIDownstreamStale marks completed downstream AI nodes reachable from
+// changedIDs (and optionally targetIDs themselves when includeSelf is true)
+// as stale so the user can see and re-run outdated outputs.
+// Adapted from OpenTV's markDownstreamStale / markInputsStale (Apache-2.0).
+func (s *Scene) MarkAIDownstreamStale(changedIDs []string, includeSelf bool, reason string) []string {
+	var targets []string
+	if includeSelf {
+		targets = append(targets, changedIDs...)
+	}
+	targets = append(targets, s.AIDownstream(changedIDs)...)
+	if len(targets) == 0 {
+		return nil
+	}
+	seen := make(map[string]bool, len(targets))
+	var staleIDs []string
+	for _, id := range targets {
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		e := s.ElementByID(id)
+		n := AINodeOf(e)
+		if n == nil || len(n.Outputs) == 0 || n.Role == AIImageInput || n.Role == AI3DInput || n.Role == AICompare || n.Role == AIModel || n.Role == AILoRA {
+			continue
+		}
+		staleIDs = append(staleIDs, id)
+		if n.Stale && n.StaleReason == reason {
+			continue
+		}
+		next := *n
+		next.Stale = true
+		next.StaleReason = reason
+		_ = SetAINode(e, &next)
+	}
+	return staleIDs
+}
+
+// AIStaleNodeIDs returns the IDs of all AI nodes with stale completed outputs.
+func (s *Scene) AIStaleNodeIDs() []string {
+	var out []string
+	for _, e := range s.Elements {
+		if n := AINodeOf(e); n != nil && n.Stale && len(n.Outputs) > 0 {
+			out = append(out, e.ID)
+		}
+	}
+	return out
+}
+
+// AIQuickSpawnPosition computes a non-overlapping canvas position to the right
+// (downstream) or left (upstream) of anchor for a newly spawned node.
+// Adapted from OpenTV's computeQuickSpawnPosition (Apache-2.0).
+func (s *Scene) AIQuickSpawnPosition(anchor *Element, downstream bool, w, h float64) Point {
+	const (
+		gapX = 110.0
+		padX = 24.0
+		gapY = 48.0
+	)
+	if anchor == nil {
+		return Point{}
+	}
+	cx := math.Round(anchor.X + anchor.W + gapX)
+	if !downstream {
+		cx = math.Round(anchor.X - w - gapX)
+	}
+	cy := math.Round(anchor.Y)
+	maxIter := len(s.Elements) + 1
+	for range maxIter {
+		nextY := math.Inf(-1)
+		for _, e := range s.Elements {
+			if e == nil || e.IsDeleted || e.ID == anchor.ID || e.IsLinear() || (e.Kind == KindText && e.ContainerID != "") {
+				continue
+			}
+			box := ElementBounds(e)
+			if cx < box.X+box.W+padX && box.X < cx+w+padX && cy < box.Y+box.H+gapY && box.Y < cy+h+gapY {
+				pushY := math.Round(box.Y + box.H + gapY)
+				if pushY > nextY {
+					nextY = pushY
+				}
+			}
+		}
+		if math.IsInf(nextY, -1) {
+			break
+		}
+		cy = math.Max(cy+1, nextY)
+	}
+	return Point{cx, cy}
+}
+
+// AIBranchNode creates an A/B comparison sibling of sourceID right below it,
+// preserving all incoming links and generation parameters while clearing outputs.
+// Adapted from OpenTV's branchNode workflow (Apache-2.0).
+func (s *Scene) AIBranchNode(sourceID, titleSuffix string) *Element {
+	src := s.ElementByID(sourceID)
+	n := AINodeOf(src)
+	if src == nil || n == nil || src.Locked {
+		return nil
+	}
+	clone := src.Clone()
+	clone.ID = NewID()
+	clone.GroupIDs = nil
+	clone.BoundElements = nil
+	clone.Locked = false
+	const gapY = 48.0
+	cy := math.Round(src.Y + src.H + gapY)
+	for range len(s.Elements) + 1 {
+		nextY := math.Inf(-1)
+		for _, e := range s.Elements {
+			if e == nil || e.IsDeleted || e.IsLinear() || (e.Kind == KindText && e.ContainerID != "") {
+				continue
+			}
+			box := ElementBounds(e)
+			if clone.X < box.X+box.W+24 && box.X < clone.X+clone.W+24 && cy < box.Y+box.H+gapY && box.Y < cy+clone.H+gapY {
+				pushY := math.Round(box.Y + box.H + gapY)
+				if pushY > nextY {
+					nextY = pushY
+				}
+			}
+		}
+		if math.IsInf(nextY, -1) {
+			break
+		}
+		cy = math.Max(cy+1, nextY)
+	}
+	clone.Y = cy
+	next := *n
+	next.Links = slices.Clone(n.Links)
+	next.Outputs = nil
+	next.Current = 0
+	next.InputHash = ""
+	next.Stale = false
+	next.StaleReason = ""
+	next.Error = ""
+	next.Runs = 0
+	next.Task3D = nil
+	if titleSuffix != "" {
+		if next.Title != "" {
+			next.Title = next.Title + " · " + titleSuffix
+		}
+	}
+	if err := SetAINode(clone, &next); err != nil {
+		return nil
+	}
+	s.Elements = append(s.Elements, clone)
+	return clone
 }
 
 // ErrAICycle is a set of nodes that feed each other.

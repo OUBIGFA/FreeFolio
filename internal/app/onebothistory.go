@@ -33,6 +33,7 @@ type oneBotConversation struct {
 	SpaceID       string            `json:"space"`
 	Title         string            `json:"title"`
 	TitleSource   string            `json:"titleSource,omitempty"`
+	Pinned        bool              `json:"pinned,omitempty"`
 	Preview       string            `json:"preview,omitempty"`
 	Created       time.Time         `json:"created"`
 	Updated       time.Time         `json:"updated"`
@@ -58,6 +59,7 @@ type oneBotSavedTurn struct {
 	ContextNotice   string                  `json:"contextNotice,omitempty"`
 	Reasoning       string                  `json:"reasoning,omitempty"`
 	ThinkDurationMS int64                   `json:"thinkDurationMs,omitempty"`
+	DurationMS      int64                   `json:"durationMs,omitempty"`
 	Steps           []oneBotSavedStep       `json:"steps,omitempty"`
 	Answer          string                  `json:"answer,omitempty"`
 	FinishReason    string                  `json:"finishReason,omitempty"`
@@ -79,6 +81,7 @@ type oneBotConversationSummary struct {
 	SpaceID   string
 	Title     string
 	Preview   string
+	Pinned    bool
 	TurnCount int
 	Created   time.Time
 	Updated   time.Time
@@ -196,6 +199,12 @@ func sanitizeOneBotHistoryMessages(msgs []agent.Message) []agent.Message {
 
 func sortOneBotSummaries(list []oneBotConversationSummary) {
 	slices.SortFunc(list, func(x, y oneBotConversationSummary) int {
+		if x.Pinned != y.Pinned {
+			if x.Pinned {
+				return -1
+			}
+			return 1
+		}
 		if cmp := y.Updated.Compare(x.Updated); cmp != 0 {
 			return cmp
 		}
@@ -250,6 +259,7 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 			ContextNotice:   turn.contextNotice,
 			Reasoning:       turn.reasoning,
 			ThinkDurationMS: turn.thinkDuration.Milliseconds(),
+			DurationMS:      turn.duration.Milliseconds(),
 			Answer:          turn.answer,
 			FinishReason:    turn.finishReason,
 			Stopped:         turn.stopped,
@@ -287,6 +297,7 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 		SpaceID:       spaceID,
 		Title:         title,
 		TitleSource:   s.titleSource,
+		Pinned:        s.pinned,
 		Preview:       oneBotConversationPreview(s.turns),
 		Created:       s.created,
 		Updated:       s.updated,
@@ -315,6 +326,7 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 		SpaceID:   conv.SpaceID,
 		Title:     conv.Title,
 		Preview:   conv.Preview,
+		Pinned:    conv.Pinned,
 		TurnCount: len(conv.Turns),
 		Created:   conv.Created,
 		Updated:   conv.Updated,
@@ -358,6 +370,7 @@ func readOneBotConversationSummaries(dir string) ([]oneBotConversationSummary, e
 			SpaceID:   conv.SpaceID,
 			Title:     conv.Title,
 			Preview:   conv.Preview,
+			Pinned:    conv.Pinned,
 			TurnCount: len(conv.Turns),
 			Created:   conv.Created,
 			Updated:   updated,
@@ -497,6 +510,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 			contextNotice:     st.ContextNotice,
 			reasoning:         st.Reasoning,
 			thinkDuration:     time.Duration(st.ThinkDurationMS) * time.Millisecond,
+			duration:          time.Duration(st.DurationMS) * time.Millisecond,
 			answer:            st.Answer,
 			finishReason:      st.FinishReason,
 			stopped:           st.Stopped,
@@ -529,6 +543,7 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 		id:            conv.ID,
 		title:         conv.Title,
 		titleSource:   conv.TitleSource,
+		pinned:        conv.Pinned,
 		spaceID:       spaceID,
 		created:       conv.Created,
 		updated:       conv.Updated,
@@ -695,10 +710,57 @@ func (ob *qaState) deleteOneBotEditTask(id string) {
 	ob.editHistory = slices.DeleteFunc(ob.editHistory, func(t *oneBotTask) bool { return t.ID == id })
 }
 
+func (ob *qaState) togglePinOneBotConversation(spaceID, id string) {
+	if !isSafeOneBotID(id) {
+		return
+	}
+	if cur := ob.sessions[spaceID]; cur != nil && cur.id == id {
+		cur.pinned = !cur.pinned
+		ob.saveOneBotConversation(spaceID, cur)
+		return
+	}
+	dir := ob.oneBotConversationDir()
+	if dir == "" {
+		return
+	}
+	p := filepath.Join(dir, id+".json")
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return
+	}
+	var conv oneBotConversation
+	if json.Unmarshal(data, &conv) != nil || conv.Version != oneBotConversationVersion {
+		return
+	}
+	conv.Pinned = !conv.Pinned
+	encoded, err := json.MarshalIndent(conv, "", "  ")
+	if err != nil {
+		return
+	}
+	if fsutil.WriteFileAtomic(p, encoded, 0o600) != nil {
+		return
+	}
+	for i := range ob.history {
+		if ob.history[i].ID == id {
+			ob.history[i].Pinned = conv.Pinned
+			sortOneBotSummaries(ob.history)
+			break
+		}
+	}
+}
+
+func (ob *qaState) oneBotSpaceTitle(spaceID string) string {
+	if sp := ob.qaSpaceByID(spaceID); sp != nil && sp.Name != "" {
+		return sp.Name
+	}
+	return ""
+}
+
 func (ob *qaState) oneBotHistoryItems(spaceID, query string) (allCount int, filtered []oneBotConversationSummary) {
 	q := strings.ToLower(strings.TrimSpace(query))
+	allSpaces := ob.historyScope == 1
 	for _, item := range ob.history {
-		if item.SpaceID != spaceID {
+		if !allSpaces && item.SpaceID != spaceID {
 			continue
 		}
 		allCount++
@@ -710,7 +772,8 @@ func (ob *qaState) oneBotHistoryItems(spaceID, query string) (allCount int, filt
 		if title == "" {
 			title = i18n.T("未命名对话")
 		}
-		if strings.Contains(strings.ToLower(title), q) || strings.Contains(strings.ToLower(item.Preview), q) {
+		spName := ob.oneBotSpaceTitle(item.SpaceID)
+		if strings.Contains(strings.ToLower(title), q) || strings.Contains(strings.ToLower(item.Preview), q) || strings.Contains(strings.ToLower(spName), q) {
 			filtered = append(filtered, item)
 		}
 	}
@@ -748,7 +811,28 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 				})
 			}
 			ui.Spacer(c)
-			if total > 0 && !ob.historyLoading {
+			if len(ob.host.spaces().Spaces) > 1 {
+				ui.Row(c.Key("qa-history-scope")).Height(26).Padding(2).Gap(2).Radius(controlRadius).Background(t.Text.Alpha(0.05)).AlignItems(ui.Center).Children(func() {
+					for i, lbl := range []string{i18n.T("本空间"), i18n.T("全部")} {
+						active := ob.historyScope == i
+						tab := ui.Row(c.Key(i)).Height(22).Padding(0, 8).Radius(controlRadius - 1).AlignItems(ui.Center).
+							Cursor(ui.CursorPointer).Focusable().Role(ui.RoleTab).Selected(active).Label(lbl)
+						ink := t.TextMuted
+						if active {
+							tab.Background(t.Surface)
+							ink = t.Text
+						} else if tab.Hovered() {
+							ink = t.Text
+						}
+						tab.Children(func() { ui.Text(c, lbl).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap() })
+						if tab.Clicked() {
+							ob.historyScope = i
+							ob.historyConfirmClear = false
+						}
+					}
+				})
+			}
+			if total > 0 && !ob.historyLoading && ob.historyScope == 0 {
 				if ob.historyConfirmClear {
 					if quietOneBotAction(c, "qa-history-clear-cancel", i18n.T("取消")).Clicked() {
 						ob.historyConfirmClear = false
@@ -907,15 +991,56 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 						body.Description(i18n.T("当前"))
 					}
 					body.Children(func() {
-						ui.Text(c, title).FontSize(13).FontWeight(500).SingleLine().MinWidth(0)
+						ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+							if item.Pinned {
+								ui.Icon(c, iconPin).FontSize(11.5).TextColor(t.Accent).Shrink(0)
+							}
+							ui.Text(c, title).FontSize(13).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
+						})
 						if item.Preview != "" {
 							ui.Text(c, item.Preview).FontSize(11.5).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						}
 						meta := fmt.Sprintf(i18n.T("%s · %d 轮对话"), item.Updated.Format(time.DateTime), item.TurnCount)
+						if ob.historyScope == 1 {
+							if spName := ob.oneBotSpaceTitle(item.SpaceID); spName != "" {
+								meta = spName + " · " + meta
+							}
+						}
 						ui.Text(c, meta).FontSize(11).TextColor(t.TextMuted.Alpha(0.8)).SingleLine()
 					})
 					if body.Clicked() {
-						ob.openOneBotConversation(spaceID, item.ID)
+						if item.SpaceID != spaceID {
+							ob.openOneBotConversation(spaceID, item.ID)
+						} else {
+							ob.openOneBotConversation(spaceID, item.ID)
+						}
+					}
+
+					pinTip := i18n.T("置顶对话")
+					if item.Pinned {
+						pinTip = i18n.T("取消置顶")
+					}
+					pinBtn := ui.Box(c.Key("pin")).Size(28, 28).Radius(8).Center().Shrink(0).
+						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
+						Label(pinTip + "：" + title).Tooltip(pinTip)
+					if !item.Pinned {
+						revealOnIntent(card, pinBtn)
+					}
+					pinInk := t.TextMuted.Alpha(0.65)
+					if item.Pinned {
+						pinInk = t.Accent
+					}
+					if pinBtn.Hovered() || pinBtn.FocusVisible() {
+						pinBtn.Background(hoverFill(t))
+						if !item.Pinned {
+							pinInk = t.Text
+						}
+					}
+					pinBtn.Children(func() {
+						ui.Icon(c, iconPin).FontSize(13.5).TextColor(pinInk)
+					})
+					if pinBtn.Clicked() {
+						ob.togglePinOneBotConversation(item.SpaceID, item.ID)
 					}
 
 					aiBtn := ui.Box(c.Key("ai-rename")).Size(28, 28).Radius(8).Center().Shrink(0).
@@ -970,7 +1095,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 						ui.Icon(c, iconTrash).FontSize(14).TextColor(delInk)
 					})
 					if del.Clicked() {
-						ob.deleteOneBotConversation(spaceID, item.ID)
+						ob.deleteOneBotConversation(item.SpaceID, item.ID)
 					}
 				})
 			})

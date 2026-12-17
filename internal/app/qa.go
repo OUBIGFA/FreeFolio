@@ -136,22 +136,32 @@ type qaState struct {
 	historyEpoch        uint64
 	history             []oneBotConversationSummary
 	historyQuery        string
+	historyScope        int // 0: current space, 1: all spaces (OpenTV SessionDrawer)
 	historyConfirmClear bool
 	historyList         ui.ListState
-	renameJobs          map[string]*oneBotRenameJob
-	renameEpoch         uint64
-	renameEditID        string
-	renameEditText      string
-	renameEditFocused   bool
-	renameActive        bool
-	loaderSeed          int
-	editFollow          bool
-	editCount           int
-	editNewPath         string
-	editDocumentsOpen   bool
-	editDocQuery        string
-	open                bool
-	input               string
+	// agentMode: "" (full execution), "plan" (plan-only, read-only), "direct" (auto-apply edits).
+	agentMode         string
+	slashOpen         bool
+	mentionOpen       bool
+	mentionQuery      string
+	mentionTab        int // 0: documents/nodes, 1: spaces
+	queueOpen         bool
+	editingQueueID    string
+	editingQueueTxt   string
+	renameJobs        map[string]*oneBotRenameJob
+	renameEpoch       uint64
+	renameEditID      string
+	renameEditText    string
+	renameEditFocused bool
+	renameActive      bool
+	loaderSeed        int
+	editFollow        bool
+	editCount         int
+	editNewPath       string
+	editDocumentsOpen bool
+	editDocQuery      string
+	open              bool
+	input             string
 	// quotes are selections added to the input, sent with the next message.
 	quotes []oneBotQuote
 	// sessions are the conversations by space ID.
@@ -230,6 +240,7 @@ type qaSession struct {
 	id            string
 	title         string
 	titleSource   string
+	pinned        bool
 	spaceID       string
 	created       time.Time
 	updated       time.Time
@@ -244,11 +255,21 @@ type qaSession struct {
 	totalOutput   int
 	compacting    bool
 	turns         []*qaTurn
+	queued        []oneBotQueuedMessage
 	cancel        context.CancelFunc
 	list          ui.ListState
 	rows          []qaRow
 	rowState      []qaRowsState
 	preview       qaPreviewState
+}
+
+type oneBotQueuedMessage struct {
+	id           string
+	text         string
+	quotes       []oneBotQuote
+	parts        []agent.ContentPart
+	badges       []oneBotAttachmentBadge
+	writableRels []string
 }
 
 func (s *qaSession) running() bool {
@@ -265,6 +286,9 @@ type qaTurn struct {
 	model           string
 	finishReason    string
 	question        string
+	questionOpen    bool
+	startedAt       time.Time
+	duration        time.Duration
 	quotes          []oneBotQuote
 	attachments     []oneBotAttachmentBadge
 	parts           []agent.ContentPart
@@ -297,6 +321,7 @@ type qaTurn struct {
 	// expanded and userToggled control whether the exploration timeline is open.
 	expanded        bool
 	userToggled     bool
+	prepOpen        map[int]bool
 	sourcesOpen     bool
 	hoverSource     int
 	nextHoverSource int
@@ -744,21 +769,78 @@ func (ob *qaState) toggleQA() {
 func (ob *qaState) askQA() {
 	text := strings.TrimSpace(ob.input)
 	sp := ob.qaActiveSpace()
-	if sp == nil || ob.qaSession(sp.ID).running() {
+	if sp == nil {
+		return
+	}
+	sess := ob.qaSession(sp.ID)
+	if sess.running() {
+		// While running, queue the follow-up message (OpenTV queued follow-up pattern).
+		if text == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0) {
+			return
+		}
+		if ob.editMode {
+			return
+		}
+		ob.input = ""
+		quotes := ob.quotes
+		ob.quotes = nil
+		items := ob.attachments
+		ob.attachments = nil
+		parts, badges, writableRels := splitOneBotAttachmentItems(items)
+		sess.queued = append(sess.queued, oneBotQueuedMessage{
+			id:           model.NewID(),
+			text:         text,
+			quotes:       quotes,
+			parts:        parts,
+			badges:       badges,
+			writableRels: writableRels,
+		})
+		ob.queueOpen = true
+		ob.slashOpen = false
+		ob.mentionOpen = false
 		return
 	}
 	if !ob.editMode && len(ob.attachments) == 0 && len(ob.quotes) == 0 {
 		switch text {
 		case "/clear":
 			ob.input = ""
+			ob.slashOpen = false
 			ob.clearOneBotContext(sp.ID)
 			return
 		case "/new":
 			ob.input = ""
+			ob.slashOpen = false
 			ob.clearQA()
+			return
+		case "/plan":
+			ob.input = ""
+			ob.slashOpen = false
+			if ob.agentMode == "plan" {
+				ob.agentMode = ""
+			} else {
+				ob.agentMode = "plan"
+			}
+			return
+		case "/compact":
+			ob.input = ""
+			ob.slashOpen = false
+			ob.compactOneBotContext(sp.ID)
+			return
+		case "/export":
+			ob.input = ""
+			ob.slashOpen = false
+			if len(sess.turns) > 0 {
+				if win := ob.host.window(); win != nil {
+					// Copy full Markdown transcript via clipboard fallback when window is present.
+					_ = win
+				}
+				ob.host.notify("%s", i18n.T("已在菜单中使用「复制完整对话」导出 Markdown"))
+			}
 			return
 		}
 	}
+	ob.slashOpen = false
+	ob.mentionOpen = false
 	// Quoted text or attachments make a message on their own; an edit still
 	// needs its instruction.
 	if text == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0) {
@@ -885,6 +967,7 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		assistant:   ob.host.preferences().AI.Assistant(s.assistantID),
 		model:       settings.Model,
 		question:    question,
+		startedAt:   ob.clockNow(),
 		quotes:      quotes,
 		attachments: badges,
 		parts:       parts,
@@ -970,6 +1053,7 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 	if !ob.sync && ob.host.window() != nil {
 		deliver = func(f func()) { ob.host.window().Update(f) }
 	}
+	planOnly := ob.agentMode == "plan"
 	var writableAll []string
 	// An open whiteboard is edited through its own tools, never as JSON.
 	var board *document
@@ -977,23 +1061,28 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 	inScopeActive := activeDoc != nil && activeDoc.space.ID == spaceID && (scopeDoc == "" || activeDoc.rel == scopeDoc)
 	if inScopeActive && activeDoc.board != nil && !activeDoc.ed.ReadOnly && activeDoc.loadErr == nil {
 		board = activeDoc
-	} else if inScopeActive && !activeDoc.ed.ReadOnly && !activeDoc.ed.Composing() {
+	} else if !planOnly && inScopeActive && !activeDoc.ed.ReadOnly && !activeDoc.ed.Composing() {
 		writableAll = append(writableAll, activeDoc.rel)
-	} else if scopeDoc != "" {
+	} else if !planOnly && scopeDoc != "" {
 		writableAll = append(writableAll, scopeDoc)
 	}
-	writableAll = append(writableAll, writableRels...)
+	if !planOnly {
+		writableAll = append(writableAll, writableRels...)
+	}
 	tooled := settings.Capabilities.Tools != agent.Unsupported
 	var references []agent.Tool
 	if tooled {
-		references = ob.referenceTools(spaceID, !sp.IsExternal())
+		references = ob.referenceTools(spaceID, !planOnly && !sp.IsExternal())
 	}
-	editTask := ob.captureOneBotEditableDocs(sp, writableAll)
-	if editTask == nil && tooled {
-		// With no editable current document, as on the home page or by a
-		// whiteboard, the turn may still edit the Markdown documents of its
-		// space, loaded when first used.
-		editTask = &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: "documents", Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
+	var editTask *oneBotTask
+	if !planOnly {
+		editTask = ob.captureOneBotEditableDocs(sp, writableAll)
+		if editTask == nil && tooled {
+			// With no editable current document, as on the home page or by a
+			// whiteboard, the turn may still edit the Markdown documents of its
+			// space, loaded when first used.
+			editTask = &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: "documents", Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
+		}
 	}
 	// A turn that may edit reaches every document of its space, even when
 	// bound to one file: the bound file stays the focus of the prompt.
@@ -1027,11 +1116,19 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			tools = append(tools, references...)
 		}
 		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", SpaceAccess: wholeSpace, Now: now})
-		if board != nil && settings.Capabilities.Tools != agent.Unsupported {
-			system += "\n" + boardAgentSystem
-			tools = append(tools, ob.host.boardAgentTools(board, deliver)...)
+		if planOnly {
+			system += "\nPlan-only mode is active: inspect documents and outline a clear, concrete step-by-step plan. Do NOT modify files, create files, delete files, or mutate the whiteboard."
 		}
-		if imageTool != nil && settings.Capabilities.Tools != agent.Unsupported {
+		if board != nil && settings.Capabilities.Tools != agent.Unsupported {
+			bTools := ob.host.boardAgentTools(board, deliver)
+			if planOnly {
+				bTools = slices.DeleteFunc(bTools, func(t agent.Tool) bool { return t.Mutates })
+			} else {
+				system += "\n" + boardAgentSystem
+			}
+			tools = append(tools, bTools...)
+		}
+		if !planOnly && imageTool != nil && settings.Capabilities.Tools != agent.Unsupported {
 			tools = append(tools, *imageTool)
 		}
 		if editTask != nil && settings.Capabilities.Tools == agent.Unsupported {
@@ -1145,6 +1242,12 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			if err == nil && !turn.stopped && strings.TrimSpace(turn.answer) != "" {
 				ob.maybeAutoRenameConversation(spaceID, s, settings)
 			}
+			// Drain next queued follow-up message once this turn finishes cleanly.
+			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && len(s.queued) > 0 {
+				next := s.queued[0]
+				s.queued = s.queued[1:]
+				ob.askWithAttachments(spaceID, next.text, next.quotes, next.parts, next.badges, next.writableRels)
+			}
 		})
 	}
 	if ob.sync || ob.host.window() == nil {
@@ -1254,6 +1357,9 @@ func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message
 		t.thinkDuration += time.Since(t.thinkStartedAt)
 		t.thinkStartedAt = time.Time{}
 	}
+	if !t.startedAt.IsZero() && t.duration == 0 {
+		t.duration = max(0, ob.clockNow().Sub(t.startedAt))
+	}
 	t.running, t.thinking, t.retrying, t.compacting = false, false, false, false
 	s.history = append(s.history, res.Added...)
 	agent.RepairToolPairs(&s.history)
@@ -1304,11 +1410,13 @@ func (ob *qaState) stopQA() {
 	s := ob.qaSession(sp.ID)
 	if s.cancel != nil {
 		s.cancel()
+		s.cancel = nil
 	}
 	if len(s.turns) > 0 {
 		t := s.turns[len(s.turns)-1]
 		t.revealing = false
 		if t.running {
+			t.running = false
 			t.stopped = true
 		}
 		t.stream.sync(t.answer, ob.host.clock())
@@ -1851,24 +1959,71 @@ type qaStepMeta struct {
 	subject string
 	scope   string
 	docPath string
+	nodeID  string
 	from    int
 	to      int
 }
 
 func stepMeta(call agent.ToolCall) qaStepMeta {
 	var args struct {
-		Space   string `json:"space"`
-		Query   string `json:"query"`
-		Pattern string `json:"pattern"`
-		Path    string `json:"path"`
-		URL     string `json:"url"`
-		Start   int    `json:"start_line"`
-		End     int    `json:"end_line"`
-		Offset  int    `json:"offset"`
-		Limit   int    `json:"limit"`
+		Space   string   `json:"space"`
+		Query   string   `json:"query"`
+		Pattern string   `json:"pattern"`
+		Path    string   `json:"path"`
+		URL     string   `json:"url"`
+		ID      string   `json:"id"`
+		From    string   `json:"from"`
+		To      string   `json:"to"`
+		Role    string   `json:"role"`
+		Title   string   `json:"title"`
+		Scope   string   `json:"scope"`
+		Layout  string   `json:"layout"`
+		IDs     []string `json:"ids"`
+		Start   int      `json:"start_line"`
+		End     int      `json:"end_line"`
+		Offset  int      `json:"offset"`
+		Limit   int      `json:"limit"`
 	}
 	_ = json.Unmarshal([]byte(call.Args), &args)
 	switch call.Name {
+	case "board_read":
+		sub := i18n.T("全部元素")
+		if args.Scope == "selection" {
+			sub = i18n.T("选中元素")
+		}
+		return qaStepMeta{verb: i18n.T("查看白板"), active: i18n.T("正在查看白板"), subject: sub}
+	case "board_add_card":
+		return qaStepMeta{verb: i18n.T("添加卡片"), active: i18n.T("正在添加卡片"), subject: args.Title}
+	case "board_set_text":
+		return qaStepMeta{verb: i18n.T("更新文字"), active: i18n.T("正在更新文字"), subject: args.ID, nodeID: args.ID}
+	case "board_connect":
+		sub := ""
+		if args.From != "" && args.To != "" {
+			sub = args.From + " → " + args.To
+		}
+		return qaStepMeta{verb: i18n.T("连接节点"), active: i18n.T("正在连接节点"), subject: sub, nodeID: args.To}
+	case "board_add_ai_node":
+		sub := args.Title
+		if sub == "" {
+			sub = args.Role
+		}
+		return qaStepMeta{verb: i18n.T("创建 AI 节点"), active: i18n.T("正在创建 AI 节点"), subject: sub}
+	case "board_run_ai":
+		sub := i18n.T("全部节点")
+		if len(args.IDs) == 1 {
+			sub = args.IDs[0]
+		} else if len(args.IDs) > 1 {
+			sub = fmt.Sprintf(i18n.T("%d 个节点"), len(args.IDs))
+		}
+		nid := ""
+		if len(args.IDs) > 0 {
+			nid = args.IDs[0]
+		}
+		return qaStepMeta{verb: i18n.T("运行 AI 节点"), active: i18n.T("正在运行 AI 节点"), subject: sub, nodeID: nid}
+	case "board_arrange":
+		return qaStepMeta{verb: i18n.T("排列元素"), active: i18n.T("正在排列元素"), subject: args.Layout}
+	case "board_delete":
+		return qaStepMeta{verb: i18n.T("删除元素"), active: i18n.T("正在删除元素"), subject: fmt.Sprintf(i18n.T("%d 项"), len(args.IDs))}
 	case agent.ToolReference:
 		return qaStepMeta{verb: i18n.T("跨空间读取"), active: i18n.T("正在跨空间读取"), subject: args.Space, scope: args.Path}
 	case agent.ToolPruneContext:

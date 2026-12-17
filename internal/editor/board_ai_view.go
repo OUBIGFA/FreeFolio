@@ -109,13 +109,25 @@ func (b *Board) aiStatus(e *whiteboard.Element, n *whiteboard.AINode) (string, b
 			if r.progress != "" {
 				return i18n.T("生成中") + " " + r.progress, false
 			}
-		}
-		if name := aiStatusNames[r.status]; name != "" {
-			return i18n.T(name), false
+			return i18n.T("生成中"), false
+		case "queued", "blocked", "stopped":
+			if name := aiStatusNames[r.status]; name != "" {
+				return i18n.T(name), false
+			}
+		case "done", "cached":
+			if n.Stale && len(n.Outputs) > 0 {
+				return i18n.T("输入已更新，建议重新生成"), false
+			}
+			if name := aiStatusNames[r.status]; name != "" {
+				return i18n.T(name), false
+			}
 		}
 	}
 	if n.Error != "" {
 		return i18n.T("失败：") + n.Error, true
+	}
+	if n.Stale && len(n.Outputs) > 0 {
+		return i18n.T("输入已更新，建议重新生成"), false
 	}
 	if len(n.Outputs) > 0 {
 		return i18n.T("已生成"), false
@@ -256,6 +268,19 @@ func (b *Board) canvasRect(x, y, w, h float64) (float32, float32, float32, float
 	return float32(x*b.Zoom + b.PanX), float32(y*b.Zoom + b.PanY), float32(w * b.Zoom), float32(h * b.Zoom)
 }
 
+func (b *Board) selectedAllAINodes() bool {
+	ids := b.SelectedIDs()
+	if len(ids) == 0 {
+		return false
+	}
+	for _, id := range ids {
+		if b.aiNode(b.Scene.ElementByID(id)) == nil {
+			return false
+		}
+	}
+	return true
+}
+
 func (b *Board) selectedAINode() (*whiteboard.Element, *whiteboard.AINode) {
 	ids := b.SelectedIDs()
 	if len(ids) != 1 {
@@ -311,6 +336,14 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		}
 		if has && boardIconButton(c, "board-ai-run-all", "player-play", i18n.T("全部运行"), false).Clicked() {
 			b.RunAI(nil, false, false, o)
+		}
+		if stale := b.Scene.AIStaleNodeIDs(); len(stale) > 0 {
+			label := fmt.Sprintf(i18n.T("更新过期 (%d)"), len(stale))
+			btn := boardFlatButton(c, "board-ai-run-stale", label, false, st).Height(28).PaddingX(8).
+				Tooltip(i18n.T("重新运行上游已变更的过期节点"))
+			if btn.Clicked() {
+				b.RunAIStale(o)
+			}
 		}
 	}
 	if b.ai.runTrace != nil && boardFlatButton(c, "board-ai-run-log", i18n.T("运行记录"), b.ai.runDrawerOpen, st).Height(28).PaddingX(8).Clicked() {
@@ -526,8 +559,8 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 	return items, unavailable, descriptions
 }
 
-// aiBar is the node bar, grouped as Vibe-Workflow's NodesNavbar: inputs,
-// text, image, framing, processing, video, audio, templates and exchange.
+// aiBar is the node bar, combining the add-node catalog with an active canvas
+// node list tab (adapted from OpenTV's NodeListDrawer, Apache-2.0).
 func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	if !b.ai.bar || o.AI == nil || b.ReadOnly {
 		b.ai.barPopup.reset()
@@ -535,10 +568,27 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	}
 	items, unavailable, descriptions := b.aiBarCatalog(o)
 	st := boardChromeFor(o.Theme)
+	var liveNodes []*whiteboard.Element
+	for _, e := range b.Scene.Elements {
+		if e != nil && !e.IsDeleted && b.aiNode(e) != nil {
+			liveNodes = append(liveNodes, e)
+		}
+	}
 	panel := boardSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(56).Left(12).Width(min(360, max(1, b.lastRect.W-24))).MaxHeight(max(120, b.lastRect.H-112)).Padding(12).Gap(4).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点"))
 	floatingBoardPanel(c, panel, b.lastRect, &b.ai.barPopup, func(drag func(string, func()), togglePin func()) {
 		boardPanelHeader(c, st, i18n.T("AI 节点"), "", "", o.Theme.Dark, drag, b.ai.barPopup.pinned, togglePin, func() { b.ai.bar = false })
+		ui.Row(c.Key("board-ai-bar-tabs")).WidthPercent(100).Padding(4, 0, 4, 0).Children(func() {
+			listLabel := i18n.T("画布节点")
+			if len(liveNodes) > 0 {
+				listLabel = fmt.Sprintf(i18n.T("画布节点 (%d)"), len(liveNodes))
+			}
+			boardSegmented(c, "board-ai-bar-seg", &b.ai.barTab, []string{i18n.T("添加节点"), listLabel}, st)
+		})
 		ui.Box(c).Height(1).Margin(4, 0, 8, 0).Background(st.divider)
+		if b.ai.barTab == 1 {
+			b.aiCanvasNodeList(c, o, liveNodes, st)
+			return
+		}
 		ui.Row(c).WidthPercent(100).Gap(12).Padding(0, 4, 4, 4).Justify(ui.Start).Children(func() {
 			for _, source := range []struct{ label, connection string }{{"本地", "local"}, {"ComfyUI", "comfyui"}, {"供应商", "cloud"}} {
 				ui.Row(c.Key(source.connection)).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -586,6 +636,89 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 			}
 		}
 	})
+}
+
+// aiCanvasNodeList lists active AI nodes on the current whiteboard with search,
+// status dots, focus-to-node, quick run, branch compare, and delete actions.
+func (b *Board) aiCanvasNodeList(c *ui.Context, o BoardOptions, nodes []*whiteboard.Element, st boardChrome) {
+	search := chrome.TextInput(c.Key("board-ai-list-search"), &b.ai.listQuery).Placeholder(i18n.T("搜索画布节点")).Label(i18n.T("搜索画布节点")).WidthPercent(100)
+	if b.ai.barFocus {
+		search.Focus()
+		b.ai.barFocus = false
+	}
+	if len(nodes) == 0 {
+		ui.Text(c, i18n.T("当前白板还没有 AI 节点")).FontSize(12.5).TextColor(st.muted).Padding(16, 8)
+		return
+	}
+	q := strings.ToLower(strings.TrimSpace(b.ai.listQuery))
+	shown := 0
+	for _, e := range nodes {
+		n := b.aiNode(e)
+		if n == nil {
+			continue
+		}
+		title := cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
+		roleName := i18n.T(aiRoleNames[n.Role])
+		if q != "" && !strings.Contains(strings.ToLower(title+" "+roleName+" "+n.Model+" "+n.Instruction), q) {
+			continue
+		}
+		shown++
+		pal := aiNodePalette(n.Kind(), o.Theme.Dark)
+		status, failed := b.aiStatus(e, n)
+		running := b.AINodeRunning(e.ID)
+		stale := !running && !failed && n.Stale && len(n.Outputs) > 0
+		dotCol := pal.muted.Alpha(0.45)
+		switch {
+		case failed:
+			dotCol = pal.danger
+		case running:
+			dotCol = pal.accent
+		case stale:
+			dotCol = pal.warning
+		case n.Output() != nil:
+			dotCol = pal.success
+		}
+		selected := b.Selected[e.ID]
+		row := ui.Row(c.Key("board-ai-live-"+e.ID)).WidthPercent(100).Padding(6, 8).Gap(8).Radius(6).AlignItems(ui.Center)
+		if selected {
+			row.Background(st.activeBg)
+		} else if row.Hovered() {
+			row.Background(st.hover)
+		}
+		row.Children(func() {
+			focusBtn := ui.ButtonBase(c.Key("focus-" + e.ID)).Grow(1).MinWidth(0).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Focusable().Label(title)
+			focusBtn.Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(dotCol).Shrink(0)
+				aiItemBadge(c, aiRoleIcons[n.Role], aiRoleTone(n.Role), o.Theme.Dark)
+				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+					ui.Text(c, title).FontSize(12.5).FontWeight(500).TextColor(st.text).SingleLine().MinWidth(0)
+					sub := status
+					if n.Model != "" {
+						sub = n.Model + " · " + status
+					}
+					ui.Text(c, sub).FontSize(11).TextColor(st.muted).SingleLine().MinWidth(0)
+				})
+			})
+			if focusBtn.Clicked() {
+				b.RevealElement(e.ID)
+			}
+			if aiRunnableRole(n.Role) && !e.Locked {
+				if running {
+					if boardFlatIconButton(c, "list-stop-"+e.ID, boardIcon("player-stop"), 13, i18n.T("停止运行"), false, false, st, 0).Clicked() {
+						b.StopAINode(e.ID)
+					}
+				} else if boardFlatIconButton(c, "list-run-"+e.ID, boardIcon("player-play"), 13, i18n.T("运行此节点"), false, false, st, 0).Clicked() {
+					b.RunAI([]string{e.ID}, false, false, o)
+				}
+			}
+			if !e.Locked && boardFlatIconButton(c, "list-del-"+e.ID, boardIcon("trash"), 13, i18n.T("删除节点"), false, false, st, 0).Clicked() {
+				b.edit(o, func() { b.Scene.Delete([]string{e.ID}) })
+			}
+		})
+	}
+	if shown == 0 {
+		ui.Text(c, i18n.T("没有匹配的画布节点")).FontSize(12.5).TextColor(st.muted).Padding(16, 8)
+	}
 }
 
 // aiChoice is a labeled select over values; it returns the chosen value.
@@ -1376,6 +1509,16 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			if boardFlatButton(c, "board-ai-run-up", i18n.T("连同上游运行"), false, st).Height(26).Clicked() {
 				b.RunAI([]string{e.ID}, true, false, o)
 			}
+			if len(b.Scene.AIDownstream([]string{e.ID})) > 0 {
+				if boardFlatButton(c, "board-ai-run-down", i18n.T("运行及下游"), false, st).Height(26).Clicked() {
+					b.RunAIDownstream(e.ID, false, o)
+				}
+			}
+		}
+		if !b.ReadOnly && !e.Locked && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AI3DInput {
+			if boardFlatButton(c, "board-ai-branch", i18n.T("创建分支"), false, st).Height(26).Tooltip(i18n.T("复制当前节点并保留上游连线，方便 A/B 调试")).Clicked() {
+				b.BranchAINode(e.ID, o)
+			}
 		}
 		if !b.ReadOnly && (n.Role == whiteboard.AIImageInput || out != nil && out.Kind == "image") {
 			if boardFlatButton(c, "board-ai-use-ref", i18n.T("设为参考图"), false, st).Height(26).Clicked() {
@@ -1487,6 +1630,60 @@ func (b *Board) aiVideoOverlay(c *ui.Context, o BoardOptions) {
 	}
 }
 
+// aiMultiSelectBar floats above a multi-node AI selection with OpenTV-inspired
+// alignment, horizontal distribution, auto-layout, batch run, duplicate, and
+// delete controls (nexu-io/opentv MultiSelectBar, Apache-2.0).
+func (b *Board) aiMultiSelectBar(c *ui.Context, o BoardOptions) {
+	if o.AI == nil || b.ReadOnly || b.mode != "" || b.editing != nil || b.multiLine {
+		return
+	}
+	ids := b.SelectedIDs()
+	if len(ids) < 2 {
+		return
+	}
+	var aiIDs []string
+	for _, id := range ids {
+		if b.aiNode(b.Scene.ElementByID(id)) != nil {
+			aiIDs = append(aiIDs, id)
+		}
+	}
+	if len(aiIDs) < 2 {
+		return
+	}
+	box := whiteboard.SelectionBounds(b.Scene, ids)
+	x, y, w, h := b.canvasRect(box.X, box.Y, box.W, box.H)
+	st := boardChromeFor(o.Theme)
+	b.selectionToolbar(c, "board-ai-multi-bar", i18n.T("多选节点操作"), ui.Rect{X: x, Y: y, W: w, H: h}, st).Children(func() {
+		ui.Box(c.Key("multi-count")).Height(24).Padding(0, 8).Radius(999).Center().Background(st.activeBg).Children(func() {
+			ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 个节点"), len(aiIDs))).FontSize(11.5).FontWeight(600).TextColor(st.activeInk).NoWrap()
+		})
+		boardToolbarDivider(c, "multi-sep-1", st)
+		for _, a := range []struct{ id, icon, label string }{
+			{"align-x-start", "align-left", "左对齐"},
+			{"align-y-start", "align-top", "顶对齐"},
+			{"align-y-center", "center-vertically", "垂直居中"},
+			{"distribute-x", "distribute-horizontally", "水平等距分布"},
+		} {
+			if boardFlatIconButton(c, "multi-"+a.id, boardIcon(a.icon), 14, i18n.T(a.label), false, false, st, 0).Clicked() {
+				b.RunAction(a.id, o)
+			}
+		}
+		if boardFlatButton(c, "multi-layout", i18n.T("自动整理"), false, st).Height(26).Tooltip(i18n.T("按连线层次自动排列所选节点")).Clicked() {
+			b.RunAction("layout-lr", o)
+		}
+		boardToolbarDivider(c, "multi-sep-2", st)
+		if boardFlatButton(c, "multi-run", i18n.T("批量运行"), false, st).Height(26).Clicked() {
+			b.RunAI(aiIDs, false, false, o)
+		}
+		if boardFlatIconButton(c, "multi-dup", boardIcon("duplicate"), 14, i18n.T("复制所选节点"), false, false, st, 0).Clicked() {
+			b.RunAction("duplicate", o)
+		}
+		if boardFlatIconButton(c, "multi-del", boardIcon("trash"), 14, i18n.T("删除所选节点"), false, false, st, 0).Clicked() {
+			b.RunAction("delete", o)
+		}
+	})
+}
+
 // aiSelectionBar offers to build a node from the selected elements.
 func (b *Board) aiSelectionBar(c *ui.Context, o BoardOptions) {
 	if o.AI == nil || b.ReadOnly || b.mode != "" || b.editing != nil || b.multiLine {
@@ -1584,8 +1781,22 @@ func (b *Board) aiContextMenu(m *ui.Menu, o BoardOptions) {
 			nodes = append(nodes, id)
 		}
 	}
+	if len(nodes) == 1 {
+		id := nodes[0]
+		if e := b.Scene.ElementByID(id); e != nil && !e.Locked {
+			if len(b.Scene.AIDownstream([]string{id})) > 0 && m.Item(i18n.T("运行此节点及下游")).Chosen() {
+				b.RunAIDownstream(id, false, o)
+			}
+			if n := b.aiNode(e); n != nil && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AI3DInput && m.Item(i18n.T("创建分支")).Chosen() {
+				b.BranchAINode(id, o)
+			}
+		}
+	}
 	if len(nodes) > 0 && m.Item(i18n.T("运行所选 AI 节点")).Chosen() {
 		b.RunAI(nodes, false, false, o)
+	}
+	if stale := b.Scene.AIStaleNodeIDs(); len(stale) > 0 && m.Item(fmt.Sprintf(i18n.T("重新生成过期节点 (%d)"), len(stale))).Chosen() {
+		b.RunAIStale(o)
 	}
 	if m.Item(i18n.T("运行全部 AI 节点")).Chosen() {
 		b.RunAI(nil, false, false, o)

@@ -142,7 +142,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 			} else {
 				b.toolbar(c, o)
 			}
-			if e, _ := b.selectedAINode(); e == nil && !(b.ai.bar && o.AI != nil) {
+			if !b.selectedAllAINodes() && !(b.ai.bar && o.AI != nil) {
 				if o.ImageAnnotation {
 					b.annotationProperties(c, o)
 				} else {
@@ -151,6 +151,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 			}
 			b.aiBar(c, o)
 			b.aiSelectionBar(c, o)
+			b.aiMultiSelectBar(c, o)
 			b.aiPickerMenu(c, o)
 		}
 		b.aiNodeOverlay(c, o)
@@ -287,6 +288,9 @@ func (b *Board) toolCapacity(o BoardOptions) int {
 	available := b.lastRect.W - 104
 	if o.AI != nil {
 		available -= 104
+		if len(b.Scene.AIStaleNodeIDs()) > 0 {
+			available -= 96
+		}
 		if b.ai.runTrace != nil {
 			available -= 80
 		}

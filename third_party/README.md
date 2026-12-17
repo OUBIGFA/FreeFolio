@@ -252,3 +252,15 @@ versions are recorded in the Go inventory.
 Optional [TRELLIS.2 and Pixal3D](trellis2/README.md) weights (MIT) run through
 ComfyUI core nodes. Their shared image encoder is under Meta's DINOv3 License;
 all weights remain external to the installer.
+
+Whiteboard AI node-graph UX (arrowless semantic Bezier links, flowing pulses,
+port-click quick-connect spawning, downstream stale tracking, downstream runs,
+A/B node branching, multi-select node toolbar, canvas node list, and barycenter
+auto-layout) and OneBot Agent UX (queued follow-ups, slash commands, `@`
+mentions, plan-only mode, whiteboard step locate, collapsible long prompts, and
+pinned/all-space history) adapt patterns from
+[OpenTV](https://github.com/nexu-io/opentv) at commit
+`c8e0ce89b9105e8127dc40aee9dccb81e7f47744`, under the
+[Apache License 2.0](opentv/LICENSE) with its [NOTICE](opentv/NOTICE) and
+[adaptation mapping](opentv/README.md) preserved. All implementations are native
+Go + MyGo without React, Electron, Node.js, or hosted billing/telemetry code.

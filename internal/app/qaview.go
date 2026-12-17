@@ -112,9 +112,17 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 					head.Padding(0, bar.Right, 0, 12).DragWindow()
 				}
 				head.Children(func() {
+					if s.running() {
+						ui.Box(c.Key("qa-head-dot")).Size(7, 7).Radius(4).Background(t.Accent).Shrink(0)
+					}
 					ob.assistantSelector(c, s)
 					ui.Text(c, "·").FontSize(12).TextColor(t.TextMuted.Alpha(0.55)).NoWrap()
 					ui.Text(c, name).FontSize(12.5).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+					if ob.agentMode == "plan" {
+						ui.Box(c.Key("qa-head-mode")).Padding(2, 6).Radius(controlRadius).Background(t.Accent.Alpha(0.12)).Shrink(0).Children(func() {
+							ui.Text(c, i18n.T("规划")).FontSize(11).FontWeight(500).TextColor(t.Accent).NoWrap()
+						})
+					}
 					ui.Spacer(c)
 					ob.oneBotHeaderMenu(c)
 					histBtn := iconButton(c, "qa-history", iconHistory, i18n.T("历史记录"), i18n.T("历史记录"), false)
@@ -421,9 +429,32 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 		}
 		if turn.question != "" {
 			bubbleFill := pick(t, t.Text.Alpha(0.055), t.Text.Alpha(0.09))
-			ui.Box(c.Key("bubble")).Padding(12, 16).Radius(12).
+			longPrompt := isLongOneBotPrompt(turn.question)
+			lines := strings.Count(strings.TrimSpace(turn.question), "\n") + 1
+			ui.Column(c.Key("bubble")).Padding(12, 16).Radius(12).Gap(6).
 				Background(bubbleFill).MaxWidth(520).Children(func() {
-				ui.Text(c, turn.question).FontSize(13.5).LineHeight(1.55).Selectable()
+				txt := ui.Text(c, turn.question).FontSize(13.5).LineHeight(1.55).Selectable()
+				if longPrompt && !turn.questionOpen {
+					txt.MaxLines(4)
+				}
+				if longPrompt {
+					toggleLabel := fmt.Sprintf(i18n.T("展开完整内容 (%d 行)"), lines)
+					if turn.questionOpen {
+						toggleLabel = i18n.T("收起")
+					}
+					toggle := ui.Row(c.Key("q-expand")).Height(22).Gap(4).AlignItems(ui.Center).
+						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(toggleLabel)
+					ink := t.TextMuted
+					if toggle.Hovered() {
+						ink = t.Text
+					}
+					toggle.Children(func() {
+						ui.Text(c, toggleLabel).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
+					})
+					if toggle.Clicked() {
+						turn.questionOpen = !turn.questionOpen
+					}
+				}
 			})
 			if !turn.running && !turn.revealing {
 				copyKey := fmt.Sprintf("qcopy-%p", turn)
@@ -431,6 +462,9 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 				actions := ui.Row(c.Key("q-actions")).Gap(4).AlignItems(ui.Center)
 				revealOnIntent(qCol, actions)
 				actions.Children(func() {
+					if !turn.startedAt.IsZero() {
+						ui.Text(c, turn.startedAt.Format("15:04")).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.68)).NoWrap()
+					}
 					copyTip, copyIcon := i18n.T("复制问题"), iconCopy
 					if copied {
 						copyTip, copyIcon = i18n.T("已复制"), iconCheck
@@ -529,6 +563,12 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 				}
 			})
 			ui.Spacer(c)
+			if turn.duration >= time.Second {
+				ui.Text(c, formatOneBotDuration(turn.duration)).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.68)).NoWrap().Shrink(0)
+				if turn.model != "" {
+					ui.Text(c, "·").FontSize(11).TextColor(t.TextMuted.Alpha(0.5)).NoWrap().Shrink(0)
+				}
+			}
 			if turn.model != "" {
 				if turn.assistant != nil {
 					ob.assistantAvatar(c, turn.assistant, 18)
@@ -772,7 +812,19 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 			if head.Hovered() {
 				ink = t.Text
 			}
-			ui.Text(c, fmt.Sprintf(i18n.T("查找了 %d 步 · 阅读 %d 处"), len(turn.steps), reads)).
+			summary := fmt.Sprintf(i18n.T("查找了 %d 步 · 阅读 %d 处"), len(turn.steps), reads)
+			if turn.running && !turn.startedAt.IsZero() {
+				elapsed := c.Now().Sub(turn.startedAt)
+				if elapsed >= time.Second {
+					summary += " · " + formatOneBotDuration(elapsed)
+				}
+				if !c.Preferences().ReduceMotion {
+					c.After(time.Second)
+				}
+			} else if turn.duration >= time.Second {
+				summary += " · " + formatOneBotDuration(turn.duration)
+			}
+			ui.Text(c, summary).
 				FontSize(12.5).FontWeight(500).FontFeatures("tnum").TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
 			ui.Spacer(c)
 			rot := float32(0)
@@ -814,6 +866,11 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 	t := c.Theme()
 	meta := stepMeta(st.call)
 	hits := st.ensureHits()
+	nodeID := meta.nodeID
+	if nodeID == "" && st.done && !st.failed && strings.HasPrefix(st.result, "created ") {
+		nodeID = strings.TrimSpace(strings.TrimPrefix(strings.Split(st.result, ";")[0], "created "))
+	}
+	canLocateNode := nodeID != "" && ob.host.activeDocument() != nil && ob.host.activeDocument().board != nil && ob.host.activeDocument().board.Scene.ElementByID(nodeID) != nil
 	canJump := meta.docPath != "" && !st.failed
 	canExpand := meta.docPath == "" && len(hits) > 0
 	canDetail := !canJump && !canExpand && st.done && (st.failed || strings.TrimSpace(st.result) != "" || (strings.TrimSpace(st.call.Args) != "" && strings.TrimSpace(st.call.Args) != "{}"))
@@ -861,6 +918,21 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 					resInk = t.Danger
 				}
 				ui.Text(c, r).FontSize(11.5).FontFeatures("tnum").TextColor(resInk).NoWrap().Shrink(0)
+			}
+			if canLocateNode {
+				loc := ui.Row(c.Key("locate-node")).Height(20).Padding(0, 6).Radius(6).AlignItems(ui.Center).
+					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("定位节点"))
+				if loc.Hovered() {
+					loc.Background(t.Accent.Alpha(0.12))
+				}
+				loc.Children(func() {
+					ui.Text(c, i18n.T("定位")).FontSize(11).FontWeight(500).TextColor(t.Accent).NoWrap()
+				})
+				if loc.Clicked() {
+					if d := ob.host.activeDocument(); d != nil && d.board != nil {
+						d.board.RevealElement(nodeID)
+					}
+				}
 			}
 			if st.done && st.duration >= 100*time.Millisecond {
 				ui.Text(c, fmt.Sprintf("%.1fs", st.duration.Seconds())).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted.Alpha(0.72)).NoWrap().Shrink(0)
@@ -969,9 +1041,33 @@ func qaStepIcon(c *ui.Context, st *qaStep) {
 			icon = iconLink
 		case "edit", "write", "patch":
 			icon = iconPencil
+		case "board_read", "board_add_card", "board_set_text", "board_connect", "board_add_ai_node", "board_run_ai", "board_arrange", "board_delete":
+			icon = iconWhiteboard
 		}
 		ui.Box(c.Key("ic")).Size(16, 16).Center().Shrink(0).Children(func() {
 			ui.Icon(c, icon).FontSize(13).TextColor(t.TextMuted)
 		})
 	}
+}
+
+func isLongOneBotPrompt(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if len([]rune(trimmed)) > 240 {
+		return true
+	}
+	return strings.Count(trimmed, "\n") >= 4
+}
+
+func formatOneBotDuration(d time.Duration) string {
+	if d < time.Second {
+		return ""
+	}
+	if d < 10*time.Second {
+		return fmt.Sprintf("%.1fs", d.Seconds())
+	}
+	sec := int(d.Round(time.Second).Seconds())
+	if sec < 60 {
+		return fmt.Sprintf("%ds", sec)
+	}
+	return fmt.Sprintf("%dm %ds", sec/60, sec%60)
 }

@@ -218,6 +218,7 @@ type aiNodeColors struct {
 	mediaBg, divider, border ui.Color
 	ink, secondary, muted    ui.Color
 	success                  ui.Color
+	warning, warningSoft     ui.Color
 	danger, dangerSoft       ui.Color
 }
 
@@ -225,34 +226,38 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 	if dark {
 		accent := ui.Hex("#5B93FF")
 		return aiNodeColors{
-			accent:     accent,
-			accentSoft: accent.Alpha(0.16),
-			cardBg:     ui.Hex("#161618"),
-			mediaBg:    ui.Hex("#232326"),
-			divider:    ui.Hex("#29292F"),
-			border:     ui.Hex("#29292F"),
-			ink:        ui.Hex("#EDEDED"),
-			secondary:  ui.Hex("#C8C8C8"),
-			muted:      ui.Hex("#A0A0A0"),
-			success:    ui.Hex("#22C55E"),
-			danger:     ui.Hex("#F76964"),
-			dangerSoft: ui.Hex("#F76964").Alpha(0.16),
+			accent:      accent,
+			accentSoft:  accent.Alpha(0.16),
+			cardBg:      ui.Hex("#161618"),
+			mediaBg:     ui.Hex("#232326"),
+			divider:     ui.Hex("#29292F"),
+			border:      ui.Hex("#29292F"),
+			ink:         ui.Hex("#EDEDED"),
+			secondary:   ui.Hex("#C8C8C8"),
+			muted:       ui.Hex("#A0A0A0"),
+			success:     ui.Hex("#22C55E"),
+			warning:     ui.Hex("#F59E0B"),
+			warningSoft: ui.Hex("#F59E0B").Alpha(0.16),
+			danger:      ui.Hex("#F76964"),
+			dangerSoft:  ui.Hex("#F76964").Alpha(0.16),
 		}
 	}
 	accent := ui.Hex("#2563EB")
 	return aiNodeColors{
-		accent:     accent,
-		accentSoft: accent.Alpha(0.10),
-		cardBg:     ui.Hex("#FFFFFF"),
-		mediaBg:    ui.Hex("#F2F2F5"),
-		divider:    ui.Hex("#EBEBEB"),
-		border:     ui.Hex("#DCDCE3"),
-		ink:        ui.Hex("#181818"),
-		secondary:  ui.Hex("#3D3D3D"),
-		muted:      ui.Hex("#6A6A6A"),
-		success:    ui.Hex("#16A34A"),
-		danger:     ui.Hex("#D83931"),
-		dangerSoft: ui.Hex("#D83931").Alpha(0.10),
+		accent:      accent,
+		accentSoft:  accent.Alpha(0.10),
+		cardBg:      ui.Hex("#FFFFFF"),
+		mediaBg:     ui.Hex("#F2F2F5"),
+		divider:     ui.Hex("#EBEBEB"),
+		border:      ui.Hex("#DCDCE3"),
+		ink:         ui.Hex("#181818"),
+		secondary:   ui.Hex("#3D3D3D"),
+		muted:       ui.Hex("#6A6A6A"),
+		success:     ui.Hex("#16A34A"),
+		warning:     ui.Hex("#D97706"),
+		warningSoft: ui.Hex("#D97706").Alpha(0.12),
+		danger:      ui.Hex("#D83931"),
+		dangerSoft:  ui.Hex("#D83931").Alpha(0.10),
 	}
 }
 

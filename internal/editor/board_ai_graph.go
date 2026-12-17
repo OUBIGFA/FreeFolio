@@ -9,18 +9,22 @@ import (
 )
 
 // The node graph's interaction ports LiteGraph's (Comfy-Org/litegraph.js,
-// MIT, revision ea0e1a85), the canvas ComfyUI is built on:
+// MIT, revision ea0e1a85) and OpenTV's semantic node-graph UX
+// (nexu-io/opentv, Apache-2.0):
 //   - LinkConnector: dragging from an output connects to an input; from a
 //     free input, to an output; from a linked input, the link is picked up
 //     (MovingInputLink) and dropping it on nothing disconnects it;
+//   - Clicking a port directly (without dragging) opens the quick-connect
+//     picker to spawn a compatible upstream or downstream node and auto-wire it;
 //   - a link dropped on a node's body goes to its first free slot of the
 //     link's type (findInputByType), on a slot to that slot, replacing its
 //     link (connectSlots);
 //   - a new link dropped on empty canvas offers the nodes it can feed
-//     (release_link_on_empty_shows_menu).
+//     (release_link_on_empty_shows_menu);
+//   - links render as clean arrowless cubic Bezier curves with flowing pulses
+//     for running or selected connections and semantic hover/selected badges.
 // Board elements that show text, pictures or frames can be sources too, as
 // the board is the workflow's material; their links leave their right edge.
-// Curve control offsets and arrowheads use dim0/canvas-harness 0.2.1 (MIT).
 
 // Card geometry, in scene units.
 const (
@@ -234,7 +238,11 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 	w, h := float32(e.W), float32(e.H)
 	innerW := max(0, w-2*aiPad)
 	if aiRunnableRole(n.Role) && w >= 180 {
-		l.headerRun = ui.Rect{X: w - aiPad - 76, Y: (aiHeader - 26) / 2, W: 76, H: 26}
+		runW := float32(76)
+		if n.Stale && len(n.Outputs) > 0 {
+			runW = 96
+		}
+		l.headerRun = ui.Rect{X: w - aiPad - runW, Y: (aiHeader - 26) / 2, W: runW, H: 26}
 	}
 	linkedPrompt := b.Scene.AILinkSource(n, "prompt") != nil
 	top := l.slotTop + float32(aiSlotRows(l.slots, l.out))*aiSlotRow + 6
@@ -310,9 +318,10 @@ type aiLinkRef struct{ node, slot string }
 // aiLink is a drawn link.
 type aiLink struct {
 	aiLinkRef
-	from  *whiteboard.Element
-	typ   string
-	curve [4]whiteboard.Point
+	from      *whiteboard.Element
+	typ       string
+	slotLabel string
+	curve     [4]whiteboard.Point
 }
 
 // aiLinks are the board's live links, in scene order of their nodes.
@@ -340,7 +349,7 @@ func (b *Board) aiLinks() []aiLink {
 			if from == nil || from.ID == e.ID {
 				continue
 			}
-			out = append(out, aiLink{aiLinkRef{e.ID, sl.Name}, from, sl.Type, aiSpline(b.aiSourcePoint(from), aiInputPoint(e, l, i))})
+			out = append(out, aiLink{aiLinkRef{e.ID, sl.Name}, from, sl.Type, aiSlotLabel(sl), aiSpline(b.aiSourcePoint(from), aiInputPoint(e, l, i))})
 		}
 	}
 	s.linkScene, s.linkSignature, s.links = b.Scene, signature, out
@@ -395,8 +404,9 @@ func aiSplinePath(c [4]whiteboard.Point) *ui.Path {
 	return new(ui.Path).Cap(ui.RoundCap).MoveTo(float32(c[0][0]), float32(c[0][1])).CubeTo(float32(c[1][0]), float32(c[1][1]), float32(c[2][0]), float32(c[2][1]), float32(c[3][0]), float32(c[3][1]))
 }
 
-// paintAILink uses dim0's plain cubic body and filled arrowhead. Node links
-// remain separate from drawing arrows and retain their typed slot semantics.
+// paintAILink draws a clean, arrowless cubic Bezier data cable matching
+// OpenTV's SemanticEdge styling. Node links remain separate from drawing
+// arrows and retain their typed slot semantics.
 func (b *Board) paintAILink(p *ui.Painter, c [4]whiteboard.Point, color ui.Color, width, zoom float32) {
 	p.Transform(ui.Scaling(1/zoom, 1/zoom), 0, 0, func() {
 		scaled := c
@@ -404,12 +414,6 @@ func (b *Board) paintAILink(p *ui.Painter, c [4]whiteboard.Point, color ui.Color
 			scaled[index] = whiteboard.ScalePoint(c[index], float64(zoom))
 		}
 		p.StrokePath(aiSplinePath(scaled), max(1.6, width*zoom), color)
-		direction := whiteboard.Sub(c[3], c[2])
-		if length := whiteboard.Distance(c[3], c[2]); length > 0 {
-			direction = whiteboard.ScalePoint(direction, 1/length)
-			head := whiteboard.DimArrowhead("arrow-filled", c[3], direction, float64(width), "", 1)
-			p.FillPath(nativeBoardPath(head.Ops, zoom), color)
-		}
 	})
 }
 
@@ -482,17 +486,28 @@ func (b *Board) paintAILinks(p *ui.Painter, dark bool, viewport whiteboard.Box, 
 		}
 		color := aiTypeColor(l.typ, dark)
 		state := b.aiLinkRunState(l.from.ID, l.node)
+		selectedEnd := b.Selected[l.from.ID] || b.Selected[l.node]
 		switch state {
 		case "pulsing":
 			b.paintAILink(p, l.curve, color.Alpha(0.45), 2.2, zoom)
 			b.paintAILinkPulse(p, l.curve, color, 2.2, zoom, phase)
 			anyPulsing = true
 		case "done":
-			b.paintAILink(p, l.curve, color, 2.4, zoom)
+			b.paintAILink(p, l.curve, color, 2.2, zoom)
+			if selectedEnd {
+				b.paintAILinkPulse(p, l.curve, color, 2.0, zoom, phase)
+				anyPulsing = true
+			}
 		case "error":
-			b.paintAILink(p, l.curve, color.Alpha(0.38), 2.0, zoom)
+			b.paintAILink(p, l.curve, color.Alpha(0.38), 1.9, zoom)
 		default:
-			b.paintAILink(p, l.curve, color.Alpha(0.85), 2.2, zoom)
+			if selectedEnd {
+				b.paintAILink(p, l.curve, color.Alpha(0.95), 2.2, zoom)
+				b.paintAILinkPulse(p, l.curve, color, 2.0, zoom, phase)
+				anyPulsing = true
+			} else {
+				b.paintAILink(p, l.curve, color.Alpha(0.78), 1.9, zoom)
+			}
 		}
 		// LiteGraph's circular link centre with a cutout halo, kept legible at every zoom.
 		mid := aiSplineAt(l.curve, .5)
@@ -537,8 +552,42 @@ func (b *Board) paintAIOverlay(p *ui.Painter, dark bool) {
 				a = b.aiSourcePoint(t)
 			}
 		}
-		b.paintAILink(p, aiSpline(a, z), aiTypeColor(d.typ, dark), 2.4, float32(b.Zoom))
+		curve := aiSpline(a, z)
+		color := aiTypeColor(d.typ, dark)
+		b.paintAILink(p, curve, color.Alpha(0.55), 2.2, float32(b.Zoom))
+		phase := float32(math.Mod(float64(p.Now().UnixMilli())/1100.0, 1.0))
+		if d.to != "" {
+			phase = 1 - phase
+		}
+		b.paintAILinkPulse(p, curve, color, 2.2, float32(b.Zoom), phase)
+		if !b.reduceMotion {
+			p.AnimationFrame()
+		}
 		return
+	}
+	if pk := s.picker; pk != nil {
+		var a, z whiteboard.Point
+		if pk.from != "" {
+			if fromEl := b.Scene.ElementByID(pk.from); fromEl != nil {
+				a, z = b.aiSourcePoint(fromEl), pk.at
+			}
+		} else if toEl := b.Scene.ElementByID(pk.to); toEl != nil {
+			l := b.aiLayout(toEl, b.aiNode(toEl))
+			for i, sl := range l.slots {
+				if sl.Name == pk.slot {
+					z = aiInputPoint(toEl, l, i)
+					break
+				}
+			}
+			a = pk.at
+		}
+		if a != (whiteboard.Point{}) || z != (whiteboard.Point{}) {
+			curve := aiSpline(a, z)
+			color := aiTypeColor(pk.typ, dark)
+			b.paintAILink(p, curve, color.Alpha(0.65), 2.0, float32(b.Zoom))
+			r := float32(4.0 / max(0.25, b.Zoom))
+			p.Fill(ui.Rect{X: float32(pk.at[0]) - r, Y: float32(pk.at[1]) - r, W: r * 2, H: r * 2}, color, r)
+		}
 	}
 	var shown *aiLink
 	if s.link != nil {
@@ -558,7 +607,14 @@ func (b *Board) paintAIOverlay(p *ui.Painter, dark bool) {
 		return
 	}
 	color := aiTypeColor(shown.typ, dark)
-	b.paintAILink(p, shown.curve, color, 3.2, float32(b.Zoom))
+	b.paintAILink(p, shown.curve, color, 2.8, float32(b.Zoom))
+	if s.link != nil && *s.link == shown.aiLinkRef {
+		phase := float32(math.Mod(float64(p.Now().UnixMilli())/1100.0, 1.0))
+		b.paintAILinkPulse(p, shown.curve, color, 2.4, float32(b.Zoom), phase)
+		if !b.reduceMotion {
+			p.AnimationFrame()
+		}
+	}
 }
 
 // aiLinkControls gives the small centre marker a screen-sized hit target.
@@ -575,6 +631,9 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 		}
 		node := b.Scene.ElementByID(l.node)
 		selected := b.ai.link != nil && *b.ai.link == l.aiLinkRef
+		hoveredLink := b.mode == "" && b.aiLinkHit(b.hover) != nil && b.aiLinkHit(b.hover).aiLinkRef == l.aiLinkRef
+		st := boardChromeFor(o.Theme)
+		color := aiTypeColor(l.typ, o.Theme.Dark)
 		button := ui.ButtonBase(c.Key("board-ai-link:"+l.node+":"+l.slot)).
 			Absolute().Left(x-14).Top(y-14).Size(28, 28).Radius(999).
 			Focusable().Label(i18n.T("选择连线")).Tooltip(i18n.T("选择连线，再次点击删除")).
@@ -582,8 +641,21 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 		if node == nil || node.Locked {
 			button.Cursor(ui.CursorNotAllowed)
 		}
+		showPill := (selected || button.Hovered() || hoveredLink) && l.slotLabel != ""
+		if showPill {
+			pillY := y - 34
+			if pillY < 56 {
+				pillY = y + 18
+			}
+			ui.Row(c.Key("board-ai-link-pill:"+l.node+":"+l.slot)).Absolute().
+				Left(max(8, x-46)).Top(pillY).Height(22).Padding(0, 8).Gap(6).Radius(999).
+				AlignItems(ui.Center).Background(st.surface).Border(1, color.Alpha(0.55)).
+				Shadow(0, 4, 12, 0, floatShadow(o.Theme.Dark)).PassThrough().Children(func() {
+				ui.Box(c).Size(6, 6).Radius(3).Background(color).Shrink(0)
+				ui.Text(c, l.slotLabel).FontSize(11).FontWeight(500).TextColor(st.text).NoWrap()
+			})
+		}
 		if selected {
-			st := boardChromeFor(o.Theme)
 			button.Label(i18n.T("删除连线")).Tooltip(i18n.T("删除连线")).
 				Background(st.surface).Border(1, st.danger).Center()
 			if button.Hovered() {
@@ -595,7 +667,6 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 				}
 			})
 		} else if button.Hovered() {
-			color := aiTypeColor(l.typ, o.Theme.Dark)
 			button.Draw(func(p *ui.Painter, r ui.Rect) {
 				p.Stroke(ui.Rect{X: r.X + 5, Y: r.Y + 5, W: 18, H: 18}, color, 9, 2)
 			})
@@ -749,12 +820,39 @@ func (b *Board) aiDragTo(p whiteboard.Point) {
 }
 
 // aiDrop ends a drag: connects where the link would land, disconnects a
-// picked-up link dropped on nothing, or offers new nodes on empty canvas.
+// picked-up link dropped on nothing, offers new nodes on empty canvas, or
+// opens the port quick-connect menu on a plain click (without dragging) on a
+// free slot, adapted from OpenTV's port-click QuickConnectMenu (Apache-2.0).
 // It reports whether the scene changed.
 func (b *Board) aiDrop(o BoardOptions) bool {
 	d := b.ai.drag
 	b.ai.drag = nil
-	if d == nil || !d.live {
+	if d == nil {
+		return false
+	}
+	if !d.live {
+		if d.detach != nil {
+			return false
+		}
+		anchor := d.at
+		if d.from != "" {
+			if e := b.Scene.ElementByID(d.from); e != nil {
+				anchor = b.aiSourcePoint(e)
+				anchor[0] += 16 / max(0.25, b.Zoom)
+			}
+		} else if d.to != "" {
+			if e := b.Scene.ElementByID(d.to); e != nil {
+				l := b.aiLayout(e, b.aiNode(e))
+				for i, sl := range l.slots {
+					if sl.Name == d.slot {
+						anchor = aiInputPoint(e, l, i)
+						anchor[0] -= 16 / max(0.25, b.Zoom)
+						break
+					}
+				}
+			}
+		}
+		b.ai.picker = &aiPicker{at: anchor, from: d.from, to: d.to, slot: d.slot, typ: d.typ, portClick: true}
 		return false
 	}
 	switch {
@@ -792,6 +890,7 @@ func (b *Board) setAILink(nodeID, slot, from string) {
 		e.H = h
 	}
 	b.err = whiteboard.SetAINode(e, &next)
+	b.Scene.MarkAIDownstreamStale([]string{nodeID}, true, "连线输入已变化")
 }
 
 // connectAI links an element into a node's first free slot of its type,
@@ -839,10 +938,11 @@ func (b *Board) deleteAILink(ref aiLinkRef, o BoardOptions) {
 	b.edit(o, func() { b.setAILink(ref.node, ref.slot, "") })
 }
 
-// aiPicker is the node menu a link dropped on empty canvas opens.
+// aiPicker is the node menu a link dropped on empty canvas or a port click opens.
 type aiPicker struct {
 	at                  whiteboard.Point
 	from, to, slot, typ string
+	portClick           bool
 }
 
 // aiPickerRoles are the node roles that can take the dropped link.
@@ -864,8 +964,8 @@ func aiPickerRoles(pk *aiPicker) []whiteboard.AIRole {
 	return out
 }
 
-// pickAINode adds a node of the role where the link was dropped, linked
-// to the link's other end, as one undo step.
+// pickAINode adds a node of the role where the link was dropped (or non-overlapping
+// beside the anchor node on a port click), linked to the link's other end, as one undo step.
 func (b *Board) pickAINode(role whiteboard.AIRole, o BoardOptions) {
 	pk := b.ai.picker
 	b.ai.picker = nil
@@ -882,7 +982,20 @@ func (b *Board) pickAINode(role whiteboard.AIRole, o BoardOptions) {
 		} else {
 			b.setAILink(pk.to, pk.slot, e.ID)
 		}
-		e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
+		if pk.portClick {
+			anchorID := pk.from
+			if anchorID == "" {
+				anchorID = pk.to
+			}
+			if anchor := b.Scene.ElementByID(anchorID); anchor != nil {
+				pos := b.Scene.AIQuickSpawnPosition(anchor, pk.from != "", e.W, e.H)
+				e.X, e.Y = pos[0], pos[1]
+			} else {
+				e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
+			}
+		} else {
+			e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
+		}
 		whiteboard.Touch(e)
 		b.selectIDs([]string{e.ID})
 	})

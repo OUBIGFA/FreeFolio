@@ -2,12 +2,14 @@ package whiteboard
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
-// AutoLayout follows dim0's four directions and 75/150 node/rank spacing.
-// It uses a stable native layered layout rather than adding a JavaScript
-// runtime for Dagre. Groups and frames move as units; locked units stay put.
+// AutoLayout follows dim0's four directions and 75/150 node/rank spacing,
+// enhanced with OpenTV's barycenter vertical ordering (Apache-2.0) so parallel
+// branches minimize edge crossings. Groups and frames move as units; locked
+// units stay put.
 func (s *Scene) AutoLayout(ids []string, direction string) error {
 	if direction != "LR" && direction != "RL" && direction != "TB" && direction != "BT" {
 		return fmt.Errorf("whiteboard: invalid layout direction %q", direction)
@@ -71,7 +73,7 @@ func (s *Scene) AutoLayout(ids []string, direction string) error {
 		ids          []string
 		locked       bool
 		rank, degree int
-		next         []int
+		next, prev   []int
 	}
 	var units []*unit
 	indices := map[string]int{}
@@ -104,6 +106,7 @@ func (s *Scene) AutoLayout(ids []string, direction string) error {
 		}
 		seen[key] = true
 		units[i].next = append(units[i].next, j)
+		units[j].prev = append(units[j].prev, i)
 		units[j].degree++
 	}
 	for _, e := range s.Elements {
@@ -178,9 +181,44 @@ func (s *Scene) AutoLayout(ids []string, direction string) error {
 	}
 	deltas := map[string]Point{}
 	main := float64(0)
+	placedCenter := map[int]float64{}
+	unitIndex := map[*unit]int{}
+	for idx, u := range units {
+		unitIndex[u] = idx
+	}
 	for rank := 0; rank <= maxRank; rank++ {
+		lane := lanes[rank]
+		if len(lane) > 1 {
+			bary := make(map[*unit]float64, len(lane))
+			for _, u := range lane {
+				sum, count := 0.0, 0
+				for _, pIdx := range u.prev {
+					if c, ok := placedCenter[pIdx]; ok {
+						sum += c
+						count++
+					}
+				}
+				if count > 0 {
+					bary[u] = sum / float64(count)
+				} else if vertical {
+					bary[u] = u.box.X + u.box.W/2
+				} else {
+					bary[u] = u.box.Y + u.box.H/2
+				}
+			}
+			slices.SortStableFunc(lane, func(a, b *unit) int {
+				ba, bb := bary[a], bary[b]
+				if ba < bb {
+					return -1
+				}
+				if ba > bb {
+					return 1
+				}
+				return 0
+			})
+		}
 		cross := float64(0)
-		for _, u := range lanes[rank] {
+		for _, u := range lane {
 			m := main
 			size := u.box.W
 			if vertical {
@@ -198,8 +236,10 @@ func (s *Scene) AutoLayout(ids []string, direction string) error {
 				deltas[id] = d
 			}
 			if vertical {
+				placedCenter[unitIndex[u]] = x + u.box.W/2
 				cross += u.box.W + 75
 			} else {
+				placedCenter[unitIndex[u]] = y + u.box.H/2
 				cross += u.box.H + 75
 			}
 		}

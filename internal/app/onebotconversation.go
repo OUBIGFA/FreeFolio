@@ -67,6 +67,13 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 			ob.copyQAText(c, "conv-copy", exportOneBotConversationMarkdown(sess))
 		}
 		m.Separator()
+		if m.Item(i18n.T("仅做规划（只读）")).Checked(ob.agentMode == "plan").Chosen() {
+			if ob.agentMode == "plan" {
+				ob.agentMode = ""
+			} else {
+				ob.agentMode = "plan"
+			}
+		}
 		if m.Item(i18n.T("直接修改")).Checked(ob.host.preferences().AI.Direct).Chosen() {
 			ob.host.preferences().AI.Direct = !ob.host.preferences().AI.Direct
 			ob.host.savePrefs()
@@ -126,8 +133,11 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 			})
 		})
 	}
-	ui.Column(c.Key("composer-margin")).Padding(12, 20, 20, 20).Shrink(0).Children(func() {
+	ui.Column(c.Key("composer-margin")).Padding(12, 20, 20, 20).Gap(8).Shrink(0).Children(func() {
 		ob.host.chatGPT().chatGPTUsageView(c)
+		ob.oneBotQueuePanel(c, s)
+		ob.oneBotSlashPanel(c, s)
+		ob.oneBotMentionPanel(c)
 		composer := ui.Column(c.Key("composer")).Radius(12).Border(1, t.Border).Background(field(t)).Padding(12, 16, 8, 16).Gap(8)
 		if ob.dropHover {
 			composer.Border(1.5, t.Accent).Background(t.Accent.Alpha(0.06))
@@ -147,10 +157,47 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				docRel = ob.activeScopeDoc(ob.qaActiveSpace())
 			}
 			hasEditContext := ob.editMode && ob.editTask != nil && len(ob.editTask.Targets) > 0
-			if docRel != "" || hasEditContext || len(ob.quotes) > 0 || len(ob.attachments) > 0 {
+			hasBoardSel := false
+			var boardSelNodes []oneBotBoardNodeRef
+			if d := ob.host.activeDocument(); d != nil && d.board != nil {
+				for _, id := range d.board.SelectedIDs() {
+					if e := d.board.Scene.ElementByID(id); e != nil && !e.IsDeleted {
+						boardSelNodes = append(boardSelNodes, oneBotBoardNodeRef{id: e.ID, label: oneBotBoardElementLabel(d.board.Scene, e)})
+					}
+				}
+				hasBoardSel = len(boardSelNodes) > 0
+			}
+			hasModeChip := ob.agentMode == "plan" || ob.host.preferences().AI.Direct
+			if hasModeChip || docRel != "" || hasEditContext || hasBoardSel || len(ob.quotes) > 0 || len(ob.attachments) > 0 {
 				_, height := c.Size()
 				ui.Scroll(c.Key("draft-references")).MinHeight(0).MaxHeight(min(108, height/5)).PaddingEnd(scrollbarGutter).Children(func() {
 					ui.Row(c.Key("draft-ref-row")).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
+						if ob.agentMode == "plan" {
+							ui.Row(c.Key("mode-plan-chip")).Height(24).Padding(0, 4, 0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
+								Background(t.Accent.Alpha(0.10)).Children(func() {
+								ui.Text(c, i18n.T("规划模式")).FontSize(11.5).FontWeight(500).TextColor(t.Accent).NoWrap()
+								x := ui.Row(c.Key("clear-plan-mode")).Size(20, 20).Radius(6).Center().Cursor(ui.CursorPointer).
+									Focusable().Role(ui.RoleButton).Label(i18n.T("退出规划模式")).Tooltip(i18n.T("退出规划模式"))
+								if x.Hovered() {
+									x.Background(hoverFill(t))
+								}
+								x.Children(func() { ui.Icon(c, iconX).FontSize(11).TextColor(t.Accent) })
+								if x.Clicked() {
+									ob.agentMode = ""
+								}
+							})
+						}
+						if hasBoardSel {
+							chipLabel := fmt.Sprintf(i18n.T("已选 %d 个白板元素"), len(boardSelNodes))
+							if len(boardSelNodes) == 1 {
+								chipLabel = boardSelNodes[0].label
+							}
+							ui.Row(c.Key("board-sel-chip")).Height(24).Padding(0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
+								Background(t.Text.Alpha(0.05)).Children(func() {
+								ui.Icon(c, iconWhiteboard).FontSize(12).TextColor(t.Accent).Shrink(0)
+								tooltipIfTruncated(ui.Text(c, chipLabel).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(160), chipLabel)
+							})
+						}
 						if docRel != "" {
 							docTitle := vault.Title(path.Base(docRel))
 							ui.Row(c.Key("scope-doc")).Height(24).Padding(0, 4, 0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
@@ -219,7 +266,12 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				})
 			}
 			svc := c.Services()
-			in := ui.TextAreaBase(c.Key("qa-question"), &ob.input).Lines(1, 6).MinHeight(24).FontSize(14).Padding(4, 0).Label(i18n.T("问题")).Placeholder(i18n.T("发送消息，或拖入附件")).OnTextKey(func(key ui.TextKey) bool {
+			in := ui.TextAreaBase(c.Key("qa-question"), &ob.input).Lines(1, 6).MinHeight(24).FontSize(14).Padding(4, 0).Label(i18n.T("问题")).Placeholder(i18n.T("发送消息，输入 / 指令或 @ 引用，或拖入附件")).OnTextKey(func(key ui.TextKey) bool {
+				if key.Key == ui.KeyEscape && (ob.slashOpen || ob.mentionOpen) {
+					ob.slashOpen = false
+					ob.mentionOpen = false
+					return true
+				}
 				if key.Key != ui.KeyEnter || key.Mods != 0 {
 					return false
 				}
@@ -243,12 +295,25 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				}
 				return false
 			})
+			if in.Changed() {
+				if strings.HasPrefix(ob.input, "/") && !strings.ContainsAny(ob.input, " \t\n") {
+					ob.slashOpen = true
+					ob.mentionOpen = false
+				} else if ob.slashOpen && (!strings.HasPrefix(ob.input, "/") || strings.ContainsAny(ob.input, " \t\n")) {
+					ob.slashOpen = false
+				}
+				if strings.HasSuffix(ob.input, "@") {
+					ob.mentionOpen = true
+					ob.mentionQuery = ""
+					ob.slashOpen = false
+				}
+			}
 			if ob.focusInput {
 				ob.focusInput = false
 				in.Focus()
 			}
-			ui.Row(c.Key("composer-toolbar")).Gap(8).AlignItems(ui.Center).Children(func() {
-				iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(28, 28).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+			ui.Row(c.Key("composer-toolbar")).Gap(4).AlignItems(ui.Center).Children(func() {
+				iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(26, 26).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
 					if m.Item(i18n.T("添加附件")).Chosen() {
 						ob.pickOneBotAttachments()
 					}
@@ -295,14 +360,31 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					busy = true
 				}
 				ctxCleared := len(s.turns) == 0 || s.turns[len(s.turns)-1].contextBreakAfter
-				if iconButton(c, "qa-clear-context", iconEraser, i18n.T("清除上下文"), i18n.T("清除上下文（保留上方记录，重新开始对话）"), busy || ctxCleared).Size(28, 28).Clicked() {
+				if !ctxCleared && iconButton(c, "qa-clear-context", iconEraser, i18n.T("清除上下文"), i18n.T("清除上下文（保留上方记录，重新开始对话）"), busy).Size(24, 24).Clicked() {
 					ob.clearOneBotContext(s.spaceID)
 				}
+				mentionBtn := iconButton(c, "qa-mention-btn", iconAtSign, i18n.T("引用文档或节点"), i18n.T("引用文档、白板节点或其他空间 (@)"), false).Size(24, 24)
+				if ob.mentionOpen {
+					mentionBtn.Background(t.Accent.Alpha(0.12)).TextColor(t.Accent)
+				}
+				if mentionBtn.Clicked() {
+					ob.mentionOpen = !ob.mentionOpen
+					ob.mentionQuery = ""
+					ob.slashOpen = false
+				}
+				slashBtn := iconButton(c, "qa-slash-btn", iconSlashCmd, i18n.T("快捷指令"), i18n.T("快捷指令 (/)"), false).Size(24, 24)
+				if ob.slashOpen {
+					slashBtn.Background(t.Accent.Alpha(0.12)).TextColor(t.Accent)
+				}
+				if slashBtn.Clicked() {
+					ob.slashOpen = !ob.slashOpen
+					ob.mentionOpen = false
+				}
 				ob.oneBotCompactModel(c)
-				ui.Spacer(c)
+				ui.Spacer(c).MinWidth(0)
 				ob.oneBotContextMeter(c, s, busy, ctxCleared)
-				sendDisabled := strings.TrimSpace(ob.input) == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0)
-				if busy {
+				hasDraft := strings.TrimSpace(ob.input) != "" || (!ob.editMode && (len(ob.attachments) > 0 || len(ob.quotes) > 0))
+				if busy && !hasDraft {
 					if qaRoundButton(c, "qa-stop", iconStop, i18n.T("停止"), false).Clicked() {
 						if task := ob.editTask; task != nil && (task.Running || task.Applying) {
 							ob.stopOneBotEdit()
@@ -310,7 +392,11 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 							ob.stopQA()
 						}
 					}
-				} else if qaRoundButton(c, "qa-send", iconArrowUp, i18n.T("发送 (Enter)"), sendDisabled).Clicked() {
+				} else if busy && hasDraft && !ob.editMode {
+					if qaRoundButton(c, "qa-queue-send", iconArrowUp, i18n.T("加入发送队列 (Enter)"), false).Clicked() {
+						ob.askQA()
+					}
+				} else if qaRoundButton(c, "qa-send", iconArrowUp, i18n.T("发送 (Enter)"), !hasDraft).Clicked() {
 					ob.askQA()
 				}
 			})
@@ -400,9 +486,9 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 			}
 		}
 	}
-	b := ui.Row(c.Key("onebot-model")).Height(26).Padding(0, 10).Gap(6).Radius(8).
+	b := ui.Row(c.Key("onebot-model")).Height(26).Padding(0, 6).Gap(4).Radius(8).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
-		MinWidth(0).Shrink(1).Label(i18n.T("选择模型"))
+		MinWidth(72).Shrink(1).Label(i18n.T("选择模型"))
 	ink := t.TextMuted
 	if ob.modelPickerOpen {
 		b.Background(t.Accent.Alpha(0.12))

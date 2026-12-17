@@ -214,11 +214,14 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		}
 		dotCol := pal.muted.Alpha(0.45)
 		color := pal.muted
+		stale := !running && !failed && n.Stale && len(n.Outputs) > 0
 		switch {
 		case failed:
 			dotCol, color = pal.danger, pal.danger
 		case running:
 			dotCol, color = pal.accent, pal.accent
+		case stale:
+			dotCol, color = pal.warning, pal.warning
 		case n.Output() != nil:
 			dotCol = pal.success
 		}
@@ -232,14 +235,20 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	})
 
 	border, bw := pal.border, float32(1)
+	stale := !running && !failed && n.Stale && len(n.Outputs) > 0
 	switch {
 	case failed:
 		border, bw = pal.danger, 1.5
 	case b.Selected[e.ID] || running:
 		border, bw = pal.accent, 1.5
+		if stale && !running {
+			border = pal.warning
+		}
 		// Soft restrained focus ring replaces the harsh heavy electric outline.
 		halo := ui.Rect{X: -2, Y: -2, W: w + 4, H: h + 4}
-		p.Stroke(halo, pal.accent.Alpha(0.16), aiCardRadius+2, 3)
+		p.Stroke(halo, border.Alpha(0.16), aiCardRadius+2, 3)
+	case stale:
+		border, bw = pal.warning, 1.5
 	}
 	if zoom < 1 {
 		zScale := max(float32(0.2), zoom)
@@ -1144,10 +1153,23 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
 		Focusable().Disabled(disabled).
 		Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
+	stale := n.Stale && len(n.Outputs) > 0
 	ink := pal.secondary
+	btnLabel := i18n.T("运行")
+	if stale {
+		btnLabel = i18n.T("重新生成")
+		btn.Tooltip(i18n.T("上游已更新，点击重新生成"))
+		btn.Background(pal.warningSoft)
+		ink = pal.warning
+	}
 	if btn.Hovered() || btn.FocusVisible() {
-		btn.Background(pal.accentSoft)
-		ink = pal.accent
+		if stale {
+			btn.Background(pal.warning.Alpha(0.22))
+			ink = pal.warning
+		} else {
+			btn.Background(pal.accentSoft)
+			ink = pal.accent
+		}
 	} else if disabled {
 		ink = pal.muted.Alpha(0.45)
 	}
@@ -1155,7 +1177,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		if icon := boardIcon("player-play"); icon != nil {
 			boardScaledIcon(c, icon, 13, ink, iconScale)
 		}
-		ui.Text(c, i18n.T("运行")).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
+		ui.Text(c, btnLabel).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
 	})
 	if btn.Clicked() {
 		b.selectIDs([]string{id})
@@ -1338,8 +1360,8 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 	}
 }
 
-// aiPickerMenu offers the nodes a link dropped on empty canvas can feed or
-// come from.
+// aiPickerMenu offers the nodes a link dropped on empty canvas or a port
+// click can feed or come from, adapted from OpenTV's QuickConnectMenu (Apache-2.0).
 func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 	s := b.aiState()
 	pk := s.picker
@@ -1351,29 +1373,54 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 		return
 	}
 	x, y, _, _ := b.canvasRect(pk.at[0], pk.at[1], 0, 0)
+	const menuW = float32(220)
 	left := x + 8
 	if pk.to != "" {
-		left = max(8, x-212)
+		left = x - menuW - 8
+	}
+	if b.lastRect.W > 0 {
+		left = max(8, min(left, b.lastRect.W-menuW-8))
+	} else {
+		left = max(8, left)
+	}
+	roles := aiPickerRoles(pk)
+	estH := float32(48 + min(len(roles), 8)*38 + 40)
+	top := y
+	if b.lastRect.H > 0 {
+		top = max(56, min(y, b.lastRect.H-estH-16))
+	}
+	title := i18n.T("接入新节点")
+	if pk.portClick {
+		if pk.from != "" {
+			title = i18n.T("引用此输出创建下游")
+		} else {
+			title = i18n.T("添加上游输入节点")
+		}
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Column(c.Key("board-ai-picker")).Absolute().Left(left).Top(y).Width(204).Padding(12).Gap(4), st).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
-		ui.Box(c).Padding(4, 8, 8, 8).Children(func() {
-			boardSectionLabel(c, st, i18n.T("接入新节点"))
+	boardSurface(ui.Column(c.Key("board-ai-picker")).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(max(180, b.lastRect.H-80)).Padding(12).Gap(4), st).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
+		ui.Row(c).WidthPercent(100).Padding(4, 8, 8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Box(c).Size(6, 6).Radius(3).Background(aiTypeColor(pk.typ, o.Theme.Dark)).Shrink(0)
+			boardSectionLabel(c, st, title)
 		})
-		for _, role := range aiPickerRoles(pk) {
-			label := i18n.T(aiRoleNames[role])
-			row := ui.ButtonBase(c.Key("pick-"+string(role))).WidthPercent(100).Padding(8, 12).Gap(12).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
-			if row.Hovered() {
-				row.Background(st.hover)
-			}
-			row.Children(func() {
-				aiItemBadge(c, aiRoleIcons[role], aiRoleTone(role), o.Theme.Dark)
-				ui.Text(c, label).FontSize(13).TextColor(st.text)
+		ui.Scroll(c.Key("board-ai-picker-list")).MinHeight(0).MaxHeight(300).PaddingEnd(scrollbarGutter).Children(func() {
+			ui.Column(c).Gap(2).Children(func() {
+				for _, role := range roles {
+					label := i18n.T(aiRoleNames[role])
+					row := ui.ButtonBase(c.Key("pick-"+string(role))).WidthPercent(100).Padding(6, 10).Gap(10).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
+					if row.Hovered() {
+						row.Background(st.hover)
+					}
+					row.Children(func() {
+						aiItemBadge(c, aiRoleIcons[role], aiRoleTone(role), o.Theme.Dark)
+						ui.Text(c, label).FontSize(13).TextColor(st.text).SingleLine().Grow(1).MinWidth(0)
+					})
+					if row.Clicked() {
+						b.pickAINode(role, o)
+					}
+				}
 			})
-			if row.Clicked() {
-				b.pickAINode(role, o)
-			}
-		}
+		})
 		if boardFlatButton(c, "pick-cancel", i18n.T("取消"), false, st).WidthPercent(100).Height(28).Clicked() {
 			s.picker = nil
 		}

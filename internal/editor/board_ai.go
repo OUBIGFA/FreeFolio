@@ -208,7 +208,9 @@ type boardAINodeBuffer struct {
 
 type boardAIState struct {
 	bar, barFocus bool
+	barTab        int // 0: add node catalog, 1: active canvas node list (OpenTV NodeListDrawer)
 	query         string
+	listQuery     string
 	runs          map[string]*boardAIRun
 	// batches are the runs in progress by their sequence number, each with
 	// its own nodes, so nodes of different runs, as image nodes of several
@@ -460,10 +462,15 @@ func (b *Board) updateAINode(o BoardOptions, id string, fn func(*whiteboard.AINo
 	// Cached nodes must remain immutable: undo can restore their revision and
 	// reuse them without reparsing. Scalar model controls edit a detached map.
 	next.Params.Native = maps.Clone(n.Params.Native)
+	beforeHash := whiteboard.AIHash(n, nil)
+	beforeCurrent := n.Current
 	b.edit(o, func() {
 		fn(&next)
 		growAIImageGallery(e, &next)
 		b.err = whiteboard.SetAINode(e, &next)
+		if whiteboard.AIHash(&next, nil) != beforeHash || next.Current != beforeCurrent {
+			b.Scene.MarkAIDownstreamStale([]string{id}, false, "上游节点已修改")
+		}
 	})
 }
 
@@ -1411,8 +1418,12 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 		return
 	case res.cached:
 		r.status = "cached"
-		if n := b.aiNode(b.Scene.ElementByID(id)); n != nil && n.Error != "" {
-			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Error = "" })
+		if n := b.aiNode(b.Scene.ElementByID(id)); n != nil && (n.Error != "" || n.Stale) {
+			b.updateAINode(o, id, func(n *whiteboard.AINode) {
+				n.Error = ""
+				n.Stale = false
+				n.StaleReason = ""
+			})
 		}
 		return
 	}
@@ -1429,6 +1440,7 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 	n.Outputs = slices.Clone(n.Outputs)
 	n.AddOutputs(outs)
 	n.InputHash, n.Error = res.hash, ""
+	n.Stale, n.StaleReason = false, ""
 	n.Task3D = nil
 	b.edit(o, func() {
 		growAIImageGallery(e, &n)
@@ -1436,6 +1448,7 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 		if n.Role == whiteboard.AIText && res.text != "" {
 			b.writeAIText(e, &n, res.text)
 		}
+		b.Scene.MarkAIDownstreamStale([]string{id}, false, "上游输出已更新")
 	})
 	if n.Params.AutoSpread && len(n.BatchImages()) > 0 {
 		// A separate step: undo takes the spread pictures back first and
@@ -1667,7 +1680,46 @@ func (b *Board) editAINode(o BoardOptions, id string, fn func(*whiteboard.AINode
 		b.err = err
 		return
 	}
+	b.Scene.MarkAIDownstreamStale([]string{id}, false, "上游节点已修改")
 	b.changed(o)
+}
+
+// RunAIDownstream runs id and all downstream AI nodes reachable from it in
+// topological order. Adapted from OpenTV's runFromNode (Apache-2.0).
+func (b *Board) RunAIDownstream(id string, force bool, o BoardOptions) {
+	if id == "" {
+		return
+	}
+	targets := append([]string{id}, b.Scene.AIDownstream([]string{id})...)
+	b.RunAI(targets, false, force, o)
+}
+
+// RunAIStale re-runs every stale AI node on the board with its current inputs.
+func (b *Board) RunAIStale(o BoardOptions) {
+	stale := b.Scene.AIStaleNodeIDs()
+	if len(stale) == 0 {
+		return
+	}
+	b.RunAI(stale, false, false, o)
+}
+
+// BranchAINode duplicates an AI node right beneath it while preserving all
+// incoming links for A/B parameter or model comparison (OpenTV branchNode).
+func (b *Board) BranchAINode(id string, o BoardOptions) string {
+	if b.ReadOnly {
+		return ""
+	}
+	var created *whiteboard.Element
+	b.edit(o, func() {
+		created = b.Scene.AIBranchNode(id, i18n.T("分支"))
+		if created != nil {
+			b.selectIDs([]string{created.ID})
+		}
+	})
+	if created == nil {
+		return ""
+	}
+	return created.ID
 }
 
 // ImportCanvas adds a JSON Canvas file's nodes and edges to the board.
