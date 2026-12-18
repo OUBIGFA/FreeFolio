@@ -18,6 +18,7 @@ type pdfMarkup struct {
 	color int
 	text  string
 	focus bool
+	clip  *pdfedit.Mark
 	drag  *pdfedit.Mark
 	marks []pdfedit.Mark
 	count int
@@ -93,6 +94,9 @@ func (v *PDFViewer) markupBar(c *ui.Context, root ui.Element, opts PDFOptions, t
 				tool(pdfedit.Square, boardIcon("rectangle"), i18n.T("矩形"))
 				tool(pdfedit.Ink, boardIcon("freedraw"), i18n.T("画笔"))
 				tool(pdfedit.FreeText, boardIcon("text"), i18n.T("添加文字"))
+				if opts.Excerpt != nil {
+					tool("excerpt", iconFileDoc, i18n.T("框选摘录"))
+				}
 			})
 			ui.Row(c.Key("colors")).Gap(4).Children(func() {
 				for i, col := range pdfMarkColors {
@@ -202,6 +206,10 @@ func (v *PDFViewer) markupInput(ev ui.InputEvent) bool {
 			} else if math.Abs(start.X-p.X)*float64(r.W) < 3 || math.Abs(start.Y-p.Y)*float64(r.H) < 3 {
 				return true
 			}
+			if m.Kind == "excerpt" {
+				s.clip = m
+				return true
+			}
 			s.marks = append(s.marks[:s.count], *m)
 			s.count++
 		}
@@ -260,7 +268,7 @@ func paintPDFMark(p *ui.Painter, m pdfedit.Mark, r ui.Rect, scale float32) {
 	switch m.Kind {
 	case pdfedit.Highlight:
 		p.Fill(box, color.Alpha(.42), 0)
-	case pdfedit.Square:
+	case pdfedit.Square, "excerpt":
 		p.Stroke(box, color, 0, 2*scale)
 	case pdfedit.Underline, pdfedit.StrikeOut:
 		y := box.Y + .9*box.H
@@ -274,4 +282,9 @@ func paintPDFMark(p *ui.Painter, m pdfedit.Mark, r ui.Rect, scale float32) {
 		factor := min(box.W/max(w, 1), box.H/max(h, 30))
 		paintScaledTextLayout(p, layout, box.X, box.Y+(box.H-h*factor)/2, color, 1/factor)
 	}
+}
+
+func excerptBounds(m *pdfedit.Mark) ui.Rect {
+	a, b := m.Points[0], m.Points[1]
+	return ui.Rect{X: float32(min(a.X, b.X)), Y: float32(min(a.Y, b.Y)), W: float32(math.Abs(a.X - b.X)), H: float32(math.Abs(a.Y - b.Y))}
 }

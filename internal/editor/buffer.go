@@ -23,6 +23,7 @@ type Buffer struct {
 	textVersion uint64
 	textLength  int
 	textKnown   bool
+	markAtCaret bool
 	mark        *ui.TextInputRange
 	composition *document.Snapshot
 	leafComp    *leafComposition
@@ -208,6 +209,11 @@ func (b *Buffer) SetMarkedText(r *ui.TextInputRange, text string, selected ui.Te
 	}
 	if r != nil {
 		target = b.validRange(*r)
+	}
+	if b.mark == nil {
+		b.markAtCaret = b.Anchor == b.Caret && target.Start == b.Caret && target.End == b.Caret
+	} else if target != *b.mark {
+		b.markAtCaret = false
 	}
 	handledInLeaf := false
 	if b.composition == nil {

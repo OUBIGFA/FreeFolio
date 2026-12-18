@@ -13,6 +13,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -34,16 +35,17 @@ const autosaveDelay = 700 * time.Millisecond
 
 // document owns a rich model, its persisted baseline and export preview.
 type document struct {
-	localizingImages bool
-	board            *editor.Board
-	boardOverlay     *document
-	boardLoading     bool
-	boardGen         uint64
-	boardCheck       uint64
-	boardBase        [32]byte
-	boardDigestRev   uint64
-	boardDigestKnown bool
-	boardDigestValue [32]byte
+	splitInitialized, readingRestored bool
+	localizingImages                  bool
+	board                             *editor.Board
+	boardOverlay                      *document
+	boardLoading                      bool
+	boardGen                          uint64
+	boardCheck                        uint64
+	boardBase                         [32]byte
+	boardDigestRev                    uint64
+	boardDigestKnown                  bool
+	boardDigestValue                  [32]byte
 	// PDF edits use the dedicated binary writer, never the text editor.
 	pdf *editor.PDFViewer
 	// srcFile is set for a source file (code, configuration, data): how it
@@ -123,6 +125,7 @@ type document struct {
 	sourcePlain         string
 	sourcePlainVer      uint64
 	sourcePlainKnown    bool
+	sourceMoveOp        int
 	sourceTabOp         int
 	sourceFind          sourceFindState
 	sourceHighlight     *editor.SourceHighlightCache
@@ -151,6 +154,7 @@ type document struct {
 	saving   bool
 	saveDone chan asyncSaveResult
 	// Async image decode cache keyed by document-relative URL.
+	imgClock  uint64
 	imgCache  map[string]cachedImage
 	imgProbes map[string]editor.ImageResource
 	// plain is the text search sees, for plainRev (search.go).
@@ -607,6 +611,7 @@ type asyncSaveResult struct {
 }
 
 type cachedImage struct {
+	lastUsed       uint64
 	pixelsReleased bool
 	modNano        int64
 	size           int64
@@ -680,7 +685,19 @@ func (d *document) toggleMode() {
 		}
 	} else if d.previewScroll.MaxY > 0 && (d.previewEnteredY < 0 || abs32Doc(d.previewScroll.Y-d.previewEnteredY) > 4) {
 		frac := min(max(d.previewScroll.Y/d.previewScroll.MaxY, 0), 1)
-		if id := markdownBlockAtFraction(doc, d.preview, frac); id != "" {
+		id := ""
+		if d.sourceLines.Count() > 0 && len(doc.Blocks) > 0 {
+			lines := sourceBlockLines(d.preview, editor.MarkdownBlockSourceOffsets(doc, d.preview))
+			at := sourceLineAt(&d.sourceLines, max(0, d.previewScroll.Y-14))
+			if len(lines) > 0 {
+				i := max(0, sort.Search(len(lines), func(i int) bool { return lines[i] > at })-1)
+				id = doc.Blocks[min(i, len(doc.Blocks)-1)].ID
+			}
+		}
+		if id == "" {
+			id = markdownBlockAtFraction(doc, d.preview, frac)
+		}
+		if id != "" {
 			d.ed.ScrollToBlock(id)
 		}
 	}
@@ -1925,3 +1942,112 @@ func decodeLocalImageThumb(full string) editor.ImageResource {
 
 var imageDecodeSem = make(chan struct{}, 4)
 var activeImageDecodes atomic.Int32
+
+const (
+	maxResidentDocImages = 16
+	maxDocBitmapBytes    = 32 << 20
+)
+
+func bitmapBytes(r editor.ImageResource) int64 {
+	size := func(b *ui.Bitmap) int64 {
+		if b == nil {
+			return 0
+		}
+		w, h := b.Size()
+		return int64(w) * int64(h) * 4
+	}
+	n := size(r.Bitmap)
+	for _, frame := range r.Frames {
+		if frame != r.Bitmap {
+			n += size(frame)
+		}
+	}
+	return n
+}
+
+func (d *document) trimImages(keep map[string]bool) []string {
+	if d == nil || len(d.imgCache) == 0 {
+		return nil
+	}
+	d.imgClock++
+	var rasterBytes int64
+	for u, c := range d.imgCache {
+		rasterBytes += bitmapBytes(c.resource)
+		if keep[u] {
+			c.lastUsed = d.imgClock
+			d.imgCache[u] = c
+		}
+	}
+	if len(d.imgCache) <= maxResidentDocImages && rasterBytes <= maxDocBitmapBytes {
+		return nil
+	}
+	type cand struct {
+		url      string
+		lastUsed uint64
+	}
+	var cands []cand
+	for u, c := range d.imgCache {
+		// The preloaded viewport may exceed the budget. Evicting any of
+		// those pictures would immediately schedule another decode.
+		if c.loading || keep[u] {
+			continue
+		}
+		cands = append(cands, cand{url: u, lastUsed: c.lastUsed})
+	}
+	slices.SortFunc(cands, func(a, b cand) int {
+		if a.lastUsed < b.lastUsed {
+			return -1
+		}
+		if a.lastUsed > b.lastUsed {
+			return 1
+		}
+		return strings.Compare(a.url, b.url)
+	})
+	var evicted []string
+	for _, c := range cands {
+		// Keep recently scrolled-off small images warm unless over budget.
+		if rasterBytes <= maxDocBitmapBytes && len(d.imgCache) <= maxResidentDocImages {
+			break
+		}
+		rasterBytes -= bitmapBytes(d.imgCache[c.url].resource)
+		delete(d.imgCache, c.url)
+		evicted = append(evicted, c.url)
+	}
+	return evicted
+}
+
+func (d *document) maintainRendering(visible bool) {
+	if !visible {
+		d.ed.SuspendRendering()
+		d.sourcePreviewEd.SuspendRendering()
+		for url, c := range d.imgCache {
+			if !c.loading {
+				delete(d.imgCache, url)
+			}
+		}
+		return
+	}
+	if len(d.imgCache) == 0 {
+		return
+	}
+	if len(d.imgCache) <= maxResidentDocImages {
+		var bytes int64
+		for _, c := range d.imgCache {
+			bytes += bitmapBytes(c.resource)
+		}
+		if bytes <= maxDocBitmapBytes {
+			return
+		}
+	}
+	keep := make(map[string]bool)
+	d.ed.VisibleImages(keep)
+	d.sourcePreviewEd.VisibleImages(keep)
+	for _, url := range d.trimImages(keep) {
+		if d.ed != nil {
+			d.ed.InvalidateImage(url)
+		}
+		if d.sourcePreviewEd != nil {
+			d.sourcePreviewEd.InvalidateImage(url)
+		}
+	}
+}

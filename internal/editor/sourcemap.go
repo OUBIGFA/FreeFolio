@@ -2,6 +2,7 @@ package editor
 
 import (
 	"sort"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
@@ -14,7 +15,7 @@ func sourcePositions(doc *document.Document, source string) []int {
 		return nil
 	}
 	parsed := parseMarkdownSource(source)
-	body, _, _, _, _, _, _ := splitFrontmatter(source)
+	body, _, _, _, _, _, _, _, _ := splitFrontmatter(source)
 	base := len(source) - len(body)
 	positions := make([]int, len(doc.Blocks))
 	last := base
@@ -119,4 +120,154 @@ func (e *Editor) handleBand(j int) (top, bottom float32) {
 		bottom = e.indexedHandle(j + 1).top
 	}
 	return top, bottom
+}
+
+func expandQuoteLineStart(text string, quoteStart, childStart int) int {
+	if childStart <= quoteStart || childStart > len(text) {
+		return childStart
+	}
+	lineStart := childStart
+	for lineStart > quoteStart && text[lineStart-1] != '\n' {
+		lineStart--
+	}
+	for i := lineStart; i < childStart; i++ {
+		if text[i] != ' ' && text[i] != '\t' && text[i] != '>' {
+			return childStart
+		}
+	}
+	return lineStart
+}
+
+func blankLineByteOffsets(text string, from, to, skipNewlines, count int) []int {
+	if count <= 0 {
+		return nil
+	}
+	from = min(max(from, 0), len(text))
+	to = min(max(to, from), len(text))
+	offs := make([]int, 0, count)
+	lineStart := from
+	seen := 0
+	for i := from; i < to; i++ {
+		if text[i] == '\n' {
+			seen++
+			if seen > skipNewlines && len(offs) < count {
+				offs = append(offs, lineStart)
+			}
+			lineStart = i + 1
+		}
+	}
+	for len(offs) < count {
+		offs = append(offs, min(lineStart, to))
+	}
+	return offs
+}
+
+func recordHTMLBlockSpans(blockSpans map[*document.Block][2]int, hbs []*document.Block, text string, start, end int) {
+	if len(hbs) == 0 {
+		return
+	}
+	start = min(max(start, 0), len(text))
+	end = min(max(end, start), len(text))
+	if len(hbs) == 1 {
+		blockSpans[hbs[0]] = [2]int{start, end}
+		if hbs[0].Kind == "table" {
+			recordHTMLTableSpans(blockSpans, hbs[0], text, start, end)
+		}
+		return
+	}
+	cursor := start
+	for i, hb := range hbs {
+		blkStart := cursor
+		needle := firstLineNeedle(hb.Text())
+		if needle != "" && cursor < end {
+			if pos := strings.Index(text[cursor:end], needle); pos >= 0 {
+				found := cursor + pos
+				lineStart := found
+				for lineStart > cursor && text[lineStart-1] != '\n' {
+					lineStart--
+				}
+				blkStart = lineStart
+				cursor = found + len(needle)
+			}
+		}
+		if i > 0 {
+			if prev, ok := blockSpans[hbs[i-1]]; ok && blkStart > prev[0] {
+				blockSpans[hbs[i-1]] = [2]int{prev[0], blkStart}
+			}
+		}
+		blockSpans[hb] = [2]int{blkStart, end}
+		if hb.Kind == "table" {
+			recordHTMLTableSpans(blockSpans, hb, text, blkStart, end)
+		}
+	}
+}
+
+func recordHTMLTableSpans(blockSpans map[*document.Block][2]int, tbl *document.Block, text string, start, end int) {
+	if tbl == nil || start >= end {
+		return
+	}
+	lower := strings.ToLower(text[start:end])
+	rowPos := 0
+	for _, tr := range tbl.Children {
+		idx := strings.Index(lower[rowPos:], "<tr")
+		if idx < 0 {
+			break
+		}
+		rStart := rowPos + idx
+		rClose := strings.Index(lower[rStart:], "</tr>")
+		rEnd := len(lower)
+		if rClose >= 0 {
+			rEnd = rStart + rClose + len("</tr>")
+		}
+		blockSpans[tr] = [2]int{start + rStart, start + rEnd}
+		cellPos := rStart
+		for _, td := range tr.Children {
+			tdIdx := strings.Index(lower[cellPos:rEnd], "<td")
+			thIdx := strings.Index(lower[cellPos:rEnd], "<th")
+			cIdx := -1
+			switch {
+			case tdIdx >= 0 && thIdx >= 0:
+				cIdx = min(tdIdx, thIdx)
+			case tdIdx >= 0:
+				cIdx = tdIdx
+			case thIdx >= 0:
+				cIdx = thIdx
+			}
+			if cIdx < 0 {
+				break
+			}
+			tagStart := cellPos + cIdx
+			tagClose := strings.IndexByte(lower[tagStart:rEnd], '>')
+			if tagClose < 0 {
+				break
+			}
+			cStart := tagStart + tagClose + 1
+			cEnd := rEnd
+			if closeTD := strings.Index(lower[cStart:rEnd], "</t"); closeTD >= 0 {
+				cEnd = cStart + closeTD
+			}
+			blockSpans[td] = [2]int{start + cStart, start + cEnd}
+			cellPos = cEnd
+		}
+		rowPos = rEnd
+	}
+}
+
+func firstLineNeedle(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	if i := strings.IndexAny(s, "\r\n\u2028"); i >= 0 {
+		s = strings.TrimSpace(s[:i])
+	}
+	if len(s) > 48 {
+		// Trim cleanly on a UTF-8 rune boundary.
+		cut := 48
+		for cut > 0 && !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
+	return s
 }

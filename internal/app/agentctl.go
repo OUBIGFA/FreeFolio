@@ -121,6 +121,8 @@ func (a *App) dispatchControl(req ControlRequest) (any, error) {
 		return a.ctlDocList(req.Params)
 	case "doc.search":
 		return a.ctlDocSearch(req.Params)
+	case "doc.comments":
+		return a.knowledge.control(req.Params, a.resolveTargetSpace, a.readMarkdownForControl)
 	case "doc.read":
 		return a.ctlDocRead(req.Params)
 	case "doc.create":

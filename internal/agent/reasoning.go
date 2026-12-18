@@ -1,0 +1,98 @@
+package agent
+
+import (
+	"slices"
+	"strings"
+)
+
+// ReasoningChoices follows OpenCode's protocol variants (packages/core/src/variant.ts).
+// The account or catalogue has priority. Empty selects provider defaults.
+func ReasoningChoices(protocol, vendor, model string, c Capabilities) []string {
+	if c.Reasoning == Unsupported || protocol == Media || model == "" {
+		return nil
+	}
+	values := []string{""}
+	for _, v := range c.Efforts {
+		switch v {
+		case "default", "":
+			continue
+		case "none", "disabled":
+			v = "off"
+		}
+		if !slices.Contains(values, v) {
+			values = append(values, v)
+		}
+	}
+	if len(values) > 1 {
+		return values
+	}
+	id := strings.ToLower(model)
+	if protocol == ChatGPT || c.Reasoning != Supported {
+		return nil
+	}
+	switch protocol {
+	case Gemini:
+		switch {
+		case strings.Contains(id, "gemini-3.1-pro"):
+			return []string{"", "low", "medium", "high"}
+		case strings.Contains(id, "gemini-3-pro"):
+			return []string{"", "low", "high"}
+		case strings.Contains(id, "gemini-3") && strings.Contains(id, "flash"):
+			return []string{"", "minimal", "low", "medium", "high"}
+		case strings.Contains(id, "gemini-2.5-flash"):
+			return []string{"", "off", "on"}
+		}
+	case Anthropic:
+		if strings.Contains(id, "opus-4-6") || strings.Contains(id, "opus-4.6") {
+			return []string{"", "off", "low", "medium", "high", "max"}
+		}
+		if strings.Contains(id, "sonnet-4-6") || strings.Contains(id, "sonnet-4.6") {
+			return []string{"", "off", "low", "medium", "high"}
+		}
+		if strings.Contains(id, "claude-3-7") || strings.Contains(id, "claude-3.7") || strings.Contains(id, "claude-sonnet-4") || strings.Contains(id, "claude-haiku-4") || strings.Contains(id, "claude-opus-4") {
+			return []string{"", "off", "on"}
+		}
+	case Ollama:
+		if strings.Contains(id, "gpt-oss") {
+			return []string{"", "low", "medium", "high"}
+		}
+		return []string{"", "off", "on"}
+	case Responses, Chat:
+		if vendor == "deepseek" && strings.Contains(id, "deepseek-v4") {
+			return []string{"", "off", "high", "max"}
+		}
+		if vendor == "openrouter" {
+			return []string{"", "off", "low", "medium", "high"}
+		}
+		if vendor == "openai" || protocol == Responses {
+			switch {
+			case strings.Contains(id, "codex") || strings.Contains(id, "pro"):
+				return nil
+			case strings.HasPrefix(id, "gpt-5.1"):
+				return []string{"", "off", "low", "medium", "high"}
+			case strings.HasPrefix(id, "gpt-5."):
+				return []string{"", "off", "low", "medium", "high", "xhigh"}
+			case id == "gpt-5" || id == "gpt-5-mini" || id == "gpt-5-nano":
+				return []string{"", "minimal", "low", "medium", "high"}
+			case strings.HasPrefix(id, "o3") || strings.HasPrefix(id, "o4-mini"):
+				return []string{"", "low", "medium", "high"}
+			}
+		}
+	}
+	return nil
+}
+
+// A connection can serve several models with different advertised levels.
+func (s *Settings) MatchReasoning() {
+	if s.Parameters.Reasoning == "" {
+		return
+	}
+	choices := ReasoningChoices(s.Protocol, s.Vendor, s.Model, s.Capabilities)
+	if s.Parameters.Reasoning == "none" {
+		s.Parameters.Reasoning = "off"
+	}
+	if !slices.Contains(choices, s.Parameters.Reasoning) {
+		s.Parameters.Reasoning = ""
+		s.Parameters.ThinkingBudget = 0
+	}
+}

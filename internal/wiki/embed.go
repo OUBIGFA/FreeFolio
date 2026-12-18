@@ -120,3 +120,29 @@ func OpenWithEmbed(text string) (start int, typed string, embed bool, ok bool) {
 // RenameTag renames the tag from, ignoring case, to to in text, and the
 // tags under it with it: #工作/2026 follows #工作. A tag named to already
 // is where from merges.
+
+const cardEmbedPrefix = "卡片/"
+
+func IsCardEmbedRef(raw string) bool {
+	_, ok := ParseCardRef(raw)
+	return ok
+}
+
+func ParseCardRef(raw string) (target string, ok bool) {
+	ref, _, _ := strings.Cut(strings.TrimSpace(raw), "|")
+	if strings.ContainsRune(ref, '#') {
+		return "", false
+	}
+	target = strings.TrimSpace(ref)
+	if target == "" || strings.ContainsAny(target, "[]\r\n\x00:") {
+		return "", false
+	}
+	norm := strings.TrimPrefix(strings.ReplaceAll(target, `\`, "/"), "/")
+	if !strings.HasPrefix(norm, cardEmbedPrefix) || len(norm) <= len(cardEmbedPrefix) || isNonNoteEmbedTarget(norm) {
+		return "", false
+	}
+	// Decode only characters escaped by card filenames. A percent-encoded
+	// slash never changes the directory being referenced.
+	target = strings.NewReplacer("%23", "#", "%5B", "[", "%5D", "]", "%7C", "|", "%25", "%").Replace(target)
+	return target, true
+}

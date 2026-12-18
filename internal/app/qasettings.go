@@ -291,23 +291,25 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 			note = i18n.T("以所选模型支持的推理强度为准")
 		}
 		settingRow(c, "reasoning", i18n.T("推理强度"), note, func() {
-			values := []string{"", "off", "minimal", "low", "medium", "high", "xhigh", "max"}
-			if m := conn.CurrentModel(); m != nil && len(m.Capabilities.Efforts) > 0 {
-				values = append([]string{"", "off"}, m.Capabilities.Efforts...)
-			}
-			// A select of named levels: the editable combobox listed a blank
-			// row for the default and the raw values, its caret in the field.
-			if !slices.Contains(values, conn.Parameters.Reasoning) {
-				values = append(values, conn.Parameters.Reasoning)
+			values := reasoningLevels(conn)
+			if len(values) < 2 {
+				ui.Text(c, i18n.T("服务默认")).FontSize(13).TextColor(c.Theme().TextMuted)
+				return
 			}
 			labels := make([]string, len(values))
 			for i, v := range values {
 				labels[i] = reasoningLabel(v)
 			}
-			current := reasoningLabel(conn.Parameters.Reasoning)
+			effort := conn.Parameters.Reasoning
+			if effort == "none" {
+				effort = "off"
+			}
+			current := labels[max(0, slices.Index(values, effort))]
+			previous := current
 			chrome.Select(c.Key("field"), &current, labels).Width(120).Label(i18n.T("推理强度"))
-			if i := slices.Index(labels, current); i >= 0 && values[i] != conn.Parameters.Reasoning {
+			if i := slices.Index(labels, current); i >= 0 && current != previous {
 				conn.Parameters.Reasoning = values[i]
+				conn.Parameters.ThinkingBudget = 0
 				ob.host.savePrefs()
 			}
 			if conn.Protocol == agent.ChatGPT {
@@ -571,7 +573,7 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 // reasoningLabel names a reasoning effort; one the list does not know
 // shows as the service calls it.
 func reasoningLabel(effort string) string {
-	if name, ok := map[string]string{"": "服务默认", "off": "关闭推理", "minimal": "最低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高"}[effort]; ok {
+	if name, ok := map[string]string{"": "服务默认", "off": "关闭推理", "on": "开启推理", "minimal": "最低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高"}[effort]; ok {
 		return i18n.T(name)
 	}
 	return effort

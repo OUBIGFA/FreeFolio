@@ -1,7 +1,10 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
+
 	"bytes"
+	"github.com/OUBIGFA/FreeFolio/internal/imagecodec"
 	"image"
 	"image/draw"
 	"image/gif"
@@ -63,4 +66,33 @@ func gifFrames(data []byte) ([]*ui.Bitmap, []time.Duration, bool) {
 		}
 	}
 	return frames, delays, true
+}
+
+// Use the same frame and pixel limits as GIF. The decoder reuses its canvas.
+func webpResource(data []byte, local bool) editor.ImageResource {
+	decoder, count, err := imagecodec.OpenWebPAnimation(data)
+	failed := editor.ImageResource{Problem: editor.ImageUnsupported, Local: local}
+	if err != nil {
+		return failed
+	}
+	res := editor.ImageResource{Local: local}
+	for i := 0; i < count; i++ {
+		frame, delay, err := decoder.NextFrame()
+		if err != nil {
+			return failed
+		}
+		shot := image.NewRGBA(frame.Bounds())
+		copy(shot.Pix, frame.Pix)
+		bmp := ui.NewBitmap(shot)
+		if i == 0 {
+			res.Bitmap = bmp
+			res.Width, res.Height = bmp.Size()
+			if count < 2 || count > gifMaxFrames || int64(res.Width)*int64(res.Height)*int64(count) > gifMaxPixels {
+				return res
+			}
+		}
+		res.Frames = append(res.Frames, bmp)
+		res.Delays = append(res.Delays, max(delay, 10*time.Millisecond))
+	}
+	return res
 }

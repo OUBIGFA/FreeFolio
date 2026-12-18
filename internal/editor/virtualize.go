@@ -664,6 +664,12 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 		rect := ui.Rect{X: colEdges[sp.c], Y: rowEdges[sp.r], W: colEdges[sp.c+sp.cols] - colEdges[sp.c], H: rowEdges[sp.r+sp.rows] - rowEdges[sp.r]}
 		r := &e.rows[sp.index]
 		r.y += rect.Y + padY
+		switch sp.cell.VAlign {
+		case "middle":
+			r.y += max(0, rect.H-sp.h) / 2
+		case "bottom":
+			r.y += max(0, rect.H-sp.h)
+		}
 		r.rect = rect
 		cells = append(cells, decoration{kind: "cell", rect: rect, header: sp.r == 0, right: sp.c+sp.cols < cols, below: sp.r+sp.rows < nrows, tone: sp.cell.Background, id: sp.cell.ID, ownerID: b.ID, rowIdx: sp.r, colIdx: sp.c})
 	}
@@ -711,6 +717,9 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 		level := min(6, max(1, b.Level))
 		baseH := []float32{26, 22, 20, 18, 16, 16}[level-1]
 		m.font.Size = baseH * z
+		if number := e.layoutInputs.headingNumbers[b.ID]; number != "" {
+			m.left = headingNumberInset(number, m.font.Size)
+		}
 		m.font.LineHeight = []float32{36.4, 30.8, 28, 25.2, 26, 26}[level-1] / baseH
 		m.font.Weight = 500
 		m.top = []float32{26, 22, 20, 18, 18, 16}[level-1] * z
@@ -744,6 +753,9 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 		m.left, m.right, m.top, m.bottom = 48*z, 16*z, 16*z, 16*z+m.gap
 	case "bullet", "numbered", "task":
 		m.left = (24 + float32(b.Indent)*24) * z
+		if n, ok := e.layoutInputs.listNumbers[b.ID]; ok {
+			m.left = max(m.left, (float32(len(n.label(n.ordinal)))*11+8)*z)
+		}
 		m.bottom = 8 * z
 	case "toggle":
 		m.left = (20 + float32(b.Indent)*20) * z

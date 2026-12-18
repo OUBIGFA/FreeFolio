@@ -1,6 +1,7 @@
 package mermaid
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -22,32 +23,57 @@ type flowNode struct {
 	shape    ShapeKind
 	subgraph int // -1 if top-level
 	rank     int
+	order    int
 	x, y     float32
 	w, h     float32
 	labelW   float32
 	labelH   float32
 }
 
+type flowEndpoint struct {
+	isSubgraph bool
+	index      int // index into nodes or subgraphs
+}
+
+func sameFlowEndpoint(a, b flowEndpoint) bool {
+	return a.isSubgraph == b.isSubgraph && a.index == b.index
+}
+
 type flowEdge struct {
-	from     int
-	to       int
-	label    string
-	style    EdgeKind
-	startM   MarkerKind
-	endM     MarkerKind
-	reversed bool
-	labelW   float32
-	labelH   float32
+	from       flowEndpoint
+	to         flowEndpoint
+	label      string
+	style      EdgeKind
+	startM     MarkerKind
+	endM       MarkerKind
+	reversed   bool
+	labelW     float32
+	labelH     float32
+	dummies    []int // indices into layout items in original edge direction (from -> to)
+	labelDummy int   // index into layout items, or -1
 }
 
 type flowSubgraph struct {
 	id     string
 	title  string
 	parent int
-	nodes  []int
-	depth  int
-	x, y   float32
-	w, h   float32
+	titleW float32
+	titleH float32
+	topPad float32
+	flowBox
+}
+
+type flowLayoutItem struct {
+	node      *flowNode
+	subgraph  int
+	dummyEdge int
+	isLabel   bool
+	rank      int
+	order     int
+	flowBox
+	leftHalf  float32
+	rightHalf float32
+	crossPos  float32
 }
 
 func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
@@ -71,8 +97,35 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 		nodeMap   = map[string]int{}
 		edges     []flowEdge
 		subgraphs []*flowSubgraph
+		sgMap     = map[string]int{}
 		sgStack   []int
 	)
+
+	// Pre-register subgraph IDs so edges referencing subgraphs resolve
+	// consistently regardless of statement order.
+	for _, raw := range lines[1:] {
+		low := strings.ToLower(raw)
+		switch {
+		case strings.HasPrefix(low, "subgraph ") || low == "subgraph":
+			id, title := parseSubgraphHeader(strings.TrimSpace(raw[len("subgraph"):]), len(subgraphs))
+			parent := -1
+			if len(sgStack) > 0 {
+				parent = sgStack[len(sgStack)-1]
+			}
+			sgIdx := len(subgraphs)
+			subgraphs = append(subgraphs, &flowSubgraph{id: id, title: title, parent: parent})
+			if _, exists := sgMap[id]; !exists {
+				sgMap[id] = sgIdx
+			}
+			sgStack = append(sgStack, sgIdx)
+		case low == "end":
+			if len(sgStack) > 0 {
+				sgStack = sgStack[:len(sgStack)-1]
+			}
+		}
+	}
+	sgStack = sgStack[:0]
+	sgCursor := 0
 
 	ensureNode := func(id, label string, shape ShapeKind, explicit bool) int {
 		if idx, ok := nodeMap[id]; ok {
@@ -84,7 +137,6 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 			if n.subgraph < 0 && len(sgStack) > 0 {
 				sg := sgStack[len(sgStack)-1]
 				n.subgraph = sg
-				subgraphs[sg].nodes = append(subgraphs[sg].nodes, idx)
 			}
 			return idx
 		}
@@ -103,9 +155,6 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 			subgraph: sg,
 		})
 		nodeMap[id] = idx
-		if sg >= 0 {
-			subgraphs[sg].nodes = append(subgraphs[sg].nodes, idx)
-		}
 		return idx
 	}
 
@@ -113,16 +162,8 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 		low := strings.ToLower(raw)
 		switch {
 		case strings.HasPrefix(low, "subgraph ") || low == "subgraph":
-			id, title := parseSubgraphHeader(strings.TrimSpace(raw[len("subgraph"):]), len(subgraphs))
-			parent := -1
-			depth := 0
-			if len(sgStack) > 0 {
-				parent = sgStack[len(sgStack)-1]
-				depth = subgraphs[parent].depth + 1
-			}
-			sgIdx := len(subgraphs)
-			subgraphs = append(subgraphs, &flowSubgraph{id: id, title: title, parent: parent, depth: depth})
-			sgStack = append(sgStack, sgIdx)
+			sgStack = append(sgStack, sgCursor)
+			sgCursor++
 			continue
 		case low == "end":
 			if len(sgStack) > 0 {
@@ -143,28 +184,35 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 		if len(segs) == 0 {
 			continue
 		}
-		var prevGroup []int
+		var prevGroup []flowEndpoint
 		for si, seg := range segs {
 			parts := splitAmpersand(seg)
-			var curGroup []int
+			var curGroup []flowEndpoint
 			for _, part := range parts {
 				id, label, shape, explicit, ok := parseFlowNodeExpr(part)
 				if !ok {
 					continue
 				}
-				curGroup = append(curGroup, ensureNode(id, label, shape, explicit))
+				if !explicit {
+					if sgIdx, isSG := sgMap[id]; isSG {
+						curGroup = append(curGroup, flowEndpoint{isSubgraph: true, index: sgIdx})
+						continue
+					}
+				}
+				curGroup = append(curGroup, flowEndpoint{index: ensureNode(id, label, shape, explicit)})
 			}
 			if si > 0 && si-1 < len(ops) {
 				op := ops[si-1]
 				for _, u := range prevGroup {
 					for _, v := range curGroup {
 						edges = append(edges, flowEdge{
-							from:   u,
-							to:     v,
-							label:  op.label,
-							style:  op.style,
-							startM: op.startM,
-							endM:   op.endM,
+							from:       u,
+							to:         v,
+							label:      op.label,
+							style:      op.style,
+							startM:     op.startM,
+							endM:       op.endM,
+							labelDummy: -1,
 						})
 					}
 				}
@@ -215,143 +263,704 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 			edges[i].labelW, edges[i].labelH = lw+12, lh+6
 		}
 	}
+	for _, sg := range subgraphs {
+		tw, th := measure(sg.title, sgFontSize, true)
+		sg.titleW, sg.titleH = tw, th
+		sg.topPad = max(26, th+12)
+	}
 
-	// Cycle removal via DFS so rank assignment always terminates on cyclic graphs.
-	adj := make([][]int, len(nodes))
-	for i, e := range edges {
-		if e.from != e.to {
-			adj[e.from] = append(adj[e.from], i)
+	// Cycle removal and longest-path rank assignment over nodes and subgraph
+	// entry/exit barrier vertices (weight 0 inside subgraphs, weight 1 for edges).
+	nCount := len(nodes)
+	sgCount := len(subgraphs)
+	vCount := nCount + 2*sgCount
+	sgInVertex := func(si int) int { return nCount + si }
+	sgOutVertex := func(si int) int { return nCount + sgCount + si }
+
+	dagAdj := make([][]flowDagStep, vCount)
+	sgHasChild := make([]bool, sgCount)
+	for i, n := range nodes {
+		if n.subgraph >= 0 {
+			dagAdj[sgInVertex(n.subgraph)] = append(dagAdj[sgInVertex(n.subgraph)], flowDagStep{to: i})
+			dagAdj[i] = append(dagAdj[i], flowDagStep{to: sgOutVertex(n.subgraph)})
+			sgHasChild[n.subgraph] = true
 		}
 	}
-	visited := make([]uint8, len(nodes)) // 0=unvisited, 1=visiting, 2=done
-	var dfs func(int)
-	dfs = func(u int) {
-		visited[u] = 1
-		for _, ei := range adj[u] {
-			v := edges[ei].to
-			if visited[v] == 1 {
-				edges[ei].reversed = true
-			} else if visited[v] == 0 {
-				dfs(v)
+	for si, sg := range subgraphs {
+		if sg.parent >= 0 {
+			dagAdj[sgInVertex(sg.parent)] = append(dagAdj[sgInVertex(sg.parent)], flowDagStep{to: sgInVertex(si)})
+			dagAdj[sgOutVertex(si)] = append(dagAdj[sgOutVertex(si)], flowDagStep{to: sgOutVertex(sg.parent)})
+			sgHasChild[sg.parent] = true
+		}
+	}
+	for si := range subgraphs {
+		if !sgHasChild[si] {
+			dagAdj[sgInVertex(si)] = append(dagAdj[sgInVertex(si)], flowDagStep{to: sgOutVertex(si)})
+		}
+	}
+
+	realOut := make([][]int, nCount)
+	realInDeg := make([]int, nCount)
+	reachSeen := make([]int, vCount)
+	reachGen := 0
+	for ei := range edges {
+		e := &edges[ei]
+		if flowEndpointsOverlap(e.from, e.to, nodes, subgraphs) {
+			continue
+		}
+		uV := e.from.index
+		if e.from.isSubgraph {
+			uV = sgOutVertex(e.from.index)
+		}
+		vV := e.to.index
+		if e.to.isSubgraph {
+			vV = sgInVertex(e.to.index)
+		}
+		reachGen++
+		if canReachFlowDAG(vV, uV, dagAdj, reachSeen, reachGen) {
+			e.reversed = true
+			continue
+		}
+		dagAdj[uV] = append(dagAdj[uV], flowDagStep{to: vV, weight: 1})
+		if !e.from.isSubgraph {
+			realOut[e.from.index] = append(realOut[e.from.index], vV)
+		}
+		if !e.to.isSubgraph {
+			realInDeg[e.to.index]++
+		}
+	}
+
+	vRank := make([]int, vCount)
+	inDeg := make([]int, vCount)
+	for u := range dagAdj {
+		for _, st := range dagAdj[u] {
+			inDeg[st.to]++
+		}
+	}
+	var q []int
+	for v := 0; v < vCount; v++ {
+		if inDeg[v] == 0 {
+			q = append(q, v)
+		}
+	}
+	var topo []int
+	for len(q) > 0 {
+		u := q[0]
+		q = q[1:]
+		topo = append(topo, u)
+		for _, st := range dagAdj[u] {
+			if vRank[st.to] < vRank[u]+st.weight {
+				vRank[st.to] = vRank[u] + st.weight
+			}
+			inDeg[st.to]--
+			if inDeg[st.to] == 0 {
+				q = append(q, st.to)
 			}
 		}
-		visited[u] = 2
 	}
-	for u := range nodes {
-		if visited[u] == 0 {
-			dfs(u)
+	for ti := len(topo) - 1; ti >= 0; ti-- {
+		u := topo[ti]
+		if u >= nCount || len(realOut[u]) == 0 || len(realOut[u]) < realInDeg[u] {
+			continue
+		}
+		minSucc := vRank[dagAdj[u][0].to] - dagAdj[u][0].weight
+		for _, st := range dagAdj[u][1:] {
+			minSucc = min(minSucc, vRank[st.to]-st.weight)
+		}
+		if minSucc > vRank[u] {
+			vRank[u] = minSucc
+		}
+	}
+	maxRank := 0
+	for i, n := range nodes {
+		n.rank = vRank[i]
+		maxRank = max(maxRank, n.rank)
+	}
+
+	sgMinRank := make([]int, sgCount)
+	sgMaxRank := make([]int, sgCount)
+	for i := range subgraphs {
+		sgMinRank[i] = maxRank + 1
+		sgMaxRank[i] = -1
+	}
+	for _, n := range nodes {
+		for si := n.subgraph; si >= 0; si = subgraphs[si].parent {
+			sgMinRank[si] = min(sgMinRank[si], n.rank)
+			sgMaxRank[si] = max(sgMaxRank[si], n.rank)
 		}
 	}
 
-	// Ranks, order and positions (layered.go).
+	endpointReady := func(ep flowEndpoint) bool {
+		return !ep.isSubgraph || sgMaxRank[ep.index] >= 0
+	}
+	edgeRankPair := func(e flowEdge) (int, int) {
+		rU := 0
+		if e.from.isSubgraph {
+			rU = sgMaxRank[e.from.index]
+		} else {
+			rU = nodes[e.from.index].rank
+		}
+		rV := 0
+		if e.to.isSubgraph {
+			rV = sgMinRank[e.to.index]
+		} else {
+			rV = nodes[e.to.index].rank
+		}
+		return rU, rV
+	}
+	endpointRankItems := func(ep flowEndpoint, targetRank int) []int {
+		if !ep.isSubgraph {
+			return []int{ep.index}
+		}
+		var out []int
+		for i, n := range nodes {
+			if n.rank == targetRank && nodeInSubgraph(n.subgraph, ep.index, subgraphs) {
+				out = append(out, i)
+			}
+		}
+		return out
+	}
+	endpointEnclosingSG := func(ep flowEndpoint) int {
+		if ep.isSubgraph {
+			return subgraphs[ep.index].parent
+		}
+		return nodes[ep.index].subgraph
+	}
+	endpointSG := func(ep flowEndpoint) int {
+		if ep.isSubgraph {
+			return ep.index
+		}
+		return nodes[ep.index].subgraph
+	}
+
+	// Coordinate setup & virtual dummy waypoints for multi-rank forward edges.
 	horizontal := dir == dirLR || dir == dirRL
 	reversedAxis := dir == dirBT || dir == dirRL
-	const outerPad float32 = 16
-	_, sgTitleH := measure("Hg", sgFontSize, true)
-	g := layoutLayered(nodes, edges, subgraphs, horizontal, max(26, sgTitleH+12)+6, 22)
-	primTotal := float32(0)
-	for r, c := range g.center {
-		thick := float32(0)
-		for _, i := range g.ranks[r] {
-			thick = max(thick, g.n[i].prim)
-		}
-		primTotal = max(primTotal, c+thick/2)
-	}
-	// prim maps a rank-direction position to the drawing, flipped for BT
-	// and RL charts.
-	prim := func(v float32) float32 {
-		if reversedAxis {
-			return outerPad + primTotal - v
-		}
-		return outerPad + v
-	}
+	const (
+		rankGapBaseH float32 = 52
+		rankGapBaseV float32 = 46
+		crossGap     float32 = 28
+		sgGapExtra   float32 = 24
+		outerPad     float32 = 16
+	)
+
+	items := make([]*flowLayoutItem, nCount)
 	for i, n := range nodes {
-		ln := g.n[i]
-		pc, cc := prim(g.center[ln.rank]), outerPad+ln.at
-		if horizontal {
-			n.x, n.y = pc-n.w/2, cc-n.h/2
-		} else {
-			n.x, n.y = cc-n.w/2, pc-n.h/2
+		items[i] = &flowLayoutItem{
+			node:      n,
+			subgraph:  n.subgraph,
+			dummyEdge: -1,
+			rank:      n.rank,
+			flowBox:   flowBox{w: n.w, h: n.h},
 		}
-		n.rank = ln.rank
 	}
 
-	// Compute subgraph bounding boxes bottom-up (deepest first).
+	var virtAdj [][2]int
+	for ei := range edges {
+		e := &edges[ei]
+		if e.reversed || flowEndpointsOverlap(e.from, e.to, nodes, subgraphs) || !endpointReady(e.from) || !endpointReady(e.to) {
+			continue
+		}
+		rU, rV := edgeRankPair(*e)
+		span := rV - rU
+		uItems := endpointRankItems(e.from, rU)
+		vItems := endpointRankItems(e.to, rV)
+		if span <= 1 {
+			if span == 1 {
+				for _, ui := range uItems {
+					for _, vi := range vItems {
+						virtAdj = append(virtAdj, [2]int{ui, vi})
+					}
+				}
+			}
+			continue
+		}
+		sg := -1
+		sgU, sgV := endpointEnclosingSG(e.from), endpointEnclosingSG(e.to)
+		for si := sgU; si >= 0; si = subgraphs[si].parent {
+			if nodeInSubgraph(sgV, si, subgraphs) {
+				sg = si
+				break
+			}
+		}
+		labelRank := rU + span/2
+		prevGroup := uItems
+		for r := rU + 1; r < rV; r++ {
+			dw, dh := float32(16), float32(16)
+			isLbl := false
+			if r == labelRank && e.label != "" {
+				dw, dh = e.labelW+8, e.labelH+4
+				isLbl = true
+			} else if horizontal && e.label != "" {
+				dh = max(float32(16), min(e.labelH+4, 30))
+			}
+			dIdx := len(items)
+			items = append(items, &flowLayoutItem{
+				subgraph:  sg,
+				dummyEdge: ei,
+				isLabel:   isLbl,
+				rank:      r,
+				flowBox:   flowBox{w: dw, h: dh},
+			})
+			e.dummies = append(e.dummies, dIdx)
+			if isLbl {
+				e.labelDummy = dIdx
+			}
+			for _, p := range prevGroup {
+				virtAdj = append(virtAdj, [2]int{p, dIdx})
+			}
+			prevGroup = []int{dIdx}
+		}
+		for _, p := range prevGroup {
+			for _, vi := range vItems {
+				virtAdj = append(virtAdj, [2]int{p, vi})
+			}
+		}
+	}
+
+	ranks := make([][]int, maxRank+1)
+	for i, it := range items {
+		ranks[it.rank] = append(ranks[it.rank], i)
+	}
+	for r := range ranks {
+		for ord, idx := range ranks[r] {
+			items[idx].order = ord
+		}
+	}
+
+	preds := make([][]int, len(items))
+	succs := make([][]int, len(items))
+	for _, pair := range virtAdj {
+		u, v := pair[0], pair[1]
+		succs[u] = append(succs[u], v)
+		preds[v] = append(preds[v], u)
+	}
+
+	// Crossing reduction via alternating barycenter sweeps.
+	// In a clustered graph, finish in edge direction so fan-out targets
+	// are ordered with their siblings before the frames are packed.
+	sweeps := 6
+	if len(subgraphs) != 0 {
+		sweeps++
+	}
+	for sweep := 0; sweep < sweeps; sweep++ {
+		if sweep%2 == 0 {
+			for r := 1; r <= maxRank; r++ {
+				sortFlowRankByBarycenter(ranks[r], preds, items)
+			}
+		} else {
+			for r := maxRank - 1; r >= 0; r-- {
+				sortFlowRankByBarycenter(ranks[r], succs, items)
+			}
+		}
+	}
+	for _, n := range nodes {
+		n.order = items[nodeMap[n.id]].order
+	}
+
+	// Primary-axis coordinates & inter-rank open channels.
+	rankGap := make([]float32, maxRank+1)
+	for r := 0; r < maxRank; r++ {
+		if horizontal {
+			rankGap[r] = rankGapBaseH
+		} else {
+			rankGap[r] = rankGapBaseV
+		}
+	}
+
+	endpointKey := func(ep flowEndpoint) int {
+		if ep.isSubgraph {
+			return nCount + ep.index
+		}
+		return ep.index
+	}
+	epCount := nCount + sgCount
+	fwdOut := make([]int, epCount)
+	fwdIn := make([]int, epCount)
+	for _, e := range edges {
+		if e.reversed || flowEndpointsOverlap(e.from, e.to, nodes, subgraphs) || !endpointReady(e.from) || !endpointReady(e.to) {
+			continue
+		}
+		fwdOut[endpointKey(e.from)]++
+		fwdIn[endpointKey(e.to)]++
+	}
+
+	// Cumulative top header height needed above the visual top rank of each subgraph.
+	sgTopSpan := make([]float32, len(subgraphs))
+	sgMaxMemberW := make([]float32, len(subgraphs))
+	for i := range subgraphs {
+		if sgMaxRank[i] < 0 {
+			continue
+		}
+		sum := float32(0)
+		for si := i; si >= 0; si = subgraphs[si].parent {
+			sum += subgraphs[si].topPad
+		}
+		sgTopSpan[i] = sum
+	}
+	for _, n := range nodes {
+		for si := n.subgraph; si >= 0; si = subgraphs[si].parent {
+			sgMaxMemberW[si] = max(sgMaxMemberW[si], n.w)
+		}
+	}
+	if !horizontal && len(subgraphs) > 0 {
+		for si := range subgraphs {
+			if sgMaxRank[si] < 0 {
+				continue
+			}
+			if reversedAxis {
+				r := sgMaxRank[si]
+				if r >= 0 && r < maxRank {
+					rankGap[r] = max(rankGap[r], sgTopSpan[si]+28)
+				}
+			} else {
+				r := sgMinRank[si]
+				if r > 0 && r <= maxRank {
+					rankGap[r-1] = max(rankGap[r-1], sgTopSpan[si]+28)
+				}
+			}
+		}
+	}
+
+	// Returns total subgraph top-header margin (if any) occupying the channel between rU and rU+1 for edge (u -> v).
+	edgeSubgraphHeaderGap := func(u, v flowEndpoint, rU, rV int) float32 {
+		if horizontal || len(subgraphs) == 0 {
+			return 0
+		}
+		uSG, vSG := endpointSG(u), endpointSG(v)
+		var best float32
+		if !reversedAxis {
+			// TD: top border sits immediately above v when v enters a subgraph at its min rank.
+			for si := vSG; si >= 0; si = subgraphs[si].parent {
+				if !nodeInSubgraph(uSG, si, subgraphs) && sgMinRank[si] == rV {
+					best = max(best, sgTopSpan[si])
+				}
+			}
+		} else {
+			// BT: top border sits immediately above u when u exits a subgraph at its max rank.
+			for si := uSG; si >= 0; si = subgraphs[si].parent {
+				if !nodeInSubgraph(vSG, si, subgraphs) && sgMaxRank[si] == rU {
+					best = max(best, sgTopSpan[si])
+				}
+			}
+		}
+		return best
+	}
+
+	edgeSubgraphBorderGap := func(u, v flowEndpoint, rU, rV int) float32 {
+		if len(subgraphs) == 0 {
+			return 0
+		}
+		const sgPad = float32(16)
+		uSG, vSG := endpointSG(u), endpointSG(v)
+		var borderPad float32
+		for si := uSG; si >= 0; si = subgraphs[si].parent {
+			if !nodeInSubgraph(vSG, si, subgraphs) && sgMaxRank[si] == rU {
+				if horizontal {
+					borderPad += sgPad
+					if !reversedAxis && sgMinRank[si] == sgMaxRank[si] {
+						borderPad += max(0, subgraphs[si].titleW-sgMaxMemberW[si])
+					}
+				} else if !reversedAxis {
+					borderPad += sgPad
+				}
+			}
+		}
+		for si := vSG; si >= 0; si = subgraphs[si].parent {
+			if !nodeInSubgraph(uSG, si, subgraphs) && sgMinRank[si] == rV {
+				if horizontal {
+					borderPad += sgPad
+					if reversedAxis && sgMinRank[si] == sgMaxRank[si] {
+						borderPad += max(0, subgraphs[si].titleW-sgMaxMemberW[si])
+					}
+				} else if reversedAxis {
+					borderPad += sgPad
+				}
+			}
+		}
+		return borderPad
+	}
+
+	labelHalf := make([]float32, len(items))
+	for _, e := range edges {
+		if e.reversed || flowEndpointsOverlap(e.from, e.to, nodes, subgraphs) || !endpointReady(e.from) || !endpointReady(e.to) {
+			continue
+		}
+		rU, rV := edgeRankPair(e)
+		if rV == rU+1 {
+			bdr := edgeSubgraphBorderGap(e.from, e.to, rU, rV)
+			if e.label != "" {
+				if horizontal {
+					rankGap[rU] = max(rankGap[rU], bdr+e.labelW+44)
+				} else {
+					hdr := edgeSubgraphHeaderGap(e.from, e.to, rU, rV)
+					rankGap[rU] = max(rankGap[rU], hdr+bdr+e.labelH+44)
+				}
+				owner := e.to
+				if fwdOut[endpointKey(e.from)] == 1 && fwdIn[endpointKey(e.to)] > 1 {
+					owner = e.from
+				}
+				if !owner.isSubgraph {
+					span := e.labelW/2 + 4
+					if horizontal {
+						span = e.labelH/2 + 2
+					}
+					labelHalf[owner.index] = max(labelHalf[owner.index], span)
+				}
+			} else if bdr > 0 {
+				if horizontal {
+					rankGap[rU] = max(rankGap[rU], bdr+24)
+				} else {
+					hdr := edgeSubgraphHeaderGap(e.from, e.to, rU, rV)
+					rankGap[rU] = max(rankGap[rU], hdr+bdr+24)
+				}
+			}
+		}
+	}
+
+	rankThick := make([]float32, maxRank+1)
+	rankCenter := make([]float32, maxRank+1)
+	for r := 0; r <= maxRank; r++ {
+		for _, ii := range ranks[r] {
+			it := items[ii]
+			thick := it.h
+			if horizontal {
+				thick = it.w
+			}
+			rankThick[r] = max(rankThick[r], thick)
+		}
+	}
+
+	curPrimary := outerPad
+	for r := 0; r <= maxRank; r++ {
+		rankCenter[r] = curPrimary + rankThick[r]/2
+		curPrimary += rankThick[r]
+		if r < maxRank {
+			curPrimary += rankGap[r]
+		}
+	}
+	totalPrimary := curPrimary + outerPad
+	if reversedAxis {
+		for r := 0; r <= maxRank; r++ {
+			rankCenter[r] = totalPrimary - rankCenter[r]
+		}
+	}
+
+	dirSign := float32(1)
+	if reversedAxis {
+		dirSign = -1
+	}
+	chStart := make([]float32, maxRank+1)
+	chEnd := make([]float32, maxRank+1)
+	for r := 0; r < maxRank; r++ {
+		chStart[r] = rankCenter[r] + dirSign*(rankThick[r]/2)
+		chEnd[r] = rankCenter[r+1] - dirSign*(rankThick[r+1]/2)
+	}
+
+	// Cross-axis extents & PAV alignment relaxation.
+	for i, it := range items {
+		span := it.w
+		if horizontal {
+			span = it.h
+		}
+		half := max(span/2, labelHalf[i])
+		it.leftHalf = half
+		it.rightHalf = half
+	}
+
+	itemGap := func(prev, cur *flowLayoutItem) float32 {
+		g := crossGap
+		if prev.subgraph != cur.subgraph {
+			g += sgGapExtra
+			if horizontal && cur.subgraph >= 0 {
+				g += max(0, subgraphs[cur.subgraph].topPad-16)
+			}
+		}
+		return g
+	}
+
+	for r := 0; r <= maxRank; r++ {
+		row := ranks[r]
+		if len(row) == 0 {
+			continue
+		}
+		var total float32
+		for idxPos, ii := range row {
+			if idxPos > 0 {
+				total += itemGap(items[row[idxPos-1]], items[ii])
+			}
+			total += items[ii].leftHalf + items[ii].rightHalf
+		}
+		cur := -total / 2
+		for idxPos, ii := range row {
+			if idxPos > 0 {
+				cur += itemGap(items[row[idxPos-1]], items[ii])
+			}
+			items[ii].crossPos = cur + items[ii].leftHalf
+			cur += items[ii].leftHalf + items[ii].rightHalf
+		}
+	}
+
+	// Finish clustered layouts from the leaves toward the roots. An entry
+	// node then aligns with its branches inside the frame.
+	passes := 5
+	if len(subgraphs) != 0 {
+		passes++
+	}
+	for pass := 0; pass < passes; pass++ {
+		if pass%2 == 0 {
+			for r := 1; r <= maxRank; r++ {
+				relaxFlowRankCross(ranks[r], preds, items, itemGap)
+			}
+		} else {
+			for r := maxRank - 1; r >= 0; r-- {
+				relaxFlowRankCross(ranks[r], succs, items, itemGap)
+			}
+		}
+	}
+
+	// Straighten multi-rank dummy corridors without violating sibling spacing.
+	var multiDummyEdges []int
+	for ei := range edges {
+		if len(edges[ei].dummies) >= 2 {
+			multiDummyEdges = append(multiDummyEdges, ei)
+		}
+	}
+	slices.SortStableFunc(multiDummyEdges, func(a, b int) int {
+		avgOrd := func(dummies []int) float64 {
+			sum := 0.0
+			for _, di := range dummies {
+				sum += float64(items[di].order)
+			}
+			return sum / float64(len(dummies))
+		}
+		oa, ob := avgOrd(edges[a].dummies), avgOrd(edges[b].dummies)
+		if oa > ob {
+			return -1
+		}
+		if oa < ob {
+			return 1
+		}
+		return a - b
+	})
+	for _, ei := range multiDummyEdges {
+		dummies := edges[ei].dummies
+		allLast := true
+		allFirst := true
+		maxLane := float32(-1e9)
+		minLane := float32(1e9)
+		sumLane := float32(0)
+		globalLo := float32(-1e9)
+		globalHi := float32(1e9)
+		for _, di := range dummies {
+			it := items[di]
+			row := ranks[it.rank]
+			if it.order != len(row)-1 {
+				allLast = false
+			}
+			if it.order != 0 {
+				allFirst = false
+			}
+			maxLane = max(maxLane, it.crossPos)
+			minLane = min(minLane, it.crossPos)
+			sumLane += it.crossPos
+			if it.order > 0 {
+				prev := items[row[it.order-1]]
+				lo := prev.crossPos + prev.rightHalf + itemGap(prev, it) + it.leftHalf
+				globalLo = max(globalLo, lo)
+			}
+			if it.order+1 < len(row) {
+				next := items[row[it.order+1]]
+				hi := next.crossPos - next.leftHalf - itemGap(it, next) - it.rightHalf
+				globalHi = min(globalHi, hi)
+			}
+		}
+		switch {
+		case allLast:
+			for _, di := range dummies {
+				items[di].crossPos = maxLane
+			}
+		case allFirst:
+			for _, di := range dummies {
+				items[di].crossPos = minLane
+			}
+		case globalLo <= globalHi:
+			target := sumLane / float32(len(dummies))
+			if target < globalLo {
+				target = globalLo
+			}
+			if target > globalHi {
+				target = globalHi
+			}
+			for _, di := range dummies {
+				items[di].crossPos = target
+			}
+		default:
+			for _, di := range dummies {
+				it := items[di]
+				row := ranks[it.rank]
+				pos := maxLane
+				if it.order > 0 {
+					prev := items[row[it.order-1]]
+					pos = max(pos, prev.crossPos+prev.rightHalf+itemGap(prev, it)+it.leftHalf)
+				}
+				if it.order+1 < len(row) {
+					next := items[row[it.order+1]]
+					pos = min(pos, next.crossPos-next.leftHalf-itemGap(it, next)-it.rightHalf)
+				}
+				items[di].crossPos = pos
+			}
+		}
+	}
+
+	// Center single-node root/sink ranks over their adjacent neighbors.
+	for r := 0; r <= maxRank; r++ {
+		if len(ranks[r]) == 1 {
+			ii := ranks[r][0]
+			if len(preds[ii]) == 0 || len(succs[ii]) == 0 {
+				var nbs []int
+				nbs = append(nbs, preds[ii]...)
+				nbs = append(nbs, succs[ii]...)
+				if len(nbs) > 0 {
+					var sum float32
+					for _, nb := range nbs {
+						sum += items[nb].crossPos
+					}
+					items[ii].crossPos = sum / float32(len(nbs))
+				}
+			}
+		}
+	}
+
+	for _, it := range items {
+		if horizontal {
+			it.x = rankCenter[it.rank] - it.w/2
+			it.y = it.crossPos - it.h/2
+		} else {
+			it.x = it.crossPos - it.w/2
+			it.y = rankCenter[it.rank] - it.h/2
+		}
+	}
+
 	var diag Diagram
 	diag.Kind = "flowchart"
 
 	if len(subgraphs) > 0 {
-		sgOrder := make([]int, len(subgraphs))
-		for i := range subgraphs {
-			sgOrder[i] = i
+		packFlowSubgraphs(items, subgraphs, horizontal)
+		// Self-loops and back edges use the final order to find a free side.
+		for _, row := range ranks {
+			slices.SortStableFunc(row, func(a, b int) int {
+				return cmp.Compare(items[a].crossPos, items[b].crossPos)
+			})
+			for order, idx := range row {
+				items[idx].order = order
+			}
 		}
-		slices.SortFunc(sgOrder, func(a, b int) int { return subgraphs[b].depth - subgraphs[a].depth })
-		for _, si := range sgOrder {
-			sg := subgraphs[si]
-			minX, minY := float32(1e9), float32(1e9)
-			maxX, maxY := float32(-1e9), float32(-1e9)
-			hasAny := false
-			for _, ni := range sg.nodes {
-				n := nodes[ni]
-				minX = min(minX, n.x)
-				minY = min(minY, n.y)
-				maxX = max(maxX, n.x+n.w)
-				maxY = max(maxY, n.y+n.h)
-				hasAny = true
-			}
-			for _, child := range subgraphs {
-				if child.parent == si && child.w > 0 {
-					minX = min(minX, child.x)
-					minY = min(minY, child.y)
-					maxX = max(maxX, child.x+child.w)
-					maxY = max(maxY, child.y+child.h)
-					hasAny = true
-				}
-			}
-			if !hasAny {
-				continue
-			}
-			tw, th := measure(sg.title, sgFontSize, true)
-			pad := float32(16)
-			topPad := max(26, th+12)
-			sg.x = minX - pad
-			sg.y = minY - topPad
-			sg.w = max(maxX-minX+2*pad, tw+2*pad)
-			sg.h = maxY - minY + topPad + pad
-		}
-		// Shift everything if any subgraph extended into negative coordinates.
-		shiftX, shiftY := float32(0), float32(0)
+		// An enclosing subgraph is declared before any of its children.
 		for _, sg := range subgraphs {
 			if sg.w <= 0 {
 				continue
 			}
-			if sg.x < outerPad {
-				shiftX = max(shiftX, outerPad-sg.x)
-			}
-			if sg.y < outerPad {
-				shiftY = max(shiftY, outerPad-sg.y)
-			}
-		}
-		if shiftX > 0 || shiftY > 0 {
-			for _, sg := range subgraphs {
-				if sg.w > 0 {
-					sg.x += shiftX
-					sg.y += shiftY
-				}
-			}
-			for _, n := range nodes {
-				n.x += shiftX
-				n.y += shiftY
-			}
-		}
-		// Emit shallowest subgraphs first so nested boxes paint on top of outer ones.
-		slices.SortFunc(sgOrder, func(a, b int) int { return subgraphs[a].depth - subgraphs[b].depth })
-		for _, si := range sgOrder {
-			sg := subgraphs[si]
-			if sg.w <= 0 {
-				continue
-			}
-			tw, th := measure(sg.title, sgFontSize, true)
 			diag.Shapes = append(diag.Shapes, ShapeOp{
 				Kind:   ShapeRound,
 				Role:   RoleSubgraph,
@@ -365,8 +974,8 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 				Text:  sg.title,
 				X:     sg.x + 12,
 				Y:     sg.y + 8,
-				W:     tw,
-				H:     th,
+				W:     sg.titleW,
+				H:     sg.titleH,
 				Size:  sgFontSize,
 				Bold:  true,
 				Align: -1,
@@ -375,25 +984,460 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 		}
 	}
 
-	// Route edges before emitting node labels (paths paint behind nodes or
-	// between borders): through their virtual nodes, leaving and entering
-	// nodes along the rank direction with right-angle bends between ranks.
-	for ei, e := range edges {
-		var pts [][2]float32
-		labelAt := [2]float32{}
-		hasLabel := false
-		if chain := g.chains[ei]; chain == nil {
-			pts = routeFlowEdge(nodes[e.from], nodes[e.to], horizontal, 0, nodes)
-			if e.label != "" {
-				labelAt[0], labelAt[1] = polylineMidpoint(pts)
-				hasLabel = true
+	for _, it := range items {
+		if it.node != nil {
+			it.node.x, it.node.y = it.x, it.y
+		}
+	}
+
+	endpointBox := func(ep flowEndpoint) *flowNode {
+		if !ep.isSubgraph {
+			return nodes[ep.index]
+		}
+		sg := subgraphs[ep.index]
+		return &flowNode{
+			id:    sg.id,
+			shape: ShapeRect,
+			x:     sg.x,
+			y:     sg.y,
+			w:     sg.w,
+			h:     sg.h,
+		}
+	}
+	endpointCross := func(ep flowEndpoint) float32 {
+		if !ep.isSubgraph {
+			return items[ep.index].crossPos
+		}
+		sg := subgraphs[ep.index]
+		if horizontal {
+			return sg.y + sg.h/2
+		}
+		return sg.x + sg.w/2
+	}
+	endpointRankRange := func(ep flowEndpoint) (int, int) {
+		if !ep.isSubgraph {
+			r := nodes[ep.index].rank
+			return r, r
+		}
+		return sgMinRank[ep.index], sgMaxRank[ep.index]
+	}
+	endpointSideBlocked := func(ep flowEndpoint, useMin bool) bool {
+		if !ep.isSubgraph {
+			it := items[ep.index]
+			if useMin {
+				return it.order > 0
 			}
-		} else {
-			pts, labelAt, hasLabel = g.routeChain(chain, prim, outerPad, horizontal, reversedAxis)
-			if e.reversed {
-				slices.Reverse(pts)
+			return it.order < len(ranks[it.rank])-1
+		}
+		rLo, rHi := sgMinRank[ep.index], sgMaxRank[ep.index]
+		for r := rLo; r <= rHi; r++ {
+			row := ranks[r]
+			if len(row) == 0 {
+				continue
+			}
+			if useMin {
+				first := items[row[0]]
+				if !nodeInSubgraph(first.subgraph, ep.index, subgraphs) {
+					return true
+				}
+			} else {
+				last := items[row[len(row)-1]]
+				if !nodeInSubgraph(last.subgraph, ep.index, subgraphs) {
+					return true
+				}
 			}
 		}
+		return false
+	}
+
+	// Port allocation for forward edges (sorted by opposite side cross position).
+	outLists := make([][]int, epCount)
+	inLists := make([][]int, epCount)
+	for ei, e := range edges {
+		if e.reversed || flowEndpointsOverlap(e.from, e.to, nodes, subgraphs) || !endpointReady(e.from) || !endpointReady(e.to) {
+			continue
+		}
+		outLists[endpointKey(e.from)] = append(outLists[endpointKey(e.from)], ei)
+		inLists[endpointKey(e.to)] = append(inLists[endpointKey(e.to)], ei)
+	}
+	edgeTargetCross := func(ei int) float32 {
+		e := edges[ei]
+		if len(e.dummies) > 0 {
+			return items[e.dummies[0]].crossPos
+		}
+		return endpointCross(e.to)
+	}
+	edgeSourceCross := func(ei int) float32 {
+		e := edges[ei]
+		if len(e.dummies) > 0 {
+			return items[e.dummies[len(e.dummies)-1]].crossPos
+		}
+		return endpointCross(e.from)
+	}
+
+	startPort := make([][2]float32, len(edges))
+	endPort := make([][2]float32, len(edges))
+	outPortIdx := make([]int, len(edges))
+	outPortTotal := make([]int, len(edges))
+	inPortIdx := make([]int, len(edges))
+	inPortTotal := make([]int, len(edges))
+
+	for kIdx := 0; kIdx < epCount; kIdx++ {
+		list := outLists[kIdx]
+		if len(list) == 0 {
+			continue
+		}
+		slices.SortStableFunc(list, func(a, b int) int {
+			ca, cb := edgeTargetCross(a), edgeTargetCross(b)
+			if ca < cb {
+				return -1
+			}
+			if ca > cb {
+				return 1
+			}
+			return a - b
+		})
+		ep := flowEndpoint{index: kIdx}
+		if kIdx >= nCount {
+			ep = flowEndpoint{isSubgraph: true, index: kIdx - nCount}
+		}
+		box := endpointBox(ep)
+		for k, ei := range list {
+			outPortIdx[ei] = k
+			outPortTotal[ei] = len(list)
+			off := flowPortOffset(box, horizontal, k, len(list))
+			startPort[ei] = flowPortPoint(box, horizontal, reversedAxis, true, off)
+		}
+	}
+	for kIdx := 0; kIdx < epCount; kIdx++ {
+		list := inLists[kIdx]
+		if len(list) == 0 {
+			continue
+		}
+		slices.SortStableFunc(list, func(a, b int) int {
+			ca, cb := edgeSourceCross(a), edgeSourceCross(b)
+			if ca < cb {
+				return -1
+			}
+			if ca > cb {
+				return 1
+			}
+			return a - b
+		})
+		ep := flowEndpoint{index: kIdx}
+		if kIdx >= nCount {
+			ep = flowEndpoint{isSubgraph: true, index: kIdx - nCount}
+		}
+		box := endpointBox(ep)
+		for k, ei := range list {
+			inPortIdx[ei] = k
+			inPortTotal[ei] = len(list)
+			off := flowPortOffset(box, horizontal, k, len(list))
+			endPort[ei] = flowPortPoint(box, horizontal, reversedAxis, false, off)
+		}
+	}
+
+	// Precompute outer corridor bounds per rank for back-edge detours.
+	rankMinCross := make([]float32, maxRank+1)
+	rankMaxCross := make([]float32, maxRank+1)
+	for r := 0; r <= maxRank; r++ {
+		minC, maxC := float32(1e9), float32(-1e9)
+		for _, ii := range ranks[r] {
+			it := items[ii]
+			if horizontal {
+				minC = min(minC, it.y)
+				maxC = max(maxC, it.y+it.h)
+			} else {
+				minC = min(minC, it.x)
+				maxC = max(maxC, it.x+it.w)
+			}
+		}
+		for _, sg := range subgraphs {
+			if sg.w <= 0 {
+				continue
+			}
+			var rMinP, rMaxP float32
+			if horizontal {
+				rMinP, rMaxP = rankCenter[r]-rankThick[r]/2, rankCenter[r]+rankThick[r]/2
+				if sg.x < rMaxP && sg.x+sg.w > rMinP {
+					minC = min(minC, sg.y)
+					maxC = max(maxC, sg.y+sg.h)
+				}
+			} else {
+				rMinP, rMaxP = rankCenter[r]-rankThick[r]/2, rankCenter[r]+rankThick[r]/2
+				if sg.y < rMaxP && sg.y+sg.h > rMinP {
+					minC = min(minC, sg.x)
+					maxC = max(maxC, sg.x+sg.w)
+				}
+			}
+		}
+		if minC > 1e8 {
+			minC, maxC = 0, 0
+		}
+		rankMinCross[r] = minC
+		rankMaxCross[r] = maxC
+	}
+
+	pairCount := map[[2]int]int{}
+	for _, e := range edges {
+		ka, kb := endpointKey(e.from), endpointKey(e.to)
+		a, b := min(ka, kb), max(ka, kb)
+		pairCount[[2]int{a, b}]++
+	}
+	pairSeen := map[[2]int]int{}
+
+	// Route edges before emitting node labels (paths paint behind nodes or between borders).
+	backMinCount, backMaxCount := 0, 0
+	selfSeen := map[int]int{}
+	for ei, e := range edges {
+		if !endpointReady(e.from) || !endpointReady(e.to) {
+			continue
+		}
+		u, v := endpointBox(e.from), endpointBox(e.to)
+		ku, kv := endpointKey(e.from), endpointKey(e.to)
+		key := [2]int{min(ku, kv), max(ku, kv)}
+		pIdx := pairSeen[key]
+		pairSeen[key] = pIdx + 1
+		pTotal := pairCount[key]
+
+		var pts [][2]float32
+		var lx, ly float32
+
+		switch {
+		case sameFlowEndpoint(e.from, e.to):
+			k := selfSeen[ku]
+			selfSeen[ku] = k + 1
+			off := float32(28 + k*18)
+			ord := 0
+			rowLen := 1
+			if !e.from.isSubgraph {
+				row := ranks[nodes[e.from.index].rank]
+				rowLen = len(row)
+				ord = items[e.from.index].order
+			}
+			if horizontal {
+				cx := u.x + u.w/2
+				if ord == rowLen-1 && ord > 0 {
+					cy := u.y + u.h
+					pts = [][2]float32{{cx - 8, cy}, {cx - 22, cy + off}, {cx + 22, cy + off}, {cx + 8, cy}}
+					lx, ly = cx, cy+off+e.labelH/2+4
+				} else {
+					cy := u.y
+					pts = [][2]float32{{cx - 8, cy}, {cx - 22, cy - off}, {cx + 22, cy - off}, {cx + 8, cy}}
+					lx, ly = cx, cy-off-e.labelH/2-4
+				}
+			} else {
+				cy := u.y + u.h/2
+				if ord == 0 && rowLen > 1 {
+					cx := u.x
+					pts = [][2]float32{{cx, cy - 8}, {cx - off, cy - 22}, {cx - off, cy + 22}, {cx, cy + 8}}
+					lx, ly = cx-off-e.labelW/2-6, cy
+				} else {
+					cx := u.x + u.w
+					pts = [][2]float32{{cx, cy - 8}, {cx + off, cy - 22}, {cx + off, cy + 22}, {cx, cy + 8}}
+					lx, ly = cx+off+e.labelW/2+6, cy
+				}
+			}
+
+		case e.reversed:
+			uLo, uHi := endpointRankRange(e.from)
+			vLo, vHi := endpointRankRange(e.to)
+			rLo := min(uLo, vLo)
+			rHi := max(uHi, vHi)
+			outerMin, outerMax := float32(1e9), float32(-1e9)
+			for r := rLo; r <= rHi; r++ {
+				outerMin = min(outerMin, rankMinCross[r])
+				outerMax = max(outerMax, rankMaxCross[r])
+			}
+			blockMin := 0
+			if endpointSideBlocked(e.from, true) {
+				blockMin++
+			}
+			if endpointSideBlocked(e.to, true) {
+				blockMin++
+			}
+			blockMax := 0
+			if endpointSideBlocked(e.from, false) {
+				blockMax++
+			}
+			if endpointSideBlocked(e.to, false) {
+				blockMax++
+			}
+			useMin := false
+			if blockMin < blockMax {
+				useMin = true
+			} else if blockMin == blockMax {
+				uCross, vCross := endpointCross(e.from), endpointCross(e.to)
+				distMin := (uCross - outerMin) + (vCross - outerMin)
+				distMax := (outerMax - uCross) + (outerMax - vCross)
+				if distMin < distMax-1 {
+					useMin = true
+				}
+			}
+			var corridor float32
+			if useMin {
+				corridor = outerMin - 24 - float32(backMinCount)*20
+				if e.label != "" {
+					if horizontal {
+						corridor -= e.labelH * 0.4
+					} else {
+						corridor -= e.labelW * 0.4
+					}
+				}
+				backMinCount++
+			} else {
+				corridor = outerMax + 24 + float32(backMaxCount)*20
+				if e.label != "" {
+					if horizontal {
+						corridor += e.labelH * 0.4
+					} else {
+						corridor += e.labelW * 0.4
+					}
+				}
+				backMaxCount++
+			}
+			uRank, vRank := uLo, vHi
+			if uHi < vLo {
+				uRank, vRank = uHi, vLo
+			}
+			pts, lx, ly = routeFlowBackEdge(
+				u, v, uRank, vRank,
+				endpointSideBlocked(e.from, useMin), endpointSideBlocked(e.to, useMin),
+				horizontal, reversedAxis, useMin, corridor,
+				chStart, chEnd,
+			)
+
+		case len(e.dummies) > 0:
+			sp, ep := startPort[ei], endPort[ei]
+			pts = append(pts, sp)
+			firstD := items[e.dummies[0]]
+			rU, rV := edgeRankPair(e)
+			if horizontal {
+				if abs32(sp[1]-firstD.crossPos) >= 1 {
+					startX := chStart[rU]
+					if e.from.isSubgraph {
+						startX = sp[0]
+					}
+					span := max(float32(16), abs32(chEnd[rU]-startX))
+					bendX := startX + dirSign*flowElbowInset(span, outPortIdx[ei], outPortTotal[ei], firstD.crossPos < sp[1])
+					pts = append(pts, [2]float32{bendX, sp[1]}, [2]float32{bendX, firstD.crossPos})
+				}
+				for idxD, di := range e.dummies {
+					d := items[di]
+					dcx, dcy := d.x+d.w/2, d.y+d.h/2
+					if idxD > 0 {
+						prev := items[e.dummies[idxD-1]]
+						pcy := prev.y + prev.h/2
+						if abs32(pcy-dcy) >= 1 {
+							mx := (chStart[prev.rank] + chEnd[prev.rank]) / 2
+							pts = append(pts, [2]float32{mx, pcy}, [2]float32{mx, dcy})
+						}
+					}
+					pts = append(pts, [2]float32{dcx, dcy})
+				}
+				lastD := items[e.dummies[len(e.dummies)-1]]
+				if abs32(lastD.crossPos-ep[1]) >= 1 {
+					endX := chEnd[rV-1]
+					if e.to.isSubgraph {
+						endX = ep[0]
+					}
+					span := max(float32(16), abs32(endX-chStart[rV-1]))
+					bendX2 := endX - dirSign*flowElbowInset(span, inPortIdx[ei], inPortTotal[ei], lastD.crossPos < ep[1])
+					pts = append(pts, [2]float32{bendX2, lastD.crossPos}, [2]float32{bendX2, ep[1]})
+				}
+			} else {
+				if abs32(sp[0]-firstD.crossPos) >= 1 {
+					startY := chStart[rU]
+					if e.from.isSubgraph {
+						startY = sp[1]
+					}
+					span := max(float32(16), abs32(chEnd[rU]-startY))
+					bendY := startY + dirSign*flowElbowInset(span, outPortIdx[ei], outPortTotal[ei], firstD.crossPos < sp[0])
+					pts = append(pts, [2]float32{sp[0], bendY}, [2]float32{firstD.crossPos, bendY})
+				}
+				for idxD, di := range e.dummies {
+					d := items[di]
+					dcx, dcy := d.x+d.w/2, d.y+d.h/2
+					if idxD > 0 {
+						prev := items[e.dummies[idxD-1]]
+						pcx := prev.x + prev.w/2
+						if abs32(pcx-dcx) >= 1 {
+							my := (chStart[prev.rank] + chEnd[prev.rank]) / 2
+							pts = append(pts, [2]float32{pcx, my}, [2]float32{dcx, my})
+						}
+					}
+					pts = append(pts, [2]float32{dcx, dcy})
+				}
+				lastD := items[e.dummies[len(e.dummies)-1]]
+				if abs32(lastD.crossPos-ep[0]) >= 1 {
+					endY := chEnd[rV-1]
+					if e.to.isSubgraph {
+						endY = ep[1]
+					}
+					span := max(float32(16), abs32(endY-chStart[rV-1]))
+					bendY2 := endY - dirSign*flowElbowInset(span, inPortIdx[ei], inPortTotal[ei], lastD.crossPos < ep[0])
+					pts = append(pts, [2]float32{lastD.crossPos, bendY2}, [2]float32{ep[0], bendY2})
+				}
+			}
+			pts = append(pts, ep)
+			if e.labelDummy >= 0 {
+				ld := items[e.labelDummy]
+				lx, ly = ld.x+ld.w/2, ld.y+ld.h/2
+			} else {
+				lx, ly = polylineMidpoint(pts)
+			}
+
+		default:
+			sp, ep := startPort[ei], endPort[ei]
+			rU, rV := edgeRankPair(e)
+			if rU >= rV {
+				if horizontal {
+					sideX := max(u.x+u.w, v.x+v.w) + 24 + float32(pIdx)*14
+					pts = [][2]float32{{u.x + u.w, u.y + u.h/2}, {sideX, u.y + u.h/2}, {sideX, v.y + v.h/2}, {v.x + v.w, v.y + v.h/2}}
+					lx, ly = sideX, (u.y+u.h/2+v.y+v.h/2)/2
+				} else {
+					sideY := max(u.y+u.h, v.y+v.h) + 24 + float32(pIdx)*14
+					pts = [][2]float32{{u.x + u.w/2, u.y + u.h}, {u.x + u.w/2, sideY}, {v.x + v.w/2, sideY}, {v.x + v.w/2, v.y + v.h}}
+					lx, ly = (u.x+u.w/2+v.x+v.w/2)/2, sideY
+				}
+			} else {
+				bendNearTarget := fwdOut[ku] == 1 && fwdIn[kv] > 1
+				var parallelBow float32
+				if pTotal > 1 && e.label != "" {
+					parallelBow = (float32(pIdx) - float32(pTotal-1)/2) * 14
+				}
+				effStart, effEnd := chStart[rU], chEnd[rU]
+				if e.from.isSubgraph {
+					if horizontal {
+						effStart = sp[0]
+					} else {
+						effStart = sp[1]
+					}
+				}
+				if e.to.isSubgraph {
+					if horizontal {
+						effEnd = ep[0]
+					} else {
+						effEnd = ep[1]
+					}
+				}
+				if hdr := edgeSubgraphHeaderGap(e.from, e.to, rU, rV); hdr > 0 {
+					if !reversedAxis && !e.to.isSubgraph {
+						effEnd = min(effEnd, effEnd-hdr-4)
+					} else if reversedAxis && !e.from.isSubgraph {
+						effStart = min(effStart, effStart-hdr-4)
+					}
+				}
+				pts, lx, ly = routeAdjacentFlowEdge(
+					sp, ep, effStart, effEnd,
+					horizontal, dirSign, bendNearTarget, parallelBow,
+					outPortIdx[ei], outPortTotal[ei],
+					inPortIdx[ei], inPortTotal[ei],
+				)
+			}
+		}
+
+		pts = compactPolyline(pts)
 		diag.Paths = append(diag.Paths, PathOp{
 			Points:      pts,
 			Smooth:      true,
@@ -402,11 +1446,14 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 			EndMarker:   e.endM,
 			Role:        RoleEdge,
 		})
-		if e.label != "" && hasLabel {
+		if e.label != "" {
+			if lx == 0 && ly == 0 {
+				lx, ly = polylineMidpoint(pts)
+			}
 			diag.Labels = append(diag.Labels, LabelOp{
 				Text:  e.label,
-				X:     labelAt[0] - e.labelW/2,
-				Y:     labelAt[1] - e.labelH/2,
+				X:     lx - e.labelW/2,
+				Y:     ly - e.labelH/2,
 				W:     e.labelW,
 				H:     e.labelH,
 				Size:  edgeFontSize,
@@ -417,8 +1464,7 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 		}
 	}
 
-	// Emit nodes and compute final diagram bounds.
-	maxW, maxH := float32(0), float32(0)
+	// Emit nodes and normalize final diagram bounds.
 	for _, n := range nodes {
 		diag.Shapes = append(diag.Shapes, ShapeOp{
 			Kind:   n.shape,
@@ -439,86 +1485,404 @@ func layoutFlowchart(lines []string, measure MeasureFunc) (Diagram, error) {
 			Align: 0,
 			Role:  RoleNode,
 		})
-		maxW = max(maxW, n.x+n.w+outerPad)
-		maxH = max(maxH, n.y+n.h+outerPad)
 	}
-	for _, sg := range subgraphs {
-		if sg.w > 0 {
-			maxW = max(maxW, sg.x+sg.w+outerPad)
-			maxH = max(maxH, sg.y+sg.h+outerPad)
-		}
-	}
-	for _, p := range diag.Paths {
-		for _, pt := range p.Points {
-			maxW = max(maxW, pt[0]+outerPad)
-			maxH = max(maxH, pt[1]+outerPad)
-		}
-	}
-	for _, lb := range diag.Labels {
-		maxW = max(maxW, lb.X+lb.W+outerPad)
-		maxH = max(maxH, lb.Y+lb.H+outerPad)
-	}
-	diag.W, diag.H = maxW, maxH
+	normalizeDiagramBounds(&diag, outerPad)
 	return diag, nil
 }
 
-func routeFlowEdge(u, v *flowNode, horizontal bool, spread float32, nodes []*flowNode) [][2]float32 {
-	if u == v {
-		if horizontal {
-			cx := u.x + u.w/2
-			cy := u.y
-			return [][2]float32{{cx - 8, cy}, {cx - 22, cy - 28}, {cx + 22, cy - 28}, {cx + 8, cy}}
-		}
-		cx := u.x + u.w
-		cy := u.y + u.h/2
-		return [][2]float32{{cx, cy - 8}, {cx + 30, cy - 22}, {cx + 30, cy + 22}, {cx, cy + 8}}
-	}
-	ucx, ucy := u.x+u.w/2, u.y+u.h/2
-	vcx, vcy := v.x+v.w/2, v.y+v.h/2
+type flowDagStep struct {
+	to     int
+	weight int
+}
 
-	var sx, sy, tx, ty float32
-	if horizontal {
-		if vcx >= ucx {
-			sx, sy = u.x+u.w, ucy+spread*0.4
-			tx, ty = v.x, vcy+spread*0.4
-		} else {
-			sx, sy = u.x, ucy+spread*0.4
-			tx, ty = v.x+v.w, vcy+spread*0.4
-		}
-		rankDelta := u.rank - v.rank
-		if rankDelta < 0 {
-			rankDelta = -rankDelta
-		}
-		if rankDelta == 0 || rankDelta > 1 {
-			if vcx < ucx {
-				// Route back-edges slightly above/below intermediate nodes.
-				midY := min(u.y, v.y) - 24 - abs32(spread)
-				if midY < 8 {
-					midY = max(u.y+u.h, v.y+v.h) + 24 + abs32(spread)
-				}
-				return [][2]float32{{ucx, u.y}, {ucx, midY}, {vcx, midY}, {vcx, v.y}}
+func canReachFlowDAG(start, target int, adj [][]flowDagStep, seen []int, gen int) bool {
+	if start == target {
+		return true
+	}
+	seen[start] = gen
+	stack := []int{start}
+	for len(stack) > 0 {
+		u := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, st := range adj[u] {
+			if st.to == target {
+				return true
+			}
+			if seen[st.to] != gen {
+				seen[st.to] = gen
+				stack = append(stack, st.to)
 			}
 		}
-		mx := (sx + tx) / 2
-		if abs32(sy-ty) < 1 && spread == 0 {
-			return [][2]float32{{sx, sy}, {tx, ty}}
+	}
+	return false
+}
+
+func flowEndpointsOverlap(a, b flowEndpoint, nodes []*flowNode, subgraphs []*flowSubgraph) bool {
+	if sameFlowEndpoint(a, b) {
+		return true
+	}
+	if a.isSubgraph {
+		if b.isSubgraph {
+			return nodeInSubgraph(b.index, a.index, subgraphs) || nodeInSubgraph(a.index, b.index, subgraphs)
 		}
-		return [][2]float32{{sx, sy}, {mx, sy}, {mx, ty}, {tx, ty}}
+		return nodeInSubgraph(nodes[b.index].subgraph, a.index, subgraphs)
+	}
+	if b.isSubgraph {
+		return nodeInSubgraph(nodes[a.index].subgraph, b.index, subgraphs)
+	}
+	return false
+}
+
+func nodeInSubgraph(nodeSG, targetSG int, subgraphs []*flowSubgraph) bool {
+	for si := nodeSG; si >= 0; si = subgraphs[si].parent {
+		if si == targetSG {
+			return true
+		}
+	}
+	return false
+}
+
+func sortFlowRankByBarycenter(row []int, neighbors [][]int, items []*flowLayoutItem) {
+	if len(row) <= 1 {
+		return
+	}
+	bary := make(map[int]float64, len(row))
+	for _, ii := range row {
+		ns := neighbors[ii]
+		if len(ns) == 0 {
+			bary[ii] = float64(items[ii].order)
+			continue
+		}
+		sum := 0.0
+		for _, nb := range ns {
+			sum += float64(items[nb].order)
+		}
+		bary[ii] = sum / float64(len(ns))
+	}
+	slices.SortStableFunc(row, func(a, b int) int {
+		if bary[a] < bary[b] {
+			return -1
+		}
+		if bary[a] > bary[b] {
+			return 1
+		}
+		return items[a].order - items[b].order
+	})
+	for ord, ii := range row {
+		items[ii].order = ord
+	}
+}
+
+func relaxFlowRankCross(row []int, neighbors [][]int, items []*flowLayoutItem, gapFn func(prev, cur *flowLayoutItem) float32) {
+	k := len(row)
+	if k == 0 {
+		return
+	}
+	target := make([]float32, k)
+	for i, ii := range row {
+		ns := neighbors[ii]
+		if len(ns) == 0 {
+			target[i] = items[ii].crossPos
+			continue
+		}
+		var sum float32
+		for _, nb := range ns {
+			sum += items[nb].crossPos
+		}
+		target[i] = sum / float32(len(ns))
+	}
+	if k == 1 {
+		items[row[0]].crossPos = target[0]
+		return
 	}
 
-	if vcy >= ucy {
-		sx, sy = ucx+spread*0.4, u.y+u.h
-		tx, ty = vcx+spread*0.4, v.y
+	offset := make([]float32, k)
+	for i := 1; i < k; i++ {
+		prev, cur := items[row[i-1]], items[row[i]]
+		offset[i] = offset[i-1] + prev.rightHalf + gapFn(prev, cur) + cur.leftHalf
+	}
+
+	type pavBlock struct {
+		sum   float32
+		count int
+	}
+	blocks := make([]pavBlock, 0, k)
+	for i := 0; i < k; i++ {
+		blocks = append(blocks, pavBlock{sum: target[i] - offset[i], count: 1})
+		for len(blocks) >= 2 {
+			a := &blocks[len(blocks)-2]
+			b := &blocks[len(blocks)-1]
+			if a.sum/float32(a.count) <= b.sum/float32(b.count) {
+				break
+			}
+			a.sum += b.sum
+			a.count += b.count
+			blocks = blocks[:len(blocks)-1]
+		}
+	}
+
+	idx := 0
+	for _, blk := range blocks {
+		val := blk.sum / float32(blk.count)
+		for j := 0; j < blk.count; j++ {
+			items[row[idx]].crossPos = val + offset[idx]
+			idx++
+		}
+	}
+}
+
+func flowPortOffset(n *flowNode, horizontal bool, k, total int) float32 {
+	if total <= 1 {
+		return 0
+	}
+	sideLen := n.w
+	if horizontal {
+		sideLen = n.h
+	}
+	var usable float32
+	switch n.shape {
+	case ShapeDiamond:
+		return 0 // The diamond vertex is the only port on the outer rank boundary.
+	case ShapeCircle:
+		usable = sideLen * 0.50
+	case ShapeHexagon, ShapeStadium, ShapeCylinder:
+		usable = max(0, min(sideLen-16, sideLen*0.56))
+	default:
+		usable = max(0, min(sideLen-18, sideLen*0.64))
+	}
+	step := min(usable/float32(total-1), 26)
+	return (float32(k) - float32(total-1)/2) * step
+}
+
+func flowPortPoint(n *flowNode, horizontal, reversedAxis, outgoing bool, off float32) [2]float32 {
+	cx, cy := n.x+n.w/2, n.y+n.h/2
+	rightSide := outgoing
+	if reversedAxis {
+		rightSide = !rightSide
+	}
+
+	if horizontal {
+		maxHalf := max(1, n.h/2)
+		if off > maxHalf {
+			off = maxHalf
+		}
+		if off < -maxHalf {
+			off = -maxHalf
+		}
+		py := cy + off
+		var px float32
+		switch n.shape {
+		case ShapeDiamond:
+			t := abs32(off) / maxHalf
+			halfX := (n.w / 2) * (1 - t)
+			if rightSide {
+				px = cx + halfX
+			} else {
+				px = cx - halfX
+			}
+		case ShapeCircle:
+			r := min(n.w, n.h) / 2
+			dy := min(abs32(off), r)
+			dx := float32(math.Sqrt(float64(max(0, r*r-dy*dy))))
+			if rightSide {
+				px = cx + dx
+			} else {
+				px = cx - dx
+			}
+		case ShapeStadium:
+			r := min(n.w, n.h) / 2
+			dy := min(abs32(off), r)
+			dx := float32(math.Sqrt(float64(max(0, r*r-dy*dy))))
+			if rightSide {
+				px = n.x + n.w - r + dx
+			} else {
+				px = n.x + r - dx
+			}
+		case ShapeHexagon:
+			inset := min(14, n.w*0.18)
+			t := abs32(off) / maxHalf
+			if rightSide {
+				px = n.x + n.w - inset*t
+			} else {
+				px = n.x + inset*t
+			}
+		case ShapeParallelogram:
+			skew := min(14, n.w*0.18)
+			frac := (py - n.y) / max(1, n.h)
+			if rightSide {
+				px = n.x + n.w - skew*frac
+			} else {
+				px = n.x + skew*(1-frac)
+			}
+		default:
+			if rightSide {
+				px = n.x + n.w
+			} else {
+				px = n.x
+			}
+		}
+		return [2]float32{px, py}
+	}
+
+	maxHalf := max(1, n.w/2)
+	if off > maxHalf {
+		off = maxHalf
+	}
+	if off < -maxHalf {
+		off = -maxHalf
+	}
+	px := cx + off
+	var py float32
+	switch n.shape {
+	case ShapeDiamond:
+		t := abs32(off) / maxHalf
+		halfY := (n.h / 2) * (1 - t)
+		if rightSide {
+			py = cy + halfY
+		} else {
+			py = cy - halfY
+		}
+	case ShapeCircle:
+		r := min(n.w, n.h) / 2
+		dx := min(abs32(off), r)
+		dy := float32(math.Sqrt(float64(max(0, r*r-dx*dx))))
+		if rightSide {
+			py = cy + dy
+		} else {
+			py = cy - dy
+		}
+	default:
+		if rightSide {
+			py = n.y + n.h
+		} else {
+			py = n.y
+		}
+	}
+	return [2]float32{px, py}
+}
+
+// Distribute parallel bends within the near half of the open channel.
+// Clamping each bend separately makes the inner branches share a stroke.
+func flowElbowInset(span float32, index, total int, negative bool) float32 {
+	first := min(14, span/4)
+	step := min(7, (span/2-first)/float32(max(1, total-1)))
+	return first + sideStagger(index, total, negative)*step
+}
+
+func routeAdjacentFlowEdge(
+	sp, ep [2]float32,
+	chStart, chEnd float32,
+	horizontal bool,
+	dirSign float32,
+	bendNearTarget bool,
+	parallelBow float32,
+	outIdx, outTotal int,
+	inIdx, inTotal int,
+) (pts [][2]float32, lx, ly float32) {
+	chSpan := abs32(chEnd - chStart)
+	if horizontal {
+		if abs32(sp[1]-ep[1]) < 1 {
+			if abs32(parallelBow) >= 1 {
+				midX := (chStart + chEnd) / 2
+				bowY := sp[1] + parallelBow
+				pts = [][2]float32{sp, {chStart + dirSign*min(chSpan*0.25, 12), bowY}, {chEnd - dirSign*min(chSpan*0.25, 12), bowY}, ep}
+				return pts, midX, bowY
+			}
+			return [][2]float32{sp, ep}, (chStart + chEnd) / 2, sp[1]
+		}
+		if bendNearTarget {
+			bendX := chEnd - dirSign*flowElbowInset(chSpan, inIdx, inTotal, sp[1] < ep[1])
+			pts = [][2]float32{sp, {bendX, sp[1]}, {bendX, ep[1]}, ep}
+			return pts, (chStart + bendX) / 2, sp[1]
+		}
+		bendX := chStart + dirSign*flowElbowInset(chSpan, outIdx, outTotal, ep[1] < sp[1])
+		pts = [][2]float32{sp, {bendX, sp[1]}, {bendX, ep[1]}, ep}
+		return pts, (bendX + chEnd) / 2, ep[1]
+	}
+
+	if abs32(sp[0]-ep[0]) < 1 {
+		if abs32(parallelBow) >= 1 {
+			midY := (chStart + chEnd) / 2
+			bowX := sp[0] + parallelBow
+			pts = [][2]float32{sp, {bowX, chStart + dirSign*min(chSpan*0.25, 12)}, {bowX, chEnd - dirSign*min(chSpan*0.25, 12)}, ep}
+			return pts, bowX, midY
+		}
+		return [][2]float32{sp, ep}, sp[0], (chStart + chEnd) / 2
+	}
+	if bendNearTarget {
+		bendY := chEnd - dirSign*flowElbowInset(chSpan, inIdx, inTotal, sp[0] < ep[0])
+		pts = [][2]float32{sp, {sp[0], bendY}, {ep[0], bendY}, ep}
+		return pts, sp[0], (chStart + bendY) / 2
+	}
+	bendY := chStart + dirSign*flowElbowInset(chSpan, outIdx, outTotal, ep[0] < sp[0])
+	pts = [][2]float32{sp, {sp[0], bendY}, {ep[0], bendY}, ep}
+	return pts, ep[0], (bendY + chEnd) / 2
+}
+
+func routeFlowBackEdge(
+	u, v *flowNode,
+	uRank, vRank int,
+	uBlocked, vBlocked bool,
+	horizontal, reversedAxis, useMin bool,
+	corridor float32,
+	chStart, chEnd []float32,
+) (pts [][2]float32, lx, ly float32) {
+	backStart := func(n *flowNode, rank, targetRank int, blocked bool) [][2]float32 {
+		if !blocked || len(chStart) < 2 {
+			if horizontal {
+				sideY := n.y + n.h
+				if useMin {
+					sideY = n.y
+				}
+				return [][2]float32{{n.x + n.w/2, sideY}, {n.x + n.w/2, corridor}}
+			}
+			sideX := n.x + n.w
+			if useMin {
+				sideX = n.x
+			}
+			return [][2]float32{{sideX, n.y + n.h/2}, {corridor, n.y + n.h/2}}
+		}
+		chIdx := rank - 1
+		forwardToTarget := targetRank > rank
+		if forwardToTarget {
+			chIdx = rank
+		}
+		if chIdx < 0 {
+			chIdx = 0
+		}
+		if chIdx >= len(chStart)-1 {
+			chIdx = len(chStart) - 2
+		}
+		chMid := (chStart[chIdx] + chEnd[chIdx]) / 2
+		leaveTowardHigh := forwardToTarget != reversedAxis
+		if horizontal {
+			px := n.x
+			if leaveTowardHigh {
+				px = n.x + n.w
+			}
+			return [][2]float32{{px, n.y + n.h/2}, {chMid, n.y + n.h/2}, {chMid, corridor}}
+		}
+		py := n.y
+		if leaveTowardHigh {
+			py = n.y + n.h
+		}
+		return [][2]float32{{n.x + n.w/2, py}, {n.x + n.w/2, chMid}, {corridor, chMid}}
+	}
+
+	sPts := backStart(u, uRank, vRank, uBlocked)
+	ePts := backStart(v, vRank, uRank, vBlocked)
+	pts = append(pts, sPts...)
+	for i := len(ePts) - 1; i >= 0; i-- {
+		pts = append(pts, ePts[i])
+	}
+	cStart := sPts[len(sPts)-1]
+	cEnd := ePts[len(ePts)-1]
+	if horizontal {
+		lx, ly = (cStart[0]+cEnd[0])/2, corridor
 	} else {
-		// Back-edge detour to the right of the nodes.
-		sideX := max(u.x+u.w, v.x+v.w) + 28 + abs32(spread)
-		return [][2]float32{{u.x + u.w, ucy}, {sideX, ucy}, {sideX, vcy}, {v.x + v.w, vcy}}
+		lx, ly = corridor, (cStart[1]+cEnd[1])/2
 	}
-	my := (sy + ty) / 2
-	if abs32(sx-tx) < 1 && spread == 0 {
-		return [][2]float32{{sx, sy}, {tx, ty}}
-	}
-	return [][2]float32{{sx, sy}, {sx, my}, {tx, my}, {tx, ty}}
+	return pts, lx, ly
 }
 
 func polylineMidpoint(pts [][2]float32) (float32, float32) {

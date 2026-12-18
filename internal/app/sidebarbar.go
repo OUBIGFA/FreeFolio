@@ -88,8 +88,13 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		width = max(0, winW-16)
 	}
 	roomy := width == 0 || width >= 960
+	barFiles := a.barFileItems(sp, drafting)
+	// Leave space for the centre strip and pinned files before adding labels.
+	compactRecent := width < 960 || width < 1500 && (len(barFiles) > 1 || len(a.state.Spaces) > 8)
 	searchW := float32(200)
 	switch {
+	case compactRecent && width >= 1120:
+		searchW = 156
 	case width > 0 && width < 800:
 		searchW = 36
 	case width > 0 && width < 880:
@@ -107,8 +112,9 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		leftW = 30 + groupGap + 30
 		if hasSideDrop {
 			leftW += groupGap + 90
-			if roomy || width >= 780 {
-				leftW += 4 + 54
+			leftW += groupGap + 54 + groupGap + 30
+			if !compactRecent {
+				leftW += 56
 			}
 			if roomy || width >= 960 {
 				leftW += 4 + 86
@@ -126,7 +132,6 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		}
 	}
 	const barOverhead = float32(20)
-	barFiles := a.barFileItems(sp, drafting)
 	var fileNatW []float32
 	var fileFullBoxW, filePickerW, fileCompactPickerW, fileMinSlot float32
 	if len(barFiles) > 0 {
@@ -197,8 +202,13 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			a.sidebarPositionButton(c)
 			if hasSideDrop {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
-				if roomy || width >= 780 {
-					a.barDrop(c, "tags", i18n.T("标签"), bottom, &hoveredDrop)
+				a.barDrop(c, "tags", i18n.T("标签"), bottom, &hoveredDrop)
+				label := i18n.T("最近打开")
+				if compactRecent {
+					b := iconButton(c, "bar-recent", iconHistory, label, label, a.barMenu == "recent").Role(ui.RoleMenuButton).Shrink(0)
+					a.trackBarDrop(b, "recent", &hoveredDrop)
+				} else {
+					a.barDrop(c, "recent", label, bottom, &hoveredDrop)
 				}
 				if roomy || width >= 960 {
 					a.navigation.workflowsMenu(c).Shrink(0)
@@ -289,7 +299,11 @@ func (a *App) closeBarMenu(suppressHover string) {
 func (a *App) barDrop(c *ui.Context, id, label string, up bool, hoveredDrop *string) ui.Element {
 	pinnedFloat := id == "sidebar" && a.sidebarPinned()
 	b := dropButton(c, "bar-"+id, label, a.barMenu == id || pinnedFloat, up).Shrink(0)
-	if pinnedFloat {
+	return a.trackBarDrop(b, id, hoveredDrop)
+}
+
+func (a *App) trackBarDrop(b ui.Element, id string, hoveredDrop *string) ui.Element {
+	if id == "sidebar" && a.sidebarPinned() {
 		if a.barMenu == "sidebar" {
 			a.closeBarMenu("")
 		}
@@ -333,7 +347,7 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 		return
 	}
 	winW, _ := c.Size()
-	labels := map[string]string{"sidebar": i18n.T("侧边栏"), "tags": i18n.T("标签")}
+	labels := map[string]string{"sidebar": i18n.T("侧边栏"), "tags": i18n.T("标签"), "recent": i18n.T("最近打开")}
 	maxPanelW := max(sidebarMin, winW-24)
 	switch a.barMenu {
 	case "sidebar":
@@ -364,6 +378,38 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 						a.navigation.view(c)
 						a.navigation.resizer(c)
 					})
+				}
+			})
+		})
+	case "recent":
+		sp := a.state.ActiveSpace()
+		if sp == nil {
+			a.closeBarMenu("")
+			return
+		}
+		recent := a.recentPlaces(len(a.state.Recent), sp.ID)
+		h := float32(16 + 36*max(1, len(recent)))
+		a.barPanel(c, "bar-recent-list", labels[a.barMenu], a.barAnchor, min(maxPanelW, 336), min(376, h), up, false, hoveredDrop, func(ui.Rect) {
+			ui.Scroll(c.Key("recent-documents")).Grow(1).MinHeight(0).Padding(8, 8).PaddingEnd(scrollbarGutter).Gap(4).Children(func() {
+				if len(recent) == 0 {
+					ui.Text(c, i18n.T("暂无最近打开的文件")).FontSize(13).TextColor(c.Theme().TextMuted).Padding(8, 12)
+				}
+				for _, item := range recent {
+					title := vault.Title(item.rel)
+					row := ui.ButtonBase(c.Key(item.rel)).Height(32).PaddingX(12).Radius(8).Label(title).Tooltip(item.rel).Cursor(ui.CursorPointer)
+					if row.Hovered() {
+						row.Background(hoverFill(c.Theme()))
+					}
+					row.Children(func() {
+						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+							ui.Icon(c, iconFile).FontSize(14).TextColor(c.Theme().TextMuted)
+							ui.Text(c, title).FontSize(13).SingleLine().MinWidth(0).Grow(1)
+						})
+					})
+					if row.Clicked() {
+						a.closeBarMenu("recent")
+						a.openAnywhere(item.space, item.rel)
+					}
 				}
 			})
 		})
@@ -448,7 +494,7 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w, h
 				a.cancelSpaceForm()
 			}
 			panel.Hidden(true)
-			a.closeBarMenu("")
+			a.closeBarMenu(a.barMenu)
 			return
 		}
 		panel.Children(func() {

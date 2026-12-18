@@ -1106,3 +1106,32 @@ func stripMarkdownSnippet(s string) string {
 func (f *FrontmatterDoc) String() string {
 	return fmt.Sprintf("FrontmatterDoc(entries=%d, hasFM=%v)", len(f.entries), f.hasFM)
 }
+
+func (f *FrontmatterDoc) Bool(key string) (bool, bool) {
+	value, ok := f.Get(key)
+	if !ok || value.Kind != FMScalar {
+		return value.Bool, ok && value.Kind == FMBool
+	}
+	enabled := strings.EqualFold(value.Scalar, "true")
+	return enabled, enabled || strings.EqualFold(value.Scalar, "false")
+}
+
+func (f *FrontmatterDoc) DeleteKeepingComments(key string) {
+	if f == nil || key == "" {
+		return
+	}
+	kept := f.entries[:0]
+	for _, entry := range f.entries {
+		if entry.key != key {
+			kept = append(kept, entry)
+			continue
+		}
+		f.dirty = true
+		_, value, _ := strings.Cut(entry.rawLines[0], ":")
+		if _, comment := splitYAMLComment(value); comment != "" {
+			kept = append(kept, fmEntry{rawLines: []string{comment}, opaque: true})
+		}
+	}
+	clear(f.entries[len(kept):])
+	f.entries = kept
+}

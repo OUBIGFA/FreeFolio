@@ -2,6 +2,7 @@ package tex
 
 import (
 	"math"
+	"reflect"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -71,10 +72,109 @@ func TestSymbolsAndScripts(t *testing.T) {
 	}
 }
 
-func TestSlantedInequalities(t *testing.T) {
+func TestPrimeShorthand(t *testing.T) {
+	for _, tc := range []struct{ shorthand, explicit string }{
+		{`P'`, `P^{\prime}`},
+		{`x', y'`, `x^{\prime}, y^{\prime}`},
+		{`f'''(x)`, `f^{\prime\prime\prime}(x)`},
+		{`x_i'`, `x_i^{\prime}`},
+		{`x'_i`, `x_i^{\prime}`},
+		{`x' '^2`, `x^{\prime\prime 2}`},
+		{`(x+y)'^{n+1}`, `(x+y)^{\prime n+1}`},
+		{`P' = K \begin{bmatrix}R & T\end{bmatrix} P_w`, `P^{\prime} = K \begin{bmatrix}R & T\end{bmatrix} P_w`},
+	} {
+		t.Run(tc.shorthand, func(t *testing.T) {
+			for _, render := range []func(string, float32, Measure) (Box, error){LayoutInline, Layout} {
+				got, err := render(tc.shorthand, 20, fixed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want, err := render(tc.explicit, 20, fixed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("%q and %q differ in layout", tc.shorthand, tc.explicit)
+				}
+			}
+		})
+	}
+	b := layout(t, `\text{don't} \prime`)
+	if len(b.Ops) != 2 || b.Ops[0].Text != "don't" || b.Ops[1].Text != "′" || b.Ops[1].Y != b.Ops[0].Y {
+		t.Fatalf("literal text and a standalone prime should stay on the baseline: %+v", b.Ops)
+	}
+}
+
+func TestRomanDeclarationScope(t *testing.T) {
+	for _, tc := range []struct{ src, upright, italic string }{
+		{`\rm a \\ b`, "ab", ""},
+		{`\left(\rm a \\ b\right)c`, "ab", "c"},
+		{`\substack{\rm a \\ b}c`, "a", "bc"},
+		{`x^{a,\rm rel}y`, "rel", "xay"},
+		{`{\rm A_i{b}\mathit{z}\frac c d}w`, "Aibcd", "zw"},
+		{`{\rm\sqrt[n]{x}\xrightarrow[k]{m}}t`, "nxkm", "t"},
+		{`\begin{matrix}\rm a & b \\ c & \rm d\end{matrix}e`, "ad", "bce"},
+	} {
+		t.Run(tc.src, func(t *testing.T) {
+			for _, render := range []func(string, float32, Measure) (Box, error){LayoutInline, Layout} {
+				b, err := render(tc.src, 20, fixed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var seen strings.Builder
+				for _, op := range b.Ops {
+					if op.Error {
+						t.Fatalf("unexpected error marker %q", op.Text)
+					}
+					if op.Kind != "text" || !strings.Contains(tc.upright+tc.italic, op.Text) {
+						continue
+					}
+					seen.WriteString(op.Text)
+					if want := strings.Contains(tc.italic, op.Text); op.Italic != want {
+						t.Errorf("%q italic = %v, want %v", op.Text, op.Italic, want)
+					}
+				}
+				for _, r := range tc.upright + tc.italic {
+					if !strings.ContainsRune(seen.String(), r) {
+						t.Errorf("missing letter %c", r)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCalligraphicCapitals(t *testing.T) {
+	const latin = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+	const script = "𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵"
+	for i, glyph := range []rune(script) {
+		letter := string(latin[i])
+		for _, src := range []string{`\mathcal ` + letter + "+" + letter, `\mathcal{` + letter + "}+" + letter} {
+			for _, render := range []func(string, float32, Measure) (Box, error){LayoutInline, Layout} {
+				b, err := render(src, 20, fixed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, want := strings.Join(texts(b), ""), string(glyph)+"+"+letter; got != want {
+					t.Errorf("%s produced %q, want %q", src, got, want)
+				}
+			}
+		}
+	}
+	_, dom := mustOMML(t, `\mathcal{`+latin+"}", false)
+	if got := dom.allText(); got != script {
+		t.Errorf("calligraphic alphabet in Office Math = %q, want %q", got, script)
+	}
+}
+
+func TestRelationSymbols(t *testing.T) {
 	for _, tc := range []struct{ command, glyph string }{
 		{`\leqslant`, "⩽"},
 		{`\geqslant`, "⩾"},
+		{`\preceq`, "⪯"},
+		{`\succeq`, "⪰"},
+		{`\because`, "∵"},
+		{`\therefore`, "∴"},
 	} {
 		t.Run(tc.command, func(t *testing.T) {
 			relation := layout(t, "a=b")
@@ -349,7 +449,7 @@ func TestBoxed(t *testing.T) {
 }
 
 func TestErrors(t *testing.T) {
-	for _, src := range []string{`\frac{a}`, `\boxed`, `\boxed{x`, `{a`, `a}`, `\left( x`, `\begin{matrix} a`, `x^`, `\sqrt[2`} {
+	for _, src := range []string{`\frac{a}`, `\boxed`, `\boxed{x`, `{a`, `a}`, `\left( x`, `\begin{matrix} a`, `x^`, `x'^`, `x^2'`, `\sqrt[2`} {
 		if _, err := Layout(src, 20, fixed); err == nil {
 			t.Errorf("%q laid out", src)
 		}
@@ -593,6 +693,55 @@ func TestStandaloneVertDelimiters(t *testing.T) {
 	}
 }
 
+func TestNamedSquareBrackets(t *testing.T) {
+	for _, tc := range []struct{ named, literal string }{
+		{`\lbrack -x\rbrack + y`, `[-x] + y`},
+		{`t \in \left\lbrack {2, {2.1}}\right\rbrack`, `t \in \left[ {2, {2.1}}\right]`},
+		{`\left\lbrack\frac{a}{b}\right\rbrack`, `\left[\frac{a}{b}\right]`},
+		{`\bigl\lbrack x\bigr\rbrack`, `\bigl[ x\bigr]`},
+	} {
+		t.Run(tc.named, func(t *testing.T) {
+			if !reflect.DeepEqual(layout(t, tc.named), layout(t, tc.literal)) {
+				t.Errorf("%s differs from %s", tc.named, tc.literal)
+			}
+		})
+	}
+}
+
+func TestExplicitMathSpaceAddsToAtomSpacing(t *testing.T) {
+	for _, tc := range []struct {
+		plain, spaced string
+		mu            int
+	}{
+		{"ab", `a\;b`, 5},
+		{"a=b", `a\;=b`, 5},
+		{"a+b", `a\;+\;b`, 10},
+		{"(-x)", `(\;-x)`, 5},
+		{"x+", `x+\;`, 5},
+		{"a=b", `a=\!b`, -3},
+	} {
+		t.Run(tc.spaced, func(t *testing.T) {
+			plain, spaced := layout(t, tc.plain), layout(t, tc.spaced)
+			if !reflect.DeepEqual(texts(plain), texts(spaced)) {
+				t.Fatalf("spacing changed the rendered glyphs: %v", texts(spaced))
+			}
+			want := float64(tc.mu) * 20 / 18
+			if diff := float64(spaced.W - plain.W); math.Abs(diff-want) > .001 {
+				t.Errorf("added width = %g, want %g", diff, want)
+			}
+		})
+	}
+	const src = `a\;=\;b\;=\;c`
+	plain := layout(t, "a=b=c")
+	wrapped, err := LayoutInlineWidth(src, 20, plain.W+10, fixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wrapped.Ascent+wrapped.Descent <= plain.Ascent+plain.Descent {
+		t.Fatalf("explicit spaces should wrap the equation: %+v", wrapped)
+	}
+}
+
 func TestVerticalDelimitersUseMathGlyphs(t *testing.T) {
 	for _, tc := range []struct{ src, want string }{
 		{`|x|`, "∣x∣"},
@@ -768,5 +917,160 @@ func TestTagNestingDepthLimit(t *testing.T) {
 				t.Fatalf("expected nesting depth error, got %v", err)
 			}
 		})
+	}
+}
+
+func TestTextCommandEscapes(t *testing.T) {
+	repro := layout(t, `\mathrm{max\_num\_reqs} \times \mathrm{attn\_dp\_size}`)
+	for _, op := range repro.Ops {
+		if op.Error {
+			t.Fatalf("unexpected error op in issue #190 repro: %+v", op)
+		}
+	}
+	if got := texts(repro); strings.Join(got, "|") != "max_num_reqs|×|attn_dp_size" {
+		t.Fatalf("issue #190 repro ops = %q, want [max_num_reqs × attn_dp_size]", got)
+	}
+
+	for _, tc := range []struct {
+		src  string
+		want string
+	}{
+		{`\text{a\_b}`, "a_b"},
+		{`\textrm{a\_b}`, "a_b"},
+		{`\mathrm{a\_b}`, "a_b"},
+		{`\text{a\;b}`, "a\u2004b"},
+		{`\text{a\\;b}`, `a\\;b`},
+		{`\operatorname{max\_val}`, "max_val"},
+		{`\textit{a\_b}`, "a_b"},
+		{`\mbox{a\_b}`, "a_b"},
+		{`\mathbf{a\_b}`, "a_b"},
+		{`\textbf{a\_b}`, "a_b"},
+		{`\mathit{a\_b}`, "a_b"},
+		{`\mathsf{a\_b}`, "a_b"},
+		{`\mathtt{a\_b}`, "a_b"},
+		{`\mathbb{R\_1}`, "ℝ_𝟙"},
+		{`\mathcal{M\_k}`, "ℳ_k"},
+		{`\mathcal\Foo`, `\Foo`},
+		{`\mathbb{R\_\Real1}`, `ℝ_\Real𝟙`},
+		{`\mathcal{\\F\\\Foo}`, `\\ℱ\\\Foo`},
+		{`\text{\{a\} \#1 \$2 50\% x\&y a\ b}`, "{a} #1 $2 50% x&y a b"},
+		{`\text{a\\_b}`, `a\\_b`},
+		{`\text{a\\\_b}`, `a\\_b`},
+		{`\text{a\\}`, `a\\`},
+		{`\text{a\foo}`, `a\foo`},
+		{`\mathrm\_`, "_"},
+		{`\mathrm\_x`, "_x"},
+		{`\text\%`, "%"},
+		{`a\_b`, "a_b"},
+		{`\text{a & b}`, "a & b"},
+		{`\text{cost 5$}`, "cost 5$"},
+	} {
+		b := layout(t, tc.src)
+		for _, op := range b.Ops {
+			if op.Error {
+				t.Fatalf("%s produced error op: %+v", tc.src, op)
+			}
+		}
+		if got := strings.Join(texts(b), ""); got != tc.want {
+			t.Fatalf("%s: got %q, want %q", tc.src, got, tc.want)
+		}
+	}
+
+	for _, cmd := range []string{`\textit{a\_b}`, `\mathit{a\_b}`} {
+		b := layout(t, cmd)
+		if len(b.Ops) != 1 || !b.Ops[0].Italic {
+			t.Fatalf("%s: expected single italic op, got %+v", cmd, b.Ops)
+		}
+	}
+
+	if _, err := Layout(`\text{a\}`, 20, fixed); err == nil || !strings.Contains(err.Error(), "unbalanced braces") {
+		t.Fatalf("expected unbalanced braces error, got %v", err)
+	}
+	for _, src := range []string{`\mathrm`, `{\mathrm}`, `\text ^2`, `\text _n`, `\begin{aligned}a+\text &b\end{aligned}`} {
+		if _, err := Layout(src, 20, fixed); err == nil || !strings.Contains(err.Error(), "missing argument") {
+			t.Errorf("%s: expected missing argument error, got %v", src, err)
+		}
+	}
+}
+
+func TestMathrmMathMode(t *testing.T) {
+	// Issue #359: \mathrm{m/s^2} must parse math scripts in upright mode.
+	for _, render := range []func(string, float32, Measure) (Box, error){LayoutInline, Layout} {
+		b, err := render(`\mathrm{m/s^2}`, 20, fixed)
+		if err != nil {
+			t.Fatalf("layout failed: %v", err)
+		}
+		if got := strings.Join(texts(b), ""); got != "m/s2" {
+			t.Fatalf("texts = %q, want %q", got, "m/s2")
+		}
+		var base, sup Op
+		for _, op := range b.Ops {
+			if op.Error {
+				t.Fatalf("unexpected error op: %+v", op)
+			}
+			if op.Kind == "text" && op.Italic {
+				t.Fatalf("expected upright op inside \\mathrm: %+v", op)
+			}
+			switch op.Text {
+			case "s":
+				base = op
+			case "2":
+				sup = op
+			}
+		}
+		if base.Text != "s" || sup.Text != "2" {
+			t.Fatalf("missing s or superscript 2: %+v", b.Ops)
+		}
+		if sup.Size >= base.Size || sup.Y >= base.Y || sup.X <= base.X {
+			t.Fatalf("superscript 2 not placed above and right of s: sup=%+v base=%+v", sup, base)
+		}
+	}
+
+	// Chemical formula and compound unit with binary dot and negative exponent.
+	chem := layout(t, `\mathrm{H_2O}`)
+	if got := strings.Join(texts(chem), ""); got != "H2O" {
+		t.Fatalf("\\mathrm{H_2O} texts = %q, want %q", got, "H2O")
+	}
+	var hOp, sub2 Op
+	for _, op := range chem.Ops {
+		if op.Kind == "text" && op.Italic {
+			t.Fatalf("expected upright op in \\mathrm{H_2O}: %+v", op)
+		}
+		if op.Text == "H" {
+			hOp = op
+		}
+		if op.Text == "2" {
+			sub2 = op
+		}
+	}
+	if sub2.Size >= hOp.Size || sub2.Y <= hOp.Y {
+		t.Fatalf("subscript 2 not placed below H: sub=%+v base=%+v", sub2, hOp)
+	}
+
+	unit := layout(t, `\mathrm{m\cdot s^{-2}}`)
+	if got := strings.Join(texts(unit), ""); got != "m·s−2" {
+		t.Fatalf("\\mathrm{m\\cdot s^{-2}} texts = %q, want %q", got, "m·s−2")
+	}
+
+	// Scope of \mathrm does not leak to following variables.
+	diff := layout(t, `\mathrm{d}x`)
+	if len(diff.Ops) != 2 || diff.Ops[0].Text != "d" || diff.Ops[0].Italic || diff.Ops[1].Text != "x" || !diff.Ops[1].Italic {
+		t.Fatalf("\\mathrm{d}x ops = %+v", diff.Ops)
+	}
+
+	// Explicit math spacing inside \mathrm adds width instead of literal text.
+	tight := layout(t, `\mathrm{ab}`)
+	spaced := layout(t, `\mathrm{a\;b}`)
+	if want := 5.0 * 20 / 18; math.Abs(float64(spaced.W-tight.W)-want) > 0.01 {
+		t.Fatalf("\\mathrm{a\\;b} added width = %g, want %g", spaced.W-tight.W, want)
+	}
+
+	// Empty argument and unknown command inside \mathrm behave like math mode.
+	if _, err := Layout(`\mathrm{}`, 20, fixed); err != nil {
+		t.Fatalf("\\mathrm{} failed: %v", err)
+	}
+	unk := layout(t, `\mathrm\foo`)
+	if len(unk.Ops) != 1 || unk.Ops[0].Text != `\foo` || !unk.Ops[0].Error {
+		t.Fatalf("\\mathrm\\foo ops = %+v", unk.Ops)
 	}
 }

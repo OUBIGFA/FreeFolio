@@ -59,7 +59,7 @@ func layoutLayered(nodes []*flowNode, edges []flowEdge, subgraphs []*flowSubgrap
 		if e.from == e.to {
 			continue
 		}
-		u, v := e.from, e.to
+		u, v := e.from.index, e.to.index
 		if e.reversed {
 			u, v = v, u
 		}
@@ -121,7 +121,7 @@ func layoutLayered(nodes []*flowNode, edges []flowEdge, subgraphs []*flowSubgrap
 		if e.from == e.to {
 			continue
 		}
-		u, v := e.from, e.to
+		u, v := e.from.index, e.to.index
 		if e.reversed {
 			u, v = v, u
 		}

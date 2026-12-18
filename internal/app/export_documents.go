@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"image"
 	"image/jpeg"
 	"image/png"
@@ -28,6 +29,7 @@ import (
 )
 
 type documentExportHost interface {
+	preferences() *prefs.Prefs
 	showPublishing(*document, string)
 	documentForExport(*document) *model.Document
 	sectionExportSnapshot(*document, *model.Document) func() (*model.Document, map[string]string, error)
@@ -95,6 +97,7 @@ func (x *documentExports) start(d *document, kind string) {
 	if d.board != nil {
 		board = d.board.Scene.Clone()
 	}
+	latinFont := x.host.preferences().LatinFont
 	x.host.backgroundResult(func() func() {
 		var files []string
 		doc, sectionAssets, err := expandSections()
@@ -203,7 +206,7 @@ func (x *documentExports) start(d *document, kind string) {
 			return func() { x.busy = false; x.err = err.Error() }
 		}
 		if kind == "docx" {
-			opts := docx.Options{Title: title, Cancelled: cancel.Load, ShowPageNumbers: true, MathOMML: tex.ToOMML, LoadImage: loadImage, RenderWhiteboardPNG: boardImage}
+			opts := docx.Options{LatinFont: latinFont, Title: title, Cancelled: cancel.Load, ShowPageNumbers: true, MathOMML: tex.ToOMML, LoadImage: loadImage, RenderWhiteboardPNG: boardImage}
 			opts.LexCode = func(code, lang string) [][]docx.CodeToken {
 				runs := editor.LexCodeForDOCX(code, lang, pg)
 				out := make([][]docx.CodeToken, len(runs))

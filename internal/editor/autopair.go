@@ -58,6 +58,9 @@ func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
 		e.pairs = nil
 		return false
 	}
+	if e.caretCommit(r) && e.tryFillInline(l, target, text) {
+		return true
+	}
 	inMath := e.inInlineMathAt(target.Start)
 	// An IME owns its preedit range. Pair only the final committed character,
 	// never the provisional candidate or an arbitrary replacement range.

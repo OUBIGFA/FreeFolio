@@ -1085,3 +1085,51 @@ func TestSidebarAcrossWindowSnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestRecentDropdownBothEdges(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		a, tt := newTestApp(t)
+		a.prefs.SidebarEdge = edge
+		a.prefs.ShowRecentDocuments = false
+		sp := a.state.ActiveSpace()
+		if err := os.WriteFile(filepath.Join(sp.Root, "Recent test.md"), []byte("# Recent test"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		a.refreshTree()
+		a.state.RememberOpen(sp.ID, "Recent test.md")
+		for _, width := range []float32{1280, 640} {
+			tt.SetSize(int(width), 640)
+			settle(tt)
+			tags, ok := tt.Find("标签")
+			recent, found := tt.Find("最近打开")
+			if !ok || !found || recent.X < tags.X+tags.W-1 || recent.X+recent.W > width {
+				t.Fatalf("%s %.0f tags=%+v recent=%+v", edge, width, tags, recent)
+			}
+			if err := tt.Click("最近打开"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.barMenu != "recent" {
+				t.Fatalf("%s menu %q", edge, a.barMenu)
+			}
+			if _, ok := tt.Find("Recent test"); !ok {
+				t.Fatal("missing recent file")
+			}
+			if width == 640 {
+				if err := tt.Click("Recent test"); err != nil {
+					t.Fatal(err)
+				}
+				settle(tt)
+				if a.doc == nil || a.doc.rel != "Recent test.md" || a.barMenu != "" {
+					t.Fatal("recent item did not open and dismiss the menu")
+				}
+			} else {
+				tt.Key(0, ui.KeyEscape)
+				settle(tt)
+				if a.barMenu != "" {
+					t.Fatal("Escape did not close the menu")
+				}
+			}
+		}
+	}
+}

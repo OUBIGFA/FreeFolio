@@ -4,6 +4,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,6 +50,7 @@ func (a *App) View(c *ui.Context) {
 	defer a.merging.view(c)
 	defer a.backups.view(c)
 	defer a.publishing.view(c)
+	defer a.knowledge.view(c)
 	defer a.navigation.dialogs(c)
 	a.backups.tick(c)
 	a.tasks.tick(c)
@@ -136,7 +138,17 @@ func (a *App) View(c *ui.Context) {
 		a.syncWatches()
 	}
 	post := a.asyncPost()
+	visibleDocs := a.visibleDocuments()
+	if a.databases.dbPeek.open {
+		visibleDocs = append(visibleDocs, a.databases.dbPeek.doc)
+	}
+	for _, d := range visibleDocs {
+		if d != nil && d.boardOverlay != nil {
+			visibleDocs = append(visibleDocs, d.boardOverlay)
+		}
+	}
 	for _, d := range a.residentDocuments() {
+		d.maintainRendering(slices.Contains(visibleDocs, d))
 		if a.win != nil {
 			d.releaseShownImagePixels(c.Now())
 		}
@@ -1087,10 +1099,8 @@ func (a *App) followLink(url string) {
 			}
 			if vault.IsDocument(full) || strings.EqualFold(filepath.Ext(full), ".glb") {
 				a.openSystemFile(full)
-			} else if a.revealFile != nil {
-				a.revealFile(full)
 			} else {
-				mygo.Shell.ShowItemInFolder(full)
+				openLinkedFile(full, a.revealFile)
 			}
 			return
 		}
@@ -1115,11 +1125,7 @@ func (a *App) followLink(url string) {
 					a.openSystemFile(file)
 					return
 				}
-				if a.revealFile != nil {
-					a.revealFile(file)
-				} else {
-					mygo.Shell.ShowItemInFolder(file)
-				}
+				openLinkedFile(file, a.revealFile)
 				return
 			}
 		}

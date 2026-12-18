@@ -31,9 +31,17 @@ func (x offsetIndex) containing(at int) int {
 	}
 	return min(i, len(x)-2)
 }
+
+type cellCoord struct {
+	table    *Block
+	row, col int
+}
+
 func (e *Engine) rebuildIndex() {
 	e.leaves = e.Doc.Leaves()
 	e.leafIDs = make(map[string]int, len(e.leaves))
+	e.containerIDs = nil
+	e.cellPos = nil
 	e.unitIndex, e.byteIndex = make(offsetIndex, len(e.leaves)+1), make(offsetIndex, len(e.leaves)+1)
 	for i, l := range e.leaves {
 		e.leafIDs[l.Block.ID] = i
@@ -44,6 +52,32 @@ func (e *Engine) rebuildIndex() {
 			e.byteIndex[parent] += e.byteIndex[i+1]
 		}
 	}
+	var walk func([]*Block)
+	walk = func(blocks []*Block) {
+		for _, b := range blocks {
+			if len(b.Children) == 0 {
+				continue
+			}
+			if e.containerIDs == nil {
+				e.containerIDs = make(map[string]*Block)
+			}
+			e.containerIDs[b.ID] = b
+			if b.Kind == "table" {
+				if e.cellPos == nil {
+					e.cellPos = make(map[string]cellCoord)
+				}
+				for r, tr := range b.Children {
+					e.containerIDs[tr.ID] = tr
+					for c, cell := range tr.Children {
+						e.cellPos[cell.ID] = cellCoord{table: b, row: r, col: c}
+					}
+				}
+				continue
+			}
+			walk(b.Children)
+		}
+	}
+	walk(e.Doc.Blocks)
 	e.indexDoc, e.indexRevision = e.Doc, e.revision
 }
 
@@ -103,10 +137,42 @@ func (e *Engine) HasLeaf(id string) bool {
 	return ok
 }
 
-// InvalidateIndex marks the cached leaf index stale so the next query rebuilds
-// it, including after callers mutate Doc directly outside Engine methods.
+// BlockByID resolves any block (leaf, container, or covered table cell) in O(1)
+// using the cached document index.
+func (e *Engine) BlockByID(id string) *Block {
+	if id == "" {
+		return nil
+	}
+	e.ensureIndex()
+	if i, ok := e.leafIDs[id]; ok {
+		return e.leaves[i].Block
+	}
+	if b, ok := e.containerIDs[id]; ok {
+		return b
+	}
+	if c, ok := e.cellPos[id]; ok && c.row < len(c.table.Children) && c.col < len(c.table.Children[c.row].Children) {
+		return c.table.Children[c.row].Children[c.col]
+	}
+	return nil
+}
+
+// CellAt resolves a table cell's owning table and row/col coordinates in O(1).
+func (e *Engine) CellAt(cellID string) (table *Block, row, col int, ok bool) {
+	if cellID == "" {
+		return nil, 0, 0, false
+	}
+	e.ensureIndex()
+	if c, found := e.cellPos[cellID]; found {
+		return c.table, c.row, c.col, true
+	}
+	return nil, 0, 0, false
+}
+
+// InvalidateIndex invalidates the leaf and visibility indexes after callers
+// mutate Doc directly outside Engine methods.
 func (e *Engine) InvalidateIndex() {
 	e.indexDoc = nil
+	e.hiddenDoc = nil
 }
 
 // TextLength is the flattened document's UTF-16 length, including separators.

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"maps"
 	"path"
 	"slices"
@@ -136,7 +137,7 @@ func arrangeNodes(sp *space.Space, dir string, nodes []*vault.Node) {
 		return
 	}
 	byName := func(x, y *vault.Node) int {
-		return strings.Compare(strings.ToLower(x.Title()), strings.ToLower(y.Title()))
+		return model.CompareNaturalText(x.Title(), y.Title())
 	}
 	// One sort for the whole space: every folder follows it.
 	switch sp.SortBy {

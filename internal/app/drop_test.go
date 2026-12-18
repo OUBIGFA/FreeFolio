@@ -120,8 +120,8 @@ func TestDropImagesWhereTheyFall(t *testing.T) {
 	}
 }
 
-// Files that are no pictures are left out, with a notice naming them.
-func TestDropSkipsOtherFiles(t *testing.T) {
+// Mixed files retain their order and folders are skipped.
+func TestDropInsertsAttachmentsAndSkipsDirectories(t *testing.T) {
 	a, tt := dropApp(t)
 	pic, _ := pngFile(t, "pic.png")
 	notes := filepath.Join(t.TempDir(), "notes.pdf")
@@ -133,21 +133,20 @@ func TestDropSkipsOtherFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	dropAt(t, a, tt, "gamma", notes, pic, folder)
-	if got := blockList(a); !slices.Equal(got, []string{"Drop", "alpha", "beta", "image:assets/pic.png", "gamma"}) {
+	if got := blockList(a); !slices.Equal(got, []string{"Drop", "alpha", "beta", "notes.pdf", "image:assets/pic.png", "gamma"}) {
 		t.Fatalf("blocks = %q", got)
 	}
-	if !tt.HasText("notes.pdf、photos.png 未插入") {
+	if !tt.HasText("未能插入文件，photos.png") {
 		t.Errorf("no notice: %q", tt.Texts())
 	}
-	// Neither pictures nor documents: nothing changes. (A lone document
-	// is imported instead, filedrop_test.go.)
+	// A non-document attachment is an ordinary Markdown link.
 	plain := filepath.Join(t.TempDir(), "notes.bin")
 	if err := os.WriteFile(plain, []byte("plain"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	before := a.doc.ed.Revision()
 	dropAt(t, a, tt, "gamma", plain)
-	if a.doc.ed.Revision() != before {
+	if a.doc.ed.Revision() == before || a.doc.ed.Doc.Blocks[5].Runs[0].Style.Link != "assets/notes.bin" {
 		t.Errorf("revision %d→%d", before, a.doc.ed.Revision())
 	}
 }

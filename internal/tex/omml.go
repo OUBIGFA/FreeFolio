@@ -18,7 +18,7 @@ func ToOMML(src string, display bool) (string, error) {
 		return "", errors.New("tex: empty math source")
 	}
 	p := &parser{src: src}
-	lines, err := p.lines(nil)
+	lines, err := p.lines(nil, p.list)
 	if err != nil {
 		return "", err
 	}
@@ -380,7 +380,7 @@ func renderAtomOMML(n *node, display, bold bool) string {
 		clean := sanitizeXML(n.text)
 		base = normalTextRun(clean, n.italic, bold)
 	case "space":
-		sp := mapMathSpace(n.space)
+		sp := mathSpaceText(n.space)
 		if sp != "" {
 			base = normalTextRun(sp, false, false)
 		} else if n.hasSup || n.hasSub {
@@ -820,24 +820,6 @@ func attachAln(cellOMML string) string {
 		return "<m:r><m:rPr><m:aln/></m:rPr>" + cellOMML[len("<m:r>"):]
 	}
 	return "<m:r><m:rPr><m:aln/></m:rPr><m:t>\u200b</m:t></m:r>" + cellOMML
-}
-
-func mapMathSpace(em float32) string {
-	if em <= 0 {
-		return ""
-	}
-	switch {
-	case em < 0.20:
-		return "\u2009"
-	case em < 0.26:
-		return "\u2005"
-	case em < 0.75:
-		return "\u2004"
-	case em < 1.50:
-		return "\u2003"
-	default:
-		return "\u2003\u2003"
-	}
 }
 
 func needsPlainStyle(s string) bool {

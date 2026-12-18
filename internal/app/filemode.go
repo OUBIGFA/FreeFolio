@@ -129,6 +129,7 @@ func (a *App) openLooseFile(full string) bool {
 		readOnly = a.prefs.Files.ReadOnly
 	}
 	a.doc.ed.SetReadOnly(readOnly)
+	a.doc.restoreReading(a.prefs)
 	// Opening a file tab is a browsing action; wait for explicit user input
 	// before giving the editor focus and showing a content selection.
 	return true
@@ -826,7 +827,7 @@ func (a *App) fileMenu(c *ui.Context, f *fileSession) {
 		}
 		if !noDoc && !d.isMDZ() && !d.isDatabase() {
 			if m.Item(i18n.T("锁定文档（只读）")).Checked(d.ed.ReadOnly).Disabled(d.ed.Locked || d.isPDF() && (d.dirty() || d.saving)).Chosen() {
-				d.ed.SetReadOnly(!d.ed.ReadOnly)
+				d.toggleLock(a.prefs, a.savePrefs)
 			}
 		}
 		if m.Item(i18n.T("另存为")).Disabled(noText).Chosen() {

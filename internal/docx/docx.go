@@ -56,6 +56,7 @@ type RenderedMedia struct {
 
 // Options configures DOCX generation and optional visual/math callbacks.
 type Options struct {
+	LatinFont           string
 	Title               string
 	Author              string
 	Now                 time.Time
@@ -517,7 +518,7 @@ func (e *exporter) writeArchive(w io.Writer) error {
 		archiveEntry{"docProps/app.xml", buildAppPropsXML()},
 		archiveEntry{"word/document.xml", e.bodyBuf.Bytes()},
 		archiveEntry{"word/_rels/document.xml.rels", e.docRels.bytes()},
-		archiveEntry{"word/styles.xml", buildStylesXML(e.pal)},
+		archiveEntry{"word/styles.xml", buildStylesXML(e.pal, e.opts.LatinFont)},
 		archiveEntry{"word/numbering.xml", e.numbering.bytes(e.pal)},
 		archiveEntry{"word/settings.xml", buildSettingsXML(hasFootnotes)},
 		archiveEntry{"word/fontTable.xml", buildFontTableXML()},

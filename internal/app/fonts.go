@@ -47,6 +47,7 @@ type fontState struct {
 	familiesLoading                            bool
 	previewWeight                              int
 	selectionInitialized                       bool
+	targetLatin                                bool
 	loaded, loading, open, targetUI            bool
 	query, lastQuery, category, preview, hover string
 	hoverAt                                    time.Time
@@ -61,10 +62,25 @@ type fontState struct {
 }
 
 func (fs *fontState) bodyFont() string {
+	body, latin := fs.host.preferences().BodyFamily(), fs.host.preferences().LatinFont
 	if fs.open && !fs.targetUI && fs.previewing {
-		return fs.resolveFace(fs.preview, fs.bodyWeight())
+		if fs.targetLatin {
+			latin = fs.preview
+		} else {
+			body = fs.preview
+		}
 	}
-	return fs.resolveFace(fs.host.preferences().BodyFamily(), fs.bodyWeight())
+	return readingFamilies(latin, fs.resolveFace(body, fs.bodyWeight()))
+}
+
+func readingFamilies(latin, body string) string {
+	if latin == "" || latin == body {
+		return body
+	}
+	if body == "" {
+		body = "system-ui"
+	}
+	return latin + ", " + body
 }
 func (fs *fontState) interfaceFont() string {
 	family := fs.host.preferences().InterfaceFont
@@ -77,7 +93,7 @@ func (fs *fontState) interfaceFont() string {
 	return fs.resolveFace(family, fs.interfaceWeight())
 }
 func (fs *fontState) bodyWeight() int {
-	if fs.open && !fs.targetUI && fs.previewing {
+	if fs.open && !fs.targetUI && !fs.targetLatin && fs.previewing {
 		return normalizedFontWeight(fs.previewWeight)
 	}
 	return normalizedFontWeight(fs.host.preferences().BodyFontWeight)
@@ -93,7 +109,7 @@ func (fs *fontState) interfaceWeight() int {
 // Regular. Request their declared weight to avoid synthetic double-bolding.
 func (fs *fontState) bodyRenderWeight() int {
 	family := fs.host.preferences().BodyFamily()
-	if fs.open && !fs.targetUI && fs.previewing {
+	if fs.open && !fs.targetUI && !fs.targetLatin && fs.previewing {
 		family = fs.preview
 	}
 	if fs.resolveFace(family, fs.bodyWeight()) != family {
@@ -294,6 +310,7 @@ func (fs *fontState) openFontPicker(forUI bool) {
 	fs.selectionInitialized = false
 	fs.open = true
 	fs.targetUI = forUI
+	fs.targetLatin = false
 	fs.query = ""
 	fs.lastQuery = ""
 	fs.category = ""
@@ -322,7 +339,9 @@ func (fs *fontState) chooseFont(name string) {
 	if fs.previewing && fs.preview == name {
 		weight = normalizedFontWeight(fs.previewWeight)
 	}
-	if fs.targetUI {
+	if fs.targetLatin {
+		fs.host.preferences().LatinFont = name
+	} else if fs.targetUI {
 		fs.host.preferences().InterfaceFont = name
 		fs.host.preferences().InterfaceFontWeight = weight
 		fs.host.preferences().RecentInterfaceFonts = recentFont(fs.host.preferences().RecentInterfaceFonts, name)
@@ -459,7 +478,7 @@ func (fs *fontState) downloadAndInstallFont(f fontlibrary.Font, forBoard bool) {
 	}
 	progress := fs.progress
 	dir := filepath.Join(fs.host.appConfig().ConfigDir, "fonts")
-	targetUI := fs.targetUI
+	targetUI, targetLatin := fs.targetUI, fs.targetLatin
 	fs.host.backgroundResult(func() func() {
 		defer cancel()
 		// Reuse verified downloads from older versions when only system installation is missing.
@@ -517,7 +536,7 @@ func (fs *fontState) downloadAndInstallFont(f fontlibrary.Font, forBoard bool) {
 			}
 			fs.systemInstalled[f.ID] = forBoard || f.BoardID != 0
 			fs.families = ui.FontFamilies()
-			if !forBoard && fs.open && fs.targetUI == targetUI {
+			if !forBoard && fs.open && fs.targetUI == targetUI && fs.targetLatin == targetLatin {
 				fs.chooseFont(f.Family)
 			}
 		}
@@ -553,6 +572,9 @@ func (fs *fontState) removeFont(f fontlibrary.Font) {
 			}
 			fs.installed[f.ID] = false
 			editor.ResetBoardFonts()
+			if fs.host.preferences().LatinFont == f.Family {
+				fs.host.preferences().LatinFont = ""
+			}
 			if fs.host.preferences().BodyFont == f.Family {
 				fs.host.preferences().BodyFont = ""
 			}
@@ -578,6 +600,9 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 	}
 	previewUIFont := fs.interfaceFont()
 	activeFont := fs.host.preferences().BodyFamily()
+	if f.targetLatin {
+		activeFont = fs.host.preferences().LatinFont
+	}
 	if f.targetUI {
 		activeFont = fs.host.preferences().InterfaceFont
 	}
@@ -632,6 +657,9 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 		modalH := min(580, h-64)
 		ui.Column(c.Key("font-picker-dialog")).Font(chromeFont).Width(modalW).Height(modalH).Gap(16).Children(func() {
 			title := i18n.T("正文字体")
+			if f.targetLatin {
+				title = i18n.T("西文字体")
+			}
 			if f.targetUI {
 				title = i18n.T("界面字体")
 			}
@@ -865,7 +893,7 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				}
 				ui.Row(c.Key("font-weight-row")).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("字体粗细")).FontSize(13).TextColor(t.TextMuted)
-					chrome.Button(c.Key("font-weight"), fontWeightLabel(weight)).Disabled(len(weights) == 0).Menu(func(m *ui.Menu) {
+					chrome.Button(c.Key("font-weight"), fontWeightLabel(weight)).Disabled(f.targetLatin || len(weights) == 0).Menu(func(m *ui.Menu) {
 						for _, value := range weights {
 							if m.Item(fontWeightLabel(value)).Checked(value == weight).Chosen() {
 								fs.previewFont(family)

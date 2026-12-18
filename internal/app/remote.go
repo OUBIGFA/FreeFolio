@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/imagecodec"
 	"image"
 	"io"
 	"net/http"
@@ -246,6 +247,9 @@ func (r *remoteImages) raw(url string) image.Image {
 // decodeImageData decodes a picture's bytes, with its frames for a GIF;
 // local tells whether it is a file the user can reveal.
 func decodeImageData(data []byte, local bool) editor.ImageResource {
+	if imagecodec.IsAnimatedWebP(data) {
+		return webpResource(data, local)
+	}
 	bmp, err := ui.DecodeBitmap(data)
 	if err != nil {
 		if isSVGData(data) {

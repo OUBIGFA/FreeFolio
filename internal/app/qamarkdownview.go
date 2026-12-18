@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -71,6 +72,9 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 	t := c.Theme()
 	cols := qaCitationColors(t)
 	anim := ui.Animation{Duration: 150 * time.Millisecond, Ease: qaCiteEase}
+	if size := ob.host.preferences().AnswerSize; size >= 12 && size <= 24 {
+		fontSize += float32(size - 14)
+	}
 	para := ui.RichText(c.Key(key)).FontSize(fontSize).LineHeight(1.72).LetterSpacing(0.28).TextColor(ink).Selectable()
 	var chips []qaDrawnChip
 	runePos := 0
@@ -267,6 +271,15 @@ func (ob *qaState) qaMarkdownCode(c *ui.Context, key string, b *qaBlock) {
 		ui.Row(c).Padding(8, 16).AlignItems(ui.Center).Background(t.Text.Alpha(0.03)).Children(func() {
 			ui.Text(c, lang).Font("monospace").FontSize(11).TextColor(t.TextMuted)
 			ui.Spacer(c)
+			if strings.EqualFold(lang, "mermaid") {
+				label := i18n.T("源码")
+				if b.showSource {
+					label = i18n.T("预览")
+				}
+				if ui.ButtonBase(c.Key("diagram-mode")).Height(24).PaddingX(8).Label(label).Children(func() { ui.Text(c, label).FontSize(12).TextColor(t.Text) }).Clicked() {
+					b.showSource = !b.showSource
+				}
+			}
 			copyBtn := ui.Row(c.Key("copy")).Height(22).Padding(0, 12).Gap(8).Radius(8).AlignItems(ui.Center).
 				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("复制代码"))
 			if copyBtn.Hovered() {
@@ -286,6 +299,14 @@ func (ob *qaState) qaMarkdownCode(c *ui.Context, key string, b *qaBlock) {
 				ob.copyQAText(c, key, b.text)
 			}
 		})
+		if strings.EqualFold(lang, "mermaid") && !b.showSource {
+			if b.diagram == nil {
+				b.diagram = &editor.DiagramPreview{}
+			}
+			if b.diagram.View(c, b.text) {
+				return
+			}
+		}
 		ui.ScrollHorizontal(c).Children(func() {
 			ui.Text(c, b.text).Font("monospace").FontSize(12.25).LineHeight(1.6).NoWrap().Selectable().Padding(16, 20, 16, 20)
 		})

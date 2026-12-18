@@ -1,8 +1,12 @@
 package editor
 
 import (
+	"net/url"
+	"regexp"
 	"slices"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/egoist/mygo/transfer"
@@ -59,7 +63,7 @@ func (e *Editor) clipboardPlainText(r ui.TextInputRange, fragment *document.Docu
 	if a.Block == z.Block && (a.Block.Kind == "cell" || inlineLiteralRuns(a.Block, r.Start-a.Start, r.End-a.Start)) {
 		return slice
 	}
-	if tableID, cr, ok := e.cellRange(); ok && !(len(fragment.Blocks) == 1 && fragment.Blocks[0].Kind == "table") {
+	if tableID, cr, ok := e.cellRange(); ok {
 		if table := e.blockByID(tableID); table != nil {
 			return exportCellRangePlainText(table, cr)
 		}
@@ -288,12 +292,39 @@ func (e *Editor) pasteSelection(read func() string) {
 				return
 			}
 		}
+		style := e.Engine.CurrentStyle()
+		if e.decodePastedURLs && style.Link == "" && e.Anchor == e.Caret {
+			if label := pastedURLLabel(text); label != text {
+				e.UnmarkText()
+				doc := document.New()
+				style.Link = text
+				doc.Blocks[0].Runs[0] = document.Run{Text: label, Style: style}
+				e.Engine.Paste(doc)
+				e.sync()
+				return
+			}
+		}
 		if doc := ImportMarkdown(text); rich(doc) {
 			e.UnmarkText()
 			e.Engine.Paste(doc)
 			e.sync()
 			return
 		}
+	}
+	if kind == "cell" && len(text) < 8<<20 {
+		doc := tabTable(text)
+		if doc == nil {
+			doc = singleRowTabTable(text)
+		}
+		if doc != nil {
+			e.UnmarkText()
+			e.Engine.Paste(doc)
+			e.sync()
+			return
+		}
+	}
+	if kind == "code" {
+		text = e.autoFormatCodePaste(text)
 	}
 	e.Buffer.ReplaceText(nil, text)
 }
@@ -412,4 +443,57 @@ func (e *Editor) InsertMarkdown(md string) bool {
 	e.Buffer.ReplaceText(nil, md)
 	e.sync()
 	return true
+}
+
+var escapedURLRune = regexp.MustCompile(`(?i)%[c-f][0-9a-f](?:%[89ab][0-9a-f]){1,3}`)
+
+func safeDecodedURLRune(r rune) bool {
+	if !unicode.IsPrint(r) || r == utf8.RuneError {
+		return false
+	}
+	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r) || unicode.Is(unicode.Me, r) {
+		return false
+	}
+	switch r {
+	case 0x034F, 0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0, // invisible filler / blank glyphs
+		0x2044, 0x2215, 0xFF0F, 0xFF20, 0xFF1F, 0xFF03: // URL separator homoglyphs (⁄ ∕ ／ ＠ ？ ＃)
+		return false
+	}
+	if (r >= 0xFE00 && r <= 0xFE0F) || (r >= 0xE0100 && r <= 0xE01EF) {
+		return false
+	}
+	return true
+}
+
+func pastedURLLabel(text string) string {
+	if !strings.Contains(text, "%") || (!strings.HasPrefix(text, "https://") && !strings.HasPrefix(text, "http://")) {
+		return text
+	}
+	if end, ok := scanMarkdownBareURL(text, 0); !ok || end != len(text) {
+		return text
+	}
+	u, err := url.Parse(text)
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return text
+	}
+	// Never percent-decode the scheme/authority (hostname) to prevent visual host spoofing.
+	schemeEnd := strings.Index(text, "://") + 3
+	suffixRel := strings.IndexAny(text[schemeEnd:], "/?#")
+	if suffixRel < 0 {
+		return text
+	}
+	authority := text[:schemeEnd+suffixRel]
+	if strings.Contains(authority, "%") {
+		return text
+	}
+	suffix := text[schemeEnd+suffixRel:]
+	decodedSuffix := escapedURLRune.ReplaceAllStringFunc(suffix, func(s string) string {
+		decoded, err := url.PathUnescape(s)
+		r, size := utf8.DecodeRuneInString(decoded)
+		if err != nil || size != len(decoded) || !safeDecodedURLRune(r) {
+			return s
+		}
+		return decoded
+	})
+	return authority + decodedSuffix
 }

@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"path"
 	"strconv"
 	"strings"
 
@@ -1182,6 +1183,7 @@ func tableOfWithOptions(n *html.Node, exactWhitespace bool, classes map[string]m
 				}
 			}
 			cell := document.NewBlock("cell", "")
+			cell.VAlign = normCellVAlign(attr(td, "valign"))
 			var cellProps map[string]string
 			if exactWhitespace {
 				runs, comments := parseInlineHTMLNodesExact(td, document.Style{})
@@ -1376,4 +1378,140 @@ func parseCellBackgroundProps(n *html.Node, props map[string]string) string {
 		raw = attr(n, "bgcolor")
 	}
 	return matchBackgroundCSS(raw)
+}
+
+func parseHTMLInlineImage(img *html.Node) (document.InlineImage, string, bool) {
+	if img == nil || img.Type != html.ElementNode || img.DataAtom != atom.Img {
+		return document.InlineImage{}, "", false
+	}
+	src := strings.TrimSpace(attr(img, "src"))
+	if !validImportedImageSrc(src) {
+		return document.InlineImage{}, "", false
+	}
+	return document.InlineImage{
+		URL:    src,
+		Alt:    attr(img, "alt"),
+		Width:  parseHTMLWidth(img),
+		Height: parseHTMLHeight(img),
+	}, parseImageAlign(img), true
+}
+
+func parsePictureInlineImage(pic *html.Node) (document.InlineImage, string, bool) {
+	if pic == nil || pic.Type != html.ElementNode || pic.DataAtom != atom.Picture {
+		return document.InlineImage{}, "", false
+	}
+	var imgNode *html.Node
+	var sources []*html.Node
+	for c := pic.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type != html.ElementNode {
+			continue
+		}
+		switch c.DataAtom {
+		case atom.Img:
+			if imgNode == nil {
+				imgNode = c
+			}
+		case atom.Source:
+			sources = append(sources, c)
+		}
+	}
+	if imgNode != nil {
+		if img, align, ok := parseHTMLInlineImage(imgNode); ok {
+			return img, align, true
+		}
+	}
+	pickSource := func(requireNoMedia bool) string {
+		for _, s := range sources {
+			if requireNoMedia && strings.TrimSpace(attr(s, "media")) != "" {
+				continue
+			}
+			u := parseSrcsetFirstURL(attr(s, "srcset"))
+			if u != "" && supportedPictureSourceType(attr(s, "type"), u) {
+				return u
+			}
+		}
+		return ""
+	}
+	src := pickSource(true)
+	if src == "" {
+		src = pickSource(false)
+	}
+	if src == "" {
+		return document.InlineImage{}, "", false
+	}
+	out := document.InlineImage{URL: src}
+	align := ""
+	if imgNode != nil {
+		out.Alt = attr(imgNode, "alt")
+		out.Width = parseHTMLWidth(imgNode)
+		out.Height = parseHTMLHeight(imgNode)
+		align = parseImageAlign(imgNode)
+	}
+	return out, align, true
+}
+
+func parseHTMLHeight(n *html.Node) float32 {
+	return parseHTMLDimension(n, "height")
+}
+
+func parseImageAlign(n *html.Node) string {
+	a := strings.ToLower(strings.TrimSpace(attr(n, "align")))
+	if a == "" {
+		props := parseCSSProps(attr(n, "style"))
+		a = strings.ToLower(strings.TrimSpace(props["float"]))
+	}
+	switch a {
+	case "left", "center", "right":
+		return a
+	}
+	return ""
+}
+
+func parseSrcsetFirstURL(srcset string) string {
+	for _, cand := range strings.Split(srcset, ",") {
+		fields := strings.Fields(strings.TrimSpace(cand))
+		if len(fields) == 0 {
+			continue
+		}
+		if validImportedImageSrc(fields[0]) {
+			return fields[0]
+		}
+	}
+	return ""
+}
+
+func supportedPictureSourceType(typ, url string) bool {
+	if typ != "" {
+		t := strings.ToLower(strings.TrimSpace(strings.Split(typ, ";")[0]))
+		switch t {
+		case "image/png", "image/jpeg", "image/jpg", "image/gif", "image/webp", "image/bmp", "image/svg+xml":
+			return true
+		default:
+			return false
+		}
+	}
+	base, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(url)), "?")
+	base, _, _ = strings.Cut(base, "#")
+	switch strings.ToLower(path.Ext(base)) {
+	case "", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg":
+		return true
+	default:
+		return false
+	}
+}
+
+func parseHTMLDimension(n *html.Node, prop string) float32 {
+	raw := strings.TrimSpace(attr(n, prop))
+	if raw == "" {
+		raw = parseCSSProps(attr(n, "style"))[prop]
+	}
+	raw = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), "px")
+	if raw == "" || strings.HasSuffix(raw, "%") {
+		return 0
+	}
+	v, err := strconv.ParseFloat(raw, 32)
+	if err != nil || v <= 0 || v > 10000 {
+		return 0
+	}
+	return float32(v)
 }

@@ -891,6 +891,22 @@ func (e *Editor) cellToolbar(c *ui.Context, bounds ui.Rect, id string, r documen
 				e.sync()
 				e.RequestFocus = true
 			}
+			style := e.Engine.CellsStyle(id, r)
+			markButton(c, e.page, "cell:style", iconBold, i18n.T("文字样式"), false).Menu(func(m *ui.Menu) {
+				for _, item := range []struct {
+					label, mark string
+					on          bool
+				}{
+					{i18n.T("加粗"), "bold", style.Bold}, {i18n.T("倾斜"), "italic", style.Italic}, {i18n.T("下划线"), "underline", style.Underline}, {i18n.T("删除线"), "strike", style.Strike},
+				} {
+					if m.Item(item.label).Checked(item.on).Chosen() {
+						e.Engine.ToggleCells(id, r, item.mark)
+						e.sync()
+						e.RequestFocus = true
+					}
+				}
+			})
+			e.textColorButton(c)
 			e.cellFillButton(c)
 			e.tableAlignButton(c, "cell:align", id, r)
 			if markButton(c, e.page, "cell:clear", iconEraser, i18n.T("清空单元格内容"), false).Clicked() {
@@ -899,6 +915,9 @@ func (e *Editor) cellToolbar(c *ui.Context, bounds ui.Rect, id string, r documen
 				e.RequestFocus = true
 			}
 		})
+		if e.colorPanel {
+			e.textColorPanel(c, bounds.X+x, bounds.Y+y+44)
+		}
 		e.cellFillPanel(c, bounds.X+x, bounds.Y+y+44, id, r, current)
 	})
 }
@@ -918,6 +937,20 @@ func (e *Editor) tableAlignButton(c *ui.Context, key, id string, r document.Cell
 		icon = iconAlignLeft
 	}
 	markButton(c, e.page, key, icon, i18n.T("单元格对齐"), false).Menu(func(m *ui.Menu) {
+		vertical := "top"
+		if table := e.blockByID(id); table != nil && r.Row0 < len(table.Children) && r.Col0 < len(table.Children[r.Row0].Children) {
+			if v := table.Children[r.Row0].Children[r.Col0].VAlign; v != "" {
+				vertical = v
+			}
+		}
+		for _, item := range []struct{ label, value string }{{i18n.T("顶端对齐"), "top"}, {i18n.T("垂直居中"), "middle"}, {i18n.T("底端对齐"), "bottom"}} {
+			if m.Item(item.label).Radio(vertical == item.value).Chosen() {
+				e.Engine.SetCellVAlign(id, r, item.value)
+				e.sync()
+				e.RequestFocus = true
+			}
+		}
+		m.Separator()
 		for _, a := range []struct{ name, value string }{{i18n.T("左对齐"), "left"}, {i18n.T("居中对齐"), "center"}, {i18n.T("右对齐"), "right"}} {
 			if m.Item(a.name).Checked(current == a.value || a.value == "left" && current == "").Chosen() {
 				e.Engine.AlignCells(id, r, a.value)

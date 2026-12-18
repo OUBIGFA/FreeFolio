@@ -11,6 +11,7 @@ import (
 
 // pageZoomHost is what page zoom needs from the window.
 type pageZoomHost interface {
+	activeDocument() *document
 	inWindow(d *document) bool
 	menuKey(item *ui.MenuItem, id string) *ui.MenuItem
 	modalOrOverlayBlocksEsc() bool
@@ -33,7 +34,7 @@ func (pz *pageZoomFeature) pageZoom() float32 {
 	if pz.host.preferences() == nil {
 		return prefs.DefaultPageZoom
 	}
-	return pz.host.preferences().Zoom()
+	return pz.zoomFor(pz.host.activeDocument())
 }
 
 func pageZoomPercent(z float32) int {
@@ -65,13 +66,19 @@ func (pz *pageZoomFeature) setPageZoom(zoom float32) {
 		return
 	}
 	next := prefs.NormalizePageZoom(zoom)
-	if next == pz.host.preferences().Zoom() {
+	if next == pz.pageZoom() {
 		return
+	}
+	if p := pz.host.preferences(); p.DefaultDocumentZoom == 0 {
+		p.DefaultDocumentZoom = p.Zoom()
 	}
 	if next == prefs.DefaultPageZoom {
 		pz.host.preferences().PageZoom = 0
 	} else {
 		pz.host.preferences().PageZoom = next
+	}
+	if d := pz.host.activeDocument(); d != nil {
+		d.changeReading(pz.host.preferences(), func(state *prefs.ReadingState) { state.Zoom = next })
 	}
 	pz.host.savePrefs()
 }
@@ -131,4 +138,90 @@ func (pz *pageZoomFeature) pageZoomButton(c *ui.Context, d *document) ui.Element
 	})
 	b.PopoverMenuButton(pz.pageZoomMenu)
 	return b
+}
+
+func (d *document) readingKey() string {
+	if d == nil || d.space == nil || d.rel == "" {
+		return ""
+	}
+	return d.space.ID + "/" + d.rel
+}
+func (d *document) changeReading(p *prefs.Prefs, change func(*prefs.ReadingState)) bool {
+	key := d.readingKey()
+	if key == "" || p == nil {
+		return false
+	}
+	state := p.Reading[key]
+	before := state
+	change(&state)
+	if state == before {
+		return false
+	}
+	if p.Reading == nil {
+		p.Reading = make(map[string]prefs.ReadingState)
+	}
+	if state == (prefs.ReadingState{}) {
+		delete(p.Reading, key)
+	} else {
+		p.Reading[key] = state
+	}
+	return true
+}
+func (pz *pageZoomFeature) zoomFor(d *document) float32 {
+	p := pz.host.preferences()
+	if p == nil {
+		return prefs.DefaultPageZoom
+	}
+	if z := p.Reading[d.readingKey()].Zoom; z != 0 {
+		return prefs.NormalizePageZoom(z)
+	}
+	if p.DefaultDocumentZoom != 0 && d != nil && !d.isPDF() && !d.isWhiteboard() && !d.isMDZ() && !d.isDatabase() {
+		return prefs.NormalizePageZoom(p.DefaultDocumentZoom)
+	}
+	return p.Zoom()
+}
+func (d *document) rememberReading(p *prefs.Prefs) bool {
+	if d == nil || d.ed == nil || d.space == nil || d.loadErr != nil || d.source || d.isWhiteboard() || d.isDatabase() || d.isMDZ() {
+		return false
+	}
+	place, ok := placeOf(d)
+	if !ok {
+		return false
+	}
+	return d.changeReading(p, func(state *prefs.ReadingState) {
+		if !d.space.IsExternal() {
+			state.Block, state.Fraction, state.Page = place.Block, place.Frac, place.Page
+		}
+		if d.pdf != nil {
+			state.PDFZoom = d.pdf.Zoom
+		}
+	})
+}
+func (d *document) restoreReading(p *prefs.Prefs) {
+	if p == nil || d == nil || d.ed == nil || d.readingRestored || d.loadErr != nil {
+		return
+	}
+	d.readingRestored = true
+	state, ok := p.Reading[d.readingKey()]
+	if !ok {
+		return
+	}
+	if state.Locked {
+		d.ed.SetReadOnly(true)
+	}
+	if d.pdf != nil && state.PDFZoom > 0 {
+		d.pdf.Zoom = state.PDFZoom
+	}
+	if !d.space.IsExternal() && (state.Block > 0 || state.Fraction > 0 || state.Page > 0) {
+		applyFilePlace(d, filePlace{Block: state.Block, Frac: state.Fraction, Page: state.Page})
+	}
+}
+func (d *document) toggleLock(p *prefs.Prefs, save func()) {
+	if d == nil || d.ed == nil || d.ed.Locked {
+		return
+	}
+	d.ed.SetReadOnly(!d.ed.ReadOnly)
+	if d.changeReading(p, func(s *prefs.ReadingState) { s.Locked = d.ed.ReadOnly }) {
+		save()
+	}
 }

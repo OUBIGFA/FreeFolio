@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"maps"
 	"path"
 	"slices"
@@ -221,7 +222,7 @@ func manualPathCompare(order map[string][]string, aPath, bPath string) int {
 			}
 			return 1
 		}
-		if c := strings.Compare(strings.ToLower(aSeg), strings.ToLower(bSeg)); c != 0 {
+		if c := model.CompareNaturalText(aSeg, bSeg); c != 0 {
 			return c
 		}
 		return strings.Compare(aSeg, bSeg)
@@ -232,7 +233,7 @@ func manualPathCompare(order map[string][]string, aPath, bPath string) int {
 func compareNoteTitles(aPath, bPath string) int {
 	aTitle := strings.ToLower(vault.Title(path.Base(aPath)))
 	bTitle := strings.ToLower(vault.Title(path.Base(bPath)))
-	if c := strings.Compare(aTitle, bTitle); c != 0 {
+	if c := model.CompareNaturalText(aTitle, bTitle); c != 0 {
 		return c
 	}
 	return strings.Compare(strings.ToLower(aPath), strings.ToLower(bPath))

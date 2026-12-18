@@ -133,3 +133,33 @@ func documentArguments(args []string, workingDir string) []string {
 	}
 	return files
 }
+
+// launchMode applies to this launch only, including a forwarded launch.
+func launchMode(args []string) string {
+	for i, arg := range args {
+		switch arg {
+		case "--source", "--rich", "--split":
+			return strings.TrimPrefix(arg, "--")
+		case "--preview":
+			return "split"
+		case "--mode":
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+		}
+		if mode, ok := strings.CutPrefix(arg, "--mode="); ok {
+			return mode
+		}
+	}
+	return ""
+}
+func (d *document) openMode(mode string) {
+	if d == nil || d.ed == nil || d.loadErr != nil || !vault.IsMarkdown(d.rel) || d.isDatabase() || (mode != "source" && mode != "split" && mode != "rich") {
+		return
+	}
+	if d.source != (mode != "rich") {
+		d.toggleMode()
+	}
+	d.splitInitialized = true
+	d.sourceSplit = mode == "split"
+}

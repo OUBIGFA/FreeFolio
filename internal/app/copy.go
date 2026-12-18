@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/comments"
 	"io/fs"
 	"os"
 	"path"
@@ -581,6 +582,9 @@ func (cp *copyFeature) copyWithResources(src *space.Space, rel string, dst *spac
 				return "", err
 			}
 		}
+	}
+	if err := comments.CopyDir(src.Root, rel, dst.Root, copiedTo); err != nil {
+		cp.host.notify("复制批注失败，%v", err)
 	}
 	cp.host.invalidateResolvedImages()
 	return copiedTo, nil

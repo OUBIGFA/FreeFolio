@@ -1011,6 +1011,14 @@ func (a *App) folderDocCount(n *vault.Node) int {
 // the divider to pin or unpin, or onto the favorites.
 func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, parent string, index int, live bool, prev []rowFrame) {
 	t := c.Theme()
+	rowTitle := n.Title()
+	if !n.Dir && vault.IsDatabase(n.Path) {
+		if live := a.residentDocument(sp.ID, n.Path); live != nil && live.dbView != nil && live.dbView.Store != nil {
+			if db := live.dbView.Store.Database(); db != nil && db.Title != "" {
+				rowTitle = db.Title
+			}
+		}
+	}
 	rh, rad, insetY := a.sidebarRowHeight(), a.sidebarRowRadius(), a.sidebarRowInsetY()
 	_ = rad
 	fontSize, iconSize := a.sidebarRowFontSize(), a.sidebarRowIconSize()
@@ -1079,7 +1087,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 				openFolder: open,
 				holdsOpen:  a.holdsOpen(sp, n.Path),
 				dim:        dim,
-				title:      n.Title(),
+				title:      rowTitle,
 				grabX:      gx,
 				grabY:      gy,
 				cardW:      cardW,
@@ -1106,7 +1114,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 		leading = inset + rowLeading
 	}
 	row.Height(rh).PaddingStart(leading).PaddingEnd(12).Gap(rowGlyphGap).AlignItems(ui.Center).
-		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleTreeItem).Level(depth + 1).Selected(highlighted).Label(n.Title())
+		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleTreeItem).Level(depth + 1).Selected(highlighted).Label(rowTitle)
 	if n.Dir {
 		row.Expanded(open)
 		if live && !renaming {
@@ -1138,7 +1146,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 				openFolder: open,
 				holdsOpen:  a.holdsOpen(sp, n.Path),
 				dim:        dim,
-				title:      n.Title(),
+				title:      rowTitle,
 				fromX:      a.dragGrab.x,
 				fromY:      a.dragGrab.y,
 				fromW:      a.dragGrab.cardW,
@@ -1324,7 +1332,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			if n.Dir && open && nested > 0 {
 				ink = t.Text.Alpha(0.7)
 			}
-			ui.Text(c, docName(n.Title())).FontSize(14).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
+			ui.Text(c, docName(rowTitle)).FontSize(14).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
 			if n.Dir && !open && hovered {
 				// A closed folder tells how many documents it holds.
 				ui.Text(c, fmt.Sprint(a.folderDocCount(n))).FontSize(11).FontWeight(500).TextColor(t.TextMuted)

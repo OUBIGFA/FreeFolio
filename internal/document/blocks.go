@@ -11,7 +11,7 @@ func (e *Engine) topSet(ids []string) []int {
 	for _, id := range ids {
 		want[id] = true
 	}
-	hidden := e.Doc.HiddenBlocks()
+	hidden := e.HiddenBlocks()
 	var out []int
 	for i, b := range e.Doc.Blocks {
 		if want[b.ID] || want[hidden[b.ID]] {
@@ -94,8 +94,16 @@ func (e *Engine) MoveBlocks(ids []string, to int) {
 		moving := map[int]bool{}
 		var group []*Block
 		for _, i := range set {
-			moving[i] = true
-			group = append(group, e.Doc.Blocks[i])
+			last := i
+			if e.IsFolded(e.Doc.Blocks[i]) {
+				last += foldReach(e.Doc.Blocks, i)
+			}
+			for j := i; j <= last; j++ {
+				if !moving[j] {
+					moving[j] = true
+					group = append(group, e.Doc.Blocks[j])
+				}
+			}
 		}
 		to = max(0, min(to, len(e.Doc.Blocks)))
 		var rest []*Block
@@ -117,25 +125,29 @@ func (e *Engine) MoveBlocks(ids []string, to int) {
 	})
 }
 
-// ShiftBlocks moves the top-level blocks ids one place up (delta -1) or
-// down (1) past the block beside them.
-func (e *Engine) ShiftBlocks(ids []string, delta int) {
+// ShiftBlocks moves the top-level blocks ids one visible band up (delta -1) or
+// down (1) past the block (or folded section) beside them, reporting whether
+// any block moved.
+func (e *Engine) ShiftBlocks(ids []string, delta int) bool {
 	set := e.topSet(ids)
-	if len(set) == 0 {
-		return
+	if len(set) == 0 || delta == 0 {
+		return false
 	}
+	bands := siblingBands(e.Doc.Blocks, e.IsFolded)
 	if delta < 0 {
-		if set[0] == 0 {
-			return
+		firstBand := bandIndexOf(bands, set[0])
+		if firstBand <= 0 {
+			return false
 		}
-		e.MoveBlocks(ids, set[0]-1)
-		return
+		e.MoveBlocks(ids, bands[firstBand-1].start)
+		return true
 	}
-	last := set[len(set)-1]
-	if last+1 >= len(e.Doc.Blocks) {
-		return
+	lastBand := bandIndexOf(bands, set[len(set)-1])
+	if lastBand < 0 || lastBand >= len(bands)-1 {
+		return false
 	}
-	e.MoveBlocks(ids, last+2)
+	e.MoveBlocks(ids, bands[lastBand+1].end+1)
+	return true
 }
 
 // SetBlocksKind turns the text blocks among ids into kind (at level, for a
@@ -154,7 +166,7 @@ func (e *Engine) SetBlocksKind(ids []string, kind string, level int) {
 			if kind == "code" && b.Kind == "callout" || kind == "callout" && b.Kind == "code" {
 				continue
 			}
-			b.Kind, b.Level = kind, level
+			e.setBlockKind(b, kind, level)
 			if kind != "heading" {
 				b.Level = 0
 			}

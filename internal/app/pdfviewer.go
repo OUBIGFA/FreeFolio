@@ -138,6 +138,9 @@ func (a *App) pdfOptionsFor(c *ui.Context, d *document) editor.PDFOptions {
 	}
 	if d.canMarkPDF() {
 		opts.SaveMarks = func() { a.pdfPages.saveMarks(d) }
+		if !d.space.IsExternal() {
+			opts.Excerpt = func(page, turn int, r ui.Rect) { a.knowledge.cropPDF(d, page, turn, r) }
+		}
 		opts.Saving = d.saving || a.pdfPages.busy
 		if d.conflict && d.pdf.HasMarks() && !opts.Saving {
 			opts.ReloadPDF = func() { a.pdfPages.reopenPDF(d) }

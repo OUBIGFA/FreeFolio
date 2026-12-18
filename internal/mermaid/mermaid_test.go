@@ -353,3 +353,96 @@ func TestSequenceArrowHeadsFollowMermaid(t *testing.T) {
 		}
 	}
 }
+
+func pointInBox(pt [2]float32, box ShapeOp, pad float32) bool {
+	return pt[0] >= box.X-pad && pt[0] <= box.X+box.W+pad &&
+		pt[1] >= box.Y-pad && pt[1] <= box.Y+box.H+pad
+}
+
+func segmentCutsRectInterior(a, b [2]float32, box ShapeOp, inset float32) bool {
+	x0, y0 := box.X+inset, box.Y+inset
+	x1, y1 := box.X+box.W-inset, box.Y+box.H-inset
+	if x0 >= x1 || y0 >= y1 {
+		return false
+	}
+	dx := b[0] - a[0]
+	dy := b[1] - a[1]
+	t0, t1 := float32(0), float32(1)
+	clip := func(p, q float32) bool {
+		if p == 0 {
+			return q >= 0
+		}
+		r := q / p
+		if p < 0 {
+			if r > t1 {
+				return false
+			}
+			if r > t0 {
+				t0 = r
+			}
+		} else {
+			if r < t0 {
+				return false
+			}
+			if r < t1 {
+				t1 = r
+			}
+		}
+		return true
+	}
+	return clip(-dx, a[0]-x0) &&
+		clip(dx, x1-a[0]) &&
+		clip(-dy, a[1]-y0) &&
+		clip(dy, y1-a[1]) &&
+		t0 < t1
+}
+
+func assertNoPathCutsNonEndpointNodes(t *testing.T, d Diagram) {
+	t.Helper()
+	var nodes []ShapeOp
+	for _, s := range d.Shapes {
+		if s.Role == RoleNode {
+			nodes = append(nodes, s)
+		}
+	}
+	for pi, p := range d.Paths {
+		if len(p.Points) < 2 {
+			continue
+		}
+		startPt := p.Points[0]
+		endPt := p.Points[len(p.Points)-1]
+		for si := 0; si < len(p.Points)-1; si++ {
+			a, b := p.Points[si], p.Points[si+1]
+			for ni, box := range nodes {
+				if pointInBox(startPt, box, 2) || pointInBox(endPt, box, 2) {
+					continue
+				}
+				if segmentCutsRectInterior(a, b, box, 1) {
+					t.Fatalf("path[%d] seg %d (%v -> %v) cuts non-endpoint node[%d] %+v", pi, si, a, b, ni, box)
+				}
+			}
+		}
+	}
+}
+
+func assertNoEdgeLabelOverlapsNode(t *testing.T, d Diagram) {
+	t.Helper()
+	var nodes []ShapeOp
+	for _, s := range d.Shapes {
+		if s.Role == RoleNode {
+			nodes = append(nodes, s)
+		}
+	}
+	for _, lb := range d.Labels {
+		if lb.Role != RoleEdgeLabel {
+			continue
+		}
+		lx0, ly0 := lb.X-4, lb.Y-1
+		lx1, ly1 := lb.X+lb.W+4, lb.Y+lb.H+1
+		for ni, box := range nodes {
+			if lx0 < box.X+box.W && box.X < lx1 && ly0 < box.Y+box.H && box.Y < ly1 {
+				t.Fatalf("edge label %q (%+v) overlaps node[%d] %+v", lb.Text, lb, ni, box)
+			}
+		}
+	}
+}

@@ -493,3 +493,29 @@ func TestVirtualizedOutlineJumpInlineLaTeXNoCrashAndLands(t *testing.T) {
 	}
 	runtime.KeepAlive(tt)
 }
+
+func BenchmarkDocumentViewport(b *testing.B) {
+	text := buildLargeMarkdown(200000)
+	for _, resume := range []bool{false, true} {
+		label := "scroll"
+		if resume {
+			label = "resume"
+		}
+		b.Run(label, func(b *testing.B) {
+			e := New(text)
+			tt := ui.NewTester(func(c *ui.Context) { View(c, e, Options{Width: 900, Theme: c.Theme()}) }, 900, 650)
+			tt.Frame()
+			tt.Frame()
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				if resume {
+					e.SuspendRendering()
+				} else {
+					e.Scroll.Y += 32
+				}
+				tt.Frame()
+			}
+		})
+	}
+}

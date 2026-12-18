@@ -13,21 +13,28 @@ const (
 	langGeneric
 	langGo
 	langRust
+	langZig
 	langCStyle
 	langJS
 	langPython
 	langRuby
 	langPHP
+	langLua
 	langShell
 	langJSON
 	langJSONC
 	langYAML
 	langTOML
+	langHCL
+	langGraphQL
+	langProto
 	langSQL
 	langHTML
 	langCSS
 	langMarkdown
 	langMermaid
+	langVerilog
+	langSystemVerilog
 )
 
 type lexState uint8
@@ -39,6 +46,7 @@ const (
 	lexTripleDouble
 	lexTripleSingle
 	lexHTMLComment
+	lexLuaBlockComment
 )
 
 type lexedLine struct {
@@ -53,6 +61,117 @@ type codeLexCache struct {
 	baseText ui.Color
 	tokens   CodeTokens
 	lines    []lexedLine
+}
+
+func tokOr(c, fallback ui.Color) ui.Color {
+	if c == (ui.Color{}) {
+		return fallback
+	}
+	return c
+}
+
+// CodeSpansFor returns syntax-highlighted spans for text in language using pg's
+// CodeTokens palette. Concatenated span text always equals text byte-for-byte.
+func CodeSpansFor(language, text string, pg Page) []ui.Span {
+	return codeSpansFor("", language, text, pg, nil)
+}
+
+// CodeLanguageLabel returns the canonical display label for a fence language
+// identifier, defaulting to "Plain Text" when name is empty.
+func CodeLanguageLabel(name string) string {
+	trimmed := strings.TrimSpace(name)
+	if trimmed == "" {
+		return "Plain Text"
+	}
+	switch strings.ToLower(trimmed) {
+	case "plain", "plaintext", "text", "txt":
+		return "Plain Text"
+	case "go", "golang":
+		return "Go"
+	case "js", "javascript", "mjs", "cjs":
+		return "JavaScript"
+	case "jsx":
+		return "JSX"
+	case "ts", "typescript", "mts", "cts":
+		return "TypeScript"
+	case "tsx":
+		return "TSX"
+	case "py", "python":
+		return "Python"
+	case "rs", "rust":
+		return "Rust"
+	case "zig":
+		return "Zig"
+	case "c", "h":
+		return "C"
+	case "cpp", "c++", "cc", "cxx", "hpp":
+		return "C++"
+	case "cs", "csharp", "c#":
+		return "C#"
+	case "java":
+		return "Java"
+	case "kt", "kotlin":
+		return "Kotlin"
+	case "swift":
+		return "Swift"
+	case "dart":
+		return "Dart"
+	case "rb", "ruby":
+		return "Ruby"
+	case "php":
+		return "PHP"
+	case "lua":
+		return "Lua"
+	case "sh", "bash", "zsh", "shell":
+		return "Shell"
+	case "dockerfile", "docker":
+		return "Dockerfile"
+	case "sql":
+		return "SQL"
+	case "graphql", "gql":
+		return "GraphQL"
+	case "proto", "protobuf":
+		return "Protobuf"
+	case "hcl", "terraform", "tf":
+		return "Terraform"
+	case "html", "htm":
+		return "HTML"
+	case "xml":
+		return "XML"
+	case "svg":
+		return "SVG"
+	case "css":
+		return "CSS"
+	case "scss":
+		return "SCSS"
+	case "less":
+		return "Less"
+	case "echarts", "json":
+		return "JSON"
+	case "jsonc":
+		return "JSONC"
+	case "yaml", "yml":
+		return "YAML"
+	case "toml":
+		return "TOML"
+	case "md", "markdown":
+		return "Markdown"
+	case "mermaid":
+		return "Mermaid"
+	case "verilog", "v", "vh":
+		return "Verilog"
+	case "systemverilog", "system-verilog", "sv", "svh":
+		return "SystemVerilog"
+	case "uvm":
+		return "UVM"
+	case "excalidraw", "whiteboard":
+		return "Excalidraw"
+	default:
+		if lbl := languageLabel(trimmed); lbl != "" {
+			return lbl
+		}
+		return trimmed
+	}
 }
 
 // Code spans change only paint. Their text and font metrics match the buffer.
@@ -138,9 +257,11 @@ func normalizeLexLang(language string) lexLang {
 		return langGo
 	case "rust", "rs":
 		return langRust
-	case "c", "cpp", "c++", "cc", "cxx", "h", "hpp", "java", "csharp", "cs", "swift", "kotlin", "kt":
+	case "zig":
+		return langZig
+	case "c", "cpp", "c++", "cc", "cxx", "h", "hpp", "java", "csharp", "cs", "c#", "swift", "kotlin", "kt", "dart":
 		return langCStyle
-	case "javascript", "js", "jsx", "mjs", "cjs", "typescript", "ts", "tsx":
+	case "javascript", "js", "jsx", "mjs", "cjs", "typescript", "ts", "tsx", "mts", "cts":
 		return langJS
 	case "python", "py":
 		return langPython
@@ -148,9 +269,11 @@ func normalizeLexLang(language string) lexLang {
 		return langRuby
 	case "php":
 		return langPHP
-	case "bash", "sh", "zsh", "shell", "dockerfile":
+	case "lua":
+		return langLua
+	case "bash", "sh", "zsh", "shell", "dockerfile", "docker":
 		return langShell
-	case "json":
+	case "echarts", "json":
 		return langJSON
 	case "jsonc":
 		return langJSONC
@@ -158,9 +281,15 @@ func normalizeLexLang(language string) lexLang {
 		return langYAML
 	case "toml":
 		return langTOML
+	case "hcl", "terraform", "tf":
+		return langHCL
+	case "graphql", "gql":
+		return langGraphQL
+	case "proto", "protobuf":
+		return langProto
 	case "sql":
 		return langSQL
-	case "html", "xml", "svg":
+	case "html", "htm", "xml", "svg":
 		return langHTML
 	case "css", "scss", "less":
 		return langCSS
@@ -168,8 +297,10 @@ func normalizeLexLang(language string) lexLang {
 		return langMarkdown
 	case "mermaid":
 		return langMermaid
-	case "echarts":
-		return langJSON
+	case "verilog", "v", "vh":
+		return langVerilog
+	case "systemverilog", "system-verilog", "sv", "svh", "uvm":
+		return langSystemVerilog
 	default:
 		return langGeneric
 	}
@@ -199,7 +330,12 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 		return lexConfigLine(lang, line, pg), lexNormal
 	}
 
+	constCol := tokOr(pg.Tokens.Constant, pg.Tokens.Number)
+	decoCol := tokOr(pg.Tokens.Decorator, pg.Tokens.Keyword)
+	opCol := tokOr(pg.Tokens.Operator, pg.CodeText)
+
 	n := len(line)
+	hdl := lang == langVerilog || lang == langSystemVerilog
 	i := 0
 
 	// Resume multi-line states at line start.
@@ -212,6 +348,15 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 		} else {
 			emit(line, pg.Tokens.Comment)
 			return spans, lexBlockComment
+		}
+	case lexLuaBlockComment:
+		if end := strings.Index(line, "]]"); end >= 0 {
+			emit(line[:end+2], pg.Tokens.Comment)
+			i = end + 2
+			state = lexNormal
+		} else {
+			emit(line, pg.Tokens.Comment)
+			return spans, lexLuaBlockComment
 		}
 	case lexBacktick:
 		end := scanStringUnescaped(line, '`')
@@ -251,28 +396,72 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 		if strings.HasPrefix(trimmed, "#") {
 			ws := len(line) - len(trimmed)
 			emit(line[:ws], pg.CodeText)
-			// Color directive word as Keyword, keep inline comments if present.
 			j := ws + 1
+			for j < n && (line[j] == ' ' || line[j] == '\t') {
+				j++
+			}
 			for j < n && isIdentCont(line[j]) {
 				j++
 			}
-			emit(line[ws:j], pg.Tokens.Keyword)
+			emit(line[ws:j], decoCol)
 			i = j
 		}
 	}
 
+	var (
+		prevNonWSByte  byte
+		prevWord       string
+		expectFuncName bool
+		inGoReceiver   int
+		hadGoReceiver  bool
+	)
+
 	for i < n {
 		c := line[i]
+
+		// Whitespace: emit as CodeText without disturbing prevNonWSByte/prevWord.
+		if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+			j := i + 1
+			for j < n && (line[j] == ' ' || line[j] == '\t' || line[j] == '\r' || line[j] == '\n') {
+				j++
+			}
+			emit(line[i:j], pg.CodeText)
+			i = j
+			continue
+		}
 
 		// Line comments.
 		if hasSlashSlashComment(lang) && i+1 < n && c == '/' && line[i+1] == '/' {
 			emit(line[i:], pg.Tokens.Comment)
 			return spans, lexNormal
 		}
-		if lang == langSQL && i+1 < n && c == '-' && line[i+1] == '-' {
+		if (lang == langSQL || lang == langLua) && i+1 < n && c == '-' && line[i+1] == '-' {
+			if lang == langLua && strings.HasPrefix(line[i:], "--[[") {
+				if end := strings.Index(line[i+4:], "]]"); end >= 0 {
+					emit(line[i:i+4+end+2], pg.Tokens.Comment)
+					i += 4 + end + 2
+					continue
+				}
+				emit(line[i:], pg.Tokens.Comment)
+				return spans, lexLuaBlockComment
+			}
 			emit(line[i:], pg.Tokens.Comment)
 			return spans, lexNormal
 		}
+
+		// Rust / PHP 8 attributes (#[...] / #![...]) before '#' comment check.
+		if (lang == langRust || lang == langPHP) && c == '#' && (i+1 < n && (line[i+1] == '[' || (line[i+1] == '!' && i+2 < n && line[i+2] == '['))) {
+			if closeIdx := scanBalancedBracket(line[i:], '[', ']'); closeIdx > 0 {
+				emit(line[i:i+closeIdx], decoCol)
+				i += closeIdx
+				prevNonWSByte = ']'
+				prevWord = ""
+				continue
+			}
+			emit(line[i:], decoCol)
+			return spans, lexNormal
+		}
+
 		if hasHashComment(lang) && c == '#' {
 			emit(line[i:], pg.Tokens.Comment)
 			return spans, lexNormal
@@ -289,89 +478,128 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 			return spans, lexBlockComment
 		}
 
-		// Rust attributes (#[...] / #![...]).
-		if lang == langRust && c == '#' && (i+1 < n && (line[i+1] == '[' || (line[i+1] == '!' && i+2 < n && line[i+2] == '['))) {
-			if closeIdx := strings.IndexByte(line[i:], ']'); closeIdx >= 0 {
-				emit(line[i:i+closeIdx+1], pg.Tokens.Keyword)
-				i += closeIdx + 1
+		// JS / TS single-line regex literals (/pattern/gimsuy).
+		if lang == langJS && c == '/' && i+1 < n && line[i+1] != '/' && line[i+1] != '*' && isRegexPrefix(prevNonWSByte, prevWord) {
+			if end := scanJSRegex(line[i:]); end > 0 {
+				emit(line[i:i+end], pg.Tokens.String)
+				i += end
+				prevNonWSByte = '/'
+				prevWord = ""
 				continue
 			}
-			emit(line[i:], pg.Tokens.Keyword)
-			return spans, lexNormal
 		}
 
-		// CSS hex colors (#RGB, #RRGGBB, #RRGGBBAA).
-		if lang == langCSS && c == '#' && i+1 < n && isHexDigit(line[i+1]) {
+		// CSS hex colors (#RGB, #RRGGBB, #RRGGBBAA) vs CSS class selectors (.card).
+		if lang == langCSS && c == '#' && i+1 < n {
 			j := i + 1
-			for j < n && isHexDigit(line[j]) {
+			allHex := true
+			for j < n && (isIdentCont(line[j]) || line[j] == '-') {
+				if !isHexDigit(line[j]) {
+					allHex = false
+				}
 				j++
 			}
-			emit(line[i:j], pg.Tokens.Number)
+			hexLen := j - (i + 1)
+			if allHex && (hexLen == 3 || hexLen == 4 || hexLen == 6 || hexLen == 8) && prevNonWSByte == ':' {
+				emit(line[i:j], pg.Tokens.Number)
+			} else if allHex && (hexLen == 3 || hexLen == 4 || hexLen == 6 || hexLen == 8) && strings.IndexByte(line[j:], '{') < 0 {
+				emit(line[i:j], pg.Tokens.Number)
+			} else {
+				emit(line[i:j], pg.Tokens.Function)
+			}
 			i = j
+			prevNonWSByte = line[i-1]
+			prevWord = ""
 			continue
 		}
-
-		// CSS @rules or Java/Python/Swift/Kotlin @Annotations.
-		if c == '@' && (lang == langCSS || lang == langPython || lang == langCStyle) && i+1 < n && isIdentStart(line[i+1]) {
+		if lang == langCSS && c == '.' && i+1 < n && isIdentStart(line[i+1]) {
 			j := i + 1
 			for j < n && (isIdentCont(line[j]) || line[j] == '-') {
 				j++
 			}
-			col := pg.Tokens.Function
+			emit(line[i:j], pg.Tokens.Function)
+			i = j
+			prevNonWSByte = line[i-1]
+			prevWord = ""
+			continue
+		}
+		if lang == langCSS && strings.HasPrefix(line[i:], "!important") && (i+10 == n || !isIdentCont(line[i+10])) {
+			emit("!important", decoCol)
+			i += 10
+			prevNonWSByte = 't'
+			prevWord = ""
+			continue
+		}
+
+		// @decorators / @annotations / @builtins / CSS @rules.
+		if c == '@' && hasAtAnnotation(lang) && i+1 < n && isIdentStart(line[i+1]) {
+			j := i + 1
+			for j < n && (isIdentCont(line[j]) || line[j] == '-' || (lang == langPython && line[j] == '.')) {
+				j++
+			}
+			col := decoCol
 			if lang == langCSS {
 				col = pg.Tokens.Keyword
 			}
 			emit(line[i:j], col)
 			i = j
+			prevNonWSByte = line[i-1]
+			prevWord = ""
 			continue
 		}
 
-		// Shell / PHP variables ($VAR, ${VAR}).
-		if (lang == langShell || lang == langPHP) && c == '$' && i+1 < n {
+		// Shell / PHP / GraphQL variables ($VAR, ${VAR}).
+		if (lang == langShell || lang == langPHP || lang == langGraphQL) && c == '$' && i+1 < n {
 			if line[i+1] == '{' {
 				if closeIdx := strings.IndexByte(line[i+2:], '}'); closeIdx >= 0 {
 					emit(line[i:i+2+closeIdx+1], pg.Tokens.Type)
 					i += 2 + closeIdx + 1
+					prevNonWSByte = '}'
+					prevWord = ""
 					continue
 				}
-			} else if isIdentStart(line[i+1]) {
+			} else if isIdentStart(line[i+1]) || (lang == langShell && line[i+1] >= '0' && line[i+1] <= '9') {
 				j := i + 1
 				for j < n && isIdentCont(line[j]) {
 					j++
 				}
 				emit(line[i:j], pg.Tokens.Type)
 				i = j
+				prevNonWSByte = line[i-1]
+				prevWord = ""
 				continue
 			}
 		}
 
-		// Python triple-quoted strings and raw/f-string prefixes.
-		if lang == langPython {
-			if i+2 < n && (line[i:i+3] == `"""` || line[i:i+3] == `'''`) {
-				delim := line[i : i+3]
-				if end := scanTripleQuote(line[i+3:], delim); end >= 0 {
-					emit(line[i:i+3+end+3], pg.Tokens.String)
-					i += 3 + end + 3
-					continue
-				}
-				emit(line[i:], pg.Tokens.String)
-				if delim == `"""` {
-					return spans, lexTripleDouble
-				}
-				return spans, lexTripleSingle
+		// Python triple-quoted strings.
+		if lang == langPython && i+2 < n && (line[i:i+3] == `"""` || line[i:i+3] == `'''`) {
+			delim := line[i : i+3]
+			if end := scanTripleQuote(line[i+3:], delim); end >= 0 {
+				emit(line[i:i+3+end+3], pg.Tokens.String)
+				i += 3 + end + 3
+				prevNonWSByte = delim[0]
+				prevWord = ""
+				continue
 			}
+			emit(line[i:], pg.Tokens.String)
+			if delim == `"""` {
+				return spans, lexTripleDouble
+			}
+			return spans, lexTripleSingle
 		}
 
 		// Rust raw strings r#"..."# / r"..." / b"...".
-		if lang == langRust && (c == 'r' || c == 'b') && i+1 < n && (line[i+1] == '"' || line[i+1] == '#') {
+		if lang == langRust && (c == 'r' || c == 'b') && i+1 < n && (line[i+1] == '"' || line[i+1] == '#' || (c == 'b' && line[i+1] == 'r')) {
 			if end, ok := scanRustRawString(line[i:]); ok {
 				emit(line[i:i+end], pg.Tokens.String)
 				i += end
+				prevNonWSByte = '"'
+				prevWord = ""
 				continue
 			}
 		}
 
-		// Rust lifetimes ('a, 'static) vs character literals ('x', '\n').
+		// Rust lifetimes ('a, 'static, '_) vs character literals ('x', '\n').
 		if lang == langRust && c == '\'' {
 			if i+1 < n && isIdentStart(line[i+1]) && !(i+2 < n && line[i+2] == '\'') {
 				j := i + 1
@@ -381,10 +609,13 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 				if j < n && line[j] == '\'' {
 					emit(line[i:j+1], pg.Tokens.String)
 					i = j + 1
+					prevNonWSByte = '\''
 				} else {
-					emit(line[i:j], pg.Tokens.Type)
+					emit(line[i:j], decoCol)
 					i = j
+					prevNonWSByte = line[i-1]
 				}
+				prevWord = ""
 				continue
 			}
 		}
@@ -394,14 +625,26 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 			if end := scanStringUnescaped(line[i+1:], '`'); end >= 0 {
 				emit(line[i:i+1+end+1], pg.Tokens.String)
 				i += 1 + end + 1
+				prevNonWSByte = '`'
+				prevWord = ""
 				continue
 			}
 			emit(line[i:], pg.Tokens.String)
 			return spans, lexBacktick
 		}
 
+		if hdl {
+			if length, color := scanHDLToken(lang, line[i:], pg, decoCol); length > 0 {
+				emit(line[i:i+length], color)
+				i += length
+				prevNonWSByte = line[i-1]
+				prevWord = ""
+				continue
+			}
+		}
+
 		// Quoted strings "..." or '...'.
-		if c == '"' || (c == '\'' && lang != langJSON && lang != langJSONC) {
+		if c == '"' || (c == '\'' && !hdl && lang != langJSON && lang != langJSONC) {
 			quote := c
 			j := i + 1
 			for j < n && line[j] != '\n' {
@@ -424,68 +667,307 @@ func lexLine(lang lexLang, line string, state lexState, pg Page) ([]ui.Span, lex
 			}
 			emit(line[i:j], col)
 			i = j
+			prevNonWSByte = quote
+			prevWord = ""
 			continue
 		}
 
-		// Numbers (hex, binary, decimal, float, CSS units).
+		// Numbers (hex, binary, octal, decimal, float, scientific exponent, CSS units).
 		if c >= '0' && c <= '9' {
-			j := i + 1
-			for j < n && (isIdentCont(line[j]) || (line[j] == '.' && j+1 < n && line[j+1] >= '0' && line[j+1] <= '9')) {
-				j++
-			}
-			if lang == langCSS && j < n && line[j] == '%' {
-				j++
-			}
+			j := scanNumberLiteral(lang, line, i)
 			emit(line[i:j], pg.Tokens.Number)
 			i = j
+			prevNonWSByte = line[i-1]
+			prevWord = ""
 			continue
 		}
 
-		// Identifiers / Keywords / Types / Function calls.
+		// Identifiers / Keywords / Constants / Types / Function declarations & calls.
 		if isIdentStart(c) {
 			j := i + 1
-			for j < n && (isIdentCont(line[j]) || (lang == langCSS && line[j] == '-')) {
+			for j < n && (isIdentCont(line[j]) || (hdl && line[j] == '$') || (lang == langCSS && line[j] == '-') || (lang == langRuby && j > i+1 && (line[j] == '?' || line[j] == '!'))) {
 				j++
+				if lang == langRuby && (line[j-1] == '?' || line[j-1] == '!') {
+					break
+				}
 			}
 			tok := line[i:j]
-			// Check CSS property: name.
+
+			// CSS property name before ':'.
 			if lang == langCSS {
 				rest := strings.TrimLeft(line[j:], " \t")
-				if strings.HasPrefix(rest, ":") {
+				if strings.HasPrefix(rest, ":") && !strings.HasPrefix(rest, "::") {
 					emit(tok, pg.Tokens.Type)
 					i = j
+					prevNonWSByte = tok[len(tok)-1]
+					prevWord = tok
 					continue
 				}
 			}
-			// Check Python string prefixes f"...", r"...", b"...".
+			// HCL / Proto / GraphQL key/field name before '=' or ':'.
+			if lang == langHCL {
+				rest := strings.TrimLeft(line[j:], " \t")
+				if strings.HasPrefix(rest, "=") && !strings.HasPrefix(rest, "==") {
+					emit(tok, pg.Tokens.Type)
+					i = j
+					prevNonWSByte = tok[len(tok)-1]
+					prevWord = tok
+					continue
+				}
+			}
+			// Python string prefixes f"...", r"...", b"...", f"""...""".
 			if lang == langPython && j < n && (line[j] == '"' || line[j] == '\'') && isPythonStringPrefix(tok) {
-				emit(tok, pg.Tokens.Keyword)
+				emit(tok, decoCol)
 				i = j
+				prevNonWSByte = tok[len(tok)-1]
+				prevWord = tok
 				continue
 			}
-			col := classifyToken(lang, tok, line[j:], pg)
+
+			var col ui.Color
+			if expectFuncName && inGoReceiver == 0 {
+				trimmedAfter := strings.TrimLeft(line[j:], " \t")
+				isMethodAfterRecv := !hadGoReceiver || (len(trimmedAfter) > 0 && (trimmedAfter[0] == '(' || trimmedAfter[0] == '['))
+				expectFuncName = false
+				hadGoReceiver = false
+				if isMethodAfterRecv && !keywordForLang(lang, tok) && !builtinTypeForLang(lang, tok) {
+					col = pg.Tokens.Function
+				} else {
+					col = classifyToken(lang, tok, line[j:], prevNonWSByte, prevWord, pg, constCol)
+				}
+			} else {
+				col = classifyToken(lang, tok, line[j:], prevNonWSByte, prevWord, pg, constCol)
+				if isFuncDeclKeyword(lang, tok) {
+					expectFuncName = true
+					hadGoReceiver = false
+				}
+			}
 			emit(tok, col)
 			i = j
+			prevNonWSByte = tok[len(tok)-1]
+			prevWord = tok
 			continue
 		}
 
-		// Operators, whitespace, and punctuation.
-		j := i + 1
-		for j < n && !isTokenBoundary(lang, line[j]) {
-			j++
+		// Track Go method receiver parentheses right after `func (...) MethodName`.
+		if expectFuncName && lang == langGo {
+			if c == '(' {
+				inGoReceiver++
+				hadGoReceiver = true
+			} else if c == ')' && inGoReceiver > 0 {
+				inGoReceiver--
+				if inGoReceiver == 0 {
+					emit(")", pg.CodeText)
+					i++
+					prevNonWSByte = ')'
+					continue
+				}
+			}
+		} else if expectFuncName && c != '<' && c != '>' {
+			expectFuncName = false
+			hadGoReceiver = false
 		}
-		emit(line[i:j], pg.CodeText)
-		i = j
+
+		// Multi-dot range/spread operators (.. / ... / ..= / ..<) vs single dot member access.
+		if c == '.' {
+			if i+1 < n && line[i+1] == '.' {
+				j := i + 2
+				if j < n && (line[j] == '.' || line[j] == '=' || line[j] == '<') {
+					j++
+				}
+				emit(line[i:j], opCol)
+				i = j
+				prevNonWSByte = '.'
+				prevWord = ""
+				continue
+			}
+			emit(".", pg.CodeText)
+			i++
+			prevNonWSByte = '.'
+			continue
+		}
+
+		// Symbolic operators vs structural punctuation.
+		if isSymbolicOperator(lang, c) {
+			j := i + 1
+			for j < n && isSymbolicOperator(lang, line[j]) && !startsCommentOrSpecial(lang, line, j) {
+				j++
+			}
+			op := line[i:j]
+			emit(op, opCol)
+			i = j
+			prevNonWSByte = line[i-1]
+			prevWord = op
+			continue
+		}
+
+		// Structural delimiters: ( ) [ ] { } , ; etc.
+		emit(line[i:i+1], pg.CodeText)
+		prevNonWSByte = c
+		if c != ')' && c != ']' {
+			prevWord = ""
+		}
+		i++
 	}
 
 	return spans, state
 }
 
-func isTokenBoundary(lang lexLang, b byte) bool {
-	if isIdentStart(b) || (b >= '0' && b <= '9') || b == '"' || b == '\'' || b == '`' || b == '/' || b == '#' || b == '@' || b == '$' {
+func scanNumberLiteral(lang lexLang, line string, i int) int {
+	n := len(line)
+	j := i + 1
+	if line[i] == '0' && j < n && (line[j] == 'x' || line[j] == 'X' || line[j] == 'b' || line[j] == 'B' || line[j] == 'o' || line[j] == 'O') {
+		j++
+		for j < n && (isHexDigit(line[j]) || line[j] == '_') {
+			j++
+		}
+		return j
+	}
+	for j < n && ((line[j] >= '0' && line[j] <= '9') || line[j] == '_') {
+		j++
+	}
+	if j < n && line[j] == '.' && j+1 < n && line[j+1] >= '0' && line[j+1] <= '9' {
+		j++
+		for j < n && ((line[j] >= '0' && line[j] <= '9') || line[j] == '_') {
+			j++
+		}
+	}
+	if j < n && (line[j] == 'e' || line[j] == 'E') {
+		k := j + 1
+		if k < n && (line[k] == '+' || line[k] == '-') {
+			k++
+		}
+		if k < n && line[k] >= '0' && line[k] <= '9' {
+			j = k + 1
+			for j < n && ((line[j] >= '0' && line[j] <= '9') || line[j] == '_') {
+				j++
+			}
+		}
+	}
+	for j < n && isIdentCont(line[j]) {
+		j++
+	}
+	if lang == langCSS && j < n && line[j] == '%' {
+		j++
+	}
+	return j
+}
+
+func scanBalancedBracket(s string, openB, closeB byte) int {
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '"', '\'':
+			q := s[i]
+			i++
+			for i < len(s) && s[i] != q {
+				if s[i] == '\\' && i+1 < len(s) {
+					i++
+				}
+				i++
+			}
+		case openB:
+			depth++
+		case closeB:
+			depth--
+			if depth == 0 {
+				return i + 1
+			}
+		}
+	}
+	return -1
+}
+
+func isRegexPrefix(prevByte byte, prevWord string) bool {
+	if prevByte == 0 {
 		return true
 	}
-	if lang == langSQL && b == '-' {
+	switch prevByte {
+	case '(', '[', '{', '=', ':', ',', ';', '!', '&', '|', '?', '+', '-', '~', '^', '%':
+		return true
+	}
+	switch prevWord {
+	case "=>", "return", "case", "throw", "typeof", "in", "of", "yield", "await", "delete", "void":
+		return true
+	}
+	return false
+}
+
+func scanJSRegex(s string) int {
+	// s[0] == '/' and s[1] is neither '/' nor '*'.
+	if len(s) < 2 || s[1] == ' ' || s[1] == '\t' || s[1] == '=' {
+		return -1
+	}
+	inClass := false
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if c == '\n' || c == '\r' {
+			return -1
+		}
+		if c == '\\' {
+			i++
+			continue
+		}
+		if c == '[' {
+			inClass = true
+			continue
+		}
+		if c == ']' && inClass {
+			inClass = false
+			continue
+		}
+		if c == '<' && !inClass && !(i >= 2 && s[i-1] == '?') {
+			return -1
+		}
+		if c == '/' && !inClass {
+			j := i + 1
+			for j < len(s) && isIdentStart(s[j]) {
+				j++
+			}
+			return j
+		}
+	}
+	return -1
+}
+
+func isFuncDeclKeyword(lang lexLang, tok string) bool {
+	switch lang {
+	case langGo:
+		return tok == "func"
+	case langRust, langZig:
+		return tok == "fn"
+	case langPython, langRuby:
+		return tok == "def"
+	case langJS, langPHP, langLua:
+		return tok == "function"
+	}
+	return false
+}
+
+func isSymbolicOperator(lang lexLang, b byte) bool {
+	if lang == langJSON || lang == langJSONC {
+		return false
+	}
+	if (lang == langVerilog || lang == langSystemVerilog) && (b == '#' || b == '@' || b == '\'') {
+		return true
+	}
+	switch b {
+	case '+', '-', '*', '/', '%', '=', '!', '<', '>', '&', '|', '^', '~', '?', ':':
+		return true
+	}
+	return false
+}
+
+func startsCommentOrSpecial(lang lexLang, line string, i int) bool {
+	n := len(line)
+	c := line[i]
+	if c == '\'' && (lang == langVerilog || lang == langSystemVerilog) {
+		return true // The apostrophe may start a numeric literal.
+	}
+	if c == '/' && i+1 < n && (line[i+1] == '/' || line[i+1] == '*') {
+		return hasSlashSlashComment(lang) || hasBlockComment(lang)
+	}
+	if c == '-' && i+1 < n && line[i+1] == '-' && (lang == langSQL || lang == langLua) {
 		return true
 	}
 	return false
@@ -493,7 +975,7 @@ func isTokenBoundary(lang lexLang, b byte) bool {
 
 func hasSlashSlashComment(lang lexLang) bool {
 	switch lang {
-	case langGo, langRust, langCStyle, langJS, langPHP, langJSONC, langGeneric:
+	case langGo, langRust, langZig, langCStyle, langJS, langPHP, langJSONC, langHCL, langProto, langGeneric, langVerilog, langSystemVerilog:
 		return true
 	}
 	return false
@@ -501,7 +983,7 @@ func hasSlashSlashComment(lang lexLang) bool {
 
 func hasHashComment(lang lexLang) bool {
 	switch lang {
-	case langPython, langRuby, langPHP, langShell, langGeneric:
+	case langPython, langRuby, langPHP, langShell, langHCL, langGraphQL, langGeneric:
 		return true
 	}
 	return false
@@ -509,7 +991,15 @@ func hasHashComment(lang lexLang) bool {
 
 func hasBlockComment(lang lexLang) bool {
 	switch lang {
-	case langGo, langRust, langCStyle, langJS, langPHP, langJSONC, langSQL, langCSS, langGeneric:
+	case langGo, langRust, langCStyle, langJS, langPHP, langJSONC, langSQL, langCSS, langHCL, langProto, langGeneric, langVerilog, langSystemVerilog:
+		return true
+	}
+	return false
+}
+
+func hasAtAnnotation(lang lexLang) bool {
+	switch lang {
+	case langCSS, langPython, langCStyle, langJS, langZig, langGraphQL, langProto:
 		return true
 	}
 	return false
@@ -595,7 +1085,11 @@ func scanRustRawString(s string) (int, bool) {
 	return 0, false
 }
 
-func classifyToken(lang lexLang, tok, rest string, pg Page) ui.Color {
+func classifyToken(lang lexLang, tok, rest string, prevByte byte, prevWord string, pg Page, constCol ui.Color) ui.Color {
+	if lang == langVerilog || lang == langSystemVerilog {
+		return classifyHDLWord(lang, tok, rest, pg, constCol)
+	}
+	trimmedRest := strings.TrimLeft(rest, " \t")
 	switch lang {
 	case langJSON, langJSONC:
 		if tok == "true" || tok == "false" || tok == "null" {
@@ -603,18 +1097,32 @@ func classifyToken(lang lexLang, tok, rest string, pg Page) ui.Color {
 		}
 		return pg.CodeText
 	case langCSS:
-		if len(rest) > 0 && rest[0] == '(' {
+		if len(trimmedRest) > 0 && trimmedRest[0] == '(' {
 			return pg.Tokens.Function
+		}
+		if cssKeywords[strings.ToLower(tok)] {
+			return constCol
 		}
 		return pg.CodeText
 	case langSQL:
-		if sqlKeywords[strings.ToUpper(tok)] {
+		up := strings.ToUpper(tok)
+		if up == "TRUE" || up == "FALSE" || up == "NULL" {
+			return constCol
+		}
+		if sqlTypes[up] {
+			return pg.Tokens.Type
+		}
+		if sqlKeywords[up] {
 			return pg.Tokens.Keyword
 		}
-		if len(rest) > 0 && rest[0] == '(' {
+		if len(trimmedRest) > 0 && trimmedRest[0] == '(' {
 			return pg.Tokens.Function
 		}
 		return pg.CodeText
+	}
+
+	if constantForLang(lang, tok) {
+		return constCol
 	}
 	if keywordForLang(lang, tok) {
 		return pg.Tokens.Keyword
@@ -622,13 +1130,49 @@ func classifyToken(lang lexLang, tok, rest string, pg Page) ui.Color {
 	if builtinTypeForLang(lang, tok) {
 		return pg.Tokens.Type
 	}
-	if len(tok) > 0 && tok[0] >= 'A' && tok[0] <= 'Z' && !isAllUpper(tok) {
+
+	isCall := len(trimmedRest) > 0 && (trimmedRest[0] == '(' || (lang == langRust && strings.HasPrefix(trimmedRest, "!")))
+	if !isCall && hasGenericCallSuffix(lang, trimmedRest) {
+		isCall = true
+	}
+
+	if isCall && prevWord != "new" && prevWord != "struct" && prevWord != "class" && prevWord != "type" {
+		if prevByte == '.' || !(tok[0] >= 'A' && tok[0] <= 'Z') || lang == langGo {
+			return pg.Tokens.Function
+		}
+	}
+
+	if len(tok) >= 2 && isAllUpper(tok) {
+		return constCol
+	}
+	if len(tok) > 0 && tok[0] >= 'A' && tok[0] <= 'Z' {
 		return pg.Tokens.Type
 	}
-	if len(rest) > 0 && (rest[0] == '(' || (lang == langRust && strings.HasPrefix(rest, "!"))) {
+	if isCall {
 		return pg.Tokens.Function
 	}
 	return pg.CodeText
+}
+
+func hasGenericCallSuffix(lang lexLang, rest string) bool {
+	if len(rest) < 3 {
+		return false
+	}
+	var openB, closeB byte
+	switch {
+	case rest[0] == '<' && (lang == langRust || lang == langJS || lang == langCStyle):
+		openB, closeB = '<', '>'
+	case rest[0] == '[' && lang == langGo:
+		openB, closeB = '[', ']'
+	default:
+		return false
+	}
+	end := scanBalancedBracket(rest, openB, closeB)
+	if end <= 0 || end >= len(rest) {
+		return false
+	}
+	after := strings.TrimLeft(rest[end:], " \t")
+	return len(after) > 0 && after[0] == '('
 }
 
 func isAllUpper(s string) bool {
@@ -644,12 +1188,44 @@ func isAllUpper(s string) bool {
 	return hasLetter
 }
 
+func constantForLang(lang lexLang, tok string) bool {
+	switch lang {
+	case langGo:
+		return tok == "true" || tok == "false" || tok == "nil" || tok == "iota"
+	case langRust:
+		return tok == "true" || tok == "false" || tok == "self" || tok == "None" || tok == "Some" || tok == "Ok" || tok == "Err"
+	case langZig:
+		return tok == "true" || tok == "false" || tok == "null" || tok == "undefined"
+	case langCStyle:
+		return tok == "true" || tok == "false" || tok == "null" || tok == "nil" || tok == "nullptr" || tok == "this" || tok == "self" || tok == "super"
+	case langJS:
+		return tok == "true" || tok == "false" || tok == "null" || tok == "undefined" || tok == "NaN" || tok == "Infinity" || tok == "this" || tok == "super"
+	case langPython:
+		return tok == "True" || tok == "False" || tok == "None" || tok == "self" || tok == "cls"
+	case langRuby:
+		return tok == "true" || tok == "false" || tok == "nil" || tok == "self" || tok == "super"
+	case langPHP:
+		low := strings.ToLower(tok)
+		return low == "true" || low == "false" || low == "null"
+	case langLua:
+		return tok == "true" || tok == "false" || tok == "nil" || tok == "self"
+	case langShell:
+		return tok == "true" || tok == "false"
+	case langHCL, langGraphQL, langProto:
+		return tok == "true" || tok == "false" || tok == "null"
+	default:
+		return tok == "true" || tok == "false" || tok == "nil" || tok == "null" || tok == "None" || tok == "True" || tok == "False" || tok == "undefined"
+	}
+}
+
 func keywordForLang(lang lexLang, tok string) bool {
 	switch lang {
 	case langGo:
 		return goKeywords[tok]
 	case langRust:
 		return rustKeywords[tok]
+	case langZig:
+		return zigKeywords[tok]
 	case langCStyle:
 		return cStyleKeywords[tok]
 	case langJS:
@@ -660,8 +1236,16 @@ func keywordForLang(lang lexLang, tok string) bool {
 		return rubyKeywords[tok]
 	case langPHP:
 		return phpKeywords[tok]
+	case langLua:
+		return luaKeywords[tok]
 	case langShell:
-		return shellKeywords[tok] || shellKeywords[strings.ToLower(tok)]
+		return shellKeywords[tok] || dockerfileKeywords[tok]
+	case langHCL:
+		return hclKeywords[tok]
+	case langGraphQL:
+		return graphqlKeywords[tok]
+	case langProto:
+		return protoKeywords[tok]
 	default:
 		return genericKeywords[tok]
 	}
@@ -673,12 +1257,20 @@ func builtinTypeForLang(lang lexLang, tok string) bool {
 		return goTypes[tok]
 	case langRust:
 		return rustTypes[tok]
+	case langZig:
+		return zigTypes[tok]
 	case langCStyle:
 		return cStyleTypes[tok]
 	case langJS:
 		return jsTypes[tok]
 	case langPython:
 		return pythonTypes[tok]
+	case langGraphQL:
+		return graphqlTypes[tok]
+	case langProto:
+		return protoTypes[tok]
+	case langHCL:
+		return hclTypes[tok]
 	}
 	return false
 }
@@ -693,29 +1285,51 @@ func wordSet(words string) map[string]bool {
 }
 
 var (
-	goKeywords = wordSet("break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var true false nil iota")
+	goKeywords = wordSet("break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var")
 	goTypes    = wordSet("any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr")
 
-	rustKeywords = wordSet("as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while")
-	rustTypes    = wordSet("bool char f32 f64 i8 i16 i32 i64 i128 isize str u8 u16 u32 u64 u128 usize String Vec Option Result Box Arc Rc")
+	rustKeywords = wordSet("as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return static struct super trait type unsafe use where while")
+	rustTypes    = wordSet("Self bool char f32 f64 i8 i16 i32 i64 i128 isize str u8 u16 u32 u64 u128 usize String Vec Option Result Box Arc Rc Cow HashMap HashSet BTreeMap")
 
-	cStyleKeywords = wordSet("abstract as async await break case catch class const continue default defer delegate do dynamic else enum export extends final finally for foreach from func function get goto guard if implements import in init inline interface internal is let namespace new null override package private protected public return sealed set sizeof static struct super switch template this throw throws true false try type typedef typename using var virtual void volatile where while yield nil")
-	cStyleTypes    = wordSet("auto bool byte char double float int int8_t int16_t int32_t int64_t long short signed size_t string uint8_t uint16_t uint32_t uint64_t unsigned Int Double Float Bool String List Map Set Array")
+	zigKeywords = wordSet("addrspace align allowzero and anyframe asm async await break catch comptime const continue defer else enum errdefer error export extern fn for if inline noalias nosuspend orelse or packed pub resume return linksection struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while")
+	zigTypes    = wordSet("anyerror anyopaque anytype bool c_int c_long c_short c_uint c_ulong c_void comptime_float comptime_int f16 f32 f64 f80 f128 i8 i16 i32 i64 i128 isize noreturn type u8 u16 u32 u64 u128 usize void")
 
-	jsKeywords = wordSet("as async await break case catch class const continue debugger default declare delete do else enum export extends false finally for from function get if implements import in instanceof interface keyof let namespace new null of package private protected public readonly return set static super switch this throw true try type typeof undefined var void while with yield")
-	jsTypes    = wordSet("any bigint boolean never number object string symbol unknown Array Promise Record Map Set Date Error RegExp")
+	cStyleKeywords = wordSet("abstract as assert async await break case catch class companion const constexpr continue covariat default defer delegate do dynamic else enum export extends extension external factory final finally for foreach from func function fun get goto guard if implements import in init inline inout interface internal is late let mutating namespace new noexcept operator open out override package private protected protocol public rethrow return sealed set sizeof some static struct subscript throws try type typealias typedef typename throws using val var virtual void volatile where while yield")
+	cStyleTypes    = wordSet("auto bool boolean byte char char16_t char32_t double dynamic float int int8_t int16_t int32_t int64_t long rune short signed size_t ssize_t string uint uint8_t uint16_t uint32_t uint64_t uintptr_t unsigned wchar_t Int Double Float Bool String List Map Set Array Optional Future Stream Widget")
 
-	pythonKeywords = wordSet("and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield match case")
-	pythonTypes    = wordSet("bool bytes dict float int list object set str tuple type Exception")
+	jsKeywords = wordSet("as async await break case catch class const continue debugger default declare delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let module namespace new of override package private protected public readonly return satisfies set static switch throw try type typeof using var void while with yield")
+	jsTypes    = wordSet("any bigint boolean never number object string symbol unknown Array ReadonlyArray Promise Record Partial Required Pick Omit Exclude Extract Map Set WeakMap WeakSet Date Error RegExp URL Response Request")
 
-	rubyKeywords  = wordSet("BEGIN END alias and begin break case class def defined? do else elsif end ensure false for if in module next nil not or redo rescue retry return self super then true undef unless until when while yield")
-	phpKeywords   = wordSet("abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum eval exit extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield true false null")
-	shellKeywords = wordSet("if then else elif fi case esac for while until do done in function select time coproc export local readonly declare unset return exit break continue trap source alias FROM RUN CMD LABEL MAINTAINER EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL true false")
+	pythonKeywords = wordSet("and as assert async await break class continue def del elif else except finally for from global if import in is lambda match case nonlocal not or pass raise return try type while with yield")
+	pythonTypes    = wordSet("bool bytes bytearray complex dict float frozenset int list memoryview object range set slice str tuple Exception BaseException ValueError TypeError KeyError RuntimeError Any Callable Optional Sequence Mapping Iterable")
 
-	sqlKeywords = wordSet("ADD ALL ALTER AND ANY AS ASC AUTHORIZATION BACKUP BEGIN BETWEEN BREAK BROWSE BULK BY CASCADE CASE CHECK CHECKPOINT CLOSE CLUSTERED COALESCE COLLATE COLUMN COMMIT COMPUTE CONSTRAINT CONTAINS CONTINUE CONVERT CREATE CROSS CURRENT CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER CURSOR DATABASE DBCC DEALLOCATE DECLARE DEFAULT DELETE DENY DESC DISK DISTINCT DISTRIBUTED DOUBLE DROP DUMP ELSE END ERRLVL ESCAPE EXCEPT EXEC EXECUTE EXISTS EXIT EXTERNAL FETCH FILE FILLFACTOR FOR FOREIGN FREETEXT FROM FULL FUNCTION GOTO GRANT GROUP HAVING HOLDLOCK IDENTITY IF IN INDEX INNER INSERT INTERSECT INTO IS JOIN KEY KILL LEFT LIKE LIMIT LINENO LOAD MERGE NATIONAL NOCHECK NONCLUSTERED NOT NULL NULLIF OF OFF OFFSETS ON OPEN OPENDATASOURCE OPENQUERY OPENROWSET OPENXML OPTION OR ORDER OUTER OVER PERCENT PIVOT PLAN PRECISION PRIMARY PRINT PROC PROCEDURE PUBLIC RAISERROR READ READTEXT RECONFIGURE REFERENCES REPLICATION RESTORE RESTRICT RETURN REVERT REVOKE RIGHT ROLLBACK ROWCOUNT ROWGUIDCOL RULE SAVE SCHEMA SECURITYAUDIT SELECT SEMANTICKEYPHRASETABLE SEMANTICSIMILARITYDETAILSTABLE SEMANTICSIMILARITYTABLE SESSION_USER SET SETUSER SHUTDOWN SOME STATISTICS SYSTEM_USER TABLE TABLESAMPLE TEXTSIZE THEN TO TOP TRAN TRANSACTION TRIGGER TRUNCATE TRY_CONVERT UNION UNIQUE UNPIVOT UPDATE UPDATETEXT USE USER VALUES VARYING VIEW WAITFOR WHEN WHERE WHILE WITH WITHIN WRITETEXT TRUE FALSE")
+	rubyKeywords       = wordSet("BEGIN END alias and begin break case class def defined? do else elsif end ensure for if in module next not or redo rescue retry return then undef unless until when while yield")
+	phpKeywords        = wordSet("abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum eval exit extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield")
+	luaKeywords        = wordSet("and break do else elseif end for function goto if in local not or repeat return then until while")
+	shellKeywords      = wordSet("if then else elif fi case esac for while until do done in function select time coproc export local readonly declare typeset unset return exit break continue trap source eval exec shift set alias unalias")
+	dockerfileKeywords = wordSet("FROM AS RUN CMD LABEL MAINTAINER EXPOSE ENV ADD COPY ENTRYPOINT VOLUME USER WORKDIR ARG ONBUILD STOPSIGNAL HEALTHCHECK SHELL")
 
-	genericKeywords = wordSet("func function return if else for while range break continue switch case default type struct interface var const let import from package def class public private static fn pub impl enum use match true false nil null None True False async await try catch throw new select go defer")
+	hclKeywords     = wordSet("resource data variable output locals module provider terraform moved import check for in if dynamic content")
+	hclTypes        = wordSet("string number bool list set map object tuple any")
+	graphqlKeywords = wordSet("query mutation subscription fragment on type interface union enum input extend scalar schema directive implements repeatable")
+	graphqlTypes    = wordSet("Int Float String Boolean ID")
+	protoKeywords   = wordSet("syntax edition import weak public package option inf message oneof map extensions to max reserved enum service rpc stream returns optional required repeated group")
+	protoTypes      = wordSet("double float int32 int64 uint32 uint64 sint32 sint64 fixed32 fixed64 sfixed32 sfixed64 bool string bytes")
+
+	cssKeywords = wordSet("auto none inherit initial unset revert solid dashed dotted transparent currentcolor flex grid block inline hidden visible relative absolute fixed sticky center start end stretch space-between pointer bold normal italic nowrap")
+
+	sqlKeywords = wordSet("ADD ALL ALTER AND ANY AS ASC AUTHORIZATION BACKUP BEGIN BETWEEN BREAK BROWSE BULK BY CASCADE CASE CHECK CHECKPOINT CLOSE CLUSTERED COALESCE COLLATE COLUMN COMMIT COMPUTE CONSTRAINT CONTAINS CONTINUE CONVERT CREATE CROSS CURRENT CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER CURSOR DATABASE DBCC DEALLOCATE DECLARE DEFAULT DELETE DENY DESC DISK DISTINCT DISTRIBUTED DROP DUMP ELSE END ERRLVL ESCAPE EXCEPT EXEC EXECUTE EXISTS EXIT EXTERNAL FETCH FILE FILLFACTOR FOR FOREIGN FREETEXT FROM FULL FUNCTION GOTO GRANT GROUP HAVING HOLDLOCK IDENTITY IF IN INDEX INNER INSERT INTERSECT INTO IS JOIN KEY KILL LEFT LIKE LIMIT LINENO LOAD MERGE NATIONAL NOCHECK NONCLUSTERED NOT NULLIF OF OFF OFFSETS ON OPEN OPENDATASOURCE OPENQUERY OPENROWSET OPENXML OPTION OR ORDER OUTER OVER PERCENT PIVOT PLAN PRECISION PRIMARY PRINT PROC PROCEDURE PUBLIC RAISERROR READ READTEXT RECONFIGURE REFERENCES REPLICATION RESTORE RESTRICT RETURN REVERT REVOKE RIGHT ROLLBACK ROWCOUNT ROWGUIDCOL RULE SAVE SCHEMA SECURITYAUDIT SELECT SEMANTICKEYPHRASETABLE SEMANTICSIMILARITYDETAILSTABLE SEMANTICSIMILARITYTABLE SESSION_USER SET SETUSER SHUTDOWN SOME STATISTICS SYSTEM_USER TABLE TABLESAMPLE TEXTSIZE THEN TO TOP TRAN TRANSACTION TRIGGER TRUNCATE TRY_CONVERT UNION UNIQUE UNPIVOT UPDATE UPDATETEXT USE USER VALUES VARYING VIEW WAITFOR WHEN WHERE WHILE WITH WITHIN WRITETEXT")
+	sqlTypes    = wordSet("BIGINT BINARY BIT BLOB BOOLEAN BYTEA CHAR CHARACTER CLOB DATE DATETIME DEC DECIMAL DOUBLE FLOAT INT INTEGER INTERVAL JSON JSONB NUMERIC NVARCHAR REAL SERIAL SMALLINT SMALLSERIAL TEXT TIME TIMESTAMP TIMESTAMPTZ TINYINT UUID VARBINARY VARCHAR XML")
+
+	genericKeywords = wordSet("func function return if else for while range break continue switch case default type struct interface var const let import from package def class public private static fn pub impl enum use match async await try catch throw new select go defer")
 )
+
+func startsHTMLTag(text string) bool {
+	if len(text) < 2 || text[0] != '<' {
+		return false
+	}
+	return isIdentStart(text[1]) || text[1] == '/' || text[1] == '!'
+}
 
 func lexHTMLLine(line string, state lexState, pg Page) ([]ui.Span, lexState) {
 	var spans []ui.Span
@@ -729,6 +1343,9 @@ func lexHTMLLine(line string, state lexState, pg Page) ([]ui.Span, lexState) {
 			spans = append(spans, ui.Span{Text: text, Color: color})
 		}
 	}
+	decoCol := tokOr(pg.Tokens.Decorator, pg.Tokens.Type)
+	opCol := tokOr(pg.Tokens.Operator, pg.CodeText)
+
 	n := len(line)
 	i := 0
 	if state == lexHTMLComment {
@@ -751,18 +1368,30 @@ func lexHTMLLine(line string, state lexState, pg Page) ([]ui.Span, lexState) {
 			emit(line[i:], pg.Tokens.Comment)
 			return spans, lexHTMLComment
 		}
-		if line[i] == '<' && i+1 < n && (isIdentStart(line[i+1]) || line[i+1] == '/' || line[i+1] == '!') {
-			j := i + 1
-			if j < n && (line[j] == '/' || line[j] == '!') {
-				j++
+		if startsHTMLTag(line[i:]) {
+			bEnd := i + 1
+			isBang := line[bEnd] == '!'
+			if line[bEnd] == '/' || isBang {
+				bEnd++
 			}
+			emit(line[i:bEnd], opCol)
+			j := bEnd
 			for j < n && (isIdentCont(line[j]) || line[j] == '-' || line[j] == ':') {
 				j++
 			}
-			emit(line[i:j], pg.Tokens.Keyword)
+			tagCol := pg.Tokens.Type
+			if isBang {
+				tagCol = pg.Tokens.Keyword
+			}
+			emit(line[bEnd:j], tagCol)
 			i = j
 			for i < n && line[i] != '>' {
 				c := line[i]
+				if c == '/' && i+1 < n && line[i+1] == '>' {
+					emit("/>", opCol)
+					i += 2
+					goto nextHTMLToken
+				}
 				if c == '"' || c == '\'' {
 					k := i + 1
 					for k < n && line[k] != '\n' && line[k] != c {
@@ -780,26 +1409,32 @@ func lexHTMLLine(line string, state lexState, pg Page) ([]ui.Span, lexState) {
 					for k < n && (isIdentCont(line[k]) || line[k] == '-' || line[k] == ':') {
 						k++
 					}
-					emit(line[i:k], pg.Tokens.Type)
+					emit(line[i:k], decoCol)
 					i = k
+					continue
+				}
+				if c == '=' {
+					emit("=", opCol)
+					i++
 					continue
 				}
 				emit(line[i:i+1], pg.CodeText)
 				i++
 			}
 			if i < n && line[i] == '>' {
-				emit(">", pg.Tokens.Keyword)
+				emit(">", opCol)
 				i++
 			}
+		nextHTMLToken:
 			continue
 		}
-		next := strings.IndexByte(line[i:], '<')
-		if next < 0 {
-			emit(line[i:], pg.CodeText)
-			break
+		// Keep literal less-than signs in the text run up to the next tag.
+		start := i
+		i++
+		for i < n && !startsHTMLTag(line[i:]) {
+			i++
 		}
-		emit(line[i:i+next], pg.CodeText)
-		i += next
+		emit(line[start:i], pg.CodeText)
 	}
 	return spans, state
 }
@@ -816,6 +1451,9 @@ func lexConfigLine(lang lexLang, line string, pg Page) []ui.Span {
 			spans = append(spans, ui.Span{Text: text, Color: color})
 		}
 	}
+	constCol := tokOr(pg.Tokens.Constant, pg.Tokens.Keyword)
+	opCol := tokOr(pg.Tokens.Operator, pg.CodeText)
+
 	n := len(line)
 	i := 0
 	for i < n && (line[i] == ' ' || line[i] == '\t') {
@@ -841,7 +1479,7 @@ func lexConfigLine(lang lexLang, line string, pg Page) []ui.Span {
 		emit("- ", pg.Tokens.Keyword)
 		i += 2
 	}
-	// Highlight key before ':' (YAML) or '=' (TOML).
+	// Highlight key before ':' (YAML) or '=' (TOML) as pg.Tokens.Type.
 	sep := byte(':')
 	if lang == langTOML {
 		sep = '='
@@ -851,14 +1489,18 @@ func lexConfigLine(lang lexLang, line string, pg Page) []ui.Span {
 		afterSep := i + idx + 1
 		validYAMLColon := lang != langYAML || afterSep >= n || line[afterSep] == ' ' || line[afterSep] == '\t' || line[afterSep] == '\r' || line[afterSep] == '\n'
 		if validYAMLColon && !strings.ContainsAny(keyPart, "#\"'") {
-			emit(keyPart, pg.Tokens.Type)
-			emit(line[i+idx:afterSep], pg.CodeText)
+			trimmedRight := strings.TrimRight(keyPart, " \t")
+			emit(trimmedRight, pg.Tokens.Type)
+			if len(trimmedRight) < len(keyPart) {
+				emit(keyPart[len(trimmedRight):], pg.CodeText)
+			}
+			emit(line[i+idx:afterSep], opCol)
 			i = afterSep
 		}
 	}
 	for i < n {
 		c := line[i]
-		if c == '#' {
+		if c == '#' && (i == 0 || line[i-1] == ' ' || line[i-1] == '\t') {
 			emit(line[i:], pg.Tokens.Comment)
 			break
 		}
@@ -881,7 +1523,7 @@ func lexConfigLine(lang lexLang, line string, pg Page) []ui.Span {
 		}
 		if c >= '0' && c <= '9' {
 			j := i + 1
-			for j < n && (isIdentCont(line[j]) || line[j] == '.' || line[j] == '-') {
+			for j < n && (isIdentCont(line[j]) || line[j] == '.' || line[j] == '-' || line[j] == ':') {
 				j++
 			}
 			emit(line[i:j], pg.Tokens.Number)
@@ -894,9 +1536,10 @@ func lexConfigLine(lang lexLang, line string, pg Page) []ui.Span {
 				j++
 			}
 			tok := line[i:j]
-			if tok == "true" || tok == "false" || tok == "null" || tok == "nil" {
-				emit(tok, pg.Tokens.Keyword)
-			} else {
+			switch tok {
+			case "true", "false", "null", "nil", "yes", "no":
+				emit(tok, constCol)
+			default:
 				emit(tok, pg.CodeText)
 			}
 			i = j
@@ -960,7 +1603,7 @@ func lexMarkdownLine(line string, pg Page) []ui.Span {
 	return spans
 }
 
-var mermaidKeywords = wordSet("flowchart graph sequenceDiagram stateDiagram state subgraph end direction participant actor autonumber activate deactivate loop alt else opt par and rect Note note left right of over as choice fork join hide empty description TD TB LR RL BT")
+var mermaidKeywords = wordSet("flowchart graph sequenceDiagram stateDiagram timeline title section accTitle accDescr state subgraph end direction participant actor autonumber activate deactivate loop alt else opt par and rect Note note left right of over as choice fork join hide empty description TD TB LR RL BT")
 
 func lexMermaidLine(line string, pg Page) []ui.Span {
 	var spans []ui.Span

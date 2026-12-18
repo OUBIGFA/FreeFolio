@@ -2,8 +2,23 @@ package i18n
 
 // enEditor translates the document editors and viewers.
 var enEditor = map[string]string{
-	"文档小地图":   "Document minimap",
-	"文档小地图导航": "Document minimap navigation",
+	"图片加载失败":     "Unable to load image",
+	"正在加载图片…":    "Loading image…",
+	"下一张图片":      "Next image",
+	"上一张图片":      "Previous image",
+	"拆分图片行":      "Split image row",
+	"将图片移到下一行":   "Move image to the next row",
+	"向右移动图片":     "Move image right",
+	"向左移动图片":     "Move image left",
+	"框选摘录":       "Clip to card",
+	"复制结果":       "Copy result",
+	"底端对齐":       "Align bottom",
+	"插入结果 (Tab)": "Insert result (Tab)",
+	"搜索代码语言":     "Search code languages",
+	"格式化代码":      "Format code",
+	"顶端对齐":       "Align top",
+	"文档小地图":      "Document minimap",
+	"文档小地图导航":    "Document minimap navigation",
 
 	"打开引用章节":           "Open referenced section",
 	"打开源文档并定位章节":       "Open the source document at this section",

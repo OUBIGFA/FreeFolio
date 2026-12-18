@@ -218,7 +218,7 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 			follow = false
 		}
 	}
-	s.list.FollowEnd = follow
+	s.list.FollowEnd = follow && !ob.host.preferences().NoFollowAnswer
 	wrap := ui.Column(c.Key("qa-list-wrap")).Grow(1).MinHeight(0)
 	wrap.Draw(func(_ *ui.Painter, r ui.Rect) {
 		s.preview.panelRect = r

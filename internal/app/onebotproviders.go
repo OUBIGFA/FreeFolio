@@ -130,6 +130,7 @@ func (ob *qaState) qaSettings() agent.Settings {
 	}
 	if m := c.CurrentModel(); m != nil {
 		s.Capabilities = m.Capabilities
+		s.MatchReasoning()
 		if !m.Enabled {
 			s.Model = ""
 		}

@@ -571,6 +571,27 @@ func (a *App) settingsWriting(c *ui.Context) {
 		settingsSeparator(c)
 		toggleRow(c, "auto-space", i18n.T("中英文之间自动加空格"), i18n.T("输入时在汉字与英文字母、数字之间加一个空格；代码与公式不受影响"), &a.prefs.AutoSpace, a.savePrefs)
 		settingsSeparator(c)
+		format := !a.prefs.NoCodeAutoFormat
+		toggleRow(c, "format-code", i18n.T("粘贴时自动格式化代码"), i18n.T("仅应用于支持格式化的代码块"), &format, nil)
+		if format == a.prefs.NoCodeAutoFormat {
+			a.prefs.NoCodeAutoFormat = !format
+			a.savePrefs()
+		}
+		settingsSeparator(c)
+		decode := a.prefs.DecodePastedURLs
+		toggleRow(c, "decode-links", i18n.T("粘贴网址时解码链接文字"), i18n.T("显示可读文字，保留原网址"), &decode, nil)
+		if decode != a.prefs.DecodePastedURLs {
+			a.prefs.DecodePastedURLs = decode
+			a.savePrefs()
+		}
+		settingsSeparator(c)
+		hide := a.prefs.HideBacklinks
+		toggleRow(c, "hide-backlinks", i18n.T("隐藏页尾反向链接"), "", &hide, nil)
+		if hide != a.prefs.HideBacklinks {
+			a.prefs.HideBacklinks = hide
+			a.savePrefs()
+		}
+		settingsSeparator(c)
 		codeWrap := !a.prefs.CodeNoWrap
 		toggleRow(c, "code-wrap", i18n.T("代码块自动换行"), i18n.T("关闭后长代码行横向滚动，也可在单个代码块右上角单独切换"), &codeWrap, nil)
 		if codeWrap == a.prefs.CodeNoWrap {
@@ -753,6 +774,17 @@ func (a *App) settingsAppearance(c *ui.Context) {
 				settingsSeparator(c)
 			}
 		}
+		settingsSeparator(c)
+		settingRow(c, "latin-font", i18n.T("西文字体"), "", func() {
+			value := a.prefs.LatinFont
+			if value == "" {
+				value = i18n.T("跟随正文字体")
+			}
+			if chrome.Button(c.Key("choose-latin-font"), value).MaxWidth(300).Clicked() {
+				a.fonts.openFontPicker(false)
+				a.fonts.targetLatin = true
+			}
+		})
 		settingsSeparator(c)
 		settingRow(c, "board-fonts", i18n.T("白板字体"), "", func() {
 			if chrome.Button(c.Key("board-fonts"), i18n.T("下载白板字体")).Clicked() {

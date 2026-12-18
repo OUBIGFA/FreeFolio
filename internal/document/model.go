@@ -31,7 +31,14 @@ import (
 // current version only when edited. Version 10 adds preserved inline HTML comments,
 // version 11 keyboard key marks (<kbd>, Style.Kbd).
 // Version 12 adds text block fills and explicit ordered-list starts.
-const CurrentVersion = 12
+// Version 13 adds structured quotes, numbering, image rows and cell vertical alignment.
+const CurrentVersion = 13
+
+// HeadingNumberingKey stores the page's numbering preference in Markdown frontmatter.
+const HeadingNumberingKey = "arcmd-heading-numbering"
+
+// ListNumberingKey stores the page's ordered-list numbering style in Markdown.
+const ListNumberingKey = "arcmd-list-numbering"
 
 // CoverGradients are the covers drawn rather than pictured, as
 // "gradient:name" in Document.Cover.
@@ -97,9 +104,35 @@ type Style struct {
 	Size float32 `json:"size,omitempty"`
 }
 
+// InlineImagePlaceholder is the single UTF-16 object replacement character
+// carried by a Run that represents an inline image (version 11).
+const InlineImagePlaceholder = "\ufffc"
+
+// InlineImage describes a picture embedded inline within a text block (version
+// 11). Keeping it as a comparable value field on Run (outside Style) keeps Run
+// slices value-comparable and prevents typed text next to an image from
+// inheriting image attributes.
+type InlineImage struct {
+	URL    string  `json:"url,omitempty"`
+	Alt    string  `json:"alt,omitempty"`
+	Width  float32 `json:"width,omitempty"`
+	Height float32 `json:"height,omitempty"`
+}
+
+func (img InlineImage) IsZero() bool { return img == (InlineImage{}) }
+
 type Run struct {
-	Text  string `json:"text"`
-	Style Style  `json:"style,omitempty"`
+	Text  string      `json:"text"`
+	Style Style       `json:"style,omitempty"`
+	Image InlineImage `json:"image,omitzero"`
+}
+
+// IsImage reports whether this run holds an inline image.
+func (r Run) IsImage() bool { return r.Image.URL != "" }
+
+// InlineImageRun creates a canonical single-placeholder Run for an inline image.
+func InlineImageRun(img InlineImage, style Style) Run {
+	return Run{Text: InlineImagePlaceholder, Style: style, Image: img}
 }
 
 // ListPlacement retains view-only Markdown container information when the
@@ -118,24 +151,27 @@ type InlineComment struct {
 }
 
 type Block struct {
-	Start      int             `json:"start,omitempty"`
-	MapList    *ListPlacement  `json:"-"`
-	ImageWidth float32         `json:"imageWidth,omitempty"` // Preferred DIP width; zero is natural.
-	NoteLabel  string          `json:"noteLabel,omitempty"`  // Footnote definition label (version 6).
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	Runs       []Run           `json:"runs,omitempty"`
-	Comments   []InlineComment `json:"comments,omitempty"` // Preserved inline HTML comments (version 10).
-	Level      int             `json:"level,omitempty"`
-	Indent     int             `json:"indent,omitempty"`
-	Checked    bool            `json:"checked,omitempty"`
-	Language   string          `json:"language,omitempty"`
-	URL        string          `json:"url,omitempty"`
-	Align      string          `json:"align,omitempty"`
-	Widths     []float32       `json:"widths,omitempty"`
+	MapList     *ListPlacement  `json:"-"`
+	RawSpacer   bool            `json:"-"`                     // Transient import provenance for standalone HTML spacers (e.g. <br>).
+	ImageWidth  float32         `json:"imageWidth,omitempty"`  // Preferred DIP width; zero is natural.
+	ImageHeight float32         `json:"imageHeight,omitempty"` // Preferred DIP height; zero is natural (version 11).
+	NoteLabel   string          `json:"noteLabel,omitempty"`   // Footnote definition label (version 6).
+	ID          string          `json:"id"`
+	Kind        string          `json:"kind"`
+	Runs        []Run           `json:"runs,omitempty"`
+	Comments    []InlineComment `json:"comments,omitempty"` // Preserved inline HTML comments (version 9).
+	Level       int             `json:"level,omitempty"`
+	Indent      int             `json:"indent,omitempty"`
+	Start       int             `json:"start,omitempty"`
+	Checked     bool            `json:"checked,omitempty"`
+	Language    string          `json:"language,omitempty"`
+	URL         string          `json:"url,omitempty"`
+	Align       string          `json:"align,omitempty"`
+	VAlign      string          `json:"valign,omitempty"`
+	Widths      []float32       `json:"widths,omitempty"`
 	// Color is a callout's color, one of CalloutColors (version 2).
 	Color string `json:"color,omitempty"`
-	// Folded hides what a heading or list item holds (version 4).
+	// Folded is the saved fold state. On a toggle it is the authored default.
 	Folded bool `json:"folded,omitempty"`
 	// Background is a table cell's fill, one of TextHighlights; ColSpan
 	// and RowSpan merge it with the cells right of and below it, which then
@@ -163,6 +199,10 @@ type Document struct {
 	// Goal is how many words the writer means the page to reach, 0 for
 	// none (version 8).
 	Goal int `json:"goal,omitempty"`
+	// HeadingNumbering enables generated section numbers in the editor.
+	HeadingNumbering bool `json:"headingNumbering,omitempty"`
+	// ListNumbering enables hierarchical decimal markers for ordered lists.
+	ListNumbering bool `json:"listNumbering,omitempty"`
 	// Frontmatter holds user YAML frontmatter keys preserved across Markdown
 	// round-trips outside FreeFolio's own page metadata.
 	Frontmatter string `json:"frontmatter,omitempty"`
@@ -195,7 +235,7 @@ func NewID() string {
 }
 
 func NewBlock(kind, text string) *Block {
-	return &Block{ID: NewID(), Kind: kind, Runs: []Run{{Text: text}}}
+	return &Block{ID: NewID(), Kind: kind, Folded: kind == "toggle", Runs: []Run{{Text: text}}}
 }
 
 func New() *Document {
@@ -257,7 +297,47 @@ func Decode(text string) (*Document, error) {
 	if err := d.Validate(); err != nil {
 		return nil, err
 	}
+	d.RestoreLegacyChapterHeadings()
 	return &d, nil
+}
+
+// LegacyChapterHeading reads the standalone comment that older versions
+// wrote in place of a heading. Only top-level raw blocks used this format.
+func LegacyChapterHeading(raw string) (string, int, bool) {
+	payload, ok := strings.CutPrefix(strings.TrimSpace(raw), "<!-- arcmd:chapter")
+	if !ok {
+		return "", 0, false
+	}
+	payload, ok = strings.CutSuffix(payload, "-->")
+	if !ok || strings.ContainsAny(payload, "\r\n") || strings.Contains(payload, "-->") {
+		return "", 0, false
+	}
+	var marker struct {
+		ID, Title string
+		Level     int
+	}
+	if json.Unmarshal([]byte(payload), &marker) != nil || marker.ID == "" {
+		return "", 0, false
+	}
+	return marker.Title, min(6, max(1, marker.Level)), true
+}
+
+// RestoreLegacyChapterHeadings recovers ordinary headings in memory. When the
+// generator kept a leading page title it numbered the remaining H2s from one.
+func (d *Document) RestoreLegacyChapterHeadings() {
+	offset := 0
+	if d.HasPageTitle() {
+		offset = 1
+	}
+	for _, b := range d.Blocks {
+		if b.Kind != "raw" {
+			continue
+		}
+		if title, level, ok := LegacyChapterHeading(b.Text()); ok {
+			b.Kind, b.Level = "heading", min(6, level+offset)
+			b.Runs = []Run{{Text: title}}
+		}
+	}
 }
 
 // linkFiles turns the file blocks older documents may hold into
@@ -447,8 +527,29 @@ func (d *Document) migrate() error {
 			return errors.New("document: block backgrounds and ordered starts require version 12")
 		}
 	}
+	var extended func([]*Block) bool
+	extended = func(bs []*Block) bool {
+		for _, b := range bs {
+			if b != nil && (b.Kind == "blockquote" || b.VAlign != "" || b.ImageHeight != 0 || slices.ContainsFunc(b.Runs, Run.IsImage) || extended(b.Children)) {
+				return true
+			}
+		}
+		return false
+	}
+	if d.HeadingNumbering || d.ListNumbering || extended(d.Blocks) {
+		return errors.New("document: extended formatting requires version 13")
+	}
 	d.Version = CurrentVersion
 	return nil
+}
+
+func hasBlockKind(blocks []*Block, kind string) bool {
+	for _, b := range blocks {
+		if b != nil && (b.Kind == kind || hasBlockKind(b.Children, kind)) {
+			return true
+		}
+	}
+	return false
 }
 
 func (d *Document) Encode() (string, error) {
@@ -581,6 +682,8 @@ func (dh *docHasher) docHeader(d *Document) {
 	dh.str(d.Cover)
 	dh.float64(d.CoverY)
 	dh.uint64(uint64(d.Goal))
+	dh.bool(d.HeadingNumbering)
+	dh.bool(d.ListNumbering)
 	dh.str(d.Frontmatter)
 	dh.str(d.ImportSource)
 	dh.uint64(uint64(len(d.Blocks)))
@@ -620,6 +723,7 @@ func (dh *docHasher) block(b *Block, includeLeafRuns bool, leafOverrides map[str
 	dh.str(b.Language)
 	dh.str(b.URL)
 	dh.str(b.Align)
+	dh.str(b.VAlign)
 	dh.uint64(uint64(len(b.Widths)))
 	for _, w := range b.Widths {
 		dh.float32(w)
@@ -716,6 +820,7 @@ func SameDocument(a, b *Document) bool {
 	}
 	if a.Format != b.Format || a.Version != b.Version || a.Icon != b.Icon ||
 		a.Cover != b.Cover || a.CoverY != b.CoverY || a.Goal != b.Goal ||
+		a.HeadingNumbering != b.HeadingNumbering || a.ListNumbering != b.ListNumbering ||
 		a.Frontmatter != b.Frontmatter || a.ImportSource != b.ImportSource ||
 		len(a.Blocks) != len(b.Blocks) {
 		return false
@@ -740,7 +845,7 @@ func SameBlock(a, b *Block) bool {
 		a.ID != b.ID || a.Kind != b.Kind ||
 		a.Level != b.Level || a.Indent != b.Indent || a.Start != b.Start ||
 		a.Checked != b.Checked || a.Language != b.Language ||
-		a.URL != b.URL || a.Align != b.Align ||
+		a.URL != b.URL || a.Align != b.Align || a.VAlign != b.VAlign ||
 		a.Color != b.Color || a.Folded != b.Folded ||
 		a.Background != b.Background || a.ColSpan != b.ColSpan ||
 		a.RowSpan != b.RowSpan || a.Emoji != b.Emoji ||
@@ -817,6 +922,14 @@ func (d *Document) validateWithLeafRuns(leafOverrides map[string][]Run) error {
 		}
 		if b.Align != "" && b.Align != "left" && b.Align != "center" && b.Align != "right" {
 			return errors.New("document: invalid alignment")
+		}
+		if b.VAlign != "" {
+			if b.Kind != "cell" {
+				return errors.New("document: cell vertical alignment outside a cell")
+			}
+			if b.VAlign != "top" && b.VAlign != "middle" && b.VAlign != "bottom" {
+				return errors.New("document: invalid vertical alignment")
+			}
 		}
 		if b.Color != "" && (b.Kind != "callout" || !validCalloutColor(b.Color)) {
 			return errors.New("document: invalid block color")
@@ -926,6 +1039,10 @@ func (d *Document) validateWithLeafRuns(leafOverrides map[string][]Run) error {
 			if parent != "columns" || len(b.Children) == 0 {
 				return errors.New("document: invalid column content")
 			}
+		case "blockquote":
+			if len(b.Children) == 0 || len(b.Runs) != 0 {
+				return errors.New("document: invalid blockquote content")
+			}
 		case "cell":
 			if parent != "row" {
 				return errors.New("document: cell outside row")
@@ -934,7 +1051,7 @@ func (d *Document) validateWithLeafRuns(leafOverrides map[string][]Run) error {
 		default:
 			return fmt.Errorf("document: unsupported block %q", b.Kind)
 		}
-		if b.Kind != "table" && b.Kind != "row" && b.Kind != "columns" && b.Kind != "column" && len(b.Children) != 0 {
+		if b.Kind != "table" && b.Kind != "row" && b.Kind != "columns" && b.Kind != "column" && b.Kind != "blockquote" && len(b.Children) != 0 {
 			return errors.New("document: text block contains children")
 		}
 		for _, child := range b.Children {
@@ -954,6 +1071,77 @@ func (d *Document) validateWithLeafRuns(leafOverrides map[string][]Run) error {
 		}
 	}
 	return nil
+}
+
+// ListNesting is the number of ancestor list levels a block can continue.
+// A continuation paragraph or display formula sits one level below its marker.
+func (b *Block) ListNesting() int {
+	if isListKind(b.Kind) || b.Kind == "math" || b.Kind == "paragraph" || b.Kind == "blockquote" {
+		return b.Indent
+	}
+	return 0
+}
+
+// AdvanceListCounters updates ordered-list counters across sibling blocks and
+// returns the 1-based number for b when b.Kind == "numbered".
+func AdvanceListCounters(b *Block, counters []int) (next []int, num int) {
+	if b == nil {
+		return nil, 0
+	}
+	if b.Kind != "numbered" {
+		return counters[:min(len(counters), b.ListNesting())], 0
+	}
+	counters = counters[:min(len(counters), b.Indent+1)]
+	for len(counters) <= b.Indent {
+		counters = append(counters, 0)
+	}
+	if b.Start > 0 {
+		counters[b.Indent] = b.Start
+	} else {
+		counters[b.Indent]++
+	}
+	return counters, counters[b.Indent]
+}
+
+// ListNumbers computes the displayed 1-based number for every block in blocks
+// (0 for blocks that are not numbered list items).
+func ListNumbers(blocks []*Block) []int {
+	out := make([]int, len(blocks))
+	var counters []int
+	for i, b := range blocks {
+		counters, out[i] = AdvanceListCounters(b, counters)
+	}
+	return out
+}
+
+// PreviousListNumber returns the resolved 1-based number of the most recent
+// preceding numbered item at blocks[index]'s indent level within the same parent
+// slice, and reports whether all intervening blocks belong to those items.
+func PreviousListNumber(blocks []*Block, index int) (prevNum int, adjacent bool) {
+	if index <= 0 || index >= len(blocks) || blocks[index] == nil || blocks[index].Kind != "numbered" {
+		return 0, false
+	}
+	indent := blocks[index].Indent
+	nums := ListNumbers(blocks[:index])
+	onlyDeeper := true
+	for i := index - 1; i >= 0; i-- {
+		b := blocks[i]
+		if b == nil || b.ListNesting() > indent {
+			continue
+		}
+		if !isListKind(b.Kind) {
+			onlyDeeper = false
+			continue
+		}
+		if b.Indent < indent {
+			break
+		}
+		if b.Kind == "numbered" {
+			return nums[i], onlyDeeper
+		}
+		onlyDeeper = false
+	}
+	return 0, false
 }
 
 // ValidCover reports whether a cover is one Document.Cover may hold: none,
@@ -1009,7 +1197,7 @@ func SliceRuns(runs []Run, start, end int) []Run {
 		n := Len(run.Text)
 		a, z := max(0, start-position), min(n, end-position)
 		if z > a {
-			out = append(out, Run{Text: run.Text[ByteOffset(run.Text, a):ByteOffset(run.Text, z)], Style: run.Style})
+			out = append(out, Run{Text: run.Text[ByteOffset(run.Text, a):ByteOffset(run.Text, z)], Style: run.Style, Image: run.Image})
 		}
 		position += n
 	}
@@ -1022,7 +1210,7 @@ func Compact(runs []Run) []Run {
 	}
 	clean := true
 	for i, run := range runs {
-		if run.Text == "" || (i > 0 && runs[i-1].Style == run.Style) {
+		if run.Text == "" || (i > 0 && runs[i-1].Style == run.Style && runs[i-1].Image.IsZero() && run.Image.IsZero()) {
 			clean = false
 			break
 		}
@@ -1036,10 +1224,15 @@ func Compact(runs []Run) []Run {
 			i++
 			continue
 		}
+		if !runs[i].Image.IsZero() {
+			out = append(out, runs[i])
+			i++
+			continue
+		}
 		style := runs[i].Style
 		j := i + 1
 		nonEmpty := 1
-		for j < len(runs) && (runs[j].Text == "" || runs[j].Style == style) {
+		for j < len(runs) && runs[j].Image.IsZero() && (runs[j].Text == "" || runs[j].Style == style) {
 			if runs[j].Text != "" {
 				nonEmpty++
 			}
@@ -1133,6 +1326,102 @@ func (d *Document) PlainText() string {
 			first = false
 			for _, run := range block.Runs {
 				out.WriteString(run.Text)
+			}
+		}
+	}
+	walk(d.Blocks, nil)
+	return out.String()
+}
+
+// PlainTextAndCodeSpans returns the same text as PlainText together with sorted
+// [start, end) byte intervals for verbatim blocks (code, raw, math) and inline
+// code/kbd runs so callers can exclude code from tag/link matching while still
+// keeping full-text search over the entire document.
+func (d *Document) PlainTextAndCodeSpans() (string, [][2]int) {
+	if d == nil {
+		return "", nil
+	}
+	var out strings.Builder
+	var spans [][2]int
+	addSpan := func(start, end int) {
+		if end <= start {
+			return
+		}
+		if n := len(spans); n > 0 && spans[n-1][1] == start {
+			spans[n-1][1] = end
+			return
+		}
+		spans = append(spans, [2]int{start, end})
+	}
+	first := true
+	var walk func([]*Block, map[*Block]bool)
+	walk = func(blocks []*Block, covered map[*Block]bool) {
+		for _, block := range blocks {
+			if covered[block] {
+				continue
+			}
+			if len(block.Children) > 0 {
+				inner := covered
+				if block.Kind == "table" {
+					inner = CoveredCells(block)
+				}
+				walk(block.Children, inner)
+				continue
+			}
+			if !first {
+				out.WriteByte('\n')
+			}
+			first = false
+			blockStart := out.Len()
+			if isVerbatim(block) {
+				for _, run := range block.Runs {
+					out.WriteString(run.Text)
+				}
+				addSpan(blockStart, out.Len())
+				continue
+			}
+			for _, run := range block.Runs {
+				runStart := out.Len()
+				out.WriteString(run.Text)
+				if run.Style.Code || run.Style.Kbd {
+					addSpan(runStart, out.Len())
+				}
+			}
+		}
+	}
+	walk(d.Blocks, nil)
+	return out.String(), spans
+}
+
+// VisiblePlainText returns the human-readable text of the document, expanding
+// inline images to their alt text instead of InlineImagePlaceholder ("\ufffc").
+func (d *Document) VisiblePlainText() string {
+	var out strings.Builder
+	first := true
+	var walk func([]*Block, map[*Block]bool)
+	walk = func(blocks []*Block, covered map[*Block]bool) {
+		for _, block := range blocks {
+			if covered[block] {
+				continue
+			}
+			if len(block.Children) > 0 {
+				inner := covered
+				if block.Kind == "table" {
+					inner = CoveredCells(block)
+				}
+				walk(block.Children, inner)
+				continue
+			}
+			if !first {
+				out.WriteByte('\n')
+			}
+			first = false
+			for _, run := range block.Runs {
+				if run.IsImage() {
+					out.WriteString(run.Image.Alt)
+				} else {
+					out.WriteString(run.Text)
+				}
 			}
 		}
 	}
@@ -1459,4 +1748,26 @@ func SplitCommentsByNewline(text string, comments []InlineComment) [][]InlineCom
 		out[idx] = append(out[idx], InlineComment{Offset: off, Text: c.Text})
 	}
 	return out
+}
+
+func RunsVisibleText(runs []Run) string {
+	if len(runs) == 1 {
+		if runs[0].IsImage() {
+			return runs[0].Image.Alt
+		}
+		return runs[0].Text
+	}
+	var out strings.Builder
+	for _, run := range runs {
+		if run.IsImage() {
+			out.WriteString(run.Image.Alt)
+		} else {
+			out.WriteString(run.Text)
+		}
+	}
+	return out.String()
+}
+
+func (b *Block) VisibleText() string {
+	return RunsVisibleText(b.Runs)
 }

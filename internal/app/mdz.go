@@ -442,17 +442,7 @@ func (mz *mdzFeature) mdzLoadImageFrom(d *document, basePage, rawURL string, all
 		m.images[targetPath] = res
 		return res
 	}
-	bmp, err := ui.DecodeBitmap(data)
-	if err != nil {
-		res := editor.ImageResource{Problem: editor.ImageUnsupported, Local: true}
-		m.images[targetPath] = res
-		return res
-	}
-	w, h := bmp.Size()
-	res := editor.ImageResource{Bitmap: bmp, Width: w, Height: h, Local: true}
-	if frames, delays, ok := gifFrames(data); ok {
-		res.Frames, res.Delays = frames, delays
-	}
+	res := decodeImageData(data, true)
 	m.images[targetPath] = res
 	return res
 }

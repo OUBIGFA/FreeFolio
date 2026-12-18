@@ -967,3 +967,42 @@ func TestTryActivateRunningInstance(t *testing.T) {
 		t.Fatal("expected activation handoff to fail cleanly after server stops")
 	}
 }
+
+func TestCommentControlAndEditPreview(t *testing.T) {
+	cfg := testControlConfig(t)
+	sp, _ := mustControl(t, cfg, "space.create", map[string]any{"name": "Review", "switch": true})
+	mustControl(t, cfg, "doc.create", map[string]any{"path": "demo.md", "content": "alpha beta"})
+	file := filepath.Join(sp["root"].(string), "demo.md")
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, _ := mustControl(t, cfg, "doc.edit", map[string]any{"path": "demo.md", "mode": "append", "content": "gamma", "dryRun": true, "requestId": "edit"})
+	if preview["dryRun"] != true || !strings.Contains(preview["after"].(string), "gamma") {
+		t.Fatal(preview)
+	}
+	mustControl(t, cfg, "doc.comments", map[string]any{"path": "demo.md", "op": "create", "quote": "beta", "body": "please review"})
+	result, _ := mustControl(t, cfg, "doc.comments", map[string]any{"path": "demo.md", "op": "list"})
+	threads, ok := result["threads"].([]any)
+	if !ok || len(threads) != 1 {
+		t.Fatal(result)
+	}
+	id := threads[0].(map[string]any)["id"]
+	for _, op := range []string{"reply", "resolve", "reopen"} {
+		mustControl(t, cfg, "doc.comments", map[string]any{"path": "demo.md", "op": op, "threadID": id, "body": "ack"})
+	}
+	after, err := os.ReadFile(file)
+	if err != nil || string(before) != string(after) {
+		t.Fatal(err, string(after))
+	}
+	mustControl(t, cfg, "doc.edit", map[string]any{"path": "demo.md", "mode": "append", "content": "gamma", "requestId": "edit"})
+}
+
+func TestQualifiedCardReference(t *testing.T) {
+	a, _ := newTestApp(t)
+	sp := a.state.Add("Other", t.TempDir())
+	got, rel, ok := a.findNamedFrom(a.state.ActiveSpace().ID, sp.ID+"/卡片/same.md")
+	if !ok || got != sp || rel != "卡片/same.md" {
+		t.Fatal("wrong card target", got, rel)
+	}
+}

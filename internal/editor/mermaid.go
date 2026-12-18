@@ -1161,3 +1161,30 @@ func (e *Editor) mermaidPreviewCanvas(c *ui.Context, w, h float32) {
 		}
 	})
 }
+
+// DiagramPreview caches the last parsed answer as the assistant streams it.
+type DiagramPreview struct {
+	source   string
+	diagram  mermaid.Diagram
+	renderer Editor
+	err      error
+}
+
+func (v *DiagramPreview) View(c *ui.Context, source string) bool {
+	if v.source != source {
+		v.source = source
+		v.diagram, v.err = mermaid.ParseAndLayout(source, v.renderer.measureMermaid)
+	}
+	if v.err != nil || v.diagram.W <= 0 || v.diagram.H <= 0 {
+		return false
+	}
+	t := c.Theme()
+	v.renderer.page = pageOf(Page{}, t)
+	ui.ScrollHorizontal(c).Children(func() {
+		ui.Column(c.Key("diagram")).Size(v.diagram.W+32, v.diagram.H+32).Draw(func(p *ui.Painter, r ui.Rect) { v.renderer.paintMermaidDiagram(p, v.diagram, r.X+16, r.Y+16, t) })
+	})
+	return true
+}
+func (e *Editor) InsertMermaidTimeline() {
+	e.insertMermaidBlock("timeline\n    2025 : A\n    2026 : B")
+}

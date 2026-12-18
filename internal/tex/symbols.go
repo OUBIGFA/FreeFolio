@@ -37,6 +37,7 @@ func init() {
 	}
 	for name, s := range map[string]string{
 		"leq": "≤", "le": "≤", "geq": "≥", "ge": "≥", "leqslant": "⩽", "geqslant": "⩾",
+		"preceq": "⪯", "succeq": "⪰",
 		"neq": "≠", "ne": "≠", "approx": "≈", "equiv": "≡", "sim": "∼",
 		"simeq": "≃", "cong": "≅", "propto": "∝", "ll": "≪", "gg": "≫", "to": "→", "rightarrow": "→", "leftarrow": "←",
 		"gets": "←", "Rightarrow": "⇒", "Leftarrow": "⇐", "leftrightarrow": "↔", "Leftrightarrow": "⇔", "iff": "⟺",
@@ -52,13 +53,14 @@ func init() {
 		"nvdash": "⊬", "nvDash": "⊭", "nVdash": "⊮",
 		"in": "∈", "notin": "∉", "ni": "∋", "subset": "⊂", "subseteq": "⊆", "supset": "⊃", "supseteq": "⊇",
 		"perp": "⊥", "parallel": "∥", "mid": "∣", "vdash": "⊢", "models": "⊨",
+		"because": "∵", "therefore": "∴",
 	} {
 		symbols[name] = symbol{"rel", s, false}
 	}
-	for name, s := range map[string]string{"{": "{", "lbrace": "{", "langle": "⟨", "lfloor": "⌊", "lceil": "⌈", "lvert": "∣", "lVert": "∥"} {
+	for name, s := range map[string]string{"{": "{", "lbrace": "{", "lbrack": "[", "langle": "⟨", "lfloor": "⌊", "lceil": "⌈", "lvert": "∣", "lVert": "∥"} {
 		symbols[name] = symbol{"open", s, false}
 	}
-	for name, s := range map[string]string{"}": "}", "rbrace": "}", "rangle": "⟩", "rfloor": "⌋", "rceil": "⌉", "rvert": "∣", "rVert": "∥"} {
+	for name, s := range map[string]string{"}": "}", "rbrace": "}", "rbrack": "]", "rangle": "⟩", "rfloor": "⌋", "rceil": "⌉", "rvert": "∣", "rVert": "∥"} {
 		symbols[name] = symbol{"close", s, false}
 	}
 }
@@ -96,6 +98,25 @@ var spaces = map[string]float32{
 	"enspace": 0.5, "thinspace": 3.0 / 18,
 }
 
+// mathSpaceText approximates a TeX space in a text run that can only hold
+// Unicode characters. Math layout uses the width in em directly.
+func mathSpaceText(em float32) string {
+	switch {
+	case em <= 0:
+		return ""
+	case em < 0.20:
+		return "\u2009"
+	case em < 0.26:
+		return "\u2005"
+	case em < 0.75:
+		return "\u2004"
+	case em < 1.50:
+		return "\u2003"
+	default:
+		return "\u2003\u2003"
+	}
+}
+
 // accents are drawn over their base: the character, or "line" and "arrow"
 // for lines across it.
 var accents = map[string]string{
@@ -111,6 +132,7 @@ var blackboard = map[rune]rune{
 }
 
 var calligraphic = map[rune]rune{
-	'A': '𝒜', 'B': 'ℬ', 'C': '𝒞', 'D': '𝒟', 'E': 'ℰ', 'F': 'ℱ', 'G': '𝒢', 'H': 'ℋ', 'L': 'ℒ', 'M': 'ℳ',
-	'N': '𝒩', 'O': '𝒪', 'P': '𝒫', 'R': 'ℛ', 'S': '𝒮', 'T': '𝒯',
+	'A': '𝒜', 'B': 'ℬ', 'C': '𝒞', 'D': '𝒟', 'E': 'ℰ', 'F': 'ℱ', 'G': '𝒢', 'H': 'ℋ', 'I': 'ℐ',
+	'J': '𝒥', 'K': '𝒦', 'L': 'ℒ', 'M': 'ℳ', 'N': '𝒩', 'O': '𝒪', 'P': '𝒫', 'Q': '𝒬', 'R': 'ℛ',
+	'S': '𝒮', 'T': '𝒯', 'U': '𝒰', 'V': '𝒱', 'W': '𝒲', 'X': '𝒳', 'Y': '𝒴', 'Z': '𝒵',
 }

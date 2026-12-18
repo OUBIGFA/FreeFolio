@@ -516,6 +516,13 @@ func (a *App) actions() []action {
 	cmd(i18n.T("OneBot：修改选区"), "", func() { a.qa.beginOneBotEdit("selection") })
 	cmd(i18n.T("OneBot：修改当前章节"), "", func() { a.qa.beginOneBotEdit("section") })
 	cmd(i18n.T("OneBot：修改整篇文档"), "", func() { a.qa.beginOneBotEdit("document") })
+	cmd(i18n.T("知识卡片"), "", a.knowledge.showLibrary)
+	if d := a.doc; d != nil && d.space != nil && !d.space.IsExternal() && d.loadErr == nil && (vault.IsMarkdown(d.rel) || d.isPDF()) && !d.source {
+		cmd(i18n.T("新建知识卡片"), "", func() { a.knowledge.excerpt(d) })
+		if vault.IsMarkdown(d.rel) {
+			cmd(i18n.T("行内批注"), "", func() { a.knowledge.showComments(d) })
+		}
+	}
 	cmd(i18n.T("书签"), a.keyLabel("bookmarks"), a.bookmarks.openBookmarks)
 	cmd(i18n.T("本地 Agent 接入设置…"), "", func() { a.openSettings(tabAgents) })
 	cmd(i18n.T("安装本地 Agent Skill"), "", a.installAgentSkillsAction)
@@ -1283,7 +1290,7 @@ func (a *App) editorActions(cmd func(string, string, func())) {
 		if ed.ReadOnly {
 			lock = i18n.T("解锁文档")
 		}
-		cmd(lock, "", func() { ed.SetReadOnly(!ed.ReadOnly) })
+		cmd(lock, "", func() { a.doc.toggleLock(a.prefs, a.savePrefs) })
 	}
 	cmd(i18n.T("阅读设置"), "", func() { a.openSettings(tabAppearance) })
 	cmd(i18n.T("跳转脚注 / 返回正文"), "", func() { ed.FollowFootnote() })
@@ -1333,6 +1340,17 @@ func (a *App) editorActions(cmd func(string, string, func())) {
 			cmd(i18n.T("移除元数据"), "", after(func() { ed.Engine.SetFrontmatter("") }))
 		}
 	}
+	numberHeadings := i18n.T("开启标题编号")
+	if ed.Doc.HeadingNumbering {
+		numberHeadings = i18n.T("关闭标题编号")
+	}
+	cmd(numberHeadings, "", after(func() { ed.SetHeadingNumbering(!ed.Doc.HeadingNumbering) }))
+	numberLists := i18n.T("开启列表多级编号")
+	if ed.Doc.ListNumbering {
+		numberLists = i18n.T("关闭列表多级编号")
+	}
+	cmd(numberLists, "", after(func() { ed.SetListNumbering(!ed.Doc.ListNumbering) }))
+	cmd(i18n.T("插入时间线图"), "", after(ed.InsertMermaidTimeline))
 	cmd(i18n.T("章节上移"), "", after(func() { ed.MoveSectionAtCaret(-1) }))
 	cmd(i18n.T("章节下移"), "", after(func() { ed.MoveSectionAtCaret(1) }))
 	cmd(i18n.T("折叠/展开当前块"), "", after(ed.ToggleFoldAtCaret))
@@ -1413,7 +1431,7 @@ func (a *App) editorActions(cmd func(string, string, func())) {
 	cmd(i18n.T("减少缩进"), "", after(func() { ed.Engine.Indent(-1) }))
 	cmd(i18n.T("插入图片"), "", a.pickImages)
 	if d := a.doc; acceptsAttachments(d) {
-		cmd(i18n.T("引用原位置的文件"), "", func() { a.attachments.pickOriginalFiles(d) })
+		cmd(i18n.T("引用原位置的文件"), "", func() { a.attachments.pickFiles(d, false) })
 		cmd(i18n.T("保存网络图片到本地"), "", func() { a.attachments.localizeRemotePictures(d) })
 	}
 	if b := ed.Engine.LeafAt(ed.Caret).Block; b.Kind == "code" && !editor.IsDiagramLanguage(b.Language) {

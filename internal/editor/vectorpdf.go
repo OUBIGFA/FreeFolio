@@ -62,7 +62,7 @@ func (e *Editor) ExportOutlines(tops []float32, paperH, paperMargin float32, pdf
 	out := make([]pdf.OutlineItem, 0, len(e.outline))
 	for i := 0; i < len(e.outline); i++ {
 		it := *e.indexedOutline(i)
-		title := strings.TrimSpace(it.text)
+		title := strings.TrimSpace(e.outlineHeadingLabel(it))
 		if title == "" {
 			continue
 		}
@@ -518,6 +518,11 @@ func (e *Editor) exportVectorMarker(
 	px, py func(float32) float64,
 ) {
 	kind := r.leaf.Block.Kind
+	if number := e.layoutInputs.headingNumbers[r.leaf.Block.ID]; number != "" {
+		size := r.size * 0.85
+		w, _ := ui.ShapeRichText([]ui.Span{{Text: number, Size: size}}, ui.Font{Size: size}, 0).Size()
+		vp.DrawText(number, px(r.x-w-r.size*0.35), py(r.y+r.size), float64(w)*sx, float64(size)*sy, pdf.TextStyle{Family: pdf.FontSans}, pdfRGBA(pg.Marker))
+	}
 	if kind != "bullet" && kind != "numbered" && kind != "task" {
 		return
 	}
@@ -535,7 +540,7 @@ func (e *Editor) exportVectorMarker(
 			vp.FillRect(px(r.x-19.75), py(cy-2.5), 5*sx, 5*sy, 0, col)
 		}
 	case "numbered":
-		label := listNumber(max(1, r.number), r.leaf.Block.Indent) + "."
+		label := e.numberLabel(r, r.leaf.Block.Indent)
 		span := ui.Span{Text: label, Size: 16, Features: "tnum"}
 		w, _ := ui.ShapeRichText([]ui.Span{span}, ui.Font{Size: 16}, 0).Size()
 		vp.DrawText(label, px(r.x-6-w), py(cy+5.5), float64(w)*sx, 16*sy, pdf.TextStyle{Family: pdf.FontSans}, col)

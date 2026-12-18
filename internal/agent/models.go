@@ -434,6 +434,9 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 			for _, opt := range opts {
 				if str(object(opt)["type"]) == "effort" {
 					c.Efforts = texts(object(opt)["values"])
+					if len(c.Efforts) > 0 {
+						c.Reasoning = Supported
+					}
 				}
 			}
 		}

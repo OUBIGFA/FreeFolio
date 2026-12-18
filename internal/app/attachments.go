@@ -107,8 +107,7 @@ func isImage(name string) bool {
 // insertImages copies the pictures among paths beside the document and
 // inserts them, in order, as one step of the undo history: before the
 // top-level block at index, or at the caret for -1. Files that are no
-// pictures, folders included, are left out with a notice, as Markdown
-// has no attachments.
+// pictures are inserted as links.
 func (a *App) insertImages(paths []string, at int) {
 	if a.doc == nil || a.doc.ed.ReadOnly || a.doc.isMDZ() || a.doc.isDatabase() {
 		return
@@ -120,7 +119,7 @@ func (a *App) insertImages(paths []string, at int) {
 	var blocks []*model.Block
 	var skipped []string
 	for _, src := range paths {
-		if info, err := os.Stat(src); err == nil && info.IsDir() || !isImage(src) {
+		if info, err := os.Stat(src); err != nil || !info.Mode().IsRegular() {
 			skipped = append(skipped, filepath.Base(src))
 			continue
 		}
@@ -129,10 +128,16 @@ func (a *App) insertImages(paths []string, at int) {
 			a.notify("插入 %s 失败；%v", filepath.Base(src), err)
 			continue
 		}
-		blocks = append(blocks, imageBlock(filepath.Base(src), rel))
+		if isImage(src) {
+			blocks = append(blocks, imageBlock(filepath.Base(src), rel))
+		} else {
+			b := model.NewBlock("paragraph", filepath.Base(src))
+			b.Runs[0].Style.Link = rel
+			blocks = append(blocks, b)
+		}
 	}
 	if len(skipped) > 0 {
-		a.notify("只能插入图片（%s）：%s 未插入", strings.Join(imageExtensions, "、"), strings.Join(skipped, "、"))
+		a.notify("未能插入文件，%s", strings.Join(skipped, "、"))
 	}
 	a.placeImages(blocks, at)
 }

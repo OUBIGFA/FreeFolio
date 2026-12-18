@@ -148,6 +148,10 @@ type imageAction struct {
 }
 
 type imageViewer struct {
+	gallery      []string
+	index        int
+	pending      bool
+	problem      bool
 	open, actual bool
 	zoom         float32
 	pan          ui.Point
@@ -682,6 +686,14 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 				origin:   picture.Bounds(),
 				openedAt: c.Now(),
 			}
+			for _, leaf := range e.Doc.Leaves() {
+				if document.IsPictureBlock(leaf.Block) && !isWhiteboardURL(leaf.Block.URL) {
+					if leaf.Block.ID == id {
+						e.imageViewer.index = len(e.imageViewer.gallery)
+					}
+					e.imageViewer.gallery = append(e.imageViewer.gallery, leaf.Block.URL)
+				}
+			}
 		}
 		if picture.DoubleClicked() || picture.Focused() && (picture.Shortcut(0, ui.KeyEnter) || picture.Shortcut(0, ui.KeySpace)) {
 			open()
@@ -692,6 +704,7 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 		picture.ContextMenu(func(m *ui.Menu) {
 			menuAction(m, i18n.T("放大查看"), open)
 			if !e.ReadOnly {
+				e.imageRowMenu(m, id)
 				menuAction(m, i18n.T("编辑图片说明"), func() {
 					e.FocusBlock(id)
 					e.imageCaptionID, e.ready, e.RequestFocus = id, false, true
@@ -749,7 +762,13 @@ func (e *Editor) editImageCaption() {
 
 func (e *Editor) imagePreview(c *ui.Context) {
 	v := &e.imageViewer
-	if !v.open || v.bitmap == nil {
+	if !v.open {
+		if v.bitmap != nil {
+			*v = imageViewer{}
+		}
+		return
+	}
+	if v.bitmap == nil {
 		return
 	}
 	w, h := c.Size()
@@ -772,8 +791,29 @@ func (e *Editor) imagePreview(c *ui.Context) {
 			})
 		}
 		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {
+			if len(v.gallery) > 1 && e.loadImage != nil {
+				prev := chrome.Button(c.Key("previous"), "‹").Width(30).Label(i18n.T("上一张图片")).Disabled(v.index == 0)
+				next := chrome.Button(c.Key("next"), "›").Width(30).Label(i18n.T("下一张图片")).Disabled(v.index == len(v.gallery)-1)
+				if (prev.Clicked() || panel.OverlayShortcut(0, ui.KeyLeft)) && v.index > 0 {
+					v.index--
+					v.pending = true
+				}
+				if (next.Clicked() || panel.OverlayShortcut(0, ui.KeyRight)) && v.index < len(v.gallery)-1 {
+					v.index++
+					v.pending = true
+				}
+				if v.pending {
+					v.resolveGallery(e.loadImage)
+				}
+			}
 			drag("image-preview-drag", func() {
-				ui.Text(c, v.name).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
+				name := v.name
+				if v.pending {
+					name = i18n.T("正在加载图片…")
+				} else if v.problem {
+					name = i18n.T("图片加载失败")
+				}
+				ui.Text(c, name).Grow(1).MinWidth(0).MaxLines(1).FontSize(14).FontWeight(600)
 			})
 			label := i18n.T("原始大小")
 			if v.actual {
@@ -911,4 +951,104 @@ func (e *Editor) ClearImages() {
 	clear(e.htmls)
 	clear(e.cache)
 	e.ready = false
+}
+
+// VisibleImages protects both loaded and preloaded resources during eviction.
+func (e *Editor) VisibleImages(keep map[string]bool) {
+	if e == nil {
+		return
+	}
+	if v := &e.imageViewer; v.open && len(v.gallery) > 0 {
+		keep[v.gallery[v.index]] = true
+	}
+	for i := range e.visibleRows(1) {
+		r := e.indexedRow(i)
+		if r.picture != nil && r.leaf.Block != nil {
+			keep[r.leaf.Block.URL] = true
+		}
+		if r.layout != nil {
+			for _, obj := range r.layout.objects {
+				if obj.source != "" {
+					keep[obj.source] = true
+				}
+			}
+		}
+		if r.html != nil {
+			for url := range e.images {
+				if strings.Contains(r.html.src, url) {
+					keep[url] = true
+				}
+			}
+		}
+	}
+}
+
+// SuspendRendering keeps editing history, selection and scroll on inactive tabs.
+func (e *Editor) SuspendRendering() {
+	if e == nil || len(e.rows) == 0 && len(e.cache) == 0 && len(e.images) == 0 {
+		return
+	}
+	e.ClearImages()
+	e.rows = nil
+	e.decorations = nil
+	e.handles = nil
+	e.resizers = nil
+	e.motion = motionState{}
+}
+
+func (e *Editor) imageRowMenu(m *ui.Menu, id string) {
+	for index, b := range e.Doc.Blocks {
+		if !document.IsImageRow(b) {
+			continue
+		}
+		for col, c := range b.Children {
+			if c.Children[0].ID != id {
+				continue
+			}
+			if col > 0 {
+				menuAction(m, i18n.T("向左移动图片"), func() {
+					if e.Engine.MoveColumnInRow(b.ID, col, col-1) {
+						e.sync()
+					}
+				})
+			}
+			if col+1 < len(b.Children) {
+				menuAction(m, i18n.T("向右移动图片"), func() {
+					if e.Engine.MoveColumnInRow(b.ID, col, col+1) {
+						e.sync()
+					}
+				})
+			}
+			menuAction(m, i18n.T("将图片移到下一行"), func() {
+				if e.Engine.ExtractFromColumns(id, index+1) {
+					e.sync()
+				}
+			})
+			menuAction(m, i18n.T("拆分图片行"), func() {
+				if e.Engine.SplitColumns(b.ID) {
+					e.sync()
+				}
+			})
+			return
+		}
+	}
+}
+
+// The document loader invalidates the view on completion. Only the latest
+// selected URL can replace the displayed bitmap, even across rapid key repeats.
+func (v *imageViewer) resolveGallery(load func(string) ImageResource) {
+	url := v.gallery[v.index]
+	res := load(url)
+	if res.Loading {
+		return
+	}
+	v.pending = false
+	v.problem = res.Bitmap == nil
+	if v.problem {
+		return
+	}
+	v.bitmap, v.name = res.Bitmap, imageName(url)
+	v.zoom, v.pan, v.shownScale, v.shownPan = 0, ui.Point{}, 0, ui.Point{}
+	v.actual = false
+	v.scroll = ui.ScrollState{}
 }

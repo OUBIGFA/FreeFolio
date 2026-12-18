@@ -1,7 +1,6 @@
 package document
 
 import (
-	"github.com/OUBIGFA/FreeFolio/internal/editrules"
 	"slices"
 	"strings"
 )
@@ -16,9 +15,19 @@ type Snapshot struct {
 // Engine applies structural changes atomically and owns one history for every
 // paragraph, table cell and column. Snapshots never alias mutable documents.
 type Engine struct {
-	frozen        FrozenDocument
-	recorder      *editRecorder
-	historyBudget int
+	preeditLeafID            string
+	preeditStart, preeditEnd int
+	nextHistoryID            uint64
+	OnChange                 func()
+	containerIDs             map[string]*Block
+	cellPos                  map[string]cellCoord
+	nextTxID                 uint64
+	nextTxSubID              uint64
+	txListeners              []txListenerEntry
+	toggleFolds              map[string]bool
+	frozen                   FrozenDocument
+	recorder                 *editRecorder
+	historyBudget            int
 
 	editGroup            string
 	lastEditGroup        string
@@ -74,10 +83,25 @@ func (e *Engine) Capture() Snapshot {
 }
 
 func (e *Engine) Restore(s Snapshot) {
-	e.notifyBeforeChange()
-	e.Doc, e.Anchor, e.Caret = s.Doc.Clone(), s.Anchor, s.Caret
-	e.Typing, e.Explicit = s.Typing, s.Explicit
-	e.revision++
+	beforeRev, beforeVer := e.revision, e.version
+	var beforeDoc *Document
+	if e.hasTxListeners() && e.Doc != nil {
+		beforeDoc = e.Doc.Clone()
+	}
+	e.restoreSnapshot(s)
+	var afterDoc *Document
+	if e.hasTxListeners() && e.Doc != nil {
+		afterDoc = e.Doc.Clone()
+	}
+	e.emitTx(TxEvent{
+		Kind:           TxReplaceDocument,
+		BeforeRevision: beforeRev,
+		AfterRevision:  e.revision,
+		BeforeVersion:  beforeVer,
+		AfterVersion:   e.version,
+		BeforeDoc:      beforeDoc,
+		AfterDoc:       afterDoc,
+	})
 }
 
 func (e *Engine) SetSelection(a, z int) {
@@ -187,14 +211,48 @@ func (e *Engine) Undo() {
 	if !e.CanUndo() {
 		return
 	}
+	beforeRev, beforeVer := e.revision, e.version
 	entry := e.undo[len(e.undo)-1]
-	e.redo = append(e.redo, e.captureHistory(entry.blockID))
-	e.restoreHistory(entry)
+	redoEntry := e.captureHistory(entry.blockID)
+	redoEntry.txID = entry.txID
+	if entry.hasEditRange {
+		redoEntry.hasEditRange = true
+		redoEntry.editStart = entry.editStart
+		redoEntry.editEnd = entry.editStart + entry.insertLen
+		redoEntry.insertLen = entry.editEnd - entry.editStart
+	}
+	e.redo = append(e.redo, redoEntry)
+	var beforeDoc *Document
+	if entry.blockID == "" && e.hasTxListeners() && e.Doc != nil {
+		beforeDoc = e.Doc.Clone()
+	}
+	leafID, beforeText, afterText := e.restoreHistory(entry)
 	e.undo[len(e.undo)-1] = historyEntry{}
 	e.undo = e.undo[:len(e.undo)-1]
 	e.trimHistory()
 	e.version++
 	e.recordPublished()
+	var afterDoc *Document
+	if entry.blockID == "" && e.hasTxListeners() && e.Doc != nil {
+		afterDoc = e.Doc.Clone()
+	}
+	e.emitTx(TxEvent{
+		HistoryID:      entry.txID,
+		Kind:           TxUndo,
+		BeforeRevision: beforeRev,
+		AfterRevision:  e.revision,
+		BeforeVersion:  beforeVer,
+		AfterVersion:   e.version,
+		LeafID:         leafID,
+		BeforeText:     beforeText,
+		AfterText:      afterText,
+		HasEditRange:   redoEntry.hasEditRange,
+		EditStart:      redoEntry.editStart,
+		EditEnd:        redoEntry.editEnd,
+		InsertLen:      redoEntry.insertLen,
+		BeforeDoc:      beforeDoc,
+		AfterDoc:       afterDoc,
+	})
 }
 
 func (e *Engine) Redo() {
@@ -205,14 +263,48 @@ func (e *Engine) Redo() {
 	if !e.CanRedo() {
 		return
 	}
+	beforeRev, beforeVer := e.revision, e.version
 	entry := e.redo[len(e.redo)-1]
-	e.undo = append(e.undo, e.captureHistory(entry.blockID))
-	e.restoreHistory(entry)
+	undoEntry := e.captureHistory(entry.blockID)
+	undoEntry.txID = entry.txID
+	if entry.hasEditRange {
+		undoEntry.hasEditRange = true
+		undoEntry.editStart = entry.editStart
+		undoEntry.editEnd = entry.editStart + entry.insertLen
+		undoEntry.insertLen = entry.editEnd - entry.editStart
+	}
+	e.undo = append(e.undo, undoEntry)
+	var beforeDoc *Document
+	if entry.blockID == "" && e.hasTxListeners() && e.Doc != nil {
+		beforeDoc = e.Doc.Clone()
+	}
+	leafID, beforeText, afterText := e.restoreHistory(entry)
 	e.redo[len(e.redo)-1] = historyEntry{}
 	e.redo = e.redo[:len(e.redo)-1]
 	e.trimHistory()
 	e.version++
 	e.recordPublished()
+	var afterDoc *Document
+	if entry.blockID == "" && e.hasTxListeners() && e.Doc != nil {
+		afterDoc = e.Doc.Clone()
+	}
+	e.emitTx(TxEvent{
+		HistoryID:      entry.txID,
+		Kind:           TxRedo,
+		BeforeRevision: beforeRev,
+		AfterRevision:  e.revision,
+		BeforeVersion:  beforeVer,
+		AfterVersion:   e.version,
+		LeafID:         leafID,
+		BeforeText:     beforeText,
+		AfterText:      afterText,
+		HasEditRange:   undoEntry.hasEditRange,
+		EditStart:      undoEntry.editStart,
+		EditEnd:        undoEntry.editEnd,
+		InsertLen:      undoEntry.insertLen,
+		BeforeDoc:      beforeDoc,
+		AfterDoc:       afterDoc,
+	})
 }
 
 func styleAtRange(runs []Run, start, a, z int) Style {
@@ -435,20 +527,29 @@ func splitRunsByNewline(runs []Run) [][]Run {
 }
 
 func (e *Engine) autoformat(inserted string) {
-	if inserted != " " || e.Anchor != e.Caret {
+	if e.Anchor != e.Caret {
 		return
 	}
 	leaf := e.LeafAt(e.Caret)
 	b := leaf.Block
-	if b.Kind != "paragraph" && b.Kind != "bullet" {
+	if !canAutoformatKind(b.Kind) {
 		return
 	}
-	prefixUnits := e.Caret - leaf.Start
-	if prefixUnits <= 0 || prefixUnits > 10 {
-		return
+	var prefixUnits int
+	if inserted == " " {
+		prefixUnits = e.Caret - leaf.Start
+		if prefixUnits <= 0 || prefixUnits > 11 {
+			return
+		}
+	} else {
+		_, prefBytes, ok := leadingHeadingPrefix(inserted)
+		if !ok || e.Caret-leaf.Start != Len(inserted) {
+			return
+		}
+		prefixUnits = Len(inserted[:prefBytes])
 	}
 	for _, r := range SliceRuns(b.Runs, 0, prefixUnits) {
-		if r.Style.Code || r.Style.Kbd || r.Style.Link != "" {
+		if r.Style.Code || r.Style.Kbd || r.Style.Link != "" || !r.Image.IsZero() {
 			return
 		}
 	}
@@ -459,14 +560,34 @@ func (e *Engine) autoformat(inserted string) {
 		return
 	}
 	prefix := rawPrefix[lead:]
-	kind, level, checked := editrules.MarkdownPrefix(b.Kind, prefix)
+	kind, level, listNum, checked := parseBlockAutoformatPrefix(prefix)
 	if kind == "" {
 		return
+	}
+	oldKind := b.Kind
+	switch oldKind {
+	case "heading":
+		// Keep literal numbered titles such as "1. 引言" inside headings.
+		if kind == "numbered" {
+			return
+		}
+	case "bullet", "numbered", "quote":
+		if kind == oldKind {
+			return
+		}
+	case "task":
+		if kind == "task" && checked == b.Checked {
+			return
+		}
 	}
 	rest := SliceRuns(b.Runs, prefixUnits, leaf.End-leaf.Start)
 	if kind == "code" || kind == "math" {
 		var plain strings.Builder
 		for _, r := range rest {
+			if !r.Image.IsZero() {
+				plain.WriteString(r.Image.Alt)
+				continue
+			}
 			plain.WriteString(r.Text)
 		}
 		if s := plain.String(); s != "" {
@@ -485,8 +606,33 @@ func (e *Engine) autoformat(inserted string) {
 	} else {
 		b.Comments = SliceComments(b.Comments, prefixUnits, leaf.End-leaf.Start)
 	}
+	if !AllowsBackground(kind) {
+		b.Background = ""
+	}
+	if oldKind != kind && !(isListKind(oldKind) && isListKind(kind)) {
+		b.Folded = false
+	}
+	b.RawSpacer = false
 	b.Kind, b.Level, b.Checked, b.Runs = kind, level, checked, rest
-	e.Anchor, e.Caret = leaf.Start, leaf.Start
+	if kind == "numbered" {
+		if parent, idx := e.find(b.ID); parent != nil {
+			prevNum, adjacent := PreviousListNumber(*parent, idx)
+			switch {
+			case listNum > 1 && (!adjacent || listNum != prevNum+1):
+				b.Start = listNum
+			case listNum == 1 && adjacent && prevNum > 0:
+				b.Start = 1
+			default:
+				b.Start = 0
+			}
+		} else if listNum > 1 {
+			b.Start = listNum
+		}
+	} else {
+		b.Start = 0
+	}
+	newCaret := max(leaf.Start, e.Caret-prefixUnits)
+	e.Anchor, e.Caret = newCaret, newCaret
 }
 
 func (e *Engine) Enter(soft bool) {
@@ -497,6 +643,23 @@ func (e *Engine) Enter(soft bool) {
 	leaf := e.LeafAt(e.Caret)
 	if e.enterMath(leaf) || e.enterCodeFence(leaf) || e.enterMermaidExit(leaf) || e.enterRawExit(leaf) || e.enterPipeTable(leaf) {
 		return
+	}
+	if e.Anchor == e.Caret && leaf.Block.Kind == "paragraph" && leaf.Start == leaf.End && leaf.Owner != leaf.Block.ID && leaf.Index+1 == len(*leaf.Parent) {
+		if quote := enclosingQuote(e.BlockByID(leaf.Owner), leaf.Parent); quote != nil {
+			// Enter on the final empty line continues writing outside the quote.
+			e.Edit(func() {
+				parent, i := e.find(quote.ID)
+				quote.Children = quote.Children[:leaf.Index]
+				leaf.Block.Indent = quote.Indent
+				if len(quote.Children) == 0 {
+					(*parent)[i] = leaf.Block
+				} else {
+					*parent = slices.Insert(*parent, i+1, leaf.Block)
+				}
+				e.FocusBlock(leaf.Block.ID)
+			})
+			return
+		}
 	}
 	if (leaf.Block.Kind == "image" || isWhiteboardBlockLang(leaf.Block)) && leaf.Parent != nil {
 		e.Edit(func() {
@@ -518,6 +681,32 @@ func (e *Engine) Enter(soft bool) {
 	if b := leaf.Block; b.Kind == "toggle" && e.Anchor == e.Caret && e.Caret == leaf.End && leaf.Owner == b.ID {
 		e.enterToggle(b)
 		return
+	}
+	// Inserting a sibling keeps the heading's text, marks and bookmark ID together.
+	if leaf.Block.Kind == "heading" && e.Anchor == e.Caret && e.Caret == leaf.Start && leaf.Start < leaf.End {
+		e.Edit(func() {
+			p := NewBlock("paragraph", "")
+			p.Indent = leaf.Block.Indent
+			*leaf.Parent = slices.Insert(*leaf.Parent, leaf.Index, p)
+			// The new paragraph may now belong to a preceding folded section.
+			e.Reveal(p.ID)
+			e.SetSelection(leaf.Start, leaf.Start)
+		})
+		return
+	}
+	// On a fresh title-only page (e.g. Cmd+N's [heading, empty paragraph]),
+	// pressing Enter at the end of the title moves into the waiting empty body
+	// paragraph instead of inserting a duplicate and pushing an invisible blank
+	// paragraph to the end of the file.
+	if !soft && !e.ReadOnly && leaf.Block.Kind == "heading" && !leaf.Block.Folded &&
+		e.Anchor == e.Caret && e.Caret == leaf.End &&
+		leaf.Parent == &e.Doc.Blocks && leaf.Index == 0 && len(*leaf.Parent) == 2 {
+		if next := (*leaf.Parent)[1]; next.Kind == "paragraph" && !next.RawSpacer && next.Text() == "" &&
+			!slices.ContainsFunc(next.Runs, Run.IsImage) && len(next.Comments) == 0 &&
+			next.Indent == 0 && next.Align == "" && next.Background == "" && len(next.Children) == 0 {
+			e.FocusBlock(next.ID)
+			return
+		}
 	}
 	a, z := min(e.Anchor, e.Caret), max(e.Anchor, e.Caret)
 	first := e.LeafAt(a)
@@ -550,16 +739,19 @@ func (e *Engine) Enter(soft bool) {
 // OpenToggle gives the toggle id an empty line of content, indented under
 // it, unless it has content already, keeping the caret in its title.
 func (e *Engine) OpenToggle(id string) {
+	parent, index := e.find(id)
+	if e.ReadOnly || parent == nil || (*parent)[index].Kind != "toggle" {
+		return
+	}
+	b := (*parent)[index]
+	if index+1 < len(*parent) && (*parent)[index+1].Indent > b.Indent {
+		if e.IsFolded(b) {
+			e.setFolded(b, false)
+		}
+		return
+	}
 	e.Edit(func() {
-		parent, index := e.find(id)
-		if parent == nil || (*parent)[index].Kind != "toggle" {
-			return
-		}
-		b := (*parent)[index]
-		b.Folded = false
-		if index+1 < len(*parent) && (*parent)[index+1].Indent > b.Indent && (*parent)[index+1].Kind != "heading" {
-			return
-		}
+		e.setToggleFolded(b, false)
 		inner := NewBlock("paragraph", "")
 		inner.Indent = min(12, b.Indent+1)
 		*parent = append(append(append([]*Block(nil), (*parent)[:index+1]...), inner), (*parent)[index+1:]...)
@@ -577,7 +769,7 @@ func (e *Engine) enterToggle(b *Block) {
 		next := NewBlock("paragraph", "")
 		next.Indent = min(12, b.Indent+1)
 		at := index + 1
-		if b.Folded {
+		if e.IsFolded(b) {
 			next.Indent = b.Indent
 			at += foldReach(*parent, index)
 		}
@@ -613,6 +805,26 @@ func (e *Engine) Fragment() *Document {
 			whole[block.ID] = block
 		}
 	}
+	if len(whole) == 0 {
+		firstLeaf, lastLeaf := e.LeafAt(a), e.LeafAt(z)
+		if firstLeaf.Block != nil && lastLeaf.Block != nil &&
+			firstLeaf.Block != lastLeaf.Block &&
+			firstLeaf.Block.Kind == "cell" && lastLeaf.Block.Kind == "cell" &&
+			firstLeaf.Owner != "" && firstLeaf.Owner == lastLeaf.Owner {
+			if table, r0, c0, ok0 := e.Doc.CellAt(firstLeaf.Block.ID); ok0 {
+				if _, r1, c1, ok1 := e.Doc.CellAt(lastLeaf.Block.ID); ok1 {
+					cr := Expand(table, CellRange{Row0: min(r0, r1), Col0: min(c0, c1), Row1: max(r0, r1), Col1: max(c0, c1)})
+					sub := sliceTableRange(table, cr)
+					if sub != nil {
+						out.Blocks = []*Block{sub}
+						dropStrayColors(out.Blocks)
+						clearRawSpacers(out.Blocks)
+						return out
+					}
+				}
+			}
+		}
+	}
 	copied := map[string]bool{}
 	for _, leaf := range leaves {
 		if leaf.End <= a || leaf.Start >= z {
@@ -632,8 +844,7 @@ func (e *Engine) Fragment() *Document {
 			b.Kind = "paragraph"
 			b.Level, b.NoteLabel, b.ImageWidth, b.URL = 0, "", 0, ""
 			b.Background, b.ColSpan, b.RowSpan = "", 0, 0
-			// A cell copied alone is its text: no cell alignment or list state.
-			b.Align, b.Indent, b.Checked, b.Language, b.MapList = "", 0, false, "", nil
+			b.Align, b.VAlign, b.Indent, b.Checked, b.Language, b.MapList = "", "", 0, false, "", nil
 		}
 		out.Blocks = append(out.Blocks, b)
 	}
@@ -653,6 +864,10 @@ func (e *Engine) Paste(fragment *Document) {
 		// A formula remains a block even when it is the only copied item.
 		if len(fragment.Blocks) == 1 && len(fragment.Blocks[0].Children) == 0 && (fragment.Blocks[0].Kind == "paragraph" || isVerbatim(leaf.Block) || leaf.Block.Kind == "cell") {
 			insert := fragment.Blocks[0]
+			if isVerbatim(leaf.Block) && slices.ContainsFunc(insert.Runs, Run.IsImage) {
+				e.replace(a, z, insert.VisibleText())
+				return
+			}
 			replaceWhole := leaf.Block.Kind == "paragraph" && a == leaf.Start && z == leaf.End
 			e.replace(a, z, insert.Text())
 			for _, target := range e.Doc.Leaves() {
@@ -666,6 +881,9 @@ func (e *Engine) Paste(fragment *Document) {
 				if replaceWhole && insert.Align != "" && target.Block.Kind == "paragraph" {
 					target.Block.Align = insert.Align
 				}
+				if replaceWhole && insert.Background != "" && target.Block.Kind == "paragraph" {
+					target.Block.Background = insert.Background
+				}
 				if len(insert.Comments) > 0 {
 					midC := SliceComments(insert.Comments, start-a, end-a)
 					if len(midC) > 0 {
@@ -676,7 +894,12 @@ func (e *Engine) Paste(fragment *Document) {
 			return
 		}
 		if leaf.Block.Kind == "cell" {
-			e.replace(a, z, fragment.PlainText())
+			if len(fragment.Blocks) == 1 && fragment.Blocks[0].Kind == "table" {
+				if e.pasteTableIntoCell(leaf.Block.ID, fragment.Blocks[0]) {
+					return
+				}
+			}
+			e.replace(a, z, fragment.VisiblePlainText())
 			return
 		}
 		e.replace(a, z, "")
@@ -692,12 +915,29 @@ func (e *Engine) Paste(fragment *Document) {
 		} else if len(suffix) > 0 {
 			suffixComments = SliceComments(leaf.Block.Comments, split, leaf.End-leaf.Start)
 		}
+		inToggleHeader := leaf.Block.Kind == "toggle"
+		targetIndent := leaf.Block.Indent
+		if inToggleHeader {
+			targetIndent = min(12, leaf.Block.Indent+1)
+		}
 		var blocks []*Block
-		if len(prefix) > 0 {
+		if inToggleHeader || len(prefix) > 0 {
 			b := leaf.Block.Clone()
 			b.Runs = prefix
 			b.Comments = prefixComments
+			if inToggleHeader {
+				e.setToggleFolded(b, false)
+			}
 			blocks = append(blocks, b)
+		}
+		minIndent := 0
+		if targetIndent > 0 && len(fragment.Blocks) > 0 {
+			minIndent = fragment.Blocks[0].Indent
+			for _, block := range fragment.Blocks[1:] {
+				if block.Indent < minIndent {
+					minIndent = block.Indent
+				}
+			}
 		}
 		var fresh func(*Block)
 		fresh = func(b *Block) {
@@ -709,6 +949,9 @@ func (e *Engine) Paste(fragment *Document) {
 		for _, block := range fragment.Blocks {
 			b := block.Clone()
 			fresh(b)
+			if targetIndent > 0 {
+				b.Indent = min(12, max(0, b.Indent-minIndent+targetIndent))
+			}
 			blocks = append(blocks, b)
 		}
 		// Keep the last editable leaf before adding the destination's suffix.
@@ -717,6 +960,7 @@ func (e *Engine) Paste(fragment *Document) {
 		last := leaves[len(leaves)-1].Block.ID
 		if len(suffix) > 0 {
 			b := NewBlock("paragraph", "")
+			b.Indent = targetIndent
 			b.Runs = suffix
 			b.Comments = suffixComments
 			blocks = append(blocks, b)
@@ -739,8 +983,11 @@ func (e *Engine) SetKind(kind string, level int) {
 			if leaf.End < a || leaf.Start > z || leaf.Block.Kind == "cell" {
 				continue
 			}
-			leaf.Block.Kind, leaf.Block.Level = kind, level
+			e.setBlockKind(leaf.Block, kind, level)
 			leaf.Block.URL = ""
+			if kind != "numbered" {
+				leaf.Block.Start = 0
+			}
 			if !AllowsInlineComments(kind) {
 				leaf.Block.Comments = nil
 			}
@@ -882,7 +1129,7 @@ func (e *Engine) applyFormat(change func(*Style)) {
 				if !slices.Equal(runs, next) {
 					e.notifyBeforeLeafChange(first.Block.ID, runs)
 					i := e.leafIDs[first.Block.ID]
-					entry := historyEntry{Snapshot{Anchor: e.Anchor, Caret: e.Caret, Typing: e.Typing, Explicit: e.Explicit}, first.Block.ID, slices.Clone(runs), slices.Clone(first.Block.Comments), 0}
+					entry := e.captureHistory(first.Block.ID)
 					first.Block.Runs = next
 					e.recordUndo(entry)
 					e.version++
@@ -941,9 +1188,29 @@ func (e *Engine) Insert(block *Block) {
 	e.Edit(func() {
 		leaf := e.LeafAt(e.Caret)
 		parent, index := e.find(leaf.Owner)
+		owner := (*parent)[index]
 		if leaf.Block.Kind == "paragraph" && leaf.Block.Text() == "" && leaf.Block.ID == leaf.Owner {
+			if owner.Indent > 0 && block.Indent == 0 {
+				block.Indent = owner.Indent
+			}
 			(*parent)[index] = block
+		} else if owner.Kind == "toggle" {
+			if e.IsFolded(owner) {
+				if owner.Indent > 0 && block.Indent == 0 {
+					block.Indent = owner.Indent
+				}
+				index += 1 + foldReach(*parent, index)
+			} else {
+				if block.Indent == 0 {
+					block.Indent = min(12, owner.Indent+1)
+				}
+				index++
+			}
+			*parent = append(append(append([]*Block(nil), (*parent)[:index]...), block), (*parent)[index:]...)
 		} else {
+			if owner.Indent > 0 && block.Indent == 0 {
+				block.Indent = owner.Indent
+			}
 			index++
 			*parent = append(append(append([]*Block(nil), (*parent)[:index]...), block), (*parent)[index:]...)
 		}
@@ -1303,4 +1570,203 @@ func isWhiteboardBlockLang(b *Block) bool {
 	}
 	lang := strings.TrimSpace(b.Language)
 	return strings.EqualFold(lang, "excalidraw") || strings.EqualFold(lang, "whiteboard")
+}
+
+func orderedListPrefix(s string) (int, bool) {
+	if len(s) < 3 || len(s) > 8 || !strings.HasSuffix(s, ". ") {
+		return 0, false
+	}
+	n := 0
+	for i := 0; i < len(s)-2; i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	if n < 1 || n > 999999 {
+		return 0, false
+	}
+	return n, true
+}
+
+func isOrderedListPrefix(s string) bool {
+	_, ok := orderedListPrefix(s)
+	return ok
+}
+
+func leadingHeadingPrefix(s string) (level, prefixBytes int, ok bool) {
+	if strings.ContainsAny(s, "\r\n") {
+		return 0, 0, false
+	}
+	lead := 0
+	for lead < len(s) && s[lead] == ' ' {
+		lead++
+	}
+	if lead > 3 {
+		return 0, 0, false
+	}
+	hashes := 0
+	for lead+hashes < len(s) && s[lead+hashes] == '#' {
+		hashes++
+	}
+	if hashes < 1 || hashes > 6 || lead+hashes >= len(s) || s[lead+hashes] != ' ' {
+		return 0, 0, false
+	}
+	return hashes, lead + hashes + 1, true
+}
+
+func parseBlockAutoformatPrefix(prefix string) (kind string, level, listNum int, checked bool) {
+	switch prefix {
+	case "# ", "## ", "### ", "#### ", "##### ", "###### ":
+		return "heading", len(prefix) - 1, 0, false
+	case "- ", "* ", "+ ":
+		return "bullet", 0, 0, false
+	case "> ":
+		return "quote", 0, 0, false
+	case "[] ", "[ ] ", "【】 ", "【 】 ", "［］ ", "［ ］ ":
+		return "task", 0, 0, false
+	case "[x] ", "[X] ", "【x】 ", "【X】 ", "［x］ ", "［X］ ":
+		return "task", 0, 0, true
+	case "``` ":
+		return "code", 0, 0, false
+	case "$$ ":
+		return "math", 0, 0, false
+	default:
+		if n, ok := orderedListPrefix(prefix); ok {
+			return "numbered", 0, n, false
+		}
+		return "", 0, 0, false
+	}
+}
+
+func needsAutoformatCheck(kind string, blockOffset int, text string) bool {
+	if !canAutoformatKind(kind) {
+		return false
+	}
+	if text == " " && blockOffset <= 10 {
+		return true
+	}
+	if blockOffset == 0 {
+		if _, _, ok := leadingHeadingPrefix(text); ok {
+			return true
+		}
+	}
+	return false
+}
+
+func canAutoformatKind(kind string) bool {
+	switch kind {
+	case "paragraph", "bullet", "numbered", "task", "quote", "heading":
+		return true
+	default:
+		return false
+	}
+}
+
+func (e *Engine) BlockSlice(id string) ([]*Block, int) {
+	parent, index := e.find(id)
+	if parent == nil {
+		return nil, -1
+	}
+	return *parent, index
+}
+
+func (e *Engine) SetListStart(id string, start int) {
+	if e.ReadOnly {
+		return
+	}
+	if start < 0 {
+		start = 0
+	} else if start > 999999 {
+		start = 999999
+	}
+	e.Edit(func() {
+		parent, index := e.find(id)
+		if parent == nil {
+			return
+		}
+		b := (*parent)[index]
+		if b.Kind != "numbered" {
+			return
+		}
+		b.Start = start
+	})
+}
+
+func (e *Engine) ContinueListNumbering(id string) {
+	if e.ReadOnly {
+		return
+	}
+	e.Edit(func() {
+		parent, index := e.find(id)
+		if parent == nil {
+			return
+		}
+		b := (*parent)[index]
+		if b.Kind != "numbered" {
+			return
+		}
+		prevNum, adjacent := PreviousListNumber(*parent, index)
+		if adjacent {
+			b.Start = 0
+			return
+		}
+		if prevNum > 0 {
+			next := prevNum + 1
+			if next > 999999 {
+				next = 999999
+			}
+			b.Start = next
+		}
+	})
+}
+
+func enclosingQuote(owner *Block, children *[]*Block) *Block {
+	if owner.Kind == "blockquote" && &owner.Children == children {
+		return owner
+	}
+	for _, child := range owner.Children {
+		if q := enclosingQuote(child, children); q != nil {
+			return q
+		}
+	}
+	return nil
+}
+
+func clearRawSpacers(blocks []*Block) {
+	for _, b := range blocks {
+		if b == nil {
+			continue
+		}
+		b.RawSpacer = false
+		clearRawSpacers(b.Children)
+	}
+}
+
+func (e *Engine) setBlockKind(b *Block, kind string, level int) {
+	if b.Kind != kind {
+		switch {
+		case kind == "toggle":
+			// Start closed on disk but open for editing.
+			b.Folded = true
+			e.setToggleFolded(b, false)
+		case b.Kind == "toggle":
+			b.Folded = false
+		}
+	}
+	b.Kind, b.Level = kind, level
+}
+
+func (e *Engine) changed() {
+	e.revision++
+	if e.OnChange != nil {
+		e.OnChange()
+	}
+}
+
+func (e *Engine) restoreSnapshot(s Snapshot) {
+	e.notifyBeforeChange()
+	e.Doc, e.Anchor, e.Caret = s.Doc.Clone(), s.Anchor, s.Caret
+	e.Typing, e.Explicit = s.Typing, s.Explicit
+	e.changed()
 }

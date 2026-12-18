@@ -41,6 +41,10 @@ func (a *App) toggleSidebar() {
 		}
 	} else {
 		a.sidebarHidden = !a.sidebarHidden
+		if a.prefs != nil {
+			a.prefs.SidebarFolded = a.sidebarHidden
+			a.savePrefs()
+		}
 	}
 	a.peek = false
 	a.peekLeave = time.Time{}
@@ -210,7 +214,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		hasDB = store != nil
 	}
 	options := editor.Options{
-		Zoom:            a.zoom.pageZoom(),
+		Zoom:            a.zoom.zoomFor(d),
 		OnZoom:          a.zoom.setPageZoom,
 		HideFrontmatter: hasDB,
 		LoadDatabase: func(target string) (*database.Store, dbview.Options, uint64, error) {
@@ -259,29 +263,29 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		Column:           a.prefs.Column(),
 		NoAutoPair:       a.prefs.NoAutoPair,
 		AutoSpace:        a.prefs.AutoSpace,
-		CodeNoWrap:       a.prefs.CodeNoWrap,
-		CopyPlainText:    a.prefs.CopyPlainText,
-		NoWideTables:     a.prefs.NoWideTables,
-		EmojiSuggest:     suggestEmoji,
-		Resizing:         a.splitResizing || a.qa.resizing,
-		Width:            width,
-		Theme:            c.Theme(),
-		Page:             pageStyle(a.paperDark),
-		Attach:           func() { run(a.pickImages) },
-		DropFiles:        func(paths []string, at int) { run(func() { a.editorFileDrop(d, paths, at) }) },
-		PasteImage:       func(data []byte) { run(func() { a.pasteImage(data) }) },
-		LoadImage:        func(url string) editor.ImageResource { return a.imageResourceFor(d, url) },
-		ProbeImage:       func(url string) editor.ImageResource { return d.probeImage(url, a.asyncPost()) },
-		LoadNoteSection:  func(ref string) (editor.NoteSection, error) { return a.sections.load(d, ref) },
-		OpenNoteSection:  func(ref string) { a.sections.open(d, ref) },
-		OpenVideo:        openVideo,
-		ReplaceImage:     func(id, url string) { a.pickReplacementImage(d, id, url) },
-		RevealImage:      func(url string) { a.revealImage(d, url) },
-		CropImage:        func(id, url string, r image.Rectangle) { a.cropImage(d, id, url, r) },
-		OpenLink:         func(url string) { a.navigateInPane(d, func() { a.followLink(url) }) },
-		OpenWiki:         func(name string) { a.navigateInPane(d, func() { a.links.openWiki(name) }) },
-		OpenTag:          func(tag string) { run(func() { a.links.openTag(tag) }) },
-		PreviewWiki:      func(name string) editor.WikiPreview { return a.links.previewWikiFor(d, name) },
+		CodeNoWrap:       a.prefs.CodeNoWrap, NoCodeAutoFormat: a.prefs.NoCodeAutoFormat, DecodePastedURLs: a.prefs.DecodePastedURLs,
+		CopyPlainText:   a.prefs.CopyPlainText,
+		NoWideTables:    a.prefs.NoWideTables,
+		EmojiSuggest:    suggestEmoji,
+		Resizing:        a.splitResizing || a.qa.resizing,
+		Width:           width,
+		Theme:           c.Theme(),
+		Page:            pageStyle(a.paperDark),
+		Attach:          func() { run(a.pickImages) },
+		DropFiles:       func(paths []string, at int) { run(func() { a.editorFileDrop(d, paths, at) }) },
+		PasteImage:      func(data []byte) { run(func() { a.pasteImage(data) }) },
+		LoadImage:       func(url string) editor.ImageResource { return a.imageResourceFor(d, url) },
+		ProbeImage:      func(url string) editor.ImageResource { return d.probeImage(url, a.asyncPost()) },
+		LoadNoteSection: func(ref string) (editor.NoteSection, error) { return a.sections.load(d, ref) },
+		OpenNoteSection: func(ref string) { a.sections.open(d, ref) },
+		OpenVideo:       openVideo,
+		ReplaceImage:    func(id, url string) { a.pickReplacementImage(d, id, url) },
+		RevealImage:     func(url string) { a.revealImage(d, url) },
+		CropImage:       func(id, url string, r image.Rectangle) { a.cropImage(d, id, url, r) },
+		OpenLink:        func(url string) { a.navigateInPane(d, func() { a.followLink(url) }) },
+		OpenWiki:        func(name string) { a.navigateInPane(d, func() { a.links.openWiki(name) }) },
+		OpenTag:         func(tag string) { run(func() { a.links.openTag(tag) }) },
+		PreviewWiki:     func(name string) editor.WikiPreview { return a.links.previewWikiFor(d, name) },
 		WikiSuggest: func(typed string) []editor.WikiItem {
 			if target, q, ok := strings.Cut(typed, "#"); ok {
 				return a.sections.headings(d, target, q)

@@ -18,7 +18,7 @@ type MarkdownSourceSpan struct {
 func MarkdownSourceSpans(doc *document.Document) (string, []MarkdownSourceSpan) {
 	source := ExportMarkdown(doc)
 	parsed := parseMarkdownSource(source)
-	body, _, _, _, _, _, _ := splitFrontmatter(source)
+	body, _, _, _, _, _, _, _, _ := splitFrontmatter(source)
 	prefix := len(source) - len(body)
 	var spans []MarkdownSourceSpan
 	next := 0

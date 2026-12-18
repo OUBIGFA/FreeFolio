@@ -281,10 +281,12 @@ func (df *databaseFeature) refreshOpenDatabasesExcept(spaceID string, skip ...*d
 		return
 	}
 	live := df.liveDocsForSpace(sp)
+	seen := make(map[*database.Store]bool)
 	refreshStore := func(st *database.Store) {
-		if st == nil {
+		if st == nil || seen[st] {
 			return
 		}
+		seen[st] = true
 		if !slices.Contains(skip, st) {
 			_, _ = st.Refresh(live)
 		}
@@ -1012,11 +1014,15 @@ func (df *databaseFeature) openRecordPeek(dbDoc *document, store *database.Store
 	}
 
 	// Switching records: detach previous peek doc cleanly without leaking bitmaps.
-	if df.dbPeek.doc != nil && df.dbPeek.doc.rel != rec.Path {
+	changed := !df.dbPeek.open || df.dbPeek.dbDoc != dbDoc || df.dbPeek.recordID != rec.ID
+	if df.dbPeek.doc != nil && (df.dbPeek.doc.space != sp || df.dbPeek.doc.rel != rec.Path) {
 		df.detachPeekDoc()
 	}
 
-	if !df.dbPeek.open || df.dbPeek.recordID != rec.ID {
+	if changed {
+		if prev := df.dbPeek.dbDoc; prev != nil && prev.dbView != nil && prev.dbView.ActivePopoverRecordID == df.dbPeek.recordID {
+			prev.dbView.CancelEdit()
+		}
 		df.dbPeek.propsExpanded = false
 	}
 	df.dbPeek.open = true
@@ -1048,8 +1054,8 @@ func (df *databaseFeature) openRecordPeek(dbDoc *document, store *database.Store
 	}
 	if df.dbPeek.doc != nil && df.dbPeek.doc.ed != nil {
 		df.dbPeek.lastDocVer = df.dbPeek.doc.ed.Version()
-		if df.dbPeek.doc.loadErr == nil {
-			df.dbPeek.doc.ed.RequestFocus = true
+		if changed && df.dbPeek.doc.loadErr == nil {
+			df.dbPeek.doc.ed.RequestFocus = false
 		}
 	}
 }
@@ -1299,7 +1305,7 @@ func (df *databaseFeature) databasePeekContent(c *ui.Context, dbDoc *document, w
 
 	// Collapsible property table above document body (collapsed by default).
 	peekCollapsed := !df.dbPeek.propsExpanded
-	dbview.PagePropertiesView(c.Key("peek-props"), store, rec.ID, dbDoc.dbView, &peekCollapsed, opts)
+	dbview.PagePropertiesView(c.Key("peek-props:"+dbDoc.viewKey()+":"+rec.ID), store, rec.ID, dbDoc.dbView, &peekCollapsed, opts)
 	df.dbPeek.propsExpanded = !peekCollapsed
 
 	// Record body editor or inline note editor.
@@ -1324,7 +1330,11 @@ func (df *databaseFeature) databasePeekContent(c *ui.Context, dbDoc *document, w
 
 	// Inline database record body editor.
 	ui.Column(c.Key("peek-inline-body")).Grow(1).MinWidth(0).MinHeight(0).Padding(24).Children(func() {
-		ta := ui.TextArea(c.Key("inline-body"), &df.dbPeek.inlineBody).Grow(1).MinHeight(120).
+		if df.dbPeek.inlineTargetID != rec.ID || df.dbPeek.inlineBody != rec.Body {
+			df.dbPeek.inlineTargetID = rec.ID
+			df.dbPeek.inlineBody = rec.Body
+		}
+		ta := ui.TextArea(c.Key("inline-body:"+dbDoc.viewKey()+":"+rec.ID), &df.dbPeek.inlineBody).ReadOnly(opts.ReadOnly).Grow(1).MinHeight(120).
 			Placeholder(i18n.T("行内笔记内容…")).Padding(16).Radius(8).
 			Background(t.Text.Alpha(0.03)).TextColor(t.Text)
 		if ta.Changed() && !opts.ReadOnly {

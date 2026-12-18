@@ -64,6 +64,7 @@ type Page struct {
 
 // CodeTokens color the tokens of a code block.
 type CodeTokens struct {
+	Constant, Decorator, Operator                    ui.Color
 	Comment, Keyword, String, Number, Type, Function ui.Color
 }
 

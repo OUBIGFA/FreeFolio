@@ -38,6 +38,7 @@ func (s Settings) chatGPTModels(ctx context.Context) ([]ModelInfo, error) {
 		caps.Reasoning = support(m["supports_reasoning_summaries"])
 		for _, raw := range array(m["supported_reasoning_levels"]) {
 			if effort := str(object(raw)["effort"]); effort != "" {
+				caps.Reasoning = Supported
 				caps.Efforts = append(caps.Efforts, effort)
 			}
 		}

@@ -3,6 +3,8 @@ package app
 import (
 	"errors"
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"image"
 	"io/fs"
 	"os"
@@ -25,6 +27,7 @@ import (
 
 // pdfExportHost is what PDF export and printing need from the window.
 type pdfExportHost interface {
+	preferences() *prefs.Prefs
 	sectionExportSnapshot(*document, *model.Document) func() (*model.Document, map[string]string, error)
 	backgroundResult(func() func())
 	activeDocument() *document
@@ -50,6 +53,7 @@ type pdfExport struct {
 	buildErr                        error
 	board                           *whiteboard.Scene
 	source                          *document
+	fontFamily                      string
 	title                           string
 	ed                              *editor.Editor
 	opts                            editor.Options
@@ -107,12 +111,17 @@ func (pe *pdfExportFeature) startPDF(printing bool) {
 			}
 		}
 	}
-	if editor.HasSectionEmbeds(d.committedForRead()) {
+	latin := pe.host.preferences().LatinFont
+	if latin != "" {
+		pe.job.fontFamily = readingFamilies(latin, pe.host.preferences().BodyFamily())
+	}
+	if latin != "" || editor.HasSectionEmbeds(d.committedForRead()) {
 		job := pe.job
 		job.busy = true
 		expand := pe.host.sectionExportSnapshot(d, d.committedForRead())
 		pe.host.backgroundResult(func() func() {
 			doc, assets, err := expand()
+			data := fontlibrary.PDFTypeface(latin)
 			return func() {
 				job.busy = false
 				if job.cancelled {
@@ -123,6 +132,9 @@ func (pe *pdfExportFeature) startPDF(printing bool) {
 					pe.discardPDF(job)
 					pe.host.notify("导出 PDF 失败；%v", err)
 					return
+				}
+				if len(data) > 0 {
+					job.writer.RegisterFontData(pdf.FontSans, false, false, data)
 				}
 				job.ed, job.assets = editor.FromOwnedDocument(doc), assets
 			}
@@ -195,7 +207,7 @@ func (pe *pdfExportFeature) pdfExportView(c *ui.Context) {
 			return
 		}
 		job.opts = editor.Options{
-			Width: paperWidth,
+			FontFamily: job.fontFamily, Width: paperWidth,
 			Theme: documentTheme(false),
 			Page:  pageStyle(false),
 			LoadImage: func(url string) editor.ImageResource {

@@ -378,6 +378,7 @@ type App struct {
 	merging         mergePanel
 	backups         backupPanel
 	publishing      publishingPanel
+	knowledge       knowledgePanel
 	// windows are the documents shown in windows of their own
 	// (windows.go); newWindow, when set, makes them in tests.
 	windows   []*docWindow
@@ -518,6 +519,7 @@ func New(cfg Config) (*App, error) {
 	wg.Wait()
 	if prefsErr == nil {
 		a.prefs = loadedPrefs
+		a.sidebarHidden = loadedPrefs.SidebarFolded
 		// Remember the user's chosen model across launches; only fall back to
 		// DefaultModel when the remembered model or provider is no longer valid.
 		a.prefs.AI.EnsureDefaultFallback()
@@ -599,6 +601,7 @@ func New(cfg Config) (*App, error) {
 	} else {
 		a.resumeLaunchSpace(first, prefetchCh)
 	}
+	a.doc.openMode(launchMode(cfg.LaunchArgs))
 	a.restoringStartup = false
 	// The tour shows until it was seen once. Preferences that cannot be
 	// saved could not remember that, and would show it at every launch.
@@ -840,6 +843,9 @@ func (a *App) Run() error {
 			}
 			a.finishSpaceEdit()
 			a.noteFilePlace(a.doc)
+			if a.doc.rememberReading(a.prefs) {
+				a.savePrefs()
+			}
 			if a.captureSplits() || a.noteReading() {
 				a.saveState()
 			}
@@ -891,7 +897,11 @@ func (a *App) handleSecondInstance(args []string, workingDir string) {
 	} else {
 		a.win.Update(func() {
 			for _, file := range files {
-				if a.openSystemFile(file) && a.files == nil {
+				if !a.openSystemFile(file) {
+					continue
+				}
+				a.doc.openMode(launchMode(args))
+				if a.files == nil {
 					_ = mygo.App.AddRecentDocument(file)
 				}
 			}
@@ -1451,6 +1461,9 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 		a.suspendSplit()
 	}
 	prev := a.doc
+	if prev.rememberReading(a.prefs) {
+		a.savePrefs()
+	}
 	a.syncOpen() // the document left, if pinned, stays open
 	var cached *document
 	if restoring && active {

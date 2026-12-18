@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/cards"
 	"maps"
 	"os"
 	"path"
@@ -157,6 +158,12 @@ func (lk *linkFeature) findNamed(name string) (*space.Space, string, bool) {
 }
 
 func (lk *linkFeature) findNamedFrom(id, name string) (*space.Space, string, bool) {
+	// Qualified card references carry the space ID to disambiguate identical titles.
+	if spaceID, rel, ok := strings.Cut(name, "/"); ok && path.Clean(rel) == rel && !strings.Contains(rel, "\\") && cards.IsCardPath(rel) && vault.IsMarkdown(rel) {
+		if sp := lk.host.spaces().Get(spaceID); sp != nil && !sp.IsExternal() {
+			return sp, rel, true
+		}
+	}
 	var candidates []place
 	lk.eachDoc(func(sp *space.Space, n *vault.Node) bool {
 		if wiki.Same(n.Title(), name) {
@@ -394,6 +401,12 @@ func (lk *linkFeature) pageFooterFor(c *ui.Context, d *document) {
 	pg := pageStyle(lk.host.paperIsDark())
 	data := lk.settledFooter(c, d)
 	tags, hits := data.tags, data.hits
+	if p := lk.host.preferences(); p != nil && p.HideBacklinks {
+		hits = nil
+		if len(tags) == 0 {
+			return
+		}
+	}
 	if len(hits) == 0 && len(tags) == 0 && d.ed.Blank() {
 		return // a blank page shows its starter alone
 	}
@@ -430,6 +443,9 @@ func (lk *linkFeature) pageFooterFor(c *ui.Context, d *document) {
 					})
 				}
 			})
+		}
+		if p := lk.host.preferences(); p != nil && p.HideBacklinks {
+			return
 		}
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, iconLink).FontSize(14).TextColor(t.TextMuted)

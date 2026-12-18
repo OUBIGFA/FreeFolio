@@ -54,12 +54,17 @@ const (
 )
 
 type Editor struct {
-	ime             imeClient
-	noteSections    map[string]*noteSectionCache
-	noteAncestors   map[string]bool
-	noteSectionRows []int
-	loadNoteSection func(string) (NoteSection, error)
-	openNoteSection func(string)
+	calc             inlineCalc
+	langSearch       string
+	langFocus        bool
+	noCodeAutoFormat bool
+	decodePastedURLs bool
+	ime              imeClient
+	noteSections     map[string]*noteSectionCache
+	noteAncestors    map[string]bool
+	noteSectionRows  []int
+	loadNoteSection  func(string) (NoteSection, error)
+	openNoteSection  func(string)
 	// Locked keeps the editor read-only for good: documents FreeFolio only
 	// shows through a converter, whose files it never writes. SetReadOnly
 	// cannot lift it and the lock button is disabled.
@@ -104,6 +109,7 @@ type Editor struct {
 	handles                   []blockHandle
 	resizers                  []columnHandle
 	cache                     map[string]cachedShape
+	filledInline              *inlineFill
 	cacheClock                uint64
 	heightHints               map[string]heightHint
 	images                    map[string]ImageResource
@@ -336,6 +342,9 @@ type Editor struct {
 
 	motion          motionState
 	dragStartY      float32
+	sideTarget      string
+	sideRight       bool
+	sideGuide       ui.Rect
 	dragY           float32
 	dragActive      bool
 	inlineMath      inlineMathEdit
@@ -480,7 +489,7 @@ var codeLanguages = []struct{ name, label string }{
 	{"", "纯文本"}, {"go", "Go"}, {"javascript", "JavaScript"}, {"typescript", "TypeScript"}, {"python", "Python"},
 	{"rust", "Rust"}, {"java", "Java"}, {"c", "C"}, {"cpp", "C++"}, {"csharp", "C#"}, {"swift", "Swift"},
 	{"kotlin", "Kotlin"}, {"ruby", "Ruby"}, {"php", "PHP"}, {"bash", "Shell"}, {"sql", "SQL"},
-	{"html", "HTML"}, {"css", "CSS"}, {"json", "JSON"}, {"yaml", "YAML"}, {"toml", "TOML"}, {"markdown", "Markdown"}, {"mermaid", "Mermaid"}, {"echarts", "ECharts"},
+	{"html", "HTML"}, {"css", "CSS"}, {"json", "JSON"}, {"yaml", "YAML"}, {"toml", "TOML"}, {"markdown", "Markdown"}, {"mermaid", "Mermaid"}, {"echarts", "ECharts"}, {"verilog", "Verilog"}, {"systemverilog", "SystemVerilog / UVM"}, {"xml", "XML"}, {"jsonc", "JSONC"},
 }
 
 // languageLabel names a fence language for people.
@@ -634,13 +643,14 @@ type cachedShape struct {
 }
 
 type Options struct {
-	Minimap           bool
-	OutlineLeft       bool
-	OutlineWidth      float32
-	OutlineDensity    string
-	LoadNoteSection   func(string) (NoteSection, error)
-	OpenNoteSection   func(string)
-	RevealNoteSection func(string)
+	NoCodeAutoFormat, DecodePastedURLs bool
+	Minimap                            bool
+	OutlineLeft                        bool
+	OutlineWidth                       float32
+	OutlineDensity                     string
+	LoadNoteSection                    func(string) (NoteSection, error)
+	OpenNoteSection                    func(string)
+	RevealNoteSection                  func(string)
 	// HighlightBlocks is a view-only history overlay; it never changes content.
 	HighlightBlocks  map[string]bool
 	CreateWhiteboard func()
@@ -816,9 +826,14 @@ func (e *Editor) ReplaceText(r *ui.TextInputRange, text string) {
 			text = e.spaced(text, e.Caret)
 		}
 	}
+	e.continueInlineFill(r, text == "")
 	if !e.pairInput(r, text) {
 		e.Buffer.ReplaceText(r, text)
 	}
+	if text == ")" {
+		e.compileTypedLink()
+	}
+	e.advanceInlineFill()
 	e.reveal, e.vertical = true, false
 	leaf := e.Engine.LeafAt(e.Caret)
 	if e.isSlashDismissed(leaf.Block.ID) && (!strings.HasPrefix(leaf.Block.Text(), "/") || (text == "/" && leaf.Block.Text() == "/")) {
@@ -875,6 +890,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	}
 	e.openWiki, e.openTag, e.openLink = o.OpenWiki, o.OpenTag, o.OpenLink
 	e.propertyTypes, e.setPropertyType, e.propertyTags = o.PropertyTypes, o.SetPropertyType, o.PropertyTags
+	e.noCodeAutoFormat, e.decodePastedURLs = o.NoCodeAutoFormat, o.DecodePastedURLs
 	e.setPropsFolded = o.SetPropertiesFolded
 	if o.SetPropertiesFolded != nil && e.propsFolded != o.PropertiesFolded {
 		e.propsFolded = o.PropertiesFolded
@@ -1117,7 +1133,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 					}
 				})
 				caret := !e.ReadOnly && e.focused && (c.Now().Sub(e.lastInput) < time.Second || c.Now().UnixMilli()/530%2 == 0)
-				if !e.ReadOnly && e.focused {
+				if !e.ReadOnly && e.focused && e.Anchor == e.Caret && len(e.blocks.ids) == 0 {
 					c.After(530 * time.Millisecond)
 				}
 				e.reduceMotion = c.Preferences().ReduceMotion
@@ -1324,7 +1340,7 @@ func (e *Editor) layout(o Options) {
 		e.Engine.InvalidateIndex()
 	}
 	inputs := &e.layoutInputs
-	inputs.refresh(e.Doc, e.Revision(), e.ready)
+	inputs.refresh(e.Engine, e.Revision(), e.ready)
 	e.resizePending = false
 	e.resizeScroll = e.Scroll.Y
 	e.ready, e.width, e.cacheRevision, e.cacheTheme, e.laidPage = true, o.Width, e.Revision(), *o.Theme, pageKey
@@ -1439,7 +1455,7 @@ func (e *Editor) layout(o Options) {
 				fx = e.padding + float32(b.Indent)*20*z - z
 				tri = 16 * z
 			}
-			e.foldButtons = append(e.foldButtons, foldButton{id: b.ID, rect: ui.Rect{X: fx, Y: hy + 12 - tri/2, W: tri, H: tri}, folded: b.Folded, always: b.Kind == "toggle"})
+			e.foldButtons = append(e.foldButtons, foldButton{id: b.ID, rect: ui.Rect{X: fx, Y: hy + 12 - tri/2, W: tri, H: tri}, folded: e.IsFolded(b), always: b.Kind == "toggle"})
 			if fx-hx < 26 {
 				hx = fx - 28
 			}
@@ -1587,6 +1603,18 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 		if e.printing && b.Kind == "raw" && isHTMLCommentBlock(b.Text()) {
 			return 0
 		}
+		if b.Kind == "blockquote" {
+			top := y
+			counters = nil
+			for _, child := range b.Children {
+				if hidden[child.ID] == "" {
+					y += blockLayout(child, x+16, y, max(24, w-16))
+				}
+			}
+			counters = nil
+			e.decorations = append(e.decorations, decoration{kind: "quote", id: b.ID, ownerID: b.ID, rect: ui.Rect{X: x, Y: top, W: w, H: y - top}})
+			return y - top
+		}
 		if b.Kind == "columns" {
 			return e.layoutColumns(b, x, y, w, hidden, blockLayout)
 		}
@@ -1604,25 +1632,10 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 		m := e.blockMetrics(b, w, header)
 		font := m.font
 		left, top, bottom, gap, shapeWidth := m.left, m.top, m.bottom, m.gap, m.shapeWidth
-		number := 0
-		switch b.Kind {
-		case "bullet", "task":
-			counters = counters[:min(len(counters), b.Indent)]
-		case "numbered":
-			counters = counters[:min(len(counters), b.Indent+1)]
-			for len(counters) <= b.Indent {
-				counters = append(counters, 0)
-			}
-			if b.Start > 0 {
-				counters[b.Indent] = b.Start - 1
-			}
-			counters[b.Indent]++
-			number = counters[b.Indent]
-			if e.mapListNumber > 0 {
-				number = e.mapListNumber
-			}
-		default:
-			counters = nil
+		var number int
+		counters, number = document.AdvanceListCounters(b, counters)
+		if e.mapListNumber > 0 && b.Kind == "numbered" {
+			number = e.mapListNumber
 		}
 		leaf := leafOf(b.ID)
 		if leaf.Block == nil {
@@ -2276,7 +2289,12 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 			p.Icon(iconPlus, ui.Rect{X: pr.X + 4, Y: pr.Y + 4, W: 16, H: 16}, t.TextMuted.Alpha(.7))
 		}
 	}
-	if e.dragID != "" && !plan.active && e.dropIndex >= 0 && e.dropIndex < len(e.handles) {
+	if e.dragID != "" && e.sideTarget != "" {
+		guide := e.sideGuide
+		guide.X += bounds.X
+		guide.Y += bounds.Y
+		p.Fill(guide, t.Accent, 1)
+	} else if e.dragID != "" && !plan.active && e.dropIndex >= 0 && e.dropIndex < len(e.handles) {
 		y := bounds.Y + e.indexedHandle(e.dropIndex).top - 4
 		p.Fill(ui.Rect{X: bounds.X + e.padding, Y: y - 1, W: e.bodyWidth(), H: 2}, t.Accent, 1)
 	}
@@ -2415,6 +2433,7 @@ func (e *Editor) controlAt(x, y float32) func() bool {
 			return func() bool { e.ToggleCodeFold(d.id); return true }
 		case d.kind == "code" && d.id != "" && in(languageButton(d)):
 			return func() bool {
+				e.langSearch, e.langFocus = "", true
 				e.langOpen = !(e.langOpen && e.langID == d.id)
 				e.langID, e.langAt = d.id, languageButton(d)
 				return true
@@ -2427,6 +2446,7 @@ func (e *Editor) controlAt(x, y float32) func() bool {
 			return func() bool { e.cutCodeContent(d.id); return true }
 		case d.kind == "mermaid" && d.id != "" && !d.mermaidHidden && in(mermaidLanguageButton(d)):
 			return func() bool {
+				e.langSearch, e.langFocus = "", true
 				e.langOpen = !(e.langOpen && e.langID == d.id)
 				e.langID, e.langAt = d.id, mermaidLanguageButton(d)
 				return true
@@ -2541,6 +2561,16 @@ func (e *Editor) paintHint(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) {
 // dot, its number, or a task's check box.
 func (e *Editor) paintMarker(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) {
 	kind := r.leaf.Block.Kind
+	if kind == "heading" {
+		if number := e.layoutInputs.headingNumbers[r.leaf.Block.ID]; number != "" {
+			dx, dy := e.visualOffset(r)
+			line := r.layout.Caret(0)
+			span := ui.Span{Text: number, Size: r.size * 0.85, Color: e.page.Marker}
+			w, h := p.MeasureText(0, span)
+			p.RichText(bounds.X+dx+r.x-w-r.size*0.35, bounds.Y+dy+r.y+line.Y+(line.H-h)/2, 0, span)
+		}
+		return
+	}
 	if kind != "bullet" && kind != "numbered" && kind != "task" {
 		return
 	}
@@ -2569,7 +2599,7 @@ func (e *Editor) paintMarker(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) 
 		if e.mapListNumber > 0 {
 			indent = e.mapListIndent
 		}
-		label := listNumber(max(1, r.number), indent) + "."
+		label := e.numberLabel(r, indent)
 		span := ui.Span{Text: label, Size: 16 * e.zoomFactor(), Color: pg.Marker, Features: "tnum"}
 		w, h := p.MeasureText(0, span)
 		p.RichText(x-6*z-w, cy-h/2, 0, span)
@@ -2856,6 +2886,27 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 	if e.dragID != "" {
 		if ev.Kind == ui.InputPointerMove {
 			e.dragY = ev.Y
+			e.sideTarget = ""
+			if len(e.blocks.ids) <= 1 && document.IsPictureBlock(e.blockByID(e.dragID)) {
+				for i := range e.visibleRows(1) {
+					r := e.indexedRow(i)
+					if r.picture == nil || r.leaf.Block.ID == e.dragID || ev.Y < r.rect.Y || ev.Y > r.rect.Y+r.rect.H || ev.X < r.rect.X || ev.X > r.rect.X+r.rect.W {
+						continue
+					}
+					if ev.Y < r.rect.Y+r.rect.H/5 || ev.Y > r.rect.Y+r.rect.H*4/5 {
+						break
+					}
+					e.dragActive = true
+					e.sideTarget = r.leaf.Block.ID
+					e.sideRight = ev.X > r.rect.X+r.rect.W/2
+					e.sideGuide = r.rect
+					e.sideGuide.W = 2
+					if e.sideRight {
+						e.sideGuide.X += r.rect.W - 2
+					}
+					break
+				}
+			}
 			if !e.dragActive && abs32(ev.Y-e.dragStartY) > 4 {
 				e.dragActive = true
 			}
@@ -2874,9 +2925,14 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 				}
 			}
 			switch {
+			case ev.Canceled:
 			case !e.dragActive && old == e.dropIndex:
 				e.menuOpen, e.menuID, e.menuSub = true, e.dragID, ""
 				e.menuScroll = ui.ScrollState{}
+			case e.dragActive && e.sideTarget != "":
+				if e.Engine.PlaceSideBySide(e.dragID, e.sideTarget, e.sideRight) {
+					e.sync()
+				}
 			case old == e.dropIndex:
 				e.commitBlockDragMotion()
 			case len(e.blocks.ids) > 1 && e.blockSelected(e.dragID):
@@ -2886,9 +2942,13 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 				e.Engine.MoveBlocks(e.BlockSelection(), e.dropIndex)
 			default:
 				e.commitBlockDragMotion()
-				e.Engine.MoveBlock(e.dragID, e.dropIndex)
+				slot := e.dropIndex
+				if slot > old {
+					slot++
+				}
+				e.Engine.MoveBlocks([]string{e.dragID}, slot)
 			}
-			e.dragID, e.dragActive = "", false
+			e.dragID, e.sideTarget, e.dragActive = "", "", false
 			e.RequestFocus = true
 			return true
 		}
@@ -3040,13 +3100,13 @@ func listNumber(n, indent int) string {
 // toggleFold folds or unfolds block id; a caret folded away moves to the
 // end of the block that hides it.
 func (e *Editor) toggleFold(id string) {
-	if b := e.blockByID(id); b != nil && b.Folded {
+	if b := e.blockByID(id); b != nil && e.IsFolded(b) {
 		e.unfoldPending = true
 	}
 	e.Engine.ToggleFold(id)
 	e.sync()
 	leaf := e.Engine.LeafAt(e.Caret)
-	hidden := e.Doc.HiddenBlocks()
+	hidden := e.HiddenBlocks()
 	if hidden[leaf.Owner] == id || hidden[leaf.Block.ID] == id {
 		for _, l := range e.Doc.Leaves() {
 			if l.Block.ID == id {
@@ -3084,7 +3144,7 @@ func (e *Editor) UnfoldAll() {
 	var walk func([]*document.Block)
 	walk = func(blocks []*document.Block) {
 		for _, b := range blocks {
-			if b.Folded {
+			if e.IsFolded(b) {
 				e.unfoldPending = true
 				e.Engine.ToggleFold(b.ID)
 			}

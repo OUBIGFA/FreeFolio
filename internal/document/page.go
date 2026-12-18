@@ -41,19 +41,43 @@ func (e *Engine) SetFrontmatter(fm string) {
 	e.Edit(func() { e.Doc.Frontmatter = trimmed })
 }
 
-// ReplaceDocument puts the blocks, icon and cover of doc in place of the
+// SetHeadingNumbering changes the page's numbering setting as one history step.
+func (e *Engine) SetHeadingNumbering(enabled bool) {
+	if e.Doc.HeadingNumbering != enabled {
+		e.Edit(func() { e.Doc.HeadingNumbering = enabled })
+	}
+}
+
+// SetListNumbering changes the ordered-list numbering style as one history step.
+func (e *Engine) SetListNumbering(enabled bool) {
+	if e.Doc.ListNumbering != enabled {
+		e.Edit(func() { e.Doc.ListNumbering = enabled })
+	}
+}
+
+// ReplaceDocument puts the blocks and page metadata of doc in place of the
 // document's, as one step of the history, as restoring an earlier version
 // does; the caret goes to the start.
 func (e *Engine) ReplaceDocument(doc *Document) {
 	fresh := doc.Clone()
+	revision := e.Revision()
+	resetFolds := false
 	e.Edit(func() {
+		resetFolds = len(e.toggleFolds) > 0
+		e.toggleFolds = nil
 		e.Doc.Blocks, e.Doc.Icon, e.Doc.Cover, e.Doc.CoverY = fresh.Blocks, fresh.Icon, fresh.Cover, fresh.CoverY
 		e.Doc.Goal, e.Doc.Frontmatter, e.Doc.ImportSource = fresh.Goal, fresh.Frontmatter, fresh.ImportSource
+		e.Doc.HeadingNumbering = fresh.HeadingNumbering
+		e.Doc.ListNumbering = fresh.ListNumbering
 		if len(e.Doc.Blocks) == 0 {
 			e.Doc.Blocks = []*Block{NewBlock("paragraph", "")}
 		}
 		e.SetSelection(0, 0)
 	})
+	// An identical replacement can still restore the authored visibility.
+	if resetFolds && e.Revision() == revision {
+		e.changed()
+	}
 }
 
 // MapText runs change over the text of every run of the document, as one
@@ -169,4 +193,8 @@ func (e *Engine) MapProse(change func(string) string) bool {
 		e.SetSelection(a, z)
 	})
 	return e.version != before
+}
+
+func (d *Document) HasPageTitle() bool {
+	return len(d.Blocks) > 0 && d.Blocks[0].Kind == "heading" && d.Blocks[0].Level <= 1
 }

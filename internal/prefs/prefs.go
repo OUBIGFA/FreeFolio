@@ -78,7 +78,8 @@ import (
 // Version 43 adds FloatingSidebar and SidebarEdge; nil keeps the folded
 // sidebar peeking from the window's edge and empty keeps it at the side
 // SidebarLeft chooses, so version 42 migrates unchanged.
-const CurrentVersion = 43
+// Version 44 adds optional document reading settings and editor preferences.
+const CurrentVersion = 44
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -111,7 +112,27 @@ const (
 var Appearances = []string{"", "light", "dark"}
 
 // Prefs are the preferences.
+type ReadingState struct {
+	Fraction float32 `json:"fraction,omitempty"`
+	Page     int     `json:"page,omitempty"`
+	Zoom     float32 `json:"zoom,omitempty"`
+	Locked   bool    `json:"locked,omitempty"`
+	Block    int     `json:"block,omitempty"`
+	PDFZoom  float32 `json:"pdfZoom,omitempty"`
+}
+
 type Prefs struct {
+	DefaultDocumentZoom      float32                      `json:"defaultDocumentZoom,omitempty"`
+	Reading                  map[string]ReadingState      `json:"reading,omitempty"`
+	SidebarFolded            bool                         `json:"sidebarFolded,omitempty"`
+	SourceSplit              bool                         `json:"sourceSplit,omitempty"`
+	HideBacklinks            bool                         `json:"hideBacklinks,omitempty"`
+	DecodePastedURLs         bool                         `json:"decodePastedURLs,omitempty"`
+	NoCodeAutoFormat         bool                         `json:"noCodeAutoFormat,omitempty"`
+	LatinFont                string                       `json:"latinFont,omitempty"`
+	AnswerSize               int                          `json:"answerSize,omitempty"`
+	SendWithCtrl             bool                         `json:"sendWithCtrl,omitempty"`
+	NoFollowAnswer           bool                         `json:"noFollowAnswer,omitempty"`
 	ShowRecentDocuments      bool                         `json:"showRecentDocuments,omitempty"`
 	TranscriptionOnline      bool                         `json:"transcriptionOnline,omitempty"`
 	TranscriptionModel       string                       `json:"transcriptionModel,omitempty"`

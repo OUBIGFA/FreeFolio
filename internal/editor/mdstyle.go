@@ -903,3 +903,23 @@ func applyInlineHTMLToken(raw string, stack *[]htmlStyleFrame, style *document.S
 	}
 	return false, "", ""
 }
+
+func formatMarkdownHTMLImgTag(img document.InlineImage) string {
+	if !validImportedImageSrc(img.URL) {
+		return ""
+	}
+	return buildHTMLImgTag(img)
+}
+
+func buildHTMLImgTag(img document.InlineImage) string {
+	var out strings.Builder
+	out.WriteString(`<img src="` + html.EscapeString(img.URL) + `" alt="` + html.EscapeString(img.Alt) + `"`)
+	if img.Width > 0 {
+		fmt.Fprintf(&out, ` width="%.0f"`, img.Width)
+	}
+	if img.Height > 0 {
+		fmt.Fprintf(&out, ` height="%.0f"`, img.Height)
+	}
+	out.WriteString(">")
+	return out.String()
+}

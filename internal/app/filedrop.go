@@ -133,7 +133,7 @@ func (a *App) editorFileDrop(d *document, paths []string, at int) {
 	}
 	docs := false
 	for _, p := range paths {
-		if isImage(p) {
+		if isImage(p) || !vault.IsDocument(p) {
 			a.insertImages(paths, at)
 			return
 		}

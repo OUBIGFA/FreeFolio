@@ -1097,6 +1097,7 @@ func anyToFMValue(v any) database.FMValue {
 
 func (a *App) ctlDocEdit(raw []byte) (any, error) {
 	var p struct {
+		DryRun      bool
 		Space       string         `json:"space"`
 		Path        string         `json:"path"`
 		Mode        string         `json:"mode"`
@@ -1180,6 +1181,9 @@ func (a *App) ctlDocEdit(raw []byte) (any, error) {
 	}
 
 	next = applyMetadataPatch(next, p.Icon, p.Cover, p.CoverY, p.Goal, p.Frontmatter)
+	if p.DryRun {
+		return map[string]any{"dryRun": true, "space": sp.Name, "path": rel, "changed": cur != next, "before": cur, "after": next}, nil
+	}
 	if err := a.commitMarkdownForControl(sp, rel, next); err != nil {
 		return nil, err
 	}
@@ -1425,6 +1429,7 @@ func (a *App) noteExternalWrite(sp *space.Space, rel string) {
 
 func (a *App) ctlDocOrganize(raw []byte) (any, error) {
 	var p struct {
+		Mode    string
 		Space   string `json:"space"`
 		Op      string `json:"op"`
 		Path    string `json:"path"`
@@ -1464,6 +1469,12 @@ func (a *App) ctlDocOrganize(raw []byte) (any, error) {
 		return map[string]any{"space": sp.Name, "path": clean}, nil
 
 	case "open":
+		if p.Mode != "" && !a.isLiveWindow() {
+			return nil, errors.New("view mode requires an open FreeFolio window")
+		}
+		if p.Mode != "" && p.Mode != "rich" && p.Mode != "source" && p.Mode != "split" {
+			return nil, errors.New("mode must be rich, source or split")
+		}
 		rel, rErr := normalizeDocRel(sp, targetPath)
 		if rErr != nil {
 			return nil, rErr
@@ -1488,6 +1499,7 @@ func (a *App) ctlDocOrganize(raw []byte) (any, error) {
 			if a.residentDocument(sp.ID, rel) == nil {
 				return nil, fmt.Errorf("failed to open %s", rel)
 			}
+			a.residentDocument(sp.ID, rel).openMode(p.Mode)
 			a.showMainWindow()
 			a.syncWatches()
 		} else {

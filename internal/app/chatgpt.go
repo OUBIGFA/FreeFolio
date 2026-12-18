@@ -86,6 +86,7 @@ func (cg *chatGPTState) chatGPTSettingsFor(c *prefs.AIConnection, modelID string
 	for i := range c.Models {
 		if c.Models[i].ID == modelID && c.Models[i].Enabled {
 			s.Capabilities = c.Models[i].Capabilities
+			s.MatchReasoning()
 			found = true
 			break
 		}

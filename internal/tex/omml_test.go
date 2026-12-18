@@ -288,6 +288,15 @@ func TestRunsStylesBoldAndText(t *testing.T) {
 		t.Errorf("allText = %q", got)
 	}
 
+	order, orderDOM := mustOMML(t, `{\rm A}\preceq\mathcal I\succeq I`, false)
+	if got := orderDOM.allText(); got != "A⪯ℐ⪰I" {
+		t.Errorf("matrix order text = %q", got)
+	}
+	if !strings.Contains(order, `<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>A</m:t></m:r>`) ||
+		!strings.Contains(order, `<m:r><m:t>I</m:t></m:r>`) {
+		t.Errorf("expected upright A within the group and default italic I afterwards: %s", order)
+	}
+
 	// Bold italic vs bold upright scoping.
 	boldOMML, _ := mustOMML(t, `\boldsymbol{x + \Gamma + 1}_i + y`, false)
 	if !strings.Contains(boldOMML, `<m:r><m:rPr><m:sty m:val="bi"/></m:rPr><m:t>x</m:t></m:r>`) {
@@ -383,6 +392,14 @@ func TestFractionsBinomialsAndRoots(t *testing.T) {
 
 	// Scripted root and empty script edge cases
 	mustOMML(t, `\sqrt{x}^2 + x^{} + x_{} + {}_1^2 X + ^3`, false)
+}
+
+func TestPrimeShorthandOMML(t *testing.T) {
+	got, _ := mustOMML(t, `P_i''`, false)
+	want, _ := mustOMML(t, `P_i^{\prime\prime}`, false)
+	if got != want {
+		t.Fatalf("expected two primes and a subscript on P, got %s", got)
+	}
 }
 
 func TestNaryOperatorsAndOperandConsumption(t *testing.T) {
@@ -618,13 +635,16 @@ func TestDelimitersMatricesAndRaggedPadding(t *testing.T) {
 
 func TestMultiLineEquationsAndTags(t *testing.T) {
 	// 1. Top-level multi-line with \\ and \\[8pt]
-	mlOMML, mlDOM := mustOMML(t, `a = b + c \\[8pt] d = e + f`, true)
+	mlOMML, mlDOM := mustOMML(t, `a = b + \rm c \\[8pt] d = e + f`, true)
 	eqArrs := mlDOM.findAll("eqArr")
 	if len(eqArrs) != 1 || len(eqArrs[0].Children) != 2 {
 		t.Fatalf("expected <m:eqArr> with 2 rows: %s", mlOMML)
 	}
 	if strings.Contains(mlDOM.allText(), "8pt") {
 		t.Fatalf("line break spacing leaked into text: %s", mlOMML)
+	}
+	if !strings.Contains(mlOMML, `<m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>d</m:t></m:r>`) {
+		t.Errorf("the second line should inherit the upright font: %s", mlOMML)
 	}
 
 	// 2. Single-line \tag and \tag*
@@ -776,5 +796,57 @@ func TestOMMLStackedAnnotationsSubstackModuloAndArrows(t *testing.T) {
 	normOMML, _ := mustOMML(t, `\left\| x \right\|`, false)
 	if !strings.Contains(normOMML, `<m:begChr m:val="‖"/><m:endChr m:val="‖"/>`) {
 		t.Fatalf("expected OMML double-bar delimiter ‖: %s", normOMML)
+	}
+}
+
+func TestOMMLTextCommandEscapes(t *testing.T) {
+	omml, dom := mustOMML(t, `\mathrm{max\_num\_reqs} \times \mathrm{attn\_dp\_size}`, false)
+	if got := dom.allText(); got != "max_num_reqs×attn_dp_size" {
+		t.Fatalf("issue #190 OMML text = %q, want %q\nomml: %s", got, "max_num_reqs×attn_dp_size", omml)
+	}
+	if strings.Contains(omml, `\`) {
+		t.Fatalf("unexpected literal backslash in OMML: %s", omml)
+	}
+
+	opOMML, opDOM := mustOMML(t, `\operatorname{max\_val}(x)`, false)
+	if got := opDOM.allText(); got != "max_val(x)" {
+		t.Fatalf("operatorname OMML text = %q, want %q\nomml: %s", got, "max_val(x)", opOMML)
+	}
+
+	escOMML, escDOM := mustOMML(t, `\text{50\% \& \$10 \{a\}}`, false)
+	if got := escDOM.allText(); got != "50% & $10 {a}" {
+		t.Fatalf("text escape OMML text = %q, want %q\nomml: %s", got, "50% & $10 {a}", escOMML)
+	}
+	if !strings.Contains(escOMML, "&amp;") {
+		t.Fatalf("expected XML-escaped ampersand in OMML: %s", escOMML)
+	}
+
+	unitOMML, unitDOM := mustOMML(t, `\mathrm{m/s^2}`, false)
+	if got := unitDOM.allText(); got != "m/s2" {
+		t.Fatalf("issue #359 OMML text = %q, want %q\nomml: %s", got, "m/s2", unitOMML)
+	}
+	if !strings.Contains(unitOMML, "<m:sSup>") {
+		t.Fatalf("expected superscript in OMML for \\mathrm{m/s^2}: %s", unitOMML)
+	}
+}
+
+func TestOMMLTextArgumentInvalidUTF8(t *testing.T) {
+	for _, cmd := range []struct{ name, letter string }{
+		{"text", "R"},
+		{"mathcal", "ℛ"},
+		{"mathbb", "ℝ"},
+	} {
+		prefix := `\` + cmd.name
+		for _, tc := range []struct{ name, src, want string }{
+			{"braced", prefix + "{R\\_\xff\xfe:\uFFFD}", cmd.letter + "_:\uFFFD"},
+			{"unbraced", prefix + "\xff+" + prefix + "\uFFFD+" + prefix + `\_`, "+\uFFFD+_"},
+		} {
+			t.Run(cmd.name+"/"+tc.name, func(t *testing.T) {
+				_, dom := mustOMML(t, tc.src, false)
+				if got := dom.allText(); got != tc.want {
+					t.Fatalf("%q OMML text = %q, want %q", tc.src, got, tc.want)
+				}
+			})
+		}
 	}
 }

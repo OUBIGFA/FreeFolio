@@ -579,8 +579,26 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 		ui.Overlay(c, func() {
 			ui.Column(c.Key("code-languages")).Absolute().Left(x).Top(y).Width(180).
 				Padding(8).Radius(12).Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).KeepFocus().Children(func() {
-				ui.Scroll(c).MaxHeight(min(280, maxH-14)).PaddingEnd(scrollbarGutter).Children(func() {
+				search := chrome.TextInput(c.Key("lang-search"), &e.langSearch).Placeholder(i18n.T("搜索代码语言")).Height(28).FontSize(13)
+				if e.langFocus {
+					search.Focus()
+					e.langFocus = false
+				}
+				if CanFormatCodeLanguage(current) && !e.ReadOnly {
+					if ui.ButtonBase(c.Key("format-code")).Height(28).PaddingX(12).KeepFocus().Children(func() { ui.Text(c, i18n.T("格式化代码")).FontSize(13).TextColor(t.Accent) }).Clicked() {
+						e.FormatCodeBlock(e.langID)
+						e.langOpen = false
+						e.RequestFocus = true
+					}
+				}
+				first := true
+				ui.Scroll(c).MaxHeight(max(32, min(224, maxH-76))).PaddingEnd(scrollbarGutter).Children(func() {
 					for _, l := range codeLanguages {
+						if !strings.Contains(strings.ToLower(l.name+" "+i18n.T(l.label)), strings.ToLower(strings.TrimSpace(e.langSearch))) {
+							continue
+						}
+						accept := first && search.Submitted()
+						first = false
 						row := ui.ButtonBase(c.Key("lang:" + l.name)).Height(30).PaddingX(12).Radius(8).KeepFocus().Label(i18n.T("代码语言：") + i18n.T(l.label)).Cursor(ui.CursorPointer)
 						if row.Hovered() {
 							row.Background(t.Text.Alpha(.05))
@@ -593,7 +611,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 								}
 							})
 						})
-						if row.Clicked() {
+						if row.Clicked() || accept {
 							e.Engine.SetLanguage(e.langID, l.name)
 							e.langOpen = false
 							e.sync()
@@ -604,6 +622,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 			})
 		})
 	}
+	e.calculation(c, surface)
 	e.blockMenu(c, surface)
 	e.tableToolbar(c, surface)
 	e.linkPopover(c, surface)

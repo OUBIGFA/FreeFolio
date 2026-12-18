@@ -483,7 +483,9 @@ func (e *Editor) headingBreadcrumb(c *ui.Context) {
 		add := func(item outlineItem) {
 			b := ui.ButtonBase(c.Key(item.id)).PaddingX(8).Height(24).MinWidth(0).Shrink(1).Label(item.text).KeepFocus()
 			tooltipIfTruncated(b, item.text)
-			b.Children(func() { ui.Text(c, item.text).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted) })
+			b.Children(func() {
+				ui.Text(c, e.outlineHeadingLabel(item)).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted)
+			})
 			if b.Clicked() {
 				e.jumpTo(c, item.id, item.y)
 			}
@@ -599,7 +601,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 							ui.Box(c.Key("outline-math:" + item.id)).Height(s.rowHeight).MinWidth(0).Shrink(1).Grow(1).
 								Draw(func(p *ui.Painter, r ui.Rect) { e.paintOutlineMath(p, r, om, color, weight, t) })
 						} else {
-							ui.Text(c, item.text).FontSize(14).FontWeight(weight).TextColor(color).SingleLine().MinWidth(0).Shrink(1)
+							ui.Text(c, e.outlineHeadingLabel(item)).FontSize(14).FontWeight(weight).TextColor(color).SingleLine().MinWidth(0).Shrink(1)
 						}
 					})
 				})

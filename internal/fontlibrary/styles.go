@@ -193,3 +193,23 @@ func NamedWeight(style string, fallback int) int {
 	}
 	return fallback
 }
+
+// PDFTypeface resolves an installed upright face off the UI thread.
+func PDFTypeface(family string) []byte {
+	if family == "" {
+		return nil
+	}
+	faces, err := fontscan.SystemFonts(nil, "")
+	if err != nil {
+		return nil
+	}
+	name := FamilyKey(family)
+	for _, face := range faces {
+		if FamilyKey(face.Family) == name && face.Location.Index == 0 && face.Aspect.Style != font.StyleItalic && int(face.Aspect.Weight) == 400 {
+			if data, err := os.ReadFile(face.Location.File); err == nil {
+				return data
+			}
+		}
+	}
+	return nil
+}

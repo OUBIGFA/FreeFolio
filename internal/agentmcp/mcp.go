@@ -38,21 +38,21 @@ var toolAction = map[string]string{
 	"space_remove":           "space.remove",
 	"doc_list":               "doc.list",
 	"doc_search":             "doc.search",
-	"doc_read":               "doc.read",
-	"doc_create":             "doc.create",
-	"doc_edit":               "doc.edit",
-	"doc_organize":           "doc.organize",
-	"doc_delete":             "doc.delete",
-	"whiteboard_write":       "whiteboard.write",
-	"database_schema":        "database.schema",
-	"database_records":       "database.records",
+	"doc_read":               "doc.read", "doc_comments": "doc.comments",
+	"doc_create":       "doc.create",
+	"doc_edit":         "doc.edit",
+	"doc_organize":     "doc.organize",
+	"doc_delete":       "doc.delete",
+	"whiteboard_write": "whiteboard.write",
+	"database_schema":  "database.schema",
+	"database_records": "database.records",
 }
 
 // writeTools change Spaces, documents, whiteboards or databases; they take
 // an optional requestId so that a retried call runs once.
 var writeTools = map[string]bool{
 	"space_create": true, "space_update": true, "space_switch": true, "space_remove": true,
-	"doc_create": true, "doc_edit": true, "doc_organize": true, "doc_delete": true,
+	"doc_comments": true, "doc_create": true, "doc_edit": true, "doc_organize": true, "doc_delete": true,
 	"whiteboard_write": true, "database_schema": true, "database_records": true,
 }
 
@@ -158,7 +158,10 @@ func baseTools() []Tool {
 			}),
 		},
 		{
-			Name:        "doc_read",
+			Name: "doc_comments", Description: "Read or update inline comments for a Markdown note. Creation requires a unique exact quote. Reply or resolve by thread ID.", InputSchema: objSchema(map[string]any{
+				"space": strProp("Space name or ID"), "path": strProp("Markdown path"), "op": enumProp("Operation", "list", "create", "reply", "resolve", "reopen"), "quote": strProp("Selected text"), "threadId": strProp("Thread ID"), "body": strProp("Comment text"),
+			}, "path", "op")},
+		{Name: "doc_read",
 			Description: "Read a FreeFolio document (.md, .db.md, .excalidraw.svg, .pdf) including live unsaved edits, metadata, outline, and links.",
 			InputSchema: objSchema(map[string]any{
 				"space":           strProp("Space name or ID (defaults to the active Space)."),
@@ -195,7 +198,7 @@ func baseTools() []Tool {
 		{
 			Name:        "doc_edit",
 			Description: "Edit an existing Markdown document (.md). When open in FreeFolio, edits apply as a live undoable (⌘Z) editor transaction without conflict banners. Call freefolio_format_guide if you need exact syntax for highlights, hand-drawn marks, callouts, columns, or rich tables.",
-			InputSchema: objSchema(map[string]any{
+			InputSchema: objSchema(map[string]any{"dryRun": boolProp("Preview the change without writing"),
 				"space":       strProp("Space name or ID (defaults to the active Space)."),
 				"path":        strProp("Document path relative to the Space root."),
 				"mode":        enumProp("Edit mode: 'replace' (full content), 'patch' (oldText -> newText), 'append' (add at end or end of heading section), 'prepend' (add at start or top of heading section), or 'frontmatter' (update metadata only).", "replace", "patch", "append", "prepend", "frontmatter"),
@@ -215,7 +218,7 @@ func baseTools() []Tool {
 		{
 			Name:        "doc_organize",
 			Description: "Create folders, rename or move documents/folders (automatically rewriting [[wikilinks]], image attachments, and history), pin/unpin, favorite/unfavorite, or open a document in the FreeFolio window.",
-			InputSchema: objSchema(map[string]any{
+			InputSchema: objSchema(map[string]any{"mode": enumProp("View for open", "rich", "source", "split"),
 				"space":   strProp("Source Space name or ID (defaults to the active Space)."),
 				"op":      enumProp("Operation to perform.", "open", "mkdir", "rename", "move", "pin", "unpin", "favorite", "unfavorite"),
 				"path":    strProp("Relative path of the document or folder."),

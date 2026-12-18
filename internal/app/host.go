@@ -37,6 +37,7 @@ func (a *App) wirePanels() {
 	a.merging.host = a
 	a.backups.host = a
 	a.publishing.host = a
+	a.knowledge.host = a
 	a.recovery.host = a
 	a.writing.host = a
 	a.exports.host = a

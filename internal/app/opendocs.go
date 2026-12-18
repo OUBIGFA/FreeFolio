@@ -111,6 +111,7 @@ func (a *App) keptDoc(sp *space.Space, rel, text string) *document {
 // followOpen keeps the open documents under from of the space fromID open
 // at to of the space toID, where they moved.
 func (a *App) followOpen(fromID, from, toID, to string) {
+	a.knowledge.followMove(fromID, from, toID, to)
 	dst := a.state.Get(toID)
 	if dst == nil {
 		return

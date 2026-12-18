@@ -162,6 +162,11 @@ func (sm *sourceFeature) toggleSourceSplit(d *document) {
 		return
 	}
 	d.sourceSplit = !d.sourceSplit
+	d.splitInitialized = true
+	if p := sm.host.preferences(); p != nil {
+		p.SourceSplit = d.sourceSplit
+		sm.host.savePrefs()
+	}
 	if !d.sourceSplit {
 		d.releaseSourcePreview()
 	}
@@ -193,6 +198,12 @@ func snapSourceSplitFraction(f, total float32) float32 {
 // quiet header strip, optional inline find/replace bar, and either the single
 // source pane (default) or a resizable side-by-side rendered preview + source split.
 func (sm *sourceFeature) sourceView(c *ui.Context, d *document, cardWidth float32) ui.Element {
+	if !d.splitInitialized {
+		d.splitInitialized = true
+		if p := sm.host.preferences(); p != nil && p.SourceSplit {
+			d.sourceSplit = true
+		}
+	}
 	d.ensureSourceInit()
 	t := c.Theme()
 	pg := pageStyle(t.Dark)
@@ -276,7 +287,7 @@ func (sm *sourceFeature) sourceHeaderBar(c *ui.Context, d *document, pg editor.P
 		lockBtn := sourceBarIconBtn(c, "source-lock-btn", lockIcon, lockLabel, lockLabel, d.ed.ReadOnly, pg)
 		if lockBtn.Clicked() {
 			sm.host.activateDocument(d)
-			d.ed.SetReadOnly(d.sourceEditable())
+			d.toggleLock(sm.host.preferences(), sm.host.savePrefs)
 			if d.ed.ReadOnly {
 				d.sourceFind.replace = false
 			}
@@ -737,6 +748,13 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 			if d.ed.ReadOnly {
 				return false
 			}
+			if k.Mods == ui.Alt && (k.Key == ui.KeyUp || k.Key == ui.KeyDown) {
+				d.sourceMoveOp = 1
+				if k.Key == ui.KeyUp {
+					d.sourceMoveOp = -1
+				}
+				return true
+			}
 			if k.Key == ui.KeyTab && (k.Mods == 0 || k.Mods == ui.Shift) {
 				if k.Mods == ui.Shift {
 					d.sourceTabOp = -1
@@ -752,6 +770,14 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 			return false
 		})
 
+		if delta := d.sourceMoveOp; delta != 0 {
+			d.sourceMoveOp = 0
+			start, end := ta.TextSelection()
+			if a, b, rep, x, y, ok := applySourceMoveLines(d.preview, start, end, delta); ok && d.sourceEditable() {
+				ta.ReplaceText(a, b, rep)
+				ta.SetTextSelection(x, y)
+			}
+		}
 		if d.sourceTabOp != 0 && d.sourceEditable() {
 			op := d.sourceTabOp
 			d.sourceTabOp = 0
@@ -965,4 +991,51 @@ func runeSlice(text string, start, end int) string {
 		return ""
 	}
 	return text[bStart:]
+}
+
+func applySourceMoveLines(text string, start, end, delta int) (editStart, editEnd int, rep string, newStart, newEnd int, ok bool) {
+	if delta == 0 {
+		return 0, 0, "", start, end, false
+	}
+	runes := []rune(text)
+	n := len(runes)
+	start = max(0, min(start, n))
+	end = max(0, min(end, n))
+	if start > end {
+		start, end = end, start
+	}
+	lineStart := start
+	for lineStart > 0 && runes[lineStart-1] != '\n' {
+		lineStart--
+	}
+	endAnchor := end
+	if endAnchor > start && endAnchor > 0 && runes[endAnchor-1] == '\n' {
+		endAnchor--
+	}
+	lineEnd := endAnchor
+	for lineEnd < n && runes[lineEnd] != '\n' {
+		lineEnd++
+	}
+	if delta < 0 {
+		if lineStart == 0 {
+			return 0, 0, "", start, end, false
+		}
+		prevStart := lineStart - 1
+		for prevStart > 0 && runes[prevStart-1] != '\n' {
+			prevStart--
+		}
+		shift := -(lineStart - prevStart)
+		rep = string(runes[lineStart:lineEnd]) + "\n" + string(runes[prevStart:lineStart-1])
+		return prevStart, lineEnd, rep, start + shift, end + shift, true
+	}
+	if lineEnd >= n {
+		return 0, 0, "", start, end, false
+	}
+	nextEnd := lineEnd + 1
+	for nextEnd < n && runes[nextEnd] != '\n' {
+		nextEnd++
+	}
+	shift := nextEnd - lineEnd
+	rep = string(runes[lineEnd+1:nextEnd]) + "\n" + string(runes[lineStart:lineEnd])
+	return lineStart, nextEnd, rep, start + shift, min(n, end+shift), true
 }

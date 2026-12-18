@@ -47,6 +47,18 @@ func (e *Editor) textColorPanel(c *ui.Context, x, y float32) {
 	pg := e.page
 	t := c.Theme()
 	style := e.Engine.CurrentStyle()
+	id, r, cells := e.cellRange()
+	if cells {
+		style = e.Engine.CellsStyle(id, r)
+	}
+	applyColor := func(color, highlight *string) {
+		if cells {
+			e.Engine.SetCellsTextColor(id, r, color, highlight)
+			e.sync()
+		} else {
+			e.Engine.SetTextColor(color, highlight)
+		}
+	}
 	windowW, _ := c.Size()
 	x = max(8, min(x, windowW-textColorPanelWidth-8))
 	heading := func(text string) {
@@ -82,7 +94,7 @@ func (e *Editor) textColorPanel(c *ui.Context, x, y float32) {
 				label, ink = ColorName(name, false), pg.TextColors[name]
 			}
 			color := name
-			row("fg:"+name, label, ink, ui.Color{}, style.Color == name, func() { e.Engine.SetTextColor(&color, nil) })
+			row("fg:"+name, label, ink, ui.Color{}, style.Color == name, func() { applyColor(&color, nil) })
 		}
 		ui.Box(c).Height(4)
 		heading(i18n.T("背景"))
@@ -92,7 +104,7 @@ func (e *Editor) textColorPanel(c *ui.Context, x, y float32) {
 				label, fill = ColorName(name, true), pg.Highlights[name]
 			}
 			highlight := name
-			row("bg:"+name, label, t.Text, fill, style.Highlight == name, func() { e.Engine.SetTextColor(nil, &highlight) })
+			row("bg:"+name, label, t.Text, fill, style.Highlight == name, func() { applyColor(nil, &highlight) })
 		}
 	})
 	if panel.PressedOutside() && !e.colorPanelOpened {

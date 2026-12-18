@@ -43,7 +43,9 @@ func (a *App) openDocumentForView(sp *space.Space, rel, text string, preferSourc
 		return a.openConvertedAsync(sp, rel, text)
 	}
 	if !vault.IsWhiteboard(rel) || a.win == nil && a.runAsync == nil && !a.launch.deferTree {
-		return openDocument(sp, rel, text, preferSource)
+		d := openDocument(sp, rel, text, preferSource)
+		d.restoreReading(a.prefs)
+		return d
 	}
 	d := &document{space: sp, rel: rel, diskText: text, boardLoading: true, ed: editor.FromOwnedDocument(model.New())}
 	d.initLazyBaseline()

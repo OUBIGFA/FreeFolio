@@ -48,6 +48,7 @@ var agentWriteActions = map[string]bool{
 	"space.remove":     true,
 	"doc.create":       true,
 	"doc.edit":         true,
+	"doc.comments":     true,
 	"doc.organize":     true,
 	"doc.delete":       true,
 	"whiteboard.write": true,
@@ -79,6 +80,9 @@ func controlRequestID(action string, params json.RawMessage) (id, hash string, e
 	var fields map[string]any
 	if err := decodeParams(params, &fields); err != nil || fields == nil {
 		// Params that are not an object fail in the handler itself.
+		return "", "", nil
+	}
+	if fields["dryRun"] == true && action == "doc.edit" || action == "doc.comments" && fields["op"] == "list" {
 		return "", "", nil
 	}
 	raw, ok := fields["requestId"]

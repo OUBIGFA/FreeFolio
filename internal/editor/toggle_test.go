@@ -65,11 +65,11 @@ func TestSlashToggleAndClickFolds(t *testing.T) {
 		t.Fatal("a toggle's triangle always shows")
 	}
 	tt.ClickAt(bounds.X+f.rect.X+8, bounds.Y+f.rect.Y+8)
-	if !e.Doc.Blocks[1].Folded || e.Doc.HiddenBlocks()[e.Doc.Blocks[2].ID] == "" {
+	if !e.IsFolded(e.Doc.Blocks[1]) || e.HiddenBlocks()[e.Doc.Blocks[2].ID] == "" {
 		t.Fatal("clicking the triangle folds it")
 	}
 	tt.ClickAt(bounds.X+f.rect.X+8, bounds.Y+f.rect.Y+8)
-	if e.Doc.Blocks[1].Folded {
+	if e.IsFolded(e.Doc.Blocks[1]) {
 		t.Fatal("clicking again opens it")
 	}
 }

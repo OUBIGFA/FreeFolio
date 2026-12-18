@@ -271,3 +271,5 @@ adapts the annotation dictionaries and appearance streams in
 `crates/annot/src/create.rs` and `appearance.rs`. `internal/pdfedit/organize.go`
 adapts page-tree rebuilding, moves and reversal from `crates/organize/src/lib.rs`.
 FreeFolio uses Go, pdfcpu and the native MyGo reader.
+
+The December 18 editor, card, comment, diagram, math and media adaptations use the existing ArcMD MIT license. The [review](../references/upstream-review-2026-12-18.md) identifies the revision and features. OneBot also adapts [OpenCode reasoning variants](opencode/README.md#reasoning-options) under the existing MIT notice.

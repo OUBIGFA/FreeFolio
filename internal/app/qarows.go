@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/spacefs"
@@ -57,6 +58,8 @@ const (
 )
 
 type qaBlock struct {
+	diagram    *editor.DiagramPreview
+	showSource bool
 	kind       qaBlockKind
 	text       string
 	raw        string

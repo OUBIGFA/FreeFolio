@@ -395,3 +395,34 @@ func TestOneBotAnswerSelectionSpansParagraphs(t *testing.T) {
 		t.Fatalf("selection copied %q, want text from all three paragraphs", got)
 	}
 }
+
+func TestOneBotComposerReasoning(t *testing.T) {
+	a, tt := qaApp(t, &scripted{})
+	c := a.prefs.AI.Current()
+	m := c.CurrentModel()
+	m.Capabilities.Reasoning = agent.Supported
+	m.Capabilities.Efforts = []string{"low", "high"}
+	tt.SetSize(1120, 700)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyJ)
+	settle(tt)
+	if err := tt.Click("推理强度"); err != nil {
+		t.Fatal(err, tt.Texts())
+	}
+	if err := tt.ChooseMenuItem("高"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if got := a.qa.qaSettings().Parameters.Reasoning; got != "high" {
+		t.Fatal(got)
+	}
+	m.Capabilities.Efforts = []string{"low"}
+	if a.qa.qaSettings().Parameters.Reasoning != "" {
+		t.Fatal("stale effort")
+	}
+	m.Capabilities = agent.Capabilities{Reasoning: agent.Unsupported}
+	settle(tt)
+	if _, ok := tt.Find("推理强度"); ok {
+		t.Fatal("unsupported model shows reasoning")
+	}
+}

@@ -30,6 +30,23 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 	renaming := sess != nil && ob.isRenamingConversation(sess.id)
 	alreadyCleared := !hasTurns || sess.turns[len(sess.turns)-1].contextBreakAfter
 	iconButton(c, "onebot-menu", iconEllipsis, i18n.T("OneBot 菜单"), i18n.T("更多"), false).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+		p := ob.host.preferences()
+		m.Submenu(i18n.T("回答字号"), func(sub *ui.Menu) {
+			for _, size := range []int{12, 14, 16, 18, 20, 24} {
+				if sub.Item(fmt.Sprint(size)).Radio(p.AnswerSize == size || size == 14 && p.AnswerSize == 0).Chosen() {
+					p.AnswerSize = size
+					ob.host.savePrefs()
+				}
+			}
+		})
+		if m.Item(i18n.T("自动跟随回答滚动")).Checked(!p.NoFollowAnswer).Chosen() {
+			p.NoFollowAnswer = !p.NoFollowAnswer
+			ob.host.savePrefs()
+		}
+		if m.Item(i18n.T("按 Ctrl+Enter 发送")).Checked(p.SendWithCtrl).Chosen() {
+			p.SendWithCtrl = !p.SendWithCtrl
+			ob.host.savePrefs()
+		}
 		if m.Item(i18n.T("OneBot 设置")).Chosen() {
 			ob.host.openSettings(tabAI)
 		}
@@ -272,7 +289,11 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					ob.mentionOpen = false
 					return true
 				}
-				if key.Key != ui.KeyEnter || key.Mods != 0 {
+				sendMods := ui.Modifiers(0)
+				if ob.host.preferences().SendWithCtrl {
+					sendMods = ui.Cmd
+				}
+				if key.Key != ui.KeyEnter || key.Mods != sendMods {
 					return false
 				}
 				ob.input = key.Text()
@@ -355,6 +376,10 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 						ob.editOptionsOpen = true
 					}
 				})
+				sendLabel, queueLabel := i18n.T("发送 (Enter)"), i18n.T("加入发送队列 (Enter)")
+				if ob.host.preferences().SendWithCtrl {
+					sendLabel, queueLabel = i18n.T("发送 (Ctrl+Enter)"), i18n.T("加入发送队列 (Ctrl+Enter)")
+				}
 				busy := s.running()
 				if task := ob.editTask; task != nil && (task.Running || task.Applying) {
 					busy = true
@@ -381,6 +406,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					ob.mentionOpen = false
 				}
 				ob.oneBotCompactModel(c)
+				ob.reasoningMenu(c)
 				ui.Spacer(c).MinWidth(0)
 				ob.oneBotContextMeter(c, s, busy, ctxCleared)
 				hasDraft := strings.TrimSpace(ob.input) != "" || (!ob.editMode && (len(ob.attachments) > 0 || len(ob.quotes) > 0))
@@ -393,10 +419,10 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 						}
 					}
 				} else if busy && hasDraft && !ob.editMode {
-					if qaRoundButton(c, "qa-queue-send", iconArrowUp, i18n.T("加入发送队列 (Enter)"), false).Clicked() {
+					if qaRoundButton(c, "qa-queue-send", iconArrowUp, queueLabel, false).Clicked() {
 						ob.askQA()
 					}
-				} else if qaRoundButton(c, "qa-send", iconArrowUp, i18n.T("发送 (Enter)"), !hasDraft).Clicked() {
+				} else if qaRoundButton(c, "qa-send", iconArrowUp, sendLabel, !hasDraft).Clicked() {
 					ob.askQA()
 				}
 			})
@@ -623,32 +649,6 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 						}
 					})
 				})
-
-				if activeConn != nil {
-					if m := activeConn.CurrentModel(); m != nil && m.Capabilities.Reasoning == agent.Supported {
-						ui.Box(c.Key("r-sep")).Height(1).Background(t.Border.Alpha(0.7))
-						ui.Row(c.Key("reasoning-row")).AlignItems(ui.Center).Gap(8).Children(func() {
-							ui.Text(c, i18n.T("推理强度")).FontSize(12).TextColor(t.TextMuted).Grow(1)
-							values := []string{"", "off", "low", "medium", "high"}
-							if len(m.Capabilities.Efforts) > 0 {
-								values = append([]string{"", "off"}, m.Capabilities.Efforts...)
-							}
-							if !slices.Contains(values, activeConn.Parameters.Reasoning) {
-								values = append(values, activeConn.Parameters.Reasoning)
-							}
-							labels := make([]string, len(values))
-							for i, v := range values {
-								labels[i] = reasoningLabel(v)
-							}
-							current := reasoningLabel(activeConn.Parameters.Reasoning)
-							chrome.Select(c.Key("picker-reasoning"), &current, labels).Width(116).Height(26).FontSize(12).Label(i18n.T("推理强度"))
-							if i := slices.Index(labels, current); i >= 0 && values[i] != activeConn.Parameters.Reasoning {
-								activeConn.Parameters.Reasoning = values[i]
-								ob.host.savePrefs()
-							}
-						})
-					}
-				}
 
 				ui.Box(c.Key("f-sep")).Height(1).Background(t.Border.Alpha(0.7))
 				if quietOneBotAction(c, "manage-providers", i18n.T("管理供应商")).WidthPercent(100).Clicked() {
@@ -904,4 +904,50 @@ func (ob *qaState) oneBotReplyText(c *ui.Context, task *oneBotTask, candidate *o
 	for i := range candidate.preview.view.blocks {
 		ob.qaAnswerBlock(c.Key(i), task.SpaceID, session, &candidate.preview, &candidate.preview.view.blocks[i])
 	}
+}
+
+func reasoningLevels(conn *prefs.AIConnection) []string {
+	if conn == nil {
+		return nil
+	}
+	m := conn.CurrentModel()
+	if m == nil || !m.Enabled || conn.GenerationOnly(m.ID) {
+		return nil
+	}
+	return agent.ReasoningChoices(conn.ProtocolFor(m.ID), conn.Vendor, m.ID, m.Capabilities)
+}
+func (ob *qaState) reasoningMenu(c *ui.Context) {
+	conn := ob.host.preferences().AI.Current()
+	levels := reasoningLevels(conn)
+	if len(levels) < 2 {
+		return
+	}
+	current := conn.Parameters.Reasoning
+	if current == "none" {
+		current = "off"
+	}
+	if !slices.Contains(levels, current) {
+		current = ""
+	}
+	b := ui.ButtonBase(c.Key("onebot-reasoning")).Height(26).PaddingX(6).Gap(4).AlignItems(ui.Center).Radius(controlRadius).Shrink(0).Focusable().KeepFocus().Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("推理强度")).Tooltip(i18n.T("推理强度"))
+	if b.Hovered() {
+		b.Background(hoverFill(c.Theme()))
+	}
+	label := reasoningLabel(current)
+	if current == "" {
+		label = i18n.T("推理强度")
+	}
+	b.Children(func() {
+		ui.Text(c, label).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
+		ui.Icon(c, iconChevronDown).FontSize(10).TextColor(c.Theme().TextMuted)
+	})
+	b.Menu(func(m *ui.Menu) {
+		for _, v := range levels {
+			if m.Item(reasoningLabel(v)).Radio(current == v).Chosen() {
+				conn.Parameters.Reasoning = v
+				conn.Parameters.ThinkingBudget = 0
+				ob.host.savePrefs()
+			}
+		}
+	})
 }

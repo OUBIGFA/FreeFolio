@@ -87,7 +87,7 @@ func buildAppPropsXML() []byte {
 	return buf.Bytes()
 }
 
-func buildStylesXML(pal Palette) []byte {
+func buildStylesXML(pal Palette, latinFont string) []byte {
 	textHex := hexRGB(pal.Text)
 	mutedHex := hexRGB(pal.TextMuted)
 	accentHex := hexRGB(pal.Accent)
@@ -215,6 +215,9 @@ func buildStylesXML(pal Palette) []byte {
 	buf.WriteString(`</w:style>`)
 
 	buf.WriteString(`</w:styles>`)
+	if latinFont != "" {
+		return bytes.ReplaceAll(buf.Bytes(), []byte(`w:ascii="Calibri" w:hAnsi="Calibri"`), []byte(fmt.Sprintf(`w:ascii="%s" w:hAnsi="%s"`, xmlEscape(latinFont), xmlEscape(latinFont))))
+	}
 	return buf.Bytes()
 }
 

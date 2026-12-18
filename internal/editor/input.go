@@ -355,6 +355,38 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 	if e.slashKeys(ev) || e.wikiKeys(ev) || e.completeKeys(ev) {
 		return true
 	}
+	if !e.ReadOnly && e.mark == nil {
+		if mods == ui.Alt && (key == ui.KeyUp || key == ui.KeyDown) {
+			delta := -1
+			if key == ui.KeyDown {
+				delta = 1
+			}
+			if e.Engine.MoveLines(delta) {
+				e.sync()
+				e.reveal = true
+			}
+			return true
+		}
+		if e.calc.open && (key == ui.KeyTab || key == ui.KeyEnter || key == ui.KeyEscape) {
+			e.watchCalc()
+			if e.calc.open {
+				if key == ui.KeyEscape {
+					l := e.LeafAt(e.Caret)
+					s := l.Block.Text()
+					e.calc.dismissedSig = l.Block.ID + ":" + s[document.ByteOffset(s, e.calc.exprStart-l.Start):document.ByteOffset(s, e.Caret-l.Start)]
+					e.calc.open = false
+					return true
+				}
+				if key == ui.KeyEnter && mods == 0 && e.calc.hasEquals || key == ui.KeyTab && mods & ^ui.Shift == 0 && e.LeafAt(e.Caret).Block.Kind != "cell" {
+					if key == ui.KeyTab && e.tabOutPair() {
+						return true
+					}
+					e.acceptCalc(mods == ui.Shift)
+					return true
+				}
+			}
+		}
+	}
 	if e.blockKeys(ev, write) {
 		return true
 	}
@@ -579,7 +611,7 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		return true
 	case ui.KeyTab:
 		if !shift && mods == 0 && e.Anchor == e.Caret && !e.ReadOnly {
-			if e.exitInlineMath() || e.tabOutPair() || e.exitDisplayMath() || e.exitMermaid() {
+			if e.exitInlineMath() || e.exitFilledInline() || e.tabOutPair() || e.exitDisplayMath() || e.exitMermaid() {
 				e.vertical = false
 				return true
 			}

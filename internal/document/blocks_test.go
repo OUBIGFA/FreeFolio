@@ -125,7 +125,7 @@ func TestToggleFoldsItsContent(t *testing.T) {
 		t.Fatal("a toggle always folds")
 	}
 	e.ToggleFold(toggle.ID)
-	hidden := e.Doc.HiddenBlocks()
+	hidden := e.HiddenBlocks()
 	if hidden[inner.ID] != toggle.ID || hidden[after.ID] != "" {
 		t.Fatal("a folded toggle hides what is indented under it", hidden)
 	}
@@ -134,7 +134,7 @@ func TestToggleFoldsItsContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	back, err := Decode(s)
-	if err != nil || !back.Blocks[0].Folded || back.Blocks[0].Kind != "toggle" {
+	if err != nil || back.Blocks[0].Folded || back.Blocks[0].Kind != "toggle" {
 		t.Fatal("round trip", err)
 	}
 	if _, err := Decode(strings.Replace(s, fmt.Sprintf(`"version": %d`, CurrentVersion), `"version": 7`, 1)); err == nil {

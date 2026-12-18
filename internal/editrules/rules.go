@@ -25,7 +25,7 @@ var bracketPairs = map[string][2]string{
 }
 
 func CloserMatches(close, typed string) bool {
-	if close == typed {
+	if close == typed || close == "”" && typed == "“" || close == "’" && typed == "‘" {
 		return true
 	}
 	return (close == "”" && typed == "\"") || (close == "’" && typed == "'")

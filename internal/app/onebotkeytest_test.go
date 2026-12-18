@@ -129,6 +129,8 @@ func TestOneBotMediaKeyUsesOnlyImageEndpoint(t *testing.T) {
 // The reasoning effort is a select of named levels, the default first.
 func TestOneBotReasoningSelect(t *testing.T) {
 	a, tt, _ := keyTestApp(t)
+	a.prefs.AI.Current().CurrentModel().Capabilities.Efforts = []string{"low", "high"}
+	tt.Frame()
 	if err := tt.Click("生成参数"); err != nil {
 		t.Fatal(err)
 	}

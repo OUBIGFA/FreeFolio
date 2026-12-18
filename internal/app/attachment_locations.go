@@ -19,6 +19,23 @@ import (
 
 // attachmentFeature owns linked files, image downloads and the user's choice of storage.
 type attachmentFeature struct{ host attachmentHost }
+
+// Open familiar document and media types via their registered viewer. Unknown
+// formats, executables and shortcuts are located in the file manager instead.
+func openLinkedFile(file string, reveal func(string)) {
+	if reveal != nil {
+		reveal(file)
+		return
+	}
+	switch strings.ToLower(filepath.Ext(file)) {
+	case ".txt", ".csv", ".tsv", ".rtf", ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub", ".zip", ".7z", ".rar",
+		".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg", ".mp4", ".mov", ".mkv", ".webm":
+		mygo.Shell.OpenPath(file)
+	default:
+		mygo.Shell.ShowItemInFolder(file)
+	}
+}
+
 type attachmentHost interface {
 	activeDocument() *document
 	residentDocument(id, rel string) *document
@@ -28,6 +45,7 @@ type attachmentHost interface {
 	savePrefs()
 	withDocument(*document, func())
 	placeImages([]*model.Block, int)
+	insertImages([]string, int)
 	persistAttachmentLocations(*space.Space) error
 	attachmentLocationChanged(*space.Space)
 	setAttachmentsFolder(*space.Space, string)
@@ -179,13 +197,23 @@ func acceptsAttachments(d *document) bool {
 	return d != nil && d.ed != nil && d.loadErr == nil && !d.ed.ReadOnly && !d.source && (vault.IsMarkdown(d.rel) || d.isArcmd()) && !d.isDatabase() && !d.isWhiteboard()
 }
 
-func (a *attachmentFeature) pickOriginalFiles(d *document) {
+func (a *attachmentFeature) pickFiles(d *document, copyFiles bool) {
+	title := i18n.T("引用原位置的文件")
+	if copyFiles {
+		title = i18n.T("插入附件")
+	}
 	if !acceptsAttachments(d) {
 		return
 	}
 	done := func(paths []string) {
 		if a.host.activeDocument() == d || a.host.residentDocument(d.space.ID, d.rel) == d {
-			a.host.withDocument(d, func() { a.insertOriginalFiles(d, paths, -1) })
+			a.host.withDocument(d, func() {
+				if copyFiles {
+					a.host.insertImages(paths, -1)
+				} else {
+					a.insertOriginalFiles(d, paths, -1)
+				}
+			})
 		}
 	}
 	if a.host.filePicker() != nil {
@@ -197,7 +225,7 @@ func (a *attachmentFeature) pickOriginalFiles(d *document) {
 		return
 	}
 	go func() {
-		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("引用原位置的文件"), Multiple: true})
+		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: title, Multiple: true})
 		if err == nil && len(paths) > 0 {
 			win.Update(func() { done(paths) })
 		}
@@ -254,8 +282,11 @@ func (a *attachmentFeature) attachmentCommands(m *ui.Menu, d *document) {
 	if !acceptsAttachments(d) {
 		return
 	}
+	if m.Item(i18n.T("插入附件")).Chosen() {
+		a.pickFiles(d, true)
+	}
 	if m.Item(i18n.T("引用原位置的文件")).Chosen() {
-		a.pickOriginalFiles(d)
+		a.pickFiles(d, false)
 	}
 	if m.Item(i18n.T("拖入时引用原文件")).Checked(a.host.preferences().Files.LinkOnDrop).Chosen() {
 		a.host.preferences().Files.LinkOnDrop = !a.host.preferences().Files.LinkOnDrop

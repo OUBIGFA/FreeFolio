@@ -84,6 +84,7 @@ type flatPDFOutline struct {
 
 // PDFOptions configures PDFView rendering and host callbacks.
 type PDFOptions struct {
+	Excerpt     func(page, rotation int, rect ui.Rect)
 	Theme       *ui.Theme
 	Page        Page
 	Title       string
@@ -937,7 +938,16 @@ func PDFView(c *ui.Context, v *PDFViewer, opts PDFOptions) ui.Element {
 				scroll.Children(func() {
 					canvas := ui.Box(c.Key("pdf-canvas")).Size(maxContentW, max(availH, v.totalContent)).Shrink(0)
 					if v.Annotating() && opts.SaveMarks != nil && !opts.Saving {
-						canvas.Cursor(ui.CursorCrosshair).HandleInput(v.markupInput)
+						canvas.Cursor(ui.CursorCrosshair).HandleInput(func(ev ui.InputEvent) bool {
+							handled := v.markupInput(ev)
+							if clip := v.markup.clip; clip != nil {
+								v.markup.clip = nil
+								if opts.Excerpt != nil {
+									opts.Excerpt(clip.Page-1, clip.Turn, excerptBounds(clip))
+								}
+							}
+							return handled
+						})
 					}
 					if canvas.Pressed() && !v.FindOpen && !v.PageInputOpen {
 						scroll.Focus(ui.FocusOptions{PreventScroll: true})

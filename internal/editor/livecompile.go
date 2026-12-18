@@ -14,6 +14,7 @@ import (
 // smartRollback remembers the most recent automatic typography or inline
 // Markdown compilation so an immediate Backspace restores the literal text.
 type smartRollback struct {
+	literalStyle document.Style
 	prevComments []document.InlineComment
 	rev          uint64
 	blockID      string
@@ -524,23 +525,16 @@ func (e *Editor) rollbackSmartInput() bool {
 	e.smartBack = smartRollback{}
 	rep := ui.TextInputRange{Start: sb.start, End: sb.end}
 	e.shiftPairs(rep, document.Len(sb.literal))
-	if sb.clearMark == "comment" {
+	if sb.clearMark != "" {
 		runs := l.Block.Runs
-		a, z := sb.start-l.Start, sb.end-l.Start
-		total := l.End - l.Start
-		plain := document.Style{}
-		nextRuns := append(append(document.SliceRuns(runs, 0, a), document.Run{Text: sb.literal, Style: plain}), document.SliceRuns(runs, z, total)...)
+		plain := document.Run{Text: sb.literal, Style: sb.literalStyle}
+		nextRuns := append(append(document.SliceRuns(runs, 0, sb.start-l.Start), plain), document.SliceRuns(runs, sb.end-l.Start, l.End-l.Start)...)
 		pos := sb.restoreCaret
-		e.Engine.ReplaceBlockRunsAndComments(l.Block.ID, nextRuns, sb.prevComments, pos, pos, plain, true)
-		e.sync()
-	} else if sb.clearMark != "" {
-		runs := l.Block.Runs
-		a, z := sb.start-l.Start, sb.end-l.Start
-		total := l.End - l.Start
-		plain := document.Style{}
-		nextRuns := append(append(document.SliceRuns(runs, 0, a), document.Run{Text: sb.literal, Style: plain}), document.SliceRuns(runs, z, total)...)
-		pos := sb.restoreCaret
-		e.Engine.ReplaceBlockRuns(l.Block.ID, nextRuns, pos, pos, plain, true)
+		if sb.clearMark == "comment" || sb.prevComments != nil {
+			e.Engine.ReplaceBlockRunsAndComments(l.Block.ID, nextRuns, sb.prevComments, pos, pos, sb.literalStyle, true)
+		} else {
+			e.Engine.ReplaceBlockRuns(l.Block.ID, nextRuns, pos, pos, sb.literalStyle, true)
+		}
 		e.sync()
 	} else {
 		e.Buffer.ReplaceText(&rep, sb.literal)

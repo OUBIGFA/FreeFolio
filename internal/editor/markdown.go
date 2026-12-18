@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"html"
 	"math"
 	"path"
@@ -74,7 +75,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 		result.ImportSource = source
 	}
 
-	text, rawFM, fm, icon, cover, coverY, goal := splitFrontmatter(source)
+	text, rawFM, fm, icon, cover, coverY, goal, headingNumbering, listNumbering := splitFrontmatter(source)
 	result.Frontmatter = fm
 	result.Icon = icon
 	result.Cover = cover
@@ -82,9 +83,10 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 		result.CoverY = coverY
 	}
 	result.Goal = goal
+	result.HeadingNumbering, result.ListNumbering = headingNumbering, listNumbering
 
-	parsed := parser.New(markdownExtensions)
-	parsed.Set(text)
+	originalText := text
+	parsed, text, edits := parseMarkdownWithBracketMathGuard(text)
 
 	nextID := func() string {
 		if forSearch {
@@ -174,6 +176,13 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 				}
 				if context != "" {
 					b.Kind = context
+					if (context == "bullet" || context == "numbered") && index == parent+1 {
+						marker := strings.TrimSpace(text[node.Start:node.End])
+						prefix := text[parsed.Block(parent).Start:node.Start]
+						if (marker == "[ ]" || marker == "[x]" || marker == "[X]") && !strings.ContainsAny(prefix, "\r\n") {
+							b.Kind, b.Checked, b.Runs = "task", marker != "[ ]", nil
+						}
+					}
 				}
 				if node.Kind == parser.Heading {
 					b.Kind, b.Level = "heading", node.Level
@@ -207,7 +216,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 						children = children[1:]
 					}
 				}
-				out = append(out, children...)
+				out = append(out, quotedBlocks(children, b.ID, depth)...)
 				if !forSearch && parent == 0 && len(out) > startCount {
 					if resolvedEnd, ok := resolveContainerSpanEnd(parsed, index, node.End); ok {
 						for k := startCount; k < len(out); k++ {
@@ -243,6 +252,11 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 					// The last source item can be empty and therefore absent from out.
 					tailItem = document.ListPlacement{Depth: d, Item: it.Next == item+1}
 					children := blocks(item, itemKind, d)
+					for j, child := range children {
+						if j > 0 && child.Kind == "math" {
+							child.Indent = max(child.Indent, min(12, d+1))
+						}
+					}
 					if firstListItem && itemKind == "numbered" && len(children) > 0 && children[0].Kind == "numbered" && node.Number > 1 {
 						children[0].Start = node.Number
 					}
@@ -259,7 +273,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 					}
 					for _, child := range children {
 						if child.Kind == "task" && child.Indent == d {
-							child.Checked = it.Task == parser.Checked
+							child.Checked = child.Checked || it.Task == parser.Checked
 						}
 					}
 					out = append(out, children...)
@@ -391,7 +405,18 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 	}
 
 	rawBlocks := footnotesLast(blocks(0, "", 0))
-	structured, chunks := buildStructuredBlocks(rawBlocks, topSpans, text, forSearch, explicitLeft)
+	if len(edits) > 0 {
+		for i := range topSpans {
+			sp := &topSpans[i]
+			if sp.start >= 0 {
+				sp.start = mapBracketGuardOrigOffset(sp.start, edits)
+			}
+			if sp.end >= 0 {
+				sp.end = mapBracketGuardOrigOffset(sp.end, edits)
+			}
+		}
+	}
+	structured, chunks := buildStructuredBlocks(rawBlocks, topSpans, originalText, forSearch, explicitLeft)
 	result.Blocks = structured
 	if len(result.Blocks) == 0 {
 		result.Blocks = []*document.Block{document.NewBlock("paragraph", strings.TrimRight(text, "\r\n"))}
@@ -528,9 +553,9 @@ func buildStructuredBlocks(blocks []*document.Block, spans []rawSpan, text strin
 	return blocks, chunks
 }
 
-func splitFrontmatter(source string) (body, rawFM, userFM, icon, cover string, coverY float64, goal int) {
+func splitFrontmatter(source string) (body, rawFM, userFM, icon, cover string, coverY float64, goal int, headingNumbering, listNumbering bool) {
 	if !strings.HasPrefix(source, "---\n") && !strings.HasPrefix(source, "---\r\n") {
-		return source, "", "", "", "", 0, 0
+		return source, "", "", "", "", 0, 0, false, false
 	}
 	lines := strings.SplitAfter(source, "\n")
 	end := len(lines[0])
@@ -546,7 +571,7 @@ func splitFrontmatter(source string) (body, rawFM, userFM, icon, cover string, c
 		fmLines = append(fmLines, strings.TrimRight(line, "\r\n"))
 	}
 	if !closed {
-		return source, "", "", "", "", 0, 0
+		return source, "", "", "", "", 0, 0, false, false
 	}
 	rawFM = strings.TrimRight(source[:end], "\r\n")
 	body = source[end:]
@@ -594,7 +619,22 @@ func splitFrontmatter(source string) (body, rawFM, userFM, icon, cover string, c
 		coverY = parsedCoverY
 	}
 	userFM = strings.TrimRight(strings.Join(kept, "\n"), "\r\n")
-	return body, rawFM, userFM, icon, cover, coverY, goal
+	if strings.Contains(userFM, document.HeadingNumberingKey) || strings.Contains(userFM, document.ListNumberingKey) {
+		metadata, _, _, _ := database.SplitFrontmatter("---\n" + userFM + "\n---")
+		var hasHeadings, hasLists bool
+		headingNumbering, hasHeadings = metadata.Bool(document.HeadingNumberingKey)
+		listNumbering, hasLists = metadata.Bool(document.ListNumberingKey)
+		if hasHeadings {
+			metadata.DeleteKeepingComments(document.HeadingNumberingKey)
+		}
+		if hasLists {
+			metadata.DeleteKeepingComments(document.ListNumberingKey)
+		}
+		if hasHeadings || hasLists {
+			userFM = metadata.Format()
+		}
+	}
+	return body, rawFM, userFM, icon, cover, coverY, goal, headingNumbering, listNumbering
 }
 
 func unquoteYAMLScalar(s string) string {
@@ -643,10 +683,17 @@ func exportFrontmatter(doc *document.Document) string {
 	if strings.TrimSpace(doc.Frontmatter) != "" {
 		lines = append(lines, strings.TrimRight(doc.Frontmatter, "\r\n"))
 	}
-	if len(lines) == 0 {
-		return ""
+	var fm string
+	if len(lines) > 0 {
+		fm = "---\n" + strings.Join(lines, "\n") + "\n---"
 	}
-	return "---\n" + strings.Join(lines, "\n") + "\n---"
+	if doc.HeadingNumbering || strings.Contains(doc.Frontmatter, document.HeadingNumberingKey) {
+		fm = strings.TrimRight(updateNumberingMarkdown(fm, document.HeadingNumberingKey, doc.HeadingNumbering), "\r\n")
+	}
+	if doc.ListNumbering || strings.Contains(doc.Frontmatter, document.ListNumberingKey) {
+		fm = strings.TrimRight(updateNumberingMarkdown(fm, document.ListNumberingKey, doc.ListNumbering), "\r\n")
+	}
+	return fm
 }
 
 func parseMarkdownImageAlt(alt string) (string, float32) {
@@ -1403,6 +1450,15 @@ func importBlockInlines(parsed *parser.Document, index int, base document.Style,
 
 // importResolvedBlockInlines reuses the AST already inspected for image blocks.
 func importResolvedBlockInlines(parsed *parser.Document, index int, in []parser.Inline, base document.Style, hardBreak string) ([]document.Run, []document.InlineComment) {
+	if needsFalseBracketMathRescue(in, parsed.Source()) {
+		if fixed, ok := rewriteFalseBracketMath(blockInlineSource(parsed, index)); ok {
+			if reparsed, _, ok := reparseBlockInlineSource(fixed, in); ok {
+				in = reparsed
+			} else if repaired, ok := spliceRescuedBracketMath(in, parsed.Source()); ok {
+				in = repaired
+			}
+		}
+	}
 	if !needsDollarMathRescue(in) {
 		return importRunsAndCommentsWithBreak(in, base, hardBreak)
 	}
@@ -2022,7 +2078,7 @@ func exportFreshMarkdown(doc *document.Document) string {
 func exportWithSourceChunks(doc *document.Document, orig parsedMarkdown, buckets map[uint64][]int) string {
 	var fm string
 	if doc.Frontmatter == orig.doc.Frontmatter && doc.Icon == orig.doc.Icon &&
-		doc.Cover == orig.doc.Cover && doc.CoverY == orig.doc.CoverY && doc.Goal == orig.doc.Goal {
+		doc.Cover == orig.doc.Cover && doc.CoverY == orig.doc.CoverY && doc.Goal == orig.doc.Goal && doc.HeadingNumbering == orig.doc.HeadingNumbering && doc.ListNumbering == orig.doc.ListNumbering {
 		fm = orig.rawFrontmatter
 	} else {
 		fm = exportFrontmatter(doc)
@@ -2311,6 +2367,9 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 		if align != "" {
 			text = `<div align="` + align + "\">\n\n" + text + "\n\n</div>"
 		}
+	case "blockquote":
+		body := strings.TrimSuffix(renderMarkdownBlockList(b.Children), "\n")
+		text = "> " + strings.ReplaceAll(body, "\n", "\n> ")
 	case "callout":
 		prefix := ""
 		if b.Emoji != "" || align != "" {
@@ -2461,7 +2520,7 @@ func isSimpleMarkdownTable(b *document.Block) bool {
 	head := b.Children[0].Children
 	for r, row := range b.Children {
 		for c, cell := range row.Children {
-			if cell.ColSpan > 1 || cell.RowSpan > 1 || cell.Background != "" {
+			if cell.ColSpan > 1 || cell.RowSpan > 1 || cell.VAlign != "" || cell.Background != "" {
 				return false
 			}
 			for _, cm := range cell.Comments {
@@ -2541,6 +2600,9 @@ func exportRichHTMLTable(b *document.Block) string {
 			}
 			if a := normCellAlign(cell.Align); a != "" {
 				attrs = append(attrs, `align="`+a+`"`)
+			}
+			if va := normCellVAlign(cell.VAlign); va != "" {
+				attrs = append(attrs, `valign="`+va+`"`)
 			}
 			if cell.Background != "" {
 				if hex := cellFillHex[cell.Background]; hex != "" {
@@ -3598,7 +3660,7 @@ func stripTags(s string) string {
 
 func sameDocumentSemantics(a, b *document.Document) bool {
 	if a.Icon != b.Icon || a.Cover != b.Cover || a.CoverY != b.CoverY ||
-		a.Goal != b.Goal || a.Frontmatter != b.Frontmatter {
+		a.HeadingNumbering != b.HeadingNumbering || a.ListNumbering != b.ListNumbering || a.Goal != b.Goal || a.Frontmatter != b.Frontmatter {
 		return false
 	}
 	return sameBlockSliceSemantics(a.Blocks, b.Blocks)
@@ -3619,7 +3681,7 @@ func sameBlockSliceSemantics(a, b []*document.Block) bool {
 func sameBlockSemantics(a, b *document.Block) bool {
 	if a.Kind != b.Kind || a.Level != b.Level || a.Indent != b.Indent ||
 		a.Checked != b.Checked || a.Language != b.Language || a.URL != b.URL ||
-		semanticAlign(a) != semanticAlign(b) ||
+		semanticAlign(a) != semanticAlign(b) || a.VAlign != b.VAlign ||
 		a.Color != b.Color || a.Emoji != b.Emoji ||
 		a.Background != b.Background || a.ColSpan != b.ColSpan || a.RowSpan != b.RowSpan ||
 		a.ImageWidth != b.ImageWidth || a.NoteLabel != b.NoteLabel {
@@ -3922,4 +3984,83 @@ func parseBlockBackground(el *xhtml.Node) string {
 		raw = props["background"]
 	}
 	return matchBackgroundCSS(raw)
+}
+
+func updateNumberingMarkdown(source, key string, enabled bool) string {
+	if enabled && (strings.HasPrefix(source, "\n") || strings.HasPrefix(source, "\r\n")) {
+		// Reserve the blank separator consumed by SplitFrontmatter, so removing
+		// this new frontmatter later restores all the body's leading blank lines.
+		source = source[:strings.IndexByte(source, '\n')+1] + source
+	}
+	return database.ApplyFrontmatter(source, func(fm *database.FrontmatterDoc) {
+		if _, valid := fm.Bool(key); !enabled && !valid {
+			return // Preserve an unrecognized value until numbering is enabled.
+		}
+		fm.DeleteKeepingComments(key)
+		if enabled {
+			fm.Set(key, database.FMValue{Kind: database.FMBool, Bool: true})
+		}
+	})
+}
+
+func quotedBlocks(children []*document.Block, id string, indent int) []*document.Block {
+	if slices.ContainsFunc(children, func(b *document.Block) bool { return isList(b.Kind) || b.Kind == "blockquote" }) {
+		for _, child := range children {
+			child.Indent = max(0, child.Indent-indent)
+		}
+		return []*document.Block{{ID: id, Kind: "blockquote", Indent: indent, Children: children}}
+	}
+	for _, child := range children {
+		if child.Kind == "paragraph" {
+			child.Kind = "quote"
+		}
+	}
+	return children
+}
+
+func normCellVAlign(v string) string {
+	switch v {
+	case "middle", "bottom":
+		return v
+	default:
+		return ""
+	}
+}
+
+func reparseBlockInlineSource(raw string, baseline []parser.Inline) ([]parser.Inline, string, bool) {
+	sub := parser.New(markdownExtensions)
+	sub.Set("<span></span>" + raw)
+	paraIdx := -1
+	count := 0
+	for idx := range sub.Children(0) {
+		count++
+		if sub.Block(idx).Kind == parser.Paragraph {
+			paraIdx = idx
+		}
+	}
+	if count != 1 || paraIdx < 0 {
+		return nil, "", false
+	}
+	subIn := stripSyntheticSpanPrefix(slices.Clone(sub.Inlines(paraIdx)))
+	if countLinksAndImages(subIn) < countLinksAndImages(baseline) {
+		return nil, "", false
+	}
+	return subIn, sub.Source(), true
+}
+
+func stripSyntheticSpanPrefix(in []parser.Inline) []parser.Inline {
+	if len(in) >= 2 &&
+		in[0].Kind == parser.HTML && in[0].Text == "<span>" && in[0].Next == 1 &&
+		in[1].Kind == parser.HTML && in[1].Text == "</span>" && in[1].Next == 2 {
+		out := make([]parser.Inline, len(in)-2)
+		for i := range out {
+			item := in[i+2]
+			if item.Next >= 2 {
+				item.Next -= 2
+			}
+			out[i] = item
+		}
+		return out
+	}
+	return in
 }

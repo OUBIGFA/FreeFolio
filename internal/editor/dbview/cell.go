@@ -242,8 +242,10 @@ func cellViewStyled(
 				if !wrap {
 					el.SingleLine()
 				}
-				if box.Hovered() || focused {
-					btn := ui.Box(c.Key("open-url")).Size(22, 22).Radius(8).Center().Cursor(ui.CursorPointer).
+				if !box.Hovered() && !focused {
+					ui.Box(c.Key("open-url-space")).Size(22, 22).Shrink(0)
+				} else {
+					btn := ui.Box(c.Key("open-url")).Size(22, 22).Shrink(0).Radius(8).Center().Cursor(ui.CursorPointer).
 						Role(ui.RoleButton).Label(i18n.T("打开链接")).Tooltip(u)
 					if btn.Hovered() {
 						btn.Background(pal.Surface)

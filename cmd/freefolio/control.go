@@ -19,6 +19,7 @@ import (
 
 const cliUsage = `Usage:
   freefolio [file.md ...]                  Open FreeFolio desktop app
+  freefolio schema                          List command parameters as JSON
   freefolio status [-json]                 Show FreeFolio status and active Space
   freefolio space <subcommand> [flags]     Manage Spaces (list, create, switch, update, remove)
   freefolio doc <subcommand> [flags]       Manage documents (list, search, read, create, daily, edit, organize, delete, trash-list, restore)
@@ -41,6 +42,9 @@ func dispatchCLI(args []string, cfg app.Config, stdin io.Reader, stdout, stderr 
 		return 0, false
 	}
 	switch args[0] {
+	case "schema":
+		writeJSON(stdout, agentmcp.Tools())
+		return 0, true
 	case "clipper":
 		return runClipperCLI(args[1:], cfg, stdout, stderr), true
 	case "ask":
@@ -513,6 +517,7 @@ func runDoc(args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Wr
 
 	case "edit", "write", "append", "prepend", "patch":
 		fs := flag.NewFlagSet("doc edit", flag.ContinueOnError)
+		dryRun := fs.Bool("dry-run", false, "Preview the result without writing")
 		fs.SetOutput(stderr)
 		spaceArg := fs.String("space", "", "Space name or ID")
 		docPath := fs.String("path", "", "Document relative path")
@@ -576,11 +581,15 @@ func runDoc(args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Wr
 			}
 			params["frontmatter"] = fm
 		}
+		if *dryRun {
+			params["dryRun"] = true
+		}
 		return execAndPrint(cfg, "doc.edit", params, *asJSON, stdout, stderr)
 
 	case "organize", "open", "mkdir", "rename", "move", "pin", "unpin", "favorite", "unfavorite":
 		fs := flag.NewFlagSet("doc organize", flag.ContinueOnError)
 		fs.SetOutput(stderr)
+		mode := fs.String("mode", "", "rich, source or split for open")
 		spaceArg := fs.String("space", "", "Source Space name or ID")
 		defaultOp := ""
 		if sub != "organize" {
@@ -602,8 +611,8 @@ func runDoc(args []string, cfg app.Config, stdin io.Reader, stdout, stderr io.Wr
 			}
 		}
 		return execAndPrint(cfg, "doc.organize", map[string]any{
-			"space":   *spaceArg,
-			"op":      *op,
+			"space": *spaceArg,
+			"op":    *op, "mode": *mode,
 			"path":    *docPath,
 			"newName": *newName,
 			"toSpace": *toSpace,

@@ -105,10 +105,13 @@ func (e *Engine) TryEdit(change func() error) (err error) {
 	if SameDocument(before.Doc, e.Doc) {
 		return nil
 	}
-	e.recordUndo(historyEntry{state: before})
+	id := e.recordUndo(historyEntry{state: before})
 	e.version++
 	e.revision++
 	e.recordPublished()
+	if e.hasTxListeners() {
+		e.emitTx(TxEvent{Kind: TxCommit, HistoryID: id, BeforeRevision: revision, AfterRevision: e.revision, BeforeVersion: version, AfterVersion: e.version, BeforeDoc: before.Doc, AfterDoc: e.Doc.Clone()})
+	}
 	return nil
 }
 

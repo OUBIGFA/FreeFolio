@@ -320,6 +320,9 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 			body["temperature"] = *s.Parameters.Temperature
 		}
 		if s.Parameters.Reasoning != "" && s.Parameters.Reasoning != "off" {
+			if s.Parameters.Reasoning == "on" && s.Parameters.ThinkingBudget == 0 {
+				s.Parameters.ThinkingBudget = 1024
+			}
 			if s.Parameters.ThinkingBudget > 0 {
 				if s.Parameters.ThinkingBudget >= maxOut {
 					return nil, "", errors.New("thinking budget must be below the output limit")
@@ -396,7 +399,11 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 			} else if s.Parameters.ThinkingBudget > 0 {
 				thinking["thinkingBudget"] = s.Parameters.ThinkingBudget
 			} else {
-				thinking["thinkingLevel"] = s.Parameters.Reasoning
+				if s.Parameters.Reasoning == "on" {
+					thinking["thinkingBudget"] = -1
+				} else {
+					thinking["thinkingLevel"] = s.Parameters.Reasoning
+				}
 			}
 			config["thinkingConfig"] = thinking
 		}
@@ -467,7 +474,11 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 		if s.Parameters.Reasoning == "off" {
 			body["think"] = false
 		} else if s.Parameters.Reasoning != "" {
-			body["think"] = s.Parameters.Reasoning
+			if s.Parameters.Reasoning == "on" {
+				body["think"] = true
+			} else {
+				body["think"] = s.Parameters.Reasoning
+			}
 		}
 		return body, base + "/api/chat", nil
 	default:
