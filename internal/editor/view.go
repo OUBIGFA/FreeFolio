@@ -939,11 +939,12 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		// Recovery controls depend on the resolved state as well as dimensions.
 		e.layout(o)
 	}
+	wasMotionReady := e.motion.ready
 	e.updateMotion(c.Now(), o)
 	// Property fields and wrapped tags get their actual height from MyGo's
 	// layout. Keep the initial estimate out of both painting and block motion;
 	// the first visible frame must already use the measured header height.
-	waitingForProperties := !o.HideFrontmatter && !e.header.fmVisible && !e.header.fmEditing &&
+	waitingForProperties := !wasMotionReady && !o.HideFrontmatter && !e.header.fmVisible && !e.header.fmEditing &&
 		!e.propsFolded && e.header.propsRect.H > 0 && e.propsEdit.height == 0
 	if waitingForProperties {
 		e.motion.ready = false
@@ -1983,74 +1984,96 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 			r := d.rect
 			r.X += bounds.X + ddx
 			r.Y += bounds.Y + ddy
-			switch d.kind {
-			case "column":
-				if !e.printing {
-					e.paintColumn(p, r, d)
-				}
-			case "code", "raw":
-				pg := e.page
-				border := pg.CodeBorder
-				// Hover leaves the box as it is; only the language menu
-				// open over it marks it.
-				if d.kind == "code" && e.langOpen && e.langID == d.id {
-					border = pg.CodeHover
-				}
-				p.Fill(r, pg.CodeFill, 8)
-				p.Stroke(r, border, 8, 1)
-				if d.kind == "code" {
-					lb := languageButton(d)
-					lb.X += bounds.X + ddx
-					lb.Y += bounds.Y + ddy
-					e.paintLanguage(p, lb, d, t)
-					e.paintLineNumbers(p, ui.Rect{X: bounds.X + ddx, Y: bounds.Y + ddy, W: bounds.W, H: bounds.H}, d)
-				} else if d.label != "" {
-					lw, _ := p.MeasureText(0, ui.Span{Text: d.label, Font: "system-ui", Size: 11})
-					p.Text(r.X+r.W-lw-14, r.Y+10, d.label, 11, pg.Caption)
-				}
-			case "mermaid":
-				e.paintMermaidDecoration(p, bounds, d, ddx, ddy, t)
-			case "callout":
-				look := e.page.Callouts[d.tone]
-				if !e.printing && !e.reduceMotion && e.motion.callouts != nil {
-					if cm, ok := e.motion.callouts[d.id]; ok {
-						look = Callout{Fill: cm.fill, Border: cm.border, Icon: cm.icon}
+			paintDec := func() {
+				switch d.kind {
+				case "column":
+					if !e.printing {
+						e.paintColumn(p, r, d)
 					}
+				case "code", "raw":
+					pg := e.page
+					border := pg.CodeBorder
+					// Hover leaves the box as it is; only the language menu
+					// open over it marks it.
+					if d.kind == "code" && e.langOpen && e.langID == d.id {
+						border = pg.CodeHover
+					}
+					codeR := r
+					if d.kind == "code" {
+						codeR.H = e.codeBlockMotionHeight(d)
+					}
+					p.Fill(codeR, pg.CodeFill, 8)
+					p.Stroke(codeR, border, 8, 1)
+					if d.kind == "code" {
+						lb := languageButton(d)
+						lb.X += bounds.X + ddx
+						lb.Y += bounds.Y + ddy
+						if codeR.H < r.H-0.5 {
+							p.Clip(codeR, 8, func() {
+								e.paintLanguage(p, lb, d, t)
+								e.paintLineNumbers(p, ui.Rect{X: bounds.X + ddx, Y: bounds.Y + ddy, W: bounds.W, H: bounds.H}, d)
+							})
+						} else {
+							e.paintLanguage(p, lb, d, t)
+							e.paintLineNumbers(p, ui.Rect{X: bounds.X + ddx, Y: bounds.Y + ddy, W: bounds.W, H: bounds.H}, d)
+						}
+					} else if d.label != "" {
+						lw, _ := p.MeasureText(0, ui.Span{Text: d.label, Font: "system-ui", Size: 11})
+						p.Text(codeR.X+codeR.W-lw-14, codeR.Y+10, d.label, 11, pg.Caption)
+					}
+				case "mermaid":
+					e.paintMermaidDecoration(p, bounds, d, ddx, ddy, t)
+				case "callout":
+					look := e.page.Callouts[d.tone]
+					if !e.printing && !e.reduceMotion && e.motion.callouts != nil {
+						if cm, ok := e.motion.callouts[d.id]; ok {
+							look = Callout{Fill: cm.fill, Border: cm.border, Icon: cm.icon}
+						}
+					}
+					p.Fill(r, look.Fill, 8)
+					p.Stroke(r, look.Border, 8, 1)
+					icon := e.calloutIconBox(d)
+					icon.X += bounds.X + ddx
+					icon.Y += bounds.Y + ddy
+					if d.id == e.colorID && e.colorOpen || e.hovered(e.calloutIconBox(d), 0) {
+						p.Fill(icon, e.page.Hover, 4)
+					}
+					cz := e.zoomFactor()
+					if d.label != "" {
+						span := ui.Span{Text: d.label, Size: 18 * cz}
+						w, h := p.MeasureText(0, span)
+						p.RichText(icon.X+(icon.W-w)/2, icon.Y+(icon.H-h)/2, 0, span)
+					} else {
+						p.Icon(calloutIcon(d.tone), ui.Rect{X: icon.X + 3*cz, Y: icon.Y + 3*cz, W: 18 * cz, H: 18 * cz}, look.Icon)
+					}
+				case "quote":
+					for k := 0; k <= d.depth; k++ {
+						p.Fill(ui.Rect{X: r.X + float32(k)*14, Y: r.Y, W: 2, H: r.H}, e.page.QuoteBar, 1)
+					}
+				case "rule":
+					p.Line(r.X, r.Y+12.5, r.X+r.W, r.Y+12.5, 1, e.page.Rule)
+				case "cell":
+					tb := d.table
+					tb.X += bounds.X
+					tb.Y += bounds.Y + e.ownerVisualDY(d.ownerID)
+					if d.header {
+						p.Clip(tb, 8, func() { p.Fill(r, e.page.TableHeader, 0) })
+					}
+					if fill, ok := e.page.CellFills[d.tone]; ok {
+						p.Clip(tb, 8, func() { p.Fill(r, fill, 0) })
+					}
+				case "table":
+					p.Stroke(r, e.page.TableLine, 8, 1)
 				}
-				p.Fill(r, look.Fill, 8)
-				p.Stroke(r, look.Border, 8, 1)
-				icon := e.calloutIconBox(d)
-				icon.X += bounds.X + ddx
-				icon.Y += bounds.Y + ddy
-				if d.id == e.colorID && e.colorOpen || e.hovered(e.calloutIconBox(d), 0) {
-					p.Fill(icon, e.page.Hover, 4)
+			}
+			if ceiling, clipped := e.unfoldClipBottom(d.ownerID); clipped {
+				clipH := bounds.Y + ceiling - r.Y
+				if clipH <= 0 {
+					continue
 				}
-				cz := e.zoomFactor()
-				if d.label != "" {
-					span := ui.Span{Text: d.label, Size: 18 * cz}
-					w, h := p.MeasureText(0, span)
-					p.RichText(icon.X+(icon.W-w)/2, icon.Y+(icon.H-h)/2, 0, span)
-				} else {
-					p.Icon(calloutIcon(d.tone), ui.Rect{X: icon.X + 3*cz, Y: icon.Y + 3*cz, W: 18 * cz, H: 18 * cz}, look.Icon)
-				}
-			case "quote":
-				for k := 0; k <= d.depth; k++ {
-					p.Fill(ui.Rect{X: r.X + float32(k)*14, Y: r.Y, W: 2, H: r.H}, e.page.QuoteBar, 1)
-				}
-			case "rule":
-				p.Line(r.X, r.Y+12.5, r.X+r.W, r.Y+12.5, 1, e.page.Rule)
-			case "cell":
-				tb := d.table
-				tb.X += bounds.X
-				tb.Y += bounds.Y + e.ownerVisualDY(d.ownerID)
-				if d.header {
-					p.Clip(tb, 8, func() { p.Fill(r, e.page.TableHeader, 0) })
-				}
-				if fill, ok := e.page.CellFills[d.tone]; ok {
-					p.Clip(tb, 8, func() { p.Fill(r, fill, 0) })
-				}
-			case "table":
-				p.Stroke(r, e.page.TableLine, 8, 1)
+				p.Clip(ui.Rect{X: bounds.X, Y: r.Y, W: bounds.W, H: clipH}, 0, paintDec)
+			} else {
+				paintDec()
 			}
 		}
 		for i := range e.visibleDecorations(decSlack) {
@@ -2196,6 +2219,7 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 				}
 			}
 			_, clipBox, _, _, scrollX, noWrap := e.codeScrollFor(r)
+			hasClip := noWrap || r.foldH > 0
 			if r.foldH > 0 {
 				fc := foldClip(r)
 				if !noWrap {
@@ -2203,7 +2227,27 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 				}
 				clipBox.H = min(clipBox.H, fc.Y+fc.H-clipBox.Y)
 			}
-			if noWrap || r.foldH > 0 {
+			if r.leaf.Block.Kind == "code" && r.foldH == 0 && e.codeOpen[r.leaf.Block.ID] {
+				if shrink := e.codeBlockMotionShrink(r.leaf.Owner); shrink < 0 {
+					if !hasClip {
+						clipBox = r.rect
+						hasClip = true
+					}
+					clipBox.H = max(0, clipBox.H+shrink)
+				}
+			}
+			if ceiling, clipped := e.unfoldClipBottom(r.leaf.Owner); clipped {
+				maxDocBottom := ceiling - dy
+				if !hasClip {
+					clipBox = r.rect
+					hasClip = true
+				}
+				clipBox.H = min(clipBox.H, max(0, maxDocBottom-clipBox.Y))
+			}
+			if hasClip {
+				if clipBox.H <= 0 {
+					continue
+				}
 				p.Clip(ui.Rect{X: bounds.X + clipBox.X + dx, Y: bounds.Y + clipBox.Y + dy, W: clipBox.W, H: clipBox.H}, 0, func() {
 					paintRowBody(scrollX)
 				})

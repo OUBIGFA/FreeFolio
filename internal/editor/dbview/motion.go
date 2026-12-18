@@ -502,7 +502,7 @@ func paintDropRail(p *ui.Painter, r ui.Rect, accent ui.Color, vertical bool) {
 // an element is lifted for dragging.
 func paintDashedGhost(p *ui.Painter, r ui.Rect, radius float32, accent ui.Color) {
 	p.Fill(r, accent.Alpha(0.05), radius)
-	p.StrokeDashed(rectInset(r, 0.75), accent.Alpha(0.42), radius, 1.2)
+	p.StrokeDashed(r, accent.Alpha(0.42), radius, 1.2)
 }
 
 // paintCreationPulse overlays a fading accent highlight wash on a newly created
@@ -512,7 +512,7 @@ func paintCreationPulse(p *ui.Painter, r ui.Rect, radius float32, alpha float32,
 		return
 	}
 	p.Fill(r, accent.Alpha(0.16*alpha), radius)
-	p.Stroke(rectInset(r, 0.5), accent.Alpha(0.38*alpha), radius, 1)
+	p.Stroke(r, accent.Alpha(0.38*alpha), radius, 1)
 }
 
 // renderAnimatedChevron draws a chevron icon that smoothly rotates between

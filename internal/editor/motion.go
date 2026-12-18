@@ -819,6 +819,73 @@ func (e *Editor) ownerVisualDY(ownerID string) float32 {
 	return dy
 }
 
+// firstBlockMotionDY returns the active vertical slide offset of the first
+// body block below the page header. Negative values indicate the body is still
+// sliding downward to clear room for an expanding header section.
+func (e *Editor) firstBlockMotionDY() float32 {
+	if e.printing || e.reduceMotion || !e.motion.ready || len(e.handles) == 0 {
+		return 0
+	}
+	return e.motion.blocks[e.handles[0].id].dy
+}
+
+// codeBlockMotionShrink returns the negative vertical delta by which an
+// unfolding code block must stay clipped so it expands in lockstep with the
+// sliding sibling block below rather than painting over it.
+func (e *Editor) codeBlockMotionShrink(ownerID string) float32 {
+	if e.printing || e.reduceMotion || !e.motion.ready || ownerID == "" {
+		return 0
+	}
+	hi := e.handleIndex(ownerID)
+	if hi < 0 || hi+1 >= len(e.handles) {
+		return 0
+	}
+	shrink := e.ownerVisualDY(e.indexedHandle(hi+1).id) - e.ownerVisualDY(ownerID)
+	if shrink >= -0.5 {
+		return 0
+	}
+	return shrink
+}
+
+// codeBlockMotionHeight returns the visible height of a code decoration box,
+// synced to the sibling block sliding below while the code block unfolds.
+func (e *Editor) codeBlockMotionHeight(d decoration) float32 {
+	if d.kind != "code" || !d.foldable || d.folded {
+		return d.rect.H
+	}
+	if shrink := e.codeBlockMotionShrink(d.ownerID); shrink < 0 {
+		return max(48, d.rect.H+shrink)
+	}
+	return d.rect.H
+}
+
+// unfoldClipBottom returns the visual Y ceiling (in document coordinates) above
+// the first following non-fading sibling block that is still sliding downward,
+// keeping newly unfolded child blocks from painting over it.
+func (e *Editor) unfoldClipBottom(ownerID string) (float32, bool) {
+	if e.printing || e.reduceMotion || !e.motion.ready || ownerID == "" || len(e.motion.foldFade) == 0 {
+		return 0, false
+	}
+	if _, fading := e.motion.foldFade[ownerID]; !fading {
+		return 0, false
+	}
+	hi := e.handleIndex(ownerID)
+	if hi < 0 {
+		return 0, false
+	}
+	for i := hi + 1; i < len(e.handles); i++ {
+		next := *e.indexedHandle(i)
+		if _, alsoFading := e.motion.foldFade[next.id]; alsoFading {
+			continue
+		}
+		dy := e.ownerVisualDY(next.id)
+		if dy < -0.5 {
+			return next.top + dy, true
+		}
+		return 0, false
+	}
+	return 0, false
+}
 func (e *Editor) tableRowVisualDY(tableID string, rowIdx int) float32 {
 	if e.printing || e.reduceMotion {
 		return 0

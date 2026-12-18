@@ -32,7 +32,11 @@ func (a *App) splitView(c *ui.Context) {
 		// The file browser or full-width top sidebar already owns the title bar
 		// above its split panes.
 	} else if a.folded() {
-		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, bar.Right, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
+		right := bar.Right
+		if !a.sidebarBarVisible(false) {
+			right = max(0, right-a.qa.shown)
+		}
+		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, right, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			if a.sidebarHorizontal() {
 				ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 				label := i18n.T("展开侧边栏")
@@ -144,7 +148,7 @@ func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index
 		if a.split == s && s.active == index {
 			p.Stroke(r, splitFocus(t), 10, 2)
 		} else if r.W > 1 && r.H > 1 {
-			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, editorCardBorder(t), max(0, panelRadius-0.5), 1)
+			p.Stroke(r, editorCardBorder(t), panelRadius, 1)
 		}
 	})
 }

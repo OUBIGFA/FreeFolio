@@ -25,6 +25,75 @@ func (a *App) floatingSidebarVisible() bool {
 	return a.sidebarHorizontal() || a.folded()
 }
 
+// floatingSidebarActive reports whether any floating or horizontal-dropdown
+// sidebar panel is currently active on screen.
+func (a *App) floatingSidebarActive() bool {
+	if a.trashView.open || a.focus {
+		return false
+	}
+	if a.floatingSidebarVisible() {
+		return true
+	}
+	if a.sidebarHorizontal() {
+		return !a.folded() && a.barMenu == "sidebar"
+	}
+	return a.folded() && a.peek
+}
+
+// floatingTopMargin is the top offset for edge-docked floating sidebars so
+// their unified top bar stays clear of native window caption buttons.
+func (a *App) floatingTopMargin(c *ui.Context) float32 {
+	return max(float32(6), a.titleBar(c).Height)
+}
+
+// floatingDockOnLeft reports the preferred side of the sidebar before dynamic
+// note-list placement.
+func (a *App) floatingDockOnLeft() bool { return a.prefs.SidebarLeft || a.sidebarHorizontal() }
+
+// floatingNoteListProbeWidth returns the width used to decide which side of an
+// anchored floating sidebar has room for the note list, even before expansion.
+func (a *App) floatingNoteListProbeWidth() float32 {
+	if a.navigation.width > 0 {
+		return a.navigation.width
+	}
+	return noteListWidth
+}
+
+// floatingNoteListSide picks which side of the anchored floating sidebar at
+// sideX holds the note list without shifting sideX. It prefers preferLeft,
+// falls back to the opposite side when space runs short, and only narrows the
+// list when neither side fits wantList completely.
+func floatingNoteListSide(sideX, sw, winW, wantList float32, preferLeft bool) (onLeft bool, listW float32) {
+	if wantList <= 0 {
+		return preferLeft, 0
+	}
+	const edgeMargin = float32(6)
+	roomLeft := max(0, sideX-edgeMargin)
+	roomRight := max(0, (winW-edgeMargin)-(sideX+sw))
+	if preferLeft {
+		if roomLeft >= wantList {
+			return true, wantList
+		}
+		if roomRight >= wantList {
+			return false, wantList
+		}
+		if roomLeft >= roomRight {
+			return true, min(wantList, roomLeft)
+		}
+		return false, min(wantList, roomRight)
+	}
+	if roomRight >= wantList {
+		return false, wantList
+	}
+	if roomLeft >= wantList {
+		return true, wantList
+	}
+	if roomLeft > roomRight {
+		return true, min(wantList, roomLeft)
+	}
+	return false, min(wantList, roomRight)
+}
+
 // togglePeekPin pins the floating sidebar open where it peeks out or,
 // unpinned, returns it to the edge, to come and go with the pointer again.
 func (a *App) togglePeekPin() {
@@ -48,22 +117,11 @@ func (a *App) togglePeekPin() {
 	a.savePrefs()
 }
 
-// floatingLead is how much of the note list, shown beside the floating
-// sidebar, lies left of it: all of it with the sidebar on the right.
-func (a *App) floatingLead(list float32) float32 {
-	if a.sidebarOnLeft() {
-		return 0
-	}
-	return list
-}
-
-// placeFloating keeps the floating sidebar f, as wide as the docked one,
-// and the note list of width list beside it inside a window of w by h, at
-// least as tall as it sizes.
-func (a *App) placeFloating(f prefs.FloatingSidebar, w, h, list float32) prefs.FloatingSidebar {
+// placeFloating keeps the anchored floating sidebar f inside a window of w by h
+// without shifting it when the note list expands or collapses beside it.
+func (a *App) placeFloating(f prefs.FloatingSidebar, w, h float32) prefs.FloatingSidebar {
 	f.Height = min(max(f.Height, floatingMinHeight), max(floatingMinHeight, h-12))
-	lead := a.floatingLead(list)
-	f.X = max(6+lead, min(f.X, w-6-a.sidebarW()-(list-lead)))
+	f.X = max(6, min(f.X, max(6, w-6-a.sidebarW())))
 	f.Y = max(6, min(f.Y, h-6-f.Height))
 	return f
 }
@@ -86,7 +144,7 @@ func (a *App) moveFloating(dx, dy float32) {
 	f := a.floatEdit()
 	f.X += dx
 	f.Y += dy
-	*f = a.placeFloating(*f, a.floatWin[0], a.floatWin[1], a.floatWin[2])
+	*f = a.placeFloating(*f, a.floatWin[0], a.floatWin[1])
 }
 
 // floatingSidebar is the folded sidebar pinned open: the docked sidebar and
@@ -95,29 +153,37 @@ func (a *App) moveFloating(dx, dy float32) {
 func (a *App) floatingSidebar(c *ui.Context, w, h float32) {
 	f := a.prefs.FloatingSidebar
 	sw := a.sidebarW()
+	dockLeft := a.floatingDockOnLeft()
+	topY := a.floatingTopMargin(c)
 	if f.Height == 0 {
 		// Pinned, it stays where it peeked out.
-		*f = prefs.FloatingSidebar{X: 6, Y: 6, Height: h - 12}
-		if !a.sidebarOnLeft() {
+		*f = prefs.FloatingSidebar{X: 6, Y: topY, Height: max(floatingMinHeight, h-topY-6)}
+		if !dockLeft {
 			f.X = w - 6 - sw
 		}
 	}
+	shown := a.placeFloating(*f, w, h)
+	noteOnLeft, fitList := floatingNoteListSide(shown.X, sw, w, a.floatingNoteListProbeWidth(), !dockLeft)
 	list := float32(0)
 	if a.navigation.three {
-		list = a.navigation.width
+		list = fitList
 	}
 	a.floatWin = [3]float32{w, h, list}
-	a.floatShown = a.placeFloating(*f, w, h, list)
+	a.floatShown = shown
+	a.floatNoteLeft = noteOnLeft
 	a.floatHeld = false
-	shown := a.floatShown
-	left := shown.X - a.floatingLead(list)
+	left := shown.X
+	if noteOnLeft {
+		left -= list
+	}
 	a.floatingSidebarPanel(c, floatingPanelOpts{
-		left:   left,
-		top:    shown.Y,
-		sideW:  sw,
-		listW:  list,
-		height: shown.Height,
-		pinned: true,
+		left:       left,
+		top:        shown.Y,
+		sideW:      sw,
+		listW:      list,
+		height:     shown.Height,
+		pinned:     true,
+		noteOnLeft: noteOnLeft,
 	})
 	a.floatingGrips(c, left, shown.Y, sw+list, shown.Height)
 	if !a.floatHeld && a.floatEditing {
@@ -130,18 +196,25 @@ func (a *App) floatingSidebar(c *ui.Context, w, h float32) {
 // the exact same panel structure as the pinned floating sidebar.
 func (a *App) peekFloatingSidebar(c *ui.Context, w, h float32) {
 	sw := a.sidebarW()
-	list := float32(0)
-	if a.navigation.three {
-		list = a.navigation.width
-	}
+	dockLeft := a.floatingDockOnLeft()
 	shownX := float32(6)
-	if !a.sidebarOnLeft() {
+	if !dockLeft {
 		shownX = w - 6 - sw
 	}
-	shown := prefs.FloatingSidebar{X: shownX, Y: 6, Height: h - 12}
+	topY := a.floatingTopMargin(c)
+	shown := prefs.FloatingSidebar{X: shownX, Y: topY, Height: max(floatingMinHeight, h-topY-6)}
+	noteOnLeft, fitList := floatingNoteListSide(shown.X, sw, w, a.floatingNoteListProbeWidth(), !dockLeft)
+	list := float32(0)
+	if a.navigation.three {
+		list = fitList
+	}
 	a.floatWin = [3]float32{w, h, list}
 	a.floatShown = shown
-	left := shown.X - a.floatingLead(list)
+	a.floatNoteLeft = noteOnLeft
+	left := shown.X
+	if noteOnLeft {
+		left -= list
+	}
 	a.floatingSidebarPanel(c, floatingPanelOpts{
 		left:         left,
 		top:          shown.Y,
@@ -150,6 +223,7 @@ func (a *App) peekFloatingSidebar(c *ui.Context, w, h float32) {
 		height:       shown.Height,
 		animateSlide: true,
 		slideOpen:    a.peek,
+		noteOnLeft:   noteOnLeft,
 	})
 }
 
@@ -158,6 +232,7 @@ type floatingPanelOpts struct {
 	pinned                          bool
 	animateSlide                    bool
 	slideOpen                       bool
+	noteOnLeft                      bool
 	beforeChildren                  func(panel ui.Element) bool
 	afterChildren                   func(panel ui.Element)
 }
@@ -171,7 +246,7 @@ func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Elem
 	panel := ui.Row(c.Key("peek")).Absolute().Left(opt.left).Top(opt.top).Width(opt.sideW+opt.listW).Height(opt.height).
 		AlignItems(ui.Stretch).Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border).Clip().
 		Role(ui.RoleDialog).Label(i18n.T("侧边栏"))
-	if !a.sidebarOnLeft() {
+	if opt.noteOnLeft {
 		panel.Reverse()
 	}
 	if opt.animateSlide {
@@ -181,7 +256,7 @@ func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Elem
 		}
 		v := panel.Animate("in", target, 150*time.Millisecond)
 		offset := (opt.sideW + opt.listW + 24) * (1 - v)
-		if a.sidebarOnLeft() {
+		if a.floatingDockOnLeft() {
 			offset = -offset
 		}
 		panel.Translate(offset, 0).Hidden(v < 0.01 && !opt.slideOpen)
@@ -199,7 +274,7 @@ func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Elem
 		})
 		if opt.listW > 0 {
 			noteCol := ui.Column(c.Key("note-list-column")).Width(opt.listW).Shrink(0).MinHeight(0).BorderColor(t.Border.Alpha(0.5))
-			if a.sidebarOnLeft() {
+			if !opt.noteOnLeft {
 				noteCol.BorderWidth(0, 0, 0, 1)
 			} else {
 				noteCol.BorderWidth(0, 1, 0, 0)
@@ -228,14 +303,8 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 	}
 	up := a.prefs.SidebarEdge == "bottom"
 	ab := a.barAnchor.Bounds()
-	maxPanelW := max(sidebarMin, w-24)
+	maxPanelW := max(sidebarMin, w-12)
 	sw := min(a.sidebarW(), maxPanelW)
-	listW := float32(0)
-	if a.navigation.three && maxPanelW >= sidebarMin+noteListMinWidth {
-		sw = min(sw, max(sidebarMin, maxPanelW-noteListMinWidth))
-		listW = min(a.navigation.width, max(noteListMinWidth, maxPanelW-sw))
-	}
-	panelW := sw + listW
 	availH := max(barPanelMinHeight, h-120)
 	if up && ab.Y > 0 {
 		availH = max(barPanelMinHeight, ab.Y-18)
@@ -248,7 +317,21 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 	} else {
 		panelH = min(availH, max(360, availH*0.80))
 	}
-	x := max(6, min(ab.X, w-6-panelW))
+	// Keep the sidebar itself anchored to its trigger; expanding or collapsing
+	// the note list attaches to whichever side has room without moving sideX.
+	sideX := max(6, min(ab.X, max(6, w-6-sw)))
+	if ab.W <= 0 {
+		sideX = max(6, w-6-sw)
+	}
+	noteOnLeft, fitList := floatingNoteListSide(sideX, sw, w, a.floatingNoteListProbeWidth(), false)
+	listW := float32(0)
+	if a.navigation.three {
+		listW = fitList
+	}
+	left := sideX
+	if noteOnLeft {
+		left -= listW
+	}
 	var y float32
 	if up {
 		if ab.Y > 0 {
@@ -264,15 +347,17 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 		}
 	}
 	a.floatWin = [3]float32{w, h, listW}
-	a.floatShown = prefs.FloatingSidebar{X: x, Y: y, Height: panelH}
+	a.floatShown = prefs.FloatingSidebar{X: sideX, Y: y, Height: panelH}
+	a.floatNoteLeft = noteOnLeft
 	prevHidden := a.prefs.NoteListHidden
 	dismissed := false
 	panel := a.floatingSidebarPanel(c, floatingPanelOpts{
-		left:   x,
-		top:    y,
-		sideW:  sw,
-		listW:  listW,
-		height: panelH,
+		left:       left,
+		top:        y,
+		sideW:      sw,
+		listW:      listW,
+		height:     panelH,
+		noteOnLeft: noteOnLeft,
 		beforeChildren: func(panel ui.Element) bool {
 			if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
 				panel.Hidden(true)
@@ -379,6 +464,6 @@ func (a *App) floatingGrips(c *ui.Context, x, y, w, h float32) {
 		} else {
 			f.Height = max(f.Height+dy, floatingMinHeight)
 		}
-		*f = a.placeFloating(*f, a.floatWin[0], a.floatWin[1], a.floatWin[2])
+		*f = a.placeFloating(*f, a.floatWin[0], a.floatWin[1])
 	}
 }

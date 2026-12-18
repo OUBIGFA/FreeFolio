@@ -224,6 +224,7 @@ type App struct {
 	// floatShown is where it shows this frame in floatWin, the window's
 	// width and height and the note list's width beside it.
 	floatEditing, floatHeld bool
+	floatNoteLeft           bool
 	// barMenu is the list dropped from the horizontal sidebar
 	// (sidebarbar.go), from barAnchor, while barDoc stays the document.
 	barMenu            string

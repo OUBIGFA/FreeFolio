@@ -600,11 +600,10 @@ func (b *boardDragState) renderDragSlot(c *ui.Context, accent ui.Color, groupKey
 	})
 	fillCol, borderCol := boardSlotColors(accent, 1, b.overlayCtx != nil && b.overlayCtx.pal.Dark)
 	slot.Draw(func(p *ui.Painter, r ui.Rect) {
-		fr := rectInset(r, 0.5)
 		if fillCol.A > 0 {
-			p.Fill(fr, fillCol, 11)
+			p.Fill(r, fillCol, 12)
 		}
-		p.StrokeDashed(fr, borderCol, 11, 1.25)
+		p.StrokeDashed(r, borderCol, 12, 1.25)
 	})
 }
 

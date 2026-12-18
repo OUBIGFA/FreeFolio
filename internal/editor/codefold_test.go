@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -55,6 +56,12 @@ func TestLongCodeFoldsAndItsToggleFollowsTheBlock(t *testing.T) {
 			d = dc
 		}
 	}
+	// Immediately after clicking, the expanding code block stays clipped in
+	// lockstep with the sliding sibling below rather than painting over it.
+	if afterTop := e.rows[1].rect.Y + e.ownerVisualDY(e.Doc.Blocks[1].ID); d.rect.Y+e.codeBlockMotionHeight(d) > afterTop {
+		t.Fatalf("expanding code block overlapped sibling: boxBottom=%v afterVisualTop=%v", d.rect.Y+e.codeBlockMotionHeight(d), afterTop)
+	}
+	tt.Advance(350 * time.Millisecond)
 	b = e.codeFoldButton(d)
 	if d.rect.Y+d.rect.H <= e.Scroll.Y+e.viewport || b.Y+b.H != e.Scroll.Y+e.viewport-codeFoldMargin {
 		t.Fatalf("toggle %+v, view %v..%v, block %+v", b, e.Scroll.Y, e.Scroll.Y+e.viewport, d.rect)

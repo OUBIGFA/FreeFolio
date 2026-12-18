@@ -514,78 +514,87 @@ func (e *Editor) propertiesView(c *ui.Context) {
 	editable := !e.ReadOnly
 	// A new editor must measure its own controls, not reuse the previous
 	// document's bounds when the host keeps the same page slot.
-	col := ui.Column(c.Key("page-properties").Key(e)).Absolute().Left(r.X).Top(r.Y).Width(r.W)
-	col.Children(func() {
-		icon := iconChevron
-		if e.propsFolded {
-			icon = iconChevronRight
+	clip := ui.Column(c.Key("page-properties").Key(e)).Absolute().Left(r.X).Top(r.Y).Width(r.W)
+	if !e.propsFolded {
+		if dy := e.firstBlockMotionDY(); dy < -0.5 {
+			clip.Height(max(float32(propsToggleH), r.H+dy)).Clip()
 		}
-		toggle := ui.ButtonBase(c.Key("properties-toggle")).Height(propsToggleH).PaddingX(8).Gap(8).Radius(8).
-			AlignSelf(ui.Start).AlignItems(ui.Center).Role(ui.RoleButton).Label(i18n.T("笔记属性")).Expanded(!e.propsFolded).
-			KeepFocus().Cursor(ui.CursorPointer)
-		if toggle.Hovered() {
-			toggle.Background(pg.Hover)
-		}
-		toggle.Children(func() {
-			ui.Icon(c, icon).FontSize(14).TextColor(pg.Caption)
-			ui.Text(c, i18n.T("笔记属性")).FontSize(13).FontWeight(500).TextColor(pg.Caption)
-		})
-		if toggle.Clicked() {
-			e.propsFolded = !e.propsFolded
-			e.ready = false
-			if e.setPropsFolded != nil {
-				e.setPropsFolded(e.propsFolded)
+	}
+	var col ui.Element
+	clip.Children(func() {
+		col = ui.Column(c.Key("page-properties-body")).Width(r.W)
+		col.Children(func() {
+			icon := iconChevron
+			if e.propsFolded {
+				icon = iconChevronRight
 			}
-		}
-		if e.propsFolded {
-			return
-		}
-		for i, p := range e.props {
-			if !e.propertyRow(c, i, p, editable && !p.fixed) {
-				return // the frontmatter changed under the list
+			toggle := ui.ButtonBase(c.Key("properties-toggle")).Height(propsToggleH).PaddingX(8).Gap(8).Radius(8).
+				AlignSelf(ui.Start).AlignItems(ui.Center).Role(ui.RoleButton).Label(i18n.T("笔记属性")).Expanded(!e.propsFolded).
+				KeepFocus().Cursor(ui.CursorPointer)
+			if toggle.Hovered() {
+				toggle.Background(pg.Hover)
 			}
-		}
-		if !editable {
-			return
-		}
-		ps := e.propsState()
-		if ps.adding {
-			ui.Row(c.Key("property-new")).Height(propsRowH).Gap(12).AlignItems(ui.Center).Children(func() {
-				name := chrome.TextInput(c.Key("property-new-name"), &ps.newName).Label(i18n.T("新属性名")).
-					Placeholder(i18n.T("属性名")).FontSize(13).Padding(8, 8).Width(propsKeyW).Shrink(0)
-				if !ps.focused["new"] {
-					name.Focus()
+			toggle.Children(func() {
+				ui.Icon(c, icon).FontSize(14).TextColor(pg.Caption)
+				ui.Text(c, i18n.T("笔记属性")).FontSize(13).FontWeight(500).TextColor(pg.Caption)
+			})
+			if toggle.Clicked() {
+				e.propsFolded = !e.propsFolded
+				e.ready = false
+				if e.setPropsFolded != nil {
+					e.setPropsFolded(e.propsFolded)
 				}
-				was, now := ps.focused["new"], name.Focused()
-				ps.focused["new"] = now
-				switch {
-				case name.Submitted() || was && !now:
-					if strings.TrimSpace(ps.newName) == "" || e.addProperty(ps.newName) {
-						ps.adding, ps.newName = false, ""
+			}
+			if e.propsFolded {
+				return
+			}
+			for i, p := range e.props {
+				if !e.propertyRow(c, i, p, editable && !p.fixed) {
+					return // the frontmatter changed under the list
+				}
+			}
+			if !editable {
+				return
+			}
+			ps := e.propsState()
+			if ps.adding {
+				ui.Row(c.Key("property-new")).Height(propsRowH).Gap(12).AlignItems(ui.Center).Children(func() {
+					name := chrome.TextInput(c.Key("property-new-name"), &ps.newName).Label(i18n.T("新属性名")).
+						Placeholder(i18n.T("属性名")).FontSize(13).Padding(8, 8).Width(propsKeyW).Shrink(0)
+					if !ps.focused["new"] {
+						name.Focus()
+					}
+					was, now := ps.focused["new"], name.Focused()
+					ps.focused["new"] = now
+					switch {
+					case name.Submitted() || was && !now:
+						if strings.TrimSpace(ps.newName) == "" || e.addProperty(ps.newName) {
+							ps.adding, ps.newName = false, ""
+							delete(ps.focused, "new")
+						}
+					case now && c.Shortcut(0, ui.KeyEscape):
+						ps.adding, ps.newName, ps.err = false, "", ""
 						delete(ps.focused, "new")
 					}
-				case now && c.Shortcut(0, ui.KeyEscape):
-					ps.adding, ps.newName, ps.err = false, "", ""
-					delete(ps.focused, "new")
+				})
+			} else {
+				add := ui.ButtonBase(c.Key("property-add")).Height(26).PaddingX(8).Gap(8).Radius(8).AlignSelf(ui.Start).
+					AlignItems(ui.Center).Label(i18n.T("添加属性")).KeepFocus().Cursor(ui.CursorPointer)
+				if add.Hovered() {
+					add.Background(pg.Hover)
 				}
-			})
-		} else {
-			add := ui.ButtonBase(c.Key("property-add")).Height(26).PaddingX(8).Gap(8).Radius(8).AlignSelf(ui.Start).
-				AlignItems(ui.Center).Label(i18n.T("添加属性")).KeepFocus().Cursor(ui.CursorPointer)
-			if add.Hovered() {
-				add.Background(pg.Hover)
+				add.Children(func() {
+					ui.Icon(c, iconPlus).FontSize(14).TextColor(pg.Caption)
+					ui.Text(c, i18n.T("添加属性")).FontSize(13).TextColor(pg.Caption)
+				})
+				if add.Clicked() {
+					e.AddProperty()
+				}
 			}
-			add.Children(func() {
-				ui.Icon(c, iconPlus).FontSize(14).TextColor(pg.Caption)
-				ui.Text(c, i18n.T("添加属性")).FontSize(13).TextColor(pg.Caption)
-			})
-			if add.Clicked() {
-				e.AddProperty()
+			if ps.err != "" {
+				ui.Text(c, ps.err).FontSize(12).TextColor(pg.Danger).PaddingStart(8).Padding(8, 0)
 			}
-		}
-		if ps.err != "" {
-			ui.Text(c, ps.err).FontSize(12).TextColor(pg.Danger).PaddingStart(8).Padding(8, 0)
-		}
+		})
 	})
 	// A list of chips may wrap: the next layout takes the height shown.
 	if h := col.LayoutBounds().H; h > 0 && h != e.propsEdit.height && !e.propsFolded {

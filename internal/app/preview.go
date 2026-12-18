@@ -573,8 +573,8 @@ func (a *App) previewCard(c *ui.Context) {
 		}
 		card.Draw(func(pt *ui.Painter, b ui.Rect) {
 			// Two half-DIP rims: an outline, a faint light line inside.
-			pt.Stroke(ui.Rect{X: b.X + 0.25, Y: b.Y + 0.25, W: b.W - 0.5, H: b.H - 0.5}, col.outline, previewCorner-0.25, 0.5)
-			pt.Stroke(ui.Rect{X: b.X + 0.75, Y: b.Y + 0.75, W: b.W - 1.5, H: b.H - 1.5}, col.rim, previewCorner-0.75, 0.5)
+			pt.Stroke(b, col.outline, previewCorner, 0.5)
+			pt.Stroke(ui.Rect{X: b.X + 0.5, Y: b.Y + 0.5, W: b.W - 1, H: b.H - 1}, col.rim, max(0, previewCorner-0.5), 0.5)
 		})
 		card.Children(func() {
 			if p.shown.kind == previewFolder {

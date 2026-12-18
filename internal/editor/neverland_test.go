@@ -567,3 +567,52 @@ func TestLivePrependBlockAndInlineMarkdown(t *testing.T) {
 		t.Fatalf("backspace did not roll back reverse inline bold: %q", e.Doc.Blocks[3].Text())
 	}
 }
+
+func TestExpandMotionClipsAgainstSlidingSiblings(t *testing.T) {
+	// 1. Expanding YAML frontmatter clips its card height to the sliding first
+	// block so the body never shows through the card during expansion.
+	e, tt := newTester("---\ntitle: Demo\nauthor: Test\ntags:\n  - a\n  - b\n---\n\nFirst body paragraph")
+	e.header.fmVisible = true
+	e.header.fmCollapsed = true
+	tt.Frame()
+	tt.Advance(350 * time.Millisecond)
+
+	e.header.fmCollapsed = false
+	tt.Frame()
+	if dy := e.firstBlockMotionDY(); dy >= -0.5 {
+		t.Fatalf("expected negative first-block slide offset on frontmatter expand, got %v", dy)
+	}
+	if visH := e.frontmatterVisibleHeight(); visH >= e.header.fmRect.H-0.5 {
+		t.Fatalf("frontmatter expanded instantaneously over sliding body: visH=%v fullH=%v", visH, e.header.fmRect.H)
+	}
+	tt.Advance(350 * time.Millisecond)
+	if visH := e.frontmatterVisibleHeight(); visH != e.header.fmRect.H {
+		t.Fatalf("frontmatter height did not settle: visH=%v fullH=%v", visH, e.header.fmRect.H)
+	}
+
+	// 2. Unfolding a heading clips newly revealed child blocks above the
+	// sliding sibling heading below until the slide settles.
+	e2, tt2 := newTester("# Section\n\nChild line 1\n\nChild line 2\n\n# Following")
+	secID := e2.Doc.Blocks[0].ID
+	childID := e2.Doc.Blocks[1].ID
+	followID := e2.Doc.Blocks[3].ID
+	tt2.Frame()
+	e2.toggleFold(secID)
+	tt2.Frame()
+	tt2.Advance(350 * time.Millisecond)
+
+	e2.toggleFold(secID)
+	tt2.Frame()
+	ceiling, clipped := e2.unfoldClipBottom(childID)
+	if !clipped {
+		t.Fatal("expected unfolded child block to clip against sliding following sibling")
+	}
+	followVisualTop := e2.indexedHandle(e2.handleIndex(followID)).top + e2.ownerVisualDY(followID)
+	if ceiling > followVisualTop+0.5 {
+		t.Fatalf("unfold clip ceiling %v exceeded following sibling visual top %v", ceiling, followVisualTop)
+	}
+	tt2.Advance(400 * time.Millisecond)
+	if _, stillClipped := e2.unfoldClipBottom(childID); stillClipped {
+		t.Fatal("unfold clip did not clear after settle")
+	}
+}

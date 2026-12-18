@@ -65,7 +65,7 @@ func renderBeuiCheckbox(
 	cb.Draw(func(p *ui.Painter, r ui.Rect) {
 		if fillProg < 0.99 {
 			p.Fill(r, be.cardBg, radius)
-			p.Stroke(rectInset(r, 0.9), borderCol, radius, 1.8)
+			p.Stroke(r, borderCol, radius, 1.8)
 		}
 		if fillProg > 0.01 {
 			p.Fill(r, be.primary.Alpha(fillProg), radius)

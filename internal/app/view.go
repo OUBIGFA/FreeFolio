@@ -333,7 +333,7 @@ func (a *App) sidebarW() float32 {
 // its outer edge stays as docked it stays at the window's. The hit area has
 // no painted grip.
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
-	floating := a.floatingSidebarVisible() || a.peek
+	floating := a.floatingSidebarActive()
 	if a.folded() && !floating || a.trashView.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
 		return
@@ -678,8 +678,8 @@ func (a *App) main(c *ui.Context, docked float32) {
 			}
 			panel := a.qa.shown
 			right := float32(8)
-			if panel < 0.5 && docked > 0.5 && !a.prefs.SidebarLeft {
-				right = 0
+			if docked > 0.5 && !a.prefs.SidebarLeft {
+				right = min(8, panel)
 			}
 			bottomPad := float32(12)
 			if bottomBar {
@@ -831,15 +831,20 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	// The sidebar reserves the left controls; Windows and Linux can keep
 	// their window buttons on the right, over this toolbar instead.
 	left, right := bar.Left, bar.Right
+	qaReserve := float32(0)
+	if !a.sidebarBarVisible(false) {
+		qaReserve = a.qa.shown
+	}
 	if a.prefs.SidebarLeft {
 		left = max(0, left-docked)
+		// Continuously trade caption-button reserve against the sliding OneBot
+		// width so toolbar icons stop cleanly at the caption buttons instead of
+		// overshooting right and snapping back when OneBot finishes closing.
+		right = max(min(8, qaReserve), right-qaReserve)
 	} else {
-		right = max(0, right-docked)
+		right = max(0, right-docked-qaReserve)
 	}
-	besideQA := a.qa.shown > 0.5 && !a.sidebarBarVisible(false)
-	if besideQA {
-		right = 0 // the question panel's header holds the window buttons' room
-	}
+	besideQA := qaReserve > 0.5
 	// Icon buttons sit edge to edge: each is 30 DIP around a 16 DIP glyph,
 	// so the glyphs keep their own room without gaps the title needs.
 	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, right+8, 0, left).Gap(0).AlignItems(ui.Center).DragWindow()
@@ -921,11 +926,6 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	toolbar.Children(func() {
 		if a.prefs.SidebarLeft {
 			start := ui.Row(c.Key("toolbar-start")).Shrink(0).Gap(0).AlignItems(ui.Center).PaddingStart(left).Children(leading)
-			// The page already has an 8-DIP outer inset; beside the question
-			// panel the toolbar supplies that inset itself.
-			if besideQA {
-				right += 8
-			}
 			end := ui.Row(c.Key("toolbar-end")).Shrink(0).Gap(0).AlignItems(ui.Center).PaddingEnd(right).MarginStart(ui.Auto).Children(actions)
 			centeredTitle(c, toolbar, start, end, func() { a.address(c) })
 			return

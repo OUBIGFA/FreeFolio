@@ -79,6 +79,19 @@ func (e *Editor) layoutFrontmatter(o Options, y float32) float32 {
 	return y + totalH + 20*z
 }
 
+func (e *Editor) frontmatterVisibleHeight() float32 {
+	h := &e.header
+	if h.fmRect.H <= 0 {
+		return 0
+	}
+	if !h.fmCollapsed || h.fmEditing {
+		if dy := e.firstBlockMotionDY(); dy < -0.5 {
+			return max(h.fmBarH, h.fmRect.H+dy)
+		}
+	}
+	return h.fmRect.H
+}
+
 func (e *Editor) paintFrontmatter(p *ui.Painter, bounds ui.Rect) {
 	h := &e.header
 	if h.fmRect.H <= 0 || e.printing {
@@ -89,6 +102,7 @@ func (e *Editor) paintFrontmatter(p *ui.Painter, bounds ui.Rect) {
 	}
 	z := e.zoomFactor()
 	r := h.fmRect
+	r.H = e.frontmatterVisibleHeight()
 	r.X += bounds.X
 	r.Y += bounds.Y
 	rad := 8 * z
@@ -105,11 +119,13 @@ func (e *Editor) paintFrontmatter(p *ui.Painter, bounds ui.Rect) {
 	}
 	p.Stroke(r, border, rad, borderW)
 
-	if h.fmEditing || !h.fmCollapsed {
-		p.Line(r.X, r.Y+h.fmBarH, r.X+r.W, r.Y+h.fmBarH, 1, e.page.CodeBorder)
-	}
-	if !h.fmEditing && !h.fmCollapsed && h.fmLayout != nil {
-		p.TextLayout(h.fmLayout, r.X+14*z, r.Y+h.fmBodyY, e.page.CodeText)
+	if (h.fmEditing || !h.fmCollapsed) && r.H > h.fmBarH+0.5 {
+		p.Clip(r, rad, func() {
+			p.Line(r.X, r.Y+h.fmBarH, r.X+r.W, r.Y+h.fmBarH, 1, e.page.CodeBorder)
+			if !h.fmEditing && h.fmLayout != nil {
+				p.TextLayout(h.fmLayout, r.X+14*z, r.Y+h.fmBodyY, e.page.CodeText)
+			}
+		})
 	}
 }
 
@@ -120,6 +136,7 @@ func (e *Editor) frontmatterControls(c *ui.Context) {
 	}
 	z := e.zoomFactor()
 	r := h.fmRect
+	r.H = e.frontmatterVisibleHeight()
 	t := c.Theme()
 
 	bar := ui.Row(c.Key("frontmatter-bar")).Absolute().Left(r.X).Top(r.Y).Width(r.W).Height(h.fmBarH).
@@ -193,7 +210,7 @@ func (e *Editor) frontmatterControls(c *ui.Context) {
 			}
 		})
 
-		if !h.fmCollapsed && !e.ReadOnly {
+		if !h.fmCollapsed && !e.ReadOnly && r.H > h.fmBarH+1 {
 			bodyBtn := ui.ButtonBase(c.Key("frontmatter-body")).Absolute().
 				Left(r.X).Top(r.Y + h.fmBarH).Width(r.W).Height(max(1, r.H-h.fmBarH)).
 				KeepFocus().Cursor(ui.CursorText).Label(i18n.T("编辑元数据内容"))

@@ -337,7 +337,7 @@ func renderFormFieldInput(
 						p.Fill(r, pal.Accent, 4)
 						p.Icon(iconCheck, rectInset(r, 3), pal.AccentText)
 					} else {
-						p.Stroke(rectInset(r, 0.5), pal.BorderStrong, 4, 1.3)
+						p.Stroke(r, pal.BorderStrong, 4, 1.3)
 					}
 				})
 				if cb.Changed() && !opts.ReadOnly {
@@ -720,7 +720,7 @@ func renderFormBuilderCard(
 							p.Fill(r, pal.Accent, 3.5)
 							p.Icon(iconCheck, rectInset(r, 2.5), pal.AccentText)
 						} else {
-							p.Stroke(rectInset(r, 0.5), pal.BorderStrong, 3.5, 1.2)
+							p.Stroke(r, pal.BorderStrong, 3.5, 1.2)
 						}
 					})
 					ui.Text(c, i18n.T("必填")).FontSize(11.5).TextColor(pal.TextMuted)

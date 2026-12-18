@@ -325,7 +325,7 @@ func codeFoldMetrics(d decoration) (*ui.SVG, *ui.TextLayout, float32, float32) {
 func (e *Editor) codeFoldButton(d decoration) ui.Rect {
 	_, _, _, w := codeFoldMetrics(d)
 	h := float32(codeFoldButtonH)
-	bottom := d.rect.Y + d.rect.H - codeFoldMargin
+	bottom := d.rect.Y + e.codeBlockMotionHeight(d) - codeFoldMargin
 	if !d.folded && e.viewport > 0 && !e.printing {
 		bottom = min(bottom, e.Scroll.Y+e.viewport-codeFoldMargin)
 	}

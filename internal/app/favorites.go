@@ -323,7 +323,7 @@ func (a *App) favoritesStrip(c *ui.Context, has bool) {
 	if targeted {
 		h = 36
 		strip.Background(hoverFill(t)).Draw(func(p *ui.Painter, r ui.Rect) {
-			p.StrokeDashed(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, t.TextMuted.Alpha(0.6), 10, 1)
+			p.StrokeDashed(r, t.TextMuted.Alpha(0.6), 10, 1)
 		})
 	}
 	strip.Height(strip.AnimateTo("height", h, listAnim)).Children(func() {
@@ -364,11 +364,10 @@ func (a *App) favoritesCard(c *ui.Context) {
 			fill = white.Alpha(0.32)
 		}
 		card.Background(fill).Draw(func(p *ui.Painter, r ui.Rect) {
-			edge := ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}
 			if targeted {
-				p.Stroke(edge, ink.Alpha(0.3), 11.5, 1)
+				p.Stroke(r, ink.Alpha(0.3), 12, 1)
 			} else {
-				p.StrokeDashed(edge, ink.Alpha(0.3), 11.5, 1)
+				p.StrokeDashed(r, ink.Alpha(0.3), 12, 1)
 			}
 		})
 		card.Children(func() {

@@ -539,12 +539,11 @@ func renderBoardCard(
 		fillCol, dashCol := boardSlotColors(colAccent, slotFade, pal.Dark)
 		card.Radius(12).Background(ui.Transparent).Transition(ui.ElementTransition{Colors: true})
 		card.Draw(func(p *ui.Painter, r ui.Rect) {
-			fr := rectInset(r, 0.5)
 			if fillCol.A > 0 {
-				p.Fill(fr, fillCol, 11)
+				p.Fill(r, fillCol, 12)
 			}
 			if dashCol.A > 0 {
-				p.StrokeDashed(fr, dashCol, 11, 1.25)
+				p.StrokeDashed(r, dashCol, 12, 1.25)
 			}
 		})
 		// Preserve exact card height invisibly while the floating card glides in.
@@ -962,7 +961,7 @@ func renderAddBoardGroupSlot(
 			if hovered {
 				col = pal.Accent.Alpha(0.55)
 			}
-			p.StrokeDashed(rectInset(r, 0.5), col, 12, 1.1)
+			p.StrokeDashed(r, col, 12, 1.1)
 		})
 		applyPressSpring(btn, false)
 		btn.Children(func() {

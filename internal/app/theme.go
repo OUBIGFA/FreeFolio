@@ -79,15 +79,16 @@ func editorCardBorder(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.08), white.Alpha(0.08))
 }
 
-// strokeEditorCardBorder paints a crisp 1px hairline around a document or
-// OneBot card without insetting its inner layout coordinates.
+// strokeEditorCardBorder paints a crisp 1px inside-aligned hairline around a
+// document or OneBot card without insetting its inner layout coordinates.
 func strokeEditorCardBorder(el ui.Element, t *ui.Theme, radius float32) {
 	col := editorCardBorder(t)
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 1 || r.H <= 1 {
 			return
 		}
-		p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, col, max(0, radius-0.5), 1)
+		// Painter.Stroke draws width DIPs inside r's snapped edge; pass r directly.
+		p.Stroke(r, col, radius, 1)
 	})
 }
 

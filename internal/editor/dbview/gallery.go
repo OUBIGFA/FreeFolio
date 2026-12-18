@@ -288,7 +288,7 @@ func renderGalleryAddCard(
 		if hovered {
 			col = pal.Accent.Alpha(0.6)
 		}
-		p.StrokeDashed(rectInset(r, 0.5), col, 12, 1.2)
+		p.StrokeDashed(r, col, 12, 1.2)
 	})
 	box.Children(func() {
 		ui.Icon(c, iconPlus).FontSize(18).TextColor(pal.TextMuted)

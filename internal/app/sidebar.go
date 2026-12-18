@@ -188,17 +188,16 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		left, right := float32(12), float32(12)
 		height := max(bar.Height, 52)
 		if floating {
-			height = max(bar.Height, 40)
+			height = 40
 		}
 		onLeft := a.prefs.SidebarLeft
-		if floating {
-			onLeft = a.sidebarOnLeft()
-		}
 		showBrand := a.prefs.SidebarLeft && !floating
-		if onLeft {
-			left += bar.Left
-		} else {
-			right += bar.Right
+		if !floating {
+			if onLeft {
+				left += bar.Left
+			} else {
+				right += bar.Right
+			}
 		}
 		// Keep both buttons clear of left-hand window controls, even in
 		// the narrowest column. Give the wordmark the remaining space.
@@ -211,15 +210,6 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			left, right = bar.Left+6, 6
 		}
 		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center).Gap(0)
-		if floating && !onLeft && sideW-left-right < 3*30 {
-			// A narrow peek has a pin in addition to the two dock controls.
-			// Move them below the caption buttons when they cannot fit beside them.
-			y := a.floatShown.Y
-			if y <= 0 {
-				y = 6
-			}
-			top.PaddingX(12).Margin(max(0, bar.Height-y), 0, 0, 0)
-		}
 		switch {
 		case !floating:
 			top.DragWindow()
@@ -232,15 +222,18 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			}
 		}
 		top.Children(func() {
-			if wordmarkOnly {
-				ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).SingleLine().MinWidth(0)
-			} else if showBrand {
-				brand(c, "", true)
-			}
-			if onLeft {
-				ui.Spacer(c)
-			}
 			if floating {
+				// Keep the unified floating sidebar header identical across
+				// left, right, top and bottom modes: dock controls on the left
+				// (when folded vertically) and the pin icon always at top-right.
+				if !a.sidebarHorizontal() {
+					label := i18n.T("停靠侧边栏")
+					if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
+						a.toggleSidebar()
+					}
+					a.sidebarPositionButton(c)
+				}
+				ui.Spacer(c)
 				label := i18n.T("固定悬浮侧边栏")
 				if a.sidebarPinned() {
 					label = i18n.T("取消固定")
@@ -252,17 +245,21 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 				if pin.Clicked() {
 					a.togglePeekPin()
 				}
+				return
 			}
-			if !floating || !a.sidebarHorizontal() {
-				label := i18n.T("收起侧边栏")
-				if floating {
-					label = i18n.T("停靠侧边栏")
-				}
-				if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
-					a.toggleSidebar()
-				}
-				a.sidebarPositionButton(c)
+			if wordmarkOnly {
+				ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).SingleLine().MinWidth(0)
+			} else if showBrand {
+				brand(c, "", true)
 			}
+			if onLeft {
+				ui.Spacer(c)
+			}
+			label := i18n.T("收起侧边栏")
+			if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
+				a.toggleSidebar()
+			}
+			a.sidebarPositionButton(c)
 		})
 		// Keep navigation, search and document actions on one row. Compact
 		// labels give the search room without moving either edge's controls.
@@ -631,7 +628,7 @@ func (a *App) pinPlaceholder(c *ui.Context, active bool) {
 		row.Background(hoverFill(t))
 	}
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		p.StrokeDashed(ui.Rect{X: r.X + 0.5, Y: r.Y + insetY + 0.5, W: r.W - 1, H: max(0, r.H-2*insetY-1)}, border, rad, 1)
+		p.StrokeDashed(ui.Rect{X: r.X, Y: r.Y + insetY, W: r.W, H: max(0, r.H-2*insetY)}, border, rad, 1)
 	})
 	row.Children(func() {
 		ui.Icon(c, iconPin).FontSize(11).TextColor(t.TextMuted)
@@ -668,7 +665,7 @@ func (a *App) dragSlot(c *ui.Context, depth int, parent string, index int, self 
 	inset := float32(depth * rowIndent)
 	fill, border := dashedSlotColors(t, 1)
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
-		fr := ui.Rect{X: r.X + inset + 0.5, Y: r.Y + insetY + 0.5, W: max(0, r.W-inset-1), H: max(0, r.H-2*insetY-1)}
+		fr := ui.Rect{X: r.X + inset, Y: r.Y + insetY, W: max(0, r.W-inset), H: max(0, r.H-2*insetY)}
 		if fill.A > 0 {
 			p.Fill(fr, fill, controlRadius)
 		}
@@ -1289,7 +1286,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		if settling {
 			sfill, sborder := dashedSlotColors(t, slotFade)
-			sfr := ui.Rect{X: r.X + inset + 0.5, Y: r.Y + insetY + 0.5, W: max(0, r.W-inset-1), H: max(0, r.H-2*insetY-1)}
+			sfr := ui.Rect{X: r.X + inset, Y: r.Y + insetY, W: max(0, r.W-inset), H: max(0, r.H-2*insetY)}
 			if sfill.A > 0 {
 				p.Fill(sfr, scaleAlpha(sfill, slotFade), rad)
 			}
@@ -2115,11 +2112,10 @@ func (a *App) newDocRow(c *ui.Context, sideW float32) {
 		lit := row.Animate("lit", b2f(row.Hovered()), 180*time.Millisecond)
 		fill, border := dashedSlotColors(t, lit)
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
-			fr := ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: max(0, r.W-1), H: max(0, r.H-1)}
 			if fill.A > 0 {
-				p.Fill(fr, fill, controlRadius)
+				p.Fill(r, fill, controlRadius)
 			}
-			p.StrokeDashed(fr, border, controlRadius, 1)
+			p.StrokeDashed(r, border, controlRadius, 1)
 		})
 		return 0.75 + 0.20*lit
 	}

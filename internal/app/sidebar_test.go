@@ -653,7 +653,7 @@ func TestFloatingSidebarPin(t *testing.T) {
 		t.Fatalf("bottom edge: %+v -> %+v", start, *f)
 	}
 	pin, _ := tt.Find("取消固定")
-	drag("top bar", pin.X+100, pin.Y+pin.H/2, -200, 120)
+	drag("top bar", f.X+a.sidebarW()/2, pin.Y+pin.H/2, -200, 120)
 	if f.X != start.X-200 || f.Y != start.Y+120 {
 		t.Fatalf("top bar: %+v -> %+v", start, *f)
 	}
@@ -724,5 +724,37 @@ func TestFloatingSidebarPin(t *testing.T) {
 	}
 	if p, _ := a.prefStore.Load(); p.FloatingSidebar != nil {
 		t.Fatal("unpinning was not saved")
+	}
+}
+
+func TestFloatingSidebarNoteListSidePrecomputed(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1280, 760)
+	a.prefs.SidebarLeft = true
+	a.prefs.NoteListHidden = true
+	settle(tt)
+	tt.Click("收起侧边栏")
+	tt.Advance(time.Second)
+	tt.Move(3, 300)
+	tt.Move(120, 300)
+	tt.Advance(time.Second)
+	if err := tt.Click("固定悬浮侧边栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	// Drag the pinned sidebar near the right edge while the note list is still collapsed.
+	f := a.prefs.FloatingSidebar
+	f.X = 1280 - 6 - a.sidebarW()
+	tt.Frame()
+	if !a.floatNoteLeft {
+		t.Fatalf("expected floatNoteLeft=true near right edge even with note list collapsed")
+	}
+	beforeX := a.floatShown.X
+	if err := tt.Click("展开笔记列表"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.floatShown.X != beforeX || !a.floatNoteLeft {
+		t.Fatalf("expanding note list shifted anchored sidebar or flipped side: X %v -> %v, noteLeft=%v", beforeX, a.floatShown.X, a.floatNoteLeft)
 	}
 }

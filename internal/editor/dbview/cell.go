@@ -106,7 +106,7 @@ func cellViewStyled(
 	if focused && !editingInline {
 		ringCol := pal.Accent
 		rad := float32(4)
-		insets := float32(0.5)
+		insets := float32(0)
 		if inTable {
 			ringCol = be.primary
 			rad = 6
@@ -182,7 +182,7 @@ func cellViewStyled(
 						p.Fill(r, pal.Accent, 4)
 						p.Icon(iconCheck, rectInset(r, 3), pal.AccentText)
 					} else {
-						p.Stroke(rectInset(r, 0.5), pal.BorderStrong, 4, 1.3)
+						p.Stroke(r, pal.BorderStrong, 4, 1.3)
 					}
 				})
 			}

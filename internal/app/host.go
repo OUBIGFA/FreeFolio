@@ -120,7 +120,12 @@ func (a *App) navigationTitleBar(c *ui.Context) ui.TitleBar { return a.titleBar(
 
 func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.currentDir()) }
 
-func (a *App) sidebarOnLeft() bool { return a.prefs.SidebarLeft || a.sidebarHorizontal() }
+func (a *App) sidebarOnLeft() bool {
+	if a.floatingSidebarActive() {
+		return !a.floatNoteLeft
+	}
+	return a.prefs.SidebarLeft || a.sidebarHorizontal()
+}
 
 // sidebarBarVisible reports whether the horizontal sidebar bar is currently
 // shown at the given edge (foot == true for bottom, foot == false for top).
