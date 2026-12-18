@@ -895,7 +895,6 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	e.setPropsFolded = o.SetPropertiesFolded
 	if o.SetPropertiesFolded != nil && e.propsFolded != o.PropertiesFolded {
 		e.propsFolded = o.PropertiesFolded
-		e.ready = false
 	}
 	e.directLinks, e.disableFind, e.hideReadOnlyNotice, e.hideFrontmatter = o.DirectLinks, o.DisableFind, o.HideReadOnlyNotice, o.HideFrontmatter
 	e.readOnlyNotice = o.ReadOnlyNotice
@@ -1315,13 +1314,22 @@ func (e *Editor) layout(o Options) {
 		findKey = e.find.query
 	}
 	fmKey := e.frontmatterLayoutState(o)
-	same := e.laidFM == fmKey && !finishResize && !refreshResize && e.ready && e.width == o.Width && e.cacheTheme == *o.Theme && pageSame && e.laidMath == e.mathEditing && e.laidMermaid == e.mermaidEditing && e.laidHTML == e.htmlEditing && e.laidFindKey == findKey && e.laidInline == e.inlineEditing && e.laidProps == e.propsKey()
+	propsKey := e.propsKey()
+	bodySame := !finishResize && !refreshResize && !o.Resizing && e.ready && e.width == o.Width && e.cacheTheme == *o.Theme && pageSame && e.laidMath == e.mathEditing && e.laidMermaid == e.mermaidEditing && e.laidHTML == e.htmlEditing && e.laidFindKey == findKey && e.laidInline == e.inlineEditing
+	same := bodySame && e.laidFM == fmKey && e.laidProps == propsKey
 	if same && e.cacheRevision == e.Revision() {
+		return
+	}
+	if bodySame && e.cacheRevision == e.Revision() {
+		e.relayoutHeader(o, fmKey, propsKey)
 		return
 	}
 	if same && e.relayoutText(o) {
 		e.cacheRevision = e.Revision()
 		return
+	}
+	if e.propsFolded && e.width != o.Width {
+		e.propsEdit.height = 0
 	}
 	if e.cacheTheme != *o.Theme || !pageSame {
 		clear(e.cache)
@@ -1351,7 +1359,7 @@ func (e *Editor) layout(o Options) {
 	e.laidHTML = e.htmlEditing
 	e.laidFindKey = findKey
 	e.laidFM = fmKey
-	e.laidProps = e.propsKey()
+	e.laidProps = propsKey
 	// The text column is 820 wide unless the reader picked another, or
 	// spans the page with only its margins (FullColumn).
 	e.column = pageColumn(o.Width, zoomedColumn(o, z))
@@ -1560,6 +1568,75 @@ func (e *Editor) layout(o Options) {
 	e.laidBlank = e.Blank()
 	if e.laidBlank {
 		e.height += starterRoom
+	}
+}
+
+// relayoutHeader updates only header geometry and shifts all body layout items
+// vertically by the header height delta without rebuilding the document index
+// or re-laying out blocks.
+func (e *Editor) relayoutHeader(o Options, fmKey frontmatterLayoutKey, propsKey string) {
+	oldTitleTop := e.header.titleTop
+	newTitleTop := e.layoutHeader(o)
+	e.laidFM = fmKey
+	e.laidProps = propsKey
+	dy := newTitleTop - oldTitleTop
+	if dy == 0 {
+		return
+	}
+	if e.hasLazyY {
+		e.rowYOff.addRange(0, dy)
+		e.rowSpace.shiftSuffix(0, dy)
+		e.decYOff.addRange(0, dy)
+		e.decorationSpace.shiftSuffix(0, dy)
+		e.handleYOff.addRange(0, dy)
+		e.foldYOff.addRange(0, dy)
+		e.resizerYOff.addRange(0, dy)
+		e.outlineYOff.addRange(0, dy)
+	} else {
+		for j := range e.rows {
+			r := &e.rows[j]
+			r.rect.Y += dy
+			r.y += dy
+			if f := r.picture; f != nil {
+				f.bounds.Y += dy
+				for k := range f.actions {
+					f.actions[k].bounds.Y += dy
+				}
+			}
+			if r.dbRect.W > 0 {
+				r.dbRect.Y += dy
+			}
+		}
+		e.rowSpace.refitSuffix(0)
+		for j := range e.decorations {
+			d := &e.decorations[j]
+			d.rect.Y += dy
+			if d.table.H > 0 {
+				d.table.Y += dy
+			}
+			for k := range d.rows {
+				d.rows[k] += dy
+			}
+		}
+		e.decorationSpace.refitSuffix(0)
+		for j := range e.handles {
+			e.handles[j].top += dy
+			e.handles[j].rect.Y += dy
+		}
+		for j := range e.resizers {
+			e.resizers[j].y += dy
+		}
+		for j := range e.foldButtons {
+			e.foldButtons[j].rect.Y += dy
+		}
+		for j := range e.outline {
+			e.outline[j].y += dy
+		}
+	}
+	e.height += dy
+	e.contentEnd += dy
+	if e.footnoteCount > 0 {
+		e.footnoteSectionTop += dy
 	}
 }
 

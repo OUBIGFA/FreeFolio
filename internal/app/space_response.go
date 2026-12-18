@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 )
 
@@ -60,6 +61,69 @@ func (a *App) waitNavigationSave() {
 		done := a.stateSaveDone
 		running := a.stateSaveRunning
 		a.stateSaveMu.Unlock()
+		if !running || done == nil {
+			return
+		}
+		<-done
+	}
+}
+
+// View-only preference toggles snapshot prefs.json on the UI thread and flush
+// serially in the background so Windows fsync does not stall interactions.
+func (a *App) savePrefsAsync() {
+	if a.prefsBroken {
+		a.notify("偏好设置文件无法读取，修改不会保存")
+		return
+	}
+	post := a.runAsync
+	if post == nil && a.win != nil {
+		post = a.win.Update
+	}
+	if post == nil {
+		a.savePrefs()
+		return
+	}
+	raw, err := prefs.Marshal(a.prefs)
+	if err != nil {
+		a.notify("保存偏好设置失败；%v", err)
+		return
+	}
+	a.prefsSaveMu.Lock()
+	a.prefsSavePending = raw
+	if a.prefsSaveRunning {
+		a.prefsSaveMu.Unlock()
+		return
+	}
+	a.prefsSaveRunning = true
+	done := make(chan struct{})
+	a.prefsSaveDone = done
+	store := a.prefStore
+	a.prefsSaveMu.Unlock()
+	go func() {
+		for {
+			a.prefsSaveMu.Lock()
+			next := a.prefsSavePending
+			a.prefsSavePending = nil
+			if next == nil {
+				a.prefsSaveRunning = false
+				close(done)
+				a.prefsSaveMu.Unlock()
+				return
+			}
+			a.prefsSaveMu.Unlock()
+			if err := store.SaveRaw(next); err != nil {
+				post(func() { a.notify("保存偏好设置失败；%v", err) })
+			}
+		}
+	}()
+}
+
+func (a *App) waitPrefsSave() {
+	for {
+		a.prefsSaveMu.Lock()
+		done := a.prefsSaveDone
+		running := a.prefsSaveRunning
+		a.prefsSaveMu.Unlock()
 		if !running || done == nil {
 			return
 		}

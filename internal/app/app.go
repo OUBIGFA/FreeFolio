@@ -393,9 +393,13 @@ type App struct {
 	search searchState
 	// prefs are the preferences beyond the spaces (prefs.json); prefsBroken
 	// keeps a file this FreeFolio cannot read from being overwritten.
-	prefStore   prefs.Store
-	prefs       *prefs.Prefs
-	prefsBroken bool
+	prefStore        prefs.Store
+	prefsSaveMu      sync.Mutex
+	prefsSavePending []byte
+	prefsSaveRunning bool
+	prefsSaveDone    chan struct{}
+	prefs            *prefs.Prefs
+	prefsBroken      bool
 	// recording is the command whose new key the settings wait for.
 	recording          string
 	recordFocus        bool
@@ -877,6 +881,7 @@ func (a *App) Run() error {
 	defer logLifecycle(a.cfg, "shutdown done")
 	defer a.resources.stopComfyUI()
 	defer a.waitNavigationSave()
+	defer a.waitPrefsSave()
 	defer a.gitSync.waitGitShutdown()
 	defer a.stopAgentIPC()
 	defer logLifecycle(a.cfg, "event loop ended")
@@ -1025,6 +1030,7 @@ func (a *App) notify(format string, args ...any) {
 
 // savePrefs writes prefs.json, telling the user when it fails.
 func (a *App) savePrefs() {
+	a.waitPrefsSave()
 	if a.prefsBroken {
 		a.notify("偏好设置文件无法读取，修改不会保存")
 		return

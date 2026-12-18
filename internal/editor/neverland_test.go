@@ -589,6 +589,9 @@ func TestExpandMotionClipsAgainstSlidingSiblings(t *testing.T) {
 	if visH := e.frontmatterVisibleHeight(); visH != e.header.fmRect.H {
 		t.Fatalf("frontmatter height did not settle: visH=%v fullH=%v", visH, e.header.fmRect.H)
 	}
+	if bodyBtn, ok := tt.Find("编辑元数据内容"); !ok || bodyBtn.H <= 1 {
+		t.Fatalf("frontmatter body control did not appear after expand without pointer move: ok=%v box=%+v", ok, bodyBtn)
+	}
 
 	// 2. Unfolding a heading clips newly revealed child blocks above the
 	// sliding sibling heading below until the slide settles.

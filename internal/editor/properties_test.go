@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"fmt"
 	"math"
 	"reflect"
 	"strings"
@@ -294,5 +295,170 @@ func TestPropertyHoverKeepsGeometry(t *testing.T) {
 		}
 		tt.Move(0, 0)
 		tt.Frame()
+	}
+}
+
+// Expanding note properties must keep its measured height intact, smoothly
+// advance its clip height without extra pointer input, and reveal every row
+// once the body finishes sliding.
+func TestPropertiesExpandRevealsWithoutPointerMove(t *testing.T) {
+	md := "---\ntitle: Architecture Notes\nauthor: Alice\ntags:\n  - Reading\n  - Design\n  - Research\n  - Writing\n  - History\n  - Science\n---\n\nFirst body paragraph."
+	e, tt := newTester(md)
+	tt.Frame()
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	settledHeight := e.propsEdit.height
+	if settledHeight <= propsToggleH {
+		t.Fatalf("expected expanded properties height > %d, got %v", propsToggleH, settledHeight)
+	}
+
+	if err := tt.Click("笔记属性"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if !e.propsFolded {
+		t.Fatal("properties did not collapse")
+	}
+	if e.propsEdit.height != settledHeight {
+		t.Fatalf("collapse altered cached height: got %v want %v", e.propsEdit.height, settledHeight)
+	}
+
+	// Re-expand and advance time without moving the pointer or calling tt.Frame.
+	if err := tt.Click("笔记属性"); err != nil {
+		t.Fatal(err)
+	}
+	if e.propsFolded {
+		t.Fatal("properties did not expand")
+	}
+	if e.propsEdit.height != settledHeight {
+		t.Fatalf("expand clobbered cached height with collapsed bounds: got %v want %v", e.propsEdit.height, settledHeight)
+	}
+	tt.Advance(400 * time.Millisecond)
+	if dy := e.firstBlockMotionDY(); math.Abs(float64(dy)) > 0.5 {
+		t.Fatalf("body slide did not settle after expand: dy=%v", dy)
+	}
+	titleBox, ok := tt.Find("title")
+	if !ok || titleBox.W <= 0 || titleBox.H <= 0 {
+		t.Fatalf("expanded property stayed clipped without pointer move: ok=%v box=%+v", ok, titleBox)
+	}
+	if bodyTop := e.indexedRow(0).rect.Y; bodyTop < e.header.propsRect.Y+e.header.propsRect.H {
+		t.Fatalf("body overlaps expanded properties: bodyTop=%v propsRect=%+v", bodyTop, e.header.propsRect)
+	}
+
+	// Opening collapsed (height == 0) with wrapped tags must also expand cleanly
+	// under both normal motion and ReduceMotion.
+	for _, reduceMotion := range []bool{false, true} {
+		name := "motion"
+		if reduceMotion {
+			name = "reduce-motion"
+		}
+		t.Run(name, func(t *testing.T) {
+			ed := New(md)
+			ed.propsFolded = true
+			tester := ui.NewTesterWith(func(c *ui.Context) {
+				w, _ := c.Size()
+				View(c, ed, Options{Width: w, Theme: c.Theme()})
+			}, 480, 650, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: reduceMotion}})
+			tester.Frame()
+			tester.Advance(400 * time.Millisecond)
+			if err := tester.Click("笔记属性"); err != nil {
+				t.Fatal(err)
+			}
+			tester.Advance(400 * time.Millisecond)
+			box, found := tester.Find("title")
+			if !found || box.W <= 0 || box.H <= 0 {
+				t.Fatalf("first expand from folded stayed hidden: found=%v box=%+v", found, box)
+			}
+			if ed.propsEdit.height <= propsToggleH {
+				t.Fatalf("first expand did not record measured height: %v", ed.propsEdit.height)
+			}
+			if bodyTop := ed.indexedRow(0).rect.Y; bodyTop < ed.header.propsRect.Y+ed.header.propsRect.H {
+				t.Fatalf("body overlaps wrapped properties after first expand: bodyTop=%v propsRect=%+v", bodyTop, ed.header.propsRect)
+			}
+		})
+	}
+}
+
+// Toggling properties or frontmatter shifts all body geometry via relayoutHeader
+// and must match a full document layout in both direct and virtualized modes.
+func TestRelayoutHeaderMatchesFullLayout(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		sections int
+		wantLazy bool
+	}{
+		{name: "direct", sections: 8, wantLazy: false},
+		{name: "virtualized", sections: 400, wantLazy: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sb strings.Builder
+			sb.WriteString("---\ntitle: Notes\nauthor: Alice\ntags:\n  - Go\n  - MyGo\n---\n\n")
+			for i := range tc.sections {
+				fmt.Fprintf(&sb, "## Heading %d\n\nParagraph %d with text.\n\n", i, i)
+				if i%10 == 0 {
+					sb.WriteString("```go\nfunc f() {}\n```\n\n")
+				}
+				if i%15 == 0 {
+					sb.WriteString("| A | B |\n| - | - |\n| 1 | 2 |\n\n")
+				}
+			}
+			sb.WriteString("Ref[^1]\n\n[^1]: Footnote body.\n")
+			e := New(sb.String())
+			var theme *ui.Theme
+			tt := ui.NewTester(func(c *ui.Context) {
+				theme = c.Theme()
+				w, _ := c.Size()
+				View(c, e, Options{Width: w, Theme: theme})
+			}, 960, 720)
+			tt.Frame()
+			tt.Advance(300 * time.Millisecond)
+			tt.Frame()
+			if e.hasLazyY != tc.wantLazy {
+				t.Fatalf("hasLazyY=%v want %v (rows=%d)", e.hasLazyY, tc.wantLazy, len(e.rows))
+			}
+			o := Options{Width: 960, Theme: theme}
+			e.propsFolded = true
+			e.layout(o)
+
+			gotHeight, gotEnd, gotFoot := e.height, e.contentEnd, e.footnoteSectionTop
+			gotRows := make([]ui.Rect, len(e.rows))
+			for i := range e.rows {
+				gotRows[i] = e.indexedRow(i).rect
+			}
+			gotHandles := make([]float32, len(e.handles))
+			for i := range e.handles {
+				gotHandles[i] = e.indexedHandle(i).top
+			}
+			gotOutlines := make([]float32, len(e.outline))
+			for i := range e.outline {
+				gotOutlines[i] = e.indexedOutline(i).y
+			}
+
+			// Force a full layout and verify exact geometric parity.
+			e.ready = false
+			e.layout(o)
+			if math.Abs(float64(gotHeight-e.height)) > 0.05 || math.Abs(float64(gotEnd-e.contentEnd)) > 0.05 || math.Abs(float64(gotFoot-e.footnoteSectionTop)) > 0.05 {
+				t.Fatalf("totals mismatch: got (h=%v end=%v foot=%v) want (h=%v end=%v foot=%v)",
+					gotHeight, gotEnd, gotFoot, e.height, e.contentEnd, e.footnoteSectionTop)
+			}
+			for i := range e.rows {
+				want := e.indexedRow(i).rect
+				if math.Abs(float64(gotRows[i].Y-want.Y)) > 0.05 || math.Abs(float64(gotRows[i].H-want.H)) > 0.05 {
+					t.Fatalf("row %d mismatch: got %+v want %+v", i, gotRows[i], want)
+				}
+			}
+			for i := range e.handles {
+				want := e.indexedHandle(i).top
+				if math.Abs(float64(gotHandles[i]-want)) > 0.05 {
+					t.Fatalf("handle %d mismatch: got %v want %v", i, gotHandles[i], want)
+				}
+			}
+			for i := range e.outline {
+				want := e.indexedOutline(i).y
+				if math.Abs(float64(gotOutlines[i]-want)) > 0.05 {
+					t.Fatalf("outline %d mismatch: got %v want %v", i, gotOutlines[i], want)
+				}
+			}
+		})
 	}
 }

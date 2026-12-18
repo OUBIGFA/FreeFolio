@@ -24,6 +24,7 @@ func newTestApp(t testing.TB) (*App, *ui.Tester) {
 		t.Fatal(err)
 	}
 	t.Cleanup(a.waitNavigationSave)
+	t.Cleanup(a.waitPrefsSave)
 	// The first run's tour would cover the window: tests of it start it
 	// again (tour_test.go).
 	a.tour = tour{}

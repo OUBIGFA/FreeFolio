@@ -311,7 +311,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		SetPropertiesFolded: func(folded bool) {
 			if a.prefs.PropertiesCollapsed != folded {
 				a.prefs.PropertiesCollapsed = folded
-				a.savePrefs()
+				a.savePrefsAsync()
 			}
 		},
 		Bookmarks: a.bookmarks.marksOf(d),

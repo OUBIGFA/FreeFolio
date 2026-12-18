@@ -339,21 +339,35 @@ func (s Store) Load() (*Prefs, error) {
 	return &p, nil
 }
 
-// Save writes the preferences.
-func (s Store) Save(p *Prefs) error {
+// Marshal validates, normalizes, and encodes preferences as JSON.
+func Marshal(p *Prefs) ([]byte, error) {
 	if err := p.AI.Validate(); err != nil {
-		return err
+		return nil, err
 	}
 	p.normalizeReading()
 	p.Version = CurrentVersion
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
+		return nil, err
+	}
+	return append(data, '\n'), nil
+}
+
+// Save writes the preferences.
+func (s Store) Save(p *Prefs) error {
+	data, err := Marshal(p)
+	if err != nil {
 		return err
 	}
+	return s.SaveRaw(data)
+}
+
+// SaveRaw atomically writes pre-marshaled preference bytes.
+func (s Store) SaveRaw(data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0o755); err != nil {
 		return err
 	}
-	return fsutil.WriteFileAtomic(s.Path, append(data, '\n'), 0o644)
+	return fsutil.WriteFileAtomic(s.Path, data, 0o644)
 }
 
 func (p *Prefs) ReadingSize() float32 {

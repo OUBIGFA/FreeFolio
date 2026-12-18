@@ -137,6 +137,9 @@ func (e *Editor) frontmatterControls(c *ui.Context) {
 	z := e.zoomFactor()
 	r := h.fmRect
 	r.H = e.frontmatterVisibleHeight()
+	if (!h.fmCollapsed || h.fmEditing) && e.firstBlockMotionDY() < -0.5 {
+		c.AnimationFrame()
+	}
 	t := c.Theme()
 
 	bar := ui.Row(c.Key("frontmatter-bar")).Absolute().Left(r.X).Top(r.Y).Width(r.W).Height(h.fmBarH).

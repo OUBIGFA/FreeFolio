@@ -73,6 +73,22 @@ func TestSwitchSettingsSaveCannotOverwriteLaterSave(t *testing.T) {
 	}
 }
 
+func TestAsyncPrefsSaveCoalescesAndOrdersBeforeSyncSave(t *testing.T) {
+	a, _ := newTestApp(t)
+	updates := make(chan func(), 8)
+	a.runAsync = func(fn func()) { updates <- fn }
+	a.prefs.PropertiesCollapsed = true
+	a.savePrefsAsync()
+	a.prefs.PropertiesCollapsed = false
+	a.savePrefsAsync()
+	a.prefs.NoDim = true
+	a.savePrefs()
+	loaded, err := a.prefStore.Load()
+	if err != nil || loaded.PropertiesCollapsed || !loaded.NoDim {
+		t.Fatalf("prefs lost after async+sync save: %+v, %v", loaded, err)
+	}
+}
+
 func TestResumedWhiteboardPreservesEditsDuringDiskCheck(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.newWhiteboard("")
