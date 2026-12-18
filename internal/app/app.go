@@ -215,8 +215,10 @@ type App struct {
 	// sidebarHidden folds the sidebar away with ⌘\; it peeks out
 	// over the content while the pointer is at the window's edge.
 	sidebarHidden bool
-	peek          bool
-	peekLeave     time.Time
+	// Apply a menu choice after the old layout has finished using its scroll handles.
+	pendingSidebarPosition *int
+	peek                   bool
+	peekLeave              time.Time
 	// floatEditing is set while the pinned floating sidebar moves or sizes,
 	// floatHeld in a frame a grip or its top bar holds the pointer;
 	// floatShown is where it shows this frame in floatWin, the window's

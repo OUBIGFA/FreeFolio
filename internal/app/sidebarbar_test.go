@@ -12,6 +12,105 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestSidebarPositionWhilePeeking(t *testing.T) {
+	a, tt := titleBarTestApp(t, "folded", 1200, windowsTitleBar)
+	a.prefs.SidebarWidth = sidebarMin
+	a.prefs.SidebarLeft = false
+	tt.Move(1197, 400)
+	settle(tt)
+	dock, ok := tt.Find("停靠侧边栏")
+	if !ok {
+		t.Fatal("missing floating sidebar")
+	}
+	var menu ui.Rect
+	for _, info := range tt.AccessAll() {
+		if info.Name == "侧边栏位置" && info.Bounds.Y == dock.Y {
+			menu = info.Bounds
+		}
+	}
+	if menu.W < 30 || menu.Y < windowsTitleBar.Height && menu.X+menu.W > 1200-windowsTitleBar.Right {
+		t.Fatalf("position menu overlaps the caption buttons: %+v", menu)
+	}
+	tt.ClickAt(menu.X+menu.W/2, menu.Y+menu.H/2)
+	if err := tt.ChooseMenuItem("顶部"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if a.peek || a.folded() || !a.sidebarBarVisible(false) {
+		t.Fatal("choosing the top bar did not dismiss the peek")
+	}
+}
+
+func TestSidebarPositionMenu(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	a.prefs.SidebarWidth = sidebarMin
+	a.prefs.SidebarLeft = true
+	doc := a.doc
+	choose := func(current, next string) {
+		t.Helper()
+		settle(tt)
+		b, ok := tt.AccessByRole(ui.RoleMenuButton, "侧边栏位置")
+		if !ok || b.Bounds.W < 30 || b.Bounds.H < 30 {
+			t.Fatalf("position menu clipped: %+v", b.Bounds)
+		}
+		if err := tt.Click("侧边栏位置"); err != nil {
+			t.Fatal(err)
+		}
+		for _, label := range []string{"左侧", "右侧", "顶部", "底部"} {
+			if item, ok := tt.Access(label); !ok || item.Checked != (label == current) {
+				t.Fatalf("menu on %s: %s = %+v", current, label, item)
+			}
+		}
+		if err := tt.ChooseMenuItem(next); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+		if a.folded() || a.doc != doc || a.barMenu != "" {
+			t.Fatalf("switch to %s lost workspace state", next)
+		}
+	}
+	choose("左侧", "顶部")
+	if err := tt.Click("侧边栏"); err != nil {
+		t.Fatal(err)
+	}
+	choose("顶部", "底部")
+	if a.prefs.SidebarEdge != "bottom" || !a.prefs.SidebarLeft {
+		t.Fatal("horizontal bar lost the preferred edge")
+	}
+	a.toggleSidebar()
+	choose("底部", "右侧")
+	tt.SetTitleBar(windowsTitleBar)
+	tt.SetSize(640, 420)
+	choose("右侧", "左侧")
+	if next, err := New(a.cfg); err != nil || !next.prefs.SidebarLeft || next.prefs.SidebarEdge != "" {
+		t.Fatalf("sidebar position after reopening: %v", err)
+	}
+	tt.SetSize(1280, 760)
+	a.addSplitPane()
+	split := a.split
+	a.toggleSidebar()
+	settle(tt)
+	if err := tt.Click("侧边栏位置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.folded() || a.prefs.SidebarEdge != "bottom" || a.split != split {
+		t.Fatal("keyboard choice from the rail did not keep the split")
+	}
+	a.toggleSidebar()
+	settle(tt)
+	if err := tt.Click("侧边栏位置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if !a.folded() || a.prefs.SidebarEdge != "bottom" || a.split != split || len(tt.Menu()) != 0 {
+		t.Fatal("Escape did not dismiss the folded split menu cleanly")
+	}
+}
+
 // Across the window the sidebar is a bar under the title bar or at the
 // foot: the horizontal space bar sits centered with the sidebar + note list
 // dropdown to its right (auto-expanding on hover and resizing in width and

@@ -537,18 +537,16 @@ func (l *htmlLayout) image(n *xhtml.Node, st htmlStyle, x, w float32) {
 	l.spans = append(l.spans, ui.Span{Text: "\ufffc", ObjectWidth: iw, ObjectHeight: ih})
 }
 
-// table lays out a table as the browser sizes one without widths: each
-// column as wide as its widest cell, the table as wide as its columns,
-// narrowed to the block, then placed by the alignment around it.
+// table resolves the columns before laying out their contents. Percentage
+// image sizes are relative to the space inside the final cell padding.
 func (l *htmlLayout) table(n *xhtml.Node, st htmlStyle, x, w float32) {
 	type cell struct {
-		n       *xhtml.Node
-		st      htmlStyle
-		head    bool
-		bg      ui.Color
-		hasBg   bool
-		spans   []ui.Span
-		natural float32
+		n     *xhtml.Node
+		st    htmlStyle
+		head  bool
+		bg    ui.Color
+		hasBg bool
+		width float32
 	}
 	var rows [][]*cell
 	var collect func(*xhtml.Node)
@@ -573,8 +571,10 @@ func (l *htmlLayout) table(n *xhtml.Node, st htmlStyle, x, w float32) {
 						cs.weight = max(cs.weight, 600)
 					}
 					css := parseCSS(attr(d, "style"))
+					width := cssLength(firstOf(css["width"], attr(d, "width")), cs.size, w)
 					if a := htmlAlign(attr(d, "align"), css["text-align"]); a >= 0 {
 						cs.align = ui.Align(a)
+						cs.explicitAlign = true
 					} else if head {
 						cs.align = ui.Center
 					} else {
@@ -590,7 +590,7 @@ func (l *htmlLayout) table(n *xhtml.Node, st htmlStyle, x, w float32) {
 							cs.color, cs.hasColor = readableOn(bg), true
 						}
 					}
-					row = append(row, &cell{n: d, st: cs, head: head, bg: bg, hasBg: hasBg})
+					row = append(row, &cell{n: d, st: cs, head: head, bg: bg, hasBg: hasBg, width: width})
 				}
 				rows = append(rows, row)
 			}
@@ -605,30 +605,43 @@ func (l *htmlLayout) table(n *xhtml.Node, st htmlStyle, x, w float32) {
 		return
 	}
 	const padX, padY = 12, 6
-	// Each cell's content as one paragraph, measured unwrapped.
-	natural := make([]float32, cols)
+	content := func(c *cell, width float32) *htmlLayout {
+		sub := &htmlLayout{e: l.e, o: l.o, base: l.base, dark: l.dark, box: &htmlBox{}}
+		for k := c.n.FirstChild; k != nil; k = k.NextSibling {
+			sub.node(k, c.st, 0, max(1, width-2*padX))
+		}
+		return sub
+	}
+	// A width declared in one row applies to the whole column.
+	declared := make([]float32, cols)
 	for _, r := range rows {
 		for i, c := range r {
-			sub := &htmlLayout{e: l.e, o: l.o, base: l.base, dark: l.dark, box: &htmlBox{}}
-			for k := c.n.FirstChild; k != nil; k = k.NextSibling {
-				sub.node(k, c.st, 0, 1e6)
+			declared[i] = max(declared[i], c.width)
+		}
+	}
+	// Measure unwrapped inline content only for automatic widths. Blocks
+	// (including nested tables) need a column before they can be laid out.
+	widths := make([]float32, cols)
+	for _, r := range rows {
+		for i, c := range r {
+			switch {
+			case declared[i] > 0:
+				widths[i] = max(declared[i], 2*padX+1)
+			case hasBlockElementChild(c.n):
+				widths[i] = w
+			default:
+				spans := content(c, w).spans
+				cw, _ := ui.ShapeRichText(spans, l.base, 0).Size()
+				widths[i] = max(widths[i], cw+2*padX)
 			}
-			c.spans = append([]ui.Span(nil), sub.spans...)
-			if len(c.spans) > 0 {
-				cw, _ := ui.ShapeRichText(c.spans, l.base, 0).Size()
-				c.natural = cw
-			}
-			natural[i] = max(natural[i], c.natural+2*padX)
 		}
 	}
 	total := float32(0)
-	for _, v := range natural {
+	for _, v := range widths {
 		total += v
 	}
-	widths := natural
 	if total > w {
-		widths = make([]float32, cols)
-		for i, v := range natural {
+		for i, v := range widths {
 			widths[i] = v * w / total
 		}
 		total = w
@@ -645,14 +658,13 @@ func (l *htmlLayout) table(n *xhtml.Node, st htmlStyle, x, w float32) {
 	border := l.o.Theme.Border
 	for _, r := range rows {
 		rowH := float32(0)
-		layouts := make([]*ui.TextLayout, len(r))
+		layouts := make([]*htmlLayout, len(r))
 		for i, c := range r {
-			if len(c.spans) == 0 {
-				continue
-			}
-			layouts[i] = ui.ShapeRichTextWith(c.spans, l.base, ui.TextShape{Width: max(1, widths[i]-2*padX), Align: c.st.align})
-			_, h := layouts[i].Size()
-			rowH = max(rowH, h)
+			sub := content(c, widths[i])
+			sub.flush()
+			layouts[i] = sub
+			l.box.loading = l.box.loading || sub.box.loading
+			rowH = max(rowH, sub.y)
 		}
 		rowH = max(rowH, l.base.Size*l.base.LineHeight) + 2*padY
 		cx := tx
@@ -666,9 +678,11 @@ func (l *htmlLayout) table(n *xhtml.Node, st htmlStyle, x, w float32) {
 				case c.head:
 					l.box.ops = append(l.box.ops, htmlOp{kind: htmlFill, r: cr, color: l.e.page.TableHeader})
 				}
-				if layouts[i] != nil {
-					_, h := layouts[i].Size()
-					l.box.ops = append(l.box.ops, htmlOp{kind: htmlText, r: ui.Rect{X: cx + padX, Y: l.y + (rowH-h)/2, W: widths[i] - 2*padX, H: h}, text: layouts[i]})
+				sub := layouts[i]
+				for _, op := range sub.box.ops {
+					op.r.X += cx + padX
+					op.r.Y += l.y + (rowH-sub.y)/2
+					l.box.ops = append(l.box.ops, op)
 				}
 			}
 			l.box.ops = append(l.box.ops, htmlOp{kind: htmlStroke, r: cr, color: border})

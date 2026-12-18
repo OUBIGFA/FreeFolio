@@ -38,6 +38,7 @@ func (a *App) splitView(c *ui.Context) {
 				if iconButton(c, "expand-sidebar", a.sidebarIcon(true), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
 					a.toggleSidebar()
 				}
+				a.sidebarPositionButton(c)
 			}
 			ui.Spacer(c)
 			a.moreMenu(c)

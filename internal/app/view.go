@@ -272,6 +272,12 @@ func (a *App) View(c *ui.Context) {
 			})
 		}
 	}
+	if side := a.pendingSidebarPosition; side != nil {
+		a.pendingSidebarPosition = nil
+		a.setSidebarPosition(*side)
+		a.revealSidebar()
+		c.AnimationFrame()
+	}
 	a.dragOverlayView(c)
 	a.previewView(c)
 	a.paletteView(c)
@@ -853,6 +859,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 			if iconButton(c, "expand-sidebar", a.sidebarIcon(true), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
 				a.toggleSidebar()
 			}
+			a.sidebarPositionButton(c)
 		}
 		// The history's arrows live beside the sidebar's search field; with
 		// the sidebar folded away they come back here to stay reachable.

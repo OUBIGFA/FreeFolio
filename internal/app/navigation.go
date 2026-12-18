@@ -46,6 +46,7 @@ type navigationHost interface {
 	navigationRenaming(string) bool
 	navigationRenameField(*ui.Context)
 	navigationSpaceRail(*ui.Context)
+	sidebarPositionButton(*ui.Context)
 	navigationOpen(string)
 	navigationCurrent() string
 	navigationAction(string)
@@ -483,7 +484,13 @@ func (p *navigationPanel) tools(c *ui.Context) {
 
 func (p *navigationPanel) rail(c *ui.Context) {
 	bar := p.host.navigationTitleBar(c)
-	ui.Column(c.Key("navigation-rail")).Width(navigationRailWidth).Grow(1).MinHeight(0).Padding(max(52, bar.Height), 6, 8, 6).Gap(4).AlignItems(ui.Center).Children(func() {
+	_, height := c.Size()
+	button, gap := float32(32), float32(4)
+	if height < 500 {
+		// Leave room for a space and the add button in a short window.
+		button, gap = 28, 0
+	}
+	ui.Column(c.Key("navigation-rail")).Width(navigationRailWidth).Grow(1).MinHeight(0).Padding(max(52, bar.Height), 6, 8, 6).Gap(gap).AlignItems(ui.Center).Children(func() {
 		for _, item := range []struct {
 			id, label string
 			icon      *ui.SVG
@@ -500,23 +507,26 @@ func (p *navigationPanel) rail(c *ui.Context) {
 				tip = p.host.withKey(tip, "new-doc")
 			}
 			if item.id == "templates" {
-				iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(32, 32).Menu(p.host.navigationTemplateMenu)
+				iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(button, button).Menu(p.host.navigationTemplateMenu)
 				continue
 			}
-			if iconButton(c, item.id, item.icon, i18n.T(item.label), tip, false).Size(32, 32).Clicked() {
+			if iconButton(c, item.id, item.icon, i18n.T(item.label), tip, false).Size(button, button).Clicked() {
 				if item.id == "notes" || item.id == "tags" {
 					p.listMode = true
 					p.tagsMode = item.id == "tags"
 				}
 				p.host.navigationAction(item.id)
 			}
+			if item.id == "expand" {
+				p.host.sidebarPositionButton(c)
+			}
 		}
 		ui.Spacer(c).MinHeight(4)
 		p.host.navigationSpaceRail(c)
-		if iconButton(c, "trash", iconTrash, i18n.T("最近删除"), p.host.withKey(i18n.T("最近删除"), "trash"), false).Size(32, 32).Clicked() {
+		if iconButton(c, "trash", iconTrash, i18n.T("最近删除"), p.host.withKey(i18n.T("最近删除"), "trash"), false).Size(button, button).Clicked() {
 			p.host.navigationAction("trash")
 		}
-		if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), p.host.withKey(i18n.T("设置"), "settings"), false).Size(32, 32).Clicked() {
+		if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), p.host.withKey(i18n.T("设置"), "settings"), false).Size(button, button).Clicked() {
 			p.host.navigationAction("settings")
 		}
 	})

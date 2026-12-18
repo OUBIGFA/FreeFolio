@@ -82,21 +82,82 @@ func (a *App) sidebarRowIconSize() float32 {
 	return 16
 }
 
-// The panel marks its edge; the arrow shows the next open or close action.
-func (a *App) sidebarIcon(folded bool) *ui.SVG {
+const (
+	sidebarLeft = iota
+	sidebarRight
+	sidebarTop
+	sidebarBottom
+)
+
+func sidebarPositionLabels() []string {
+	return []string{i18n.T("左侧"), i18n.T("右侧"), i18n.T("顶部"), i18n.T("底部")}
+}
+
+func (a *App) sidebarPosition() int {
 	switch a.prefs.SidebarEdge {
 	case "top":
+		return sidebarTop
+	case "bottom":
+		return sidebarBottom
+	}
+	if a.prefs.SidebarLeft {
+		return sidebarLeft
+	}
+	return sidebarRight
+}
+
+// The horizontal bar remembers which side the column was on.
+func (a *App) setSidebarPosition(side int) {
+	if side == a.sidebarPosition() {
+		return
+	}
+	switch side {
+	case sidebarLeft, sidebarRight:
+		a.prefs.SidebarLeft = side == sidebarLeft
+		a.prefs.SidebarEdge = ""
+	case sidebarTop:
+		a.prefs.SidebarEdge = "top"
+	case sidebarBottom:
+		a.prefs.SidebarEdge = "bottom"
+	}
+	a.closeBarMenu("")
+	a.barSuppressHover = ""
+	a.savePrefs()
+}
+
+func (a *App) sidebarPositionButton(c *ui.Context) {
+	label := i18n.T("侧边栏位置")
+	icon := iconChevronDown
+	options := ui.PopoverMenuButtonOptions{Panel: func(panel ui.Element) { panel.MinWidth(0) }}
+	if a.prefs.SidebarEdge == "bottom" && !a.folded() {
+		icon = iconChevronUp
+		options.At, options.Self = ui.AnchorTopStart, ui.AnchorBottomStart
+	}
+	b := iconButton(c, "sidebar-position", icon, label, label, false).Shrink(0)
+	b.PopoverMenuButton(func(m *ui.Menu) {
+		current := a.sidebarPosition()
+		for side, name := range sidebarPositionLabels() {
+			if m.Item(name).Radio(side == current).Chosen() && side != current {
+				a.pendingSidebarPosition = &side
+			}
+		}
+	}, options)
+}
+
+// The panel marks its edge; the arrow shows the next open or close action.
+func (a *App) sidebarIcon(folded bool) *ui.SVG {
+	switch a.sidebarPosition() {
+	case sidebarTop:
 		if folded {
 			return iconPanelTopOpen
 		}
 		return iconPanelTopClose
-	case "bottom":
+	case sidebarBottom:
 		if folded {
 			return iconPanelBottomOpen
 		}
 		return iconPanelBottomClose
-	}
-	if a.prefs.SidebarLeft {
+	case sidebarLeft:
 		if folded {
 			return iconPanelLeftOpen
 		}
@@ -132,7 +193,26 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		} else {
 			right += bar.Right
 		}
-		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center).Gap(4)
+		// Keep both buttons clear of left-hand window controls, even in
+		// the narrowest column. Give the wordmark the remaining space.
+		wordmarkOnly := false
+		if showBrand {
+			wordW, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 15, Weight: 600})
+			wordmarkOnly = a.sidebarW()-left-right < 2*30+22+8+wordW
+		}
+		if wordmarkOnly {
+			left, right = bar.Left+6, 6
+		}
+		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center).Gap(0)
+		if floating && !onLeft && a.sidebarW()-left-right < 3*30 {
+			// A narrow peek has a pin in addition to the two dock controls.
+			// Move them below the caption buttons when they cannot fit beside them.
+			y := float32(6)
+			if a.sidebarPinned() {
+				y = a.floatShown.Y
+			}
+			top.PaddingX(12).Margin(max(0, bar.Height-y), 0, 0, 0)
+		}
 		switch {
 		case !floating:
 			top.DragWindow()
@@ -145,7 +225,9 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			}
 		}
 		top.Children(func() {
-			if showBrand {
+			if wordmarkOnly {
+				ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).SingleLine().MinWidth(0)
+			} else if showBrand {
 				brand(c, "", true)
 			}
 			if onLeft {
@@ -172,6 +254,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 				if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
 					a.toggleSidebar()
 				}
+				a.sidebarPositionButton(c)
 			}
 		})
 		// Keep navigation, search and document actions on one row. Compact
@@ -453,6 +536,9 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 	th := c.Theme()
 	if sp != a.state.ActiveSpace() || a.pager.moving() {
 		th = spaceTheme(a.docTheme, lookOf(space.ThemeOf(sp), a.docTheme.Dark))
+		// Pages have their own colors, but use the window's interface font
+		// throughout the slide, including the frame the page lands.
+		th.Font = c.Theme().Font
 	}
 	ui.Themed(c.Key("theme"), th).Grow(1).MinHeight(0).Background(ui.Transparent).Children(build)
 }
@@ -604,7 +690,7 @@ func monogram(title string) string {
 func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 	t := c.Theme()
 	h := ui.Row(c.Key("space-header")).Height(36).PaddingEnd(8).Radius(12).AlignItems(ui.Center).
-		Label(i18n.T("空间标题"))
+		Label(i18n.T("空间标题")).IgnoreInput(!live)
 	if live {
 		a.tourMark("theme", h)
 	}
@@ -676,8 +762,9 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			})
 			titled = true
 		}
-		if live && !sp.IsExternal() {
-			if iconButton(c, "jump-folder", iconFolderOpen, i18n.T("目录速跳"), i18n.T("目录速跳"), false).Size(24, 24).Clicked() {
+		if !sp.IsExternal() {
+			jump := iconButton(c, "jump-folder", iconFolderOpen, i18n.T("目录速跳"), i18n.T("目录速跳"), false).Size(24, 24)
+			if live && jump.Clicked() {
 				a.openFolderJump()
 			}
 		}
@@ -695,9 +782,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			addLabel, addTip = i18n.T("在外部空间打开文件"), i18n.T("只添加选中的文件，保留原位置")
 		}
 		add := iconButton(c, "space-new", iconPlus, addLabel, addTip, false).Size(24, 24).Shrink(0).Margin(0, 0, 0, 4)
-		if !live {
-			add.Opacity(0)
-		} else if !lit && !h.FocusWithin() && !add.Hovered() && !add.FocusVisible() && !a.newModal.open {
+		if !live || !lit && !h.FocusWithin() && !add.Hovered() && !add.FocusVisible() && !a.newModal.open {
 			add.Opacity(0.55)
 		}
 		if live && add.Clicked() {
@@ -1244,7 +1329,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 				// A closed folder tells how many documents it holds.
 				ui.Text(c, fmt.Sprint(a.folderDocCount(n))).FontSize(11).FontWeight(500).TextColor(t.TextMuted)
 			}
-			if n.Dir && live && !sp.IsExternal() && (hovered || sp.IsTopFolder(n.Path)) && a.topFolderPin(c, sp, n.Path, hovered) {
+			if n.Dir && !sp.IsExternal() && (hovered || sp.IsTopFolder(n.Path)) && a.topFolderPin(c, sp, n.Path, hovered, live) {
 				closed = true
 			}
 			if !n.Dir && vault.IsDatabase(n.Path) {
@@ -1971,15 +2056,14 @@ func (a *App) spaceRailBar(c *ui.Context) {
 	})
 }
 
-// spaceBarGlyph is a space's icon on the bar: in the accent and a little
-// larger when chosen, faint otherwise and brighter under the pointer.
+// Selection changes the color and background, never the icon's size.
 func (a *App) spaceBarGlyph(c *ui.Context, emoji, symbol, image, name string, on, hovered bool) {
 	t := c.Theme()
-	size, color := float32(15), t.Text
+	color := t.Text
 	if on {
-		size, color = 17, t.Accent
+		color = t.Accent
 	}
-	g := a.spaceGlyph(c, emoji, symbol, image, name, size, color)
+	g := a.spaceGlyph(c, emoji, symbol, image, name, 16, color)
 	switch {
 	case on:
 	case hovered:
@@ -2119,7 +2203,7 @@ func (a *App) setSort(sp *space.Space, mode string) {
 // it fixes the folder at the top of its folder's list; full once fixed, it
 // lets the folder go back. The space's pinned section (置顶) is another
 // thing, reached from the row's menu. It reports a click.
-func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered bool) bool {
+func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered, live bool) bool {
 	t := c.Theme()
 	on := sp.IsTopFolder(rel)
 	tip := i18n.T("固定到列表顶部")
@@ -2127,7 +2211,7 @@ func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered b
 		tip = i18n.T("取消固定到列表顶部")
 	}
 	b := ui.Box(c.Key("top-pin")).Size(20, 20).Radius(8).Shrink(0).Center().Cursor(ui.CursorPointer).
-		Focusable().Role(ui.RoleButton).Label(tip).Tooltip(tip).Checked(on)
+		Focusable().Role(ui.RoleButton).Label(tip).Tooltip(tip).Checked(on).IgnoreInput(!live)
 	ink := t.TextMuted.Alpha(0.35)
 	switch {
 	case on:
@@ -2139,7 +2223,7 @@ func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered b
 		b.Background(hoverFill(t))
 	}
 	b.Children(func() { ui.Icon(c, iconPin).FontSize(13).TextColor(ink) })
-	if !b.Clicked() {
+	if !live || !b.Clicked() {
 		return false
 	}
 	sp.SetTopFolder(rel, !on)

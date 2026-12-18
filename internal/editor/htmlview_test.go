@@ -2,6 +2,7 @@ package editor
 
 import (
 	"image"
+	"math"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -171,6 +172,69 @@ func TestHTMLBlockImagesFlowInline(t *testing.T) {
 		if imgs[0].X < 200 {
 			t.Fatalf("%s: not centered %+v", tc.src, imgs)
 		}
+	}
+}
+
+func TestHTMLTableImagesFollowCellWidth(t *testing.T) {
+	const src = `# Preview
+
+<table><tr>
+<td align="center" width="40%"><a href="a.png"><img src="a.png" width="100%"></a><br><strong>First</strong></td>
+<td style="width:60%"><img src="b.png" style="width:100%"><br>Second</td>
+</tr><tr><td><p><img src="c.png"></p></td><td></td></tr></table>
+
+After
+`
+	e := New(src)
+	bitmap := ui.NewBitmap(image.NewRGBA(image.Rect(0, 0, 80, 60)))
+	ready := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		width, _ := c.Size()
+		View(c, e, Options{Width: width, Theme: c.Theme(), LoadImage: func(string) ImageResource {
+			if !ready {
+				return ImageResource{Loading: true}
+			}
+			return ImageResource{Bitmap: bitmap, Width: 80, Height: 60}
+		}})
+	}, 1000, 850)
+	id := e.Doc.Blocks[1].ID
+	tt.Frame()
+	if box := htmlRowOf(t, e, id).html; box == nil || !box.loading {
+		t.Fatal("table lost its pending images")
+	}
+	ready = true
+	for _, name := range []string{"a.png", "b.png", "c.png"} {
+		e.InvalidateImage(name)
+	}
+	for _, width := range []int{1000, 600} {
+		tt.SetSize(width, 850)
+		tt.Frame()
+		row := htmlRowOf(t, e, id)
+		var images, cells []ui.Rect
+		for _, op := range row.html.ops {
+			switch op.kind {
+			case htmlImage:
+				images = append(images, op.r)
+			case htmlStroke:
+				cells = append(cells, op.r)
+			}
+		}
+		if len(images) != 3 || len(cells) != 4 || row.html.loading || row.rect.H > row.rect.W {
+			t.Fatalf("table %+v, images %+v, cells %+v", row.rect, images, cells)
+		}
+		for i, fraction := range []float32{0.4, 0.6} {
+			cell, img := cells[i], images[i]
+			if math.Abs(float64(cell.W-row.rect.W*fraction)) > 1 || math.Abs(float64(img.W-(cell.W-24))) > 1 ||
+				math.Abs(float64(img.H-img.W*0.75)) > 1 || img.X < cell.X || img.X+img.W > cell.X+cell.W || img.Y+img.H >= cell.Y+cell.H {
+				t.Errorf("width %d: image %+v in cell %+v", width, img, cell)
+			}
+		}
+		if images[2].Y < cells[2].Y || images[2].W != 80 || images[2].H != 60 {
+			t.Errorf("natural image in second row: %+v", images[2])
+		}
+	}
+	if ExportMarkdown(e.Doc) != src {
+		t.Fatal("preview changed HTML source")
 	}
 }
 

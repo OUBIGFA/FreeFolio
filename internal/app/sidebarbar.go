@@ -90,7 +90,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	roomy := width == 0 || width >= 960
 	searchW := float32(200)
 	switch {
-	case width > 0 && width < 720:
+	case width > 0 && width < 800:
 		searchW = 36
 	case width > 0 && width < 880:
 		searchW = 112
@@ -98,11 +98,15 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		searchW = 152
 	}
 	hasSideDrop := sp != nil && !drafting
+	groupGap := float32(4)
+	if width < 800 {
+		groupGap = 0
+	}
 	leftW := a.barLeftW
 	if leftW <= 0 {
-		leftW = 30
+		leftW = 30 + groupGap + 30
 		if hasSideDrop {
-			leftW += 4 + 90
+			leftW += groupGap + 90
 			if roomy || width >= 780 {
 				leftW += 4 + 54
 			}
@@ -176,7 +180,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		if hasFileArea {
 			fileActualW = a.barFileArea(c, sp, barFiles, fileNatW, filePickerW, fileCompactPickerW, fileMaxW, bottom)
 		}
-		leftGroup = ui.Row(c.Key("bar-left-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+		leftGroup = ui.Row(c.Key("bar-left-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
 		if hasFileArea {
 			// bar.Gap(4) already separates fileArea and leftGroup.
 			if gap := max(4, leftSlot-fileActualW-4); gap > 0 {
@@ -190,6 +194,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			if iconButton(c, "toggle-sidebar", a.sidebarIcon(false), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
 				a.toggleSidebar()
 			}
+			a.sidebarPositionButton(c)
 			if hasSideDrop {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
 				if roomy || width >= 780 {
@@ -202,7 +207,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		})
 		spaces = a.barSpaceBar(c, spaceMaxW, bottom)
 		ui.Spacer(c).MinWidth(8)
-		rightGroup = ui.Row(c.Key("bar-right-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+		rightGroup = ui.Row(c.Key("bar-right-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
 		rightGroup.Children(func() {
 			if hasSideDrop {
 				a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)

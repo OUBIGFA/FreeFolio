@@ -24,6 +24,41 @@ func switchApp(t *testing.T) (*App, *ui.Tester) {
 
 func active(a *App) string { return a.state.ActiveSpace().Name }
 
+func TestSpaceSwitchKeepsSidebarMetrics(t *testing.T) {
+	a, tt := switchApp(t)
+	work := a.state.Spaces[1]
+	work.SetIcon("W", "", "")
+	if err := os.Mkdir(filepath.Join(work.Root, "Projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	work.SetTopFolder("Projects", true)
+	settle(tt)
+	if err := tt.Click("切换到 Work"); err != nil {
+		t.Fatal(err)
+	}
+	// Once the landing page is fully visible, the title and tree should
+	// already have their final font and trailing controls.
+	tt.Advance(400 * time.Millisecond)
+	tt.Frame()
+	if !a.pager.moving() {
+		t.Fatal("expected to sample the last part of the slide")
+	}
+	glyph, ok := tt.Find("W")
+	if !ok || glyph.Y > 400 {
+		t.Fatalf("missing space header glyph: %+v", glyph)
+	}
+	for _, label := range []string{"目录速跳", "取消固定到列表顶部"} {
+		if _, ok := tt.Find(label); !ok {
+			t.Errorf("missing %q during the slide", label)
+		}
+	}
+	settle(tt)
+	landed, ok := tt.Find("W")
+	if !ok || abs32(glyph.W-landed.W) > 0.01 || abs32(glyph.H-landed.H) > 0.01 {
+		t.Errorf("space header changed font on landing: %+v -> %+v", glyph, landed)
+	}
+}
+
 func TestSpaceKeys(t *testing.T) {
 	a, tt := switchApp(t)
 	steps := []struct {
