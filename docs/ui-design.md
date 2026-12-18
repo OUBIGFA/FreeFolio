@@ -181,8 +181,10 @@ spacing:
 
 ### 弹窗与文件浏览
 
-- 弹窗统一使用 `internal/app/floating_modal.go` 与 `internal/app/modal_chrome.go` 的 `floatingModal` / `styledFloatingModal`（`t.Background`、`{rounded.panel}`、`Padding(20)`、`1px t.Border`、`floatShadow`）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；全部弹窗与编辑器内浮动面板均支持拖动标题栏自由移动，并在关闭按钮左侧提供 Solar `pin` 置顶按钮：未置顶时点击外部自动关闭，置顶后保持显示、允许操作后方内容且仍可自由拖动。中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
+- 弹窗统一使用 `internal/app/floating_modal.go` 与 `internal/app/modal_chrome.go` 的 `floatingModal` / `styledFloatingModal`（`t.Background`、`{rounded.panel}`、`Padding(20)`、`1px t.Border`、无投影）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；全部弹窗与编辑器内浮动面板均支持拖动标题栏自由移动，并在关闭按钮左侧提供 Solar `pin` 置顶按钮：未置顶时点击外部自动关闭，置顶后保持显示、允许操作后方内容且仍可自由拖动。中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
 - 文件浏览模式的标签在可用空间足够时完整显示标题，宽度计算须包含选中字重、内边距、间距和关闭按钮；空间不足时保留横向滚动，打开文件按钮始终可见。
+- 左右模式悬浮侧边栏、固定悬浮侧边栏与顶部/底部横栏下拉侧边栏共用同一套浮层模板（`internal/app/floatsidebar.go` 的 `floatingSidebarPanel`，无投影、`1px t.Border`）；搜索框与笔记列表按空间预算预先排版，点击固定或取消固定时不切换子树、不跳动位置或尺寸。
+- 编辑器白色文档卡片与分屏卡片使用细浅边线（`editorCardBorder`，浅色 `black.Alpha(0.08)` / 深色 `white.Alpha(0.08)`），与窗口中性底色明确分层；文件浏览单页模式在顶部加同色 `1px` 分隔线。
 
 ### 表面分层规则
 
@@ -193,10 +195,10 @@ spacing:
 
 ## Elevation & Depth
 
-界面主要依靠色调分层（灰底窗口与纯白表面、纸面对比）建立静态深度，原位放置的卡片和面板不使用阴影，悬停状态与分段控件选中项也不用阴影。
+界面统一依靠色调分层、留白与 `1px` 细边线建立深度，全局移除投影。
 
 - **下拉菜单**。面板使用当前主题的表面色。浅色模式用纯白（`#FFFFFF`），深色模式用深灰（`#232323`）。文字、图标和细边线跟随主题。下拉菜单、子菜单、搜索候选和选择框均无投影。选中、悬停和键盘焦点保留各自反馈。按钮菜单使用 `chrome.Menu` 或 `chrome.MenuButton`，自绘菜单复用 `chrome.DropdownPanel`。
-- **其他浮层**。优先用留白、明度差或细边线区分层级。若仍难辨认边界或操作状态，才使用一层轻投影。应用层和编辑器分别使用 `floatShadow(t)` 和 `floatShadow(dark)`。
+- **全部浮层、弹窗、悬浮侧边栏、工具栏、拖动卡片与数据视图**。统一使用背景明度差与 `1px` 细边线区分边界，不使用投影。
 
 ## Shapes
 
@@ -410,7 +412,7 @@ components:
 | `internal/app/modal_chrome.go` | `quietTextButton`、`quietReorderButtons` | 弱化次要文字按钮与紧凑排序箭头按钮 |
 | `internal/app/settings.go` | `settingsHeading`、`settingsSection`、`settingsGroup`、`settingsCard`、`settingsSeparator`、`settingsOverview`、`settingsBanner`、`settingRow`、`settingDetailRow`、`toggleRow` | 设置页标题、分组、白卡、内缩分隔线与开关行 |
 | `internal/app/brand.go` | `quietButton`、`shellAction`、`iconButton` | 标题栏/侧边栏 30×30 静默图标按钮与标准三点菜单 |
-| `internal/editor/board_style.go` | `floatShadow`、`boardSurface`、`boardStylePanelW`、`boardSegmented`、`aiNodePalette` | 白板浮层阴影、面板底板、分段开关与单层无投影 AI 节点配色（默认交互画布浅色 `#F2F2F5` / 深色 `#0B0B0C`、卡片 `#FFFFFF` / `#161618`、24×24 类别色角标，导出仍保留文档背景色） |
+| `internal/editor/board_style.go` | `boardSurface`、`boardStylePanelW`、`boardSegmented`、`aiNodePalette` | 白板无投影细边面板底板、分段开关与单层无投影 AI 节点配色（默认交互画布浅色 `#F2F2F5` / 深色 `#0B0B0C`、卡片 `#FFFFFF` / `#161618`、24×24 类别色角标，导出仍保留文档背景色） |
 | `internal/editor/board_ai_view.go` | `aiField`、`aiPropSection`、`aiFieldHeight` | 白板 AI 节点表单字段、分组标题与固定控件高度（28） |
 
 ## Do's and Don'ts
@@ -440,7 +442,7 @@ components:
 - **AI 节点卡片**：中性底面配极轻地面阴影（`0, 2, 10`）与 `1px` 中性细边，选中或运行时用 `1.5px` 强调色边加柔和外环；标题栏与底栏使用微染表面（`headerBg`/`footerBg`）与 `1px` 细线分区；角色图标统一中性色（不加底块，不按类型堆砌多色彩虹），底栏以 6 DIP 语义状态点（运行中强调色、完成绿色、失败红色、空闲中性灰）配状态文字与等宽数字计数；运行按钮静息保持中性细边，悬停高亮强调色。端口和连线保留类型色（`aiTypeColor`）以区分文本、图片、视频、3D 与模型。
 - **AI 节点几何**：常量见 `internal/editor/board_ai_graph.go`（标题栏 44、端口行 24、状态栏 28、内边距 16、圆角 12；节点内控件行间距 8）。新节点的默认尺寸（`whiteboard.AINodeSize`）比最小高度多留一个端口行，保证连线后节点不长高。
 - **“全部设置”面板**：
-  - 结构与表面：外层使用中性浅灰/深灰壳体（`{rounded.panel}`、`1px` 细边、单一浮层阴影 `(0, 8, 24)`），顶栏、模型栏、各功能分栏与底栏采用纯白/抬升中性卡片（`{rounded.card}`，无外边框）分层，按节点实际模块数量自适应列数与宽度，不留空白列。
+  - 结构与表面：外层使用中性浅灰/深灰壳体（`{rounded.panel}`、`1px` 细边、无投影），顶栏、模型栏、各功能分栏与底栏采用纯白/抬升中性卡片（`{rounded.card}`，无外边框）分层，按节点实际模块数量自适应列数与宽度，不留空白列。
   - 标题栏：可拖动的角色图标与类型名称（15/600）、紧随其侧的静息透明内联自定义名称框、“常用设置 / 模型参数”分段切换、置顶图钉按钮、关闭按钮，下方以 `1px` 细线分隔正文；未置顶时点击外部、失选或运行后自动关闭，置顶后保持显示且仍可自由拖动。
   - 控件原语（`board_ai_controls.go`）：每张卡片顶部使用 `aiCardHeader`（13/600 标题、右侧可选静默重置/翻页按钮与 `1px` 细线）；短枚举（2–4 项）使用无阴影分段选择器（窄/矮窗自动回退下拉框）；布尔项使用行内 `ui.Switch`；数值项使用全宽一体化等宽步进框（含键盘上下键、种子随机与复位），有界连续参数在高窗下配原生 `StepSlider`；底部操作栏右对齐，主操作“运行节点”在末位。
   - 矮窗回退：高度低于 760 / 600 时逐级收紧留白；高度低于 600 时切换紧凑横排字段、窄短窗下隐藏步进按钮防止多位数值截断，并隐藏底部操作栏。
@@ -460,7 +462,7 @@ components:
 | 侧边栏未保存文档 | 行尾圆点 | 沿用系统惯例；关闭自动保存或保存失败时显示，标题栏同时显示“已修改”或“保存失败”文字 |
 | 首次引导 | 快捷键提示块 | 教学内容本身 |
 | 侧边栏横向溢出 | 同色透明渐隐 | 提示内容可滚动，不是装饰性渐变 |
-| 源码分栏、侧边详情、冻结列 | 分隔线、边缘阴影 | 可拖动或表示滚动边界，有实际功能 |
+| 源码分栏、侧边详情、冻结列 | 分隔线 | 可拖动或表示滚动边界，有实际功能 |
 | 笔记列表行间 | 极浅分隔线（`listDivider`） | 用户要求区分相邻笔记；线比 `separator` 更浅，与选中或悬停行相邻时隐藏 |
 | AI 节点端口与连线 | 多种类型色 | 区分数据类型，沿用 LiteGraph 的类型色约定 |
 | 白板 AI 节点侧栏图标 | 9 类低饱和区分色 | 仅用于 AI 节点目录侧栏快速定位，已降饱和去高对比；画布节点卡片头栏图标统一中性色 |

@@ -228,6 +228,7 @@ type App struct {
 	// (sidebarbar.go), from barAnchor, while barDoc stays the document.
 	barMenu            string
 	barMenuPinned      bool
+	barHoveredDrop     string
 	barSuppressHover   string
 	barLeave           time.Time
 	barResizing        bool

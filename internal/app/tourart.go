@@ -238,8 +238,8 @@ func (d *tourDraw) theme() {
 	fx, fy := float32(0.5+0.36*math.Sin(a)), float32(0.5+0.36*math.Sin(2*a+0.6))
 	col := at(fx, fy)
 	hx, hy := pad.X+14+fx*(pad.W-28), pad.Y+14+fy*(pad.H-28)
-	d.p.Shadow(ui.Rect{X: hx - 10, Y: hy - 10, W: 20, H: 20}, 10, 0, 2, 8, 0, black.Alpha(0.25))
 	d.dot(hx, hy, 10, white)
+	d.p.Stroke(ui.Rect{X: hx - 10, Y: hy - 10, W: 20, H: 20}, black.Alpha(0.18), 10, 1)
 	d.dot(hx, hy, 7.5, col)
 
 	win := ui.Rect{X: pad.X + pad.W + 24, Y: pad.Y, W: 136, H: 108}
@@ -286,7 +286,6 @@ func (d *tourDraw) swipe() {
 		}
 		for i := range 2 {
 			cx, cy := box.X+box.W/2+x+float32(i)*17, box.Y+84-float32(i)*9
-			d.p.Shadow(ui.Rect{X: cx - 9, Y: cy - 9, W: 18, H: 18}, 9, 0, 2, 8, 0, black.Alpha(0.18*alpha))
 			d.dot(cx, cy, 9, white.Alpha(0.55*alpha))
 			d.p.Stroke(ui.Rect{X: cx - 9, Y: cy - 9, W: 18, H: 18}, white.Alpha(0.9*alpha), 9, 1.2)
 		}
@@ -357,11 +356,11 @@ func (d *tourDraw) listBox() ui.Rect {
 	return box
 }
 
-// lifted draws what the pointer carries, on the mock's paper with a
-// shadow, lift of the way up.
+// lifted draws what the pointer carries, on the mock's paper with a subtle
+// outline, lift of the way up.
 func (d *tourDraw) lifted(r ui.Rect, radius, lift float32) {
-	d.p.Shadow(r, radius, 0, 2+6*lift, 6+14*lift, 0, black.Alpha(0.1+0.14*lift))
 	d.p.Fill(r, d.tl.paper, radius)
+	d.p.Stroke(r, d.tl.ink.Alpha(0.14+0.10*lift), radius, 1)
 }
 
 // pins is the list: a row is dragged over the line into the pinned,

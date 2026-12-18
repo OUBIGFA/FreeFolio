@@ -615,8 +615,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					if item.Draw != nil {
 						el.Background(t.Surface).Border(1, branchInk(t, o.Colors, 0).Alpha(.55)).Radius(min(float32(12), nd.h/2))
 					} else {
-						el.Background(t.Text.Mix(branchInk(t, o.Colors, 0), .50)).Radius(min(float32(18), nd.h/2)).
-							Shadow(0, 2, 6, 0, branchInk(t, o.Colors, 0).Alpha(.18))
+						el.Background(t.Text.Mix(branchInk(t, o.Colors, 0), .50)).Radius(min(float32(18), nd.h/2))
 						color = t.Background
 					}
 				case item.Image:

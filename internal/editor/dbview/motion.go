@@ -376,7 +376,6 @@ func renderFloatingDragOverlay(
 	if hasAccent {
 		rim = accent.Alpha(0.45)
 	}
-	shadowCol := pal.PopoverShadow
 
 	switch kind {
 	case dragKindCol, dragKindGroup:
@@ -385,8 +384,7 @@ func renderFloatingDragOverlay(
 		box := ui.Row(c.Key("db-drag-pill")).Absolute().Left(x).Top(y).Size(pillW, pillH).
 			Padding(0, 20).Radius(8).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
 			Scale(1+0.025*lift, 1+0.025*lift).Rotate(tilt*0.5*lift).
-			Background(fill).Border(1, rim).
-			Shadow(0, 4+10*lift, 12+16*lift, -2, shadowCol)
+			Background(fill).Border(1, rim)
 		box.Children(func() {
 			if hasAccent {
 				ui.Box(c).Size(7, 7).Radius(8).Background(accent).Shrink(0)
@@ -405,8 +403,7 @@ func renderFloatingDragOverlay(
 		box := ui.Row(c.Key("db-drag-row")).Absolute().Left(x).Top(y).Size(pillW, pillH).
 			Padding(0, 20).Radius(8).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
 			Scale(1+0.015*lift, 1+0.015*lift).Rotate(tilt*0.35*lift).
-			Background(fill).Border(1, rim).
-			Shadow(0, 6+12*lift, 16+18*lift, -3, shadowCol)
+			Background(fill).Border(1, rim)
 		box.Children(func() {
 			if hasAccent {
 				ui.Box(c).Size(3, 18).Radius(8).Background(accent).Shrink(0)
@@ -428,8 +425,7 @@ func renderFloatingDragOverlay(
 			Padding(16, 20).Radius(12).Gap(12).IgnoreInput(true).
 			TransformOrigin(0.5, 0.5).
 			Scale(1+0.03*lift, 1+0.03*lift).Rotate(tilt*lift+0.9*lift).
-			Background(fill).Border(1, rim).
-			Shadow(0, 8+14*lift, 22+22*lift, -4, shadowCol)
+			Background(fill).Border(1, rim)
 		box.Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				if hasAccent {

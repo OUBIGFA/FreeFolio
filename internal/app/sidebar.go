@@ -169,12 +169,19 @@ func (a *App) sidebarIcon(folded bool) *ui.SVG {
 	return iconPanelRightClose
 }
 
-func (a *App) sidebar(c *ui.Context, floating bool) {
+func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 	sp := a.state.ActiveSpace()
 	bar := a.titleBar(c)
+	if sideW <= 0 {
+		sideW = a.sidebarW()
+	}
 	// The strip of spaces runs edge to edge, so the sidebar's margins are
 	// its parts' own.
-	col := ui.Column(c.Key("sidebar")).Grow(1).MinHeight(0).Padding(0, 0, 16, 0).Gap(8)
+	bottomPad := float32(16)
+	if floating {
+		bottomPad = 12
+	}
+	col := ui.Column(c.Key("sidebar")).Grow(1).MinHeight(0).Padding(0, 0, bottomPad, 0).Gap(8)
 	// A sideways swipe over the sidebar pages through the spaces.
 	col.HandleInput(a.pagerScroll)
 	col.Children(func() {
@@ -198,18 +205,18 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		wordmarkOnly := false
 		if showBrand {
 			wordW, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 15, Weight: 600})
-			wordmarkOnly = a.sidebarW()-left-right < 2*30+22+8+wordW
+			wordmarkOnly = sideW-left-right < 2*30+22+8+wordW
 		}
 		if wordmarkOnly {
 			left, right = bar.Left+6, 6
 		}
 		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center).Gap(0)
-		if floating && !onLeft && a.sidebarW()-left-right < 3*30 {
+		if floating && !onLeft && sideW-left-right < 3*30 {
 			// A narrow peek has a pin in addition to the two dock controls.
 			// Move them below the caption buttons when they cannot fit beside them.
-			y := float32(6)
-			if a.sidebarPinned() {
-				y = a.floatShown.Y
+			y := a.floatShown.Y
+			if y <= 0 {
+				y = 6
 			}
 			top.PaddingX(12).Margin(max(0, bar.Height-y), 0, 0, 0)
 		}
@@ -264,9 +271,9 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			if newDocHere {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
 			}
-			a.searchButton(c).Grow(1)
+			a.searchButton(c, a.sidebarSearchBudget(sideW, sp, newDocHere)).Grow(1)
 			if newDocHere {
-				a.newDocRow(c)
+				a.newDocRow(c, sideW)
 				a.sortButton(c, sp)
 			}
 		})
@@ -278,7 +285,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 			ui.Column(c.Key("space-form-pad")).Grow(1).MinHeight(0).PaddingX(20).Children(func() { a.spaceDraft(c, f) })
 			padded("foot", func() {
 				if floating && a.sidebarHorizontal() {
-					a.barDropdownSpaceBar(c, a.sidebarW())
+					a.barDropdownSpaceBar(c, sideW)
 				} else {
 					a.spaceBar(c)
 				}
@@ -299,18 +306,22 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 		// The spaces sit at the foot, over the settings, as Arc's.
 		ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() {
 			if floating && a.sidebarHorizontal() {
-				a.barDropdownSpaceBar(c, a.sidebarW())
+				a.barDropdownSpaceBar(c, sideW)
 			} else {
 				a.spaceBar(c)
 			}
 		})
-		ui.Row(c.Key("sidebar-settings")).Padding(4, 20, 0, 20).Gap(4).AlignItems(ui.Center).Children(func() {
+		settingsPadTop := float32(4)
+		if floating {
+			settingsPadTop = 0
+		}
+		ui.Row(c.Key("sidebar-settings")).Padding(settingsPadTop, 20, 0, 20).Gap(4).AlignItems(ui.Center).Children(func() {
 			showWord := hasWordCount(a.doc)
 			// Keep "设置" labeled when the sidebar has enough room; otherwise
 			// collapse it to an icon button so the word count and utility icons fit.
-			showSettingsLabel := a.sidebarW() >= 250
+			showSettingsLabel := sideW >= 250
 			if showWord {
-				showSettingsLabel = a.sidebarW() >= 350
+				showSettingsLabel = sideW >= 350
 			}
 			var settingsEl ui.Element
 			if showSettingsLabel {
@@ -334,7 +345,7 @@ func (a *App) sidebar(c *ui.Context, floating bool) {
 					}
 				}
 				// Reserve horizontal padding, settings, 4 right icons + gaps (118), and row gaps (8).
-				wordMaxW := max(28, a.sidebarW()-2*sidebarPadX-settingsW-118-8)
+				wordMaxW := max(28, sideW-2*sidebarPadX-settingsW-118-8)
 				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
 			}
 			a.cloud.sidebarCloudActions(c)
@@ -2085,7 +2096,7 @@ func (a *App) spaceBarGlyph(c *ui.Context, emoji, symbol, image, name string, on
 // the root. A wide sidebar shows two buttons in it, a document and a
 // whiteboard, each icon carrying a plus; a narrow one has room for a single
 // "+" whose menu offers both. Spaces of outside files only open files.
-func (a *App) newDocRow(c *ui.Context) {
+func (a *App) newDocRow(c *ui.Context, sideW float32) {
 	t := c.Theme()
 	if !a.newDocPulse.IsZero() {
 		const pulseDur = 260 * time.Millisecond
@@ -2119,7 +2130,7 @@ func (a *App) newDocRow(c *ui.Context) {
 		alpha := slot(row)
 		row.Children(func() {
 			ui.Icon(c, iconPlus).FontSize(14).TextColor(t.Text.Alpha(alpha))
-			if a.sidebarW() >= 400 {
+			if sideW >= 400 {
 				ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(t.Text.Alpha(alpha)).NoWrap()
 			}
 		})
@@ -2128,7 +2139,7 @@ func (a *App) newDocRow(c *ui.Context) {
 		}
 		return
 	}
-	if a.sidebarW() < 300 {
+	if sideW < 300 {
 		label := i18n.T("新建")
 		row := ui.Row(c.Key("new-menu")).Size(28, 28).Shrink(0).Radius(controlRadius).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).Label(label).Tooltip(i18n.T("新建文档或白板"))
@@ -2146,7 +2157,7 @@ func (a *App) newDocRow(c *ui.Context) {
 	}
 	row := ui.Row(c.Key("new-row")).Height(28).Shrink(0).Radius(controlRadius).AlignItems(ui.Center)
 	alpha := slot(row)
-	wide := a.sidebarW() >= 400
+	wide := sideW >= 400
 	part := func(key string, icon *ui.SVG, label, tip, short string) ui.Element {
 		b := ui.Row(c.Key(key)).Height(28).MinWidth(28).PaddingX(10).Gap(6).Radius(controlRadius).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label).Tooltip(tip)
@@ -2244,13 +2255,40 @@ func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered, 
 	return true
 }
 
+func (a *App) sidebarSearchBudget(sideW float32, sp *space.Space, newDocHere bool) float32 {
+	avail := sideW - 24
+	if !newDocHere {
+		return max(32, avail)
+	}
+	// 3 history iconButtons (90) + sortButton (30) + 3 gaps (12).
+	used := float32(132)
+	switch {
+	case sp != nil && sp.IsExternal():
+		if sideW >= 400 {
+			used += 92
+		} else {
+			used += 34
+		}
+	case sideW < 300:
+		used += 28
+	case sideW < 400:
+		used += 76
+	default:
+		used += 148
+	}
+	return max(32, avail-used)
+}
+
 // searchButton opens the command bar, as a field: its label and shortcut
 // shown as its width allows.
-func (a *App) searchButton(c *ui.Context) ui.Element {
+func (a *App) searchButton(c *ui.Context, budgetedW float32) ui.Element {
 	t := c.Theme()
 	label := i18n.T("搜索或打开文档")
 	search := chrome.Button(c.Key("search"), "").Label(label).Tooltip(a.withKey(label, "palette")).Justify(ui.Start).Height(28).PaddingX(12).MinWidth(32).Background(field(t))
 	width := search.Bounds().W
+	if width <= 0 {
+		width = budgetedW
+	}
 	search.Children(func() {
 		ui.Icon(c, iconSearch).FontSize(14).TextColor(t.TextMuted)
 		if width >= 88 {

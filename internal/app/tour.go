@@ -394,7 +394,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 	th := documentTheme(a.paperDark)
 	card := ui.Themed(c.Key("tour-card"), th).Absolute().Width(tourCardWidth).Radius(24).
 		Background(th.Background).Border(1, th.Border.Alpha(0.7)).
-		Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Clip().TransformOrigin(0.5, 0.5)
+		Clip().TransformOrigin(0.5, 0.5)
 	ch := card.LayoutBounds().H
 	if ch < 1 {
 		ch = 404 // before the first layout

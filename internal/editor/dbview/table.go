@@ -303,7 +303,7 @@ func renderTableHeaderRow(
 		frozen := ui.Row(c.Key("frozen-head")).Absolute().Left(0).Top(0).Bottom(0).Width(frozenW).
 			Translate(scrollX, 0).Background(be.headerBg).AlignItems(ui.Stretch)
 		if scrollX > 0.5 {
-			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border).Shadow(2, 0, 8, 0, pal.ShadowEdge)
+			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border)
 		}
 		frozen.Children(func() {
 			renderSelectAllGutter(c, st, res, selectedCount, rowTotal, be)
@@ -891,7 +891,7 @@ func renderRecordRow(
 			frozen.Transition(ui.ElementTransition{Duration: 140 * time.Millisecond, Colors: true})
 		}
 		if scrollX > 0.5 {
-			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border).Shadow(2, 0, 8, 0, pal.ShadowEdge)
+			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border)
 		}
 		if tinted && !selected {
 			frozen.DrawOver(func(p *ui.Painter, r ui.Rect) {
@@ -1034,7 +1034,7 @@ func renderTableFooterRow(
 		frozen := ui.Row(c.Key("frozen-foot")).Absolute().Left(0).Top(0).Bottom(0).Width(frozenW).
 			Translate(scrollX, 0).Background(be.footerBg).AlignItems(ui.Stretch)
 		if scrollX > 0.5 {
-			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border).Shadow(2, 0, 8, 0, pal.ShadowEdge)
+			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border)
 		}
 		frozen.Children(func() {
 			ui.Box(c).Width(tableGutterW).Shrink(0)

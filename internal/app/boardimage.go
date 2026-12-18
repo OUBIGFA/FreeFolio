@@ -456,8 +456,7 @@ func (bi *boardImageFeature) boardImageView(c *ui.Context, w *boardImageWindow) 
 					borderCol = t.Success.Alpha(0.5)
 				}
 				ui.Row(c.Key("board-image-status")).Absolute().Top(12).Right(12).MaxWidth(380).Padding(12, 20).Gap(12).
-					AlignItems(ui.Center).Background(t.Surface).Border(1, borderCol).Radius(8).
-					Shadow(0, 8, 24, 0, floatShadow(t)).Children(func() {
+					AlignItems(ui.Center).Background(t.Surface).Border(1, borderCol).Radius(8).Children(func() {
 					switch {
 					case w.saving:
 						ui.Spinner(c.Key("board-image-save-spinner")).TextColor(t.Accent).Label(i18n.T("正在保存标注图片"))

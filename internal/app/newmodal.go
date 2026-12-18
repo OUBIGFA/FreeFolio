@@ -291,7 +291,7 @@ func (a *App) newModalView(c *ui.Context) {
 		backdrop.AlignItems(ui.Center).Justify(ui.Start).
 			Padding(topPad, 36, 36, 36)
 		panel.Width(width).Background(pal.surface).Radius(dialogRadius).
-			Border(1, pal.outerBorder).Shadow(0, 8, 24, 0, pal.shadow).Clip()
+			Border(1, pal.outerBorder).Clip()
 		panel.Children(func() {
 			ui.Themed(c.Key("new-modal-theme"), dt).Width(width).Background(ui.Transparent).Children(func() {
 				items := a.newModalItems(m.dir, m.query)

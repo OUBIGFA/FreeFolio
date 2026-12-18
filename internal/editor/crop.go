@@ -79,7 +79,7 @@ func (e *Editor) cropView(c *ui.Context) {
 	pw, ph := float32(iw)*scale, float32(ih)*scale
 	floatingDialog(c, "image-crop", &k.open, &k.popup, e.page.Scrim, func(backdrop, panel ui.Element, drag func(string, func())) {
 		panel.Padding(24).Gap(20).Radius(12).Background(t.Background).
-			Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).Label(i18n.T("裁剪图片"))
+			Border(1, t.Border).Label(i18n.T("裁剪图片"))
 		ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 			drag("image-crop-drag", func() {
 				ui.Text(c, i18n.T("裁剪图片")).FontSize(15).FontWeight(600).Grow(1)

@@ -923,7 +923,7 @@ func renderTimedEventBlock(
 		Radius(8).Background(bg).BorderWidth(0, 0, 0, 3).BorderColor(evCol.line).Clip().
 		Cursor(ui.CursorPointer).Role(ui.RoleListItem).Label(ev.rec.Title)
 	if draggingMove || draggingTop || draggingBot {
-		blk.Shadow(0, 8, 24, 0, pal.ShadowEdge).Border(1, evCol.line)
+		blk.Border(1, evCol.line)
 	} else if blk.Hovered() && !isSelected {
 		blk.Background(bg.Mix(pal.Text, 0.05))
 	}

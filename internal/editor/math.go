@@ -222,7 +222,6 @@ func (e *Editor) paintMath(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) bo
 
 	if !r.mathHidden && r.mathPanel > 0 {
 		card := ui.Rect{X: x, Y: y + mathMargin, W: r.rect.W, H: r.mathPanel}
-		p.Shadow(card, 12, 0, 4, 16, 0, e.page.MathShadow)
 		p.Fill(card, e.page.Popover, 12)
 		border := e.page.MathBorder
 		if r.mathError != nil {

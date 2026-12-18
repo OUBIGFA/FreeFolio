@@ -10,7 +10,7 @@ import (
 type boardChrome struct {
 	dark                             bool
 	surface, surfaceMuted, border    ui.Color
-	divider, shadow, hover           ui.Color
+	divider, hover                   ui.Color
 	activeBg, activeInk, text, muted ui.Color
 	danger, dangerSoft               ui.Color
 }
@@ -26,7 +26,6 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 			surfaceMuted: ui.Hex("#232326"),
 			border:       ui.Hex("#29292F"),
 			divider:      t.Text.Alpha(0.08),
-			shadow:       ui.RGBA(0, 0, 0, 0.18),
 			hover:        t.SurfaceHover,
 			activeBg:     t.Accent.Alpha(0.20),
 			activeInk:    t.Accent,
@@ -44,7 +43,6 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 		surfaceMuted: ui.Hex("#F2F2F5"),
 		border:       ui.Hex("#DCDCE3"),
 		divider:      t.Text.Alpha(0.08),
-		shadow:       ui.RGBA(0, 0, 0, 0.06),
 		hover:        t.SurfaceHover,
 		activeBg:     t.Accent.Alpha(0.14),
 		activeInk:    t.Accent,
@@ -55,16 +53,8 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	}
 }
 
-// floatShadow is for floating tools, dialogs and dragged items.
-func floatShadow(dark bool) ui.Color {
-	if dark {
-		return ui.RGBA(0, 0, 0, 0.40)
-	}
-	return ui.RGBA(0, 0, 0, 0.10)
-}
-
 func boardSurface(el ui.Element, st boardChrome) ui.Element {
-	return el.Background(st.surface).Border(1, st.border).Radius(8).Shadow(0, 2, 8, 0, st.shadow)
+	return el.Background(st.surface).Border(1, st.border).Radius(8)
 }
 
 func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.Rect, st boardChrome) ui.Element {

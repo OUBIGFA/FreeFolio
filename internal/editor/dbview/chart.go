@@ -108,8 +108,7 @@ func chartView(
 
 		ui.Column(c.Key("chart-wrap")).Grow(1).MinWidth(0).MinHeight(0).Padding(20, 32, 32, 32).Children(func() {
 			card := ui.Column(c.Key("chart-card")).Grow(1).MinWidth(0).MinHeight(300).
-				Radius(16).Background(pal.Paper).Border(1, pal.Border).Padding(28, 32).Gap(20).
-				Shadow(0, 1, 4, 0, pal.ShadowEdge)
+				Radius(16).Background(pal.Paper).Border(1, pal.Border).Padding(28, 32).Gap(20)
 
 			card.Children(func() {
 				// Header summary + Total badge.
@@ -810,7 +809,6 @@ func drawChartTooltip(p *ui.Painter, bounds ui.Rect, ax, ay float32, data databa
 	tx := min(bounds.X+bounds.W-boxW-8, max(bounds.X+8, ax-boxW*0.5))
 	ty := min(bounds.Y+bounds.H-boxH-8, max(bounds.Y+8, ay))
 	tipRect := ui.Rect{X: tx, Y: ty, W: boxW, H: boxH}
-	p.Shadow(tipRect, 7, 0, 4, 12, 0, pal.PopoverShadow)
 	p.Fill(tipRect, pal.PopoverBg, 7)
 	p.Stroke(tipRect, pal.PopoverBorder, 7, 1)
 	for i, ln := range lines {

@@ -203,8 +203,8 @@ func (a *App) View(c *ui.Context) {
 	if a.split != nil {
 		reserved += 400
 	}
-	// The pinned floating sidebar shows the note list beside it, as docked.
-	a.navigation.layout(winW, a.sidebarW(), reserved, a.folded() && !a.sidebarPinned(), a.sidebarHorizontal())
+	// The floating sidebar (peeked or pinned) shows the note list beside it, as docked.
+	a.navigation.layout(winW, a.sidebarW(), reserved, a.folded() && !a.sidebarPinned() && !a.peek, a.sidebarHorizontal())
 	frame.Children(func() {
 		if a.focus {
 			a.focusView(c)
@@ -262,7 +262,7 @@ func (a *App) View(c *ui.Context) {
 			if a.trashView.frames++; a.trashView.frames == 1 {
 				c.AnimationFrame()
 			}
-			side.Children(func() { a.sidebar(c, false) })
+			side.Children(func() { a.sidebar(c, false, a.sidebarW()) })
 			a.sidebarResizer(c, docked)
 		})
 		if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
@@ -273,14 +273,14 @@ func (a *App) View(c *ui.Context) {
 		a.main(c, docked)
 	})
 	if a.folded() && docked <= navigationRailWidth+0.5 && !a.trashView.open && !a.focus && !a.sidebarHorizontal() {
-		a.peekSidebar(c)
+		a.peekSidebar(c, reserved)
 	} else {
 		a.peek = false
 		a.peekLeave = time.Time{}
-		if a.sidebarHorizontal() && a.floatingSidebarVisible() {
+		if a.sidebarHorizontal() && (a.floatingSidebarVisible() || a.barMenu == "sidebar") {
 			ui.Overlay(c.Key("floating-sidebar-overlay"), func() {
 				w, h := c.Size()
-				a.floatingSidebar(c, w, h)
+				a.horizontalFloatingSidebar(c, w, h)
 			})
 		}
 	}
@@ -333,7 +333,7 @@ func (a *App) sidebarW() float32 {
 // its outer edge stays as docked it stays at the window's. The hit area has
 // no painted grip.
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
-	floating := a.floatingSidebarVisible()
+	floating := a.floatingSidebarVisible() || a.peek
 	if a.folded() && !floating || a.trashView.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
 		return
@@ -356,7 +356,7 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 		if a.prefs.SidebarWidth == sidebarWidth {
 			a.prefs.SidebarWidth = 0
 		}
-		if floating && !onLeft {
+		if a.floatingSidebarVisible() && !onLeft {
 			a.floatEdit().X -= a.sidebarW() - old
 		}
 	}
@@ -423,7 +423,7 @@ func (a *App) resizerTip(c *ui.Context, h ui.Element, hint string) {
 			text = t.Background
 		}
 		tip.MaxWidth(320).Padding(8, 12).Radius(controlRadius).
-			Background(fill).TextColor(text).FontSize(t.FontSize-1).Shadow(0, 8, 24, 0, floatShadow(t))
+			Background(fill).TextColor(text).FontSize(t.FontSize - 1)
 		tip.Children(func() { ui.Text(c, hint) })
 		if a.prefs.SidebarLeft {
 			tip.AttachTo(h, ui.AnchorRight, ui.AnchorLeft).MarginStart(8)
@@ -581,16 +581,20 @@ func (a *App) currentDir() string {
 }
 
 // peekSidebar measures pointer distance from the selected docking edge.
-func (a *App) peekSidebar(c *ui.Context) {
-	t := c.Theme()
+func (a *App) peekSidebar(c *ui.Context, reserved float32) {
 	x, _, inside := c.Root().PointerPosition()
 	w, _ := c.Size()
 	if !a.prefs.SidebarLeft {
 		x = w - x
 	}
+	panelW := a.sidebarW()
+	if a.navigation.three {
+		panelW += a.navigation.width
+	}
 	// Test the final panel area, so moving into it during the slide does
 	// not close it before the animated panel reaches the pointer.
-	over := inside && (x < 8 || a.peek && x < a.sidebarW()+12)
+	over := inside && (x < 8 || a.peek && x < panelW+12)
+	wasPeek := a.peek
 	switch {
 	case a.sidebarPinned():
 		a.peek = true
@@ -598,7 +602,7 @@ func (a *App) peekSidebar(c *ui.Context) {
 	case a.palette.open || a.settingsOpen:
 		a.peek = false
 		a.peekLeave = time.Time{}
-	case over || a.renaming != "" || a.doc != nil && a.doc.ed.EditingGoal():
+	case over || a.renaming != "" || a.sidebarResizing || a.navigation.dragging || a.carrying != nil || a.listDragging || a.spaceForm.open || a.doc != nil && a.doc.ed.EditingGoal():
 		a.peek = true
 		a.peekLeave = time.Time{}
 	case a.peek:
@@ -612,29 +616,16 @@ func (a *App) peekSidebar(c *ui.Context) {
 			a.peekLeave = time.Time{}
 		}
 	}
-	ui.Overlay(c, func() {
+	if !wasPeek && a.peek && !a.sidebarPinned() {
+		a.navigation.layout(w, a.sidebarW(), reserved, false, false)
+	}
+	ui.Overlay(c.Key("floating-sidebar-overlay"), func() {
 		_, h := c.Size()
 		if a.sidebarPinned() {
 			a.floatingSidebar(c, w, h)
 			return
 		}
-		panel := ui.Column(c.Key("peek")).Absolute().Top(6).Width(a.sidebarW()).Height(h-12).
-			Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
-			Shadow(0, 8, 24, 0, floatShadow(t)).Clip()
-		target := float32(0)
-		if a.peek {
-			target = 1
-		}
-		v := panel.Animate("in", target, 150*time.Millisecond)
-		offset := (a.sidebarW() + 24) * (1 - v)
-		if a.prefs.SidebarLeft {
-			panel.Left(6)
-			offset = -offset
-		} else {
-			panel.Right(6)
-		}
-		panel.Translate(offset, 0).Hidden(v < 0.01 && !a.peek)
-		panel.Children(func() { a.sidebar(c, true) })
+		a.peekFloatingSidebar(c, w, h)
 	})
 }
 
@@ -704,6 +695,7 @@ func (a *App) main(c *ui.Context, docked float32) {
 					a.toolbar(c, docked)
 				}
 				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(panelRadius).Clip()
+				strokeEditorCardBorder(card, c.Theme(), panelRadius)
 				w, _ := c.Size()
 				a.splitDropTarget(c, card)
 				a.tourMark("bookmarks", card)

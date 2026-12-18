@@ -942,7 +942,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				case b.aiPromptExpanded(e, n):
 					rect := b.aiPromptExpandedRect(e, n)
 					box := ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(aiCardRadius).
-						Background(pal.cardBg).Border(1.5, pal.accent).Shadow(0, 8, 24, 0, floatShadow(o.Theme.Dark))
+						Background(pal.cardBg).Border(1.5, pal.accent)
 					box.Children(func() {
 						ui.Row(c.Key("ai-inline-head-"+id)).Height(32).Padding(0, 12, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
 							if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {

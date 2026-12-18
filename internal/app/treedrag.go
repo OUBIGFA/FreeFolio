@@ -907,7 +907,6 @@ func (a *App) floatingDragCard(c *ui.Context, x, y, w, lift float32, intoFolder,
 				p.Stroke(sr, scaleAlpha(look.rim, 0.85*lift), rad, 1)
 			}
 		}
-		p.Shadow(fr, rad, 0, 8*lift, 24*lift, 0, scaleAlpha(look.shadow, lift))
 		p.Fill(fr, look.fill, rad)
 		if lift > 0.01 {
 			p.Stroke(fr, scaleAlpha(look.rim, lift), rad, 1)

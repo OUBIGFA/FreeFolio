@@ -250,7 +250,7 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 			e.RequestFocus = true
 		}
 		ui.Column(c.Key("edit-link")).Absolute().Left(x).Top(y).Width(pw).Radius(12).Clip().
-			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Background(e.page.Popover).Border(1, e.page.MathBorder).
 			Transition(popoverTransition).Children(func() {
 			ui.Row(c.Key("edit-link-head")).Padding(12, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconLink).FontSize(14).TextColor(t.Accent).Shrink(0)
@@ -409,7 +409,7 @@ func (e *Editor) linkHoverPreview(c *ui.Context, surface ui.Element) {
 
 	ui.Overlay(c, func() {
 		panel := ui.Column(c.Key("link-hover-preview")).Absolute().Left(x).Top(y).Width(pw).Radius(12).Clip().
-			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Background(e.page.Popover).Border(1, e.page.MathBorder).
 			Transition(popoverTransition).KeepFocus().Label(i18n.T("链接预览"))
 		hover.over = panel.Hovered()
 		panel.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -529,7 +529,7 @@ func (e *Editor) wikiPreview(c *ui.Context, surface ui.Element, load func(string
 	x, y := placeFloatingCard(anchor, pw, estH, w, h)
 	ui.Overlay(c, func() {
 		panel := ui.Column(c.Key("wiki-preview")).Absolute().Left(x).Top(y).Width(pw).MaxHeight(264).Radius(12).Clip().
-			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Background(e.page.Popover).Border(1, e.page.MathBorder).
 			Transition(popoverTransition).KeepFocus().Label(i18n.T("双链预览"))
 		hover.over = panel.Hovered()
 		panel.Draw(func(_ *ui.Painter, r ui.Rect) {
@@ -688,7 +688,7 @@ func (e *Editor) footnotePreview(c *ui.Context, surface ui.Element) {
 	x, y := placeFloatingCard(anchor, pw, 168, w, h)
 	ui.Overlay(c, func() {
 		ui.Column(c.Key("footnote-preview")).Absolute().Left(x).Top(y).Width(pw).MaxHeight(188).Radius(12).Clip().
-			Background(e.page.Popover).Border(1, e.page.MathBorder).Shadow(0, 8, 24, 0, e.page.MathShadow).
+			Background(e.page.Popover).Border(1, e.page.MathBorder).
 			Label(i18n.T("脚注预览")).Children(func() {
 			ui.Row(c.Key("fn-head")).Padding(8, 16).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, fmt.Sprintf("%s %d", i18n.T("脚注"), note.number)).FontSize(11.5).FontWeight(600).FontFeatures("tnum").TextColor(c.Theme().TextMuted).MaxLines(1)

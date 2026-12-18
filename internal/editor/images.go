@@ -551,7 +551,6 @@ func (e *Editor) paintFileDropPreview(p *ui.Painter, bounds ui.Rect, t *ui.Theme
 	}
 	cx, cy := card.X+card.W/2, card.Y+card.H/2
 	p.Transform(ui.Rotation(deg), cx, cy, func() {
-		p.Shadow(card, 8, 0, 6, 18, 0, e.page.MathShadow)
 		p.Fill(card, e.page.Popover, 8)
 		p.Stroke(card, e.page.MathBorder, 8, 1)
 		photo := ui.Rect{X: card.X + 7, Y: card.Y + 7, W: card.W - 14, H: card.H - 24}
@@ -782,7 +781,7 @@ func (e *Editor) imagePreview(c *ui.Context) {
 			})
 		}
 		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).
-			Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, floatShadow(c.Theme().Dark)).Label(i18n.T("图片预览"))
+			Border(1, c.Theme().Border).Label(i18n.T("图片预览"))
 		if v.popup.dx == 0 && v.popup.dy == 0 {
 			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,

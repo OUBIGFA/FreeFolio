@@ -16,7 +16,7 @@ func (b *Board) aiErrorDialog(c *ui.Context, o BoardOptions) {
 	floatingDialog(c, "ai-error-dialog", &s.errorOpen, &s.errorPopup, o.Theme.Background.Alpha(.65), func(backdrop, panel ui.Element, drag func(string, func())) {
 		w, h := c.Size()
 		panel.Width(min(760, max(240, w-48))).MaxHeight(max(160, h-48)).Padding(24).Gap(20).Radius(16).
-			Background(o.Theme.Surface).Border(1, o.Theme.Border).Shadow(0, 8, 24, 0, floatShadow(o.Theme.Dark)).Label(i18n.T("完整错误"))
+			Background(o.Theme.Surface).Border(1, o.Theme.Border).Label(i18n.T("完整错误"))
 		ui.Row(c.Key("ai-error-header")).Gap(12).AlignItems(ui.Center).Children(func() {
 			drag("ai-error-drag", func() {
 				ui.Text(c, s.errorTitle).FontSize(16).FontWeight(600).Grow(1).MinWidth(0).SingleLine()

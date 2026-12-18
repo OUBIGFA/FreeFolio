@@ -337,7 +337,6 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, split, zoom float32) {
 	cy := r.Y + r.H/2
 	pill := ui.Rect{X: splitX - pw/2, Y: cy - ph/2, W: pw, H: ph}
 	rad := min(pw/2, ph/2)
-	p.Shadow(pill, rad, 0, 1.5*inv, 6*inv, 0, ui.RGBA(0, 0, 0, 0.30))
 	p.Fill(pill, ui.RGB(255, 255, 255), rad)
 	p.Stroke(pill, ui.RGBA(24, 24, 24, 0.35), rad, max(1, 1.4*inv))
 	ink := ui.Hex("#181818")

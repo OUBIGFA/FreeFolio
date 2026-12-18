@@ -168,7 +168,7 @@ func menuPanel(c *ui.Context, el ui.Element) ui.Element {
 // popover styles floating editing tools and dialogs.
 func (e *Editor) popover(c *ui.Context, el ui.Element) ui.Element {
 	t := c.Theme()
-	return el.Background(e.page.Popover).Border(1, t.Border).Radius(8).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).Transition(popoverTransition).KeepFocus()
+	return el.Background(e.page.Popover).Border(1, t.Border).Radius(8).Transition(popoverTransition).KeepFocus()
 }
 
 // menuRow is a 32 tall row: an 18 icon, the label, an optional hint.

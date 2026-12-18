@@ -281,3 +281,33 @@ func TestSuggestEmoji(t *testing.T) {
 		t.Fatal(shortcode("OK hand"))
 	}
 }
+
+func TestEditorCardHasSubtleBorder(t *testing.T) {
+	for _, mode := range []string{"light", "dark"} {
+		t.Run(mode, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1200, 800)
+			a.prefs.Appearance = mode
+			a.prefs.SidebarLeft = true
+			a.sidebarHidden = true
+			settle(tt)
+
+			// With sidebar folded on the left, the editor card sits inside the
+			// main pane with an 8px right margin and 12px bottom margin.
+			img := tt.Image()
+			y := 400
+			outer := img.RGBAAt(1197, y)
+			border := img.RGBAAt(1191, y)
+			paper := img.RGBAAt(1180, y)
+			if border == outer || border == paper {
+				t.Fatalf("%s: editor card border not distinct: outer=%v border=%v paper=%v", mode, outer, border, paper)
+			}
+			// Verify the border is subtle rather than a heavy high-contrast stroke.
+			diffPaper := absInt(int(border.R)-int(paper.R)) + absInt(int(border.G)-int(paper.G)) + absInt(int(border.B)-int(paper.B))
+			if diffPaper < 15 || diffPaper > 150 {
+				t.Fatalf("%s: editor card border contrast out of subtle range: border=%v paper=%v diff=%d", mode, border, paper, diffPaper)
+			}
+		})
+	}
+}

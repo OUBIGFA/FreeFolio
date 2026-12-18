@@ -143,6 +143,8 @@ func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index
 	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if a.split == s && s.active == index {
 			p.Stroke(r, splitFocus(t), 10, 2)
+		} else if r.W > 1 && r.H > 1 {
+			p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, editorCardBorder(t), max(0, panelRadius-0.5), 1)
 		}
 	})
 }

@@ -205,7 +205,7 @@ func (up *updateState) updateToast(c *ui.Context) {
 	ui.Overlay(c, func() {
 		pill := ui.Row(c.Key("update-toast")).Absolute().Right(8+9).Top(top).Height(44).Radius(panelRadius).Background(tl.fill).
 			PaddingStart(20).PaddingEnd(12).Gap(12).AlignItems(ui.Center).
-			Border(1, tl.outline).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).TransformOrigin(0.5, 0).
+			Border(1, tl.outline).TransformOrigin(0.5, 0).
 			Role(ui.RoleStatus).Label(n.Title())
 		if !up.host.motionReduced() {
 			if u.toastFrames == 0 {

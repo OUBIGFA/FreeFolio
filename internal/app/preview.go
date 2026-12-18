@@ -553,7 +553,7 @@ func (a *App) previewCard(c *ui.Context) {
 	col := p.col
 	ui.Overlay(c, func() {
 		card := ui.Column(c.Key("preview")).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(previewCorner).
-			Background(col.fill).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Clip().TransformOrigin(0, 0.5)
+			Background(col.fill).Clip().TransformOrigin(0, 0.5)
 		p.cardHovered = !p.closing && card.Hovered()
 		pose := ui.Pose{}
 		switch {

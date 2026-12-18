@@ -146,6 +146,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(panelRadius).Background(fill)
+				strokeEditorCardBorder(card, t, panelRadius)
 			}
 			if !ob.historyOpen {
 				fileOver := card.FileDragOver()
@@ -267,7 +268,7 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 					Exit:     &ui.Motion{Y: 6, Opacity: 0},
 				}).Children(func() {
 				pill := ui.Row(c.Key("qa-jump-latest")).Height(28).Padding(0, 16).Gap(8).Radius(999).AlignItems(ui.Center).
-					Background(col.fill).Border(1, t.Accent.Alpha(0.42)).Shadow(0, 8, 24, 0, floatShadow(t)).
+					Background(col.fill).Border(1, t.Accent.Alpha(0.42)).
 					Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("回到最新"))
 				if pill.Hovered() {
 					pill.Background(col.fill.Mix(t.Accent, 0.08)).Border(1, t.Accent.Alpha(0.72))

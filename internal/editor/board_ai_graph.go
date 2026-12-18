@@ -650,7 +650,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 			ui.Row(c.Key("board-ai-link-pill:"+l.node+":"+l.slot)).Absolute().
 				Left(max(8, x-46)).Top(pillY).Height(22).Padding(0, 8).Gap(6).Radius(999).
 				AlignItems(ui.Center).Background(st.surface).Border(1, color.Alpha(0.55)).
-				Shadow(0, 4, 12, 0, floatShadow(o.Theme.Dark)).PassThrough().Children(func() {
+				PassThrough().Children(func() {
 				ui.Box(c).Size(6, 6).Radius(3).Background(color).Shrink(0)
 				ui.Text(c, l.slotLabel).FontSize(11).FontWeight(500).TextColor(st.text).NoWrap()
 			})

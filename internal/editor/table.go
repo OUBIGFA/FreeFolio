@@ -502,7 +502,6 @@ func (e *Editor) paintTables(p *ui.Painter, bounds ui.Rect) {
 
 			liftedX := d.cols[e.tableColDrag.from] + (e.tableColDrag.x - e.tableColDrag.startX)
 			lifted := offset(ui.Rect{X: liftedX, Y: d.rect.Y, W: dragW, H: d.rect.H})
-			p.Shadow(lifted, 6, 0, 4, 14, 0, pg.MathShadow)
 			p.Fill(lifted, pg.Popover.Alpha(0.88), 6)
 			p.Stroke(lifted, pg.Marker.Alpha(0.75), 6, 1.5)
 		}
@@ -514,7 +513,6 @@ func (e *Editor) paintTables(p *ui.Painter, bounds ui.Rect) {
 
 			liftedY := d.rows[e.tableDrag.from] + (e.tableDrag.y - e.tableDrag.startY)
 			lifted := offset(ui.Rect{X: d.rect.X, Y: liftedY, W: d.rect.W, H: dragH})
-			p.Shadow(lifted, 6, 0, 4, 14, 0, pg.MathShadow)
 			p.Fill(lifted, pg.Popover.Alpha(0.88), 6)
 			p.Stroke(lifted, pg.Marker.Alpha(0.75), 6, 1.5)
 		}

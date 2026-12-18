@@ -9,7 +9,7 @@ import (
 )
 
 // floatingMinHeight is the shortest the pinned floating sidebar sizes to.
-const floatingMinHeight = 420
+const floatingMinHeight = barPanelMinHeight
 
 // sidebarPinned reports whether the floating sidebar is pinned open,
 // which the preferences keep across windows and launches.
@@ -25,30 +25,24 @@ func (a *App) floatingSidebarVisible() bool {
 	return a.sidebarHorizontal() || a.folded()
 }
 
-// pinFloatingSidebarFrom pins the floating sidebar open, seeding its initial
-// frame from r when non-empty so pinning from a dropdown keeps it in place
-// instead of jumping to an edge.
-func (a *App) pinFloatingSidebarFrom(r ui.Rect) {
-	if r.W > 0 && r.H > 0 {
-		a.prefs.FloatingSidebar = &prefs.FloatingSidebar{
-			X:      r.X,
-			Y:      r.Y,
-			Height: max(floatingMinHeight, r.H),
-		}
-	} else {
-		a.prefs.FloatingSidebar = &prefs.FloatingSidebar{}
-	}
-	a.peekLeave = time.Time{}
-	a.savePrefs()
-}
-
 // togglePeekPin pins the floating sidebar open where it peeks out or,
 // unpinned, returns it to the edge, to come and go with the pointer again.
 func (a *App) togglePeekPin() {
 	if a.sidebarPinned() {
 		a.prefs.FloatingSidebar = nil
+		if a.sidebarHorizontal() {
+			a.closeBarMenu("sidebar")
+		}
 	} else {
-		a.prefs.FloatingSidebar = &prefs.FloatingSidebar{}
+		if a.floatShown.Height > 0 {
+			placed := a.floatShown
+			a.prefs.FloatingSidebar = &placed
+		} else {
+			a.prefs.FloatingSidebar = &prefs.FloatingSidebar{}
+		}
+		if a.sidebarHorizontal() {
+			a.closeBarMenu("sidebar")
+		}
 	}
 	a.peekLeave = time.Time{}
 	a.savePrefs()
@@ -99,7 +93,6 @@ func (a *App) moveFloating(dx, dy float32) {
 // its note list in a panel the user moves by its top bar and sizes as
 // docked, by the same edges, and in height by its top and bottom.
 func (a *App) floatingSidebar(c *ui.Context, w, h float32) {
-	t := c.Theme()
 	f := a.prefs.FloatingSidebar
 	sw := a.sidebarW()
 	if f.Height == 0 {
@@ -118,25 +111,246 @@ func (a *App) floatingSidebar(c *ui.Context, w, h float32) {
 	a.floatHeld = false
 	shown := a.floatShown
 	left := shown.X - a.floatingLead(list)
-	panel := ui.Row(c.Key("peek")).Absolute().Left(left).Top(shown.Y).Width(sw+list).Height(shown.Height).
-		AlignItems(ui.Stretch).Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
-		Shadow(0, 8, 24, 0, floatShadow(t)).Clip()
-	if !a.sidebarOnLeft() {
-		panel.Reverse()
-	}
-	panel.Children(func() {
-		ui.Column(c.Key("floating-side")).Width(sw).Shrink(0).MinHeight(0).Children(func() {
-			a.sidebar(c, true)
-			a.sidebarResizer(c, sw)
-		})
-		if list > 0 {
-			ui.Column(c.Key("note-list-column")).Width(list).Shrink(0).MinHeight(0).Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
-		}
+	a.floatingSidebarPanel(c, floatingPanelOpts{
+		left:   left,
+		top:    shown.Y,
+		sideW:  sw,
+		listW:  list,
+		height: shown.Height,
+		pinned: true,
 	})
 	a.floatingGrips(c, left, shown.Y, sw+list, shown.Height)
 	if !a.floatHeld && a.floatEditing {
 		a.floatEditing = false
 		a.savePrefs()
+	}
+}
+
+// peekFloatingSidebar renders the unpinned left/right edge-peek sidebar using
+// the exact same panel structure as the pinned floating sidebar.
+func (a *App) peekFloatingSidebar(c *ui.Context, w, h float32) {
+	sw := a.sidebarW()
+	list := float32(0)
+	if a.navigation.three {
+		list = a.navigation.width
+	}
+	shownX := float32(6)
+	if !a.sidebarOnLeft() {
+		shownX = w - 6 - sw
+	}
+	shown := prefs.FloatingSidebar{X: shownX, Y: 6, Height: h - 12}
+	a.floatWin = [3]float32{w, h, list}
+	a.floatShown = shown
+	left := shown.X - a.floatingLead(list)
+	a.floatingSidebarPanel(c, floatingPanelOpts{
+		left:         left,
+		top:          shown.Y,
+		sideW:        sw,
+		listW:        list,
+		height:       shown.Height,
+		animateSlide: true,
+		slideOpen:    a.peek,
+	})
+}
+
+type floatingPanelOpts struct {
+	left, top, sideW, listW, height float32
+	pinned                          bool
+	animateSlide                    bool
+	slideOpen                       bool
+	beforeChildren                  func(panel ui.Element) bool
+	afterChildren                   func(panel ui.Element)
+}
+
+// floatingSidebarPanel is the single floating sidebar template shared by
+// left/right edge peek, pinned floating sidebar, and the horizontal bar's
+// sidebar dropdown. Keeping one element tree preserves layout budgets and
+// prevents flicker when pinning or unpinning.
+func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Element {
+	t := c.Theme()
+	panel := ui.Row(c.Key("peek")).Absolute().Left(opt.left).Top(opt.top).Width(opt.sideW+opt.listW).Height(opt.height).
+		AlignItems(ui.Stretch).Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border).Clip().
+		Role(ui.RoleDialog).Label(i18n.T("侧边栏"))
+	if !a.sidebarOnLeft() {
+		panel.Reverse()
+	}
+	if opt.animateSlide {
+		target := float32(0)
+		if opt.slideOpen {
+			target = 1
+		}
+		v := panel.Animate("in", target, 150*time.Millisecond)
+		offset := (opt.sideW + opt.listW + 24) * (1 - v)
+		if a.sidebarOnLeft() {
+			offset = -offset
+		}
+		panel.Translate(offset, 0).Hidden(v < 0.01 && !opt.slideOpen)
+	} else {
+		// Keep the slide animation settled at open so unpinning in place never replays a slide-in.
+		panel.Jump("in", 1)
+	}
+	if opt.beforeChildren != nil && !opt.beforeChildren(panel) {
+		return panel
+	}
+	panel.Children(func() {
+		ui.Column(c.Key("floating-side")).Width(opt.sideW).Shrink(0).MinHeight(0).Children(func() {
+			a.sidebar(c, true, opt.sideW)
+			a.sidebarResizer(c, opt.sideW)
+		})
+		if opt.listW > 0 {
+			noteCol := ui.Column(c.Key("note-list-column")).Width(opt.listW).Shrink(0).MinHeight(0).BorderColor(t.Border.Alpha(0.5))
+			if a.sidebarOnLeft() {
+				noteCol.BorderWidth(0, 0, 0, 1)
+			} else {
+				noteCol.BorderWidth(0, 1, 0, 0)
+			}
+			noteCol.Children(func() {
+				a.navigation.view(c)
+				a.navigation.resizer(c)
+			})
+		}
+		if opt.afterChildren != nil {
+			opt.afterChildren(panel)
+		}
+	})
+	return panel
+}
+
+// horizontalFloatingSidebar renders both the unpinned horizontal dropdown
+// sidebar and the pinned floating sidebar through the same overlay and panel.
+func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
+	if a.sidebarPinned() {
+		a.floatingSidebar(c, w, h)
+		return
+	}
+	if a.barMenu != "sidebar" || a.barAnchor == (ui.Element{}) || a.state.ActiveSpace() == nil {
+		return
+	}
+	up := a.prefs.SidebarEdge == "bottom"
+	ab := a.barAnchor.Bounds()
+	maxPanelW := max(sidebarMin, w-24)
+	sw := min(a.sidebarW(), maxPanelW)
+	listW := float32(0)
+	if a.navigation.three && maxPanelW >= sidebarMin+noteListMinWidth {
+		sw = min(sw, max(sidebarMin, maxPanelW-noteListMinWidth))
+		listW = min(a.navigation.width, max(noteListMinWidth, maxPanelW-sw))
+	}
+	panelW := sw + listW
+	availH := max(barPanelMinHeight, h-120)
+	if up && ab.Y > 0 {
+		availH = max(barPanelMinHeight, ab.Y-18)
+	} else if !up && ab.H > 0 {
+		availH = max(barPanelMinHeight, h-(ab.Y+ab.H)-18)
+	}
+	var panelH float32
+	if a.prefs.SidebarBarHeight > 0 {
+		panelH = min(availH, max(barPanelMinHeight, a.prefs.SidebarBarHeight))
+	} else {
+		panelH = min(availH, max(360, availH*0.80))
+	}
+	x := max(6, min(ab.X, w-6-panelW))
+	var y float32
+	if up {
+		if ab.Y > 0 {
+			y = max(6, ab.Y-6-panelH)
+		} else {
+			y = max(6, h-60-panelH)
+		}
+	} else {
+		if ab.H > 0 {
+			y = min(h-6-panelH, ab.Y+ab.H+6)
+		} else {
+			y = 60
+		}
+	}
+	a.floatWin = [3]float32{w, h, listW}
+	a.floatShown = prefs.FloatingSidebar{X: x, Y: y, Height: panelH}
+	prevHidden := a.prefs.NoteListHidden
+	dismissed := false
+	panel := a.floatingSidebarPanel(c, floatingPanelOpts{
+		left:   x,
+		top:    y,
+		sideW:  sw,
+		listW:  listW,
+		height: panelH,
+		beforeChildren: func(panel ui.Element) bool {
+			if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
+				panel.Hidden(true)
+				a.closeBarMenu("sidebar")
+				dismissed = true
+				return false
+			}
+			return true
+		},
+		afterChildren: func(panel ui.Element) {
+			if a.sidebarPinned() {
+				return
+			}
+			if a.barMenu == "" {
+				panel.Hidden(true)
+				dismissed = true
+				return
+			}
+			if a.prefs.NoteListHidden != prevHidden {
+				a.barMenuPinned = true
+				a.barLeave = time.Time{}
+			}
+			grip := ui.Box(c.Key("bar-height-resizer")).Absolute().Left(12).Right(12).Height(8).
+				Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整下拉面板高度"))
+			if up {
+				grip.Top(0)
+			} else {
+				grip.Bottom(0)
+			}
+			_, dy, held := grip.Dragged()
+			if held {
+				if !a.barResizing {
+					a.barResizing = true
+					a.barDragH = panelH
+				}
+				if up {
+					a.barDragH -= dy
+				} else {
+					a.barDragH += dy
+				}
+				clamped := min(availH, max(barPanelMinHeight, a.barDragH))
+				a.prefs.SidebarBarHeight = clamped
+				panel.Height(clamped)
+			} else if a.barResizing {
+				a.barResizing = false
+				a.savePrefs()
+			}
+			if grip.DoubleClicked() {
+				a.prefs.SidebarBarHeight = 0
+				a.savePrefs()
+			}
+		},
+	})
+	if dismissed || a.sidebarPinned() || a.barMenuPinned {
+		return
+	}
+	keep := a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
+	if !keep {
+		if px, py, inside := c.Root().PointerPosition(); inside {
+			pb := panel.Bounds()
+			if pb.W > 0 && px >= pb.X && px <= pb.X+pb.W && py >= pb.Y && py <= pb.Y+pb.H {
+				keep = true
+			} else if ab.W > 0 && pb.W > 0 && px >= ab.X-4 && px <= ab.X+ab.W+4 && py >= min(ab.Y, pb.Y) && py <= max(ab.Y+ab.H, pb.Y+pb.H) {
+				keep = true
+			}
+		}
+	}
+	if keep {
+		a.barLeave = time.Time{}
+	} else {
+		if a.barLeave.IsZero() {
+			a.barLeave = c.Now().Add(barHoverLeaveDelay)
+		}
+		if wait := a.barLeave.Sub(c.Now()); wait > 0 {
+			c.After(wait)
+		} else {
+			a.closeBarMenu("")
+		}
 	}
 }
 

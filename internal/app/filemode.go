@@ -557,7 +557,14 @@ func (a *App) fileView(c *ui.Context) {
 			if a.split != nil {
 				ui.Column(c.Key("file-split")).Grow(1).MinWidth(0).MinHeight(0).Children(func() { a.splitView(c) })
 			} else if d := a.doc; d != nil {
-				ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() { a.documentContent(c, d, w-a.qa.shown) })
+				paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
+				borderCol := editorCardBorder(t)
+				paper.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if r.W > 0 {
+						p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, borderCol, 0)
+					}
+				})
+				paper.Children(func() { a.documentContent(c, d, w-a.qa.shown) })
 			} else {
 				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).Children(func() { a.fileEmpty(c) })
 			}

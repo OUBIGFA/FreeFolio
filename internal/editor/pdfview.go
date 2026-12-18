@@ -976,7 +976,6 @@ func (v *PDFViewer) paintPages(p *ui.Painter, bounds ui.Rect, viewH float32, t *
 
 	paperFill := ui.RGB(255, 255, 255)
 	paperBorder := ui.RGBA(0, 0, 0, 0.08)
-	shadowCol := ui.RGBA(0, 0, 0, 0.11)
 	matchFill := pg.FindMatch.Alpha(0.32)
 	if pg.FindMatch.A == 0 {
 		matchFill = ui.RGBA(250, 204, 21, 0.30)
@@ -998,7 +997,6 @@ func (v *PDFViewer) paintPages(p *ui.Painter, bounds ui.Rect, viewH float32, t *
 			W: sl.rect.W,
 			H: sl.rect.H,
 		}
-		p.Shadow(dst, 5, 0, 4, 16, 0, shadowCol)
 		p.Fill(dst, paperFill, 5)
 
 		targetPx := int(math.Ceil(float64(sl.rect.W * dpi)))
@@ -1325,7 +1323,7 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 func (v *PDFViewer) findBarView(c *ui.Context, t *ui.Theme, pg Page, invalidate func()) {
 	bar := ui.Row(c.Key("pdf-find-bar")).Absolute().Right(16).Top(12).Width(440).Height(38).
 		PaddingX(16).Gap(8).Radius(12).AlignItems(ui.Center).
-		Background(pg.Popover).Border(1, pg.TableLine).Shadow(0, 8, 24, 0, pg.MathShadow)
+		Background(pg.Popover).Border(1, pg.TableLine)
 
 	bar.Children(func() {
 		ui.Icon(c, iconSearchPDF).FontSize(14).TextColor(t.TextMuted)
@@ -1408,8 +1406,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 		Justify(ui.Center).PassThrough()
 	holder.Children(func() {
 		island := ui.Row(c.Key("pdf-island")).Height(36).PaddingX(12).Gap(4).Radius(12).
-			AlignItems(ui.Center).Background(bg).Border(1, border).
-			Shadow(0, 6, 22, 0, pg.MathShadow)
+			AlignItems(ui.Center).Background(bg).Border(1, border)
 
 		island.Children(func() {
 			if !opts.Compact {

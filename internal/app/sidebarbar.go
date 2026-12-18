@@ -225,9 +225,9 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			if hasSideDrop {
 				a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
 			}
-			a.searchButton(c).Width(searchW).Shrink(0)
+			a.searchButton(c, searchW).Width(searchW).Shrink(0)
 			if hasSideDrop && (width == 0 || width >= 660) {
-				a.newDocRow(c)
+				a.newDocRow(c, a.sidebarW())
 				a.sortButton(c, sp)
 			}
 			a.cloud.sidebarCloudActions(c)
@@ -258,13 +258,14 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			c.AnimationFrame()
 		}
 	})
+	a.barHoveredDrop = hoveredDrop
 	switch {
-	case drafting && !a.floatingSidebarVisible():
+	case drafting && !a.floatingSidebarVisible() && a.barMenu != "sidebar":
 		// A new space takes its name and folder in a panel over the spaces.
-		a.barPanel(c, "space-draft", i18n.T("新建空间"), spaces, a.sidebarW(), bottom, false, "", func(ui.Rect, float32) {
+		a.barPanel(c, "space-draft", i18n.T("新建空间"), spaces, a.sidebarW(), bottom, "", func(float32) {
 			ui.Column(c.Key("space-form-pad")).Grow(1).MinHeight(0).Padding(16, 20).Children(func() { a.spaceDraft(c, &a.spaceForm) })
 		})
-	case a.barMenu != "" && sp != nil:
+	case a.barMenu == "recent" && sp != nil:
 		a.barList(c, bottom, hoveredDrop)
 	}
 }
@@ -340,8 +341,8 @@ func (a *App) trackBarDrop(b ui.Element, id string, hoveredDrop *string) ui.Elem
 	return b
 }
 
-// barList drops the open list from its button: the full sidebar with its
-// expandable note list, or recently opened documents.
+// barList drops the recent documents panel from its button; the sidebar
+// dropdown shares the unified floating sidebar overlay (floatsidebar.go).
 func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 	if a.barAnchor == (ui.Element{}) {
 		return
@@ -349,44 +350,13 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 	winW, _ := c.Size()
 	maxPanelW := max(sidebarMin, winW-24)
 	switch a.barMenu {
-	case "sidebar":
-		sw := min(a.sidebarW(), maxPanelW)
-		listW := float32(0)
-		if a.navigation.three && maxPanelW >= sidebarMin+noteListMinWidth {
-			sw = min(sw, max(sidebarMin, maxPanelW-noteListMinWidth))
-			listW = min(a.navigation.width, max(noteListMinWidth, maxPanelW-sw))
-		}
-		panelW := sw
-		if listW > 0 {
-			panelW += 1 + listW
-		}
-		a.barPanel(c, "bar-list", i18n.T("侧边栏"), a.barAnchor, panelW, up, true, hoveredDrop, func(panelBounds ui.Rect, _ float32) {
-			pinnedNow := false
-			ui.Row(c.Key("bar-sidebar-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-				ui.Column(c.Key("bar-side")).Width(sw).Shrink(0).MinHeight(0).Padding(8, 0, 12, 0).Gap(8).Children(func() {
-					if a.barSidebarBody(c, sw, panelBounds) {
-						pinnedNow = true
-						return
-					}
-					a.sidebarResizer(c, sw)
-				})
-				if listW > 0 && !pinnedNow {
-					t := c.Theme()
-					ui.Box(c.Key("bar-note-sep")).Width(1).Shrink(0).Background(t.Border.Alpha(0.6))
-					ui.Column(c.Key("note-list-column")).Width(listW).Shrink(0).MinHeight(0).Children(func() {
-						a.navigation.view(c)
-						a.navigation.resizer(c)
-					})
-				}
-			})
-		})
 	case "recent":
 		sp := a.state.ActiveSpace()
 		if sp == nil {
 			a.closeBarMenu("")
 			return
 		}
-		a.barPanel(c, "bar-recent-list", i18n.T("最近打开"), a.barAnchor, min(maxPanelW, recentListWidth), up, false, hoveredDrop, func(_ ui.Rect, availH float32) {
+		a.barPanel(c, "bar-recent-list", i18n.T("最近打开"), a.barAnchor, min(maxPanelW, recentListWidth), up, hoveredDrop, func(availH float32) {
 			const inset = 12
 			ui.Column(c.Key("recent-documents")).Padding(inset).Children(func() {
 				if !a.recentDocuments(c, sp, availH-2*inset, func() { a.closeBarMenu("recent") }) {
@@ -397,42 +367,8 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 	}
 }
 
-// barSidebarBody renders the sidebar contents inside the horizontal bar's
-// dropdown panel, reusing favorites, navigation tools (including expanding
-// the note list), the space file pager, and the bottom space bar. It reports
-// whether pinning promoted the panel to the floating sidebar this frame.
-func (a *App) barSidebarBody(c *ui.Context, sideW float32, panelBounds ui.Rect) bool {
-	pinnedNow := false
-	ui.Row(c.Key("bar-side-header")).Height(30).Padding(0, 12, 0, 20).AlignItems(ui.Center).Gap(4).Children(func() {
-		if len(a.state.Favorites) > 0 {
-			ui.Text(c, i18n.T("收藏文档")).FontSize(12).FontWeight(500).TextColor(c.Theme().TextMuted)
-		}
-		ui.Spacer(c)
-		label := i18n.T("固定悬浮侧边栏")
-		if iconButton(c, "pin-sidebar", iconPin, label, label, false).Clicked() {
-			a.pinFloatingSidebarFrom(panelBounds)
-			a.closeBarMenu("sidebar")
-			pinnedNow = true
-		}
-	})
-	if pinnedNow {
-		return true
-	}
-	a.favorites(c)
-	a.navigation.tools(c)
-	if !a.navigation.three && a.navigation.listMode {
-		a.navigation.view(c)
-	} else {
-		a.pagerView(c)
-	}
-	a.updates.updateBanner(c)
-	ui.Column(c.Key("bar-space-switcher")).PaddingX(20).Shrink(0).Children(func() { a.barDropdownSpaceBar(c, sideW) })
-	return false
-}
-
-// barPanel fits its contents above or below the anchor. The resizable
-// sidebar uses the available height or the user's dragged height.
-func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w float32, up, resizableH bool, hoveredDrop string, content func(ui.Rect, float32)) {
+// barPanel fits its contents above or below the anchor.
+func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w float32, up bool, hoveredDrop string, content func(float32)) {
 	t := c.Theme()
 	_, winH := c.Size()
 	ab := anchor.Bounds()
@@ -442,14 +378,6 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w fl
 	} else if !up && ab.H > 0 {
 		availH = max(barPanelMinHeight, winH-(ab.Y+ab.H)-18)
 	}
-	var panelH float32
-	if resizableH {
-		if a.prefs.SidebarBarHeight > 0 {
-			panelH = min(availH, max(barPanelMinHeight, a.prefs.SidebarBarHeight))
-		} else {
-			panelH = min(availH, max(360, availH*0.80))
-		}
-	}
 	ui.Overlay(c.Key(key+"-overlay"), func() {
 		at, self := ui.AnchorBottomLeft, ui.AnchorTopLeft
 		if up {
@@ -457,9 +385,6 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w fl
 		}
 		panel := chrome.DropdownPanel(ui.Column(c.Key(key)), t).AttachTo(anchor, at, self).Margin(6, 0, 6, 0).Width(w).
 			Radius(12).Clip().Role(ui.RoleDialog).Label(label)
-		if resizableH {
-			panel.Height(panelH)
-		}
 		if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
 			if key == "space-draft" {
 				a.cancelSpaceForm()
@@ -469,50 +394,10 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w fl
 			return
 		}
 		panel.Children(func() {
-			prevHidden := a.prefs.NoteListHidden
-			content(panel.Bounds(), availH-2) // inside the panel border
-			if key == "bar-list" && a.barMenu == "" {
-				panel.Hidden(true)
-				return
-			}
-			if key == "bar-list" && a.prefs.NoteListHidden != prevHidden {
-				a.barMenuPinned = true
-				a.barLeave = time.Time{}
-			}
-			if resizableH {
-				grip := ui.Box(c.Key("bar-height-resizer")).Absolute().Left(12).Right(12).Height(8).
-					Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整下拉面板高度"))
-				if up {
-					grip.Top(0)
-				} else {
-					grip.Bottom(0)
-				}
-				_, dy, held := grip.Dragged()
-				if held {
-					if !a.barResizing {
-						a.barResizing = true
-						a.barDragH = panelH
-					}
-					if up {
-						a.barDragH -= dy
-					} else {
-						a.barDragH += dy
-					}
-					clamped := min(availH, max(barPanelMinHeight, a.barDragH))
-					a.prefs.SidebarBarHeight = clamped
-					panel.Height(clamped)
-				} else if a.barResizing {
-					a.barResizing = false
-					a.savePrefs()
-				}
-				if grip.DoubleClicked() {
-					a.prefs.SidebarBarHeight = 0
-					a.savePrefs()
-				}
-			}
+			content(availH - 2) // inside the panel border
 		})
 		if key != "space-draft" && !a.barMenuPinned {
-			keep := hoveredDrop == a.barMenu || panel.Hovered() || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
+			keep := hoveredDrop == a.barMenu || panel.Hovered()
 			if !keep {
 				if px, py, inside := c.Root().PointerPosition(); inside {
 					pb := panel.Bounds()

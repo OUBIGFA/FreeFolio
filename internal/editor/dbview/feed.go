@@ -112,8 +112,7 @@ func renderFeedQuickCompose(
 	}
 
 	ui.Row(c.Key("feed-compose")).Padding(16, 20).Radius(12).
-		Background(pal.Paper).Border(1, pal.Border).Gap(12).AlignItems(ui.Center).
-		Shadow(0, 1, 3, 0, pal.ShadowEdge).Children(func() {
+		Background(pal.Paper).Border(1, pal.Border).Gap(12).AlignItems(ui.Center).Children(func() {
 		in := chrome.TextInput(c.Key("feed-quick-in"), &st.FeedQuickDraft).
 			Placeholder(i18n.T("快速发布一条动态，回车创建…")).Label(i18n.T("快速发布")).
 			Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).

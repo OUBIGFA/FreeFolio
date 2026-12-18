@@ -452,9 +452,6 @@ func renderTimelineHeaderRow(
 			frozen := ui.Row(c.Key("tl-fz-head")).Absolute().Left(0).Top(0).Bottom(0).Width(leftW).
 				Translate(scrollX, 0).Background(pal.HeaderBg).AlignItems(ui.Center).
 				Padding(0, 0, 0, 20).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border)
-			if scrollX > 0.5 {
-				frozen.Shadow(2, 0, 8, 0, pal.ShadowEdge)
-			}
 			frozen.Children(func() {
 				ui.Icon(c, iconPropTitle).FontSize(12).TextColor(pal.TextMuted)
 				ui.Box(c).Width(6)
@@ -646,7 +643,7 @@ func renderTimelineRecordRow(
 				barHovered := bar.Hovered()
 				// Hover outlines the bar; only a drag lifts it.
 				if draggingThis {
-					bar.Shadow(0, 8, 24, 0, pal.ShadowEdge).Border(1, accent)
+					bar.Border(1, accent)
 				} else if barHovered {
 					bar.Border(1, accent)
 				}
@@ -729,9 +726,6 @@ func renderTimelineRecordRow(
 				Translate(scrollX, 0).Background(rowBg).AlignItems(ui.Center).
 				Padding(0, 12, 0, 20).Gap(8).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border).
 				Cursor(ui.CursorPointer)
-			if scrollX > 0.5 {
-				fz.Shadow(2, 0, 8, 0, pal.ShadowEdge)
-			}
 			attachRecordContextMenu(fz, st, rec, opts)
 
 			var consumedTitle bool

@@ -343,7 +343,6 @@ func (e *Editor) paintMermaidDecoration(p *ui.Painter, bounds ui.Rect, d decorat
 	y := bounds.Y + d.rect.Y + ddy
 	cardH := max(60, d.rect.H-2*mermaidMargin)
 	card := ui.Rect{X: x, Y: y + mermaidMargin, W: d.rect.W, H: cardH}
-	p.Shadow(card, 12, 0, 4, 16, 0, e.page.MathShadow)
 	p.Fill(card, e.page.Popover, 12)
 	border := e.page.MathBorder
 	if idx, ok := e.rowIDs[d.id]; ok && e.indexedRow(idx).mermaidError != nil {
@@ -1015,7 +1014,7 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 			})
 		}
 		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).
-			Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, floatShadow(c.Theme().Dark)).Label(i18n.T("图表预览"))
+			Border(1, c.Theme().Border).Label(i18n.T("图表预览"))
 		if v.popup.dx == 0 && v.popup.dy == 0 {
 			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,

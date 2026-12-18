@@ -243,7 +243,7 @@ func (ob *qaState) oneBotContextMeter(c *ui.Context, s *qaSession, busy, ctxClea
 		back.Children(func() {
 			card := ui.Column(c.Key("meter-card")).AttachTo(pill, ui.AnchorBottomRight, ui.AnchorTopRight).Margin(0, 0, 8, 0).
 				Width(min(272, max(220, winW-24))).Padding(16).Gap(12).Radius(12).
-				Background(t.Surface).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t)).
+				Background(t.Surface).Border(1, t.Border).
 				Role(ui.RoleDialog).Label(i18n.T("上下文占用"))
 			card.Clicked()
 			card.Children(func() {

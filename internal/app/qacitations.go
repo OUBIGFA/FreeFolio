@@ -510,7 +510,7 @@ func (ob *qaState) qaCitationPreview(c *ui.Context, s *qaSession) {
 	ui.Overlay(c, func() {
 		card := ui.Column(c.Key("qa-cite-preview")).Absolute().Left(p.renderedX).Width(cardW).
 			Padding(8).Radius(12).Background(cols.cardFill).
-			Border(1, cols.cardBorder).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).
+			Border(1, cols.cardBorder).
 			IgnoreInput(true).Transition(ui.ElementTransition{
 			Duration: 140 * time.Millisecond,
 			Ease:     qaCiteEase,

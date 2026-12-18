@@ -1164,8 +1164,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 
 		dt := documentTheme(df.host.paperIsDark())
 		drawer := ui.Themed(c.Key("db-side-peek"), dt).Width(sideW).Shrink(0).MinHeight(0).
-			BorderWidth(0, 0, 0, 1).BorderColor(dt.Border).
-			Shadow(0, 8, 24, 0, floatShadow(dt)).Clip()
+			BorderWidth(0, 0, 0, 1).BorderColor(dt.Border).Clip()
 		if !df.host.motionReduced() {
 			drawer.Transition(ui.ElementTransition{
 				Animation:    &peekSpring,
@@ -1203,8 +1202,7 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 		backdrop.Padding(44, 48)
 		panel.Width(760).MaxWidthPercent(90).HeightPercent(86).MinHeight(360).
 			Background(dt.Background).Radius(16).
-			Border(1, dt.Border).
-			Shadow(0, 8, 24, 0, floatShadow(dt)).Clip()
+			Border(1, dt.Border).Clip()
 		if !df.host.motionReduced() {
 			if !df.dbPeek.popup.pinned {
 				backdrop.Transition(ui.ElementTransition{

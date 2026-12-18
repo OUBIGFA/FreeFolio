@@ -1078,7 +1078,6 @@ func (e *Editor) paintInlineMathPopover(p *ui.Painter, bounds ui.Rect, t *ui.The
 		popX := min(max(bounds.X+14, anchorX), max(bounds.X+14, bounds.X+bounds.W-14-popW))
 		pop := ui.Rect{X: popX, Y: anchorY, W: popW, H: popH}
 
-		p.Shadow(pop, 8, 0, 4, 14, 0, e.page.MathShadow)
 		p.Fill(pop, e.page.Popover, 8)
 		border := e.page.MathBorder
 		if o.hasErr && strings.TrimSpace(o.source) != "" {

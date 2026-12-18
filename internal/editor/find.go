@@ -324,7 +324,7 @@ func (e *Editor) findBox(c *ui.Context) {
 		b.Children(func() { ui.Text(c, tg.glyph).FontSize(12).FontWeight(600).TextColor(color).NoWrap() })
 	}
 	box := ui.Column(c.Key("find-box")).Absolute().Right(16).Top(12).Width(min(500, max(300, e.width-32))).Padding(12).Gap(12).
-		Background(pg.Popover).Border(1, t.Border).Radius(8).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).
+		Background(pg.Popover).Border(1, t.Border).Radius(8).
 		Transition(ui.ElementTransition{
 			Duration: 120 * time.Millisecond,
 			Colors:   true,

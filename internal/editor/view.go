@@ -2223,7 +2223,6 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 			W: max(64, e.bodyWidth()+16),
 			H: max(28, plan.slotH-4),
 		}
-		p.Shadow(card, 10, 0, 8, 24, 0, e.page.MathShadow)
 		p.Fill(card, e.page.Popover.Alpha(0.94), 10)
 		p.Stroke(card, t.Accent.Alpha(0.45), 10, 1.25)
 		paintDecorationPass(true)

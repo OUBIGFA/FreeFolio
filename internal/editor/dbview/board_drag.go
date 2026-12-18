@@ -698,8 +698,6 @@ func renderFloatingBoardCard(
 	if lift > 0.01 {
 		rimCol = pal.BorderStrong.Mix(colAccent, 0.35*lift)
 	}
-	shadowCol := pal.ShadowEdge.Mix(pal.PopoverShadow, clampF32(lift, 0, 1))
-
 	roOpts := ctx.opts
 	roOpts.ReadOnly = true
 
@@ -713,7 +711,6 @@ func renderFloatingBoardCard(
 		Radius(12).
 		Background(cardBg).
 		Border(1, rimCol).
-		Shadow(0, 2+12*lift, 6+20*lift, -2, shadowCol).
 		IgnoreInput(true).
 		Clip()
 

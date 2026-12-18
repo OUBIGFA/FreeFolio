@@ -116,7 +116,7 @@ func (cg *chatGPTState) chatGPTWelcomeView(c *ui.Context) {
 		if !cg.welcomePopup.pinned {
 			backdrop.Background(ui.RGBA(0, 0, 0, 0.3))
 		}
-		panel.Width(min(420, max(240, w-32))).Padding(36).Gap(24).Radius(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).Label(i18n.T("正在使用 ChatGPT 套餐"))
+		panel.Width(min(420, max(240, w-32))).Padding(36).Gap(24).Radius(16).Background(c.Theme().Surface).Border(1, c.Theme().Border).Label(i18n.T("正在使用 ChatGPT 套餐"))
 		ui.Row(c.Key("chatgpt-welcome-head")).Gap(12).AlignItems(ui.Center).Children(func() {
 			drag("chatgpt-welcome-drag", func() {
 				ui.Box(c).Size(42, 42).Radius(12).Background(white).Center().Shrink(0).Children(func() { ui.Icon(c, chatGPTMark).Size(30, 30) })

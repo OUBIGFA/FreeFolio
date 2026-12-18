@@ -526,8 +526,12 @@ func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
 			if !ok {
 				t.Fatalf("dropdown add-space button missing inside panel %+v", panelRect)
 			}
-			if otherBtn.Y < panelRect.Y+panelRect.H-80 || addBtn.Y < panelRect.Y+panelRect.H-80 {
-				t.Fatalf("dropdown space bar should sit near panel foot %+v: other=%+v add=%+v", panelRect, otherBtn, addBtn)
+			settingsBtn, ok := findInPanel("设置")
+			if !ok {
+				t.Fatalf("unified dropdown sidebar settings footer missing inside panel %+v", panelRect)
+			}
+			if otherBtn.Y < panelRect.Y+panelRect.H-104 || addBtn.Y < panelRect.Y+panelRect.H-104 || settingsBtn.Y <= otherBtn.Y {
+				t.Fatalf("dropdown space bar should sit near panel foot above settings %+v: other=%+v add=%+v settings=%+v", panelRect, otherBtn, addBtn, settingsBtn)
 			}
 
 			// Clicking another space inside the dropdown switches space and keeps the dropdown open.
@@ -1189,4 +1193,191 @@ func TestRecentDropdownFitsWholeRowsWithoutScrolling(t *testing.T) {
 			t.Fatalf("undo restored %d recent documents, want 12", got)
 		}
 	}
+}
+
+func TestFloatingSidebarUnifiedAndPinNoShiftOrFlicker(t *testing.T) {
+	findInRect := func(tt *ui.Tester, container ui.Rect, name string) (ui.Rect, bool) {
+		for _, info := range tt.AccessAll() {
+			b := info.Bounds
+			if info.Name == name && b.W > 0 && b.H > 0 &&
+				b.X >= container.X-1 && b.X+b.W <= container.X+container.W+1 &&
+				b.Y >= container.Y-1 && b.Y+b.H <= container.Y+container.H+1 {
+				return b, true
+			}
+		}
+		return ui.Rect{}, false
+	}
+
+	t.Run("left_right_peek_to_pin", func(t *testing.T) {
+		for _, left := range []bool{true, false} {
+			name := "right"
+			if left {
+				name = "left"
+			}
+			t.Run(name, func(t *testing.T) {
+				a, tt := newTestApp(t)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.SetSize(1400, 850)
+				a.prefs.SidebarLeft = left
+				a.prefs.SidebarWidth = 360
+				a.sidebarHidden = true
+				settle(tt)
+
+				// Capture reference background pixel where floating panel's outer edge will sit.
+				baseImg := tt.Image()
+
+				edgeX := float32(1397)
+				if left {
+					edgeX = 3
+				}
+				tt.Move(edgeX, 400)
+				tt.Frame()
+				dialog, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+				if !ok {
+					t.Fatal("unpinned floating sidebar dialog missing on first peek frame")
+				}
+				panelBefore := dialog.Bounds
+				searchBefore, ok := findInRect(tt, panelBefore, "搜索或打开文档")
+				if !ok {
+					t.Fatalf("search button missing in peek sidebar: %+v", panelBefore)
+				}
+				if !tt.HasText("搜索") {
+					t.Fatalf("search label flickered/missing on first peek frame: %v", tt.Texts())
+				}
+				pinBefore, ok := findInRect(tt, panelBefore, "固定悬浮侧边栏")
+				if !ok {
+					t.Fatal("pin button missing in peek sidebar")
+				}
+				if !tt.HasText("搜索当前列表") {
+					t.Fatal("note list missing in unpinned peek sidebar before pinning")
+				}
+
+				// Verify no drop shadow leaks outside the floating panel border.
+				peekImg := tt.Image()
+				sampleX := int(panelBefore.X + panelBefore.W + 5)
+				if !left {
+					sampleX = int(panelBefore.X - 5)
+				}
+				sampleY := int(panelBefore.Y + panelBefore.H/2)
+				if got, want := peekImg.RGBAAt(sampleX, sampleY), baseImg.RGBAAt(sampleX, sampleY); got != want {
+					t.Fatalf("shadow detected outside unpinned floating sidebar at (%d,%d): got=%v want=%v", sampleX, sampleY, got, want)
+				}
+
+				// Click pin and verify zero layout shift or search-box flicker on the very next frame and after settle.
+				tt.ClickAt(pinBefore.X+pinBefore.W/2, pinBefore.Y+pinBefore.H/2)
+				for _, stage := range []string{"immediate", "settled"} {
+					if stage == "settled" {
+						settle(tt)
+					}
+					if !a.sidebarPinned() {
+						t.Fatalf("%s: sidebar not pinned", stage)
+					}
+					dlg, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+					if !ok {
+						t.Fatalf("%s: pinned floating sidebar dialog missing", stage)
+					}
+					if dlg.Bounds != panelBefore {
+						t.Fatalf("%s: panel shifted on pin: %+v -> %+v", stage, panelBefore, dlg.Bounds)
+					}
+					searchAfter, ok := findInRect(tt, dlg.Bounds, "搜索或打开文档")
+					if !ok || searchAfter != searchBefore {
+						t.Fatalf("%s: search button moved on pin: %+v -> %+v", stage, searchBefore, searchAfter)
+					}
+					if !tt.HasText("搜索") {
+						t.Fatalf("%s: search label flickered away on pin", stage)
+					}
+					unpinAfter, ok := findInRect(tt, dlg.Bounds, "取消固定")
+					if !ok || unpinAfter != pinBefore {
+						t.Fatalf("%s: pin button moved on pin: %+v -> %+v", stage, pinBefore, unpinAfter)
+					}
+				}
+				pinnedImg := tt.Image()
+				if got, want := pinnedImg.RGBAAt(sampleX, sampleY), baseImg.RGBAAt(sampleX, sampleY); got != want {
+					t.Fatalf("shadow detected outside pinned floating sidebar at (%d,%d): got=%v want=%v", sampleX, sampleY, got, want)
+				}
+			})
+		}
+	})
+
+	t.Run("horizontal_dropdown_to_pin", func(t *testing.T) {
+		for _, tc := range []struct {
+			edge   string
+			height int
+		}{
+			{"top", 850},
+			{"bottom", 850},
+			{"top", 620},
+		} {
+			t.Run(fmt.Sprintf("%s_%d", tc.edge, tc.height), func(t *testing.T) {
+				a, tt := newTestApp(t)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.SetSize(1400, tc.height)
+				a.prefs.SidebarEdge = tc.edge
+				a.prefs.SidebarWidth = 360
+				settle(tt)
+				baseImg := tt.Image()
+
+				if err := tt.Click("侧边栏"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+				dialog, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+				if !ok {
+					t.Fatal("horizontal dropdown sidebar dialog missing")
+				}
+				panelBefore := dialog.Bounds
+				searchBefore, ok := findInRect(tt, panelBefore, "搜索或打开文档")
+				if !ok {
+					t.Fatalf("unified dropdown sidebar missing search button inside %+v", panelBefore)
+				}
+				if _, ok := findInRect(tt, panelBefore, "设置"); !ok {
+					t.Fatalf("unified dropdown sidebar missing settings footer inside %+v", panelBefore)
+				}
+				pinBefore, ok := findInRect(tt, panelBefore, "固定悬浮侧边栏")
+				if !ok {
+					t.Fatal("pin button missing in horizontal dropdown sidebar")
+				}
+				if !tt.HasText("搜索") {
+					t.Fatalf("search label missing in horizontal dropdown sidebar")
+				}
+
+				// Verify no shadow leaks outside the dropdown border.
+				dropImg := tt.Image()
+				sampleX := int(panelBefore.X - 5)
+				sampleY := int(panelBefore.Y + panelBefore.H/2)
+				if got, want := dropImg.RGBAAt(sampleX, sampleY), baseImg.RGBAAt(sampleX, sampleY); got != want {
+					t.Fatalf("shadow detected outside horizontal dropdown sidebar at (%d,%d): got=%v want=%v", sampleX, sampleY, got, want)
+				}
+
+				// Pin and verify zero shift and zero flicker on frame 1 and after settle.
+				tt.ClickAt(pinBefore.X+pinBefore.W/2, pinBefore.Y+pinBefore.H/2)
+				for _, stage := range []string{"immediate", "settled"} {
+					if stage == "settled" {
+						settle(tt)
+					}
+					if !a.sidebarPinned() {
+						t.Fatalf("%s: horizontal sidebar not pinned", stage)
+					}
+					dlg, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+					if !ok {
+						t.Fatalf("%s: pinned horizontal floating sidebar missing", stage)
+					}
+					if dlg.Bounds != panelBefore {
+						t.Fatalf("%s: horizontal sidebar shifted on pin: %+v -> %+v", stage, panelBefore, dlg.Bounds)
+					}
+					searchAfter, ok := findInRect(tt, dlg.Bounds, "搜索或打开文档")
+					if !ok || searchAfter != searchBefore {
+						t.Fatalf("%s: search button moved on horizontal pin: %+v -> %+v", stage, searchBefore, searchAfter)
+					}
+					if !tt.HasText("搜索") {
+						t.Fatalf("%s: search label flickered away on horizontal pin", stage)
+					}
+					unpinAfter, ok := findInRect(tt, dlg.Bounds, "取消固定")
+					if !ok || unpinAfter != pinBefore {
+						t.Fatalf("%s: pin button moved on horizontal pin: %+v -> %+v", stage, pinBefore, unpinAfter)
+					}
+				}
+			})
+		}
+	})
 }

@@ -7,7 +7,7 @@ import (
 
 func styleModalPanel(c *ui.Context, panel ui.Element) {
 	t := c.Theme()
-	panel.Background(t.Background).Radius(dialogRadius).Padding(16).Border(1, t.Border).Shadow(0, 6, 20, 0, floatShadow(t))
+	panel.Background(t.Background).Radius(dialogRadius).Padding(16).Border(1, t.Border)
 }
 
 func modalHeader(c *ui.Context, key string, icon *ui.SVG, title string, drag func(string, func()), pin func(string), trailing func(), onClose func()) {

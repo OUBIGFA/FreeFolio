@@ -73,9 +73,22 @@ func tooltipIfTruncated(el ui.Element, tip string) ui.Element {
 // and gaps (docs/ui-design.md).
 const chromeSpacing = 4
 
-// floatShadow is for floating tools, dialogs and dragged rows.
-func floatShadow(t *ui.Theme) ui.Color {
-	return pick(t, black.Alpha(0.10), black.Alpha(0.40))
+// editorCardBorder is the subtle hairline around the document card so the
+// white paper separates cleanly from the neutral window chrome.
+func editorCardBorder(t *ui.Theme) ui.Color {
+	return pick(t, black.Alpha(0.08), white.Alpha(0.08))
+}
+
+// strokeEditorCardBorder paints a crisp 1px hairline around a document or
+// OneBot card without insetting its inner layout coordinates.
+func strokeEditorCardBorder(el ui.Element, t *ui.Theme, radius float32) {
+	col := editorCardBorder(t)
+	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 1 || r.H <= 1 {
+			return
+		}
+		p.Stroke(ui.Rect{X: r.X + 0.5, Y: r.Y + 0.5, W: r.W - 1, H: r.H - 1}, col, max(0, radius-0.5), 1)
+	})
 }
 
 // neutralTheme is MyGo's light or dark theme with its zinc tints taken out:
@@ -113,7 +126,7 @@ func splitDropColors(t *ui.Theme) (ui.Color, ui.Color) {
 // (newmodal.go): an opaque neutral sheet, neutral ink, the accent only on
 // the default kind's icon and the chip naming where it creates.
 type quickModalPalette struct {
-	backdrop, surface, outerBorder, shadow  ui.Color
+	backdrop, surface, outerBorder          ui.Color
 	text, muted, rowActive                  ui.Color
 	accent, chipBg, chipMarkBg, chipMarkInk ui.Color
 }
@@ -121,12 +134,12 @@ type quickModalPalette struct {
 func quickModalColors(dark bool, accent ui.Color) quickModalPalette {
 	t := neutralTheme(dark)
 	pal := quickModalPalette{
-		backdrop: black.Alpha(0.12), surface: t.Surface, outerBorder: t.Border, shadow: black.Alpha(0.10),
+		backdrop: black.Alpha(0.12), surface: t.Surface, outerBorder: t.Border,
 		text: t.Text, muted: t.TextMuted, rowActive: t.SurfaceHover,
 		accent: accent, chipBg: t.SurfaceHover, chipMarkBg: t.SurfacePressed, chipMarkInk: t.Text,
 	}
 	if dark {
-		pal.backdrop, pal.shadow = black.Alpha(0.36), black.Alpha(0.40)
+		pal.backdrop = black.Alpha(0.36)
 	}
 	return pal
 }
@@ -399,7 +412,7 @@ func favoriteFill(t *ui.Theme, open, hovered bool) ui.Color {
 // dragCardLook are the colors of a sidebar row lifted on its floating card
 // while dragged or settling back into place (treedrag.go).
 type dragCardLook struct {
-	fill, rim, shadow, badgeFill, badgeText ui.Color
+	fill, rim, badgeFill, badgeText ui.Color
 }
 
 func dragCardColors(t *ui.Theme, l spaceLook) dragCardLook {
@@ -408,7 +421,6 @@ func dragCardColors(t *ui.Theme, l spaceLook) dragCardLook {
 		return dragCardLook{
 			fill:      face.Mix(white, 0.12).Alpha(0.96),
 			rim:       white.Alpha(0.16),
-			shadow:    black.Alpha(0.42),
 			badgeFill: white.Alpha(0.15),
 			badgeText: t.Text,
 		}
@@ -416,7 +428,6 @@ func dragCardColors(t *ui.Theme, l spaceLook) dragCardLook {
 	return dragCardLook{
 		fill:      face.Mix(white, 0.86).Alpha(0.97),
 		rim:       black.Alpha(0.10),
-		shadow:    black.Alpha(0.16),
 		badgeFill: black.Alpha(0.08),
 		badgeText: t.Text,
 	}
@@ -732,7 +743,7 @@ type qaCitationLook struct {
 	chipInk, chipActiveInk                  ui.Color
 	monoFill, monoInk, stackRing            ui.Color
 	claimFill, claimLine                    ui.Color
-	cardFill, cardBorder, cardShadow        ui.Color
+	cardFill, cardBorder                    ui.Color
 	cardTitle, cardMuted                    ui.Color
 	toggleInk, toggleHover, chevInk         ui.Color
 	rowHover, rowTitle, rowMeta             ui.Color
@@ -755,7 +766,6 @@ func qaCitationColors(t *ui.Theme) qaCitationLook {
 		claimLine:      pick(t, t.Accent.Alpha(0.55), t.Accent.Alpha(0.65)),
 		cardFill:       pick(t, white, t.Surface),
 		cardBorder:     t.Border,
-		cardShadow:     floatShadow(t),
 		cardTitle:      t.Text,
 		cardMuted:      t.TextMuted,
 		toggleInk:      t.TextMuted,

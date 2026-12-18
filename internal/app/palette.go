@@ -1017,7 +1017,7 @@ func (a *App) paletteView(c *ui.Context) {
 		resultHeight = min(resultHeight, max(80, winH-top-120))
 	}
 	panel, _ := floatingModal(c, "palette", &p.open, &p.popup, func(_, panel ui.Element, drag func(string, func()), pin func(string)) {
-		panel.Background(t.Surface).Radius(dialogRadius).Padding(16).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t))
+		panel.Background(t.Surface).Radius(dialogRadius).Padding(16).Border(1, t.Border)
 		if bounds.W > 0 {
 			panel.Absolute().Left(min(max(20, bounds.X+(bounds.W-width-40)/2), winW-width-60)).Top(top)
 		}

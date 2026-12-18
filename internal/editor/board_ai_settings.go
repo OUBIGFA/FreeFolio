@@ -143,7 +143,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		pad, colGap, sectionGap = 12, 12, 12
 	}
 	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
-		popup.Width(width).Radius(10).Background(ins.shellBg).Border(1, st.border).Shadow(0, 6, 20, 0, floatShadow(ins.dark)).Clip()
+		popup.Width(width).Radius(10).Background(ins.shellBg).Border(1, st.border).Clip()
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
 			ui.Row(c.Key("settings-heading")).WidthPercent(100).Padding(8, pad, 0, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 				drag("settings-drag", func() {

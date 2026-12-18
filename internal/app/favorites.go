@@ -291,8 +291,7 @@ func (a *App) renameUnder(c *ui.Context, tile ui.Element) {
 	look := previewColors(c.Theme(), a.look)
 	ui.Overlay(c, func() {
 		card := ui.Row(c.Key("rename-favorite")).AttachTo(tile, ui.AnchorBottomLeft, ui.AnchorTopLeft).MarginY(8).
-			Width(200).Padding(8, 8).Radius(12).Background(look.fill).Border(0.5, look.outline).
-			Shadow(0, 8, 24, 0, floatShadow(c.Theme()))
+			Width(200).Padding(8, 8).Radius(12).Background(look.fill).Border(1, c.Theme().Border)
 		card.Children(func() { a.renameField(c) })
 	})
 }

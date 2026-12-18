@@ -567,13 +567,12 @@ func renderBoardCard(
 	}
 
 	card.Radius(12).Background(cardBg).Border(1, borderCol).
-		Shadow(0, 1, 3, 0, pal.ShadowEdge).Cursor(ui.CursorPointer).Clip().
+		Cursor(ui.CursorPointer).Clip().
 		Focusable().Role(ui.RoleListItem).Label(rec.Title).
 		Transition(ui.ElementTransition{
 			Animation:    &boardListAnim,
 			Position:     true,
 			Colors:       true,
-			Shadows:      true,
 			ExitDuration: 150 * time.Millisecond,
 			Enter:        &ui.Motion{Y: -6, Scale: 0.97, Opacity: 0.78},
 			Exit:         &ui.Motion{Scale: 0.95, Opacity: 0},
