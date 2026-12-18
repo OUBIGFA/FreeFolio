@@ -6,10 +6,12 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/space"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -23,6 +25,31 @@ func switchApp(t *testing.T) (*App, *ui.Tester) {
 }
 
 func active(a *App) string { return a.state.ActiveSpace().Name }
+
+func TestSpaceSwitchRestoresCaretInCodeBlock(t *testing.T) {
+	a, tt := switchApp(t)
+	personal := a.state.ActiveSpace()
+	source := strings.Repeat("Paragraph\n\n", 10) + "```go\n" + strings.Repeat("line()\n", 40) + "```\n"
+	if err := vault.Write(personal.Root, "Code.md", source); err != nil {
+		t.Fatal(err)
+	}
+	a.open("Code.md")
+	tt.Frame()
+	ed := a.doc.ed
+	at := strings.LastIndex(ed.Text(), "line()")
+	if at < 0 {
+		t.Fatal("missing code block")
+	}
+	ed.SetSelection(at, at)
+	tt.Frame()
+	a.switchSpace(a.state.Spaces[1].ID)
+	tt.Frame()
+	a.switchSpace(personal.ID)
+	tt.Frame()
+	if a.doc == nil || a.doc.ed != ed || ed.Caret != at {
+		t.Fatal("the original editor and code selection should survive the space switch")
+	}
+}
 
 func TestSpaceSwitchKeepsSidebarMetrics(t *testing.T) {
 	a, tt := switchApp(t)

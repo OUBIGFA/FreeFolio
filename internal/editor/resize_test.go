@@ -12,6 +12,18 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func TestResumeScrolledDocumentAtNewWidth(t *testing.T) {
+	e, tt := newTester(strings.Repeat("Paragraph\n\n", 80))
+	e.Scroll.Y = e.rows[30].rect.Y
+	tt.Frame()
+	anchor := e.resizeAnchor()
+	e.SuspendRendering()
+	tt.SetSize(760, 650)
+	if got := e.resizeAnchor(); anchor.id == "" || got != anchor {
+		t.Fatalf("reading position after resume = %+v, want %+v", got, anchor)
+	}
+}
+
 func TestNativeWindowResizeDefersAndSettlesWithoutInput(t *testing.T) {
 	var source strings.Builder
 	for i := range 160 {

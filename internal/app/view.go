@@ -1135,6 +1135,13 @@ func (a *App) followLink(url string) {
 	}
 }
 
+const (
+	recentListWidth = 440
+	recentRowHeight = 40
+	recentHeaderGap = 12
+	recentListInset = 4
+)
+
 // emptyState shows when no document is open.
 func (a *App) emptyState(c *ui.Context) {
 	a.emptyStateFor(c, func() {})
@@ -1145,7 +1152,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 	t := c.Theme()
 	sp := a.state.ActiveSpace()
 	ui.Column(c).Grow(1).MinHeight(0).Center().Padding(20).Children(func() {
-		ui.Scroll(c.Key("space-home")).WidthPercent(100).MaxWidth(440).MinHeight(0).Shrink(1).Padding(12).Gap(48).AlignItems(ui.Center).Children(func() {
+		ui.Scroll(c.Key("space-home")).WidthPercent(100).MaxWidth(recentListWidth).MinHeight(0).Shrink(1).Padding(12).Gap(48).AlignItems(ui.Center).Children(func() {
 			ui.Column(c.Key("space-home-hero")).WidthPercent(100).Gap(20).AlignItems(ui.Center).Children(func() {
 				if sp != nil {
 					ui.Row(c).WidthPercent(100).Justify(ui.Center).AlignItems(ui.Center).Gap(20).Children(func() {
@@ -1205,90 +1212,106 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 					}
 				})
 			})
-			if sp == nil || a.treeErr != nil || a.treeLoading {
-				return
+			if a.prefs.ShowRecentDocuments && sp != nil && a.treeErr == nil && !a.treeLoading {
+				a.recentDocuments(c, sp, 0, activate)
 			}
-			const homeRecentLimit = 10
-			// One extra eligible file tells the home whether its list is truncated.
-			if recent := a.recentPlaces(homeRecentLimit+1, sp.ID); a.prefs.ShowRecentDocuments && len(recent) > 0 {
-				ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(12).Children(func() {
-					ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
-						ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
-						if quietTextButton(c, "clear-recents", i18n.T("清空最近打开")).Clicked() {
-							spaceID, spaceName := sp.ID, sp.Name
-							prevRecent := make([]space.Favorite, 0, len(a.state.Recent))
-							prevRecent = append(prevRecent, a.state.Recent...)
-							a.state.ClearRecent(sp.ID)
-							a.saveState()
-							a.offerUndo(i18n.T("已清空最近记录"), spaceName, func() {
-								if a.state.Get(spaceID) == nil {
-									return
-								}
-								// Merge restored entries ahead of any newly opened ones without duplicates.
-								existing := make(map[space.Favorite]bool, len(a.state.Recent))
-								for _, f := range a.state.Recent {
-									existing[f] = true
-								}
-								restored := make([]space.Favorite, 0, len(prevRecent)+len(a.state.Recent))
-								for _, f := range prevRecent {
-									if f.Space == spaceID && !existing[f] {
-										restored = append(restored, f)
-									}
-								}
-								restored = append(restored, a.state.Recent...)
-								a.state.Recent = restored
-								a.saveState()
-							})
+		})
+	})
+}
+
+// recentDocuments renders the same list on the space home and in the bar.
+// Only the dropdown limits height. Reserve a full row for the overflow hint
+// when more files exist than fit below the header.
+func (a *App) recentDocuments(c *ui.Context, sp *space.Space, height float32, activate func()) bool {
+	limit := 10
+	recent := a.recentPlaces(limit+1, sp.ID)
+	if len(recent) == 0 {
+		return false
+	}
+	if height > 0 {
+		const header = 28 + recentHeaderGap + 2*recentListInset
+		// One DIP separates adjacent rows, with no separator after the last.
+		rows := max(2, (int(height)-header+1)/(recentRowHeight+1))
+		if len(recent) > rows {
+			limit = rows - 1
+		}
+	}
+	t := c.Theme()
+	ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(recentHeaderGap).Children(func() {
+		ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
+			ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
+			if quietTextButton(c, "clear-recents", i18n.T("清空最近打开")).Clicked() {
+				spaceID, spaceName := sp.ID, sp.Name
+				prevRecent := slices.Clone(a.state.Recent)
+				a.state.ClearRecent(sp.ID)
+				a.saveState()
+				a.offerUndo(i18n.T("已清空最近记录"), spaceName, func() {
+					if a.state.Get(spaceID) == nil {
+						return
+					}
+					// Merge restored entries ahead of any newly opened ones without duplicates.
+					existing := make(map[space.Favorite]bool, len(a.state.Recent))
+					for _, f := range a.state.Recent {
+						existing[f] = true
+					}
+					restored := make([]space.Favorite, 0, len(prevRecent)+len(a.state.Recent))
+					for _, f := range prevRecent {
+						if f.Space == spaceID && !existing[f] {
+							restored = append(restored, f)
 						}
+					}
+					restored = append(restored, a.state.Recent...)
+					a.state.Recent = restored
+					a.saveState()
+				})
+			}
+		})
+		ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(recentListInset).Clip().Children(func() {
+			shown := recent[:min(limit, len(recent))]
+			prevFilled := false
+			for i, entry := range shown {
+				var sep ui.Element
+				if i > 0 {
+					sep = ui.Box(c.Key("sep:"+entry.rel)).Height(1).Shrink(0).Margin(0, 12)
+				}
+				button := ui.ButtonBase(c.Key(entry.rel)).Height(recentRowHeight).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel)
+				tooltipIfTruncated(button, entry.rel)
+				filled := false
+				if button.Pressed() {
+					button.Background(t.SurfacePressed)
+					filled = true
+				} else if button.Hovered() {
+					button.Background(t.SurfaceHover)
+					filled = true
+				}
+				if sep != (ui.Element{}) && !prevFilled && !filled {
+					sep.Background(t.Border.Alpha(0.6))
+				}
+				prevFilled = filled
+				button.Children(func() {
+					ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
+						ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted)
 					})
-					ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(4).Clip().Children(func() {
-						shown := recent[:min(homeRecentLimit, len(recent))]
-						prevFilled := false
-						for i, entry := range shown {
-							var sep ui.Element
-							if i > 0 {
-								sep = ui.Box(c.Key("sep:"+entry.rel)).Height(1).Shrink(0).Margin(0, 12)
-							}
-							button := ui.ButtonBase(c.Key(entry.rel)).Height(40).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel)
-							tooltipIfTruncated(button, entry.rel)
-							filled := false
-							if button.Pressed() {
-								button.Background(t.SurfacePressed)
-								filled = true
-							} else if button.Hovered() {
-								button.Background(t.SurfaceHover)
-								filled = true
-							}
-							if sep != (ui.Element{}) && !prevFilled && !filled {
-								sep.Background(t.Border.Alpha(0.6))
-							}
-							prevFilled = filled
-							button.Children(func() {
-								ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-									ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted)
-								})
-								ui.Text(c, vault.Title(entry.rel)).FontSize(14).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
-								if dir := path.Dir(entry.rel); dir != "." {
-									ui.Text(c, strings.ReplaceAll(dir, "/", " / ")).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-								}
-							})
-							if button.Clicked() {
-								activate()
-								a.openIn(sp, entry.rel)
-							}
-						}
-						if len(recent) > homeRecentLimit {
-							sep := ui.Box(c.Key("sep:more")).Height(1).Shrink(0).Margin(0, 12)
-							if !prevFilled {
-								sep.Background(t.Border.Alpha(0.6))
-							}
-							ui.Row(c.Key("space-home-recent-more")).Height(40).Center().Children(func() {
-								ui.Text(c, "…").FontSize(14).TextColor(t.TextMuted).Label(i18n.T("还有其他最近打开的文件"))
-							})
-						}
-					})
+					ui.Text(c, vault.Title(entry.rel)).FontSize(14).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+					if dir := path.Dir(entry.rel); dir != "." {
+						ui.Text(c, strings.ReplaceAll(dir, "/", " / ")).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+					}
+				})
+				if button.Clicked() {
+					activate()
+					a.openIn(sp, entry.rel)
+				}
+			}
+			if len(recent) > limit {
+				sep := ui.Box(c.Key("sep:more")).Height(1).Shrink(0).Margin(0, 12)
+				if !prevFilled {
+					sep.Background(t.Border.Alpha(0.6))
+				}
+				ui.Row(c.Key("space-home-recent-more")).Height(recentRowHeight).Center().Children(func() {
+					ui.Text(c, "…").FontSize(14).TextColor(t.TextMuted).Label(i18n.T("还有其他最近打开的文件"))
 				})
 			}
 		})
 	})
+	return true
 }

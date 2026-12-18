@@ -48,7 +48,7 @@ func (a *App) sidebarHorizontal() bool { return a.prefs.SidebarEdge != "" }
 // under the title bar with foot unset, at the window foot with foot set.
 // At the far left sits an adaptive file area for favorite files and the active
 // space's pinned files; the horizontal space bar centers on the full window
-// (clamping cleanly when room runs tight), with folding, history, tags and
+// (clamping cleanly when room runs tight), with folding, history, recents and
 // common entries directly to its left; at the trailing end sit the sidebar +
 // note list dropdown (left of search), search, new document, sorting and foot
 // buttons. The space bar widens with the number of spaces up to all remaining
@@ -112,7 +112,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		leftW = 30 + groupGap + 30
 		if hasSideDrop {
 			leftW += groupGap + 90
-			leftW += groupGap + 54 + groupGap + 30
+			leftW += groupGap + 30
 			if !compactRecent {
 				leftW += 56
 			}
@@ -202,10 +202,12 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			a.sidebarPositionButton(c)
 			if hasSideDrop {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
-				a.barDrop(c, "tags", i18n.T("标签"), bottom, &hoveredDrop)
 				label := i18n.T("最近打开")
 				if compactRecent {
-					b := iconButton(c, "bar-recent", iconHistory, label, label, a.barMenu == "recent").Role(ui.RoleMenuButton).Shrink(0)
+					b := iconButton(c, "bar-recent", iconHistory, label, label, false).Role(ui.RoleMenuButton).Shrink(0)
+					if a.barMenu == "recent" {
+						b.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
+					}
 					a.trackBarDrop(b, "recent", &hoveredDrop)
 				} else {
 					a.barDrop(c, "recent", label, bottom, &hoveredDrop)
@@ -258,7 +260,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	switch {
 	case drafting && !a.floatingSidebarVisible():
 		// A new space takes its name and folder in a panel over the spaces.
-		a.barPanel(c, "space-draft", i18n.T("新建空间"), spaces, a.sidebarW(), 0, bottom, false, "", func(ui.Rect) {
+		a.barPanel(c, "space-draft", i18n.T("新建空间"), spaces, a.sidebarW(), bottom, false, "", func(ui.Rect, float32) {
 			ui.Column(c.Key("space-form-pad")).Grow(1).MinHeight(0).Padding(16, 20).Children(func() { a.spaceDraft(c, &a.spaceForm) })
 		})
 	case a.barMenu != "" && sp != nil:
@@ -272,14 +274,11 @@ func (a *App) openBarMenu(id string, anchor ui.Element, pinned bool) {
 	a.barDoc = a.doc
 	a.barAnchor = anchor
 	a.barLeave = time.Time{}
-	switch id {
-	case "sidebar":
+	if id == "sidebar" {
 		a.navigation.tagsMode = false
 		if a.navigation.roomForThree {
 			a.navigation.listMode = false
 		}
-	case "tags":
-		a.navigation.listMode, a.navigation.tagsMode = true, true
 	}
 }
 
@@ -341,13 +340,12 @@ func (a *App) trackBarDrop(b ui.Element, id string, hoveredDrop *string) ui.Elem
 }
 
 // barList drops the open list from its button: the full sidebar with its
-// expandable note list, or the tags list.
+// expandable note list, or recently opened documents.
 func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 	if a.barAnchor == (ui.Element{}) {
 		return
 	}
 	winW, _ := c.Size()
-	labels := map[string]string{"sidebar": i18n.T("侧边栏"), "tags": i18n.T("标签"), "recent": i18n.T("最近打开")}
 	maxPanelW := max(sidebarMin, winW-24)
 	switch a.barMenu {
 	case "sidebar":
@@ -361,7 +359,7 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 		if listW > 0 {
 			panelW += 1 + listW
 		}
-		a.barPanel(c, "bar-list", labels[a.barMenu], a.barAnchor, panelW, -1, up, true, hoveredDrop, func(panelBounds ui.Rect) {
+		a.barPanel(c, "bar-list", i18n.T("侧边栏"), a.barAnchor, panelW, up, true, hoveredDrop, func(panelBounds ui.Rect, _ float32) {
 			pinnedNow := false
 			ui.Row(c.Key("bar-sidebar-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 				ui.Column(c.Key("bar-side")).Width(sw).Shrink(0).MinHeight(0).Padding(8, 0, 12, 0).Gap(8).Children(func() {
@@ -387,36 +385,13 @@ func (a *App) barList(c *ui.Context, up bool, hoveredDrop string) {
 			a.closeBarMenu("")
 			return
 		}
-		recent := a.recentPlaces(len(a.state.Recent), sp.ID)
-		h := float32(16 + 36*max(1, len(recent)))
-		a.barPanel(c, "bar-recent-list", labels[a.barMenu], a.barAnchor, min(maxPanelW, 336), min(376, h), up, false, hoveredDrop, func(ui.Rect) {
-			ui.Scroll(c.Key("recent-documents")).Grow(1).MinHeight(0).Padding(8, 8).PaddingEnd(scrollbarGutter).Gap(4).Children(func() {
-				if len(recent) == 0 {
+		a.barPanel(c, "bar-recent-list", i18n.T("最近打开"), a.barAnchor, min(maxPanelW, recentListWidth), up, false, hoveredDrop, func(_ ui.Rect, availH float32) {
+			const inset = 12
+			ui.Column(c.Key("recent-documents")).Padding(inset).Children(func() {
+				if !a.recentDocuments(c, sp, availH-2*inset, func() { a.closeBarMenu("recent") }) {
 					ui.Text(c, i18n.T("暂无最近打开的文件")).FontSize(13).TextColor(c.Theme().TextMuted).Padding(8, 12)
 				}
-				for _, item := range recent {
-					title := vault.Title(item.rel)
-					row := ui.ButtonBase(c.Key(item.rel)).Height(32).PaddingX(12).Radius(8).Label(title).Tooltip(item.rel).Cursor(ui.CursorPointer)
-					if row.Hovered() {
-						row.Background(hoverFill(c.Theme()))
-					}
-					row.Children(func() {
-						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-							ui.Icon(c, iconFile).FontSize(14).TextColor(c.Theme().TextMuted)
-							ui.Text(c, title).FontSize(13).SingleLine().MinWidth(0).Grow(1)
-						})
-					})
-					if row.Clicked() {
-						a.closeBarMenu("recent")
-						a.openAnywhere(item.space, item.rel)
-					}
-				}
 			})
-		})
-	case "tags":
-		w := min(max(a.navigation.width, noteListWidth), maxPanelW)
-		a.barPanel(c, "bar-list", labels[a.barMenu], a.barAnchor, w, -1, up, true, hoveredDrop, func(ui.Rect) {
-			a.navigation.view(c)
 		})
 	}
 }
@@ -454,11 +429,9 @@ func (a *App) barSidebarBody(c *ui.Context, sideW float32, panelBounds ui.Rect) 
 	return false
 }
 
-// barPanel is a panel dropped from anchor, below it or above it with up
-// set, of width w and height h (0 fits content, <0 auto-sizes to available
-// window height or the user's dragged height). Closed by Escape, a press
-// outside, or pointer leave when opened by hover.
-func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w, h float32, up, resizableH bool, hoveredDrop string, content func(ui.Rect)) {
+// barPanel fits its contents above or below the anchor. The resizable
+// sidebar uses the available height or the user's dragged height.
+func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w float32, up, resizableH bool, hoveredDrop string, content func(ui.Rect, float32)) {
 	t := c.Theme()
 	_, winH := c.Size()
 	ab := anchor.Bounds()
@@ -468,15 +441,13 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w, h
 	} else if !up && ab.H > 0 {
 		availH = max(barPanelMinHeight, winH-(ab.Y+ab.H)-18)
 	}
-	panelH := h
-	if h < 0 {
+	var panelH float32
+	if resizableH {
 		if a.prefs.SidebarBarHeight > 0 {
 			panelH = min(availH, max(barPanelMinHeight, a.prefs.SidebarBarHeight))
 		} else {
 			panelH = min(availH, max(360, availH*0.80))
 		}
-	} else if h > 0 {
-		panelH = min(h, availH)
 	}
 	ui.Overlay(c.Key(key+"-overlay"), func() {
 		at, self := ui.AnchorBottomLeft, ui.AnchorTopLeft
@@ -486,7 +457,7 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w, h
 		panel := ui.Column(c.Key(key)).AttachTo(anchor, at, self).Margin(6, 0, 6, 0).Width(w).
 			Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
 			Shadow(0, 8, 24, 0, floatShadow(t)).Clip().Role(ui.RoleDialog).Label(label)
-		if panelH > 0 {
+		if resizableH {
 			panel.Height(panelH)
 		}
 		if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
@@ -499,7 +470,7 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w, h
 		}
 		panel.Children(func() {
 			prevHidden := a.prefs.NoteListHidden
-			content(panel.Bounds())
+			content(panel.Bounds(), availH-2) // inside the panel border
 			if key == "bar-list" && a.barMenu == "" {
 				panel.Hidden(true)
 				return

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -1092,35 +1093,34 @@ func TestRecentDropdownBothEdges(t *testing.T) {
 		a.prefs.SidebarEdge = edge
 		a.prefs.ShowRecentDocuments = false
 		sp := a.state.ActiveSpace()
-		if err := os.WriteFile(filepath.Join(sp.Root, "Recent test.md"), []byte("# Recent test"), 0644); err != nil {
-			t.Fatal(err)
-		}
-		a.refreshTree()
-		a.state.RememberOpen(sp.ID, "Recent test.md")
+		const rel = "Journal/Ideas.md"
+		a.state.RememberOpen(sp.ID, rel)
 		for _, width := range []float32{1280, 640} {
 			tt.SetSize(int(width), 640)
 			settle(tt)
-			tags, ok := tt.Find("标签")
-			recent, found := tt.Find("最近打开")
-			if !ok || !found || recent.X < tags.X+tags.W-1 || recent.X+recent.W > width {
-				t.Fatalf("%s %.0f tags=%+v recent=%+v", edge, width, tags, recent)
+			if _, ok := tt.AccessByRole(ui.RoleMenuButton, "标签"); ok {
+				t.Fatalf("%s %.0f still shows the tags dropdown", edge, width)
+			}
+			recent, found := tt.AccessByRole(ui.RoleMenuButton, "最近打开")
+			if !found || recent.Bounds.X < 0 || recent.Bounds.X+recent.Bounds.W > width {
+				t.Fatalf("%s %.0f recent=%+v", edge, width, recent.Bounds)
 			}
 			if err := tt.Click("最近打开"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
-			if a.barMenu != "recent" {
-				t.Fatalf("%s menu %q", edge, a.barMenu)
+			if a.barMenu != "recent" || !a.barMenuPinned {
+				t.Fatalf("%s menu %q pinned=%v", edge, a.barMenu, a.barMenuPinned)
 			}
-			if _, ok := tt.Find("Recent test"); !ok {
-				t.Fatal("missing recent file")
+			if row, ok := tt.Find("继续打开：" + rel); !ok || row.H != 40 || !tt.HasText("Journal") || !tt.HasText("清空最近打开") {
+				t.Fatalf("missing home-style recent file or actions: %+v", row)
 			}
 			if width == 640 {
-				if err := tt.Click("Recent test"); err != nil {
+				if err := tt.Click("继续打开：" + rel); err != nil {
 					t.Fatal(err)
 				}
 				settle(tt)
-				if a.doc == nil || a.doc.rel != "Recent test.md" || a.barMenu != "" {
+				if a.doc == nil || a.doc.rel != rel || a.barMenu != "" {
 					t.Fatal("recent item did not open and dismiss the menu")
 				}
 			} else {
@@ -1130,6 +1130,63 @@ func TestRecentDropdownBothEdges(t *testing.T) {
 					t.Fatal("Escape did not close the menu")
 				}
 			}
+		}
+	}
+}
+
+func TestRecentDropdownFitsWholeRowsWithoutScrolling(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		a, tt := newTestApp(t)
+		a.prefs.SidebarEdge = edge
+		sp := a.state.ActiveSpace()
+		for i := 1; i <= 12; i++ {
+			rel := fmt.Sprintf("Notes/Item %02d.md", i)
+			if err := vault.Write(sp.Root, rel, "# Note"); err != nil {
+				t.Fatal(err)
+			}
+			a.state.RememberOpen(sp.ID, rel)
+		}
+		a.refreshTree()
+		tt.SetSize(640, 760)
+		settle(tt)
+		if err := tt.Click("最近打开"); err != nil {
+			t.Fatal(err)
+		}
+		for _, height := range []int{760, 420, 760} {
+			tt.SetSize(640, height)
+			settle(tt)
+			panel, ok := tt.AccessByRole(ui.RoleDialog, "最近打开")
+			p := panel.Bounds
+			if !ok || p.Y < 0 || p.Y+p.H > float32(height) {
+				t.Fatalf("%s %d panel outside window: %+v", edge, height, p)
+			}
+			first, ok := tt.Find("继续打开：Notes/Item 12.md")
+			more, overflow := tt.Find("还有其他最近打开的文件")
+			if !ok || !overflow || first.Y < p.Y || more.Y+more.H > p.Y+p.H {
+				t.Fatalf("%s %d clipped rows: %+v %+v in %+v", edge, height, first, more, p)
+			}
+			_, tenth := tt.Find("继续打开：Notes/Item 03.md")
+			if _, eleventh := tt.Find("继续打开：Notes/Item 02.md"); eleventh || tenth != (height == 760) {
+				t.Fatalf("%s %d did not fit the newest files", edge, height)
+			}
+			tt.Scroll(first.X+20, first.Y+20, 0, 600)
+			settle(tt)
+			if after, ok := tt.Find("继续打开：Notes/Item 12.md"); !ok || after != first {
+				t.Fatalf("%s %d scrolled: %+v -> %+v", edge, height, first, after)
+			}
+		}
+		if err := tt.Click("清空最近打开"); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+		if !tt.HasText("暂无最近打开的文件") || len(a.recentPlaces(1, sp.ID)) != 0 {
+			t.Fatal("clearing did not show the empty dropdown")
+		}
+		if err := tt.Click("撤销"); err != nil {
+			t.Fatal(err)
+		}
+		if got := len(a.recentPlaces(12, sp.ID)); got != 12 {
+			t.Fatalf("undo restored %d recent documents, want 12", got)
 		}
 	}
 }

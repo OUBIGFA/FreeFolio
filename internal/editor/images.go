@@ -989,9 +989,18 @@ func (e *Editor) SuspendRendering() {
 		return
 	}
 	e.ClearImages()
+	// Caret and resize checks can query the previous layout before the next
+	// frame rebuilds it. Discard its indexes together with the geometry.
 	e.rows = nil
+	e.rowIDs = nil
+	e.rowSpace = spatialIndex{}
+	e.noteSectionRows = nil
 	e.decorations = nil
+	e.decorationIDs = nil
+	e.decorationSpace = spatialIndex{}
 	e.handles = nil
+	e.handleIDs = nil
+	e.handleEnds = nil
 	e.resizers = nil
 	e.motion = motionState{}
 }
