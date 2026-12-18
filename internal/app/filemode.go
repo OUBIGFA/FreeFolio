@@ -474,6 +474,10 @@ func (a *App) fileView(c *ui.Context) {
 		c.Toast(n)
 	}
 	a.notices = nil
+	for _, u := range a.undos {
+		c.AddToast(u)
+	}
+	a.undos = a.undos[:0]
 	if !a.settingsOpen && !a.oneBotEditShortcuts(c) {
 		switch {
 		case c.Shortcut(ui.Cmd, ui.KeyO):
@@ -483,7 +487,11 @@ func (a *App) fileView(c *ui.Context) {
 		case c.Shortcut(ui.Cmd|ui.Shift, ui.KeyS):
 			a.chooseSaveAs()
 		case a.pressed(c, "save"):
-			a.flushCurrent()
+			if a.doc.isPDF() && a.doc.pdf.HasMarks() {
+				a.pdfPages.saveMarks(a.doc)
+			} else {
+				a.flushCurrent()
+			}
 		case c.Shortcut(ui.Cmd, ui.KeyW):
 			a.closeFileTab(a.fileTabShown())
 		case c.Shortcut(ui.Ctrl, ui.KeyTab):
@@ -561,6 +569,9 @@ func (a *App) fileView(c *ui.Context) {
 	a.settingsView(c)
 	a.chatgpt.chatGPTWelcomeView(c)
 	a.pdfExports.pdfExportView(c)
+	if !a.inWindow(a.pdfPages.doc) {
+		a.pdfPages.pdfPagesView(c)
+	}
 	a.mainWindowButtons(c)
 }
 
@@ -812,7 +823,9 @@ func (a *App) fileMenu(c *ui.Context, f *fileSession) {
 		}
 		if !noDoc && !d.isPDF() && !d.isMDZ() && !d.isDatabase() {
 			m.Submenu(i18n.T("更多格式"), d.ed.FormattingMenu).Disabled(d.ed.ReadOnly || d.source)
-			if m.Item(i18n.T("锁定文档（只读）")).Checked(d.ed.ReadOnly).Disabled(d.ed.Locked).Chosen() {
+		}
+		if !noDoc && !d.isMDZ() && !d.isDatabase() {
+			if m.Item(i18n.T("锁定文档（只读）")).Checked(d.ed.ReadOnly).Disabled(d.ed.Locked || d.isPDF() && (d.dirty() || d.saving)).Chosen() {
 				d.ed.SetReadOnly(!d.ed.ReadOnly)
 			}
 		}

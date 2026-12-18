@@ -31,6 +31,7 @@ type docWindow struct {
 	win    windowHandle
 	doc    *document
 	pinned bool
+	undos  []ui.Toast
 }
 
 // windowOf is the window showing the document at rel of the space with
@@ -174,6 +175,10 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 	t := c.Theme()
 	d := w.doc
 	c.Root().Background(paper.Background)
+	for _, u := range w.undos {
+		c.AddToast(u)
+	}
+	w.undos = nil
 	if d == nil {
 		ui.Text(c, i18n.T("文档已关闭")).TextColor(t.TextMuted).Padding(120, 36)
 		return
@@ -228,6 +233,9 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 			return
 		}
 		if d.isPDF() {
+			if a.pressed(c, "save") && d.pdf.HasMarks() {
+				a.pdfPages.saveMarks(d)
+			}
 			editor.PDFView(c.Key(d.viewKey()), d.pdf, a.pdfOptionsFor(c, d))
 			return
 		}
@@ -250,6 +258,9 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 		editor.View(c.Key(d.viewKey()), d.ed, a.editorOptionsFor(c, width, false, d))
 	})
 	// The window's own document asks here, where the user closed it.
+	if d.isPDF() && a.pdfPages.doc == d {
+		a.pdfPages.pdfPagesView(c)
+	}
 	a.databases.databasePeekModal(c)
 	if a.unsaved.open && len(a.unsaved.docs) == 1 && a.unsaved.docs[0] == d {
 		a.unsavedPromptView(c)

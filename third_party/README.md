@@ -264,3 +264,10 @@ pinned/all-space history) adapt patterns from
 [Apache License 2.0](opentv/LICENSE) with its [NOTICE](opentv/NOTICE) and
 [adaptation mapping](opentv/README.md) preserved. All implementations are native
 Go + MyGo without React, Electron, Node.js, or hosted billing/telemetry code.
+
+The PDF editor adapts [PdfCraft](https://github.com/storytold/pdfcraft/tree/92416ca2cb69c30cc5149f2a11bb012e9939d75e)
+under its [MIT license](pdfcraft/LICENSE-MIT). `internal/pdfedit/annotations.go`
+adapts the annotation dictionaries and appearance streams in
+`crates/annot/src/create.rs` and `appearance.rs`. `internal/pdfedit/organize.go`
+adapts page-tree rebuilding, moves and reversal from `crates/organize/src/lib.rs`.
+FreeFolio uses Go, pdfcpu and the native MyGo reader.

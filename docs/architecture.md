@@ -137,7 +137,7 @@ snapshots cannot show the compositor's decorations.
 | `pdfexport.go` | Cancellable, page-by-page PDF export and printing |
 | `filedrop.go` | Documents dragged in from the file manager: import into a space, or tabs in the file browser |
 | `pagewidth.go` | Page width choices, including full width, and the corner button |
-| `pdfviewer.go` | Read-only PDF documents in spaces and the file browser |
+| `pdfviewer.go`, `pdfmarks.go`, `pdfpages.go` | PDF reader, annotation saves and page operations |
 | `document.go` | The open rich document and read-only export preview: dirty tracking, autosave, images, links |
 | `split.go`, `splitview.go`, `splitstore.go` | Document pane lifecycle, native split cards and dividers, saved layout |
 | `copy.go` | Sidebar copy, paste and duplicate with attachments, undoable through the system trash |
@@ -383,16 +383,27 @@ Unicode alphabet. An invisible Unicode text layer uses the editor's cluster
 positions for selection, copying and search; formula artwork and image pixels
 remain raster content. This is not a tagged PDF or a fully vector export.
 
-### PDF reading
+### PDF reading and editing
 
-`.pdf` files are documents that a space lists and the file browser opens,
-but only for reading (`vault.IsDocument` includes them; `vault.IsText` does
-not). `readFile` returns a modification-time and size stamp instead of the
-bytes, `writeFile` refuses a PDF, and save, autosave, dirty checks and source
-mode skip it. `internal/pdfdoc` (ArcMD) parses geometry, text and outlines in
-pure Go and renders pages through the system library at run time via purego:
-PDFKit on macOS, Poppler on Linux, WinRT on Windows. `editor.PDFView` draws
-pages, thumbnails, contents and find.
+Spaces, file tabs and separate windows share `editor.PDFView`. The reader
+uses `internal/pdfdoc` for geometry, text, outlines and system rendering
+(PDFKit on macOS, Poppler on Linux, WinRT on Windows). The text writer and
+source mode exclude PDFs. `readFile` returns a modification-time and size stamp.
+
+The viewer stores pending gestures in normalized page coordinates with the
+temporary view rotation. `internal/pdfedit` maps them through the page rotation
+and crop box, appends standard annotations with appearance streams, and keeps
+the original content and links. The page organizer retains page references and
+materializes inherited attributes before rebuilding the page tree. Moving uses
+the first destination page in the result. Reversing exchanges selected slots.
+Blank pages inherit the selected page's geometry.
+
+Pending annotations participate in dirty checks and the normal save-on-leave
+policy. Explicit saves use the document's background save channel. The timed
+text autosave skips PDFs. Annotation and page arrangement writes reject signed
+documents and validate the result with pdfcpu. In-place edits recheck the stamp
+before atomic replacement. The undo action checks the new stamp and pending
+edits before restoring the previous bytes.
 
 ### Reading and inline editing
 

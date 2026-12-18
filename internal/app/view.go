@@ -284,7 +284,9 @@ func (a *App) View(c *ui.Context) {
 	a.tagRenameView(c)
 	a.versions.view(c)
 	a.pdfExports.pdfExportView(c)
-	a.pdfPages.pdfPagesView(c)
+	if !a.inWindow(a.pdfPages.doc) {
+		a.pdfPages.pdfPagesView(c)
+	}
 	a.databases.databasePeekModal(c)
 	a.tourView(c)
 	a.mainWindowButtons(c)
@@ -501,7 +503,11 @@ func (a *App) shortcuts(c *ui.Context) {
 	case a.pressed(c, "reload"):
 		a.reload()
 	case a.pressed(c, "save"):
-		a.flush()
+		if a.doc.isPDF() && a.doc.pdf.HasMarks() {
+			a.pdfPages.saveMarks(a.doc)
+		} else {
+			a.flush()
+		}
 	case a.pressed(c, "settings"):
 		a.openSettings(tabGeneral)
 	case a.pressed(c, "trash"):

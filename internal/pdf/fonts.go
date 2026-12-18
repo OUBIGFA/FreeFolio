@@ -464,6 +464,14 @@ func (fm *fontManager) base14For(style TextStyle, allocID func() int) (alias, pd
 }
 
 func buildCharProc(wx float64, segs sfnt.Segments) []byte {
+	path, box := glyphPath(segs)
+	var out bytes.Buffer
+	fmt.Fprintf(&out, "%.1f 0 %.1f %.1f %.1f %.1f d1\n", wx, box[0], box[1], box[2], box[3])
+	out.Write(path)
+	return out.Bytes()
+}
+
+func glyphPath(segs sfnt.Segments) ([]byte, [4]float64) {
 	var body bytes.Buffer
 	var llx, lly, urx, ury float64
 	hasPts := false
@@ -543,10 +551,53 @@ func buildCharProc(wx float64, segs sfnt.Segments) []byte {
 		body.WriteString("h f\n")
 	}
 
+	return body.Bytes(), [4]float64{llx, lly, urx, ury}
+}
+
+// TextAppearance fits one line of system glyph outlines into a PDF annotation.
+// The annotation itself retains the editable Unicode string in /Contents.
+func TextAppearance(text string, width, height float64) ([]byte, error) {
+	fm := newFontManager()
+	defer fm.close()
+	faces := fm.candidatesFor(TextStyle{Family: FontSans})
+	var line bytes.Buffer
+	var advance float64
+	for _, r := range text {
+		found := false
+		for _, face := range faces {
+			f, err := face.getFont()
+			if err != nil {
+				continue
+			}
+			gid, err := f.GlyphIndex(&fm.buf, r)
+			if err != nil || gid == 0 {
+				continue
+			}
+			adv, err := f.GlyphAdvance(&fm.buf, gid, fixed.I(1000), font.HintingNone)
+			if err != nil {
+				continue
+			}
+			segs, err := f.LoadGlyph(&fm.buf, gid, fixed.I(1000), nil)
+			if err != nil {
+				continue
+			}
+			glyph, _ := glyphPath(segs)
+			fmt.Fprintf(&line, "q 1 0 0 1 %.3f 0 cm\n", advance)
+			line.Write(glyph)
+			line.WriteString("Q\n")
+			advance += float64(adv) / 64
+			found = true
+			break
+		}
+		if !found {
+			return nil, fmt.Errorf("pdf: missing glyph %U", r)
+		}
+	}
+	scale := min(width/max(advance, 1), height/1250)
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "%.1f 0 %.1f %.1f %.1f %.1f d1\n", wx, llx, lly, urx, ury)
-	out.Write(body.Bytes())
-	return out.Bytes()
+	fmt.Fprintf(&out, "%.8f 0 0 %.8f 0 %.5f cm\n", scale, scale, height/2-350*scale)
+	out.Write(line.Bytes())
+	return out.Bytes(), nil
 }
 
 func flateCompress(data []byte) []byte {

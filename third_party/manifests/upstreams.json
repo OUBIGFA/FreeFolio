@@ -751,6 +751,12 @@
       "sourceUrl": "https://github.com/nexu-io/opentv",
       "revision": "c8e0ce89b9105e8127dc40aee9dccb81e7f47744",
       "scope": "Native Go + MyGo adaptations of OpenTV's Apache-2.0 node-graph and Agent UI patterns: arrowless semantic Bezier links with flowing pulses and slot pills, port-click quick-connect spawning, downstream stale tracking, downstream runs, A/B node branching, multi-select AI node bar, active canvas node list, barycenter auto-layout, OneBot queued follow-ups, slash commands, @ context mentions, plan-only mode, whiteboard step locate, collapsible long prompts, and pinned/all-space history. Excludes React, Electron, Node.js, hosted billing, telemetry, and proprietary sidecars. License and NOTICE retained in third_party/opentv/."
+    },
+    {
+      "name": "PdfCraft",
+      "sourceUrl": "https://github.com/storytold/pdfcraft",
+      "revision": "92416ca2cb69c30cc5149f2a11bb012e9939d75e",
+      "scope": "Go adaptations of annotation creation and appearance streams, page-tree rebuilding, moving, reversing and blank page insertion in internal/pdfedit. MIT notice in third_party/pdfcraft/LICENSE-MIT. Source mapping in third_party/README.md."
     }
   ],
   "maintainerCodeReuse": [

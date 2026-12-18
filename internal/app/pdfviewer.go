@@ -1,12 +1,11 @@
 package app
 
 // The PDF reader of spaces and the file browser, ported from ArcMD fcb7cd3
-// and 14e92c1. A PDF opens read-only: its document carries a PDFViewer and
-// an empty editor, and is never saved.
+// and 14e92c1. The reader owns the PDF page geometry and pending markup.
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 
@@ -21,6 +20,10 @@ import (
 
 func (d *document) isPDF() bool {
 	return d != nil && d.pdf != nil
+}
+
+func (d *document) canOrganizePDF() bool {
+	return d.isPDF() && d.loadErr == nil && (d.pdf.PageCount() > 0 || errors.Is(d.pdf.LoadErr, pdfdoc.ErrEncrypted))
 }
 
 func openPDFDocument(sp *space.Space, rel, diskStamp string) *document {
@@ -38,12 +41,8 @@ func openPDFDocument(sp *space.Space, rel, diskStamp string) *document {
 		d.pdf = editor.NewPDFViewer(nil, err)
 		return d
 	}
-	if info, stErr := os.Stat(full); stErr == nil {
-		d.pdfModNano = info.ModTime().UnixNano()
-		d.pdfSize = info.Size()
-		if d.diskText == "" {
-			d.diskText = fmt.Sprintf("pdf:%d:%d", d.pdfModNano, d.pdfSize)
-		}
+	if d.diskText == "" {
+		d.diskText, _, _ = pdfStampOf(full)
 	}
 	pdfDoc, openErr := pdfdoc.Open(full)
 	if openErr != nil {
@@ -60,27 +59,22 @@ func (d *document) reopenPDF() {
 	if !d.isPDF() || d.space == nil || d.rel == "" {
 		return
 	}
-	oldPage := d.pdf.CurrentPage
-	oldSidebar := d.pdf.SidebarOpen
+	old := d.pdf
 	d.pdf.Close()
 	full, err := resolveFile(d.space, d.rel)
 	if err != nil {
 		d.loadErr = err
 		d.pdf = editor.NewPDFViewer(nil, err)
-		d.pdf.SidebarOpen = oldSidebar
+		d.pdf.RestoreReadingState(old, true)
 		return
 	}
-	if info, stErr := os.Stat(full); stErr == nil {
-		d.pdfModNano = info.ModTime().UnixNano()
-		d.pdfSize = info.Size()
-		d.diskText = fmt.Sprintf("pdf:%d:%d", d.pdfModNano, d.pdfSize)
+	if !old.HasMarks() {
+		d.diskText, _, _ = pdfStampOf(full)
 	}
+	d.loadErr = nil
 	pdfDoc, openErr := pdfdoc.Open(full)
 	d.pdf = editor.NewPDFViewer(pdfDoc, openErr)
-	d.pdf.SidebarOpen = oldSidebar
-	if openErr == nil && oldPage > 0 {
-		d.pdf.GoToPage(oldPage, true)
-	}
+	d.pdf.RestoreReadingState(old, true)
 }
 
 // releasePDFHandles closes cached, previewed, and resident PDF handles matching
@@ -135,13 +129,23 @@ func (a *App) pdfOptionsFor(c *ui.Context, d *document) editor.PDFOptions {
 		sp, rel := d.space, d.rel
 		revealFn = func() { a.revealIn(sp, rel) }
 	}
-	return editor.PDFOptions{
+	opts := editor.PDFOptions{
 		Theme:      c.Theme(),
 		Page:       pageStyle(a.paperDark),
 		Title:      d.title(),
 		Async:      a.win != nil,
 		RevealFile: revealFn,
 	}
+	if d.canMarkPDF() {
+		opts.SaveMarks = func() { a.pdfPages.saveMarks(d) }
+		opts.Saving = d.saving || a.pdfPages.busy
+		if d.conflict && d.pdf.HasMarks() && !opts.Saving {
+			opts.ReloadPDF = func() { a.pdfPages.reopenPDF(d) }
+		} else if d.saveErr != nil && d.pdf.HasMarks() {
+			opts.MarkError = pdfEditError(d.saveErr)
+		}
+	}
+	return opts
 }
 
 func (a *App) pdfCorner(c *ui.Context, d *document) {
@@ -162,7 +166,14 @@ func (a *App) pdfCorner(c *ui.Context, d *document) {
 		if side.Clicked() {
 			d.pdf.ToggleOutline()
 		}
-		if iconButton(c, "pdf-pages-edit", iconPencil, i18n.T("编辑 PDF 页面"), i18n.T("旋转、删除、提取、拆分、合并或加密页面"), d.pdf.PageCount() == 0).Clicked() {
+		mark := iconButton(c, "pdf-annotate", iconPencil, i18n.T("批注 PDF"), i18n.T("批注 PDF"), !d.canMarkPDF() || a.pdfPages.busy)
+		if d.pdf.Annotating() {
+			mark.Background(glass(t))
+		}
+		if mark.Clicked() {
+			d.pdf.ToggleMarkup()
+		}
+		if iconButton(c, "pdf-pages-edit", iconCopy, i18n.T("编辑 PDF 页面"), i18n.T("整理、提取、合并页面或设置密码"), !d.canOrganizePDF() || d.saving || a.pdfPages.busy).Clicked() {
 			a.pdfPages.openPDFPages(d)
 		}
 		find := iconButton(c, "pdf-find", iconSearch, i18n.T("在 PDF 中查找"), i18n.T("在 PDF 中查找")+"  ⌘F", d.pdf.PageCount() == 0)
@@ -198,7 +209,10 @@ func (a *App) pdfActions(cmd func(string, string, func())) {
 		v.GoToPage(v.CurrentPage, true)
 	})
 	cmd(i18n.T("PDF：顺时针旋转 90°"), "", func() { v.RotateCW() })
-	if d := a.doc; d.loadErr == nil && v.PageCount() > 0 {
+	if a.doc.canMarkPDF() {
+		cmd(i18n.T("批注 PDF"), "", v.ToggleMarkup)
+	}
+	if d := a.doc; d.canOrganizePDF() {
 		cmd(i18n.T("编辑 PDF 页面"), "", func() { a.pdfPages.openPDFPages(d) })
 	}
 }

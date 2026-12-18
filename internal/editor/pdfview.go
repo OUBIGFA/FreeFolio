@@ -95,12 +95,17 @@ type PDFOptions struct {
 	OpenSplit   func(page1Based int)
 	Done        func()
 	RevealFile  func()
+	SaveMarks   func()
+	ReloadPDF   func()
+	Saving      bool
+	MarkError   string
 }
 
 // PDFViewer holds immediate-mode UI state and bounded multi-resolution page
-// caches for viewing a read-only PDF document smoothly at 60fps.
+// caches for the reader and its annotation tools.
 type PDFViewer struct {
 	Doc           *pdfdoc.Document
+	markup        pdfMarkup
 	LoadErr       error
 	RequestFocus  bool
 	Scroll        ui.ScrollState
@@ -709,7 +714,7 @@ func (v *PDFViewer) computeSlots(availW, availH float32, compact bool) {
 	v.totalContent = y + pad + 36 // extra room for floating bottom bar
 }
 
-// PDFView renders a read-only interactive PDF reader inside the current UI parent.
+// PDFView renders an interactive PDF reader with optional markup tools.
 func PDFView(c *ui.Context, v *PDFViewer, opts PDFOptions) ui.Element {
 	t := opts.Theme
 	if t == nil {
@@ -818,118 +823,135 @@ func PDFView(c *ui.Context, v *PDFViewer, opts PDFOptions) ui.Element {
 			v.sidebarView(c, t, pg, invalidate)
 		}
 
-		stage := ui.Column(c.Key("pdf-stage")).Grow(1).HeightPercent(100).MinWidth(0).MinHeight(0)
-		stageBounds := stage.LayoutBounds()
-		availW, availH := stageBounds.W, stageBounds.H
-		if availW <= 0 {
-			winW, winH := c.Size()
-			availW, availH = max(320, winW-260), max(240, winH-80)
-			if v.SidebarOpen && !opts.Compact {
-				availW = max(240, availW-pdfSidebarW)
-			}
-			c.After(0)
-		}
-		prevW := v.lastViewW
-		hasResizeAnchor := false
-		resizeFrac := float32(0)
-		if prevW > 0 && math.Abs(float64(availW-prevW)) > 1.5 && v.pendingJumpPage < 0 && v.CurrentPage >= 0 && v.CurrentPage < len(v.slots) {
-			oldSlot := v.slots[v.CurrentPage]
-			if v.CurrentPage > 0 || v.Scroll.Y > 4 {
-				hasResizeAnchor = true
-				resizeFrac = min(max((v.Scroll.Y-oldSlot.rect.Y)/max(1, oldSlot.rect.H), -0.08), 0.95)
-			}
-		}
-		v.lastViewW, v.lastViewH = availW, availH
-		v.computeSlots(availW, availH, opts.Compact)
-		if hasResizeAnchor && v.CurrentPage < len(v.slots) {
-			newSlot := v.slots[v.CurrentPage]
-			v.Scroll.Y = max(0, newSlot.rect.Y+resizeFrac*newSlot.rect.H)
-			v.suppressSyncTil = c.Now().Add(150 * time.Millisecond)
-		}
-
-		// Apply pending page jump once layout geometry and scroll bounds are ready.
-		if v.pendingJumpPage >= 0 && v.pendingJumpPage < len(v.slots) {
-			if stageBounds.W <= 0 || (v.pendingJumpPage > 0 && v.Scroll.MaxY <= 0 && v.totalContent > availH+4) {
-				c.After(0)
-			} else {
-				v.CurrentPage = v.pendingJumpPage
-				targetSlot := v.slots[v.pendingJumpPage]
-				targetY := max(0, targetSlot.rect.Y-pdfOuterPad)
-				v.suppressSyncTil = c.Now().Add(320 * time.Millisecond)
-				if v.pendingInstant || c.Preferences().ReduceMotion {
-					v.Scroll.Y = targetY
-				} else {
-					v.Scroll.ScrollTo(v.Scroll.X, targetY, ui.Animation{Duration: 240 * time.Millisecond})
-				}
-				v.pendingJumpPage = -1
-				v.pendingInstant = false
-			}
-		}
-
-		stage.Children(func() {
-			scroll := ui.ScrollBoth(c.Key("pdf-scroll")).Grow(1).MinWidth(0).MinHeight(0).
-				TrackScroll(&v.Scroll).Focusable().FocusRing(false).Role(ui.RoleRegion).
-				Label(i18n.T("PDF 阅读器"))
-			if v.RequestFocus {
-				scroll.Focus(ui.FocusOptions{PreventScroll: true})
-				v.RequestFocus = false
-			}
-			// Sync CurrentPage after TrackScroll has stepped any ScrollTo glide for this frame.
-			if v.pendingJumpPage < 0 && !v.Scroll.Scrolling() && c.Now().After(v.suppressSyncTil) && len(v.slots) > 0 {
-				keepCur := false
-				if v.CurrentPage >= 0 && v.CurrentPage < len(v.slots) {
-					curRect := v.slots[v.CurrentPage].rect
-					visTop, visBot := v.Scroll.Y, v.Scroll.Y+availH
-					overlap := min(curRect.Y+curRect.H, visBot) - max(curRect.Y, visTop)
-					if overlap >= min(curRect.H*0.65, availH*0.45) {
-						keepCur = true
+		column := ui.Column(c.Key("pdf-reader")).Grow(1).HeightPercent(100).MinWidth(0).MinHeight(0).Clip()
+		column.Children(func() {
+			if opts.ReloadPDF != nil {
+				ui.Row(c.Key("pdf-reload")).AlignItems(ui.Center).Gap(8).Padding(8, 12).Background(t.Warning.Alpha(.12)).Children(func() {
+					ui.Text(c, i18n.T("PDF 已在别处修改，批注尚未保存")).Grow(1).MinWidth(0).FontSize(13)
+					if chrome.Button(c.Key("pdf-discard"), i18n.T("放弃批注并重新载入")).Clicked() {
+						opts.ReloadPDF()
 					}
-				}
-				if !keepCur {
-					focalY := v.Scroll.Y + max(availH*0.36, 48)
-					best := v.CurrentPage
-					for _, sl := range v.slots {
-						if focalY >= sl.rect.Y && focalY <= sl.rect.Y+sl.rect.H+pdfPageGap {
-							best = sl.page
-							break
-						}
-						if sl.rect.Y <= focalY {
-							best = sl.page
-						}
-					}
-					v.CurrentPage = best
-				}
-			}
-
-			scroll.HandleInput(func(ev ui.InputEvent) bool {
-				return v.handleViewportInput(ev, availH, opts)
-			})
-			scroll.ContextMenu(func(m *ui.Menu) {
-				v.buildContextMenu(m, opts)
-			})
-
-			//Compute max content width for horizontal scroll when zoomed in > 100%.
-			maxContentW := availW
-			for _, sl := range v.slots {
-				if right := sl.rect.X + sl.rect.W + pdfOuterPad; right > maxContentW {
-					maxContentW = right
-				}
-			}
-
-			scroll.Children(func() {
-				canvas := ui.Box(c.Key("pdf-canvas")).Size(maxContentW, max(availH, v.totalContent)).Shrink(0)
-				if canvas.Pressed() && !v.FindOpen && !v.PageInputOpen {
-					scroll.Focus(ui.FocusOptions{PreventScroll: true})
-				}
-				canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
-					v.paintPages(p, bounds, availH, t, pg, invalidate)
 				})
-			})
-
-			if v.FindOpen {
-				v.findBarView(c, t, pg, invalidate)
 			}
-			v.floatingIslandView(c, t, pg, availW, opts)
+			if v.Annotating() && opts.SaveMarks != nil {
+				v.markupBar(c, root, opts, t, pg)
+			}
+			stage := ui.Column(c.Key("pdf-stage")).Grow(1).MinWidth(0).MinHeight(0)
+			stageBounds := stage.LayoutBounds()
+			availW, availH := stageBounds.W, stageBounds.H
+			if availW <= 0 {
+				winW, winH := c.Size()
+				availW, availH = max(320, winW-260), max(240, winH-80)
+				if v.SidebarOpen && !opts.Compact {
+					availW = max(240, availW-pdfSidebarW)
+				}
+				c.After(0)
+			}
+			prevW := v.lastViewW
+			hasResizeAnchor := false
+			resizeFrac := float32(0)
+			if prevW > 0 && math.Abs(float64(availW-prevW)) > 1.5 && v.pendingJumpPage < 0 && v.CurrentPage >= 0 && v.CurrentPage < len(v.slots) {
+				oldSlot := v.slots[v.CurrentPage]
+				if v.CurrentPage > 0 || v.Scroll.Y > 4 {
+					hasResizeAnchor = true
+					resizeFrac = min(max((v.Scroll.Y-oldSlot.rect.Y)/max(1, oldSlot.rect.H), -0.08), 0.95)
+				}
+			}
+			v.lastViewW, v.lastViewH = availW, availH
+			v.computeSlots(availW, availH, opts.Compact)
+			if hasResizeAnchor && v.CurrentPage < len(v.slots) {
+				newSlot := v.slots[v.CurrentPage]
+				v.Scroll.Y = max(0, newSlot.rect.Y+resizeFrac*newSlot.rect.H)
+				v.suppressSyncTil = c.Now().Add(150 * time.Millisecond)
+			}
+
+			// Apply pending page jump once layout geometry and scroll bounds are ready.
+			if v.pendingJumpPage >= 0 && v.pendingJumpPage < len(v.slots) {
+				if stageBounds.W <= 0 || (v.pendingJumpPage > 0 && v.Scroll.MaxY <= 0 && v.totalContent > availH+4) {
+					c.After(0)
+				} else {
+					v.CurrentPage = v.pendingJumpPage
+					targetSlot := v.slots[v.pendingJumpPage]
+					targetY := max(0, targetSlot.rect.Y-pdfOuterPad)
+					v.suppressSyncTil = c.Now().Add(320 * time.Millisecond)
+					if v.pendingInstant || c.Preferences().ReduceMotion {
+						v.Scroll.Y = targetY
+					} else {
+						v.Scroll.ScrollTo(v.Scroll.X, targetY, ui.Animation{Duration: 240 * time.Millisecond})
+					}
+					v.pendingJumpPage = -1
+					v.pendingInstant = false
+				}
+			}
+
+			stage.Children(func() {
+				scroll := ui.ScrollBoth(c.Key("pdf-scroll")).Grow(1).MinWidth(0).MinHeight(0).
+					TrackScroll(&v.Scroll).Focusable().FocusRing(false).Role(ui.RoleRegion).
+					Label(i18n.T("PDF 阅读器"))
+				if v.RequestFocus {
+					scroll.Focus(ui.FocusOptions{PreventScroll: true})
+					v.RequestFocus = false
+				}
+				// Sync CurrentPage after TrackScroll has stepped any ScrollTo glide for this frame.
+				if v.pendingJumpPage < 0 && !v.Scroll.Scrolling() && c.Now().After(v.suppressSyncTil) && len(v.slots) > 0 {
+					keepCur := false
+					if v.CurrentPage >= 0 && v.CurrentPage < len(v.slots) {
+						curRect := v.slots[v.CurrentPage].rect
+						visTop, visBot := v.Scroll.Y, v.Scroll.Y+availH
+						overlap := min(curRect.Y+curRect.H, visBot) - max(curRect.Y, visTop)
+						if overlap >= min(curRect.H*0.65, availH*0.45) {
+							keepCur = true
+						}
+					}
+					if !keepCur {
+						focalY := v.Scroll.Y + max(availH*0.36, 48)
+						best := v.CurrentPage
+						for _, sl := range v.slots {
+							if focalY >= sl.rect.Y && focalY <= sl.rect.Y+sl.rect.H+pdfPageGap {
+								best = sl.page
+								break
+							}
+							if sl.rect.Y <= focalY {
+								best = sl.page
+							}
+						}
+						v.CurrentPage = best
+					}
+				}
+
+				scroll.HandleInput(func(ev ui.InputEvent) bool {
+					return v.handleViewportInput(ev, availH, opts)
+				})
+				scroll.ContextMenu(func(m *ui.Menu) {
+					v.buildContextMenu(m, opts)
+				})
+
+				//Compute max content width for horizontal scroll when zoomed in > 100%.
+				maxContentW := availW
+				for _, sl := range v.slots {
+					if right := sl.rect.X + sl.rect.W + pdfOuterPad; right > maxContentW {
+						maxContentW = right
+					}
+				}
+
+				scroll.Children(func() {
+					canvas := ui.Box(c.Key("pdf-canvas")).Size(maxContentW, max(availH, v.totalContent)).Shrink(0)
+					if v.Annotating() && opts.SaveMarks != nil && !opts.Saving {
+						canvas.Cursor(ui.CursorCrosshair).HandleInput(v.markupInput)
+					}
+					if canvas.Pressed() && !v.FindOpen && !v.PageInputOpen {
+						scroll.Focus(ui.FocusOptions{PreventScroll: true})
+					}
+					canvas.Draw(func(p *ui.Painter, bounds ui.Rect) {
+						v.paintPages(p, bounds, availH, t, pg, invalidate)
+					})
+				})
+
+				if v.FindOpen {
+					v.findBarView(c, t, pg, invalidate)
+				}
+				v.floatingIslandView(c, t, pg, availW, opts)
+			})
 		})
 	})
 
@@ -992,6 +1014,7 @@ func (v *PDFViewer) paintPages(p *ui.Painter, bounds ui.Rect, viewH float32, t *
 			}
 		}
 		p.Stroke(dst, paperBorder, 5, 1)
+		v.paintMarkup(p, sl.page, dst)
 
 		// Highlight in-PDF search matches on this page.
 		if v.FindOpen && len(v.Matches) > 0 {
@@ -1055,6 +1078,10 @@ func (v *PDFViewer) handleViewportInput(ev ui.InputEvent, viewH float32, opts PD
 			v.FindOpen = false
 			return true
 		}
+		if v.Annotating() {
+			v.stopMarkup()
+			return true
+		}
 		if opts.Done != nil {
 			opts.Done()
 			return true
@@ -1092,6 +1119,9 @@ func (v *PDFViewer) zoomPercentLabel() string {
 }
 
 func (v *PDFViewer) buildContextMenu(m *ui.Menu, opts PDFOptions) {
+	if opts.SaveMarks != nil && !v.Annotating() {
+		menuAction(m, i18n.T("批注 PDF"), v.ToggleMarkup)
+	}
 	menuAction(m, i18n.T("查找"), func() { v.OpenFind() })
 	if !opts.Compact {
 		label := i18n.T("展开缩略图与目录")

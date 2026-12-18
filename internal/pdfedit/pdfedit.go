@@ -1,5 +1,5 @@
-// Package pdfedit changes PDF files page by page: rotating, removing and
-// extracting pages, merging, splitting, and adding or removing a password.
+// Package pdfedit annotates and organizes PDF pages, merges and splits
+// documents, and adds or removes passwords.
 // It works on bytes and never touches the file system itself, so callers
 // decide how results are written (atomically, after checking for outside
 // changes). It has no dependency on the window or drawing toolkit.

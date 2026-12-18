@@ -44,11 +44,8 @@ type document struct {
 	boardDigestRev   uint64
 	boardDigestKnown bool
 	boardDigestValue [32]byte
-	// pdf reads a PDF document, which is never edited or saved; pdfModNano
-	// and pdfSize are its file's when opened (pdfviewer.go).
-	pdf        *editor.PDFViewer
-	pdfModNano int64
-	pdfSize    int64
+	// PDF edits use the dedicated binary writer, never the text editor.
+	pdf *editor.PDFViewer
 	// srcFile is set for a source file (code, configuration, data): how it
 	// stores its text; converted for a file read through a converter, which
 	// is never saved (formats.go).
@@ -377,7 +374,10 @@ func (d *document) ensureBodyParagraph() {
 // already dirty); other changes re-evaluate against the baseline once and
 // re-arm leaf-level tracking when the skeleton matches.
 func (d *document) dirty() bool {
-	if d.loadErr != nil || d.boardLoading || d.isPDF() || d.isMDZ() || d.converted {
+	if d.isPDF() {
+		return d.pdf.HasMarks()
+	}
+	if d.loadErr != nil || d.boardLoading || d.isMDZ() || d.converted {
 		return false
 	}
 	if d.board != nil {
@@ -584,6 +584,7 @@ func (d *document) applyBaselineState(runs map[string][16]byte, skeleton [32]byt
 }
 
 type asyncSaveResult struct {
+	pdf              *pdfMarkResult
 	whiteboard       bool
 	text             string
 	baseline         [32]byte
@@ -615,7 +616,10 @@ type cachedImage struct {
 
 // changed hashes the document and compares it with the saved baseline.
 func (d *document) changed() bool {
-	if d.isPDF() || d.isMDZ() || d.converted {
+	if d.isPDF() {
+		return d.pdf.HasMarks()
+	}
+	if d.isMDZ() || d.converted {
 		return false
 	}
 	if d.board != nil {
@@ -738,6 +742,10 @@ func (d *document) waitAsyncSave() {
 func (d *document) applyAsyncSave(res asyncSaveResult) {
 	d.saving = false
 	d.saveDone = nil
+	if res.pdf != nil {
+		d.finishPDFMarks(res.pdf)
+		return
+	}
 	if res.whiteboard {
 		d.applyWhiteboardSave(res)
 		return
@@ -863,7 +871,13 @@ func (d *document) save() error { return d.write(false) }
 // compared, a cheap read of one document.
 func (d *document) write(force bool) error {
 	d.waitAsyncSave()
-	if d.isPDF() || d.converted {
+	if d.isPDF() {
+		if d.pdf.HasMarks() {
+			return d.savePDFMarks(nil, nil)
+		}
+		return nil
+	}
+	if d.converted {
 		return nil
 	}
 	if d.loadErr != nil {

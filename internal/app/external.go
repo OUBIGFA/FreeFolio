@@ -69,7 +69,7 @@ func readFile(sp *space.Space, rel string) (string, error) {
 		return fileStamp(root, name, "mdz")
 	}
 	if vault.IsPDF(name) {
-		return pdfStamp(root, name)
+		return fileStamp(root, name, "pdf")
 	}
 	if vault.IsConverted(name) {
 		return fileStamp(root, name, "file")
@@ -92,20 +92,6 @@ func fileStamp(root, name, kind string) (string, error) {
 		return "", &os.PathError{Op: "open", Path: full, Err: os.ErrNotExist}
 	}
 	return fmt.Sprintf("%s:%d:%d", kind, info.ModTime().UnixNano(), info.Size()), nil
-}
-
-// pdfStamp stands for a PDF's content where documents compare their text:
-// its modification time and size (ArcMD fcb7cd3).
-func pdfStamp(root, name string) (string, error) {
-	full, err := vault.Resolve(root, name)
-	if err != nil {
-		return "", err
-	}
-	info, err := os.Stat(full)
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("pdf:%d:%d", info.ModTime().UnixNano(), info.Size()), nil
 }
 
 func writeFile(sp *space.Space, rel, text string) error {
@@ -142,8 +128,7 @@ func fileModTime(sp *space.Space, rel string) time.Time {
 	return info.ModTime()
 }
 
-// errPDFReadOnly guards PDFs, which FreeFolio only reads. Its text is
-// translated where errors are shown (errText).
+// PDF edits must use the binary writer, never the text save path.
 var errPDFReadOnly = errors.New("PDF 文件只读，FreeFolio 不会修改它")
 
 func renameFile(sp *space.Space, rel, name string) (string, error) {

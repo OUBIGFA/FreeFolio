@@ -342,6 +342,11 @@ func (a *App) checkDisk() {
 func (a *App) replaceDoc(text string) {
 	old := a.doc
 	d := openDocument(old.space, old.rel, text, old.source)
+	if old.isPDF() && d.isPDF() {
+		d.pdf.RestoreReadingState(old.pdf, false)
+		d.ed.Locked = old.ed.Locked
+		d.ed.SetReadOnly(old.ed.ReadOnly)
+	}
 	if old.isMDZ() && d.isMDZ() {
 		d.mdz.preserveFrom(old.mdz)
 	}
