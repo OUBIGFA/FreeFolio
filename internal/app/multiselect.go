@@ -740,17 +740,12 @@ func (a *App) trashGroup(group []string) {
 		if err != nil {
 			continue
 		}
-		kept, ok := a.keepDeleted(sp.ID, sp.Name, sp.Root, rel)
-		a.releasePDFHandles(sp, rel)
-		if err := a.trashItem(p); err != nil {
-			a.reopenResidentPDFs(sp, rel)
-			if ok {
-				a.bin.Forget(kept)
-			}
+		kept, err := a.recycleDocument(sp, rel, p, true)
+		if err != nil {
 			a.notify("将 %s 移到废纸篓失败；%v", path.Base(rel), err)
 			continue
 		}
-		if ok {
+		if kept.ID != "" {
 			keptItems = append(keptItems, kept)
 		}
 		for _, d := range a.residentDocuments() {

@@ -59,7 +59,7 @@ func (a *App) relocateWithResources(src *space.Space, rel string, dst *space.Spa
 		}
 	}()
 	if rename != "" {
-		to, err = renameFile(src, rel, rename)
+		to, err = vault.MoveAndRename(sourceRoot, sourcePath, dir, rename)
 	} else if src.ID == dst.ID {
 		to, err = vault.Move(sourceRoot, sourcePath, dir)
 	} else {

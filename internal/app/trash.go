@@ -10,6 +10,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pinyin"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
+	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui"
@@ -296,6 +297,25 @@ func (a *App) keepDeleted(spaceID, spaceName, root, rel string) (trashbin.Item, 
 		return trashbin.Item{}, false
 	}
 	return it, true
+}
+
+func (a *App) recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error) {
+	it, err := a.bin.Add(sp.ID, sp.Name, sp.Root, rel, time.Now())
+	if err != nil && !(allowOversize && trashbin.TooLarge(err)) {
+		return trashbin.Item{}, err
+	}
+	a.releasePDFHandles(sp, rel)
+	if trashbin.TooLarge(err) {
+		a.notify("「%s」太大，FreeFolio 不保留副本，可在系统废纸篓中找回", path.Base(rel))
+		err = a.trashItem(full)
+	} else {
+		err = a.bin.Recycle(it, sp.Root, func() error { return a.trashItem(full) })
+	}
+	if err != nil {
+		a.reopenResidentPDFs(sp, rel)
+		return trashbin.Item{}, err
+	}
+	return it, nil
 }
 
 // restoreDeleted puts the item back in its space, numbered when its name

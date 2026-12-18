@@ -42,7 +42,7 @@ type databaseHost interface {
 	forgetCopied(spID, rel string)
 	forgetPageTree(id string)
 	forgetPicks(spID, rel string)
-	keepDeleted(spaceID, spaceName, root, rel string) (trashbin.Item, bool)
+	recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error)
 	keepResolvedImage(owner *document, key imageKey, r resolvedImage)
 	motionReduced() bool
 	moveOpenDocuments(sp *space.Space, from, to string)
@@ -63,8 +63,6 @@ type databaseHost interface {
 	resolvedImageCached(key imageKey) (resolvedImage, bool)
 	saveState()
 	spaces() *space.State
-	trashBin() *trashbin.Bin
-	trashItem(p string) error
 	treeOf(sp *space.Space) ([]*vault.Node, error)
 	window() *mygo.Window
 }
@@ -718,16 +716,7 @@ func (df *databaseFeature) trashDatabaseBackingPath(sp *space.Space, rel string)
 		return true
 	}
 	df.host.cancelRenameUnder(sp.ID, rel)
-	kept, ok := df.host.keepDeleted(sp.ID, sp.Name, sp.Root, rel)
-	if !ok {
-		return false
-	}
-	df.host.releasePDFHandles(sp, rel)
-	if err := df.host.trashItem(p); err != nil {
-		df.host.reopenResidentPDFs(sp, rel)
-		if ok {
-			df.host.trashBin().Forget(kept)
-		}
+	if _, err := df.host.recycleDocument(sp, rel, p, false); err != nil {
 		df.host.notify("将 %s 移到废纸篓失败，%v", path.Base(rel), err)
 		return false
 	}

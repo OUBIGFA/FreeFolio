@@ -89,9 +89,9 @@ func (ob *qaState) oneBotFileDoc(task *oneBotTask, p string) (*document, error) 
 		}
 	}
 	switch {
-	case d.ed.ReadOnly:
+	case d.ed.ReadOnly || savedDocumentLock(ob.host.preferences(), sp.ID, rel):
 		return nil, errors.New(i18n.T("文档处于只读状态"))
-	case d.ed.Composing():
+	case d.sourceComposing || d.ed.Composing():
 		return nil, errors.New(i18n.T("请先完成输入法输入"))
 	case d.conflict || d.missing:
 		return nil, model.ErrEditConflict
@@ -225,7 +225,10 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		return errors.New(i18n.T("没有待应用的修改"))
 	}
 	for _, job := range jobs {
-		d, _ := ob.oneBotFileDoc(task, job.path)
+		d, err := ob.oneBotFileDoc(task, job.path)
+		if err != nil {
+			return err
+		}
 		if _, err := mergeOneBotChanges(editor.ExportMarkdown(d.ed.Committed()), job.changes, false); err != nil {
 			return err
 		}
@@ -573,12 +576,18 @@ func (ob *qaState) taskSpace(t *oneBotTask) *space.Space {
 // oneBotRawFileFree checks a plain text file OneBot rewrites has no unsaved
 // edits in an open tab, which writing the file would cast aside.
 func (ob *qaState) oneBotRawFileFree(sp *space.Space, rel string) error {
+	if savedDocumentLock(ob.host.preferences(), sp.ID, rel) {
+		return errors.New(i18n.T("文档处于只读状态"))
+	}
 	for _, d := range ob.host.residentDocuments() {
 		if d.space == nil || d.space.ID != sp.ID || d.rel != rel || d.closed.Load() {
 			continue
 		}
 		d.waitAsyncSave()
-		if d.ed != nil && d.ed.Composing() {
+		if d.ed != nil && (d.ed.ReadOnly || d.ed.Locked) || d.board != nil && d.board.ReadOnly {
+			return errors.New(i18n.T("文档处于只读状态"))
+		}
+		if d.sourceComposing || d.ed != nil && d.ed.Composing() {
 			return errors.New(i18n.T("请先完成输入法输入"))
 		}
 		if d.conflict || d.missing {

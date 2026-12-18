@@ -11,6 +11,9 @@ import (
 // checkControlWrite applies the same read-only and external-change contract as
 // a local edit before the agent changes any live model or file.
 func (a *App) checkControlWrite(sp *space.Space, rel string) error {
+	if savedDocumentLock(a.prefs, sp.ID, rel) {
+		return errors.New("document is read-only")
+	}
 	d := a.residentDocument(sp.ID, rel)
 	if d == nil {
 		return nil

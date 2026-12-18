@@ -128,6 +128,15 @@ func oneBotApplyButton(c *ui.Context, key, label string) ui.Element {
 }
 
 func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
+	send := func() {
+		if !ob.editMode && len(ob.attachments) == 0 && len(ob.quotes) == 0 && strings.TrimSpace(ob.input) == "/export" {
+			ob.input = ""
+			ob.slashOpen = false
+			ob.copyQAText(c, "conv-copy", exportOneBotConversationMarkdown(s))
+			return
+		}
+		ob.askQA()
+	}
 	t := c.Theme()
 	if ob.editHistoryOpen {
 		ui.Column(c.Key("history-drawer")).Background(t.Text.Alpha(0.024)).Children(func() {
@@ -297,7 +306,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					return false
 				}
 				ob.input = key.Text()
-				ob.askQA()
+				send()
 				if ob.input != key.Text() {
 					key.SetText(ob.input)
 				}
@@ -420,10 +429,10 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					}
 				} else if busy && hasDraft && !ob.editMode {
 					if qaRoundButton(c, "qa-queue-send", iconArrowUp, queueLabel, false).Clicked() {
-						ob.askQA()
+						send()
 					}
 				} else if qaRoundButton(c, "qa-send", iconArrowUp, sendLabel, !hasDraft).Clicked() {
-					ob.askQA()
+					send()
 				}
 			})
 		})

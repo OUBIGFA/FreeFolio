@@ -199,6 +199,15 @@ var ErrExists = errors.New("vault: a file or folder with that name already exist
 // file keeps its extension when the new name has none of Markdown's. It
 // returns the new path.
 func Rename(root, rel, name string) (string, error) {
+	return MoveAndRename(root, rel, path.Dir(rel), name)
+}
+
+// MoveAndRename resolves the final name before moving so that a conflict
+// never leaves the source in an intermediate location.
+func MoveAndRename(root, rel, dir, name string) (string, error) {
+	if dir == rel || strings.HasPrefix(dir+"/", rel+"/") {
+		return "", errors.New("vault: a folder can't move into itself")
+	}
 	name = sanitize(name)
 	if name == "" {
 		return "", errors.New("vault: the name is empty")
@@ -214,7 +223,7 @@ func Rename(root, rel, name string) (string, error) {
 	if !fi.IsDir() && !(IsMarkdown(rel) && IsMarkdown(name)) && !strings.EqualFold(FileExt(name), FileExt(rel)) {
 		name += FileExt(rel)
 	}
-	to := path.Join(path.Dir(rel), name)
+	to := path.Join(dir, name)
 	if to == rel {
 		return rel, nil
 	}

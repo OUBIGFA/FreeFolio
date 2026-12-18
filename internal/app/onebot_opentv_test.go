@@ -124,6 +124,18 @@ func TestOneBotQueuedFollowUpLongPromptCollapseAndHistoryPin(t *testing.T) {
 	if !tt.HasText("待发送队列 (1)") {
 		t.Fatalf("queued messages drawer missing: %q", tt.Texts())
 	}
+	a.qa.agentMode = "plan"
+	a.qa.input = "请再核对标题"
+	a.qa.askQA()
+	a.qa.agentMode = ""
+	tt.Frame()
+	if err := tt.Click(i18n.T("移除")); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(s.queued) != 1 || s.queued[0].text != "请再核对标题" {
+		t.Fatalf("removing the first item changed the next message: %+v", s.queued)
+	}
 
 	// Clicking "Send now" stops the active turn and dispatches the queued message immediately.
 	if err := tt.Click(i18n.T("立即发送")); err != nil {
@@ -132,6 +144,9 @@ func TestOneBotQueuedFollowUpLongPromptCollapseAndHistoryPin(t *testing.T) {
 	tt.Frame()
 	if len(s.queued) != 0 || len(s.turns) != 2 || s.turns[1].answer != "队列消息已执行。" {
 		t.Fatalf("send now failed: queued=%d turns=%d", len(s.queued), len(s.turns))
+	}
+	if !strings.Contains(model.reqs[0].System, "Plan-only mode is active") {
+		t.Fatal("queued message lost its read-only mode")
 	}
 
 	// Pinning a conversation persists and sorts it above newer unpinned conversations.
@@ -146,6 +161,34 @@ func TestOneBotQueuedFollowUpLongPromptCollapseAndHistoryPin(t *testing.T) {
 	a.qa.loadOneBotConversations()
 	if len(a.qa.history) < 2 || a.qa.history[0].ID != firstID || !a.qa.history[0].Pinned {
 		t.Fatalf("pinned conversation did not sort first: %+v", a.qa.history)
+	}
+}
+
+func TestOneBotSendDuringRevealAndAfterStop(t *testing.T) {
+	model := &scripted{steps: []func(agent.Request) agent.Message{reply("first"), reply("second")}}
+	a, _ := qaApp(t, model)
+	sp := a.state.ActiveSpace().ID
+	s := a.qa.qaSession(sp)
+	a.qa.ask(sp, "question", nil)
+	if !s.turns[0].revealing || s.turns[0].running {
+		t.Fatal("expected an answer that is still being displayed")
+	}
+	a.qa.input = "follow up"
+	a.qa.askQA()
+	if len(s.queued) != 0 || len(s.turns) != 2 || s.turns[1].answer != "second" {
+		t.Error("follow-up is waiting on an already completed request")
+	}
+	model.steps = append(model.steps, func(agent.Request) agent.Message {
+		a.qa.stopQA()
+		// The next request starts before the old provider returns.
+		s.history = append(s.history, agent.Message{Role: agent.User, Text: "next"})
+		s.cancel = func() {}
+		return agent.Message{Role: agent.Assistant, Text: "late"}
+	})
+	a.qa.ask(sp, "stop me", nil)
+	n := len(s.history)
+	if s.cancel == nil || n < 2 || s.history[n-1].Text != "next" || s.history[n-2].Role != agent.Assistant {
+		t.Fatalf("late response changed the new request: %+v", s.history)
 	}
 }
 

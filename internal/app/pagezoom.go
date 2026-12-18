@@ -146,6 +146,12 @@ func (d *document) readingKey() string {
 	}
 	return d.space.ID + "/" + d.rel
 }
+
+// Background edits may load a document without restoring its view.
+func savedDocumentLock(p *prefs.Prefs, spaceID, rel string) bool {
+	return p != nil && p.Reading[spaceID+"/"+rel].Locked
+}
+
 func (d *document) changeReading(p *prefs.Prefs, change func(*prefs.ReadingState)) bool {
 	key := d.readingKey()
 	if key == "" || p == nil {

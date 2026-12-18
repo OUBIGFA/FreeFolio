@@ -49,6 +49,8 @@ type oneBotConversation struct {
 }
 
 type oneBotSavedTurn struct {
+	PlanOnly        bool                    `json:"planOnly,omitempty"`
+	Review          bool                    `json:"review,omitempty"`
 	Assistant       *prefs.Assistant        `json:"assistant,omitempty"`
 	Model           string                  `json:"model,omitempty"`
 	Question        string                  `json:"question"`
@@ -249,6 +251,8 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 	savedTurns := make([]oneBotSavedTurn, len(s.turns))
 	for i, turn := range s.turns {
 		st := oneBotSavedTurn{
+			PlanOnly:        turn.planOnly,
+			Review:          turn.review,
 			Assistant:       turn.assistant,
 			Model:           turn.model,
 			Question:        turn.question,
@@ -500,6 +504,8 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	turns := make([]*qaTurn, len(conv.Turns))
 	for i, st := range conv.Turns {
 		turn := &qaTurn{
+			planOnly:          st.PlanOnly,
+			review:            st.Review,
 			assistant:         st.Assistant,
 			model:             st.Model,
 			question:          st.Question,

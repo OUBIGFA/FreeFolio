@@ -861,49 +861,41 @@ func (a *App) oneBotMovePath(sp *space.Space, from, to string) (string, error) {
 	if a.exists(sp, to) {
 		return "", fmt.Errorf(i18n.T("%s 已存在"), to)
 	}
-	cur := from
-	if path.Dir(from) != path.Dir(to) {
-		dir := path.Dir(to)
-		if dir == "." {
-			dir = ""
-		} else if err := a.oneBotMkdir(sp, dir); err != nil {
+	dir := path.Dir(to)
+	moving := path.Dir(from) != dir
+	if moving && dir != "." {
+		if err := a.oneBotMkdir(sp, dir); err != nil {
 			return "", err
 		}
-		moved, _, err := a.moveWithResources(sp, from, sp, dir)
-		if err != nil {
-			return "", err
+	}
+	var sources map[string]bool
+	var name string
+	if path.Base(from) != path.Base(to) {
+		name = path.Base(to)
+		if vault.IsDocument(from) {
+			sources = a.links.renameSources(sp, from)
 		}
-		if moved != from {
-			a.moved(sp, from, moved)
-		}
-		cur = moved
 	}
-	if path.Base(cur) == path.Base(to) {
-		return cur, nil
-	}
-	if !a.flushForTask() {
-		return cur, errors.New(i18n.T("请先保存文档并解决文件冲突"))
-	}
-	sources := a.links.renameSources(sp, cur)
-	a.releasePDFHandles(sp, cur)
 	var renamed string
 	var err error
-	if sp.PerDocAssets && vault.IsDocument(cur) {
-		renamed, _, err = a.relocateWithResources(sp, cur, sp, path.Dir(cur), path.Base(to))
+	if moving || sp.PerDocAssets && vault.IsDocument(from) {
+		renamed, _, err = a.relocateWithResources(sp, from, sp, dir, name)
 	} else {
-		renamed, err = renameFile(sp, cur, path.Base(to))
+		if !a.flushForTask() {
+			return "", errors.New(i18n.T("请先保存文档并解决文件冲突"))
+		}
+		a.releasePDFHandles(sp, from)
+		renamed, err = renameFile(sp, from, name)
+		if err != nil || renamed == from {
+			a.reopenResidentPDFs(sp, from)
+		}
 	}
-	if err != nil {
-		a.reopenResidentPDFs(sp, cur)
-		return cur, err
+	if err != nil || renamed == from {
+		return from, err
 	}
-	if renamed == cur {
-		a.reopenResidentPDFs(sp, cur)
-		return cur, nil
-	}
-	a.moved(sp, cur, renamed)
-	if vault.IsDocument(cur) {
-		a.links.relink(vault.Title(cur), vault.Title(renamed), sources)
+	a.moved(sp, from, renamed)
+	if sources != nil {
+		a.links.relink(vault.Title(from), vault.Title(renamed), sources)
 	}
 	return renamed, nil
 }

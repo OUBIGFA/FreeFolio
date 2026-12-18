@@ -75,9 +75,8 @@ func (ob *qaState) oneBotQueuePanel(c *ui.Context, s *qaSession) {
 		if !ob.queueOpen {
 			return
 		}
-		for i := range s.queued {
-			q := s.queued[i]
-			idx := i
+		for idx, q := range s.queued {
+			removed := false
 			ui.Row(c.Key("q-item-"+q.id)).Gap(6).Padding(4, 4).Radius(6).AlignItems(ui.Center).Children(func() {
 				if ob.editingQueueID == q.id {
 					in := chrome.TextInput(c.Key("q-edit"), &ob.editingQueueTxt).Grow(1).MinWidth(0).Height(26).FontSize(12).Label(i18n.T("编辑排队消息"))
@@ -115,17 +114,20 @@ func (ob *qaState) oneBotQueuePanel(c *ui.Context, s *qaSession) {
 					ob.editingQueueTxt = q.text
 				}
 				if qaQuietIconAction(c, "q-now", iconForward, i18n.T("立即发送"), i18n.T("停止当前回复并立即发送"), false, false).Clicked() {
-					item := s.queued[idx]
 					s.queued = append(s.queued[:idx:idx], s.queued[idx+1:]...)
+					removed = true
 					ob.stopQA()
-					ob.askWithAttachments(s.spaceID, item.text, item.quotes, item.parts, item.badges, item.writableRels)
+					ob.sendQuestion(s.spaceID, q)
 					return
 				}
 				if qaQuietIconAction(c, "q-del", iconTrash, i18n.T("移除"), i18n.T("从队列移除"), false, false).Clicked() {
 					s.queued = append(s.queued[:idx:idx], s.queued[idx+1:]...)
-					return
+					removed = true
 				}
 			})
+			if removed {
+				break
+			}
 		}
 	})
 }

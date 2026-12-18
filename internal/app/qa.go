@@ -101,8 +101,7 @@ type oneBotHost interface {
 	saveState()
 	spaces() *space.State
 	titleBar(c *ui.Context) ui.TitleBar
-	trashBin() *trashbin.Bin
-	trashItem(p string) error
+	recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error)
 	window() *mygo.Window
 	windowWidth() float32
 	withKey(tip, id string) string
@@ -265,6 +264,8 @@ type qaSession struct {
 
 type oneBotQueuedMessage struct {
 	id           string
+	planOnly     bool
+	review       bool
 	text         string
 	quotes       []oneBotQuote
 	parts        []agent.ContentPart
@@ -280,6 +281,8 @@ func (s *qaSession) running() bool {
 type qaTurn struct {
 	assistant *prefs.Assistant
 	edit      *oneBotTask
+	planOnly  bool
+	review    bool
 	// editUnavailable marks a turn with writable documents whose model has
 	// no tool calls: it can only answer, never change the documents.
 	editUnavailable bool
@@ -773,7 +776,7 @@ func (ob *qaState) askQA() {
 		return
 	}
 	sess := ob.qaSession(sp.ID)
-	if sess.running() {
+	if sess.cancel != nil || sess.compacting {
 		// While running, queue the follow-up message (OpenTV queued follow-up pattern).
 		if text == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0) {
 			return
@@ -789,6 +792,8 @@ func (ob *qaState) askQA() {
 		parts, badges, writableRels := splitOneBotAttachmentItems(items)
 		sess.queued = append(sess.queued, oneBotQueuedMessage{
 			id:           model.NewID(),
+			planOnly:     ob.agentMode == "plan",
+			review:       !ob.host.preferences().AI.Direct,
 			text:         text,
 			quotes:       quotes,
 			parts:        parts,
@@ -799,6 +804,11 @@ func (ob *qaState) askQA() {
 		ob.slashOpen = false
 		ob.mentionOpen = false
 		return
+	}
+	if n := len(sess.turns); n > 0 && sess.turns[n-1].revealing {
+		// The provider has already returned. No completion callback remains
+		// to send a queued message once the last words become visible.
+		ob.stopQA()
 	}
 	if !ob.editMode && len(ob.attachments) == 0 && len(ob.quotes) == 0 {
 		switch text {
@@ -825,17 +835,6 @@ func (ob *qaState) askQA() {
 			ob.input = ""
 			ob.slashOpen = false
 			ob.compactOneBotContext(sp.ID)
-			return
-		case "/export":
-			ob.input = ""
-			ob.slashOpen = false
-			if len(sess.turns) > 0 {
-				if win := ob.host.window(); win != nil {
-					// Copy full Markdown transcript via clipboard fallback when window is present.
-					_ = win
-				}
-				ob.host.notify("%s", i18n.T("已在菜单中使用「复制完整对话」导出 Markdown"))
-			}
 			return
 		}
 	}
@@ -954,6 +953,10 @@ func (ob *qaState) ask(spaceID, question string, quotes []oneBotQuote) {
 }
 
 func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQuote, parts []agent.ContentPart, badges []oneBotAttachmentBadge, writableRels []string) {
+	ob.sendQuestion(spaceID, oneBotQueuedMessage{text: question, quotes: quotes, parts: parts, badges: badges, writableRels: writableRels})
+}
+
+func (ob *qaState) sendQuestion(spaceID string, q oneBotQueuedMessage) {
 	ob.ensureDefaultModelFallback()
 	s := ob.qaSession(spaceID)
 	s.contextStart = max(0, min(s.contextStart, len(s.history)))
@@ -965,12 +968,14 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	}
 	turn := &qaTurn{
 		assistant:   ob.host.preferences().AI.Assistant(s.assistantID),
+		planOnly:    q.planOnly || ob.agentMode == "plan",
+		review:      q.review || !ob.host.preferences().AI.Direct,
 		model:       settings.Model,
-		question:    question,
+		question:    q.text,
 		startedAt:   ob.clockNow(),
-		quotes:      quotes,
-		attachments: badges,
-		parts:       parts,
+		quotes:      q.quotes,
+		attachments: q.badges,
+		parts:       q.parts,
 		start:       len(s.history),
 		running:     true,
 		loader:      qaLoaderState{baseOffset: offset},
@@ -983,16 +988,16 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 		ob.saveOneBotConversation(spaceID, s)
 		return
 	}
-	text := question
-	if text == "" && len(parts) > 0 {
+	text := q.text
+	if text == "" && len(q.parts) > 0 {
 		text = "请结合附件内容回答"
 	}
-	if len(quotes) > 0 {
-		text = oneBotQuotePrompt(quotes) + "\n" + text
+	if len(q.quotes) > 0 {
+		text = oneBotQuotePrompt(q.quotes) + "\n" + text
 	}
-	userMsg := agent.Message{Role: agent.User, Text: text, Parts: parts}
+	userMsg := agent.Message{Role: agent.User, Text: text, Parts: q.parts}
 	s.history = append(s.history, userMsg)
-	ob.runQATurn(spaceID, s, turn, settings, question, badges, writableRels, userMsg)
+	ob.runQATurn(spaceID, s, turn, settings, q.text, q.badges, q.writableRels, userMsg)
 }
 
 func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, settings agent.Settings, question string, badges []oneBotAttachmentBadge, writableRels []string, userMsg agent.Message) {
@@ -1053,7 +1058,7 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 	if !ob.sync && ob.host.window() != nil {
 		deliver = func(f func()) { ob.host.window().Update(f) }
 	}
-	planOnly := ob.agentMode == "plan"
+	planOnly := turn.planOnly || ob.agentMode == "plan"
 	var writableAll []string
 	// An open whiteboard is edited through its own tools, never as JSON.
 	var board *document
@@ -1083,6 +1088,9 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			// space, loaded when first used.
 			editTask = &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Scope: "documents", Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
 		}
+	}
+	if editTask != nil && turn.review {
+		editTask.Direct = false
 	}
 	// A turn that may edit reaches every document of its space, even when
 	// bound to one file: the bound file stays the focus of the prompt.
@@ -1178,6 +1186,9 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 				steps++
 			}
 			deliver(func() {
+				if ctx.Err() != nil {
+					return
+				}
 				turn.apply(e)
 				switch e.Kind {
 				case agent.StepDone:
@@ -1203,9 +1214,6 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 				}
 			})
 		})
-		if err == nil && ctx.Err() != nil {
-			err = ctx.Err()
-		}
 		// Out of steps, the edits made so far stay a draft to review rather
 		// than being discarded; they are never applied directly.
 		partial := (err == nil || errors.Is(err, agent.ErrIncomplete)) && ctx.Err() == nil && workspace != nil && (len(workspace.Changes()) > 0 || len(workspace.Ops()) > 0) && steps >= ag.MaxSteps-1
@@ -1213,10 +1221,14 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			err = nil
 		}
 		deliver(func() {
+			defer ob.releaseOneBotHold(held)
+			if ctx.Err() != nil {
+				return
+			}
+			cancel()
 			if res.LastContextTokens > 0 {
 				s.contextTokens = res.LastContextTokens
 			}
-			defer ob.releaseOneBotHold(held)
 			ob.finishQAResult(s, turn, userMsg, res, err)
 			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && workspace != nil && (len(workspace.Changes()) > 0 || len(workspace.Ops()) > 0) && (turn.finishReason != "length" || partial) {
 				candidate, e := ob.prepareOneBotFileCandidate(editTask, agent.FileDraft{Summary: turn.answer, Changes: workspace.Changes(), Ops: workspace.Ops()})
@@ -1243,10 +1255,8 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 				ob.maybeAutoRenameConversation(spaceID, s, settings)
 			}
 			// Drain next queued follow-up message once this turn finishes cleanly.
-			if err == nil && !turn.stopped && ob.sessions[spaceID] == s && len(s.queued) > 0 {
-				next := s.queued[0]
-				s.queued = s.queued[1:]
-				ob.askWithAttachments(spaceID, next.text, next.quotes, next.parts, next.badges, next.writableRels)
+			if err == nil && !turn.stopped {
+				ob.sendNextQueued(s)
 			}
 		})
 	}
@@ -1255,6 +1265,15 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 		return
 	}
 	go run()
+}
+
+func (ob *qaState) sendNextQueued(s *qaSession) {
+	if ob.sessions[s.spaceID] != s || len(s.queued) == 0 {
+		return
+	}
+	next := s.queued[0]
+	s.queued = s.queued[1:]
+	ob.sendQuestion(s.spaceID, next)
 }
 
 // apply shows an event of the run.
@@ -1415,11 +1434,16 @@ func (ob *qaState) stopQA() {
 	if len(s.turns) > 0 {
 		t := s.turns[len(s.turns)-1]
 		t.revealing = false
-		if t.running {
-			t.running = false
-			t.stopped = true
-		}
 		t.stream.sync(t.answer, ob.host.clock())
+		if t.running {
+			// Close this turn before Send now or Continue starts a new run.
+			var user agent.Message
+			if n := len(s.history); n > 0 && s.history[n-1].Role == agent.User {
+				user = s.history[n-1]
+			}
+			ob.finishQAResult(s, t, user, agent.RunResult{}, context.Canceled)
+			return
+		}
 		ob.saveOneBotConversation(sp.ID, s)
 	}
 }
@@ -1640,6 +1664,8 @@ func (ob *qaState) forkOneBotFromTurn(spaceID string, target *qaTurn) {
 	for i := 0; i <= idx; i++ {
 		src := s.turns[i]
 		cp := &qaTurn{
+			planOnly:          src.planOnly,
+			review:            src.review,
 			assistant:         src.assistant,
 			edit:              src.edit,
 			model:             src.model,

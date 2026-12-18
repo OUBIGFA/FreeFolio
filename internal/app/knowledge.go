@@ -467,7 +467,8 @@ func (k *knowledgePanel) control(raw []byte, resolve func(string) (*space.Space,
 		}
 		return dc, nil
 	}
-	if d := k.host.residentDocument(sp.ID, rel); d != nil && (d.ed == nil || d.ed.ReadOnly || d.ed.Composing()) {
+	d := k.host.residentDocument(sp.ID, rel)
+	if savedDocumentLock(k.host.preferences(), sp.ID, rel) || d != nil && (d.ed == nil || d.ed.ReadOnly || d.sourceComposing || d.ed.Composing()) {
 		return nil, fmt.Errorf("document is read-only or composing")
 	}
 	var anchor comments.CommentAnchor

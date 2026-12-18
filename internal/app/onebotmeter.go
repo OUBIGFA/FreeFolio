@@ -103,6 +103,7 @@ func (ob *qaState) compactOneBotContext(spaceID string) {
 			}
 			ob.saveOneBotConversation(spaceID, s)
 			ob.host.notify("%s", i18n.T("已压缩上下文"))
+			ob.sendNextQueued(s)
 		})
 	}
 	if ob.sync || ob.host.window() == nil {

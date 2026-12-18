@@ -31,7 +31,7 @@ type copyHost interface {
 	forgetPageTree(id string)
 	forgetPicks(spID, rel string)
 	invalidateResolvedImages()
-	keepDeleted(spaceID, spaceName, root, rel string) (trashbin.Item, bool)
+	recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error)
 	markSelfWrite(full string)
 	notify(format string, args ...any)
 	offerUndo(title, name string, undo func())
@@ -46,8 +46,6 @@ type copyHost interface {
 	saveState()
 	sidebarShown() bool
 	spaces() *space.State
-	trashBin() *trashbin.Bin
-	trashItem(p string) error
 }
 
 // copyFeature copies, pastes and duplicates sidebar files and folders, and undoes them through the trash.
@@ -359,11 +357,7 @@ func (cp *copyFeature) trashCopied(targets []*place) {
 			continue
 		}
 		cp.host.cancelRenameUnder(sp.ID, t.rel)
-		kept, ok := cp.host.keepDeleted(sp.ID, sp.Name, sp.Root, t.rel)
-		if err := cp.host.trashItem(p); err != nil {
-			if ok {
-				cp.host.trashBin().Forget(kept)
-			}
+		if _, err := cp.host.recycleDocument(sp, t.rel, p, true); err != nil {
 			cp.host.notify("将 %s 移到废纸篓失败，%v", path.Base(t.rel), err)
 			continue
 		}

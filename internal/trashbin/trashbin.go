@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/comments"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -176,6 +177,35 @@ func (b Bin) itemDir(it Item) (string, error) {
 	return filepath.Join(b.Dir, it.ID), nil
 }
 
+// Recycle keeps the note's comments with its backup, outside the space's
+// reusable paths. Plain Add is also used for copies that stay in place.
+func (b Bin) Recycle(it Item, root string, trash func() error) error {
+	dir, err := b.itemDir(it)
+	if err != nil {
+		return err
+	}
+	if err := it.moveComments(root, it.Path, dir, it.Path); err != nil {
+		return err
+	}
+	if err := trash(); err != nil {
+		if rollback := it.moveComments(dir, it.Path, root, it.Path); rollback != nil {
+			return errors.Join(err, rollback)
+		}
+		return errors.Join(err, b.Forget(it))
+	}
+	return nil
+}
+
+func (it Item) moveComments(src, from, dst, to string) error {
+	if it.Dir {
+		return comments.MoveDir(src, from, dst, to)
+	}
+	if vault.IsMarkdown(from) {
+		return comments.RenameDoc(src, from, dst, to)
+	}
+	return nil
+}
+
 // Restore writes the item back where it was in the space's folder root,
 // numbered when the name is taken ("Plan 2.arcmd"), and lets the bin's
 // copy go. It returns the path it was written to.
@@ -216,7 +246,13 @@ func (b Bin) Restore(it Item, root string) (string, error) {
 		if _, err := os.Lstat(target); err == nil {
 			continue
 		}
+		if err := it.moveComments(dir, it.Path, root, rel); err != nil {
+			return "", err
+		}
 		if err := copyAll(filepath.Join(dir, "item"), target); err != nil {
+			if rollback := it.moveComments(root, rel, dir, it.Path); rollback != nil {
+				return "", errors.Join(err, rollback)
+			}
 			if errors.Is(err, fs.ErrExist) {
 				continue
 			}

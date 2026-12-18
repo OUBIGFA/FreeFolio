@@ -15,6 +15,35 @@ func toolArgs(m map[string]string) string {
 	return string(data)
 }
 
+func TestOneBotMoveAndRenameUsesFinalDestination(t *testing.T) {
+	a, _ := newTestApp(t)
+	sp := a.state.ActiveSpace()
+	source := writeSpaceFile(t, sp.Root, "Notes/old.md", "original\n")
+	taken := writeSpaceFile(t, sp.Root, "Archive/taken.md", "existing\n")
+	if _, err := a.oneBotMovePath(sp, "Notes/old.md", "Archive/taken"); err == nil {
+		t.Fatal("expected a conflict after restoring the Markdown extension")
+	}
+	check := func(file, want string) {
+		t.Helper()
+		if data, err := os.ReadFile(file); err != nil || string(data) != want {
+			t.Fatalf("%s: got %q, %v, want %q", file, data, err, want)
+		}
+	}
+	check(source, "original\n")
+	check(taken, "existing\n")
+	other := writeSpaceFile(t, sp.Root, "Archive/old.md", "unrelated\n")
+	to, err := a.oneBotMovePath(sp, "Notes/old.md", "Archive/new")
+	if err != nil || to != "Archive/new.md" {
+		t.Fatalf("move to a free name: %q, %v", to, err)
+	}
+	check(other, "unrelated\n")
+	check(filepath.Join(sp.Root, to), "original\n")
+	if _, err := a.oneBotMovePath(sp, to, "Notes/old.md"); err != nil {
+		t.Fatal(err)
+	}
+	check(source, "original\n")
+}
+
 // A conversation turn may create files in folders that do not exist yet,
 // edit plain text files, and delete, move and create files and folders of
 // its space; applying does them all and reverting takes them back.

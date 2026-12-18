@@ -2185,13 +2185,8 @@ func (a *App) trash(rel string) {
 	if !a.flushForTask() {
 		return
 	}
-	kept, ok := a.keepDeleted(sp.ID, sp.Name, sp.Root, rel)
-	a.releasePDFHandles(sp, rel)
-	if err := a.trashItem(p); err != nil {
-		a.reopenResidentPDFs(sp, rel)
-		if ok {
-			a.bin.Forget(kept)
-		}
+	kept, err := a.recycleDocument(sp, rel, p, true)
+	if err != nil {
 		a.notify("将 %s 移到废纸篓失败；%v", path.Base(rel), err)
 		return
 	}
@@ -2203,7 +2198,7 @@ func (a *App) trash(rel string) {
 	a.state.Forget(sp.ID, rel)
 	a.saveState()
 	a.refreshTree()
-	if ok {
+	if kept.ID != "" {
 		a.offerUndo(i18n.T("已移到废纸篓"), path.Base(rel), func() { a.restoreDeleted(kept) })
 	}
 }

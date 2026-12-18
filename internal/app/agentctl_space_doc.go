@@ -1797,16 +1797,8 @@ func (a *App) safeTrashInSpace(sp *space.Space, rel string) (map[string]any, err
 	if a.isLiveWindow() && !a.flush() {
 		return nil, errors.New(i18n.T("请先保存文档并解决文件冲突"))
 	}
-	kept, backedUp := a.keepDeleted(sp.ID, sp.Name, sp.Root, rel)
-	if !backedUp {
-		return nil, errors.New("could not back up file before recycling")
-	}
-	a.releasePDFHandles(sp, rel)
-	if err := a.trashItem(full); err != nil {
-		a.reopenResidentPDFs(sp, rel)
-		if backedUp {
-			_ = a.bin.Forget(kept)
-		}
+	kept, err := a.recycleDocument(sp, rel, full, false)
+	if err != nil {
 		return nil, err
 	}
 	if a.databases.dbPeek.open && ((a.databases.dbPeek.doc != nil && a.databases.dbPeek.doc.space == sp && within(a.databases.dbPeek.doc.rel, rel)) ||
@@ -1826,13 +1818,10 @@ func (a *App) safeTrashInSpace(sp *space.Space, rel string) (map[string]any, err
 	if a.trashView.open {
 		a.trashView.reload()
 	}
-	out := map[string]any{
+	return map[string]any{
 		"space":    sp.Name,
 		"trashed":  rel,
-		"backedUp": backedUp,
-	}
-	if backedUp {
-		out["trashID"] = kept.ID
-	}
-	return out, nil
+		"backedUp": true,
+		"trashID":  kept.ID,
+	}, nil
 }

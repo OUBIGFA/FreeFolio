@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
@@ -401,11 +400,8 @@ func (ob *qaState) revertOneBotCreation(task *oneBotTask, ch *oneBotChange) erro
 	if err != nil {
 		return err
 	}
-	kept, err := ob.host.trashBin().Add(sp.ID, sp.Name, sp.Root, rel, time.Now())
+	kept, err := ob.host.recycleDocument(sp, rel, full, false)
 	if err != nil {
-		return err
-	}
-	if err = ob.host.trashItem(full); err != nil {
 		return err
 	}
 	for _, d := range ob.host.residentDocuments() {

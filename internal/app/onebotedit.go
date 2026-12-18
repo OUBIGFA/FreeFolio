@@ -142,10 +142,10 @@ func (ob *qaState) captureOneBotTask(scope string) (*oneBotTask, error) {
 		if d.loadErr != nil {
 			return nil, d.loadErr
 		}
-		if d.ed.ReadOnly {
+		if d.ed.ReadOnly || savedDocumentLock(ob.host.preferences(), d.space.ID, d.rel) {
 			return nil, errors.New(i18n.T("文档处于只读状态"))
 		}
-		if d.ed.Composing() {
+		if d.sourceComposing || d.ed.Composing() {
 			return nil, errors.New(i18n.T("请先完成输入法输入"))
 		}
 		if d.conflict || d.missing {
@@ -234,7 +234,7 @@ func (ob *qaState) captureOneBotEditableDocs(sp *space.Space, rels []string) *on
 	t := &oneBotTask{Version: 1, ID: model.NewID(), SpaceID: sp.ID, Direct: ob.host.preferences().AI.Direct, Created: time.Now(), space: sp}
 	seen := map[string]bool{}
 	for _, rel := range rels {
-		if rel == "" || seen[rel] || (!vault.IsMarkdown(rel) && !strings.EqualFold(path.Ext(rel), ".arcmd")) {
+		if rel == "" || seen[rel] || savedDocumentLock(ob.host.preferences(), sp.ID, rel) || (!vault.IsMarkdown(rel) && !strings.EqualFold(path.Ext(rel), ".arcmd")) {
 			continue
 		}
 		seen[rel] = true
@@ -252,7 +252,7 @@ func (ob *qaState) captureOneBotEditableDocs(sp *space.Space, rels []string) *on
 			}
 			d = openDocument(sp, rel, text, false)
 		}
-		if d.loadErr != nil || d.ed.ReadOnly || d.ed.Composing() || d.conflict || d.missing || len(d.ed.Doc.Blocks) == 0 {
+		if d.loadErr != nil || d.ed.ReadOnly || d.sourceComposing || d.ed.Composing() || d.conflict || d.missing || len(d.ed.Doc.Blocks) == 0 {
 			continue
 		}
 		leaves := d.ed.Doc.Leaves()

@@ -139,6 +139,16 @@ func TestOneBotCopyAnswerCodeAndPrompt(t *testing.T) {
 	if exported := tt.Clipboard(); !strings.Contains(exported, "### 请总结文档内容") || !strings.Contains(exported, "主要结论如下：") {
 		t.Fatalf("exported conversation = %q", exported)
 	}
+	want := tt.Clipboard()
+	tt.SetClipboard("previous content")
+	a.qa.input = "/export"
+	tt.Frame()
+	if err := tt.Click("发送 (Enter)"); err != nil {
+		t.Fatal(err)
+	}
+	if tt.Clipboard() != want || a.qa.input != "" {
+		t.Fatalf("typed /export: clipboard=%q input=%q", tt.Clipboard(), a.qa.input)
+	}
 }
 
 func TestOneBotRegenerateEditAndContinue(t *testing.T) {

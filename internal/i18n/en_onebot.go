@@ -15,7 +15,6 @@ var enOneBot = map[string]string{
 	"归档当前记录并开始空白对话":                          "Archive this session and start a new chat",
 	"复制完整对话为 Markdown":                       "Copy full conversation as Markdown",
 	"将当前对话的问答整理并复制到剪贴板":                      "Copy the full conversation transcript to the clipboard",
-	"已在菜单中使用「复制完整对话」导出 Markdown":             "Use Copy full conversation in the menu to export Markdown",
 	"检查白板并补全下游节点":                            "Inspect whiteboard and complete downstream nodes",
 	"读取当前白板元素与连线，给出优化或补全方案":                  "Read current whiteboard elements and links, and propose improvements",
 	"请先读取当前白板的元素和 AI 节点，分析现有流程并帮我补全缺失的节点与连线": "Read the current whiteboard elements and AI nodes, review the workflow, and wire any missing nodes or links",

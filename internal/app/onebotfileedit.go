@@ -319,8 +319,17 @@ func (ob *qaState) loadOneBotRawFile(task *oneBotTask, p string) (string, error)
 	if vault.IsPDF(rel) || vault.IsMDZ(rel) || vault.IsConverted(rel) {
 		return "", fmt.Errorf("%s has no text to edit; read it, or move or delete it", p)
 	}
+	if savedDocumentLock(ob.host.preferences(), sp.ID, rel) {
+		return "", errors.New(i18n.T("文档处于只读状态"))
+	}
 	for _, d := range ob.host.residentDocuments() {
-		if d.space.ID == sp.ID && d.rel == rel && (d.dirty() || d.saving || d.ed.Composing()) {
+		if d.space.ID != sp.ID || d.rel != rel || d.closed.Load() {
+			continue
+		}
+		if d.ed != nil && (d.ed.ReadOnly || d.ed.Locked) || d.board != nil && d.board.ReadOnly {
+			return "", errors.New(i18n.T("文档处于只读状态"))
+		}
+		if d.dirty() || d.saving || d.sourceComposing || d.ed != nil && d.ed.Composing() {
 			return "", fmt.Errorf("%s has unsaved edits in an open tab; ask the user to save it first", p)
 		}
 	}

@@ -365,9 +365,17 @@ func MoveDir(srcSpaceRoot, oldDir, dstSpaceRoot, newDir string) error {
 			pairs = append(pairs, [2]string{rel, dstRel})
 		}
 	}
+	var moved [][2]string
 	for _, pair := range pairs {
-		if err := RenameDoc(srcSpaceRoot, pair[0], dstSpaceRoot, pair[1]); err != nil {
+		created, err := TransferDoc(srcSpaceRoot, pair[0], dstSpaceRoot, pair[1], false)
+		if err != nil {
+			for _, prev := range moved {
+				err = errors.Join(err, RenameDoc(dstSpaceRoot, prev[1], srcSpaceRoot, prev[0]))
+			}
 			return err
+		}
+		if created {
+			moved = append(moved, pair)
 		}
 	}
 	return nil
