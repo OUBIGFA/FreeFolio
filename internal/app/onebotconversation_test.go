@@ -419,7 +419,10 @@ func TestOneBotComposerReasoning(t *testing.T) {
 	if err := tt.Click("推理强度"); err != nil {
 		t.Fatal(err, tt.Texts())
 	}
-	if err := tt.ChooseMenuItem("高"); err != nil {
+	if !tt.HasText("低") {
+		t.Fatal("reasoning choices must render in the window")
+	}
+	if err := tt.Click("高"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt)

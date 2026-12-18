@@ -456,7 +456,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 
 				if !e.ReadOnly && (db != nil || e.listDatabases != nil) {
 					srcBtn := dbHeaderBtn(c, "src", nil, i18n.T("切换视图"), "", t, e.page)
-					srcBtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, srcBtn, func(m *ui.Menu) {
 						hasCurViews := db != nil && len(db.Views) > 0
 						if hasCurViews {
 							for _, v := range db.Views {
@@ -575,7 +575,7 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 						ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 							if e.listDatabases != nil {
 								pickBtn := dbHeaderBtn(c, "pick-missing", nil, i18n.T("选择数据库…"), "", t, e.page)
-								pickBtn.PopoverMenuButton(func(m *ui.Menu) {
+								chrome.Menu(c, pickBtn, func(m *ui.Menu) {
 									for _, cand := range e.listDatabases() {
 										dbi := cand
 										if len(dbi.Views) > 0 {
@@ -703,7 +703,7 @@ func (e *Editor) databasePickerControl(c *ui.Context, surface ui.Element, o Opti
 		}
 		panel := ui.Column(c.Key("db-picker")).Absolute().Left(x).Top(y).Width(pickerW).MaxHeight(maxH).
 			Padding(12).Gap(8)
-		e.popover(c, panel).Children(func() {
+		menuPanel(c, panel).Children(func() {
 			in := chrome.TextInput(c.Key("db-pick-q"), &e.dbPickerQuery).
 				Placeholder(i18n.T("搜索要关联的数据库或视图…")).Label(i18n.T("搜索要关联的数据库或视图")).
 				Height(30).Padding(8, 12).Radius(8).Background(t.Background).TextColor(t.Text).AutoFocus()

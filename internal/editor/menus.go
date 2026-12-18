@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -154,8 +155,17 @@ func slidingPill(c *ui.Context, match any, fill ui.Color, radius float32) {
 		Transition(ui.ElementTransition{Duration: 95 * time.Millisecond, Match: match})
 }
 
-// popover styles a floating panel : a hairline, radius 6, a
-// soft drop, and smooth position/size/enter transitions.
+func (e *Editor) toolbarMenu(c *ui.Context, button ui.Element, build func(*ui.Menu)) {
+	open := ui.Local(button, "toolbar-menu", func() bool { return false })
+	chrome.Menu(c, button, build, ui.PopoverMenuButtonOptions{Open: open})
+	e.toolbarMenuOpen = e.toolbarMenuOpen || *open
+}
+
+func menuPanel(c *ui.Context, el ui.Element) ui.Element {
+	return chrome.DropdownPanel(el, c.Theme()).Radius(8).Transition(popoverTransition).KeepFocus()
+}
+
+// popover styles floating editing tools and dialogs.
 func (e *Editor) popover(c *ui.Context, el ui.Element) ui.Element {
 	t := c.Theme()
 	return el.Background(e.page.Popover).Border(1, t.Border).Radius(8).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).Transition(popoverTransition).KeepFocus()
@@ -300,7 +310,7 @@ func (e *Editor) slashMenu(c *ui.Context, surface ui.Element) {
 	x, y, maxH := placeMenu(anchor, menuWidth, naturalH, 4, windowW, windowH)
 	ui.Overlay(c, func() {
 		menu := ui.Column(c.Key("slash-menu")).Absolute().Left(x).Top(y).Width(menuWidth).Padding(4)
-		e.popover(c, menu).Children(func() {
+		menuPanel(c, menu).Children(func() {
 			ui.Scroll(c.Key("slash-scroll")).MaxHeight(min(float32(slashMaxH), maxH) - 4).TrackScroll(&e.slashScroll).Children(func() {
 				topAnchor := ui.Box(c.Key("slash-top")).Height(0)
 				var selectedEl ui.Element
@@ -516,7 +526,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 	x, y, maxH := placeMenu(anchor, menuWidth, e.blockMenuHeight(b), 4, windowW, windowH)
 	ui.Overlay(c, func() {
 		menu := ui.Column(c.Key("block-menu")).Absolute().Left(x).Top(y).Width(menuWidth)
-		e.popover(c, menu).Children(func() {
+		menuPanel(c, menu).Children(func() {
 			ui.Scroll(c.Key("block-menu-scroll")).MaxHeight(maxH - 2).TrackScroll(&e.menuScroll).Children(func() {
 				ui.Column(c).Padding(12).Children(func() {
 					if items := turnItems(b); len(items) > 0 {
@@ -613,7 +623,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 			alignedY := max(y, y+rowOffset-e.menuScroll.Y)
 			sideY := max(8, min(alignedY, windowH-8-sideH))
 			side := ui.Column(c.Key("block-menu-side")).Absolute().Left(sideX).Top(sideY).Width(menuWidth)
-			e.popover(c, side).Children(func() {
+			menuPanel(c, side).Children(func() {
 				ui.Scroll(c.Key("block-menu-side-scroll")).MaxHeight(sideMaxH - 2).Children(func() {
 					ui.Column(c).Padding(12).Children(func() {
 						switch e.menuSub {
@@ -688,9 +698,9 @@ func (e *Editor) copyBlockContent(id string) bool {
 // selectionBar floats over selected text once the pointer lets go:
 // OneBot's edits of the selection, block type and alignment menus, the marks, the
 // link, then the block's other actions.
-func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
+func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options, showSelection bool) {
 	sel := e.Selection().Range
-	if !e.focused || sel.Start == sel.End || e.dragging || e.slashOpen || e.mark != nil || e.menuOpen || e.linkOpen {
+	if !showSelection || sel.Start == sel.End || e.dragging || e.slashOpen || e.mark != nil || e.menuOpen || e.linkOpen {
 		e.annotatePanel, e.colorPanel = false, false
 		return
 	}
@@ -749,7 +759,7 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options) {
 				if b.Hovered() {
 					b.Background(e.page.Hover)
 				}
-				b.Menu(build)
+				e.toolbarMenu(c, b, build)
 				b.Children(func() {
 					ui.Row(c).Grow(1).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, icon).FontSize(16).TextColor(e.page.CodeText)
@@ -984,7 +994,7 @@ func (e *Editor) blocksMenu(c *ui.Context, surface ui.Element, handle *blockHand
 	x, y, maxH := placeMenu(anchor, menuWidth, menuH, 4, windowW, windowH)
 	ui.Overlay(c, func() {
 		menu := ui.Column(c.Key("blocks-menu")).Absolute().Left(x).Top(y).Width(menuWidth)
-		e.popover(c, menu).Children(func() {
+		menuPanel(c, menu).Children(func() {
 			ui.Scroll(c.Key("blocks-menu-scroll")).MaxHeight(maxH - 2).TrackScroll(&e.menuScroll).Children(func() {
 				ui.Column(c).Padding(12).Children(func() {
 					ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {

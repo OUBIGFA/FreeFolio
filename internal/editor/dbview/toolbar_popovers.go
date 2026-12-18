@@ -90,7 +90,7 @@ func filterPopover(
 						ui.Box(c).Width(4)
 						ui.Text(c, prop.Name).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 					})
-					propBtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, propBtn, func(m *ui.Menu) {
 						for _, candidate := range db.Properties {
 							cand := candidate
 							if m.Item(cand.Name).Checked(cand.ID == prop.ID).Chosen() {
@@ -113,7 +113,7 @@ func filterPopover(
 						ui.Text(c, filterOpLabel(rule.Op)).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 						ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 					})
-					opBtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, opBtn, func(m *ui.Menu) {
 						for _, op := range ops {
 							opChoice := op
 							if m.Item(filterOpLabel(opChoice)).Checked(rule.Op == opChoice).Chosen() {
@@ -224,7 +224,7 @@ func filterRuleValueEditor(
 			ui.Text(c, curLabel).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 		})
-		btn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, btn, func(m *ui.Menu) {
 			for _, ch := range choices {
 				choice := ch
 				if m.Item(choice.label).Checked(rule.Value.Text == choice.tok).Chosen() {
@@ -257,7 +257,7 @@ func filterRuleValueEditor(
 			ui.Text(c, curLabel).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 		})
-		btn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, btn, func(m *ui.Menu) {
 			for _, g := range groups {
 				grp := g
 				if m.Item(grp.label).Checked(rule.Value.Text == string(grp.tok)).Chosen() {
@@ -281,7 +281,7 @@ func filterRuleValueEditor(
 			ui.Text(c, cur).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 		})
-		btn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, btn, func(m *ui.Menu) {
 			for _, opt := range prop.Options {
 				name := opt.Name
 				selected := strings.EqualFold(rule.Value.Text, name) || slices.Contains(rule.Value.List, name)
@@ -368,7 +368,7 @@ func sortPopover(
 						ui.Icon(c, PropertyIcon(propType)).FontSize(12).TextColor(pal.TextMuted)
 						ui.Text(c, propLabel).FontSize(12).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 					})
-					pBtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, pBtn, func(m *ui.Menu) {
 						for _, p := range db.Properties {
 							cand := p
 							if m.Item(cand.Name).Checked(cand.ID == sr.PropertyID).Chosen() {
@@ -468,7 +468,7 @@ func groupPopover(
 				ui.Text(c, curName).FontSize(12.5).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 			})
-			btn.PopoverMenuButton(func(m *ui.Menu) {
+			chrome.Menu(c, btn, func(m *ui.Menu) {
 				if m.Item(i18n.T("不分组")).Checked(curProp == nil).Chosen() {
 					view.Group = nil
 					saveViewAndNotify(st, view, opts)
@@ -498,7 +498,7 @@ func groupPopover(
 							modeLabel = i18n.T("按状态组")
 						}
 						mb := chrome.Button(c.Key("g-status-by"), modeLabel).Height(26).Padding(0, 12)
-						mb.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, mb, func(m *ui.Menu) {
 							if m.Item(i18n.T("按选项")).Checked(grp.StatusBy != "group").Chosen() {
 								grp.StatusBy = "option"
 								view.Group = grp
@@ -531,7 +531,7 @@ func groupPopover(
 							}
 						}
 						dbBtn := chrome.Button(c.Key("g-date-by"), dl).Height(26).Padding(0, 12)
-						dbBtn.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, dbBtn, func(m *ui.Menu) {
 							for _, dm := range dateModes {
 								mode := dm
 								if m.Item(mode.label).Checked(grp.DateBy == mode.id).Chosen() {
@@ -554,7 +554,7 @@ func groupPopover(
 						sl = i18n.T("降序")
 					}
 					sb := chrome.Button(c.Key("g-sort"), sl).Height(26).Padding(0, 12)
-					sb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, sb, func(m *ui.Menu) {
 						for _, opt := range []struct{ id, label string }{
 							{"manual", i18n.T("默认")},
 							{"asc", i18n.T("升序")},
@@ -764,7 +764,7 @@ func addPropertyPopover(
 				ui.Text(c, propertyTypeLabel(st.NewPropType)).FontSize(12.5).TextColor(pal.Text).SingleLine().Grow(1).MinWidth(0)
 				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 			})
-			typeBtn.PopoverMenuButton(func(m *ui.Menu) {
+			chrome.Menu(c, typeBtn, func(m *ui.Menu) {
 				for _, pt := range creatablePropertyTypes() {
 					cand := pt
 					if m.Item(propertyTypeLabel(cand)).Checked(st.NewPropType == cand).Chosen() {
@@ -1117,7 +1117,7 @@ func layoutPopover(
 			ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				ui.Text(c, i18n.T("默认打开方式")).FontSize(12.5).TextColor(pal.Text)
 				mb := chrome.Button(c.Key("lay-open"), openLbl).Height(26).Padding(0, 12)
-				mb.PopoverMenuButton(func(m *ui.Menu) {
+				chrome.Menu(c, mb, func(m *ui.Menu) {
 					for _, om := range openModes {
 						mode := om
 						if m.Item(mode.label).Checked(curOpen == mode.id).Chosen() {
@@ -1207,7 +1207,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("泳道子分组")).FontSize(12.5).TextColor(pal.Text)
 					sb := chrome.Button(c.Key("lay-sub"), subName).Height(26).Padding(0, 12)
-					sb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, sb, func(m *ui.Menu) {
 						if m.Item(i18n.T("不分子分组")).Checked(bcfg.SubGroup == nil || bcfg.SubGroup.PropertyID == "").Chosen() {
 							vc := view.Clone()
 							ensureBoardConfig(&vc).SubGroup = nil
@@ -1273,7 +1273,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("成员筛选字段")).FontSize(12.5).TextColor(pal.Text)
 					ab := chrome.Button(c.Key("lay-bassignee"), assigneeName).Height(26).Padding(0, 12)
-					ab.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, ab, func(m *ui.Menu) {
 						isNone := bcfg.AssigneePropID == database.PropBindNone || (curAssignee == nil && bcfg.AssigneePropID == "")
 						if m.Item(i18n.T("关闭")).Checked(isNone).Chosen() {
 							vc := view.Clone()
@@ -1304,7 +1304,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("优先级徽标")).FontSize(12.5).TextColor(pal.Text)
 					pb := chrome.Button(c.Key("lay-bpri"), priName).Height(26).Padding(0, 12)
-					pb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, pb, func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, curPri, bcfg.PriorityPropID, i18n.T("关闭"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureBoardConfig(&vc).PriorityPropID = propID
@@ -1327,7 +1327,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("卡片日期字段")).FontSize(12.5).TextColor(pal.Text)
 					dbtn := chrome.Button(c.Key("lay-bdate"), bDateName).Height(26).Padding(0, 12)
-					dbtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, dbtn, func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, curBDateID, true, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureBoardConfig(&vc).DatePropID = propID
@@ -1396,7 +1396,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("日历日期属性")).FontSize(12.5).TextColor(pal.Text)
 					btn := chrome.Button(c.Key("lay-cal-prop"), resolvedDate.Name).Height(26).Padding(0, 12)
-					btn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, btn, func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, curDateID, false, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureCalendarConfig(&vc, db).DatePropID = propID
@@ -1415,7 +1415,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("分类着色")).FontSize(12.5).TextColor(pal.Text)
 					cbtn := chrome.Button(c.Key("lay-cal-color"), colorName).Height(26).Padding(0, 12)
-					cbtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, cbtn, func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, resolvedColor, ccfg.ColorPropID, i18n.T("不按分类着色"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureCalendarConfig(&vc, db).ColorPropID = propID
@@ -1533,7 +1533,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("开始日期属性")).FontSize(12.5).TextColor(pal.Text)
 					btn := chrome.Button(c.Key("lay-tl-start"), resolvedStart.Name).Height(26).Padding(0, 12)
-					btn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, btn, func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, curStartID, false, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureTimelineConfig(&vc, db).StartPropID = propID
@@ -1552,7 +1552,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("条形配色")).FontSize(12.5).TextColor(pal.Text)
 					cbtn := chrome.Button(c.Key("lay-tl-color"), tlColorName).Height(26).Padding(0, 12)
-					cbtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, cbtn, func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, resolvedTLColor, tcfg.ColorPropID, i18n.T("不按属性着色"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureTimelineConfig(&vc, db).ColorPropID = propID
@@ -1565,7 +1565,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("结束日期属性")).FontSize(12.5).TextColor(pal.Text)
 					btn := chrome.Button(c.Key("lay-tl-end"), epName).Height(26).Padding(0, 12)
-					btn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, btn, func(m *ui.Menu) {
 						if m.Item(i18n.T("使用同一日期范围")).Checked(tcfg.EndPropID == "").Chosen() {
 							vc := view.Clone()
 							ensureTimelineConfig(&vc, db).EndPropID = ""
@@ -1590,7 +1590,7 @@ func layoutPopover(
 					ui.Text(c, i18n.T("时间缩放")).FontSize(12.5).TextColor(pal.Text)
 					zLbl := timelineZoomLabel(tcfg.Zoom)
 					zb := chrome.Button(c.Key("lay-tl-zoom"), zLbl).Height(26).Padding(0, 12)
-					zb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, zb, func(m *ui.Menu) {
 						for _, z := range timelineZoomLevels() {
 							cand := z
 							if m.Item(cand.label).Checked(tcfg.Zoom == cand.id).Chosen() {
@@ -1615,7 +1615,7 @@ func layoutPopover(
 					ui.Text(c, i18n.T("图表类型")).FontSize(12.5).TextColor(pal.Text)
 					kLbl := chartKindLabel(chCfg.Kind)
 					kb := chrome.Button(c.Key("lay-ch-kind"), kLbl).Height(26).Padding(0, 12)
-					kb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, kb, func(m *ui.Menu) {
 						for _, ck := range chartKindsList() {
 							cand := ck
 							if m.Item(cand.label).Checked(chCfg.Kind == cand.id).Chosen() {
@@ -1637,7 +1637,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("X 轴属性")).FontSize(12.5).TextColor(pal.Text)
 					xb := chrome.Button(c.Key("lay-ch-x"), xName).Height(26).Padding(0, 12)
-					xb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, xb, func(m *ui.Menu) {
 						for _, p := range db.Properties {
 							cand := p
 							if m.Item(cand.Name).Checked(cand.ID == chCfg.XPropID).Chosen() {
@@ -1666,7 +1666,7 @@ func layoutPopover(
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("日期粒度")).FontSize(12.5).TextColor(pal.Text)
 						dbtn := chrome.Button(c.Key("lay-ch-dateby"), dLbl).Height(26).Padding(0, 12)
-						dbtn.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, dbtn, func(m *ui.Menu) {
 							for _, dm := range dateModes {
 								cand := dm
 								if m.Item(cand.label).Checked(chCfg.XDateBy == cand.id || (cand.id == "month" && chCfg.XDateBy == "")).Chosen() {
@@ -1696,7 +1696,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("X 轴排序")).FontSize(12.5).TextColor(pal.Text)
 					sb := chrome.Button(c.Key("lay-ch-xsort"), sortLbl).Height(26).Padding(0, 12)
-					sb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, sb, func(m *ui.Menu) {
 						for _, sc := range sortChoices {
 							cand := sc
 							if m.Item(cand.label).Checked(chCfg.XSort == cand.id || (cand.id == "manual" && chCfg.XSort == "")).Chosen() {
@@ -1716,7 +1716,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("Y 轴计算")).FontSize(12.5).TextColor(pal.Text)
 					yb := chrome.Button(c.Key("lay-ch-ymode"), yModeLbl).Height(26).Padding(0, 12)
-					yb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, yb, func(m *ui.Menu) {
 						if m.Item(i18n.T("记录数")).Checked(chCfg.YMode != "prop").Chosen() {
 							vc := view.Clone()
 							ensureChartConfig(&vc, db).YMode = "count"
@@ -1748,7 +1748,7 @@ func layoutPopover(
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("Y 轴属性")).FontSize(12.5).TextColor(pal.Text)
 						ypb := chrome.Button(c.Key("lay-ch-yprop"), ypName).Height(26).Padding(0, 12)
-						ypb.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, ypb, func(m *ui.Menu) {
 							for _, p := range db.Properties {
 								cand := p
 								if m.Item(cand.Name).Checked(cand.ID == chCfg.YPropID).Chosen() {
@@ -1771,7 +1771,7 @@ func layoutPopover(
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("聚合方式")).FontSize(12.5).TextColor(pal.Text)
 						ab := chrome.Button(c.Key("lay-ch-yagg"), aggLbl).Height(26).Padding(0, 12)
-						ab.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, ab, func(m *ui.Menu) {
 							for _, a := range []database.AggregationType{
 								database.AggSum, database.AggAverage, database.AggMedian,
 								database.AggMin, database.AggMax, database.AggCountNotEmpty,
@@ -1795,7 +1795,7 @@ func layoutPopover(
 					ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 						ui.Text(c, i18n.T("堆叠分组")).FontSize(12.5).TextColor(pal.Text)
 						sb := chrome.Button(c.Key("lay-ch-stack"), stkName).Height(26).Padding(0, 12)
-						sb.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, sb, func(m *ui.Menu) {
 							if m.Item(i18n.T("不堆叠")).Checked(chCfg.StackPropID == "").Chosen() {
 								vc := view.Clone()
 								ensureChartConfig(&vc, db).StackPropID = ""
@@ -1856,7 +1856,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("状态徽标")).FontSize(12.5).TextColor(pal.Text)
 					sb := chrome.Button(c.Key("lay-fd-status"), fsName).Height(26).Padding(0, 12)
-					sb.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, sb, func(m *ui.Menu) {
 						appendColorPropMenuItems(m, db, feedStatus, fcfg.StatusPropID, i18n.T("关闭"), opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureFeedConfig(&vc).StatusPropID = propID
@@ -1881,7 +1881,7 @@ func layoutPopover(
 				ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					ui.Text(c, i18n.T("时间徽标")).FontSize(12.5).TextColor(pal.Text)
 					dbtn := chrome.Button(c.Key("lay-fd-date"), fdName).Height(26).Padding(0, 12)
-					dbtn.PopoverMenuButton(func(m *ui.Menu) {
+					chrome.Menu(c, dbtn, func(m *ui.Menu) {
 						appendDatePropMenuItems(m, db, fdID, true, opts.ReadOnly, func(propID string) {
 							vc := view.Clone()
 							ensureFeedConfig(&vc).DatePropID = propID
@@ -2005,7 +2005,7 @@ func renderCoverSourceSelector(c *ui.Context, key string, db *database.Database,
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("卡片预览")).FontSize(12.5).TextColor(pal.Text)
 		btn := chrome.Button(c.Key(key), curLbl).Height(26).Padding(0, 12)
-		btn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, btn, func(m *ui.Menu) {
 			for _, ch := range choices {
 				cand := ch
 				if m.Item(cand.label).Checked(cur == cand.id).Chosen() {

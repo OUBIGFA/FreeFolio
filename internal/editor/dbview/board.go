@@ -372,7 +372,7 @@ func renderExpandedBoardColumn(
 						if menuVis > 0.02 {
 							menuBtn.Children(func() { ui.Icon(c, iconMoreHoriz).FontSize(13).TextColor(colAccent) })
 						}
-						menuBtn.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, menuBtn, func(m *ui.Menu) {
 							if m.Item(i18n.T("重命名列")).Chosen() {
 								st.BoardRenamingColKey = g.Key
 								st.BoardRenamingColDraft = g.Label

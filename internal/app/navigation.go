@@ -508,7 +508,7 @@ func (p *navigationPanel) rail(c *ui.Context) {
 				tip = p.host.withKey(tip, "new-doc")
 			}
 			if item.id == "templates" {
-				iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(button, button).Menu(p.host.navigationTemplateMenu)
+				chrome.Menu(c, iconButton(c, item.id, item.icon, i18n.T(item.label), i18n.T(item.label), false).Size(button, button), p.host.navigationTemplateMenu)
 				continue
 			}
 			if iconButton(c, item.id, item.icon, i18n.T(item.label), tip, false).Size(button, button).Clicked() {
@@ -573,7 +573,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 				ui.Text(c, i18n.T("笔记列表")).FontSize(15).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 				ui.Text(c, fmt.Sprint(len(p.items))).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
 				ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
-					iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+					chrome.Menu(c, iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
 						m.Submenu(i18n.T("排序方式"), func(sub *ui.Menu) {
 							sp := p.host.navigationSpace()
 							current := p.effectiveSort(sp)
@@ -652,7 +652,8 @@ func (p *navigationPanel) view(c *ui.Context) {
 					ui.Text(c, shown).FontSize(12.5).FontWeight(600).TextColor(ink).SingleLine().Shrink(1).MinWidth(0)
 					ui.Icon(c, iconChevronDown).FontSize(11).TextColor(ink).Shrink(0)
 					ui.Spacer(c)
-				}).Menu(func(m *ui.Menu) {
+				})
+				chrome.Menu(c, fb, func(m *ui.Menu) {
 					if m.Item(i18n.T("全部文件夹")).Checked(p.folder == "").Chosen() {
 						p.selectFolder("")
 					}
@@ -992,7 +993,7 @@ func (p *navigationPanel) selection(c *ui.Context) {
 	t := c.Theme()
 	ui.Row(c).Margin(0, 16).Background(t.SurfaceHover).Radius(controlRadius).Padding(4, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, fmt.Sprintf(i18n.T("已选择 %d 项"), len(p.picked))).FontSize(13).Grow(1).MinWidth(0)
-		iconButton(c, "batch-actions", iconEllipsis, i18n.T("批量操作"), i18n.T("批量操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+		chrome.Menu(c, iconButton(c, "batch-actions", iconEllipsis, i18n.T("批量操作"), i18n.T("批量操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
 			var paths []string
 			for _, item := range p.items {
 				if p.picked[item.Path] {
@@ -1098,7 +1099,7 @@ func (p *navigationPanel) tags(c *ui.Context) {
 				actions := ui.Row(c.Key("tag-actions")).Shrink(0)
 				revealOnIntent(row, actions)
 				actions.Children(func() {
-					iconButton(c, "actions", iconEllipsis, i18n.T("标签操作"), i18n.T("标签操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+					chrome.Menu(c, iconButton(c, "actions", iconEllipsis, i18n.T("标签操作"), i18n.T("标签操作"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
 						if m.Item(i18n.T("重命名")).Chosen() {
 							p.tagEditing = true
 							p.tagFrom, p.tagTo = tag.Name, tag.Name
@@ -1158,7 +1159,7 @@ func (p *navigationPanel) dialogs(c *ui.Context) {
 
 // workflowsMenu is the menu of common entries, a drop button.
 func (p *navigationPanel) workflowsMenu(c *ui.Context) ui.Element {
-	return dropButton(c, "workflows", i18n.T("常用入口"), false, false).Menu(func(m *ui.Menu) {
+	return chrome.Menu(c, dropButton(c, "workflows", i18n.T("常用入口"), false, false), func(m *ui.Menu) {
 		for _, item := range workflowActions {
 			if m.Item(i18n.T(item.label)).Chosen() {
 				p.host.navigationAction(item.id)

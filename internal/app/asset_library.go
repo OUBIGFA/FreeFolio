@@ -293,7 +293,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 											a.open = false
 										}
 										ui.Spacer(c)
-										iconButton(c, "refs", iconEllipsis, i18n.T("引用位置"), i18n.T("引用位置"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0).Menu(func(m *ui.Menu) {
+										chrome.Menu(c, iconButton(c, "refs", iconEllipsis, i18n.T("引用位置"), i18n.T("引用位置"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
 											if len(item.References) == 0 {
 												m.Item(i18n.T("没有引用")).Disabled(true)
 											}

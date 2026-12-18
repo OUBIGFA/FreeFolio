@@ -49,7 +49,7 @@ func (a *App) openSettings(tab string) {
 // app-wide tools without repeating their individual pages here.
 func (a *App) moreMenu(c *ui.Context) {
 	b := iconButton(c, "more", iconEllipsis, i18n.T("更多"), i18n.T("更多"), false).Role(ui.RoleMenuButton).Shrink(0)
-	b.PopoverMenuButton(func(m *ui.Menu) {
+	chrome.Menu(c, b, func(m *ui.Menu) {
 		noDoc := a.doc == nil || a.doc.loadErr != nil
 		noText := noDoc || a.doc.isPDF()
 		isMDZ := a.doc != nil && a.doc.isMDZ()
@@ -262,7 +262,7 @@ func (a *App) settingsView(c *ui.Context) {
 								ui.Text(c, current).SingleLine()
 								ui.Icon(c, iconChevronDown).FontSize(13)
 							})
-							button.PopoverMenuButton(func(menu *ui.Menu) {
+							chrome.Menu(c, button, func(menu *ui.Menu) {
 								for _, tab := range tabs {
 									if menu.Item(tab.label).Checked(tab.id == a.settingsTab).Chosen() {
 										a.settingsTab = tab.id

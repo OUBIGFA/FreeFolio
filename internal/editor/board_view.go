@@ -225,7 +225,7 @@ func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 			b.aiToolbar(c, o)
 			boardToolbarDivider(c, "board-more-sep", st)
 			menu := boardIconButton(c, "board-more", "dots", i18n.T("更多工具"), false)
-			menu.Menu(func(m *ui.Menu) {
+			chrome.Menu(c, menu, func(m *ui.Menu) {
 				if m.Item(i18n.T("dim0 手绘图形")).Chosen() {
 					b.libraryQuery = "dim0"
 					b.panel = "library"
@@ -422,7 +422,7 @@ func (b *Board) properties(c *ui.Context, o BoardOptions) {
 					}
 				}
 				more := boardFlatButton(c, which.key+"-custom", "…", false, st).Size(24, 24).PaddingX(0).MinWidth(24)
-				more.Menu(func(m *ui.Menu) {
+				chrome.Menu(c, more, func(m *ui.Menu) {
 					if m.Item(i18n.T("输入颜色值")).Chosen() {
 						b.panel = "color:" + which.key
 						b.propertyInput = which.current
@@ -563,7 +563,7 @@ func (b *Board) arrangeButtons(c *ui.Context, o BoardOptions, selected int) {
 			if selected < g.min {
 				continue
 			}
-			boardButton(c, g.key, i18n.T(g.label)+" ▾", false).Menu(func(m *ui.Menu) {
+			chrome.Menu(c, boardButton(c, g.key, i18n.T(g.label)+" ▾", false), func(m *ui.Menu) {
 				for _, a := range g.actions {
 					if m.Item(i18n.T(a.label)).Chosen() {
 						b.RunAction(a.id, o)

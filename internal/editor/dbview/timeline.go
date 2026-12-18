@@ -230,7 +230,7 @@ func renderTimelineSubToolbar(
 		ui.Text(c, anchorLabel).FontSize(13.5).FontWeight(600).TextColor(pal.Text).SingleLine()
 
 		dateBtn := renderFieldBindingPill(c, "tl-bind-date", i18n.T("时间"), startProp.Name, startProp.Type != database.PropDate, pal)
-		dateBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, dateBtn, func(m *ui.Menu) {
 			appendDatePropMenuItems(m, db, startProp.ID, false, opts.ReadOnly, func(propID string) {
 				vc := view.Clone()
 				ensureTimelineConfig(&vc, db).StartPropID = propID
@@ -245,7 +245,7 @@ func renderTimelineSubToolbar(
 			colorLabel = colorProp.Name
 		}
 		colorBtn := renderFieldBindingPill(c, "tl-bind-color", i18n.T("配色"), colorLabel, colorProp == nil, pal)
-		colorBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, colorBtn, func(m *ui.Menu) {
 			appendColorPropMenuItems(m, db, colorProp, tcfg.ColorPropID, i18n.T("不按属性着色"), opts.ReadOnly, func(propID string) {
 				vc := view.Clone()
 				ensureTimelineConfig(&vc, db).ColorPropID = propID
@@ -294,7 +294,7 @@ func renderTimelineSubToolbar(
 			ui.Text(c, spec.label).FontSize(12.5).TextColor(pal.Text).SingleLine()
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 		})
-		zBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, zBtn, func(m *ui.Menu) {
 			for _, z := range timelineZoomLevels() {
 				cand := z
 				if m.Item(cand.label).Checked(cand.id == spec.id).Chosen() {

@@ -134,7 +134,7 @@ func (a *App) sidebarPositionButton(c *ui.Context) {
 		options.At, options.Self = ui.AnchorTopStart, ui.AnchorBottomStart
 	}
 	b := iconButton(c, "sidebar-position", icon, label, label, false).Shrink(0)
-	b.PopoverMenuButton(func(m *ui.Menu) {
+	chrome.Menu(c, b, func(m *ui.Menu) {
 		current := a.sidebarPosition()
 		for side, name := range sidebarPositionLabels() {
 			if m.Item(name).Radio(side == current).Chosen() && side != current {
@@ -775,7 +775,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			revealOnIntent(h, more)
 		}
 		if live {
-			more.Menu(func(m *ui.Menu) { a.listMenu(m, sp) })
+			chrome.Menu(c, more, func(m *ui.Menu) { a.listMenu(m, sp) })
 		}
 		addLabel, addTip := i18n.T("快速新建"), i18n.T("新建文档、数据库或白板")
 		if sp.IsExternal() {
@@ -1978,9 +1978,9 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 				}
 			}
 			if inDropdown {
-				picker.PopoverMenuButton(buildPicker, ui.PopoverMenuButtonOptions{Open: &a.barSpacePickerOpen})
+				chrome.Menu(c, picker, buildPicker, ui.PopoverMenuButtonOptions{Open: &a.barSpacePickerOpen})
 			} else {
-				picker.PopoverMenuButton(buildPicker)
+				chrome.Menu(c, picker, buildPicker)
 			}
 		}
 		add := iconButton(c, "add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Shrink(0)
@@ -2134,7 +2134,7 @@ func (a *App) newDocRow(c *ui.Context) {
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).Label(label).Tooltip(i18n.T("新建文档或白板"))
 		alpha := slot(row)
 		row.Children(func() { ui.Icon(c, iconPlus).FontSize(14).TextColor(t.Text.Alpha(alpha)) })
-		row.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, row, func(m *ui.Menu) {
 			if m.Item(i18n.T("新建文档")).Shortcut(ui.Cmd, ui.KeyN).Chosen() {
 				newDoc()
 			}
@@ -2192,8 +2192,7 @@ func (a *App) sortItems(m *ui.Menu, sp *space.Space) {
 // sortButton opens the space's sorts from beside New Document.
 func (a *App) sortButton(c *ui.Context, sp *space.Space) {
 	label := i18n.T("排序方式")
-	iconButton(c, "sort-root", iconSort, label, label, false).Shrink(0).Role(ui.RoleMenuButton).
-		PopoverMenuButton(func(m *ui.Menu) { a.sortItems(m, sp) })
+	chrome.Menu(c, iconButton(c, "sort-root", iconSort, label, label, false).Shrink(0).Role(ui.RoleMenuButton), func(m *ui.Menu) { a.sortItems(m, sp) })
 }
 
 // setSort sorts every folder of sp so and keeps it.

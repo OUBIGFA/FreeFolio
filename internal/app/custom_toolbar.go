@@ -126,12 +126,13 @@ func (w *writingPanel) toolbar(c *ui.Context, d *document) {
 		}
 	}
 	if len(items) > count {
-		quietButton(c, "writing-more", func(b ui.Element) ui.Element {
+		more := quietButton(c, "writing-more", func(b ui.Element) ui.Element {
 			return b.Height(28).Padding(0, 8).Gap(4).Label(i18n.T("写作工具")).Children(func() {
 				ui.Text(c, i18n.T("写作工具")).FontSize(12.5).SingleLine()
 				ui.Icon(c, iconChevronDown).FontSize(12)
 			})
-		}).Menu(func(m *ui.Menu) {
+		})
+		chrome.Menu(c, more, func(m *ui.Menu) {
 			for _, id := range items[count:] {
 				if m.Item(writingActionLabel(id)).Chosen() {
 					w.run(d, id)

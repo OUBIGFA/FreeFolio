@@ -4,6 +4,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo/ui"
@@ -72,8 +73,7 @@ func tooltipIfTruncated(el ui.Element, tip string) ui.Element {
 // and gaps (docs/ui-design.md).
 const chromeSpacing = 4
 
-// floatShadow is the one shadow the chrome uses, under what floats over the
-// window (menus, popovers, dialogs, dragged rows); cards in place have none.
+// floatShadow is for floating tools, dialogs and dragged rows.
 func floatShadow(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.10), black.Alpha(0.40))
 }
@@ -84,14 +84,14 @@ func floatShadow(t *ui.Theme) ui.Color {
 func neutralTheme(dark bool) *ui.Theme {
 	if dark {
 		t := ui.DarkTheme()
-		t.Background, t.Surface = ui.Hex("#161616"), ui.Hex("#232323")
+		t.Background, t.Surface = ui.Hex("#161616"), chrome.Surface(true)
 		t.SurfaceHover, t.SurfacePressed = ui.Hex("#2E2E2E"), ui.Hex("#383838")
 		t.Border = ui.Hex("#3A3A3A")
 		t.Text, t.TextMuted = ui.Hex("#EDEDED"), ui.Hex("#A0A0A0")
 		return t
 	}
 	t := ui.LightTheme()
-	t.Background, t.Surface = ui.Hex("#F5F5F5"), ui.Hex("#FFFFFF")
+	t.Background, t.Surface = ui.Hex("#F5F5F5"), chrome.Surface(false)
 	t.SurfaceHover, t.SurfacePressed = ui.Hex("#EBEBEB"), ui.Hex("#E0E0E0")
 	t.Border = ui.Hex("#D6D6D6")
 	t.Text, t.TextMuted = ui.Hex("#181818"), ui.Hex("#6A6A6A")
@@ -129,13 +129,6 @@ func quickModalColors(dark bool, accent ui.Color) quickModalPalette {
 		pal.backdrop, pal.shadow = black.Alpha(0.36), black.Alpha(0.40)
 	}
 	return pal
-}
-
-// spaceEditorSurface is the face of the space's pickers: the window's
-// own background, ink and hairline.
-func spaceEditorSurface(dark bool) (ui.Color, ui.Color, ui.Color) {
-	t := neutralTheme(dark)
-	return t.Surface, t.Text, t.Border
 }
 
 // spaceTheme is the window's chrome: MyGo's own light or dark theme, as

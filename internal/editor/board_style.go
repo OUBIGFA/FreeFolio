@@ -55,9 +55,7 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	}
 }
 
-// floatShadow is the one shadow the editor draws, under what floats over
-// the page or the board (menus, popovers, toolbars, dragged items); what
-// sits in place has none (docs/ui-design.md).
+// floatShadow is for floating tools, dialogs and dragged items.
 func floatShadow(dark bool) ui.Color {
 	if dark {
 		return ui.RGBA(0, 0, 0, 0.40)

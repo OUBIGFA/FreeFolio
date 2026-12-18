@@ -229,7 +229,7 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 	}
 	ui.Overlay(c, func() {
 		menu := ui.Column(c.Key("complete-menu")).Absolute().Left(x).Top(y).Width(width).Padding(4)
-		e.popover(c, menu).Children(func() {
+		menuPanel(c, menu).Children(func() {
 			ui.Text(c, title).FontSize(12).TextColor(e.page.Caption).Padding(12, 20, 4, 20).AlignSelf(ui.Start)
 			ui.Scroll(c.Key("complete-scroll")).MaxHeight(min(8*rowH+10, max(rowH, maxH-30))).TrackScroll(&m.scroll).Children(func() {
 				topAnchor := ui.Box(c.Key("complete-top")).Height(0)

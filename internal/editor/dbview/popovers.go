@@ -148,7 +148,7 @@ func optionCellPopover(
 						menuBtn.Children(func() {
 							ui.Text(c, "•••").FontSize(11).TextColor(pal.TextMuted)
 						})
-						menuBtn.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, menuBtn, func(m *ui.Menu) {
 							m.Submenu(i18n.T("标签颜色"), func(sub *ui.Menu) {
 								for _, col := range database.OptionColors {
 									colName := col

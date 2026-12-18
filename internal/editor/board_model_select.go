@@ -3,6 +3,7 @@ package editor
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -87,7 +88,7 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 		}
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(300).MaxHeight(360)
+		panel.Background(chrome.Surface(st.dark)).Border(1, st.border).Padding(4).Gap(4).Radius(12).MinWidth(300).MaxHeight(360)
 		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 			for _, m := range models {
 				val := m.Connection + "\x00" + m.Model

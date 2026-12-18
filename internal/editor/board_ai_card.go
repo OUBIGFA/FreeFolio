@@ -797,7 +797,7 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 		boardScaledIcon(c, iconChevron, 12, st.muted, zoom)
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(140).MaxHeight(320)
+		panel.Background(chrome.Surface(st.dark)).Border(1, st.border).Padding(4).Gap(4).Radius(12).MinWidth(140).MaxHeight(320)
 		ui.Scroll(c.Key("inline-sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 			for i, val := range values {
 				itemText := val
@@ -1398,7 +1398,7 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 		}
 	}
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Column(c.Key("board-ai-picker")).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(max(180, b.lastRect.H-80)).Padding(12).Gap(4), st).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
+	chrome.DropdownPanel(ui.Column(c.Key("board-ai-picker")), o.Theme).Radius(8).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(max(180, b.lastRect.H-80)).Padding(12).Gap(4).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
 		ui.Row(c).WidthPercent(100).Padding(4, 8, 8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(aiTypeColor(pk.typ, o.Theme.Dark)).Shrink(0)
 			boardSectionLabel(c, st, title)

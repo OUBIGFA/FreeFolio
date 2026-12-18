@@ -809,7 +809,7 @@ func (a *App) fileTab(c *ui.Context, f *fileSession, i int, rel string, maxWidth
 // fileMenu holds the shown file's actions and the settings.
 func (a *App) fileMenu(c *ui.Context, f *fileSession) {
 	b := iconButton(c, "file-actions", iconEllipsis, i18n.T("更多"), i18n.T("更多"), false).Role(ui.RoleMenuButton)
-	b.PopoverMenuButton(func(m *ui.Menu) {
+	chrome.Menu(c, b, func(m *ui.Menu) {
 		d := a.doc
 		noDoc := d == nil || d.loadErr != nil
 		noText := noDoc || d.isPDF() || d.isMDZ() || d.isDatabase()

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -66,7 +67,8 @@ func (a *App) searchFiltersView(c *ui.Context) {
 		b.Children(func() {
 			ui.Text(c, text).FontSize(12.5).TextColor(ink).SingleLine()
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(ink)
-		}).Menu(build)
+		})
+		chrome.Menu(c, b, build)
 	}
 	ui.Row(c.Key("search-filters")).Padding(0, 16).Gap(8).AlignItems(ui.Center).Children(func() {
 		label := i18n.T("标题和正文")

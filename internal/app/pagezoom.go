@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo/ui"
@@ -136,7 +137,7 @@ func (pz *pageZoomFeature) pageZoomButton(c *ui.Context, d *document) ui.Element
 	b.Children(func() {
 		ui.Text(c, fmt.Sprintf("%d%%", pct)).FontSize(12).FontWeight(500).TextColor(t.Text).NoWrap()
 	})
-	b.PopoverMenuButton(pz.pageZoomMenu)
+	chrome.Menu(c, b, pz.pageZoomMenu)
 	return b
 }
 

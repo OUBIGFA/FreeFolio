@@ -299,7 +299,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 				ui.Text(c, i18n.T("暂无可同步的空间")).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			}
 			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
-				chrome.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
+				chrome.MenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 					for _, item := range gs.host.spaces().Spaces {
 						if item.IsExternal() {
 							continue
@@ -409,7 +409,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			accountNote = i18n.T("请先连接 GitHub 账号")
 		}
 		settingDetailRow(c, "account", i18n.T("同步账号"), accountNote, func() {
-			chrome.PopoverMenuButton(c.Key("pick"), accountName, func(m *ui.Menu) {
+			chrome.MenuButton(c.Key("pick"), accountName, func(m *ui.Menu) {
 				for _, account := range s.accounts {
 					if m.Item(account.Login).Checked(account.ID == cfg.Account).Chosen() {
 						cfg.Account = account.ID
@@ -427,7 +427,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			if label == "" {
 				label = i18n.T("检查仓库后选择")
 			}
-			btn := chrome.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
+			btn := chrome.MenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 				names := []string{}
 				for name := range repo.Remotes {
 					names = append(names, name)
@@ -716,7 +716,7 @@ func (gs *gitUIState) gitModelPicker(c *ui.Context, cfg *gitsync.SpaceConfig, lo
 		note = i18n.T("请先在「设置 → OneBot」中启用文本模型")
 	}
 	settingDetailRow(c, "git-model", i18n.T("OneBot 模型"), note, func() {
-		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.MenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			for _, conn := range gs.host.preferences().AI.Connections {
 				for _, model := range conn.Models {
 					if !model.Enabled || conn.GenerationOnly(model.ID) || len(model.Capabilities.Output) > 0 && !slices.Contains(model.Capabilities.Output, "text") {

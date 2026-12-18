@@ -427,7 +427,7 @@ func (ob *qaState) oneBotRenameModelPicker(c *ui.Context) {
 		}
 	}
 	settingRow(c, "rename-model", i18n.T("任务命名模型"), note, func() {
-		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.MenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			follow := ai.RenameModel == nil || ai.RenameModel.Connection == "" || ai.RenameModel.Model == ""
 			if m.Item(i18n.T("跟随对话模型")).Checked(follow).Chosen() {
 				ai.RenameModel = nil

@@ -975,7 +975,7 @@ func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 	if s.busy {
 		syncBtn.TextColor(t.Success).Background(t.Success.Alpha(0.10))
 	}
-	syncBtn.PopoverMenuButton(cs.sidebarSyncMenu, ui.PopoverMenuButtonOptions{
+	chrome.Menu(c, syncBtn, cs.sidebarSyncMenu, ui.PopoverMenuButtonOptions{
 		// The service labels need only their natural width, not the toolkit's
 		// minimum width reserved for general action menus.
 		Panel: func(panel ui.Element) { panel.MinWidth(0) },
@@ -998,7 +998,7 @@ func (cs *cloudState) sidebarCloudActions(c *ui.Context) {
 	case s.busy || cfg.Enabled:
 		cloudBtn.TextColor(t.Success)
 	}
-	cloudBtn.PopoverMenuButton(func(m *ui.Menu) {
+	chrome.Menu(c, cloudBtn, func(m *ui.Menu) {
 		m.MaxWidth(340)
 		// Lead with the failure so it is seen before any action is chosen.
 		if f := cs.cloudFailure(); f != "" {

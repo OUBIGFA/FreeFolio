@@ -79,7 +79,7 @@ func templatesPopover(
 						ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 							ui.Text(c, i18n.T("默认")+statusProp.Name).FontSize(12).TextColor(pal.TextMuted)
 							sb := chrome.Button(c.Key("tpl-st"), lbl).Height(26).Padding(0, 12)
-							sb.PopoverMenuButton(func(m *ui.Menu) {
+							chrome.Menu(c, sb, func(m *ui.Menu) {
 								if m.Item(i18n.T("不设置")).Checked(st.TplStatusDraft == "").Chosen() {
 									st.TplStatusDraft = ""
 								}

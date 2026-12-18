@@ -640,7 +640,7 @@ func (ob *qaState) modelCapabilitiesView(c *ui.Context, m *agent.ModelInfo) {
 			ui.Row(c.Key(item.name)).Gap(12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T(item.name)).FontSize(12.5).Grow(1)
 				value := string(*item.value)
-				if ui.Combobox(c.Key("field"), &value, []string{"", "yes", "no"}).Width(140).Placeholder(i18n.T("未知")).Changed() {
+				if chrome.Combobox(c.Key("field"), &value, []string{"", "yes", "no"}, 140, i18n.T("未知")) {
 					*item.value = agent.Support(value)
 					changed = true
 				}
@@ -741,7 +741,7 @@ func (ob *qaState) oneBotImageModelPicker(c *ui.Context) {
 		}
 	}
 	settingRow(c, "image-model", i18n.T("生图模型"), note, func() {
-		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.MenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			if m.Item(i18n.T("自动")).Subtitle(i18n.T("使用首个可用的生图模型")).Checked(ai.ImageModel == nil).Chosen() {
 				ai.ImageModel = nil
 				ob.host.savePrefs()
@@ -788,7 +788,7 @@ func (ob *qaState) oneBotDefaultModelPicker(c *ui.Context) {
 		}
 	}
 	settingRow(c, "default-model", i18n.T("默认模型"), note, func() {
-		chrome.PopoverMenuButton(c.Key("choose"), label, func(m *ui.Menu) {
+		chrome.MenuButton(c.Key("choose"), label, func(m *ui.Menu) {
 			if m.Item(i18n.T("上次使用的模型")).Subtitle(i18n.T("不指定默认模型")).Checked(ai.DefaultModel == nil).Chosen() {
 				ai.DefaultModel = nil
 				ob.host.savePrefs()

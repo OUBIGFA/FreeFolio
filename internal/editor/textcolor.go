@@ -86,7 +86,7 @@ func (e *Editor) textColorPanel(c *ui.Context, x, y float32) {
 		}
 	}
 	panel := ui.Column(c.Key("text-color-panel")).Absolute().Left(x).Top(y).Width(textColorPanelWidth).Padding(8)
-	e.popover(c, panel).Children(func() {
+	menuPanel(c, panel).Children(func() {
 		heading(i18n.T("颜色"))
 		for _, name := range append([]string{""}, document.TextColors...) {
 			label, ink := i18n.T("默认颜色"), t.Text

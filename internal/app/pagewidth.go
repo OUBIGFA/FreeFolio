@@ -7,6 +7,7 @@ package app
 import (
 	"fmt"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -81,5 +82,5 @@ func (a *App) pageWidthButton(c *ui.Context, d *document) {
 			b.Background(c.Theme().Accent.Alpha(.14))
 		}
 	}
-	b.PopoverMenuButton(a.pageWidthMenu)
+	chrome.Menu(c, b, a.pageWidthMenu)
 }

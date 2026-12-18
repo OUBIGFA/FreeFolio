@@ -97,7 +97,7 @@ func (e *Editor) propertyTypeControl(c *ui.Context, p property, editable bool) {
 	button := ui.ButtonBase(c.Key("property-type")).Size(28, 28).Radius(8).Center().Shrink(0).
 		Label(i18n.T("属性类型") + " " + p.key + " · " + name).Tooltip(i18n.T("更改属性类型") + " · " + name).Disabled(!editable)
 	button.Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().TextMuted).Label(name) })
-	button.PopoverMenuButton(func(m *ui.Menu) { e.propertyTypeMenu(m, p) })
+	chrome.Menu(c, button, func(m *ui.Menu) { e.propertyTypeMenu(m, p) })
 }
 
 var propertyCalendarIcon = lucide(`<path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/>`)
@@ -413,7 +413,6 @@ func (e *Editor) propertyListEditor(c *ui.Context, anchor ui.Element, i int, p p
 func propertyPopover(c *ui.Context, panel ui.Element) {
 	t := c.Theme()
 	w, _ := c.Size()
-	panel.Width(min(272, w-32)).MinWidth(0).Padding(12).Margin(4, 0, 0, 0).
-		Background(t.Surface).Border(1, t.Border).Radius(16).
-		Shadow(0, 8, 24, 0, floatShadow(t.Dark)).Label(i18n.T("属性编辑"))
+	chrome.DropdownPanel(panel, t).Width(min(272, w-32)).MinWidth(0).Padding(12).Margin(4, 0, 0, 0).
+		Radius(16).Label(i18n.T("属性编辑"))
 }

@@ -112,7 +112,7 @@ func renderBoardSubToolbar(
 			ui.Text(c, groupLabel).FontSize(12.5).FontWeight(500).TextColor(pal.Text).NoWrap()
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 		})
-		grpBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, grpBtn, func(m *ui.Menu) {
 			if m.Item(i18n.T("不分组")).Checked(groupProp.ID == "").Chosen() {
 				vc := view.Clone()
 				vc.Group = nil
@@ -152,7 +152,7 @@ func renderBoardSubToolbar(
 			assigneeLabel = personProp.Name
 		}
 		assigneeBtn := renderFieldBindingPill(c, "board-assignee-pick", i18n.T("成员"), assigneeLabel, personProp == nil, pal)
-		assigneeBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, assigneeBtn, func(m *ui.Menu) {
 			isOff := bcfg.AssigneePropID == database.PropBindNone || (personProp == nil && bcfg.AssigneePropID == "")
 			if m.Item(i18n.T("关闭")).Checked(isOff).Chosen() {
 				st.BoardAssigneeFilter = ""

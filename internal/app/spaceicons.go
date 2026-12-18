@@ -153,11 +153,10 @@ func (f *spaceForm) openIconPicker() {
 
 // iconPicker opens below the workspace switcher or the draft icon.
 func (a *App) iconPicker(c *ui.Context, f *spaceForm, anchor ui.Element) {
-	fill, _, rim := spaceEditorSurface(c.Theme().Dark)
 	ui.Overlay(c, func() {
 		pop := ui.PopoverBase(c.Key("space-icons"), anchor, &f.iconsOpen, func(panel ui.Element) {
-			panel.Width(pickerW).Height(348).Padding(16, 16, 12, 16).Radius(panelRadius).
-				Background(fill).Border(1, rim).Shadow(0, 8, 24, 0, floatShadow(c.Theme())).
+			t := c.Theme()
+			chrome.DropdownPanel(panel, t).Width(pickerW).Height(348).Padding(16, 16, 12, 16).Radius(panelRadius).
 				Role(ui.RoleDialog).Label(i18n.T("选择空间图标"))
 			if f.id != "" {
 				panel.AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).Margin(12, 0, 0, 0)
@@ -184,7 +183,7 @@ func (a *App) iconPicker(c *ui.Context, f *spaceForm, anchor ui.Element) {
 					tail.MoveTo(x-7, r.Y+1)
 					tail.LineTo(x, r.Y-6)
 					tail.LineTo(x+7, r.Y+1)
-					p.FillPath(&tail, fill)
+					p.FillPath(&tail, chrome.Surface(t.Dark))
 				})
 			}
 		})

@@ -599,7 +599,7 @@ func renderColumnHeaderCell(
 			colHandle.Children(func() {
 				ui.Icon(c, iconMoreHoriz).FontSize(11).TextColor(be.primaryFg)
 			})
-			colHandle.PopoverMenuButton(buildColMenu, ui.PopoverMenuButtonOptions{Open: &colOpen})
+			chrome.Menu(c, colHandle, buildColMenu, ui.PopoverMenuButtonOptions{Open: &colOpen})
 			if colOpen {
 				st.TableColMenuPropID = prop.ID
 				st.TableColMenuOpen = true
@@ -947,7 +947,7 @@ func renderRecordRow(
 					rowHandle.Children(func() {
 						ui.Icon(c, iconMoreVert).FontSize(11).TextColor(be.primaryFg)
 					})
-					rowHandle.PopoverMenuButton(buildRowMenu, ui.PopoverMenuButtonOptions{Open: &rowOpen})
+					chrome.Menu(c, rowHandle, buildRowMenu, ui.PopoverMenuButtonOptions{Open: &rowOpen})
 					if rowOpen {
 						st.TableRowMenuRecordID = rec.ID
 						st.TableRowMenuOpen = true
@@ -1085,7 +1085,7 @@ func renderAggFooterCell(
 			ui.Text(c, i18n.T("计算")).FontSize(11.5).TextColor(be.metaInk).SingleLine()
 		}
 	})
-	cell.PopoverMenuButton(func(m *ui.Menu) {
+	chrome.Menu(c, cell, func(m *ui.Menu) {
 		for _, agg := range aggregationsForType(prop.Type) {
 			cand := agg
 			if m.Item(aggregationLabel(cand)).Checked(curAgg == cand || (cand == database.AggNone && curAgg == "")).Chosen() {

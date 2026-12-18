@@ -251,7 +251,7 @@ func (ob *qaState) oneBotSlashPanel(c *ui.Context, s *qaSession) {
 	if len(matched) == 0 {
 		return
 	}
-	ui.Column(c.Key("qa-slash-panel")).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).Padding(8).Gap(2).Children(func() {
+	chrome.DropdownPanel(ui.Column(c.Key("qa-slash-panel")), t).Radius(controlRadius).Padding(8).Gap(2).Children(func() {
 		ui.Row(c).Padding(2, 6, 4, 6).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T("快捷指令")).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Grow(1)
 			if qaQuietIconAction(c, "slash-close", iconX, i18n.T("关闭"), i18n.T("关闭"), false, false).Clicked() {
@@ -305,7 +305,7 @@ func (ob *qaState) oneBotMentionPanel(c *ui.Context) {
 		ob.mentionOpen = false
 		ob.focusInput = true
 	}
-	ui.Column(c.Key("qa-mention-panel")).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).Padding(8).Gap(6).Children(func() {
+	chrome.DropdownPanel(ui.Column(c.Key("qa-mention-panel")), t).Radius(controlRadius).Padding(8).Gap(6).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Row(c.Key("mention-tabs")).Gap(2).Padding(2).Radius(controlRadius).Background(t.Text.Alpha(0.05)).AlignItems(ui.Center).Children(func() {
 				for i, lbl := range tabLabels {

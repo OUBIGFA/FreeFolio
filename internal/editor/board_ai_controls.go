@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -266,7 +267,7 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
 		})
 		sel.Popup(func(panel ui.Element) {
-			panel.Padding(4).Gap(4).Background(ins.cardBg).Border(1, st.border).Radius(12).Shadow(0, 8, 24, 0, floatShadow(ins.dark)).MinWidth(180).MaxHeight(320)
+			panel.Background(chrome.Surface(st.dark)).Border(1, st.border).Padding(4).Gap(4).Radius(12).MinWidth(180).MaxHeight(320)
 			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 				for i, val := range values {
 					itemText := val

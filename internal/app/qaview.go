@@ -538,7 +538,7 @@ func (ob *qaState) qaTurnFooter(c *ui.Context, spaceID string, s *qaSession, tur
 				}
 			}
 			more := qaQuietIconAction(c, "more", iconEllipsis, i18n.T("更多操作"), i18n.T("更多操作"), false, false)
-			more.Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+			chrome.Menu(c, more.Role(ui.RoleMenuButton), func(m *ui.Menu) {
 				if turn.answer != "" {
 					if m.Item(i18n.T("复制纯文本")).Chosen() {
 						ob.copyQAText(c, fmt.Sprintf("acopy-%p", turn), qaPlainCopyText(turn.answer))

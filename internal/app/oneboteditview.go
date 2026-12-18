@@ -50,7 +50,7 @@ func (ob *qaState) oneBotScopeView(c *ui.Context) {
 			n = 1
 		}
 		value := fmt.Sprint(n)
-		ui.Combobox(c.Key("count"), &value, []string{"1", "2", "3", "4", "5"}).Width(70)
+		chrome.Combobox(c.Key("count"), &value, []string{"1", "2", "3", "4", "5"}, 70, "")
 		fmt.Sscan(value, &ob.editCount)
 		if chrome.Button(c.Key("three"), i18n.T("提供三个方案")).Clicked() {
 			ob.editCount = 3

@@ -742,7 +742,7 @@ func (e *Editor) annotationPanel(c *ui.Context, x, y float32) {
 		color = e.lastAnnotationColor
 	}
 	panel := ui.Column(c.Key("annotation-panel")).Absolute().Left(x).Top(y).Width(annotationPanelWidth).Padding(8, 16, 20, 16)
-	e.popover(c, panel).Children(func() {
+	menuPanel(c, panel).Children(func() {
 		title(i18n.T("手绘标注"))
 		ui.Column(c).Gap(8).Children(func() {
 			for row := 0; row < len(annotationLooks); row += 3 {

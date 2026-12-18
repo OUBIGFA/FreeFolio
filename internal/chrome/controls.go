@@ -15,18 +15,6 @@ func PrimaryButton(c *ui.Context, label string) ui.Element {
 	return compact(c, ui.PrimaryButton(c, label)).PaddingX(12)
 }
 
-func Select(c *ui.Context, selected *string, options []string) ui.Element {
-	return compact(c, ui.Select(c, selected, options)).MinWidth(0)
-}
-
-func MenuButton(c *ui.Context, label string, build func(*ui.Menu)) ui.Element {
-	return compact(c, ui.MenuButton(c, label, build))
-}
-
-func PopoverMenuButton(c *ui.Context, label string, build func(*ui.Menu), options ...ui.PopoverMenuButtonOptions) ui.Element {
-	return compact(c, ui.PopoverMenuButton(c, label, build, options...))
-}
-
 func TextInput(c *ui.Context, value *string) ui.Element {
 	return compact(c, ui.TextInput(c, value)).PaddingX(8)
 }

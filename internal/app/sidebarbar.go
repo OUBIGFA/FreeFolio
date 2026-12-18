@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -454,9 +455,8 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w fl
 		if up {
 			at, self = ui.AnchorTopLeft, ui.AnchorBottomLeft
 		}
-		panel := ui.Column(c.Key(key)).AttachTo(anchor, at, self).Margin(6, 0, 6, 0).Width(w).
-			Radius(12).Background(a.look.opaqueTop()).Border(1, t.Border.Alpha(0.5)).
-			Shadow(0, 8, 24, 0, floatShadow(t)).Clip().Role(ui.RoleDialog).Label(label)
+		panel := chrome.DropdownPanel(ui.Column(c.Key(key)), t).AttachTo(anchor, at, self).Margin(6, 0, 6, 0).Width(w).
+			Radius(12).Clip().Role(ui.RoleDialog).Label(label)
 		if resizableH {
 			panel.Height(panelH)
 		}
@@ -810,7 +810,7 @@ func (a *App) barFileArea(c *ui.Context, activeSpace *space.Space, items []barFi
 				}
 				ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted).Shrink(0)
 			})
-			picker.PopoverMenuButton(func(m *ui.Menu) {
+			chrome.Menu(c, picker, func(m *ui.Menu) {
 				hasFav, hasPin := false, false
 				for _, item := range items {
 					if item.favorite {

@@ -290,10 +290,11 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 					s.host.openSettings(tabGit)
 				}
 				ui.Spacer(c)
-				chrome.PrimaryButton(c.Key("document-sync-now"), "").Label(i18n.T("立即同步")).Role(ui.RoleMenuButton).Children(func() {
+				syncNow := chrome.PrimaryButton(c.Key("document-sync-now"), "").Label(i18n.T("立即同步")).Role(ui.RoleMenuButton).Children(func() {
 					ui.Text(c, i18n.T("立即同步")).SingleLine()
 					ui.Icon(c, iconChevronDown).FontSize(13)
-				}).Menu(s.host.sidebarSyncMenu)
+				})
+				chrome.Menu(c, syncNow, s.host.sidebarSyncMenu)
 			})
 		})
 	})

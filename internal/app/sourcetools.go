@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/formats"
@@ -189,7 +190,7 @@ func (a *App) sourceToolsButton(c *ui.Context, d *document) {
 	if d.srcFile == nil || d.ed.Locked {
 		return
 	}
-	iconButton(c, "format-tools", iconTools, i18n.T("文本工具"), i18n.T("文本工具"), false).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+	chrome.Menu(c, iconButton(c, "format-tools", iconTools, i18n.T("文本工具"), i18n.T("文本工具"), false).Role(ui.RoleMenuButton), func(m *ui.Menu) {
 		for _, tool := range formatTools(d.rel) {
 			if m.Item(i18n.T(tool.label)).Chosen() {
 				a.runSourceTool(d, tool)

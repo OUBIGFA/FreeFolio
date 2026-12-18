@@ -264,7 +264,7 @@ func (e *Editor) wikiMenu(c *ui.Context, surface ui.Element) {
 	x, y, maxH := placeMenu(anchor, width, height, 4, windowW, windowH)
 	ui.Overlay(c, func() {
 		menu := ui.Column(c.Key("wiki-menu")).Absolute().Left(x).Top(y).Width(width).Padding(4)
-		e.popover(c, menu).Children(func() {
+		menuPanel(c, menu).Children(func() {
 			ui.Text(c, i18n.T("链接到文档")).FontSize(12).TextColor(e.page.Caption).Padding(12, 20, 4, 20).AlignSelf(ui.Start)
 			ui.Scroll(c.Key("wiki-scroll")).MaxHeight(min(8*rowH+10, max(rowH, maxH-30))).TrackScroll(&w.scroll).Children(func() {
 				topAnchor := ui.Box(c.Key("wiki-top")).Height(0)

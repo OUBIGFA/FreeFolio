@@ -72,7 +72,7 @@ func colorRulesPopover(
 										ui.Box(c).Size(9, 9).Radius(8).Background(StatusDotColor(pal.Dark, cur.Color)).Shrink(0)
 										ui.Text(c, colorLabel(cur.Color)).FontSize(11.5).TextColor(pal.Text).SingleLine()
 									})
-									cBtn.PopoverMenuButton(func(m *ui.Menu) {
+									chrome.Menu(c, cBtn, func(m *ui.Menu) {
 										for _, cn := range database.OptionColors {
 											if cn == "default" {
 												continue
@@ -89,7 +89,7 @@ func colorRulesPopover(
 
 									// Property picker.
 									pBtn := chrome.Button(c.Key("prop"), prop.Name).Height(26).Padding(0, 12)
-									pBtn.PopoverMenuButton(func(m *ui.Menu) {
+									chrome.Menu(c, pBtn, func(m *ui.Menu) {
 										for _, p := range db.Properties {
 											cand := p
 											if m.Item(cand.Name).Checked(cand.ID == prop.ID).Chosen() {
@@ -118,7 +118,7 @@ func colorRulesPopover(
 										}
 									}
 									opBtn := chrome.Button(c.Key("op"), filterOpLabel(r.Op)).Height(26).Padding(0, 12)
-									opBtn.PopoverMenuButton(func(m *ui.Menu) {
+									chrome.Menu(c, opBtn, func(m *ui.Menu) {
 										for _, cand := range ops {
 											co := cand
 											if m.Item(filterOpLabel(co)).Checked(r.Op == co).Chosen() {

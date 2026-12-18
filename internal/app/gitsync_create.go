@@ -190,7 +190,7 @@ func (gs *gitUIState) gitCreateRepositoryView(c *ui.Context, id string, repo git
 					label = account.Login
 				}
 			}
-			chrome.PopoverMenuButton(c.Key("pick"), label, func(m *ui.Menu) {
+			chrome.MenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 				for _, account := range gs.accounts {
 					if m.Item(account.Login).Checked(account.ID == cfg.Account).Chosen() {
 						cfg.Account = account.ID

@@ -29,7 +29,7 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 	busy := sess != nil && sess.running()
 	renaming := sess != nil && ob.isRenamingConversation(sess.id)
 	alreadyCleared := !hasTurns || sess.turns[len(sess.turns)-1].contextBreakAfter
-	iconButton(c, "onebot-menu", iconEllipsis, i18n.T("OneBot 菜单"), i18n.T("更多"), false).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+	chrome.Menu(c, iconButton(c, "onebot-menu", iconEllipsis, i18n.T("OneBot 菜单"), i18n.T("更多"), false).Role(ui.RoleMenuButton), func(m *ui.Menu) {
 		p := ob.host.preferences()
 		m.Submenu(i18n.T("回答字号"), func(sub *ui.Menu) {
 			for _, size := range []int{12, 14, 16, 18, 20, 24} {
@@ -343,7 +343,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				in.Focus()
 			}
 			ui.Row(c.Key("composer-toolbar")).Gap(4).AlignItems(ui.Center).Children(func() {
-				iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(26, 26).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+				chrome.Menu(c, iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(26, 26).Role(ui.RoleMenuButton), func(m *ui.Menu) {
 					if m.Item(i18n.T("添加附件")).Chosen() {
 						ob.pickOneBotAttachments()
 					}
@@ -551,9 +551,8 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 	winW, _ := c.Size()
 	ui.Overlay(c.Key("onebot-model-overlay"), func() {
 		ui.PopoverBase(c.Key("onebot-model-popover"), b, &ob.modelPickerOpen, func(card ui.Element) {
-			card.AttachTo(b, ui.AnchorTopLeft, ui.AnchorBottomLeft).Margin(0, 0, 8, 0).
+			chrome.DropdownPanel(card, t).AttachTo(b, ui.AnchorTopLeft, ui.AnchorBottomLeft).Margin(0, 0, 8, 0).
 				Width(min(312, max(240, winW-24))).MaxHeight(380).Padding(12).Gap(8).Radius(12).
-				Background(t.Surface).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t)).
 				Role(ui.RoleDialog).Label(i18n.T("选择模型"))
 			card.Children(func() {
 				totalModels := 0
@@ -863,7 +862,7 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 						}
 					}
 				}
-				iconButton(c, "more", iconEllipsis, i18n.T("修改操作"), i18n.T("更多"), false).Size(26, 26).Role(ui.RoleMenuButton).Menu(func(m *ui.Menu) {
+				chrome.Menu(c, iconButton(c, "more", iconEllipsis, i18n.T("修改操作"), i18n.T("更多"), false).Size(26, 26).Role(ui.RoleMenuButton), func(m *ui.Menu) {
 					if m.Item(i18n.T("继续调整方案")).Chosen() {
 						ob.editTask = task
 						ob.editMode = true
@@ -950,7 +949,7 @@ func (ob *qaState) reasoningMenu(c *ui.Context) {
 		ui.Text(c, label).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
 		ui.Icon(c, iconChevronDown).FontSize(10).TextColor(c.Theme().TextMuted)
 	})
-	b.Menu(func(m *ui.Menu) {
+	chrome.Menu(c, b, func(m *ui.Menu) {
 		for _, v := range levels {
 			if m.Item(reasoningLabel(v)).Radio(current == v).Chosen() {
 				conn.Parameters.Reasoning = v

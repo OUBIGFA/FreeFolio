@@ -124,7 +124,7 @@ func (e *Editor) actionButtons(c *ui.Context) {
 // block offers. What the selection bar or a shortcut already does (bold
 // and the other marks, undo and redo) is not repeated here.
 func (e *Editor) moreMenu(c *ui.Context, leaf document.Leaf) {
-	toolButton(c, "more", iconFormat, i18n.T("更多格式"), false).Menu(e.FormattingMenu)
+	chrome.Menu(c, toolButton(c, "more", iconFormat, i18n.T("更多格式"), false), e.FormattingMenu)
 }
 
 // FormattingMenu exposes the same caret actions in compact host menus.
@@ -536,7 +536,10 @@ func (e *Editor) watchSlash() {
 func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 	t := c.Theme()
 	e.slashMenu(c, surface)
-	e.selectionBar(c, surface, o)
+	// Keep the selection controls mounted while a dropdown takes keyboard focus.
+	showSelection := e.focused || e.toolbarMenuOpen
+	e.toolbarMenuOpen = false
+	e.selectionBar(c, surface, o, showSelection)
 	e.markBar(c, surface)
 	if e.colorOpen && e.colorID != "" {
 		bounds := e.surfaceBounds(surface)
@@ -550,7 +553,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 		x, y, maxH := placeMenu(anchor, 230, 220, 6, windowW, windowH)
 		ui.Overlay(c, func() {
 			panel := ui.Column(c.Key("callout-colors")).Absolute().Left(x).Top(y).Width(230)
-			e.popover(c, panel).Children(func() {
+			menuPanel(c, panel).Children(func() {
 				ui.Scroll(c.Key("callout-colors-scroll")).MaxHeight(max(72, maxH-2)).Children(func() {
 					ui.Column(c).Padding(16).Gap(8).Children(func() {
 						ui.Text(c, i18n.T("高亮块颜色")).FontSize(12).TextColor(t.Text)
@@ -577,8 +580,8 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 			current = b.Language
 		}
 		ui.Overlay(c, func() {
-			ui.Column(c.Key("code-languages")).Absolute().Left(x).Top(y).Width(180).
-				Padding(8).Radius(12).Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t.Dark)).KeepFocus().Children(func() {
+			chrome.DropdownPanel(ui.Column(c.Key("code-languages")), t).Absolute().Left(x).Top(y).Width(180).
+				Padding(8).Radius(12).KeepFocus().Children(func() {
 				search := chrome.TextInput(c.Key("lang-search"), &e.langSearch).Placeholder(i18n.T("搜索代码语言")).Height(28).FontSize(13)
 				if e.langFocus {
 					search.Focus()
@@ -624,7 +627,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 	}
 	e.calculation(c, surface)
 	e.blockMenu(c, surface)
-	e.tableToolbar(c, surface)
+	e.tableToolbar(c, surface, showSelection)
 	e.linkPopover(c, surface)
 }
 
@@ -807,7 +810,7 @@ func (e *Editor) wordButton(c *ui.Context, maxWidth, height float32) {
 			}
 		})
 	})
-	b.Menu(func(m *ui.Menu) {
+	chrome.Menu(c, b, func(m *ui.Menu) {
 		e.sync()
 		m.Item(fmt.Sprintf(i18n.T("约 %d 分钟读完"), e.readingMinutes())).Disabled(true)
 		if goal > 0 {

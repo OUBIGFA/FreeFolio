@@ -108,7 +108,7 @@ func renderRelationConfigSection(
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("目标数据库")).FontSize(12.5).TextColor(pal.Text)
 		tb := chrome.Button(c.Key("cfg-rel-target"), targetLbl).Height(28).Padding(0, 16)
-		tb.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, tb, func(m *ui.Menu) {
 			if m.Item(i18n.T("当前数据库（自关联）")).Checked(cfg.TargetDB == "").Chosen() {
 				next := prop.Clone()
 				if next.Relation == nil {
@@ -212,7 +212,7 @@ func renderRollupConfigSection(
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("关联属性")).FontSize(12.5).TextColor(pal.Text)
 		rb := chrome.Button(c.Key("cfg-ro-rel"), relName).Height(28).Padding(0, 16)
-		rb.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, rb, func(m *ui.Menu) {
 			if len(relProps) == 0 {
 				m.Item(i18n.T("暂无关联属性")).Disabled(true)
 				return
@@ -254,7 +254,7 @@ func renderRollupConfigSection(
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("目标属性")).FontSize(12.5).TextColor(pal.Text)
 		tb := chrome.Button(c.Key("cfg-ro-tgt"), targetName).Height(28).Padding(0, 16)
-		tb.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, tb, func(m *ui.Menu) {
 			if len(targetProps) == 0 {
 				m.Item(i18n.T("请先配置关联属性")).Disabled(true)
 				return
@@ -295,7 +295,7 @@ func renderRollupConfigSection(
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("计算方式")).FontSize(12.5).TextColor(pal.Text)
 		ab := chrome.Button(c.Key("cfg-ro-agg"), aggregationLabel(rcfg.Calculate)).Height(28).Padding(0, 16)
-		ab.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, ab, func(m *ui.Menu) {
 			for _, agg := range rollupAggs {
 				cand := agg
 				if m.Item(aggregationLabel(cand)).Checked(cand == rcfg.Calculate).Chosen() {
@@ -419,7 +419,7 @@ func renderNumberFormatSection(
 	ui.Row(c).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 		ui.Text(c, i18n.T("数字格式")).FontSize(12.5).TextColor(pal.Text)
 		fb := chrome.Button(c.Key("cfg-num-fmt"), fmtLabel).Height(26).Padding(0, 12)
-		fb.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, fb, func(m *ui.Menu) {
 			for _, f := range formats {
 				cand := f
 				if m.Item(cand.label).Checked(nc.Format == cand.id).Chosen() {

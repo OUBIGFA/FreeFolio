@@ -143,6 +143,7 @@ type Editor struct {
 	menuID                                         string
 	menuSub                                        string
 	menuScroll                                     ui.ScrollState
+	toolbarMenuOpen                                bool
 	tableSel                                       tableSelection
 	cellFillOpen, cellFillOpened                   bool
 	foldButtons                                    []foldButton
@@ -3053,6 +3054,7 @@ func (e *Editor) blur() {
 	e.wiki.open = false
 	e.complete.open = false
 	e.menuOpen, e.menuID, e.menuSub = false, "", ""
+	e.toolbarMenuOpen = false
 	e.colorOpen, e.langOpen = false, false
 	e.linkOpen = false
 	e.markPop = markPopover{}

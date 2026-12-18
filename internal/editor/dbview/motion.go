@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -476,21 +477,14 @@ func applyCardHoverLift(el ui.Element, hovered, dragging bool) {
 	el.TransformOrigin(0.5, 0.5).AnimatePose(pose, dbSpringSnappy)
 }
 
-// applyPopoverMotion styles a popover container with crisp Arc/macOS glass
-// geometry and spring-eased enter/exit motion.
-func applyPopoverMotion(panel ui.Element, pal Palette) ui.Element {
-	return panel.Radius(12).Background(pal.PopoverBg).Border(1, pal.PopoverBorder).
-		Shadow(0, 12, 32, -4, pal.PopoverShadow).Transition(dbPopoverMotion)
-}
-
-// styledPopover renders an anchored popover panel with consistent Arc/Zen
-// glass styling and spring enter/exit motion.
+// styledPopover shares the dropdown surface and keeps the database transition.
 func styledPopover(c *ui.Context, key string, anchor ui.Element, open *bool, pal Palette, fn func()) ui.Element {
 	if open == nil || !*open {
 		return ui.Element{}
 	}
 	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
-		applyPopoverMotion(panel, pal).Margin(8, 0, 0, 0).Padding(8).Children(fn)
+		panel.Radius(12).Background(chrome.Surface(pal.Dark)).Border(1, pal.PopoverBorder).
+			Transition(dbPopoverMotion).Margin(8, 0, 0, 0).Padding(8).Children(fn)
 	})
 }
 

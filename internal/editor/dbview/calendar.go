@@ -263,7 +263,7 @@ func renderCalendarBindingBar(
 	ui.Row(c.Key("cal-bind-bar")).Height(34).Padding(0, 24).Gap(12).AlignItems(ui.Center).
 		Background(barBg).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.55)).Children(func() {
 		dateBtn := renderFieldBindingPill(c, "cal-bind-date", i18n.T("日期字段"), dateProp.Name, usingBuiltinDate && !explicitBuiltin, pal)
-		dateBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, dateBtn, func(m *ui.Menu) {
 			appendDatePropMenuItems(m, db, curDateID, false, opts.ReadOnly, func(propID string) {
 				vc := view.Clone()
 				ensureCalendarConfig(&vc, db).DatePropID = propID
@@ -274,7 +274,7 @@ func renderCalendarBindingBar(
 		})
 
 		colorBtn := renderFieldBindingPill(c, "cal-bind-color", i18n.T("分类着色"), colorName, catProp == nil, pal)
-		colorBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, colorBtn, func(m *ui.Menu) {
 			appendColorPropMenuItems(m, db, catProp, ccfg.ColorPropID, i18n.T("不按分类着色"), opts.ReadOnly, func(propID string) {
 				vc := view.Clone()
 				ensureCalendarConfig(&vc, db).ColorPropID = propID
@@ -689,7 +689,7 @@ func renderCalendarHeader(
 			*jump = !*jump
 		}
 		ui.PopoverBase(c.Key("choose-period"), heading, jump, func(panel ui.Element) {
-			panel.Padding(8).Radius(8).Background(pal.Paper).Border(1, pal.Border)
+			chrome.DropdownPanel(panel, c.Theme()).Padding(8).Radius(8)
 			if dateinput.YearMonth(c.Key("period"), &st.CalendarCursor) {
 				d := st.CalendarCursor
 				st.CalendarMiniMonth = time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, loc)

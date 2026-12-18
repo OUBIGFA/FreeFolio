@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -229,7 +230,7 @@ func renderChartSubToolbar(
 			ui.Text(c, i18n.T("X 轴")+": "+xLabel).FontSize(12).TextColor(pal.Text).SingleLine()
 			ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
 		})
-		xBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, xBtn, func(m *ui.Menu) {
 			for _, p := range db.Properties {
 				cand := p
 				if m.Item(cand.Name).Checked(cand.ID == cfg.XPropID).Chosen() {
@@ -254,7 +255,7 @@ func renderChartSubToolbar(
 			ui.Text(c, i18n.T("Y 轴")+": "+yLabel).FontSize(12).TextColor(pal.Text).SingleLine()
 			ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
 		})
-		yBtn.PopoverMenuButton(func(m *ui.Menu) {
+		chrome.Menu(c, yBtn, func(m *ui.Menu) {
 			if m.Item(i18n.T("记录数")).Checked(cfg.YMode != "prop").Chosen() {
 				vc := view.Clone()
 				ensureChartConfig(&vc, db).YMode = "count"

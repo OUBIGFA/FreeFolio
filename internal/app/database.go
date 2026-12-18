@@ -1802,7 +1802,7 @@ func (df *databaseFeature) databaseViewTree(c *ui.Context, sp *space.Space, n *v
 				ui.Icon(c, iconPlus).FontSize(12).TextColor(t.TextMuted)
 				ui.Text(c, i18n.T("新建视图")).FontSize(12).TextColor(t.TextMuted).SingleLine()
 			})
-			addRow.PopoverMenuButton(func(m *ui.Menu) {
+			chrome.Menu(c, addRow, func(m *ui.Menu) {
 				for _, spec := range dbview.EnabledViewSpecs() {
 					vt := spec.Type
 					if m.Item(spec.Label()).Chosen() {

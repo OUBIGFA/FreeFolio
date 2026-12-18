@@ -530,7 +530,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 			if (p.Type == database.PropStatus || p.Type == database.PropSelect) && len(p.Options) > 0 {
 				prop := p
 				btn := chrome.Button(c.Key("bulk-set-"+prop.ID), i18n.T("设置")+prop.Name).Height(24).Padding(0, 12)
-				btn.PopoverMenuButton(func(m *ui.Menu) {
+				chrome.Menu(c, btn, func(m *ui.Menu) {
 					for _, opt := range prop.Options {
 						optName := opt.Name
 						if m.Item(optName).Chosen() {

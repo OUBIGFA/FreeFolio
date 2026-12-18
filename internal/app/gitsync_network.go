@@ -84,7 +84,7 @@ func (gs *gitUIState) gitNetworkSettings(c *ui.Context, locked bool) {
 			}
 		}
 		settingDetailRow(c, "mode", i18n.T("连接方式"), "", func() {
-			chrome.PopoverMenuButton(c.Key("choose"), labels[at], func(menu *ui.Menu) {
+			chrome.MenuButton(c.Key("choose"), labels[at], func(menu *ui.Menu) {
 				for i, label := range labels {
 					if menu.Item(label).Checked(i == at).Chosen() {
 						gs.proxyDraft.Mode = modes[i]

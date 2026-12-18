@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo/ui"
@@ -22,7 +23,6 @@ func hexOf(c ui.Color) string {
 // header). Closing it commits an existing space; a new draft keeps its
 // preview until the space is created or canceled.
 func (a *App) themeCard(c *ui.Context, f *spaceForm, anchor ui.Element) {
-	t := c.Theme()
 	ui.Overlay(c, func() {
 		pop := ui.PopoverBase(c.Key("theme-card"), anchor, &f.cardOpen, func(card ui.Element) {
 			from, to := ui.AnchorTopLeft, ui.AnchorTopRight
@@ -34,8 +34,8 @@ func (a *App) themeCard(c *ui.Context, f *spaceForm, anchor ui.Element) {
 			} else {
 				card.AttachTo(anchor, from, to).MarginEnd(20)
 			}
-			card.Width(editorCardW).Radius(panelRadius).Padding(20).Gap(16).
-				Background(t.Background).Border(1, t.Border).Shadow(0, 8, 24, 0, floatShadow(t)).
+			t := c.Theme()
+			chrome.DropdownPanel(card, t).Width(editorCardW).Radius(panelRadius).Padding(20).Gap(16).
 				Role(ui.RoleDialog).Label(i18n.T("空间主题"))
 			a.tourMark("theme-card", card)
 			card.Children(func() {

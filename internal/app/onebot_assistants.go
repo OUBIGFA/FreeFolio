@@ -148,7 +148,7 @@ func (ob *qaState) assistantSelector(c *ui.Context, s *qaSession) {
 		ui.Text(c, name).FontSize(13.5).FontWeight(600).SingleLine().MinWidth(0)
 		ui.Icon(c, iconChevronDown).FontSize(10)
 	})
-	b.PopoverMenuButton(func(m *ui.Menu) {
+	chrome.Menu(c, b, func(m *ui.Menu) {
 		selectID := func(id string) {
 			s.assistantID = id
 			if len(s.turns) > 0 {

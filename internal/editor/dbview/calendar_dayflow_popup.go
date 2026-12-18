@@ -127,7 +127,7 @@ func renderCalendarEventDetailPopover(
 							ui.Box(c).Size(14, 14).Radius(8).Background(evCol.line)
 							ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 						})
-						swBtn.PopoverMenuButton(func(m *ui.Menu) {
+						chrome.Menu(c, swBtn, func(m *ui.Menu) {
 							for _, opt := range catProp.Options {
 								cand := opt
 								if m.Item(cand.Name).Checked(ev.category == cand.Name).Chosen() {
@@ -335,7 +335,7 @@ func renderDayflowInlineDateTimePicker(
 	}
 
 	ui.Column(c.Key("cdp-picker")).Padding(16).Radius(12).Gap(12).
-		Background(pal.Paper).Border(1, pal.BorderStrong).Shadow(0, 8, 24, 0, pal.ShadowEdge).Children(func() {
+		Background(chrome.Surface(pal.Dark)).Border(1, pal.BorderStrong).Children(func() {
 		ui.Row(c).Gap(16).AlignItems(ui.Stretch).Children(func() {
 			// The month arrows flank direct year and month selection.
 			ui.Column(c.Key("cdp-cal")).Grow(1).MinWidth(0).Gap(8).Children(func() {

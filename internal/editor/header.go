@@ -301,7 +301,7 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 			x := bounds.X + h.iconRect.X
 			y := bounds.Y + h.iconRect.Y + h.iconRect.H + 6
 			panel := ui.Column(c.Key("page-icons")).Absolute().Left(x).Top(y).Width(iconPickerW).Padding(16).Gap(12)
-			e.popover(c, panel).Children(func() {
+			menuPanel(c, panel).Children(func() {
 				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("页面图标")).FontSize(12).TextColor(t.Text).Grow(1)
 					if e.headerButton(c, "icon-remove", iconTrash, i18n.T("移除图标"), false).Clicked() {
@@ -335,7 +335,7 @@ func (e *Editor) headerPopups(c *ui.Context, surface ui.Element) {
 			x := bounds.X + bounds.W - e.rightPadding - coverPickerW
 			y := bounds.Y + h.coverRect.H - e.Scroll.Y + 2
 			panel := ui.Column(c.Key("page-covers")).Absolute().Left(max(8, x)).Top(y).Width(coverPickerW).Padding(16).Gap(16)
-			e.popover(c, panel).Children(func() {
+			menuPanel(c, panel).Children(func() {
 				ui.Text(c, i18n.T("封面")).FontSize(12).TextColor(t.Text)
 				ui.Row(c).Gap(12).Wrap().Children(func() {
 					for _, name := range document.CoverGradients {
