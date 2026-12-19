@@ -357,7 +357,11 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 			a.prefs.SidebarWidth = 0
 		}
 		if a.floatingSidebarVisible() && !onLeft {
-			a.floatEdit().X -= a.sidebarW() - old
+			f := a.floatEdit()
+			f.X -= a.sidebarW() - old
+			if a.floatWin[0] > 0 && a.floatWin[1] > 0 {
+				*f = a.placeFloating(*f, a.floatWin[0], a.floatWin[1])
+			}
 		}
 	}
 	dx, _, held := h.Dragged()
@@ -425,7 +429,7 @@ func (a *App) resizerTip(c *ui.Context, h ui.Element, hint string) {
 		tip.MaxWidth(320).Padding(8, 12).Radius(controlRadius).
 			Background(fill).TextColor(text).FontSize(t.FontSize - 1)
 		tip.Children(func() { ui.Text(c, hint) })
-		if a.prefs.SidebarLeft {
+		if a.sidebarOnLeft() {
 			tip.AttachTo(h, ui.AnchorRight, ui.AnchorLeft).MarginStart(8)
 		} else {
 			tip.AttachTo(h, ui.AnchorLeft, ui.AnchorRight).MarginEnd(8)

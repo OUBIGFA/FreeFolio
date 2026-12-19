@@ -31,20 +31,25 @@ func (a *App) folded() bool {
 	return a.sidebarHidden || a.narrow && !a.narrowShown && !a.sidebarHorizontal()
 }
 
+func (a *App) setSidebarFolded(folded bool) {
+	a.sidebarHidden = folded
+	if a.prefs != nil && a.prefs.SidebarFolded != folded {
+		a.prefs.SidebarFolded = folded
+		a.savePrefs()
+	}
+}
+
 func (a *App) toggleSidebar() {
 	a.finishSpaceEdit()
 	if a.narrow && !a.sidebarHorizontal() {
 		if a.folded() {
-			a.sidebarHidden, a.narrowShown = false, true
+			a.setSidebarFolded(false)
+			a.narrowShown = true
 		} else {
 			a.narrowShown = false
 		}
 	} else {
-		a.sidebarHidden = !a.sidebarHidden
-		if a.prefs != nil {
-			a.prefs.SidebarFolded = a.sidebarHidden
-			a.savePrefs()
-		}
+		a.setSidebarFolded(!a.sidebarHidden)
 	}
 	a.peek = false
 	a.peekLeave = time.Time{}

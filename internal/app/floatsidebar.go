@@ -400,7 +400,13 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 				}
 				clamped := min(availH, max(barPanelMinHeight, a.barDragH))
 				a.prefs.SidebarBarHeight = clamped
+				if up {
+					top := max(6, y+panelH-clamped)
+					panel.Top(top)
+					a.floatShown.Y = top
+				}
 				panel.Height(clamped)
+				a.floatShown.Height = clamped
 			} else if a.barResizing {
 				a.barResizing = false
 				a.savePrefs()

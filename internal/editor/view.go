@@ -1328,7 +1328,7 @@ func (e *Editor) layout(o Options) {
 		e.cacheRevision = e.Revision()
 		return
 	}
-	if e.propsFolded && e.width != o.Width {
+	if e.propsFolded && (e.width != o.Width || !pageSame) {
 		e.propsEdit.height = 0
 	}
 	if e.cacheTheme != *o.Theme || !pageSame {

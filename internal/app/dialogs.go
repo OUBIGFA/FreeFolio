@@ -91,7 +91,7 @@ func (a *App) finishSpaceEdit() {
 
 // revealSidebar docks the sidebar, where the space form is.
 func (a *App) revealSidebar() {
-	a.sidebarHidden = false
+	a.setSidebarFolded(false)
 	a.narrowShown = true
 	a.focus = false
 	if a.trashView.open {

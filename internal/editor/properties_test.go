@@ -462,3 +462,26 @@ func TestRelayoutHeaderMatchesFullLayout(t *testing.T) {
 		})
 	}
 }
+
+func TestFoldedPropertiesInvalidatesHeightOnPageChange(t *testing.T) {
+	e := New("---\ntags:\n  - alpha\n  - beta\nauthor: Alice\n---\n\nBody\n")
+	zoom := float32(1.0)
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		View(c, e, Options{Width: w, Theme: c.Theme(), Zoom: zoom})
+	}, 900, 600)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	tt.Advance(20 * time.Millisecond)
+	tt.Frame()
+	if e.propsEdit.height <= 0 {
+		t.Fatalf("expected measured properties height, got %v", e.propsEdit.height)
+	}
+	e.propsFolded = true
+	tt.Frame()
+	zoom = 1.5
+	tt.Frame()
+	if e.propsEdit.height != 0 {
+		t.Fatalf("zoom change while folded did not invalidate cached properties height: %v", e.propsEdit.height)
+	}
+}

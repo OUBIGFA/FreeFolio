@@ -1381,3 +1381,177 @@ func TestFloatingSidebarUnifiedAndPinNoShiftOrFlicker(t *testing.T) {
 		}
 	})
 }
+
+func TestSidebarFoldStatePersistsAcrossRevealAndRestart(t *testing.T) {
+	for _, edge := range []struct{ label, value string }{{"顶部", "top"}, {"底部", "bottom"}} {
+		t.Run(edge.value, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1280, 760)
+			settle(tt)
+
+			// Fold the sidebar in left/right mode, then switch to top/bottom via
+			// the position menu (which calls revealSidebar). The revealed bar must
+			// stay expanded after restarting.
+			a.toggleSidebar()
+			settle(tt)
+			if !a.prefs.SidebarFolded {
+				t.Fatal("folding did not persist SidebarFolded")
+			}
+			if err := tt.Click("侧边栏位置"); err != nil {
+				t.Fatal(err)
+			}
+			if err := tt.ChooseMenuItem(edge.label); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if a.folded() || a.prefs.SidebarFolded {
+				t.Fatalf("switching to %s left sidebar folded: hidden=%v pref=%v", edge.value, a.sidebarHidden, a.prefs.SidebarFolded)
+			}
+			restarted, err := New(a.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if restarted.prefs.SidebarEdge != edge.value || restarted.folded() || restarted.prefs.SidebarFolded {
+				t.Fatalf("restarted %s sidebar did not stay expanded: edge=%q hidden=%v pref=%v",
+					edge.value, restarted.prefs.SidebarEdge, restarted.sidebarHidden, restarted.prefs.SidebarFolded)
+			}
+
+			// Explicitly folding the top/bottom bar persists across restart.
+			a.toggleSidebar()
+			settle(tt)
+			if !a.folded() || !a.prefs.SidebarFolded {
+				t.Fatalf("folding %s bar did not update state: hidden=%v pref=%v", edge.value, a.sidebarHidden, a.prefs.SidebarFolded)
+			}
+			foldedRestart, err := New(a.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !foldedRestart.folded() || !foldedRestart.prefs.SidebarFolded {
+				t.Fatalf("restarted %s sidebar did not remember folded choice: hidden=%v pref=%v",
+					edge.value, foldedRestart.sidebarHidden, foldedRestart.prefs.SidebarFolded)
+			}
+
+			// Revealing via search/folder navigation clears SidebarFolded too.
+			a.revealSidebar()
+			settle(tt)
+			revealedRestart, err := New(a.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if revealedRestart.folded() || revealedRestart.prefs.SidebarFolded {
+				t.Fatalf("restarted %s sidebar did not remember revealSidebar: hidden=%v pref=%v",
+					edge.value, revealedRestart.sidebarHidden, revealedRestart.prefs.SidebarFolded)
+			}
+		})
+	}
+
+	t.Run("narrow_unfold_clears_pref", func(t *testing.T) {
+		a, tt := newTestApp(t)
+		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+		tt.SetSize(1280, 760)
+		settle(tt)
+		a.toggleSidebar()
+		settle(tt)
+		if !a.prefs.SidebarFolded {
+			t.Fatal("expected folded pref before narrowing")
+		}
+		tt.SetSize(720, 600)
+		tt.Frame()
+		a.toggleSidebar()
+		tt.Frame()
+		if a.sidebarHidden || a.prefs.SidebarFolded {
+			t.Fatalf("narrow unfold did not clear SidebarFolded: hidden=%v pref=%v", a.sidebarHidden, a.prefs.SidebarFolded)
+		}
+		restarted, err := New(a.cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if restarted.folded() || restarted.prefs.SidebarFolded {
+			t.Fatalf("restarted after narrow unfold stayed folded: hidden=%v pref=%v", restarted.sidebarHidden, restarted.prefs.SidebarFolded)
+		}
+	})
+}
+
+func TestBottomBarDropdownHeightResizeKeepsBottomAnchored(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.SetSize(1400, 850)
+	a.prefs.SidebarEdge = "bottom"
+	a.prefs.NoteListHidden = true
+	a.savePrefs()
+	settle(tt)
+
+	trigger, ok := tt.Find("侧边栏")
+	if !ok {
+		t.Fatal("missing bottom sidebar dropdown trigger")
+	}
+	tt.ClickAt(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+	settle(tt)
+	dlgBefore, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+	if !ok {
+		t.Fatal("missing bottom sidebar dropdown dialog")
+	}
+	bottomBefore := dlgBefore.Bounds.Y + dlgBefore.Bounds.H
+
+	grip, ok := tt.AccessByRole(ui.RoleSplitter, "调整下拉面板高度")
+	if !ok {
+		t.Fatal("missing bar-height-resizer")
+	}
+	cx, cy := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	tt.Press(cx, cy)
+	tt.Frame()
+	tt.Move(cx, cy+80)
+	tt.Frame()
+	dlgDuring, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+	if !ok {
+		t.Fatal("bottom sidebar dropdown disappeared during height drag")
+	}
+	bottomDuring := dlgDuring.Bounds.Y + dlgDuring.Bounds.H
+	if math.Abs(float64(bottomDuring-bottomBefore)) > 1.5 {
+		t.Fatalf("bottom edge drifted during drag: before=%v during=%v bounds=%+v", bottomBefore, bottomDuring, dlgDuring.Bounds)
+	}
+	if dlgDuring.Bounds.H >= dlgBefore.Bounds.H-20 {
+		t.Fatalf("height did not shrink during downward drag: before=%v during=%v", dlgBefore.Bounds.H, dlgDuring.Bounds.H)
+	}
+	tt.Release(cx, cy+80)
+}
+
+func TestFloatingSidebarResizerDoubleClickClampsX(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.SetSize(1000, 720)
+	a.prefs.SidebarLeft = false
+	a.prefs.NoteListHidden = true
+	a.toggleSidebar()
+	settle(tt)
+	tt.Move(997, 360)
+	settle(tt)
+	if err := tt.Click("固定悬浮侧边栏"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	// Place the pinned sidebar near the left edge while note list is still on its left.
+	a.prefs.FloatingSidebar.X = 120
+	a.savePrefs()
+	tt.Frame()
+	grip, ok := tt.AccessByRole(ui.RoleSplitter, "调整侧边栏宽度")
+	if !ok {
+		t.Fatal("missing floating sidebar resizer")
+	}
+	x, y := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	for range 2 {
+		tt.Press(x, y)
+		tt.Frame()
+		tt.Release(x, y)
+		tt.Frame()
+	}
+	settle(tt)
+	saved, err := a.prefStore.Load()
+	if err != nil || saved.FloatingSidebar == nil {
+		t.Fatalf("reload prefs: %+v %v", saved, err)
+	}
+	if saved.FloatingSidebar.X < 6 {
+		t.Fatalf("floating sidebar X went out of bounds after expand: %+v", saved.FloatingSidebar)
+	}
+}
