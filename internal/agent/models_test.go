@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 )
 
@@ -63,6 +64,36 @@ func TestModelCatalogAddsNanoBanana3UntilModelsDevListsIt(t *testing.T) {
 	}
 	if models, _ := ParseCatalog([]byte(`{"openai":{"models":{}}}`), "openai"); len(models) != 0 {
 		t.Fatalf("Gemini model added to another vendor: %+v", models)
+	}
+}
+
+func TestGeminiHeliumCatalogEffortsMatchProviderOptions(t *testing.T) {
+	data := []byte("{\"google\":{\"models\":{\"gemini-helium\":{\"id\":\"gemini-helium\",\"name\":\"Gemini Helium\",\"reasoning\":true,\"reasoning_options\":[{\"type\":\"effort\",\"values\":[\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\"]}]}}}}")
+	models, err := ParseCatalog(data, "google")
+	if err != nil {
+		t.Fatalf("models.dev catalog: %+v, %v", models, err)
+	}
+	var helium ModelInfo
+	for _, model := range models {
+		if model.ID == "gemini-helium" {
+			helium = model
+		}
+	}
+	if helium.ID == "" {
+		t.Fatalf("Gemini Helium missing: %+v", models)
+	}
+	want := []string{"", "minimal", "low", "medium", "high", "xhigh"}
+	if got := ReasoningChoices(Gemini, "google", helium.ID, helium.Capabilities); !slices.Equal(got, want) {
+		t.Fatalf("catalog reasoning options: %v", got)
+	}
+	var choices []string
+	for _, parameter := range NodeParameters(Gemini, "google", "gemini-helium", Capabilities{}, Parameters{}) {
+		if parameter.Key == "text.reasoning" {
+			choices = parameter.Choices
+		}
+	}
+	if !slices.Equal(choices, want) {
+		t.Fatalf("manual model selector: %v", choices)
 	}
 }
 

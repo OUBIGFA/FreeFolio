@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 用 JavaScript 建模 | [Three.js](https://github.com/mrdoob/three.js) | 脚本、文本、图片或参考模型 → GLB、OBJ、STL |
 | 参数化建模和路径追踪 | [Bob](bob-3d.md) | `.pipe` 脚本或建模说明 → 模型、可选 PNG 或 GIF |
+| 参数化 CAD 建模 | Sculta | 建模要求、参考图或 3D 模型 → 网格、STEP、3MF、PNG 和 SVG |
 | 重排模型网格 | [openclare 或 AutoRemesher](retopology.md) | 连接 3D 模型 → 新 OBJ |
 | 查看模型 | 原生预览、可选 [F3D](https://github.com/f3d-app/f3d) | 旋转、平移、检查拓扑、导出当前画面或原文件 |
 
@@ -30,6 +31,16 @@ scene.add(model)
 ```
 
 脚本必须生成可见网格。单次执行上限 30 秒。只允许读取随包解压的模块，不开放网络、写文件、系统命令和本机库调用。依赖网页 DOM、浏览器渲染上下文、外部图片或额外解码器的示例不能直接运行。
+
+## 用 Sculta 直接建模
+
+1. 在白板中添加「Three.js 建模」节点。打开「全部设置」，把建模引擎切换为「Sculta」。
+2. 选择一个已启用的对话模型，输入尺寸、材料、零件关系和用途。可以连接参考图、文字或已有 3D 模型。
+3. 点击「运行」。FreeFolio 将 Sculta 官方语言规范和输入交给对话模型，再以官方 Sculta CLI 执行结果。CLI 在独立临时目录运行，并将导入文件限制在该目录。
+4. Sculta 默认使用严格几何检查和装配工艺检查。可以选择机械或打印规范、模型单位、完整场景、CAD 输出、渲染视角和工程图。
+5. 网格结果可在白板预览，并连接到下游节点。STEP、3MF、PNG 与 SVG 作为本次运行的其他结果保存，可从运行结果导出。
+
+Sculta 支持 Sculta-Pipe 与紧凑语法、布尔和参数化建模、网格导入、单位、场景、几何特征、间隙和截面查询、装配检查、STEP 与 3MF、静态渲染和 SVG 工程图。FreeFolio 从官方发布版按 SHA-256 校验并下载 Windows x64、Linux x64/ARM64 与 macOS x64/ARM64 程序。FreeFolio 不复制其 GPL-3.0-or-later 源码。
 
 ## 检查 3D 模型
 

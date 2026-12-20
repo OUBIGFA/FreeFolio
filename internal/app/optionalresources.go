@@ -469,7 +469,7 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 		s.cancel = nil
 	}
 	rs.setPackDownloadProgress(s, pack, download)
-	comfy := pack.Kind != "audio-moss" && pack.Kind != "asr" && pack.Kind != "threejs" && pack.Kind != "openclare"
+	comfy := pack.Kind != "audio-moss" && pack.Kind != "asr" && pack.Kind != "threejs" && pack.Kind != "sculta" && pack.Kind != "openclare"
 	mgr := rs.comfy
 	rs.host.backgroundResult(func() func() {
 		defer cancel()
@@ -979,6 +979,13 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 				rs.settingsPackRow(c, localresource.ActivePack(root, three), "MIT", false, i18n.T("Three.js 与 Deno，在本机用 JavaScript 建模，可连接对话模型"))
 			} else {
 				settingRow(c, "no-three", i18n.T("Three.js 建模"), i18n.T("此平台暂不支持 Three.js 建模"), func() {})
+			}
+			if sculta, supported := localresource.ScultaPack(); supported {
+				settingsSeparator(c)
+				rs.settingsPackRow(c, localresource.ActivePack(root, sculta), "GPL-3.0-or-later", false, i18n.T("Sculta 官方命令行建模、严格几何校验、STEP、3MF、PNG 与 SVG 输出"))
+			} else {
+				settingsSeparator(c)
+				settingRow(c, "no-sculta", i18n.T("Sculta 参数化建模"), i18n.T("此平台暂不支持 Sculta 建模"), func() {})
 			}
 		})
 	}

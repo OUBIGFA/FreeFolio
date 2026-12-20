@@ -119,7 +119,7 @@ func TestWhiteboardGeminiModelingEvents(t *testing.T) {
 		var body struct {
 			GenerationConfig struct{ ThinkingConfig map[string]any }
 		}
-		if err := json.NewDecoder(request.Body).Decode(&body); err != nil || body.GenerationConfig.ThinkingConfig["includeThoughts"] != true || body.GenerationConfig.ThinkingConfig["thinkingLevel"] != "xhigh" || body.GenerationConfig.ThinkingConfig["thinkingBudget"] != nil {
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil || body.GenerationConfig.ThinkingConfig["includeThoughts"] != true || body.GenerationConfig.ThinkingConfig["thinkingLevel"] != "XHIGH" || body.GenerationConfig.ThinkingConfig["thinkingBudget"] != nil {
 			t.Errorf("missing Gemini summary request: %v, %v", body, err)
 		}
 		writer.Header().Set("Content-Type", "text/event-stream")

@@ -664,8 +664,8 @@ func (b *Board) aiCanvasNodeList(c *ui.Context, o BoardOptions, nodes []*whitebo
 		if n == nil {
 			continue
 		}
-		title := cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
-		roleName := i18n.T(aiRoleNames[n.Role])
+		title := cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))
+		roleName := i18n.T(aiNodeRoleName(n))
 		if q != "" && !strings.Contains(strings.ToLower(title+" "+roleName+" "+n.Model+" "+n.Instruction), q) {
 			continue
 		}
@@ -1389,9 +1389,12 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 			if o.AI.Save3D != nil && chrome.Button(c.Key("save-3d"), i18n.T("导出 3D 文件")).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
-			if strings.TrimSpace(n.ModelScript()) != "" && o.AI.SaveModelScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
+			if strings.TrimSpace(n.ModelScript()) != "" && !(n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta") && o.AI.SaveModelScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
 				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
+		}
+		if out.Kind == "cad" && o.AI.Save3D != nil && chrome.Button(c.Key("save-cad"), i18n.T("导出 CAD 文件")).Clicked() {
+			o.AI.Save3D(out.Path)
 		}
 		if out.Kind == "svg" {
 			if o.AI.CopySVG != nil && chrome.Button(c.Key("copy-svg-code"), i18n.T("复制 SVG 代码")).Clicked() {
@@ -1561,9 +1564,12 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			if o.AI.Save3D != nil && boardFlatButton(c, "board-3d-export", i18n.T("导出 3D 文件"), false, st).Height(26).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
-			if strings.TrimSpace(n.ModelScript()) != "" && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
+			if strings.TrimSpace(n.ModelScript()) != "" && !(n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta") && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
 				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
+		}
+		if out != nil && out.Kind == "cad" && o.AI != nil && o.AI.Save3D != nil && boardFlatButton(c, "board-cad-export", i18n.T("导出 CAD 文件"), false, st).Height(26).Clicked() {
+			o.AI.Save3D(out.Path)
 		}
 		if len(n.Outputs) > 1 && (!n.ImageHistory() || !b.aiInlineActive()) {
 			boardToolbarDivider(c, "node-bar-sep-1", st)

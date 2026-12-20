@@ -122,6 +122,47 @@
           "sha256": "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728"
         }
       ]
+    },
+    {
+      "program": "Sculta",
+      "source": "https://github.com/wrong-nebula/sculta",
+      "release": "v0.4.7",
+      "revision": "72f85d57e766fcaab7cf7d23e638c77cd653566a",
+      "license": "GPL-3.0-or-later",
+      "licenseURL": "https://github.com/wrong-nebula/sculta/blob/v0.4.7/LICENSE",
+      "bundled": false,
+      "files": [
+        {
+          "platform": "windows/amd64",
+          "url": "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-windows-x86_64.zip",
+          "bytes": 4034554,
+          "sha256": "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea"
+        },
+        {
+          "platform": "linux/amd64",
+          "url": "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-x86_64-musl.tar.gz",
+          "bytes": 3865786,
+          "sha256": "6372c368ff2fd2c5525d400ef1746ea8765617c0c0f701809933027d6d107f29"
+        },
+        {
+          "platform": "linux/arm64",
+          "url": "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-aarch64-musl.tar.gz",
+          "bytes": 3349907,
+          "sha256": "214a9b47ebfdcca1d7e2f16b012c8f73300663c81f85b783384d12f1ae4e532d"
+        },
+        {
+          "platform": "darwin/amd64",
+          "url": "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-macos-x86_64.tar.gz",
+          "bytes": 3597185,
+          "sha256": "df10df3d161469af1540b35d14dcd3450871097845d17a4dda5904c4a93af9cc"
+        },
+        {
+          "platform": "darwin/arm64",
+          "url": "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-macos-aarch64.tar.gz",
+          "bytes": 3163296,
+          "sha256": "5dad2c36edd2341759995ee164d1462e0f54d67aeedbf73d1cc2a4467e7ae554"
+        }
+      ]
     }
   ]
 }

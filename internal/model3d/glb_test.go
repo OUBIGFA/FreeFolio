@@ -132,7 +132,11 @@ func Test3DAssetArchivesAndFormats(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		f.Write([]byte("content"))
+		content := []byte("content")
+		if name == "3D/3dmodel.model" {
+			content = []byte("<model><resources></resources><build></build></model>")
+		}
+		f.Write(content)
 		if err = z.Close(); err != nil {
 			t.Fatal(err)
 		}
@@ -142,7 +146,7 @@ func Test3DAssetArchivesAndFormats(t *testing.T) {
 		format string
 		data   []byte
 		valid  bool
-	}{{"obj", []byte("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"), true}, {"obj", archive("model/model.obj"), true}, {"usdz", archive("model.usdc"), true}, {"obj", archive("../outside.obj"), false}, {"usdz", archive("preview.png"), false}, {"fbx", []byte("; FBX 7.4.0 project file"), true}, {"fbx", []byte("<html>error</html>"), false}, {"stl", []byte("solid mesh\nfacet normal 0 0 1\nendsolid mesh"), true}, {"glb", triangleGLB(), true}} {
+	}{{"obj", []byte("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n"), true}, {"obj", archive("model/model.obj"), true}, {"usdz", archive("model.usdc"), true}, {"3mf", archive("3D/3dmodel.model"), true}, {"3mf", archive("other.xml"), false}, {"obj", archive("../outside.obj"), false}, {"usdz", archive("preview.png"), false}, {"fbx", []byte("; FBX 7.4.0 project file"), true}, {"fbx", []byte("<html>error</html>"), false}, {"stl", []byte("solid mesh\nfacet normal 0 0 1\nendsolid mesh"), true}, {"step", []byte("ISO-10303-21;DATA;ENDSEC;END-ISO-10303-21;"), true}, {"step", []byte("error"), false}, {"glb", triangleGLB(), true}} {
 		if err := ValidateAsset(tc.format, tc.data); (err == nil) != tc.valid {
 			t.Errorf("%s valid=%t: %v", tc.format, tc.valid, err)
 		}

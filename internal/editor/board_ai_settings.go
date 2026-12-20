@@ -90,6 +90,9 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	if n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIRetopo {
 		details = true
 	}
+	if n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta" {
+		details = true
+	}
 	hasContentCol := simple || aiHasContentEditor(n)
 	hasParamsCol := !simple
 	hasDetailsCol := !simple && details
@@ -153,7 +156,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
 						ui.Icon(c, icon).FontSize(16).TextColor(st.activeInk).Shrink(0)
 					}
-					ui.Text(c, i18n.T(aiRoleNames[n.Role])).FontSize(15).FontWeight(600).TextColor(st.text).SingleLine()
+					ui.Text(c, i18n.T(aiNodeRoleName(n))).FontSize(15).FontWeight(600).TextColor(st.text).SingleLine()
 					ui.Box(c).Width(1).Height(14).Background(st.divider).Shrink(0)
 					// Quiet inline node name input: transparent at rest, framed on hover/focus.
 					nameW := float32(160)
@@ -272,7 +275,9 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					}
 					if hasDetailsCol {
 						aiSettingsCard(c, o.Theme, "settings-details", func() {
-							if n.Role == whiteboard.AI3D {
+							if n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta" {
+								b.aiScultaFields(c, o, id, n, disabled, false, true)
+							} else if n.Role == whiteboard.AI3D {
 								b.ai3DFields(c, o, id, n, disabled, true)
 							} else if n.Role == whiteboard.AIBob3D {
 								b.aiBobFields(c, o, id, n, disabled, true)

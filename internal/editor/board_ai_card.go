@@ -73,7 +73,7 @@ func (b *Board) aiSourceName(e *whiteboard.Element) string {
 		return ""
 	}
 	if n := b.aiNode(e); n != nil {
-		return cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
+		return cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))
 	}
 	switch {
 	case e.Kind == whiteboard.KindImage:
@@ -143,7 +143,7 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			titleFontSize = min(float32(22), 13.5/max(float32(0.45), zoom))
 		}
 		ts := boardTextScale(zoom)
-		title, _, th := b.aiCardTextScaled(e.ID+"#title", cmpOr(n.Title, i18n.T(aiRoleNames[n.Role])), 0, ui.Font{Size: titleFontSize, Weight: 600}, ts)
+		title, _, th := b.aiCardTextScaled(e.ID+"#title", cmpOr(n.Title, i18n.T(aiNodeRoleName(n))), 0, ui.Font{Size: titleFontSize, Weight: 600}, ts)
 		p.Clip(ui.Rect{X: tx, Y: 2, W: max(0, maxW), H: aiHeader - 4}, 0, func() {
 			paintScaledTextLayout(p, title, tx, (aiHeader-th)/2, pal.ink, ts)
 		})
@@ -659,6 +659,14 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 		drawBorder()
 	case "3d":
 		b.paintAI3DPreview(p, e, n, r, out, pal, zoom)
+	case "cad":
+		drawBox()
+		label := i18n.T("CAD 文件")
+		if out.Path != "" {
+			label = path.Base(out.Path)
+		}
+		text(e.ID+"#cad-file", label, pal.ink)
+		drawBorder()
 	case "video", "audio":
 		p.Fill(r, ui.Hex("#161616"), 8)
 		cx, cy := r.X+r.W/2, r.Y+r.H/2-12
@@ -883,7 +891,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				s.errorOpen = true
 				s.errorFocus = true
 				s.errorNodeID = id
-				s.errorTitle = cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
+				s.errorTitle = cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))
 				s.errorText = fmt.Sprintf(i18n.T("节点：%s\n模型：%s\n%s"), s.errorTitle, n.Model, status)
 				if !s.settingsPopup.pinned {
 					s.panel = false
@@ -957,7 +965,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
 								ui.Icon(c, icon).FontSize(14).TextColor(aiCategoryColor(aiRoleTone(n.Role), o.Theme.Dark)).Shrink(0)
 							}
-							ui.Text(c, cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))).FontSize(13).FontWeight(600).TextColor(pal.ink).Grow(1).MinWidth(0).SingleLine()
+							ui.Text(c, cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))).FontSize(13).FontWeight(600).TextColor(pal.ink).Grow(1).MinWidth(0).SingleLine()
 						})
 						ui.Column(c.Key("ai-inline-body-"+id)).Grow(1).Padding(0, 12, 12, 12).Children(func() {
 							ui.Column(c.Key("ai-inline-inset-"+id)).Grow(1).Radius(8).Background(pal.mediaBg).Padding(8, 12, 8, 12).Children(func() {

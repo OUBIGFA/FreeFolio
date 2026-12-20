@@ -16,6 +16,8 @@ func TestProviderReasoningChoices(t *testing.T) {
 		{ChatGPT, "chatgpt", "test", Capabilities{Efforts: []string{"medium", "xhigh"}}, []string{"", "medium", "xhigh"}},
 		{Chat, "custom", "unknown", Capabilities{}, nil},
 		{Gemini, "google", "gemini-3-pro-preview", Capabilities{Reasoning: Supported}, []string{"", "low", "high"}},
+		{Gemini, "google", "models/gemini-helium", Capabilities{}, []string{"", "minimal", "low", "medium", "high", "xhigh"}},
+		{Gemini, "google", "gemini-helium", Capabilities{Reasoning: Unsupported}, nil},
 		{Chat, "deepseek", "deepseek-v4-pro", Capabilities{Reasoning: Supported}, []string{"", "off", "high", "max"}},
 		{Chat, "custom", "test", Capabilities{Reasoning: Supported, Efforts: []string{"default", "none", "high", "high"}}, []string{"", "off", "high"}},
 		{Chat, "custom", "test", Capabilities{Reasoning: Unsupported, Efforts: []string{"high"}}, nil},
@@ -29,7 +31,7 @@ func TestProviderReasoningChoices(t *testing.T) {
 
 func TestReasoningWireChoices(t *testing.T) {
 	for _, tc := range []struct{ protocol, level, fragment string }{
-		{ChatGPT, "none", `"effort":"none"`}, {Responses, "xhigh", `"effort":"xhigh"`}, {Ollama, "on", `"think":true`}, {Gemini, "off", `"thinkingBudget":0`}, {Gemini, "high", `"thinkingLevel":"high"`}, {Anthropic, "on", `"budget_tokens":1024`}, {Anthropic, "high", `"effort":"high"`},
+		{ChatGPT, "none", `"effort":"none"`}, {Responses, "xhigh", `"effort":"xhigh"`}, {Ollama, "on", `"think":true`}, {Gemini, "off", `"thinkingBudget":0`}, {Gemini, "high", `"thinkingLevel":"HIGH"`}, {Anthropic, "on", `"budget_tokens":1024`}, {Anthropic, "high", `"effort":"high"`},
 	} {
 		s := Settings{Protocol: tc.protocol, Model: "sample", Capabilities: Capabilities{Efforts: []string{tc.level}}, Parameters: Parameters{Reasoning: tc.level}}
 		s.MatchReasoning()
@@ -38,5 +40,18 @@ func TestReasoningWireChoices(t *testing.T) {
 		if err != nil || !strings.Contains(string(data), tc.fragment) {
 			t.Errorf("%s %s: %s %v", tc.protocol, tc.level, data, err)
 		}
+	}
+}
+
+func TestGeminiHeliumUsesOnlyGoogleThinkingLevels(t *testing.T) {
+	s := Settings{Protocol: Gemini, Model: "gemini-helium", Parameters: Parameters{Reasoning: "xhigh", ThinkingBudget: 4096}}
+	s.MatchReasoning()
+	if s.Parameters.Reasoning != "xhigh" || s.Parameters.ThinkingBudget != 0 {
+		t.Fatalf("Gemini Helium parameters: %+v", s.Parameters)
+	}
+	body, _, err := (&nativeProvider{settings: s}).body(Request{})
+	encoded, _ := json.Marshal(body)
+	if err != nil || !strings.Contains(string(encoded), "\"thinkingLevel\":\"XHIGH\"") || strings.Contains(string(encoded), "thinkingBudget") {
+		t.Fatalf("Gemini Helium request: %s, %v", encoded, err)
 	}
 }

@@ -80,3 +80,79 @@ func TestBoardThreeSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestScultaModelUsesDirectPromptWithoutScriptEditor(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	i18n.SetLanguage("zh-Hans")
+	board := NewBoard(nil)
+	options := (&fakeAI{}).options(t)
+	model := BoardAIModel{Connection: "chat", ConnectionName: "Chat", Model: "model", Name: "model"}
+	options.AI.Default = func(whiteboard.AIRole) BoardAIModel { return model }
+	options.AI.Models = func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{model} }
+	id := board.AddAINode(whiteboard.AIThree3D, board.viewCenter(), options)
+	element := board.Scene.ElementByID(id)
+	board.Edit(options, func() {
+		node := board.aiNode(element)
+		node.Connection, node.Model = "chat", "model"
+		node.Params.Three.Engine = "sculta"
+		_ = whiteboard.SetAINode(element, node)
+	})
+	tester := ui.NewTester(func(ctx *ui.Context) { BoardView(ctx, board, options) }, 1400, 900)
+	tester.Frame()
+	if err := tester.Click(i18n.T("全部设置")); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "sculta-direct-modeling.png"))
+	}
+	if !tester.HasText(i18n.T("建模说明")) {
+		t.Fatal("Sculta does not show the direct modeling prompt")
+	}
+	if tester.HasText(i18n.T("Three.js 脚本")) || tester.HasText(i18n.T("导出脚本")) {
+		t.Fatal("Sculta exposes script editing or export UI")
+	}
+	i18n.SetLanguage("en")
+	tester.SetDark(true)
+	tester.SetSize(960, 620)
+	tester.Frame()
+	if !tester.HasText("Modeling request") || !tester.HasText("Strict watertight checks") {
+		t.Fatal("Sculta English controls are missing")
+	}
+	board.Close()
+}
+
+func TestScultaSettingsFitSmallWindow(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	i18n.SetLanguage("zh-Hans")
+	board := NewBoard(nil)
+	options := (&fakeAI{}).options(t)
+	model := BoardAIModel{Connection: "chat", ConnectionName: "Chat", Model: "model", Name: "model"}
+	options.AI.Default = func(whiteboard.AIRole) BoardAIModel { return model }
+	options.AI.Models = func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{model} }
+	tester := ui.NewTester(func(ctx *ui.Context) { BoardView(ctx, board, options) }, 640, 420)
+	tester.SetDark(true)
+	tester.Frame()
+	id := board.AddAINode(whiteboard.AIThree3D, board.viewCenter(), options)
+	element := board.Scene.ElementByID(id)
+	board.Edit(options, func() {
+		node := board.aiNode(element)
+		node.Connection, node.Model = "chat", "model"
+		node.Params.Three.Engine = "sculta"
+		_ = whiteboard.SetAINode(element, node)
+	})
+	tester.Frame()
+	if err := tester.Click(i18n.T("全部设置")); err != nil {
+		t.Fatal(err)
+	}
+	tester.Advance(time.Second)
+	tester.Frame()
+	for _, label := range []string{"建模要求", "建模引擎", "网格格式", "CAD 输出", "严格水密检查", "检查装配接触与工艺"} {
+		bounds, ok := tester.Find(i18n.T(label))
+		if !ok || bounds.X < 0 || bounds.Y < 0 || bounds.X+bounds.W > 641 || bounds.Y+bounds.H > 421 {
+			t.Errorf("Sculta setting %q is clipped at 640x420: %+v", label, bounds)
+		}
+	}
+	board.Close()
+}

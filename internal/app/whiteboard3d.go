@@ -58,6 +58,10 @@ func mimeFor3D(format string) string {
 		return "model/obj"
 	case "stl":
 		return "model/stl"
+	case "3mf":
+		return "model/3mf"
+	case "step":
+		return "model/step"
 	}
 	return "application/octet-stream"
 }

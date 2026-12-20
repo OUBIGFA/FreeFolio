@@ -108,7 +108,7 @@ func aiPromptHeightFor(n *whiteboard.AINode) float32 {
 }
 
 func localModelScript(node *whiteboard.AINode) bool {
-	return node.Role == whiteboard.AIThree3D && node.Connection == "local-threejs" || node.Role == whiteboard.AIBob3D && node.Connection == "local-bob"
+	return node.Role == whiteboard.AIThree3D && node.Params.Three.Engine != "sculta" && node.Connection == "local-threejs" || node.Role == whiteboard.AIBob3D && node.Connection == "local-bob"
 }
 
 // aiInlineShowsPrompt reports whether a default-layout card renders an

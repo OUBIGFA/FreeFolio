@@ -459,6 +459,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 		system := boardAISystem
 		if job.Node.Role == whiteboard.AIThree3D {
 			system = threeModelSystem
+			if job.Node.Params.Three.Engine == "sculta" {
+				system = "Generate complete Sculta-Pipe parametric CAD models from the user's modeling request. Follow the official Sculta specification supplied in the request. Return the complete model source for local validation."
+			}
 		}
 		ag := &agent.Agent{Provider: provider, System: system, Retries: 2}
 		added, err := ag.Run(ctx, []agent.Message{msg}, job.OnEvent)
@@ -478,6 +481,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 			return wa.generate3D(ctx, d, job, progress, find, comfyMgr, comfyCfg)
 		}
 		if job.Node.Role == whiteboard.AIThree3D {
+			if job.Node.Params.Three.Engine == "sculta" {
+				return wa.runSculta(ctx, d, job, progress, r, resourceDir)
+			}
 			return wa.runThree3D(ctx, d, job, progress, r, resourceDir)
 		}
 		if job.Node.Role == whiteboard.AIBob3D {

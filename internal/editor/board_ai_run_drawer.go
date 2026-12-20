@@ -100,7 +100,7 @@ func newBoardAIRunTrace(scene *whiteboard.Scene, runNumber int, order []string) 
 		if n != nil {
 			role = n.Role
 			model = n.Model
-			title = cmpOr(n.Title, i18n.T(aiRoleNames[n.Role]))
+			title = cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))
 		}
 		st := &boardAIRunStep{
 			NodeID: id,
@@ -276,6 +276,8 @@ func (tr *boardAIRunTrace) markFinished(scene *whiteboard.Scene, id string, run 
 						st.Summary = i18n.T("已生成音频")
 					case "3d":
 						st.Summary = i18n.T("已生成 3D 模型")
+					case "cad":
+						st.Summary = i18n.T("已生成 CAD 文件")
 					case "svg":
 						st.Summary = i18n.T("已生成矢量图")
 					}

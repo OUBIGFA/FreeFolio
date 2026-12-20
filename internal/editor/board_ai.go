@@ -331,6 +331,16 @@ var aiRoleNames = map[whiteboard.AIRole]string{
 	whiteboard.AIRetopo:       "四边面重拓扑",
 }
 
+func aiNodeRoleName(n *whiteboard.AINode) string {
+	if n != nil && n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta" {
+		return "Sculta 参数化建模"
+	}
+	if n == nil {
+		return ""
+	}
+	return aiRoleNames[n.Role]
+}
+
 // aiTextPresets are the text node's common instructions.
 var aiTextPresets = []struct{ label, instruction string }{
 	{"总结", "用简洁的要点总结输入内容，保留关键事实"},

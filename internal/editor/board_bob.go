@@ -23,14 +23,16 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 		b.updateAINode(o, id, func(node *whiteboard.AINode) { node.SetModelScript(value) })
 	}
 	var headerActions func()
-	if three && strings.TrimSpace(script) == "" {
+	if three && n.Params.Three.Engine != "sculta" && strings.TrimSpace(script) == "" {
 		headerActions = func() {
 			if aiGhostAction(c, o.Theme, "three-example", "插入示例", iconCode, disabled).Clicked() {
-				setScript(model3d.ThreeExample)
+				if n.Params.Three.Engine != "sculta" {
+					setScript(model3d.ThreeExample)
+				}
 			}
 		}
 	}
-	if !narrow && strings.TrimSpace(script) != "" {
+	if !narrow && !(three && n.Params.Three.Engine == "sculta") && strings.TrimSpace(script) != "" {
 		headerActions = func() {
 			if aiGhostAction(c, o.Theme, "bob-copy-script", "复制脚本", iconCopy, false).Clicked() {
 				b.services.WriteClipboard(script)
@@ -40,8 +42,12 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 			}
 		}
 	}
-	aiCardHeader(c, o.Theme, "建模与脚本", headerActions)
-	if o.AI != nil && o.AI.ImportModelScript != nil && strings.TrimSpace(script) == "" {
+	heading := i18n.T("建模与脚本")
+	if three && n.Params.Three.Engine == "sculta" {
+		heading = i18n.T("建模要求")
+	}
+	aiCardHeader(c, o.Theme, heading, headerActions)
+	if !(three && n.Params.Three.Engine == "sculta") && o.AI != nil && o.AI.ImportModelScript != nil && strings.TrimSpace(script) == "" {
 		if aiGhostAction(c, o.Theme, "model-import", "导入脚本", iconCode, disabled).Clicked() {
 			o.AI.ImportModelScript(n.ModelScriptExt(), func(value string, err error) {
 				if err != nil {
@@ -60,7 +66,9 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 	}
 	if local {
 		if !short {
-			if three {
+			if three && n.Params.Three.Engine == "sculta" {
+				aiHintStrip(c, o.Theme, i18n.T("在隔离工作目录中运行官方 Sculta 建模"))
+			} else if three {
 				aiHintStrip(c, o.Theme, i18n.T("在本机执行脚本，使用 scene 添加物体，使用 input 读取上游模型"))
 			} else {
 				aiHintStrip(c, o.Theme, i18n.T("在本机执行下方 Bob 脚本，不调用对话模型"))
@@ -81,6 +89,9 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 		if area.Changed() {
 			b.setAINodeText(o, id, b.ai.buf.instruction)
 		}
+	}
+	if three && n.Params.Three.Engine == "sculta" {
+		return
 	}
 	scriptH := aiSettingsTextHeight(c, 118)
 	if local {

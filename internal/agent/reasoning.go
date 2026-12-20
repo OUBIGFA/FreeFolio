@@ -11,6 +11,7 @@ func ReasoningChoices(protocol, vendor, model string, c Capabilities) []string {
 	if c.Reasoning == Unsupported || protocol == Media || model == "" {
 		return nil
 	}
+	id := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(model), "models/"))
 	values := []string{""}
 	for _, v := range c.Efforts {
 		switch v {
@@ -26,8 +27,14 @@ func ReasoningChoices(protocol, vendor, model string, c Capabilities) []string {
 	if len(values) > 1 {
 		return values
 	}
-	id := strings.ToLower(model)
-	if protocol == ChatGPT || c.Reasoning != Supported {
+	// Google documents these five thinkingLevel values for gemini-helium.
+	// https://docs.cloud.google.com/gemini/platform/models/capabilities/thinking
+	// Keep the exact model fallback available when a user adds the official
+	// model manually before provider or models.dev capabilities are refreshed.
+	if protocol == Gemini && id == "gemini-helium" {
+		return []string{"", "minimal", "low", "medium", "high", "xhigh"}
+	}
+	if protocol == ChatGPT || c.Reasoning != Supported && !(protocol == Gemini && id == "gemini-helium") {
 		return nil
 	}
 	switch protocol {

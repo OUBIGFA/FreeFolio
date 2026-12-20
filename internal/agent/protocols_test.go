@@ -221,6 +221,9 @@ func TestNativeToolCallsAndSignedReasoningRoundTrip(t *testing.T) {
 			if err != nil || tc.protocol != Ollama && !strings.Contains(string(encoded), "signed") {
 				t.Fatalf("signed history lost %s %v", encoded, err)
 			}
+			if tc.protocol == Gemini && !strings.Contains(string(encoded), "thoughtSignature") {
+				t.Fatalf("Gemini signed function-call part lost: %s", encoded)
+			}
 			neutral := NeutralHistory(request.Messages)
 			for _, m := range neutral {
 				if m.Source != "" || len(m.Native) > 0 || m.Reasoning != "" || len(m.Calls) > 0 || m.Role == ToolRole {

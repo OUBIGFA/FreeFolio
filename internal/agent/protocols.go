@@ -432,7 +432,8 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 				if s.Parameters.Reasoning == "on" {
 					thinking["thinkingBudget"] = -1
 				} else {
-					thinking["thinkingLevel"] = s.Parameters.Reasoning
+					// GenerateContent uses uppercase thinkingLevel enum values.
+					thinking["thinkingLevel"] = strings.ToUpper(s.Parameters.Reasoning)
 				}
 			}
 			config["thinkingConfig"] = thinking

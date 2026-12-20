@@ -275,6 +275,9 @@ func AllPacks() []ResourcePack {
 	if three, supported := ThreePack(); supported {
 		packs = append(packs, three)
 	}
+	if sculta, supported := ScultaPack(); supported {
+		packs = append(packs, sculta)
+	}
 	if engine, supported := OpenClarePack(); supported {
 		packs = append(packs, engine)
 	}
