@@ -41,6 +41,10 @@ func PreviewView(width, height int, distance float64) View {
 	return View{Width: width, Height: height, Yaw: .45, Pitch: .2, Distance: distance, Shading: Clay, Edges: true}
 }
 
+func ThumbnailView(size int) View {
+	return View{Width: size, Height: size, Yaw: .45, Pitch: .2, Distance: 2.35, Shading: Material}
+}
+
 // Render renders one frame using hardware GPU (gogpu/wgpu) when available and
 // falls back to the pure-Go CPU rasterizer otherwise.
 func (m *Model) Render(ctx context.Context, v View) (*image.NRGBA, error) {

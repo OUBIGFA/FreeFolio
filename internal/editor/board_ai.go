@@ -150,7 +150,7 @@ func (m BoardAIModel) label() string {
 // BoardAIRunner runs a node's model calls. Its functions run off the main
 // thread and must not touch the board.
 type BoardAIRunner struct {
-	Text  func(ctx context.Context, job BoardAIJob, delta func(string)) (string, error)
+	Text  func(ctx context.Context, job BoardAIJob) (string, error)
 	Media func(ctx context.Context, job BoardAIJob, progress func(string)) ([]BoardAIMedia, error)
 	Note  func(name string) (string, error)
 }
@@ -158,6 +158,7 @@ type BoardAIRunner struct {
 // BoardAIJob is one node's request: its settings, the composed prompt and
 // its pictures.
 type BoardAIJob struct {
+	OnEvent      func(agent.Event)
 	Checkpoint3D func(model3d.Task)
 	NodeID       string
 	Node         whiteboard.AINode
@@ -839,6 +840,7 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 	seq := s.runSeq
 	trace := newBoardAIRunTrace(b.Scene, seq, order)
 	s.runTrace = trace
+	s.runDrawerSelected = ""
 	s.runPillDismissed = false
 	if s.batchOf == nil {
 		s.batchOf = map[string]int{}
@@ -878,14 +880,24 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 			mu.Lock()
 			defer mu.Unlock()
 			return results[id]
-		}, func(stream, progress string) {
+		}, func(event agent.Event) {
+			event.Message = agent.Message{Text: event.Message.Text, Reasoning: event.Message.Reasoning}
+			event.Call = agent.ToolCall{Name: event.Call.Name}
 			post(func() {
-				if r := s.runs[id]; r != nil {
-					r.stream += stream
-					if progress != "" {
-						r.progress = progress
-						trace.markProgress(id, progress)
-					}
+				if s.batchOf[id] != seq {
+					return
+				}
+				step := trace.StepIndex[id]
+				trace.recordEvent(step, event)
+				if event.Kind == agent.TextDelta && (step.Role == whiteboard.AIText || step.Role == whiteboard.AIPromptRefine) {
+					s.runs[id].stream = step.Replies[len(step.Replies)-1].Text.String()
+				}
+			})
+		}, func(progress string) {
+			post(func() {
+				if s.batchOf[id] == seq && progress != "" {
+					s.runs[id].progress = progress
+					trace.markProgress(id, progress)
 				}
 			})
 		})
@@ -896,12 +908,15 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 	}
 	pending := len(order)
 	done := func(id string, err error) {
+		if errors.Is(err, agent.ErrGeminiIdle) {
+			err = errors.New(i18n.T("Gemini 已有 10 分钟未返回新内容，请检查网络或稍后重试"))
+		}
 		mu.Lock()
 		res := results[id]
 		mu.Unlock()
 		post(func() {
 			b.applyAIResult(id, res, err, o)
-			trace.markFinished(b.Scene, id, s.runs[id])
+			trace.markFinished(b.Scene, id, s.runs[id], res)
 			if s.batchOf[id] == seq {
 				delete(s.batchOf, id)
 			}
@@ -980,7 +995,7 @@ func sniffImage(data []byte) (string, error) {
 // runAINode gathers a node's inputs from the run's snapshot and earlier
 // results, and runs it unless its inputs are unchanged. It runs off the
 // main thread and reads nothing but its arguments.
-func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string, force bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, report func(stream, progress string)) (*boardAIResult, error) {
+func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string, force bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, onEvent func(agent.Event), progress func(string)) (*boardAIResult, error) {
 	e := snap.ElementByID(id)
 	n := whiteboard.AINodeOf(e)
 	if n == nil {
@@ -1224,7 +1239,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		}
 		return res, nil
 	}
-	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Model3D: model3D, Mask: mask, ModelFlow: modelFlow}
+	job := BoardAIJob{OnEvent: onEvent, NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Model3D: model3D, Mask: mask, ModelFlow: modelFlow}
 	if meshGuides != "" {
 		job.Node.Params.OpenClare.Guides = meshGuides
 	}
@@ -1314,7 +1329,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 			sb.WriteString("\n" + t)
 		}
 		job.Prompt = sb.String()
-		text, err := runner.Text(ctx, job, func(d string) { report(d, "") })
+		text, err := runner.Text(ctx, job)
 		if err != nil {
 			return nil, err
 		}
@@ -1351,7 +1366,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 			}
 		}
 		job.Prompt = sb.String()
-		text, err := runner.Text(ctx, job, func(d string) { report(d, "") })
+		text, err := runner.Text(ctx, job)
 		if err != nil {
 			return nil, err
 		}
@@ -1384,7 +1399,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 && n.Role != whiteboard.AIRetopo && !(n.Role == whiteboard.AI3D && (n.Params.Geometry.Views[0] != "" || n.Task3D != nil)) && strings.TrimSpace(n.ModelScript()) == "" {
 		return nil, errors.New(i18n.T("请填写提示词或连接输入"))
 	}
-	media, err := runner.Media(ctx, job, func(p string) { report("", p) })
+	media, err := runner.Media(ctx, job, progress)
 	if err != nil {
 		return nil, err
 	}

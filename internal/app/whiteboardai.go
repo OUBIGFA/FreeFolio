@@ -246,7 +246,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				// Ollama can also point to a remote host; only a loopback
 				// Ollama connection identifies a model on this computer.
 				if role == whiteboard.AIText || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D {
-					item.TextControls = agent.NodeParameters(c.Protocol, c.Vendor, m.Capabilities, c.Parameters)
+					item.TextControls = agent.NodeParameters(protocol, c.Vendor, m.ID, m.Capabilities, c.Parameters)
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
 				if role == whiteboard.AIImage {
@@ -265,14 +265,14 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 		}
 	}
 	if role == whiteboard.AIThree3D {
-		out = append(out, editor.BoardAIModel{Connection: "local-threejs", ConnectionName: "Three.js", Model: "threejs", Name: i18n.T("仅运行脚本（本机）"), Local: true})
+		out = append(out, editor.BoardAIModel{Connection: "local-threejs", ConnectionName: "Three.js", Model: "threejs", Name: i18n.T("仅运行脚本"), Local: true})
 	}
 	if role == whiteboard.AIBob3D {
 		out = append(out, editor.BoardAIModel{
 			Connection:     "local-bob",
 			ConnectionName: "Bob",
 			Model:          "bob-script",
-			Name:           i18n.T("仅运行脚本（本机）"),
+			Name:           i18n.T("仅运行脚本"),
 			Local:          true,
 		})
 	}
@@ -436,7 +436,7 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 		post = wa.host.window().Update
 	}
 	r := &editor.BoardAIRunner{}
-	r.Text = func(ctx context.Context, job editor.BoardAIJob, delta func(string)) (string, error) {
+	r.Text = func(ctx context.Context, job editor.BoardAIJob) (string, error) {
 		s, err := find(job.Node)
 		if err != nil {
 			return "", err
@@ -461,11 +461,7 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 			system = threeModelSystem
 		}
 		ag := &agent.Agent{Provider: provider, System: system, Retries: 2}
-		added, err := ag.Run(ctx, []agent.Message{msg}, func(e agent.Event) {
-			if e.Kind == agent.TextDelta {
-				delta(e.Text)
-			}
-		})
+		added, err := ag.Run(ctx, []agent.Message{msg}, job.OnEvent)
 		if err != nil {
 			return "", err
 		}
@@ -888,6 +884,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 			}
 			progress(text)
 		})
+		if job.OnEvent != nil && (res.Reasoning != "" || res.Text != "") {
+			job.OnEvent(agent.Event{Kind: agent.StepDone, Message: agent.Message{Text: res.Text, Reasoning: res.Reasoning}})
+		}
 		if err != nil {
 			return nil, err
 		}

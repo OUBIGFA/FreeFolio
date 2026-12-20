@@ -10,30 +10,17 @@ import (
 )
 
 func aiSourceLabel(role whiteboard.AIRole) string {
-	switch role {
-	case whiteboard.AIThree3D, whiteboard.AIBob3D:
-		return "脚本来源"
-	case whiteboard.AIRetopo:
+	if role == whiteboard.AIRetopo {
 		return "重拓扑引擎"
 	}
 	return "模型"
 }
 
 func (m BoardAIModel) sourceLabel(role whiteboard.AIRole) string {
-	if role != whiteboard.AIThree3D && role != whiteboard.AIBob3D && role != whiteboard.AIRetopo {
+	if role != whiteboard.AIRetopo {
 		return m.label()
 	}
 	name := cmpOr(m.Name, m.Model)
-	if role != whiteboard.AIRetopo {
-		if m.Connection == "local-threejs" || m.Connection == "local-bob" {
-			name = i18n.T("仅运行脚本（本机）")
-		} else {
-			if m.ConnectionName != "" {
-				name = m.ConnectionName + " · " + name
-			}
-			name = i18n.T("AI 编写脚本") + " · " + name
-		}
-	}
 	if m.NeedsDownload {
 		name += " · " + i18n.T("未下载")
 	} else if m.Unavailable != "" {
@@ -151,4 +138,26 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 			}
 		}
 	}
+	for _, field := range shown.TextControls {
+		if field.Key != "text.reasoning" {
+			continue
+		}
+		effort, ok := n.Params.Native[field.Key].(string)
+		if !ok {
+			effort, _ = field.Default.(string)
+		}
+		chrome.ReasoningMenu(c.Key(key+"-reasoning"), field.Choices, effort, disabled, func(value string) {
+			b.setAIReasoning(o, id, value)
+		})
+	}
+}
+
+func (b *Board) setAIReasoning(o BoardOptions, id, value string) {
+	b.updateAINode(o, id, func(node *whiteboard.AINode) {
+		if node.Params.Native == nil {
+			node.Params.Native = map[string]any{}
+		}
+		node.Params.Native["text.reasoning"] = value
+		delete(node.Params.Native, "text.thinking_budget")
+	})
 }

@@ -156,6 +156,48 @@ func TestBoardMenuSubmenuOpensOnHover(t *testing.T) {
 	}
 }
 
+func TestBoardMenuPanelClearance(t *testing.T) {
+	for _, click := range []float32{28, 690, 930} {
+		board := NewBoard(nil)
+		defer board.Close()
+		tester := ui.NewTester(func(c *ui.Context) {
+			BoardView(c, board, BoardOptions{AI: &BoardAI{}})
+		}, 1000, 640)
+		tester.SetDark(click > 500)
+		tester.Frame()
+		tester.RightClickAt(click, 230)
+		for index, label := range []string{"组合与锁定", "添加 AI 节点", "输入"} {
+			tester.Advance(350 * time.Millisecond)
+			row, found := tester.Find(label)
+			if !found {
+				t.Fatalf("missing menu item %s", label)
+			}
+			tester.Move(row.X+row.W/2, row.Y+row.H/2)
+			tester.Advance(350 * time.Millisecond)
+			var panels []ui.Rect
+			for _, element := range tester.AccessAll() {
+				if element.Role == ui.RoleMenu {
+					panels = append(panels, element.Bounds)
+				}
+			}
+			if len(panels) != max(2, index+1) {
+				t.Fatalf("%s: unexpected menu panels: %+v", label, panels)
+			}
+			parent, child := panels[len(panels)-2], panels[len(panels)-1]
+			gap := max(child.X-parent.X-parent.W, parent.X-child.X-child.W)
+			if gap < 4 || gap > 6 {
+				t.Errorf("%s: gap %.1f, parent %+v, child %+v", label, gap, parent, child)
+			}
+			if len(panels) == 3 && (child.X-parent.X)*(parent.X-panels[0].X) <= 0 {
+				t.Errorf("third level folded over the root: %+v", panels)
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" && index != 1 {
+				saveSnapshot(t, tester, filepath.Join(dir, fmt.Sprintf("board-menu-%.0f-%d.png", click, index)))
+			}
+		}
+	}
+}
+
 func TestBoardContextMenuGroupsActionsAndKeepsGroupEditing(t *testing.T) {
 	b, id := groupedBoard()
 	defer b.Close()

@@ -82,9 +82,14 @@ func ReasoningChoices(protocol, vendor, model string, c Capabilities) []string {
 	return nil
 }
 
+func SupportsThinkingBudget(protocol, vendor string, choices []string) bool {
+	return len(choices) > 1 && ((protocol == Anthropic || protocol == Gemini) && slices.Contains(choices, "on") || protocol == Chat && vendor == "openrouter")
+}
+
 // A connection can serve several models with different advertised levels.
 func (s *Settings) MatchReasoning() {
 	if s.Parameters.Reasoning == "" {
+		s.Parameters.ThinkingBudget = 0
 		return
 	}
 	choices := ReasoningChoices(s.Protocol, s.Vendor, s.Model, s.Capabilities)
@@ -93,6 +98,8 @@ func (s *Settings) MatchReasoning() {
 	}
 	if !slices.Contains(choices, s.Parameters.Reasoning) {
 		s.Parameters.Reasoning = ""
+	}
+	if s.Parameters.Reasoning == "" || s.Parameters.Reasoning == "off" || !SupportsThinkingBudget(s.Protocol, s.Vendor, choices) {
 		s.Parameters.ThinkingBudget = 0
 	}
 }

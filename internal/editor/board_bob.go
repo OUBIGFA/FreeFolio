@@ -63,7 +63,7 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 			if three {
 				aiHintStrip(c, o.Theme, i18n.T("在本机执行脚本，使用 scene 添加物体，使用 input 读取上游模型"))
 			} else {
-				aiHintStrip(c, o.Theme, i18n.T("仅脚本模式不调用供应商 AI，直接执行下方 Bob 脚本"))
+				aiHintStrip(c, o.Theme, i18n.T("在本机执行下方 Bob 脚本，不调用对话模型"))
 			}
 		}
 	} else {

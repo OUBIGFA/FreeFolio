@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
@@ -406,6 +407,10 @@ func TestBoardSVGDecodesAboveNominalSizeAndCaps(t *testing.T) {
 }
 
 func TestBoard3DBitmapCapsAndFits(t *testing.T) {
+	view := model3d.ThumbnailView(board3DMaxSide)
+	if view.Shading != model3d.Material || view.Edges || view.Wireframe {
+		t.Fatalf("board thumbnail should show materials without edges: %+v", view)
+	}
 	obj := []byte("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
 	bb, err := decodeBoardBitmap(obj, 4096)
 	if err != nil {

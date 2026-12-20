@@ -199,7 +199,7 @@ func (wa *whiteboardAIFeature) runBob3D(
 			finalScript = strings.TrimSpace(job.Prompt)
 		}
 		if finalScript == "" {
-			return nil, errors.New(i18n.T("请输入 Bob 脚本或切换到供应商 AI 模型"))
+			return nil, errors.New(i18n.T("请输入 Bob 脚本或选择对话模型"))
 		}
 		report(i18n.T("正在执行 Bob 脚本"))
 	} else {
@@ -243,6 +243,7 @@ func (wa *whiteboardAIFeature) runBob3D(
 		modeler := &agent.BobModeler{
 			Provider: provider,
 			Engine:   localBobEngine{root: resourceDir},
+			OnEvent:  job.OnEvent,
 			Retries:  2,
 		}
 		modelRes, err := modeler.Run(ctx, req, func(p agent.BobProgress) {

@@ -1,9 +1,14 @@
 package editor
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -23,6 +28,104 @@ func TestBoardAIModelLabelsDistinguishSources(t *testing.T) {
 		if label := m.label(); !strings.HasPrefix(label, want+" · ") || !strings.Contains(label, "Engine · Model") {
 			t.Errorf("%s label = %q", connection, label)
 		}
+	}
+}
+
+func TestBoardModelingUsesSharedModelLabels(t *testing.T) {
+	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D} {
+		for _, model := range []BoardAIModel{
+			{Connection: "provider", ConnectionName: "Studio", Model: "model-id", Name: "Model"},
+			{Connection: "ollama", ConnectionName: "Ollama", Model: "local-id", Name: "Local", Local: true},
+		} {
+			if aiSourceLabel(role) != aiSourceLabel(whiteboard.AIText) || model.sourceLabel(role) != model.label() {
+				t.Errorf("%s: %s: %s, want %s", role, aiSourceLabel(role), model.sourceLabel(role), model.label())
+			}
+		}
+	}
+}
+
+func TestBoardReasoningMenuUsesSelectedModel(t *testing.T) {
+	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AIText, whiteboard.AIPromptRefine} {
+		t.Run(string(role), func(t *testing.T) {
+			board := NewBoard(nil)
+			defer board.Close()
+			options := (&fakeAI{}).options(t)
+			caps := agent.Capabilities{Reasoning: agent.Supported, Efforts: []string{"low", "medium", "high", "xhigh"}}
+			model := BoardAIModel{Connection: "google", ConnectionName: "Google", Model: "gemini-4-neon", Name: "Gemini 4 Neon"}
+			model.TextControls = agent.NodeParameters(agent.Gemini, "google", model.Model, caps, agent.Parameters{})
+			other := BoardAIModel{Connection: "other", Model: "other", Name: "Other"}
+			options.AI.Default = func(whiteboard.AIRole) BoardAIModel { return model }
+			options.AI.Models = func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{model, other} }
+			tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 980, 720)
+			tester.Frame()
+			nodeID := board.AddAINode(role, board.viewCenter(), options)
+			element := board.Scene.ElementByID(nodeID)
+			board.updateAINode(options, nodeID, func(node *whiteboard.AINode) {
+				node.Params.Native = map[string]any{"text.thinking_budget": float64(512)}
+			})
+			tester.Frame()
+			tester.Advance(time.Second)
+			if bar, ok := tester.AccessByRole(ui.RoleToolbar, "节点操作"); ok {
+				left, top, width, height := board.canvasRect(element.X, element.Y, element.W, element.H)
+				bounds := bar.Bounds
+				if bounds.X < left+width && bounds.X+bounds.W > left && bounds.Y < top+height && bounds.Y+bounds.H > top {
+					t.Fatalf("node covered by action bar: %+v", bounds)
+				}
+			}
+			if err := tester.Click("推理强度"); err != nil {
+				t.Fatalf("missing inline reasoning menu: %v %v", err, tester.Texts())
+			}
+			tester.Advance(300 * time.Millisecond)
+			for _, label := range []string{"服务默认", "低", "中", "高", "超高"} {
+				if !tester.HasText(label) {
+					t.Fatalf("missing %s: %v", label, tester.Texts())
+				}
+			}
+			if tester.HasText("关闭推理") || tester.HasText("开启推理") {
+				t.Fatal("undeclared choices exposed")
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				saveSnapshot(t, tester, filepath.Join(dir, "reasoning-"+string(role)+".png"))
+			}
+			if err := tester.Click("超高"); err != nil {
+				t.Fatal(err)
+			}
+			tester.Frame()
+			node := whiteboard.AINodeOf(element)
+			if node.Params.Native["text.reasoning"] != "xhigh" || node.Params.Native["text.thinking_budget"] != nil {
+				t.Fatalf("node override: %v", node.Params.Native)
+			}
+			data, err := json.Marshal(board.Scene)
+			var reopened whiteboard.Scene
+			if err != nil || json.Unmarshal(data, &reopened) != nil || whiteboard.AINodeOf(reopened.ElementByID(nodeID)).Params.Native["text.reasoning"] != "xhigh" {
+				t.Fatal("reasoning choice lost after reopening")
+			}
+			if err := tester.Click("全部设置"); err != nil {
+				t.Fatal(err)
+			}
+			tester.Advance(time.Second)
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				saveSnapshot(t, tester, filepath.Join(dir, "reasoning-settings-"+string(role)+".png"))
+			}
+			if !tester.HasText("超高") {
+				t.Fatal("settings did not reflect node selection")
+			}
+			board.ai.panel = false
+			for _, readOnly := range []bool{true, false} {
+				options.ReadOnly, element.Locked = readOnly, !readOnly
+				tester.Frame()
+				if button, visible := tester.AccessByRole(ui.RoleMenuButton, "推理强度"); visible && !button.Disabled {
+					t.Fatalf("editable reasoning in protected node; readOnly=%v", readOnly)
+				}
+			}
+			element.Locked = false
+			board.chooseAIModel(options, nodeID, board.aiNode(element), other)
+			tester.Frame()
+			tester.Advance(time.Second)
+			if tester.HasText("推理强度") || tester.HasText("超高") || len(board.aiNode(element).Params.Native) != 0 {
+				t.Fatal("stale reasoning menu after switching models")
+			}
+		})
 	}
 }
 

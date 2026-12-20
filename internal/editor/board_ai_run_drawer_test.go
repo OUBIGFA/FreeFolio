@@ -1,12 +1,118 @@
 package editor
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestBoardAIRunDetailReturnsActualEvents(t *testing.T) {
+	board := NewBoard(nil)
+	defer board.Close()
+	options := (&fakeAI{}).options(t)
+	options.AI.Default = func(whiteboard.AIRole) BoardAIModel {
+		return BoardAIModel{Connection: "provider", Model: "gemini-4-neon"}
+	}
+	const reasoning = "已核对参考图中的把手位置和杯口比例"
+	const answer = "杯体高度为 9 厘米，杯口直径为 8 厘米，右侧保留圆弧把手。使用浅蓝色陶瓷材质，底座边缘做小圆角，杯底与工作平面对齐。"
+	options.AI.Prepare = func() (*BoardAIRunner, error) {
+		return &BoardAIRunner{Text: func(_ context.Context, job BoardAIJob) (string, error) {
+			job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "已核对参考图"})
+			job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "中的把手位置和杯口比例"})
+			job.OnEvent(agent.Event{Kind: agent.TextDelta, Text: "杯体高度"})
+			job.OnEvent(agent.Event{Kind: agent.StepDone, Message: agent.Message{Text: answer, Reasoning: reasoning, Native: json.RawMessage("private-signature")}, Usage: agent.Usage{Input: 974, Output: 106}})
+			return answer, nil
+		}}, nil
+	}
+	nodeID := board.AddAINode(whiteboard.AIText, whiteboard.Point{240, 270}, options)
+	board.RunAI([]string{nodeID}, false, false, options)
+	node := board.Scene.ElementByID(nodeID)
+	if out := board.aiNode(node).Output(); out == nil || out.Text != answer || strings.Contains(string(node.CustomData), reasoning) {
+		t.Fatal("reasoning mixed into board output")
+	}
+	tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 960, 670)
+	tester.Frame()
+	if err := tester.Click(i18n.T("运行详情")); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	for _, label := range []string{reasoning, answer, i18n.T("思考过程"), "用量：输入 974，输出 106（Token）"} {
+		if !tester.HasText(label) {
+			t.Fatalf("missing %s in drawer: %v", label, tester.Texts())
+		}
+	}
+	if strings.Contains(strings.Join(tester.Texts(), " "), "private-signature") {
+		t.Fatal("provider metadata displayed")
+	}
+	for _, layout := range []struct {
+		width int
+		dark  bool
+		name  string
+	}{{960, false, "run"}, {620, true, "run-side"}, {619, false, "run-stack"}, {380, true, "run-compact"}} {
+		tester.SetSize(layout.width, 560)
+		tester.SetDark(layout.dark)
+		tester.Advance(time.Second)
+		tester.Frame()
+		status, found := tester.AccessByRole(ui.RoleStatus, "")
+		redo, visible := tester.Find(i18n.T("重做"))
+		if !found || !visible || status.Bounds.Y+status.Bounds.H > redo.Y-4 && status.Bounds.X < redo.X+redo.W+4 {
+			t.Errorf("%d: run status %+v conflicts with footer %+v", layout.width, status.Bounds, redo)
+		}
+		var last float32
+		for _, label := range []string{"步骤", "日志", "数据"} {
+			bounds, ok := tester.Find(label)
+			if !ok || bounds.X < last || bounds.X+bounds.W > float32(layout.width) {
+				t.Fatalf("%s: invalid tab bounds %+v", label, bounds)
+			}
+			last = bounds.X + bounds.W
+		}
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			saveSnapshot(t, tester, filepath.Join(dir, layout.name+".png"))
+		}
+	}
+	board.RunAI([]string{nodeID}, false, false, options)
+	tester.Frame()
+	if tester.HasText(reasoning) || !tester.HasText(i18n.T("输入未变化，沿用上次结果")) {
+		t.Fatal("cached result replayed a prior response")
+	}
+}
+
+func TestBoardAIRunDetailModelingAttemptsAndFailure(t *testing.T) {
+	board := NewBoard(nil)
+	defer board.Close()
+	options := (&fakeAI{}).options(t)
+	options.AI.Prepare = func() (*BoardAIRunner, error) {
+		return &BoardAIRunner{Media: func(_ context.Context, job BoardAIJob, progress func(string)) ([]BoardAIMedia, error) {
+			progress("modeling")
+			job.OnEvent(agent.Event{Kind: agent.StepDone, Message: agent.Message{Reasoning: "first summary"}})
+			call := agent.ToolCall{Name: "bob_eval", Args: "not for display"}
+			job.OnEvent(agent.Event{Kind: agent.ToolStart, Call: call})
+			job.OnEvent(agent.Event{Kind: agent.ToolDone, Call: call, Result: "invalid shape", IsError: true})
+			job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "second summary"})
+			return nil, errors.New("provider interrupted")
+		}}, nil
+	}
+	nodeID := board.AddAINode(whiteboard.AIBob3D, whiteboard.Point{200, 200}, options)
+	board.updateAINode(options, nodeID, func(node *whiteboard.AINode) { node.Instruction = "model a cup" })
+	board.RunAI([]string{nodeID}, false, true, options)
+	step := board.ai.runTrace.detailStep("")
+	if step.Error != "provider interrupted" || len(step.Replies) != 2 || step.Replies[0].Reasoning.String() != "first summary" || step.Replies[1].Reasoning.String() != "second summary" {
+		t.Fatalf("lost responses on error: %+v", step)
+	}
+	if tools := step.Replies[0].Tools; len(tools) != 1 || !strings.Contains(tools[0], "invalid shape") || strings.Contains(tools[0], "not for display") {
+		t.Fatalf("unexpected tools: %v", tools)
+	}
+}
 
 func TestParseAIProgressFraction(t *testing.T) {
 	cases := []struct {

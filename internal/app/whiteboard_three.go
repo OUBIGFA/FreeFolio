@@ -74,7 +74,7 @@ func (wa *whiteboardAIFeature) runThree3D(ctx context.Context, doc *document, jo
 			if attempt > 1 {
 				job.Prompt += "\nFix this modeling error: " + string(diagnostic)
 			}
-			reply, err := runner.Text(ctx, job, func(string) {})
+			reply, err := runner.Text(ctx, job)
 			if err != nil {
 				return nil, err
 			}

@@ -165,9 +165,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 		b.aiNodeOverlay(c, o)
 		b.aiProperties(c, o)
 		b.aiErrorDialog(c, o)
-		b.aiRunStatusPill(c, o)
-		b.aiRunDrawer(c, o)
-		b.footer(c, o)
+		b.boardBottomControls(c, o)
 		b.panelView(c, o)
 		if b.cropper != nil {
 			b.cropper.page = pageOf(o.Page, o.Theme)
@@ -327,9 +325,32 @@ func (b *Board) toolCapacity(o BoardOptions) int {
 	}
 	return len(boardTools)
 }
+func (b *Board) boardBottomControls(c *ui.Context, o BoardOptions) {
+	width, height := b.lastRect.W, b.lastRect.H
+	if width <= 0 || height <= 0 {
+		width, height = c.Size()
+	}
+	bottom := float32(64)
+	if width < 620 {
+		ui.Column(c.Key("board-bottom")).Absolute().Bottom(12).Left(12).Right(12).AlignItems(ui.End).Gap(8).PassThrough().Children(func() {
+			if b.aiRunStatusPill(c, o, width) {
+				bottom += 46
+			}
+			b.footer(c, o)
+		})
+	} else {
+		ui.Row(c.Key("board-bottom")).Absolute().Bottom(12).Left(12).Right(12).AlignItems(ui.End).Gap(8).PassThrough().Children(func() {
+			b.footer(c, o)
+			ui.Spacer(c).PassThrough()
+			b.aiRunStatusPill(c, o, width)
+		})
+	}
+	b.aiRunDrawer(c, o, width, height, bottom)
+}
+
 func (b *Board) footer(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
-	boardSurface(ui.Row(c.Key("board-footer")).Absolute().Bottom(12).Left(12).Gap(4).Padding(4).AlignItems(ui.Center), st).Children(func() {
+	boardSurface(ui.Row(c.Key("board-footer")).AlignSelf(ui.Start).Shrink(0).Gap(4).Padding(4).AlignItems(ui.Center), st).Children(func() {
 		run := func(id string) {
 			b.RunAction(id, o)
 			b.RequestFocus = true

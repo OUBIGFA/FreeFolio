@@ -114,6 +114,38 @@ func TestGeminiCatalogFeedsWhiteboardAndOneBotImages(t *testing.T) {
 	}
 }
 
+func TestWhiteboardGeminiModelingEvents(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body struct {
+			GenerationConfig struct{ ThinkingConfig map[string]any }
+		}
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil || body.GenerationConfig.ThinkingConfig["includeThoughts"] != true || body.GenerationConfig.ThinkingConfig["thinkingLevel"] != "xhigh" || body.GenerationConfig.ThinkingConfig["thinkingBudget"] != nil {
+			t.Errorf("missing Gemini summary request: %v, %v", body, err)
+		}
+		writer.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintln(writer, `data: {"candidates":[{"content":{"parts":[{"text":"model summary","thought":true}]}}]}`)
+		fmt.Fprintln(writer)
+		fmt.Fprintln(writer, `data: {"candidates":[{"content":{"parts":[{"text":"scene.add(mesh)"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":64,"candidatesTokenCount":8}}`)
+		fmt.Fprintln(writer)
+	}))
+	defer server.Close()
+	app, tester := newTestApp(t)
+	app.prefs.AI.Connections = []prefs.AIConnection{{ID: "draw", Protocol: agent.Gemini, BaseURL: server.URL, Models: []agent.ModelInfo{{ID: "test", Enabled: true, Capabilities: agent.Capabilities{Reasoning: agent.Supported, Efforts: []string{"low", "medium", "high", "xhigh"}}}}}}
+	app.newWhiteboard("")
+	tester.Frame()
+	runner, err := app.boardAI.boardAIRunner(app.doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []agent.Event
+	job := editor.BoardAIJob{Node: whiteboard.AINode{Role: whiteboard.AIThree3D, Connection: "draw", Model: "test"}, Prompt: "model a cup", OnEvent: func(event agent.Event) { events = append(events, event) }}
+	job.Node.Params.Native = map[string]any{"text.reasoning": "xhigh"}
+	script, err := runner.Text(context.Background(), job)
+	if err != nil || script != "scene.add(mesh)" || len(events) != 3 || events[0].Kind != agent.ReasoningDelta || events[0].Text != "model summary" || events[1].Kind != agent.TextDelta || events[2].Kind != agent.StepDone || events[2].Usage.Input != 64 {
+		t.Fatalf("reply %q, events %+v, error %v", script, events, err)
+	}
+}
+
 func TestWhiteboardAINodesUseOneBotConnections(t *testing.T) {
 	var buf bytes.Buffer
 	_ = png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 2, 2)))

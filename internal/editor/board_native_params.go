@@ -16,11 +16,23 @@ func (b *Board) nativeControls(o BoardOptions, n *whiteboard.AINode) []localreso
 	if n.Role == whiteboard.AIRetopo && n.Model == "openclare" {
 		return openClareControls(n)
 	}
-	if (n.Role == whiteboard.AIText || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIBob3D) && o.AI != nil && o.AI.Models != nil {
+	if (n.Role == whiteboard.AIText || n.Role == whiteboard.AIPromptRefine || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIBob3D) && o.AI != nil && o.AI.Models != nil {
 		var out []localresource.NativeControl
 		for _, m := range o.AI.Models(n.Role) {
 			if m.Model == n.Model && m.Connection == n.Connection {
+				effort, overridden := n.Params.Native["text.reasoning"].(string)
 				for _, p := range m.TextControls {
+					if p.Key == "text.reasoning" && !overridden {
+						effort, _ = p.Default.(string)
+					}
+					if p.Key == "text.thinking_budget" {
+						if effort == "" || effort == "off" {
+							continue
+						}
+						if overridden {
+							p.Default = float64(0)
+						}
+					}
 					kind := "INT"
 					step := 1.0
 					if p.Key == "text.temperature" {
@@ -155,6 +167,16 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 							aiParamNumber(c, key, field.Label, v, field.Min, field.Max, field.Step, fieldDisabled, func(v float64) { set(field.Key, v) })
 						case "COMBO":
 							v, _ := value.(string)
+							if field.Key == "text.reasoning" {
+								labels := make([]string, len(field.Choices))
+								for index, choice := range field.Choices {
+									labels[index] = chrome.ReasoningLabel(choice)
+								}
+								if next := aiParamChoice(c, o, key, field.Label, v, field.Choices, labels, fieldDisabled); next != v {
+									b.setAIReasoning(o, id, next)
+								}
+								continue
+							}
 							if next := aiParamChoice(c, o, key, field.Label, v, field.Choices, field.Choices, fieldDisabled); next != v {
 								set(field.Key, next)
 							}

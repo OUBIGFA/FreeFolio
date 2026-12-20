@@ -65,8 +65,9 @@ type MediaAsset struct {
 
 // MediaResult is a generation's files and any text the model added.
 type MediaResult struct {
-	Assets []MediaAsset
-	Text   string
+	Assets    []MediaAsset
+	Text      string
+	Reasoning string
 }
 
 // MediaProgress reports a long generation: a video's status and percent.
@@ -161,6 +162,7 @@ func (s Settings) repeat(ctx context.Context, req MediaRequest, one func(context
 	var out MediaResult
 	for range req.Count {
 		r, err := one(ctx, req)
+		out.Reasoning = strings.TrimSpace(out.Reasoning + "\n" + r.Reasoning)
 		if err != nil {
 			return out, err
 		}
@@ -567,6 +569,10 @@ func (s Settings) responsesImage(ctx context.Context, req MediaRequest) (MediaRe
 			for _, c := range array(item["content"]) {
 				out.Text += str(object(c)["text"])
 			}
+		case "reasoning":
+			for _, summary := range array(item["summary"]) {
+				out.Reasoning += str(object(summary)["text"])
+			}
 		}
 	}
 	return out, nil
@@ -596,6 +602,11 @@ func (s Settings) chatImage(ctx context.Context, req MediaRequest) (MediaResult,
 	for _, raw := range array(res["choices"]) {
 		msg := object(object(raw)["message"])
 		out.Text += str(msg["content"])
+		if reasoning := str(msg["reasoning_content"]); reasoning != "" {
+			out.Reasoning += reasoning
+		} else {
+			out.Reasoning += str(msg["reasoning"])
+		}
 		for _, img := range array(msg["images"]) {
 			address := str(object(object(img)["image_url"])["url"])
 			var a MediaAsset
@@ -767,6 +778,7 @@ func (s Settings) geminiImage(ctx context.Context, req MediaRequest) (MediaResul
 		for _, raw := range array(object(object(c)["content"])["parts"]) {
 			p := object(raw)
 			if thought, _ := p["thought"].(bool); thought {
+				out.Reasoning += str(p["text"])
 				continue
 			}
 			out.Text += str(p["text"])

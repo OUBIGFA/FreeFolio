@@ -768,7 +768,7 @@
       "name": "OpenCode",
       "sourceUrl": "https://github.com/anomalyco/opencode",
       "revision": "85951cb08614dfe6443905552cae49d59d2d6615",
-      "scope": "MIT. Adapted reasoning option selection by model and protocol from packages/core/src/variant.ts for the OneBot composer and connection settings. See third_party/opencode/README.md."
+      "scope": "MIT. Adapted reasoning option selection by model and protocol from packages/core/src/variant.ts for the OneBot composer, connection settings and whiteboard model controls. See third_party/opencode/README.md."
     }
   ],
   "maintainerCodeReuse": [

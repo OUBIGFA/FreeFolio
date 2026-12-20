@@ -16,7 +16,7 @@ type NodeParameter struct {
 }
 
 // NodeParameters describes overrides supported by the connection protocol and model.
-func NodeParameters(protocol, vendor string, c Capabilities, p Parameters) []NodeParameter {
+func NodeParameters(protocol, vendor, model string, c Capabilities, p Parameters) []NodeParameter {
 	var out []NodeParameter
 	if protocol != ChatGPT {
 		limit := c.MaxOutput
@@ -32,13 +32,12 @@ func NodeParameters(protocol, vendor string, c Capabilities, p Parameters) []Nod
 			out = append(out, NodeParameter{Key: "text.temperature", Label: "生成温度", Default: v, Max: 2})
 		}
 	}
-	if c.Reasoning != Unsupported {
-		choices := append([]string{"", "off"}, c.Efforts...)
-		if len(c.Efforts) == 0 {
-			choices = append(choices, "low", "medium", "high")
-		}
+	if choices := ReasoningChoices(protocol, vendor, model, c); len(choices) > 1 {
+		settings := Settings{Protocol: protocol, Vendor: vendor, Model: model, Capabilities: c, Parameters: p}
+		settings.MatchReasoning()
+		p = settings.Parameters
 		out = append(out, NodeParameter{Key: "text.reasoning", Label: "推理强度", Default: p.Reasoning, Choices: choices})
-		if protocol == Anthropic || protocol == Gemini || protocol == Chat && vendor == "openrouter" {
+		if SupportsThinkingBudget(protocol, vendor, choices) {
 			out = append(out, NodeParameter{Key: "text.thinking_budget", Label: "思考长度上限", Default: float64(p.ThinkingBudget), Max: 1048576})
 		}
 	}
@@ -48,7 +47,12 @@ func NodeParameters(protocol, vendor string, c Capabilities, p Parameters) []Nod
 // WithNodeParameters copies settings and rejects unsupported overrides before
 // constructing the provider, preserving the connection's defaults for other nodes.
 func (s Settings) WithNodeParameters(values map[string]any) (Settings, error) {
-	fields := NodeParameters(s.Protocol, s.Vendor, s.Capabilities, s.Parameters)
+	s.includeThoughts = s.Protocol == Gemini && s.Capabilities.Reasoning == Supported
+	s.MatchReasoning()
+	fields := NodeParameters(s.Protocol, s.Vendor, s.Model, s.Capabilities, s.Parameters)
+	if _, override := values["text.reasoning"]; override {
+		s.Parameters.ThinkingBudget = 0
+	}
 	for key, value := range values {
 		i := slices.IndexFunc(fields, func(p NodeParameter) bool { return p.Key == key })
 		if i < 0 {

@@ -20,8 +20,8 @@ func TestBoardThreeSettings(t *testing.T) {
 				i18n.SetLanguage(lang)
 				board := NewBoard(nil)
 				options := (&fakeAI{}).options(t)
-				model := BoardAIModel{Connection: "local-threejs", Model: "threejs", Name: "Three.js", Local: true}
-				labels := []string{"脚本来源", "Three.js 脚本", "插入示例", "模型缩放"}
+				model := BoardAIModel{Connection: "local-threejs", ConnectionName: "Three.js", Model: "threejs", Name: i18n.T("仅运行脚本"), Local: true}
+				labels := []string{"模型", "Three.js 脚本", "插入示例", "模型缩放"}
 				if role == whiteboard.AIRetopo {
 					model = BoardAIModel{Connection: "local-remesh", Model: "openclare", Name: "openclare"}
 					labels = []string{"拓扑预设", "输出面型", "UV 展开", "边长范围", "拓扑高级参数"}

@@ -128,7 +128,7 @@ func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
 		if side == 0 {
 			size = board3DMaxSide
 		}
-		image, err := model.Render(context.Background(), model3d.PreviewView(size, size, 2.35))
+		image, err := model.Render(context.Background(), model3d.ThumbnailView(size))
 		if err != nil {
 			return nil, err
 		}

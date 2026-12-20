@@ -21,7 +21,7 @@ func TestBoardBobNodeWorkflowScriptPersistenceAndDownstream3D(t *testing.T) {
 		if role == whiteboard.AIBob3D {
 			return []BoardAIModel{
 				{Connection: "openai", ConnectionName: "OpenAI", Model: "gpt-5", Name: "GPT-5"},
-				{Connection: "local-bob", ConnectionName: "Bob", Model: "bob-script", Name: i18n.T("仅运行脚本（本机）"), Local: true},
+				{Connection: "local-bob", ConnectionName: "Bob", Model: "bob-script", Name: i18n.T("仅运行脚本"), Local: true},
 			}
 		}
 		if role == whiteboard.AIRetopo {
@@ -171,7 +171,7 @@ func TestBoardBobSettingsFitEveryWindow(t *testing.T) {
 				o.AI.Models = func(whiteboard.AIRole) []BoardAIModel {
 					return []BoardAIModel{
 						{Connection: "openai", ConnectionName: "OpenAI", Model: "gpt-5", Name: "GPT-5"},
-						{Connection: "local-bob", ConnectionName: "Bob", Model: "bob-script", Name: i18n.T("仅运行脚本（本机）"), Local: true},
+						{Connection: "local-bob", ConnectionName: "Bob", Model: "bob-script", Name: i18n.T("仅运行脚本"), Local: true},
 					}
 				}
 				o.AI.Default = func(role whiteboard.AIRole) BoardAIModel { return o.AI.Models(role)[0] }

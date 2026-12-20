@@ -68,6 +68,7 @@ type BobModelResult struct {
 type BobModeler struct {
 	Provider Provider
 	Engine   BobEngine
+	OnEvent  func(Event)
 	Retries  int
 	Wait     func(ctx context.Context, attempt int) error
 }
@@ -329,7 +330,7 @@ func (bm *BobModeler) runToolLoop(
 		Wait:         bm.Wait,
 	}
 	reportProgress("model", 1, maxSteps, "")
-	res, runErr := ag.RunSession(ctx, []Message{userMsg}, nil)
+	res, runErr := ag.RunSession(ctx, []Message{userMsg}, bm.OnEvent)
 	steps = res.Steps
 	if runErr != nil {
 		if best.score > 0 {
@@ -392,7 +393,7 @@ func (bm *BobModeler) runScriptLoop(
 	steps := 0
 	for attempt := 1; attempt <= maxSteps; attempt++ {
 		reportProgress("model", attempt, maxSteps, "")
-		res, err := ag.RunSession(ctx, history, nil)
+		res, err := ag.RunSession(ctx, history, bm.OnEvent)
 		steps += max(res.Steps, 1)
 		if err != nil {
 			if best.score > 0 && ctx.Err() == nil {
@@ -487,7 +488,7 @@ func (bm *BobModeler) runVisualReview(
 		Retries:  1,
 		Wait:     bm.Wait,
 	}
-	res, err := ag.RunSession(ctx, []Message{userMsg}, nil)
+	res, err := ag.RunSession(ctx, []Message{userMsg}, bm.OnEvent)
 	if err != nil || len(res.Added) == 0 {
 		return "", 0
 	}

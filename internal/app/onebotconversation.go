@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
@@ -932,32 +931,9 @@ func (ob *qaState) reasoningMenu(c *ui.Context) {
 	if len(levels) < 2 {
 		return
 	}
-	current := conn.Parameters.Reasoning
-	if current == "none" {
-		current = "off"
-	}
-	if !slices.Contains(levels, current) {
-		current = ""
-	}
-	b := ui.ButtonBase(c.Key("onebot-reasoning")).Height(26).PaddingX(6).Gap(4).AlignItems(ui.Center).Radius(controlRadius).Shrink(0).Focusable().KeepFocus().Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("推理强度")).Tooltip(i18n.T("推理强度"))
-	if b.Hovered() {
-		b.Background(hoverFill(c.Theme()))
-	}
-	label := reasoningLabel(current)
-	if current == "" {
-		label = i18n.T("推理强度")
-	}
-	b.Children(func() {
-		ui.Text(c, label).SingleLine().FontSize(12).TextColor(c.Theme().TextMuted)
-		ui.Icon(c, iconChevronDown).FontSize(10).TextColor(c.Theme().TextMuted)
-	})
-	chrome.Menu(c, b, func(m *ui.Menu) {
-		for _, v := range levels {
-			if m.Item(reasoningLabel(v)).Radio(current == v).Chosen() {
-				conn.Parameters.Reasoning = v
-				conn.Parameters.ThinkingBudget = 0
-				ob.host.savePrefs()
-			}
-		}
+	chrome.ReasoningMenu(c.Key("onebot-reasoning"), levels, conn.Parameters.Reasoning, false, func(value string) {
+		conn.Parameters.Reasoning = value
+		conn.Parameters.ThinkingBudget = 0
+		ob.host.savePrefs()
 	})
 }

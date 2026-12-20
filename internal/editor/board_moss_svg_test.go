@@ -26,7 +26,7 @@ func TestMissingConnectedAudioDoesNotFallBackToPreset(t *testing.T) {
 		n.Connect("reference", from)
 	})
 	runner, _ := o.AI.Prepare()
-	_, err := b.runAINode(context.Background(), b.Scene, id, false, runner, o, func(string) *boardAIResult { return &boardAIResult{cached: true} }, func(string, string) {})
+	_, err := b.runAINode(context.Background(), b.Scene, id, false, runner, o, func(string) *boardAIResult { return &boardAIResult{cached: true} }, nil, func(string) {})
 	if err == nil {
 		t.Fatal("missing connected audio silently used a preset voice")
 	}

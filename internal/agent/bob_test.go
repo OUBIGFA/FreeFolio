@@ -162,7 +162,15 @@ func TestBobModelerToolLoopFixesSyntaxAndVisualReview(t *testing.T) {
 	}
 
 	vals, _ := (model3d.BobOptions{}).Values()
-	modeler := &BobModeler{Provider: provider, Engine: engine}
+	var turns, toolResults int
+	modeler := &BobModeler{Provider: provider, Engine: engine, OnEvent: func(event Event) {
+		switch event.Kind {
+		case StepDone:
+			turns++
+		case ToolDone:
+			toolResults++
+		}
+	}}
 	var stages []string
 	res, err := modeler.Run(context.Background(), BobModelRequest{
 		Instruction:    "A ceramic coffee mug",
@@ -181,6 +189,9 @@ func TestBobModelerToolLoopFixesSyntaxAndVisualReview(t *testing.T) {
 	}
 	if len(stages) == 0 {
 		t.Fatal("expected progress updates")
+	}
+	if turns != res.Steps || toolResults != 2 {
+		t.Fatalf("received %d/%d turns and %d tool results", turns, res.Steps, toolResults)
 	}
 }
 

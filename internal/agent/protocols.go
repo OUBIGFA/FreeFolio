@@ -13,9 +13,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var ErrIncomplete = errors.New("the model did not finish the response")
+
+const geminiIdleLimit = 10 * time.Minute
+
+var ErrGeminiIdle = errors.New("Gemini sent no response or stream update for 10 minutes")
 
 func completionError(reason string) error {
 	switch reason {
@@ -134,8 +139,22 @@ func (p *nativeProvider) Complete(ctx context.Context, req Request, onDelta func
 	if err != nil {
 		return Response{}, err
 	}
+	var idle *time.Timer
+	if s.Protocol == Gemini {
+		if s.Client == nil {
+			s.Client = &http.Client{}
+		}
+		var cancel context.CancelCauseFunc
+		ctx, cancel = context.WithCancelCause(ctx)
+		defer cancel(nil)
+		idle = time.AfterFunc(geminiIdleLimit, func() { cancel(ErrGeminiIdle) })
+		defer idle.Stop()
+	}
 	res, err := s.request(ctx, http.MethodPost, endpoint, body)
 	if err != nil {
+		if context.Cause(ctx) == ErrGeminiIdle {
+			return Response{}, ErrGeminiIdle
+		}
 		return Response{}, err
 	}
 	defer res.Body.Close()
@@ -143,7 +162,18 @@ func (p *nativeProvider) Complete(ctx context.Context, req Request, onDelta func
 	if s.Protocol == Ollama {
 		err = readJSONLines(res.Body, state.consume)
 	} else {
-		err = readSSE(res.Body, state.consume)
+		consume := state.consume
+		if idle != nil {
+			idle.Reset(geminiIdleLimit)
+			consume = func(data map[string]any) error {
+				idle.Reset(geminiIdleLimit)
+				return state.consume(data)
+			}
+		}
+		err = readSSE(res.Body, consume)
+	}
+	if context.Cause(ctx) == ErrGeminiIdle {
+		return state.response, ErrGeminiIdle
 	}
 	if ctx.Err() != nil {
 		return state.response, ctx.Err()
@@ -393,7 +423,7 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 			config["temperature"] = *s.Parameters.Temperature
 		}
 		if s.Parameters.Reasoning != "" {
-			thinking := map[string]any{"includeThoughts": true}
+			thinking := map[string]any{"includeThoughts": s.Parameters.Reasoning != "off"}
 			if s.Parameters.Reasoning == "off" {
 				thinking["thinkingBudget"] = 0
 			} else if s.Parameters.ThinkingBudget > 0 {
@@ -406,6 +436,8 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 				}
 			}
 			config["thinkingConfig"] = thinking
+		} else if s.includeThoughts {
+			config["thinkingConfig"] = map[string]any{"includeThoughts": true}
 		}
 		if len(config) > 0 {
 			body["generationConfig"] = config

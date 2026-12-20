@@ -5,11 +5,103 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 )
+
+func TestGeminiIdleDeadline(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		delay, deadline time.Duration
+		want            error
+	}{
+		{"slow headers", 123 * time.Second, 0, nil},
+		{"silent service", geminiIdleLimit + time.Minute, 0, ErrGeminiIdle},
+		{"caller deadline", time.Minute, time.Second, context.DeadlineExceeded},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := context.Background()
+				if test.deadline != 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, test.deadline)
+					defer cancel()
+				}
+				client := &http.Client{Transport: webResponse(func(writer http.ResponseWriter, request *http.Request) {
+					select {
+					case <-request.Context().Done():
+					case <-time.After(test.delay):
+						fmt.Fprintln(writer, `data: {"candidates":[{"content":{"parts":[{"text":"ready"}]},"finishReason":"STOP"}]}`)
+					}
+				})}
+				provider := Settings{BaseURL: "https://example.invalid", Protocol: Gemini, Model: "test", Client: client}.NewProvider()
+				res, err := provider.Complete(ctx, Request{}, nil)
+				if !errors.Is(err, test.want) || err == nil && res.Message.Text != "ready" || Retryable(err) {
+					t.Fatalf("response %q, error %v", res.Message.Text, err)
+				}
+			})
+		})
+	}
+}
+
+type slowGeminiStream struct{}
+
+func (slowGeminiStream) RoundTrip(request *http.Request) (*http.Response, error) {
+	reader, writer := io.Pipe()
+	go func() {
+		defer writer.Close()
+		for _, part := range []string{
+			`data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"summary"}]}}]}`,
+			`data: {"candidates":[{"content":{"parts":[{"text":"ready"}]},"finishReason":"STOP"}]}`,
+		} {
+			select {
+			case <-request.Context().Done():
+				return
+			case <-time.After(6 * time.Minute):
+				fmt.Fprintln(writer, part)
+				fmt.Fprintln(writer)
+			}
+		}
+	}()
+	return &http.Response{StatusCode: http.StatusOK, Body: reader, Request: request}, nil
+}
+
+func TestGeminiActiveStreamOutlivesIdleLimit(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		settings := Settings{BaseURL: "https://example.invalid", Protocol: Gemini, Model: "test", Client: &http.Client{Transport: slowGeminiStream{}}}
+		res, err := settings.NewProvider().Complete(context.Background(), Request{}, nil)
+		if err != nil || res.Message.Text != "ready" || res.Message.Reasoning != "summary" {
+			t.Fatalf("active stream ended prematurely: %+v, %v", res, err)
+		}
+	})
+}
+
+func TestGeminiNodeSummaryKeepsModelDefaultBudget(t *testing.T) {
+	for _, test := range []struct {
+		capability Support
+		effort     string
+		want       bool
+	}{{Supported, "", true}, {Supported, "off", false}, {Unknown, "", false}, {Unsupported, "", false}} {
+		settings := Settings{Protocol: Gemini, Model: "gemini-2.5-flash", Capabilities: Capabilities{Reasoning: test.capability}, Parameters: Parameters{Reasoning: test.effort}}
+		node, err := settings.WithNodeParameters(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _, err := (&nativeProvider{settings: node}).body(Request{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		config := object(object(body["generationConfig"])["thinkingConfig"])
+		if (config["includeThoughts"] == true) != test.want || test.want && len(config) != 1 || test.effort == "off" && config["thinkingBudget"] != 0 {
+			t.Errorf("settings %+v got %+v", test, config)
+		}
+	}
+}
 
 func TestProviderErrorsDoNotEchoCredentials(t *testing.T) {
 	for _, protocol := range []string{Chat, Responses, Anthropic, Gemini, Ollama} {

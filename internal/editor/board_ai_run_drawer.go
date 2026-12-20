@@ -7,23 +7,35 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
 
 type boardAIRunStep struct {
-	NodeID    string
-	Title     string
-	Role      whiteboard.AIRole
-	Model     string
-	Status    string
-	Progress  string
-	StartedAt time.Time
-	EndedAt   time.Time
-	Duration  time.Duration
-	Error     string
-	Summary   string
+	NodeID       string
+	Title        string
+	Role         whiteboard.AIRole
+	Model        string
+	Status       string
+	Progress     string
+	StartedAt    time.Time
+	EndedAt      time.Time
+	Duration     time.Duration
+	Error        string
+	Summary      string
+	Output       string
+	Files        []string
+	Replies      []*boardAIReply
+	FirstContent time.Duration
+}
+
+type boardAIReply struct {
+	Reasoning, Text strings.Builder
+	Usage           agent.Usage
+	Complete        bool
+	Tools           []string
 }
 
 type boardAIRunLog struct {
@@ -42,6 +54,32 @@ type boardAIRunTrace struct {
 	Steps     []*boardAIRunStep
 	StepIndex map[string]*boardAIRunStep
 	Logs      []boardAIRunLog
+}
+
+const (
+	runStepsTab = iota
+	runLogsTab
+	runDataTab
+)
+
+func (tr *boardAIRunTrace) detailStep(selected string) *boardAIRunStep {
+	if step := tr.StepIndex[selected]; step != nil {
+		return step
+	}
+	var last, withReply *boardAIRunStep
+	for _, step := range tr.Steps {
+		if tr.Running && step.Status == "running" || !tr.Running && step.Error != "" {
+			return step
+		}
+		if len(step.Replies) != 0 {
+			withReply = step
+		}
+		last = step
+	}
+	if withReply != nil {
+		return withReply
+	}
+	return last
 }
 
 func newBoardAIRunTrace(scene *whiteboard.Scene, runNumber int, order []string) *boardAIRunTrace {
@@ -110,12 +148,61 @@ func (tr *boardAIRunTrace) markProgress(id, progress string) {
 	if tr == nil || progress == "" {
 		return
 	}
-	if st := tr.StepIndex[id]; st != nil {
+	if st := tr.StepIndex[id]; st != nil && st.Progress != progress {
 		st.Progress = progress
+		if _, percent := parseAIProgressFraction(progress); !percent {
+			tr.appendLog("info", id, st.Title, progress)
+		}
 	}
 }
 
-func (tr *boardAIRunTrace) markFinished(scene *whiteboard.Scene, id string, run *boardAIRun) {
+func (tr *boardAIRunTrace) recordEvent(step *boardAIRunStep, event agent.Event) {
+	var reply *boardAIReply
+	if len(step.Replies) != 0 {
+		reply = step.Replies[len(step.Replies)-1]
+	}
+	switch event.Kind {
+	case agent.TextDelta, agent.ReasoningDelta, agent.StepDone:
+		if step.FirstContent == 0 {
+			step.FirstContent = time.Since(step.StartedAt)
+		}
+		if reply == nil || reply.Complete {
+			reply = &boardAIReply{}
+			step.Replies = append(step.Replies, reply)
+		}
+		switch event.Kind {
+		case agent.ReasoningDelta:
+			reply.Reasoning.WriteString(event.Text)
+		case agent.TextDelta:
+			reply.Text.WriteString(event.Text)
+		case agent.StepDone:
+			reply.Complete, reply.Usage = true, event.Usage
+			if event.Message.Reasoning != "" && event.Message.Reasoning != reply.Reasoning.String() {
+				reply.Reasoning.Reset()
+				reply.Reasoning.WriteString(event.Message.Reasoning)
+			}
+			if event.Message.Text != "" && event.Message.Text != reply.Text.String() {
+				reply.Text.Reset()
+				reply.Text.WriteString(event.Message.Text)
+			}
+		}
+	case agent.ToolStart:
+		tr.appendLog("info", step.NodeID, step.Title, i18n.T("工具调用")+" · "+event.Call.Name)
+	case agent.ToolDone:
+		level, status := "info", i18n.T("已完成")
+		if event.IsError {
+			level, status = "error", i18n.T("失败")
+		}
+		tr.appendLog(level, step.NodeID, step.Title, event.Call.Name+" · "+status)
+		if reply != nil {
+			reply.Tools = append(reply.Tools, event.Call.Name+" · "+status+"\n"+event.Result)
+		}
+	case agent.Retrying:
+		tr.appendLog("warn", step.NodeID, step.Title, i18n.T("正在重试"))
+	}
+}
+
+func (tr *boardAIRunTrace) markFinished(scene *whiteboard.Scene, id string, run *boardAIRun, result *boardAIResult) {
 	if tr == nil {
 		return
 	}
@@ -133,6 +220,23 @@ func (tr *boardAIRunTrace) markFinished(scene *whiteboard.Scene, id string, run 
 		st.Status = run.status
 		if run.err != nil {
 			st.Error = run.err.Error()
+		}
+	}
+	if result != nil && (st.Status == "done" || st.Status == "cached") {
+		st.Output = result.text
+		if len(st.Replies) > 0 && strings.TrimSpace(st.Replies[len(st.Replies)-1].Text.String()) == strings.TrimSpace(st.Output) {
+			st.Output = ""
+		}
+		for _, media := range result.media {
+			if media.Output.Path != "" {
+				st.Files = append(st.Files, media.Output.Path)
+			}
+			if media.Output.Kind == "3d" {
+				st.Output = media.Output.Text
+				if media.BobReport != "" && media.BobReport != st.Output {
+					st.Output = strings.TrimSpace(st.Output + "\n" + media.BobReport)
+				}
+			}
 		}
 	}
 	switch st.Status {
@@ -293,16 +397,16 @@ func (b *Board) paintCompactRunSpinner(p *ui.Painter, box ui.Rect, col ui.Color)
 	p.AnimationFrame()
 }
 
-func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions) {
+func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) bool {
 	s := b.aiState()
 	tr := s.runTrace
 	if o.AI == nil || tr == nil || (!tr.Running && s.runPillDismissed) {
-		return
+		return false
 	}
 	st := boardChromeFor(o.Theme)
 	total := len(tr.Steps)
 	if total == 0 {
-		return
+		return false
 	}
 	finished, failed, stopped := tr.counts()
 	headline := fmt.Sprintf(i18n.T("已完成 %d 个节点"), finished)
@@ -345,12 +449,8 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions) {
 		frac = 0.08
 	}
 
-	winW := b.lastRect.W
-	if winW <= 0 {
-		winW, _ = c.Size()
-	}
-	pill := boardSurface(ui.Column(c.Key("board-ai-status-pill")).Absolute().Bottom(12).Right(12).
-		Radius(12).Clip().MaxWidth(min(float32(520), max(float32(220), winW-24))), st).Role(ui.RoleStatus)
+	pill := boardSurface(ui.Column(c.Key("board-ai-status-pill")).MinWidth(0).Shrink(1).
+		Clip().MaxWidth(min(float32(520), max(float32(0), winW-24))), st).Role(ui.RoleStatus)
 	pill.Children(func() {
 		ui.Row(c.Key("pill-row")).Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			if tr.Running {
@@ -361,9 +461,15 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions) {
 				ui.Box(c.Key("pill-dot")).Size(7, 7).Radius(999).Background(dotCol).Shrink(0)
 			}
 			ui.Text(c, headline).FontSize(12.5).FontWeight(500).TextColor(st.text).SingleLine().Shrink(1).MinWidth(0)
-			ui.Text(c, meta).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap().Shrink(0)
+			if winW >= 410 {
+				ui.Text(c, meta).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap().Shrink(0)
+			}
 			if boardFlatButton(c, "pill-details", i18n.T("运行详情"), s.runDrawerOpen, st).Height(24).PaddingX(8).Clicked() {
 				s.runDrawerOpen = !s.runDrawerOpen
+				if s.runDrawerOpen {
+					s.runDrawerTab = runDataTab
+					s.runDrawerSelected = ""
+				}
 			}
 			if tr.Running {
 				if boardFlatButton(c, "pill-stop", i18n.T("停止"), false, st).Height(24).PaddingX(8).Clicked() {
@@ -379,21 +485,19 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions) {
 			ui.Box(c.Key("pill-fill")).Height(2).WidthPercent(frac * 100).Background(trackCol)
 		})
 	})
+	return true
 }
 
-func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
+func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions, winW, winH, bottom float32) {
 	s := b.aiState()
 	tr := s.runTrace
 	if o.AI == nil || tr == nil || !s.runDrawerOpen {
 		return
 	}
 	st := boardChromeFor(o.Theme)
-	winW, winH := b.lastRect.W, b.lastRect.H
-	if winW <= 0 || winH <= 0 {
-		winW, winH = c.Size()
-	}
-	drawerW := min(float32(560), max(float32(280), winW-24))
-	drawerH := min(float32(248), max(float32(160), winH-136))
+	drawerW := min(float32(600), max(float32(0), winW-24))
+	drawerH := min(float32(440), max(float32(0), winH-bottom-58))
+	compact := drawerW < 510
 	finished, failed, _ := tr.counts()
 	total := len(tr.Steps)
 	totalDur := tr.elapsed(c.Now())
@@ -401,11 +505,13 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
 		totalDur = 10 * time.Millisecond
 	}
 
-	drawer := boardSurface(ui.Column(c.Key("board-ai-run-drawer")).Absolute().Bottom(64).Right(12).Width(drawerW).Height(drawerH).Clip(), st).
+	drawer := boardSurface(ui.Column(c.Key("board-ai-run-drawer")).Absolute().Bottom(bottom).Right(12).Width(drawerW).Height(drawerH).Clip(), st).
 		Role(ui.RoleRegion).Label(i18n.T("运行记录"))
 	drawer.Children(func() {
-		ui.Row(c.Key("drawer-head")).Height(40).Padding(0, 12).Gap(8).AlignItems(ui.Center).
-			BorderWidth(0, 0, 1, 0).BorderColor(st.divider).Children(func() {
+		tabs := func() {
+			boardSegmented(c, "drawer-tabs", &s.runDrawerTab, []string{i18n.T("步骤"), i18n.T("日志"), i18n.T("数据")}, st)
+		}
+		ui.Row(c.Key("drawer-head")).Height(40).Shrink(0).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 			dotCol := o.Theme.Success
 			if tr.Running {
 				dotCol = st.activeInk
@@ -413,14 +519,18 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
 				dotCol = st.danger
 			}
 			ui.Box(c.Key("hd-dot")).Size(7, 7).Radius(999).Background(dotCol).Shrink(0)
-			ui.Text(c, fmt.Sprintf(i18n.T("第 %d 次运行"), tr.RunNumber)).FontSize(13).FontWeight(600).TextColor(st.text).NoWrap()
+			ui.Text(c, fmt.Sprintf(i18n.T("第 %d 次运行"), tr.RunNumber)).FontSize(13).FontWeight(600).TextColor(st.text).SingleLine().MinWidth(0)
 			summary := fmt.Sprintf("%d/%d", finished, total)
 			if d := formatRunDuration(tr.elapsed(c.Now())); d != "" {
 				summary += " · " + d
 			}
-			ui.Text(c, summary).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap()
+			if drawerW >= 360 {
+				ui.Text(c, summary).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap()
+			}
 			ui.Spacer(c)
-			boardSegmented(c, "drawer-tabs", &s.runDrawerTab, []string{i18n.T("步骤"), i18n.T("日志"), i18n.T("数据")}, st)
+			if !compact {
+				tabs()
+			}
 			if tr.Running {
 				if boardFlatButton(c, "drawer-stop", i18n.T("停止"), false, st).Height(26).PaddingX(8).Clicked() {
 					b.StopAI()
@@ -433,9 +543,13 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
 			}
 		})
 
-		ui.Scroll(c.Key("drawer-body")).Grow(1).MinHeight(0).Padding(8, 12).PaddingEnd(16).Children(func() {
+		if compact {
+			ui.Row(c.Key("compact-tabs")).PaddingX(12).Shrink(0).Children(tabs)
+		}
+		bodyKey := fmt.Sprintf("drawer-body-%d-%d-%s", tr.RunNumber, s.runDrawerTab, s.runDrawerSelected)
+		ui.Scroll(c.Key(bodyKey)).Grow(1).MinHeight(0).Padding(8, 12).PaddingEnd(16).Children(func() {
 			switch s.runDrawerTab {
-			case 0:
+			case runStepsTab:
 				ui.Column(c.Key("steps-list")).Gap(4).Children(func() {
 					for i, step := range tr.Steps {
 						row := ui.Row(c.Key(fmt.Sprintf("step-%d", i))).Height(30).Padding(0, 8).Gap(8).Radius(8).
@@ -473,11 +587,11 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
 							}
 							ui.Box(c.Key("dot")).Size(6, 6).Radius(999).Background(sDot).Shrink(0)
 							ui.Text(c, step.Title).FontSize(12.5).FontWeight(500).TextColor(st.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-							if step.Model != "" {
+							if !compact && step.Model != "" {
 								ui.Text(c, step.Model).FontSize(11.5).TextColor(st.muted).SingleLine().MaxWidth(120).Shrink(1).MinWidth(0)
 							}
 							// Waterfall span bar proportional to step duration within the run.
-							const barW float32 = 84
+							barW := min(float32(84), drawerW/8)
 							ui.Box(c.Key("wf")).Size(barW, 6).Radius(3).Background(st.surfaceMuted).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 								startFrac := float32(0)
 								if !step.StartedAt.IsZero() {
@@ -497,15 +611,16 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
 									p.Fill(ui.Rect{X: x, Y: r.Y, W: w, H: r.H}, barCol, 3)
 								}
 							})
-							ui.Text(c, sLabel).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap().Shrink(0).MinWidth(52).TextAlign(ui.End)
+							ui.Text(c, sLabel).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).SingleLine().MaxWidth(drawerW / 3).MinWidth(52).TextAlign(ui.End)
 						})
 						if row.Clicked() {
 							s.runDrawerSelected = step.NodeID
+							s.runDrawerTab = runDataTab
 							b.focusAINode(step.NodeID)
 						}
 					}
 				})
-			case 1:
+			case runLogsTab:
 				ui.Column(c.Key("logs-tab")).Gap(6).Children(func() {
 					ui.Row(c.Key("log-actions")).Justify(ui.End).Children(func() {
 						if boardFlatButton(c, "copy-logs", i18n.T("复制日志"), false, st).Height(24).PaddingX(8).Clicked() {
@@ -534,56 +649,82 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions) {
 						ui.Row(c.Key(fmt.Sprintf("log-%d", i))).Gap(8).AlignItems(ui.Start).Children(func() {
 							ui.Text(c, fmt.Sprintf("+%.2fs", off)).FontSize(11).FontFeatures("tnum").TextColor(st.muted).NoWrap().Shrink(0)
 							if entry.Title != "" {
-								ui.Text(c, entry.Title).FontSize(12).FontWeight(500).TextColor(st.text).NoWrap().Shrink(0)
+								ui.Text(c, entry.Title).FontSize(12).FontWeight(500).TextColor(st.text).SingleLine().MaxWidth(drawerW / 3).MinWidth(0)
 							}
 							ui.Text(c, entry.Message).FontSize(12).TextColor(ink).Selectable().Grow(1).MinWidth(0)
 						})
 					}
 				})
-			case 2:
-				var sel *boardAIRunStep
-				for _, step := range tr.Steps {
-					if step.NodeID == s.runDrawerSelected {
-						sel = step
-						break
-					}
-				}
-				if sel == nil && len(tr.Steps) > 0 {
-					sel = tr.Steps[0]
-				}
+			case runDataTab:
+				sel := tr.detailStep(s.runDrawerSelected)
 				ui.Column(c.Key("data-tab")).Gap(8).Children(func() {
-					ui.Row(c.Key("data-steps")).Gap(6).Wrap().Children(func() {
-						for _, step := range tr.Steps {
-							active := sel != nil && sel.NodeID == step.NodeID
-							if boardFlatButton(c, "data-"+step.NodeID, step.Title, active, st).Height(24).PaddingX(8).Clicked() {
-								s.runDrawerSelected = step.NodeID
-							}
-						}
-					})
-					if sel != nil {
-						ui.Column(c.Key("data-detail")).Gap(6).Padding(8, 10).Radius(8).Background(st.surfaceMuted).Children(func() {
-							meta := sel.Title
-							if sel.Model != "" {
-								meta += " · " + sel.Model
-							}
-							if d := formatRunDuration(sel.Duration); d != "" {
-								meta += " · " + d
-							}
-							ui.Text(c, meta).FontSize(12).FontWeight(600).TextColor(st.text)
-							if sel.Error != "" {
-								ui.Text(c, sel.Error).FontSize(12).TextColor(st.danger).Selectable()
-								if boardFlatButton(c, "data-copy-err", i18n.T("复制完整错误"), false, st).Height(24).PaddingX(8).Clicked() {
-									b.services.WriteClipboard(sel.Error)
+					if len(tr.Steps) > 1 {
+						ui.Row(c.Key("data-steps")).Gap(6).Wrap().Children(func() {
+							for index, step := range tr.Steps {
+								title := fmt.Sprintf("%d · %s", index+1, step.Title)
+								if boardFlatButton(c, "data-"+step.NodeID, title, sel == step, st).Height(24).PaddingX(8).MaxWidth(drawerW - 32).Clip().Clicked() {
+									s.runDrawerSelected = step.NodeID
 								}
-							} else if sel.Summary != "" {
-								ui.Text(c, sel.Summary).FontSize(12).TextColor(st.muted).Selectable()
-							} else {
-								ui.Text(c, i18n.T("尚无输出数据")).FontSize(12).TextColor(st.muted)
 							}
 						})
+					}
+					if sel != nil {
+						b.aiRunDetail(c, st, sel)
 					}
 				})
 			}
 		})
 	})
+}
+
+func (b *Board) aiRunDetail(c *ui.Context, st boardChrome, step *boardAIRunStep) {
+	meta := []string{step.Title}
+	if step.Model != "" {
+		meta = append(meta, step.Model)
+	}
+	if step.FirstContent > 0 {
+		meta = append(meta, fmt.Sprintf(i18n.T("首段返回 %s"), formatRunDuration(step.FirstContent)))
+	}
+	if duration := formatRunDuration(step.Duration); duration != "" {
+		meta = append(meta, duration)
+	}
+	ui.Text(c, strings.Join(meta, " · ")).FontSize(12.5).FontWeight(600).TextColor(st.text)
+	if step.Error != "" {
+		ui.Text(c, step.Error).FontSize(12).TextColor(st.danger).Selectable()
+		if boardFlatButton(c, "data-copy-err", i18n.T("复制完整错误"), false, st).Height(24).PaddingX(8).Clicked() {
+			b.services.WriteClipboard(step.Error)
+		}
+	} else if step.Status == "running" {
+		ui.Text(c, cmpOr(step.Progress, i18n.T("生成中"))).FontSize(12).TextColor(st.muted)
+	} else if step.Status == "queued" {
+		ui.Text(c, i18n.T("排队中")).FontSize(12).TextColor(st.muted)
+	} else if step.Status != "done" || len(step.Replies) == 0 && step.Output == "" && len(step.Files) == 0 {
+		ui.Text(c, cmpOr(step.Summary, i18n.T("尚无输出数据"))).FontSize(12).TextColor(st.muted)
+	}
+	section := func(label, body string) {
+		if body == "" {
+			return
+		}
+		ui.Column(c).WidthPercent(100).Gap(4).Children(func() {
+			boardSectionLabel(c, st, label)
+			ui.Text(c, body).FontSize(13).TextColor(st.text).Selectable()
+		})
+	}
+	for index, reply := range step.Replies {
+		ui.Column(c.Key(index)).Gap(8).WidthPercent(100).Children(func() {
+			if len(step.Replies) > 1 {
+				ui.Text(c, fmt.Sprintf(i18n.T("第 %d 轮回复"), index+1)).FontSize(12.5).FontWeight(600).TextColor(st.text)
+			}
+			if usage := reply.Usage; usage.Input != 0 || usage.Output != 0 {
+				ui.Text(c, fmt.Sprintf(i18n.T("用量：输入 %d，输出 %d（Token）"), usage.Input, usage.Output)).FontSize(12).FontFeatures("tnum").TextColor(st.muted)
+			}
+			section(i18n.T("思考过程"), reply.Reasoning.String())
+			section(i18n.T("回复"), reply.Text.String())
+			for _, tool := range reply.Tools {
+				section(i18n.T("工具结果"), tool)
+			}
+		})
+	}
+	section(i18n.T("输出"), step.Output)
+	section(i18n.T("输出文件"), strings.Join(step.Files, "\n"))
 }

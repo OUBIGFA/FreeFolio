@@ -4,9 +4,57 @@ import (
 	"fmt"
 	"image/color"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestMenuButtonSubmenuGapAndSelection(t *testing.T) {
+	for _, keyboard := range []bool{false, true} {
+		selected := false
+		tester := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(24).AlignItems(ui.Start).Children(func() {
+				MenuButton(c, "Display", func(menu *ui.Menu) {
+					menu.Submenu("Lighting", func(sub *ui.Menu) {
+						if sub.Item("Studio").Chosen() {
+							selected = true
+						}
+					})
+				})
+			})
+		}, 520, 280)
+		tester.Frame()
+		if err := tester.Click("Display"); err != nil {
+			t.Fatal(err)
+		}
+		tester.Advance(300 * time.Millisecond)
+		if keyboard {
+			tester.Key(0, ui.KeyDown)
+			tester.Key(0, ui.KeyRight)
+			tester.Key(0, ui.KeyEnter)
+		} else {
+			row, ok := tester.Find("Lighting")
+			if !ok {
+				t.Fatal("missing submenu trigger")
+			}
+			tester.Move(row.X+row.W/2, row.Y+row.H/2)
+			tester.Advance(300 * time.Millisecond)
+			root, shown := tester.AccessByRole(ui.RoleMenu, "")
+			child, open := tester.AccessByRole(ui.RoleMenu, "Lighting")
+			edge := root.Bounds.X + root.Bounds.W
+			if !shown || !open || child.Bounds.X-edge < 4 {
+				t.Fatalf("overlapping menus: %+v, %+v", root.Bounds, child.Bounds)
+			}
+			tester.Move((edge+child.Bounds.X)/2, row.Y+row.H/2)
+			if err := tester.Click("Studio"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !selected || tester.HasText("Studio") {
+			t.Fatalf("submenu selection failed, keyboard=%t", keyboard)
+		}
+	}
+}
 
 func TestDropdownSurface(t *testing.T) {
 	for _, dark := range []bool{false, true} {

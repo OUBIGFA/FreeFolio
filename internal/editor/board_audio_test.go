@@ -26,7 +26,7 @@ func TestAudioLyricsUseSeparateInputAndOutput(t *testing.T) {
 		got = j
 		return []BoardAIMedia{{Output: whiteboard.AIOutput{Kind: "audio", Path: "a.flac", MIME: "audio/flac"}, Data: []byte("fLaC")}}, nil
 	}}
-	res, err := b.runAINode(context.Background(), b.Scene, id, true, r, o, func(string) *boardAIResult { return nil }, func(string, string) {})
+	res, err := b.runAINode(context.Background(), b.Scene, id, true, r, o, func(string) *boardAIResult { return nil }, nil, func(string) {})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -45,12 +45,12 @@ func TestGeminiImageNativeOptionsAndReferences(t *testing.T) {
 		if len(parts) != 3 || object(object(parts[1])["inlineData"])["data"] != base64.StdEncoding.EncodeToString(pngBytes) || object(object(parts[2])["inlineData"])["mimeType"] != "image/png" {
 			t.Errorf("reference images lost: %+v", parts)
 		}
-		fmt.Fprintf(w, `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"inlineData":{"data":%q,"mimeType":"image/png"}},{"text":"result"},{"inlineData":{"data":%q,"mimeType":"image/png"}}]}}]}`, base64.StdEncoding.EncodeToString(pngBytes), base64.StdEncoding.EncodeToString(pngBytes))
+		fmt.Fprintf(w, `{"candidates":[{"finishReason":"STOP","content":{"parts":[{"thought":true,"text":"summary","inlineData":{"data":%q,"mimeType":"image/png"}},{"text":"result"},{"inlineData":{"data":%q,"mimeType":"image/png"}}]}}]}`, base64.StdEncoding.EncodeToString(pngBytes), base64.StdEncoding.EncodeToString(pngBytes))
 	}))
 	defer srv.Close()
 	s := Settings{Protocol: Gemini, BaseURL: srv.URL + "/v1beta", Model: "models/gemini-3-pro-image", APIKey: "test-key"}
 	out, err := s.GenerateMedia(context.Background(), MediaRequest{Kind: MediaImage, Prompt: "combine", Images: []ContentPart{pngPart(), pngPart()}, Size: "2K", AspectRatio: "16:9", Count: 2}, nil)
-	if err != nil || calls != 2 || len(out.Assets) != 2 || out.Text != "result\nresult" {
+	if err != nil || calls != 2 || len(out.Assets) != 2 || out.Text != "result\nresult" || out.Reasoning != "summary\nsummary" {
 		t.Fatalf("native generation: %+v %v, calls %d", out, err, calls)
 	}
 }
@@ -274,12 +274,12 @@ func TestResponsesImageGenerationTool(t *testing.T) {
 		if r.URL.Path != "/v1/responses" || tools[0].(map[string]any)["type"] != "image_generation" || len(input) != 2 {
 			t.Fatalf("body %+v", body)
 		}
-		fmt.Fprintf(w, `{"output":[{"type":"image_generation_call","result":%q,"revised_prompt":"r"},{"type":"message","content":[{"type":"output_text","text":"done"}]}]}`, base64.StdEncoding.EncodeToString(pngBytes))
+		fmt.Fprintf(w, `{"output":[{"type":"image_generation_call","result":%q,"revised_prompt":"r"},{"type":"reasoning","summary":[{"text":"summary"}],"encrypted_content":"hidden"},{"type":"message","content":[{"type":"output_text","text":"done"}]}]}`, base64.StdEncoding.EncodeToString(pngBytes))
 	}))
 	defer srv.Close()
 	s := Settings{BaseURL: srv.URL + "/v1", Model: "gpt-5", APIKey: "k", Protocol: Responses}
 	out, err := s.GenerateMedia(context.Background(), MediaRequest{Kind: MediaImage, Prompt: "p", Images: []ContentPart{pngPart()}}, nil)
-	if err != nil || len(out.Assets) != 1 || out.Text != "done" || out.Assets[0].RevisedPrompt != "r" {
+	if err != nil || len(out.Assets) != 1 || out.Text != "done" || out.Reasoning != "summary" || out.Assets[0].RevisedPrompt != "r" {
 		t.Fatalf("%+v %v", out, err)
 	}
 }

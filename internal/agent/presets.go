@@ -63,14 +63,15 @@ type Settings struct {
 	BaseURL, Model, APIKey string
 	// APIKeys are all of the connection's keys, APIKey being the first; with
 	// more than one, KeyStrategy picks the key of each request.
-	APIKeys      []string
-	KeyStrategy  string
-	ConnectionID string
-	Protocol     string
-	Vendor       string
-	Parameters   Parameters
-	Capabilities Capabilities
-	Client       *http.Client
+	APIKeys         []string
+	KeyStrategy     string
+	ConnectionID    string
+	Protocol        string
+	Vendor          string
+	Parameters      Parameters
+	Capabilities    Capabilities
+	Client          *http.Client
+	includeThoughts bool
 	// TokenSource resolves the selected account on the request goroutine. OAuth
 	// tokens never pass through preferences or the API-key editor.
 	TokenSource interface {

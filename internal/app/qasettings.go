@@ -286,19 +286,20 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 			})
 			settingsSeparator(c)
 		}
-		note := i18n.T("推理预算（0 为自动）")
-		if conn.Protocol == agent.ChatGPT {
-			note = i18n.T("以所选模型支持的推理强度为准")
+		values := reasoningLevels(conn)
+		budgetEnabled := agent.SupportsThinkingBudget(conn.ProtocolFor(conn.Model), conn.Vendor, values) && conn.Parameters.Reasoning != "" && conn.Parameters.Reasoning != "off" && slices.Contains(values, conn.Parameters.Reasoning)
+		note := i18n.T("以所选模型支持的推理强度为准")
+		if budgetEnabled {
+			note = i18n.T("推理预算（0 为自动）")
 		}
 		settingRow(c, "reasoning", i18n.T("推理强度"), note, func() {
-			values := reasoningLevels(conn)
 			if len(values) < 2 {
 				ui.Text(c, i18n.T("服务默认")).FontSize(13).TextColor(c.Theme().TextMuted)
 				return
 			}
 			labels := make([]string, len(values))
 			for i, v := range values {
-				labels[i] = reasoningLabel(v)
+				labels[i] = chrome.ReasoningLabel(v)
 			}
 			effort := conn.Parameters.Reasoning
 			if effort == "none" {
@@ -312,7 +313,7 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 				conn.Parameters.ThinkingBudget = 0
 				ob.host.savePrefs()
 			}
-			if conn.Protocol == agent.ChatGPT {
+			if !budgetEnabled {
 				return
 			}
 			budget := float64(conn.Parameters.ThinkingBudget)
@@ -568,15 +569,6 @@ func (ob *qaState) settingsAIProviderTab(c *ui.Context, conn *prefs.AIConnection
 			ui.Text(c, i18n.T("无法读取 API Key：")+ob.keyErr.Error()).FontSize(12).TextColor(t.Danger).Padding(0, 0, 16, 0)
 		}
 	})
-}
-
-// reasoningLabel names a reasoning effort; one the list does not know
-// shows as the service calls it.
-func reasoningLabel(effort string) string {
-	if name, ok := map[string]string{"": "服务默认", "off": "关闭推理", "on": "开启推理", "minimal": "最低", "low": "低", "medium": "中", "high": "高", "xhigh": "超高", "max": "最高"}[effort]; ok {
-		return i18n.T(name)
-	}
-	return effort
 }
 
 // keyTestStatus shows the last test of key: running, its time, or failed.

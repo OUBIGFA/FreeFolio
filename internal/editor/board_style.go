@@ -71,15 +71,23 @@ func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.
 	bar.MaxWidth(max(1, width-16))
 	left := max(8, min(selection.X, width-measured.W-8))
 	barH := max(36, measured.H)
-	// The board toolbar holds the top 56 DIP; the footer, run status pill and
-	// drawer hold the bottom 64. A selection too tall for the bar above or
-	// below it gets the bar over its top edge, never under bottom chrome.
-	bottom := height - 64 - barH
+	bottom := height - 58 - barH
+	if width < 620 && b.ai.runTrace != nil && (b.ai.runTrace.Running || !b.ai.runPillDismissed) {
+		bottom -= 46
+	}
 	top := selection.Y - barH - 8
 	if top < 56 {
 		top = selection.Y + selection.H + 8
 		if top > bottom {
-			top = max(56, selection.Y+8)
+			top = max(56, selection.Y)
+			switch {
+			case measured.W > 0 && selection.X+selection.W+measured.W+16 <= width:
+				left = selection.X + selection.W + 8
+			case measured.W > 0 && selection.X >= measured.W+16:
+				left = selection.X - measured.W - 8
+			default:
+				top = max(56, selection.Y-barH-8)
+			}
 		}
 	}
 	bar.Left(left).Top(max(8, min(top, bottom)))

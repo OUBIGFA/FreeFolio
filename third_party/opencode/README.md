@@ -63,4 +63,4 @@ MyGo controls; no React/Solid component or web runtime is included.
 
 ## Reasoning options
 
-The OneBot composer and settings use a native Go adaptation of the provider variants in [packages/core/src/variant.ts](https://github.com/anomalyco/opencode/blob/85951cb08614dfe6443905552cae49d59d2d6615/packages/core/src/variant.ts). The adapter distinguishes effort levels, token budgets and on/off controls. Account and model metadata take precedence. The implementation and provider payload tests are in `internal/agent/reasoning*.go`. The MIT license above applies to this source as well.
+OneBot and the whiteboard use a native Go adaptation of the provider variants in [packages/core/src/variant.ts](https://github.com/anomalyco/opencode/blob/85951cb08614dfe6443905552cae49d59d2d6615/packages/core/src/variant.ts). The adapter distinguishes effort levels, token budgets and on/off controls. Account and model metadata take precedence. The implementation and provider payload tests are in `internal/agent/reasoning*.go` and `internal/agent/node_parameters*.go`. The MIT license above applies to this source as well.

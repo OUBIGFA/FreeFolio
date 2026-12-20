@@ -32,20 +32,54 @@ func Menu(c *ui.Context, button ui.Element, build func(*ui.Menu), options ...ui.
 	if len(options) != 0 {
 		opt = options[0]
 	}
-	style := opt.Panel
-	opt.Panel = func(panel ui.Element) {
-		if style != nil {
-			style(panel)
-		}
-		DropdownPanel(panel, c.Theme())
-	}
+	opt.Panel, opt.Item = menuStyles(c, opt.Panel, opt.Item)
 	return button.PopoverMenuButton(build, opt)
 }
 
 func ContextMenu(c *ui.Context, target ui.Element, build func(*ui.Menu)) ui.Element {
-	return target.PopoverMenu(build, ui.PopoverMenuOptions{Panel: func(panel ui.Element) {
-		DropdownPanel(panel, c.Theme())
-	}})
+	panel, item := menuStyles(c, nil, nil)
+	return target.PopoverMenu(build, ui.PopoverMenuOptions{Panel: panel, Item: item})
+}
+
+func menuStyles(c *ui.Context, panelStyle, itemStyle func(ui.Element)) (func(ui.Element), func(ui.Element)) {
+	const panelGap = 5
+	theme := c.Theme()
+	rowInset := theme.Space(1) + 1
+	var current ui.Element
+	var level int
+	var firstItem, opensAtStart bool
+	panel := func(next ui.Element) {
+		if level == 1 {
+			bounds := current.LayoutBounds()
+			width, _ := c.Size()
+			moreRoomOnLeft := bounds.X > width-bounds.X-bounds.W
+			opensAtStart = bounds.W > 0 && moreRoomOnLeft != (c.Direction() == ui.RightToLeft)
+		} else if level > 1 {
+			_, self := current.AttachedAnchors()
+			opensAtStart = self == ui.AnchorTopEnd || self == ui.AnchorBottomEnd
+		}
+		level++
+		current, firstItem = next, true
+		next.MinWidth(0)
+		if panelStyle != nil {
+			panelStyle(next)
+		}
+		DropdownPanel(next, theme)
+	}
+	item := func(row ui.Element) {
+		if firstItem && level > 1 {
+			if opensAtStart {
+				current.Attach(ui.AnchorTopStart, ui.AnchorTopEnd).MarginEnd(rowInset + panelGap)
+			} else {
+				current.MarginStart(rowInset + panelGap)
+			}
+		}
+		firstItem = false
+		if itemStyle != nil {
+			itemStyle(row)
+		}
+	}
+	return panel, item
 }
 
 func MenuButton(c *ui.Context, label string, build func(*ui.Menu)) ui.Element {

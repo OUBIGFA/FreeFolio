@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -58,14 +59,14 @@ func (f *fakeAI) options(t *testing.T) BoardOptions {
 	}
 	ai.Prepare = func() (*BoardAIRunner, error) {
 		return &BoardAIRunner{
-			Text: func(_ context.Context, job BoardAIJob, delta func(string)) (string, error) {
+			Text: func(_ context.Context, job BoardAIJob) (string, error) {
 				f.mu.Lock()
 				f.jobs = append(f.jobs, job)
 				f.mu.Unlock()
 				if f.fail == job.NodeID {
 					return "", errors.New("service down")
 				}
-				delta("partial")
+				job.OnEvent(agent.Event{Kind: agent.TextDelta, Text: "partial"})
 				return "answer: " + job.Node.Instruction, nil
 			},
 			Media: func(_ context.Context, job BoardAIJob, _ func(string)) ([]BoardAIMedia, error) {
