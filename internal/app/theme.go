@@ -297,6 +297,24 @@ type spaceLook struct {
 // chromeFill is the window's chrome behind the paper.
 func chromeFill(dark bool) ui.Color { return neutralTheme(dark).Background }
 
+// sidebarSurface is the recessed neutral surface for the navigation sidebar
+// and settings rail, stepped subtly darker than the note list and paper so
+// workspace columns separate by tone without heavy borders (docs/ui-design.md).
+func sidebarSurface(t *ui.Theme) ui.Color {
+	return pick(t, ui.Hex("#EFEFEF"), ui.Hex("#161616"))
+}
+
+// noteListSurface is the intermediate neutral surface for the note list column,
+// stepped cleanly between sidebarSurface and the writing paper.
+func noteListSurface(t *ui.Theme) ui.Color {
+	return pick(t, ui.Hex("#F7F7F7"), ui.Hex("#1B1B1B"))
+}
+
+// paneDivider is the 1px low-contrast hairline between adjacent workspace panes.
+func paneDivider(t *ui.Theme) ui.Color {
+	return pick(t, black.Alpha(0.075), white.Alpha(0.08))
+}
+
 // spaceAccent turns a space's color into an accent that reads on the
 // native chrome: its hue and some of its chroma kept at one OKLCH
 // lightness, so every space's accent has the same contrast. Near-grey

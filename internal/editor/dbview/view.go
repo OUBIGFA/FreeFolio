@@ -211,10 +211,11 @@ func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, vie
 		newBtn := ui.Row(c.Key("db-new-rec")).Height(28).Padding(0, 12).Gap(6).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label("+ " + i18n.T("新建")).
 			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
-		if newBtn.Hovered() {
+		if newBtn.Pressed() {
+			newBtn.Background(pal.AccentText.Alpha(0.20))
+		} else if newBtn.Hovered() {
 			newBtn.Background(pal.AccentText.Alpha(0.12))
 		}
-		applyPressSpring(newBtn, false)
 		newBtn.Children(func() {
 			ui.Text(c, "+ "+i18n.T("新建")).FontSize(12.5).FontWeight(500).TextColor(pal.AccentText).NoWrap()
 		})
@@ -228,10 +229,11 @@ func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, vie
 			Cursor(ui.CursorPointer).Focusable().
 			Role(ui.RoleButton).Label(i18n.T("模板菜单")).Tooltip(i18n.T("记录模板")).
 			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
-		if tplBtn.Hovered() || st.TemplatesOpen {
+		if tplBtn.Pressed() {
+			tplBtn.Background(pal.AccentText.Alpha(0.22))
+		} else if tplBtn.Hovered() || st.TemplatesOpen {
 			tplBtn.Background(pal.AccentText.Alpha(0.16))
 		}
-		applyPressSpring(tplBtn, false)
 		tplBtn.Children(func() {
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.AccentText)
 		})
@@ -255,7 +257,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 	ui.Row(c.Key("db-toolbar")).Wrap().Padding(padTop, 32, 12, 32).Gap(12).AlignItems(ui.Center).Children(func() {
 		// Left: View Tabs (hidden in full-page workspace where views live in the left sidebar tree).
 		if !opts.HideViewTabs {
-			tabsScroll := ui.ScrollHorizontal(c.Key("view-tabs")).TrackScroll(&st.TabScroll).Grow(1).MinWidth(160).AlignItems(ui.Center)
+			tabsScroll := ui.ScrollHorizontal(c.Key("view-tabs")).TrackScroll(&st.TabScroll).Grow(1).MinWidth(120).AlignItems(ui.Center)
 			tabsScroll.Children(func() {
 				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 					for _, v := range db.Views {
@@ -285,31 +287,22 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 							continue
 						}
 
-						tab := ui.Row(c.Key("vtab:"+vc.ID)).Height(29).Padding(0, 16).Radius(8).Gap(8).
+						tab := ui.Row(c.Key("vtab:"+vc.ID)).Height(28).Padding(0, 12).Radius(8).Gap(6).Shrink(0).
 							AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 							Role(ui.RoleTab).Selected(active).Label(vc.Name).
-							Background(ui.Transparent).
-							Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
-						if !active && tab.Hovered() {
+							Background(ui.Transparent)
+						if active {
+							tab.Background(pal.AccentSoft)
+						} else if tab.Hovered() {
 							tab.Background(pal.RowHover)
 						}
-						applyPressSpring(tab, false)
 						tab.Children(func() {
-							if active {
-								ui.Box(c.Key("vtab-pill")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(8).
-									Background(pal.AccentSoft).
-									IgnoreInput(true).ZIndex(0).
-									Transition(ui.ElementTransition{
-										Animation: &dbSpringSnappy,
-										Match:     viewTabPillMatch{},
-									})
-							}
 							ink := pal.TextMuted
 							if active {
 								ink = pal.Accent
 							}
-							ui.Icon(c, ViewIcon(vc.Type)).FontSize(13).TextColor(ink).ZIndex(1)
-							lbl := ui.Text(c, vc.Name).FontSize(12.5).SingleLine().ZIndex(1)
+							ui.Icon(c, ViewIcon(vc.Type)).FontSize(13).TextColor(ink).Shrink(0)
+							lbl := ui.Text(c, vc.Name).FontSize(12.5).SingleLine()
 							if active {
 								lbl.FontWeight(600).TextColor(pal.Accent)
 							} else {
@@ -388,11 +381,9 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 		}
 
 		// Toolbar Actions: Undo/Redo, Filter, Sort, Group, Properties, Layout, Search, New Record.
-		actionsRow := ui.Row(c.Key("tb-actions")).Gap(8).AlignItems(ui.Center)
+		actionsRow := ui.Row(c.Key("tb-actions")).Wrap().Gap(8).AlignItems(ui.Center).MinWidth(0)
 		if opts.HideViewTabs {
-			actionsRow.Wrap().Grow(1).MinWidth(0)
-		} else {
-			actionsRow.Shrink(0)
+			actionsRow.Grow(1)
 		}
 		actionsRow.Children(func() {
 			if !opts.ReadOnly {
@@ -523,7 +514,7 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 			Exit:         &ui.Motion{Y: -4, Scale: 0.98, Opacity: 0},
 		})
 	bar.Children(func() {
-		ui.Text(c, fmt.Sprintf(i18n.T("已选择 %d 项"), len(selected))).FontSize(12.5).FontWeight(600).TextColor(pal.Accent)
+		ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 项"), len(selected))).FontSize(12.5).FontWeight(600).TextColor(pal.Accent).NoWrap()
 
 		// Offer quick batch status/select edit if available.
 		for _, p := range db.Properties {
@@ -596,7 +587,7 @@ func renderPlannedViewPlaceholder(c *ui.Context, st *State, view database.ViewCo
 }
 
 func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, active bool, pal Palette) ui.Element {
-	btn := ui.Row(c.Key(key)).Height(27).Padding(0, 12).Radius(8).Gap(8).Shrink(0).
+	btn := ui.Row(c.Key(key)).Height(27).Padding(0, 10).Radius(8).Gap(6).Shrink(0).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 		Role(ui.RoleButton).Label(label).
 		Border(1, ui.Transparent).
@@ -607,7 +598,6 @@ func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, activ
 	case btn.Hovered():
 		btn.Background(pal.RowHover)
 	}
-	applyPressSpring(btn, false)
 	ink := pal.TextMuted
 	if active {
 		ink = pal.Accent
@@ -622,7 +612,7 @@ func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, activ
 }
 
 func toolbarIconBtn(c *ui.Context, key string, icon *ui.SVG, label string, disabled, active bool, pal Palette) ui.Element {
-	btn := ui.Box(c.Key(key)).Size(27, 27).Radius(8).Center().
+	btn := ui.Box(c.Key(key)).Size(27, 27).Radius(8).Center().Shrink(0).
 		Focusable().Role(ui.RoleButton).Label(label).Tooltip(label).Disabled(disabled).
 		Border(1, ui.Transparent).
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
@@ -640,7 +630,6 @@ func toolbarIconBtn(c *ui.Context, key string, icon *ui.SVG, label string, disab
 			ink = pal.Text
 		}
 	}
-	applyPressSpring(btn, disabled)
 	btn.Children(func() { ui.Icon(c, icon).FontSize(13.5).TextColor(ink) })
 	return btn
 }

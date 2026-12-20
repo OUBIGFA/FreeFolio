@@ -877,3 +877,195 @@ func TestPaletteAccentTextAndDarkSurfaceTokens(t *testing.T) {
 			lightCal.nowLine, darkCal.nowLine)
 	}
 }
+
+func TestTimelineBarHoverStaysStationaryAndPreservesLayout(t *testing.T) {
+	root := t.TempDir()
+	db := database.NewDefault("项目排期管理", database.SourceConfig{Type: database.SourceFolder})
+	db.Views = append(db.Views, database.ViewConfig{
+		ID:   "view_tl",
+		Name: "排期表",
+		Type: database.ViewTimeline,
+		Timeline: &database.TimelineViewConfig{
+			StartPropID: "prop_date",
+			ColorPropID: "prop_status",
+			Zoom:        "week",
+			ShowTable:   true,
+		},
+	})
+	raw, err := database.EncodeDatabaseMarkdown(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root, "项目排期管理.db.md", raw); err != nil {
+		t.Fatal(err)
+	}
+	writeItem := func(file, status, start, end, title string) {
+		t.Helper()
+		md := "---\nstatus: " + status + "\ndate: " + start + "\ndate_end: " + end + "\n---\n\n# " + title + "\n"
+		if err := vault.Write(root, filepath.ToSlash(filepath.Join("项目排期管理", file)), md); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeItem("p1.md", "进行中", "2026-11-22", "2026-11-28", "核心引擎重构")
+	writeItem("p2.md", "未开始", "2026-11-25", "2026-12-02", "界面精细度优化")
+	writeItem("p3.md", "已完成", "2026-11-18", "2026-11-23", "设计规范评审")
+
+	store, err := database.Open(root, "项目排期管理.db.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(store)
+	state.SetActiveView("view_tl")
+	opts := Options{Now: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)}
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(ui.LightTheme())
+		ui.Column(c.Key("host")).Fill().Children(func() {
+			View(c, state, opts)
+		})
+	}, 1100, 620)
+	tt.SetLocale("zh-Hans")
+	tt.Frame()
+	tt.Advance(300 * time.Millisecond)
+	tt.Frame()
+
+	barAcc, ok := tt.Access("核心引擎重构")
+	if !ok {
+		t.Fatalf("missing timeline bar 核心引擎重构, access=%v", tt.AccessAll())
+	}
+	beforeBar := barAcc.Bounds
+	beforeLabel, ok := tt.Find("核心引擎重构")
+	if !ok {
+		t.Fatal("missing bar label 核心引擎重构")
+	}
+
+	cx, cy := beforeBar.X+beforeBar.W/2, beforeBar.Y+beforeBar.H/2
+	tt.Move(cx, cy)
+	tt.Frame()
+	for _, step := range []time.Duration{40 * time.Millisecond, 120 * time.Millisecond, 260 * time.Millisecond} {
+		tt.Advance(step)
+		tt.Frame()
+		afterAcc, ok := tt.Access("核心引擎重构")
+		if !ok {
+			t.Fatal("bar vanished during hover")
+		}
+		afterLabel, ok := tt.Find("核心引擎重构")
+		if !ok {
+			t.Fatal("bar label vanished during hover")
+		}
+		if afterAcc.Bounds != beforeBar {
+			t.Fatalf("timeline bar shifted on hover after %v: before=%+v after=%+v", step, beforeBar, afterAcc.Bounds)
+		}
+		if afterLabel != beforeLabel {
+			t.Fatalf("timeline bar label shifted on hover (border-width jump?) after %v: before=%+v after=%+v", step, beforeLabel, afterLabel)
+		}
+	}
+
+	if dir := os.Getenv("ARCMD_SNAPSHOT"); dir != "" {
+		saveTestPNG := func(name string) {
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			f, err := os.Create(filepath.Join(dir, name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			if err := png.Encode(f, tt.Image()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		saveTestPNG("timeline-hover-light.png")
+		tt.SetSize(640, 620)
+		tt.Frame()
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+		saveTestPNG("timeline-narrow-light.png")
+	}
+}
+
+func TestNarrowDatabaseToolbarsStayWithinViewport(t *testing.T) {
+	root := t.TempDir()
+	db := database.NewDefault("窄栏适配验证", database.SourceConfig{Type: database.SourceFolder})
+	db.Views = append(db.Views,
+		database.ViewConfig{
+			ID:    "view_board",
+			Name:  "看板",
+			Type:  database.ViewBoard,
+			Group: &database.GroupConfig{PropertyID: "prop_status", StatusBy: "option"},
+			Board: &database.BoardViewConfig{CardSize: "medium", ColorColumn: true, ShowCount: true},
+		},
+		database.ViewConfig{
+			ID:   "view_tl",
+			Name: "排期表",
+			Type: database.ViewTimeline,
+			Timeline: &database.TimelineViewConfig{
+				StartPropID: "prop_date",
+				ColorPropID: "prop_status",
+				Zoom:        "week",
+				ShowTable:   true,
+			},
+		},
+		database.ViewConfig{
+			ID:   "view_cal",
+			Name: "日历",
+			Type: database.ViewCalendar,
+			Calendar: &database.CalendarViewConfig{
+				DatePropID:   "prop_date",
+				Mode:         "month",
+				ShowWeekends: true,
+				WeekStart:    1,
+			},
+		},
+	)
+	raw, err := database.EncodeDatabaseMarkdown(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root, "窄栏适配验证.db.md", raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root, "窄栏适配验证/a.md", "---\nstatus: 进行中\ndate: 2026-11-24\n---\n\n# 项目条目\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := database.Open(root, "窄栏适配验证.db.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := NewState(store)
+	opts := Options{Now: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)}
+	const narrowW float32 = 640
+
+	tt := ui.NewTester(func(c *ui.Context) {
+		c.SetTheme(ui.LightTheme())
+		ui.Column(c.Key("host")).Fill().Children(func() {
+			View(c, state, opts)
+		})
+	}, int(narrowW), 680)
+	tt.SetLocale("zh-Hans")
+
+	for _, tc := range []struct {
+		viewID string
+		labels []string
+	}{
+		{db.Views[0].ID, []string{"筛选", "排序", "分组", "属性", "布局"}},
+		{"view_board", []string{"筛选", "排序", "属性", "布局"}},
+		{"view_tl", []string{"显示表格", "今天"}},
+		{"view_cal", []string{"日", "周", "月", "年", "日程", "今天"}},
+	} {
+		state.SetActiveView(tc.viewID)
+		tt.Frame()
+		tt.Advance(250 * time.Millisecond)
+		tt.Frame()
+		for _, label := range tc.labels {
+			r, ok := tt.Find(label)
+			if !ok {
+				t.Fatalf("view %s missing toolbar item %q at width %.0f", tc.viewID, label, narrowW)
+			}
+			if r.X < 0 || r.X+r.W > narrowW+1 {
+				t.Fatalf("view %s toolbar item %q overflows narrow viewport %.0f: %+v", tc.viewID, label, narrowW, r)
+			}
+		}
+	}
+}

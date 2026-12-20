@@ -23,6 +23,8 @@ colors:
   primary: "#2563EB"
   light:
     background: "#F5F5F5"
+    sidebar-surface: "#EFEFEF"
+    note-list-surface: "#F7F7F7"
     surface: "#FFFFFF"
     surface-hover: "#EBEBEB"
     surface-pressed: "#E0E0E0"
@@ -38,6 +40,8 @@ colors:
     success: "#16A34A"
   dark:
     background: "#161616"
+    sidebar-surface: "#161616"
+    note-list-surface: "#1B1B1B"
     surface: "#232323"
     surface-hover: "#2E2E2E"
     surface-pressed: "#383838"
@@ -54,14 +58,18 @@ colors:
 | 令牌（`neutralTheme`） | 浅色 | 深色 | 用途 |
 | --- | --- | --- | --- |
 | `Background` | `{colors.light.background}` | `{colors.dark.background}` | 窗口底色（chrome） |
+| `sidebarSurface` | `{colors.light.sidebar-surface}` | `{colors.dark.sidebar-surface}` | 侧边栏与设置左侧导航底色（不透明） |
+| `noteListSurface` | `{colors.light.note-list-surface}` | `{colors.dark.note-list-surface}` | 笔记列表中间栏底色（不透明） |
 | `Surface` | `{colors.light.surface}` | `{colors.dark.surface}` | 设置面板、弹窗、卡片 |
 | `SurfaceHover` | `{colors.light.surface-hover}` | `{colors.dark.surface-hover}` | 悬停、选中的中性底色 |
 | `SurfacePressed` | `{colors.light.surface-pressed}` | `{colors.dark.surface-pressed}` | 按下 |
 | `Border` | `{colors.light.border}` | `{colors.dark.border}` | 输入框、浮层的细边 |
+| `paneDivider` | `rgba(0,0,0,0.075)` | `rgba(255,255,255,0.08)` | 侧边栏、笔记列表与设置栏间的 `1px` 低对比分栏细线 |
 | `Text` | `{colors.light.text}` | `{colors.dark.text}` | 主文字 |
 | `TextMuted` | `{colors.light.text-muted}` | `{colors.dark.text-muted}` | 次要文字 |
 
 - **强调色克制**：强调色只用于核心操作（主按钮、开关）、当前选中项和关键数据；选中行的强调色底色在浅色下不超过 10% 不透明度（`t.Accent.Alpha(0.10)`）。
+- **三栏纯中性明度递进**：工作区按「侧边栏 `sidebarSurface` → 笔记列表 `noteListSurface` → 正文纸面 `paper`」建立不透明纯中性明度阶梯（浅色 `#EFEFEF → #F7F7F7 → #FFFFFF`，深色 `#161616 → #1B1B1B → #1E1E1E`），辅以 `DrawOver` 内描 `1px` `paneDivider` 细线（不占内层布局宽度，确保固定宽分栏坐标零偏移），在停靠三栏、悬浮侧边栏与设置页左侧导航保持一致。
 - **浅色窗口次要文字**：浅色窗口底色上的次要文字使用 `{colors.light.chrome-text-muted}`（`lookOf`），因为 `{colors.light.text-muted}` 在灰底叠加选中色时对比度低于 4.5:1（由 `TestSpaceChromeContrast` 检查）。
 - **语义状态色与外观模式**：`Danger`、`Warning`、`Success` 只用于表示状态，不作装饰；设置 → 外观提供“跟随系统 / 浅色 / 深色”，默认跟随系统（`prefs.Appearance` 为空），界面与纸面均由 `appearanceTheme` 统一决定深浅。
 
@@ -158,6 +166,10 @@ spacing:
 ### 空间导航与笔记列表
 
 - 空间导航在可用宽度足够时采用分类、笔记列表、正文三栏，否则列表与文件树共用侧栏保持两栏；三栏下点击笔记列表右上角收起图标或向侧边栏方向拖过阈值（160 DIP）主动收起列表回到两栏，保留偏好宽度，展开按钮在侧栏工具栏恢复三栏。OneBot 与分屏先预留宽度，正文不得被固定三栏挤压。普通收起保留 48 DIP 窄导航，完整专注模式隐藏导航。
+- **防挤压与防裁切布局纪律**：
+  - 全部可折行工具栏与二级操作栏（如数据库视图栏、排期表、日历、看板与图表工具栏）采用 `MinHeight` + `Wrap().Justify(ui.SpaceBetween)` 左右分组，不在 `.Wrap()` 行内放 `Grow(1)` 的 `ui.Spacer`，避免宽窗提前折行、窄窗右端溢出或挤压控件；文本主槽必须 `MinWidth(0)` + `SingleLine()`，图标与动作组固定 `Shrink(0)`。
+  - 浮动弹窗设定 `MaxHeight` 时须扣除 `styleModalPanel` 垂直内边距与窗口上下留白，并为内部 `ui.Scroll` 显式给定扣除头尾后的 `MaxHeight` 及底部留白，禁止窄/矮窗口将最后一行按钮裁切在弹窗边线上。
+  - 日历月视图等网格行最小高度公式必须计入单元格上下内边距、子项 `Gap`、跨天条轨道与单日事件行高，避免底行事件被半截裁切；排期表项目块底色须合成到不透明纸面底色（`barBg.Over(pal.Paper)`），使“今天”参考竖线干净穿过项目块背后而非贯穿标题文字。
 - 笔记列表默认宽 300 DIP，可调 240–960 DIP；空间侧栏最大 800 DIP，并为正文保留至少 400 DIP。摘要行 88 DIP（标题 15.5/400 主文字色，摘要 12/400 柔化次要色，日期与标签 11.5），紧凑行 36 DIP（标题 14/400，中英文同为常规字重）；列表右键重命名在列表行内直接编辑；默认仅显示侧栏当前选中文件夹，顶部选择“全部文件夹”时显示全部文件。
 - 笔记列表相邻行保留 `{spacing.sm}`（8 DIP）间距，使选中和悬停背景彼此分开；摘要与紧凑模式一致，行内点击区域不缩小。
 - 所有可滚动列表、侧栏、目录、弹窗与下拉面板必须为滚动条轨道预留独立留白（默认至少 12 DIP，优先将外层水平内边距收敛到滚动容器自身），不得遮挡文字、图标、行尾操作按钮或条目/卡片底色色块（含置顶、选中与悬停底色），并与上方标题栏、搜索框保持左右对齐。
@@ -234,7 +246,7 @@ rounded:
 | `state-change` | 常规状态切换 | 180ms | 0ms | `ease-out` | 控件与选中状态过渡 |
 | `surface-enter` | `toastEnter`、`bannerEnter` | 200ms | 0ms | `ease-out` | 提示条与更新卡片进场 |
 
-- **克制与无障碍**：不使用弹簧回弹、放大弹出或悬停上浮；入场位移不超过 8 DIP，缩放不小于 0.96（参见 `toastEnter`、`bannerEnter`）；严格遵守系统的“减弱动态效果”设置（`motionReduced`）。
+- **克制与无障碍**：全界面不使用过冲回弹弹簧（`Bounce: 0`）、放大弹出、悬停纵向位移上浮或整行/整列/卡片/按钮的按压缩放（`Scale`）；数据库排期表、看板、画廊、动态流、表格及日历的悬停与按压仅通过 `120ms` 底色、边框与透明度变化反馈，保留非对称边线宽度（只改 `BorderColor`，不以 `Border(1, ...)` 重置 `BorderWidth(1,1,1,3)`），并让视图/分段标签的激活背景与文字同帧同步切换（不在横滚容器内使用滞后的跨兄弟 `Match` 滑块）。入场位移不超过 8 DIP，缩放不小于 0.96（参见 `toastEnter`、`bannerEnter`）；严格遵守系统的“减弱动态效果”设置（`motionReduced`）。
 - **拖动与缩放即时跟随**：拖动分隔线、侧边栏边缘或缩放窗口期间，面板宽度和随之重排的内容（对话气泡、画廊卡片、窗口尺寸的弹窗与遮罩）在同一帧到位，不做位置或尺寸过渡；`ElementTransition` 只需入场、退场时显式限定 `Colors` 等属性，不留空（留空即全部属性过渡）。打开、关闭与重新排序仍按上表过渡。
 - **操作反馈不做动效**：复制、勾选任务、查找跳转、新建和关闭文档等操作只切换图标、文案或颜色（如“复制”变为“已复制”1.5 秒），不做缩放弹出、脉冲光圈或回弹。
 - **按意图显露操作**：次要操作使用 `revealOnIntent(row, actions)`，指针悬停在行上或键盘焦点进入行内时才显示，控件仍保留在 Tab 焦点顺序中（例如空间列表的编辑、显示、移除按钮，空间库卡片的拖动和菜单，OneBot 历史中的删除按钮）。
@@ -395,6 +407,22 @@ components:
     typography: "{typography.card-title}"
     rounded: "{rounded.card}"
     padding: "{spacing.lg}"
+  workspace-sidebar:
+    backgroundColor: "{colors.light.sidebar-surface}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.body}"
+  workspace-sidebar-dark:
+    backgroundColor: "{colors.dark.sidebar-surface}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.body}"
+  workspace-note-list:
+    backgroundColor: "{colors.light.note-list-surface}"
+    textColor: "{colors.light.text}"
+    typography: "{typography.body}"
+  workspace-note-list-dark:
+    backgroundColor: "{colors.dark.note-list-surface}"
+    textColor: "{colors.dark.text}"
+    typography: "{typography.body}"
   board-style-panel:
     backgroundColor: "{colors.light.surface}"
     textColor: "{colors.light.text}"

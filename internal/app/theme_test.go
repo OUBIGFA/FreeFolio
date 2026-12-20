@@ -236,3 +236,42 @@ func TestPaperPaletteContrast(t *testing.T) {
 		}
 	}
 }
+
+func TestSteppedWorkspaceSurfacesOpaqueAndHighContrast(t *testing.T) {
+	lum := func(c ui.Color) float64 {
+		ch := func(v uint8) float64 {
+			n := float64(v) / 255
+			if n <= 0.04045 {
+				return n / 12.92
+			}
+			return math.Pow((n+0.055)/1.055, 2.4)
+		}
+		return .2126*ch(c.R) + .7152*ch(c.G) + .0722*ch(c.B)
+	}
+	ratio := func(a, b ui.Color) float64 {
+		la, lb := lum(a), lum(b)
+		return (max(la, lb) + .05) / (min(la, lb) + .05)
+	}
+
+	for _, dark := range []bool{false, true} {
+		th := neutralTheme(dark)
+		side := sidebarSurface(th)
+		list := noteListSurface(th)
+		paper := documentTheme(dark).Background
+		if side.A != 255 || list.A != 255 || paper.A != 255 {
+			t.Fatalf("dark=%v workspace surfaces must remain opaque: side=%v list=%v paper=%v", dark, side, list, paper)
+		}
+		if !(lum(side) < lum(list) && lum(list) < lum(paper)) {
+			t.Fatalf("dark=%v surfaces must step monotonically sidebar < noteList < paper: side=%v list=%v paper=%v", dark, side, list, paper)
+		}
+		l := lookOf(space.Theme{}, dark)
+		for _, bg := range []ui.Color{side, list} {
+			if cr := ratio(l.text, bg); cr < 7.0 {
+				t.Fatalf("dark=%v primary text contrast %.2f on %v < 7.0", dark, cr, bg)
+			}
+			if cr := ratio(l.muted, bg); cr < 4.5 {
+				t.Fatalf("dark=%v muted text contrast %.2f on %v < 4.5", dark, cr, bg)
+			}
+		}
+	}
+}

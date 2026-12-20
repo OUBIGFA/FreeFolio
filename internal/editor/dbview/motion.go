@@ -11,13 +11,12 @@ import (
 )
 
 // High-FPS motion tokens tuned to match ArcMD's editor and sidebar physics:
-// crisp critically/lightly-damped springs and smooth deceleration curves.
+// crisp critically-damped (zero-bounce) springs and smooth deceleration curves.
 var (
 	dbEaseOut       = ui.CubicBezier(0.16, 1, 0.3, 1)
-	dbSpringSnappy  = ui.Animation{Spring: ui.SpringOptions{Duration: 220 * time.Millisecond, Bounce: 0.06}}
-	dbSpringList    = ui.Animation{Spring: ui.SpringOptions{Duration: 240 * time.Millisecond, Bounce: 0.0}}
-	dbSpringCard    = ui.Animation{Spring: ui.SpringOptions{Duration: 260 * time.Millisecond, Bounce: 0.05}}
-	dbSpringPress   = ui.Animation{Spring: ui.SpringOptions{Stiffness: 520, Damping: 32, Mass: 0.55}}
+	dbSpringSnappy  = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond, Bounce: 0.0}}
+	dbSpringList    = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.0}}
+	dbSpringCard    = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.0}}
 	dbPopoverMotion = ui.ElementTransition{
 		Duration:     150 * time.Millisecond,
 		Ease:         dbEaseOut,
@@ -34,11 +33,6 @@ const (
 	dbDragSettleDur = 220 * time.Millisecond
 	dbCreatePulse   = 620 * time.Millisecond
 )
-
-// Matched-geometry keys for MyGo's native Match / Fly spring transitions.
-type viewTabPillMatch struct{}
-type calModePillMatch struct{}
-type chartKindPillMatch struct{}
 
 type dbDragKind uint8
 
@@ -424,7 +418,7 @@ func renderFloatingDragOverlay(
 		box := ui.Column(c.Key("db-drag-card")).Absolute().Left(x).Top(y).Width(cardW).MinHeight(cardH).
 			Padding(16, 20).Radius(12).Gap(12).IgnoreInput(true).
 			TransformOrigin(0.5, 0.5).
-			Scale(1+0.03*lift, 1+0.03*lift).Rotate(tilt*lift+0.9*lift).
+			Scale(1+0.01*lift, 1+0.01*lift).
 			Background(fill).Border(1, rim)
 		box.Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -444,33 +438,6 @@ func renderFloatingDragOverlay(
 			}
 		})
 	}
-}
-
-// applyPressSpring adds tactile spring press feedback (subtle scale-down on press)
-// matching ArcMD's native controls.
-func applyPressSpring(el ui.Element, disabled bool) {
-	scale := float32(1)
-	if !disabled && el.Pressed() {
-		scale = 0.96
-	}
-	el.TransformOrigin(0.5, 0.5).AnimatePose(ui.Pose{Scale: scale}, dbSpringPress)
-}
-
-// applyCardHoverLift applies subtle physical elevation and press feedback to
-// interactive cards (Board, Gallery, Feed).
-func applyCardHoverLift(el ui.Element, hovered, dragging bool) {
-	if dragging {
-		el.TransformOrigin(0.5, 0.5).AnimatePose(ui.Pose{Scale: 0.98}, dbSpringSnappy)
-		return
-	}
-	pose := ui.Pose{Scale: 1}
-	switch {
-	case el.Pressed():
-		pose = ui.Pose{Scale: 0.985, Y: 0.5}
-	case hovered:
-		pose = ui.Pose{Scale: 1, Y: -1.5}
-	}
-	el.TransformOrigin(0.5, 0.5).AnimatePose(pose, dbSpringSnappy)
 }
 
 // styledPopover shares the dropdown surface and keeps the database transition.

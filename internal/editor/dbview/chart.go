@@ -176,36 +176,27 @@ func renderChartSubToolbar(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Row(c.Key("chart-bar")).Height(40).Padding(8, 32).Gap(12).AlignItems(ui.Center).Children(func() {
-		// 4-kind segmented switcher with spring-matched sliding active pill.
-		ui.Row(c.Key("chart-kinds")).Gap(4).Padding(4).Radius(12).Background(pal.Surface).Children(func() {
+	ui.Row(c.Key("chart-bar")).MinHeight(40).Wrap().Justify(ui.SpaceBetween).Padding(6, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+		// 4-kind segmented switcher.
+		ui.Row(c.Key("chart-kinds")).Gap(4).Padding(3).Radius(10).Background(pal.Surface).Shrink(0).Children(func() {
 			for _, k := range chartKindsList() {
 				cand := k
 				active := cfg.Kind == cand.id
-				btn := ui.ButtonBase(c.Key("ck:"+cand.id)).Height(25).Padding(0, 16).Radius(8).
+				btn := ui.ButtonBase(c.Key("ck:"+cand.id)).Height(24).Padding(0, 12).Radius(7).Shrink(0).
 					AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 					Role(ui.RoleTab).Selected(active).Label(cand.label).
-					Background(ui.Transparent).TextColor(pal.Text).
-					Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
-				if !active && btn.Hovered() {
+					Background(ui.Transparent).TextColor(pal.Text)
+				if active {
+					btn.Background(pal.Paper)
+				} else if btn.Hovered() {
 					btn.Background(pal.RowHover)
 				}
-				applyPressSpring(btn, false)
 				btn.Children(func() {
-					if active {
-						ui.Box(c.Key("ck-pill")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Radius(8).
-							Background(pal.Paper).
-							IgnoreInput(true).ZIndex(0).
-							Transition(ui.ElementTransition{
-								Animation: &dbSpringSnappy,
-								Match:     chartKindPillMatch{},
-							})
-					}
 					ink := pal.TextMuted
 					if active {
 						ink = pal.Text
 					}
-					ui.Text(c, cand.label).FontSize(12).FontWeight(500).TextColor(ink).SingleLine().ZIndex(1)
+					ui.Text(c, cand.label).FontSize(12).FontWeight(500).TextColor(ink).SingleLine()
 				})
 				if btn.Clicked() && !active {
 					vc := view.Clone()
@@ -215,66 +206,66 @@ func renderChartSubToolbar(
 			}
 		})
 
-		ui.Spacer(c)
+		ui.Row(c.Key("chart-axes")).Wrap().Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
+			// Quick X-axis selector.
+			xLabel := i18n.T("选择属性")
+			if xp, idx := db.PropertyByID(cfg.XPropID); idx >= 0 {
+				xLabel = xp.Name
+			}
+			xBtn := ui.ButtonBase(c.Key("ch-x-quick")).Height(26).Padding(0, 16).Radius(8).
+				Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
+				Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("X 轴属性") + ": " + xLabel)
+			xBtn.Children(func() {
+				ui.Text(c, i18n.T("X 轴")+": "+xLabel).FontSize(12).TextColor(pal.Text).SingleLine()
+				ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
+			})
+			chrome.Menu(c, xBtn, func(m *ui.Menu) {
+				for _, p := range db.Properties {
+					cand := p
+					if m.Item(cand.Name).Checked(cand.ID == cfg.XPropID).Chosen() {
+						vc := view.Clone()
+						ensureChartConfig(&vc, db).XPropID = cand.ID
+						saveViewAndNotify(st, vc, opts)
+					}
+				}
+			})
 
-		// Quick X-axis selector.
-		xLabel := i18n.T("选择属性")
-		if xp, idx := db.PropertyByID(cfg.XPropID); idx >= 0 {
-			xLabel = xp.Name
-		}
-		xBtn := ui.ButtonBase(c.Key("ch-x-quick")).Height(26).Padding(0, 16).Radius(8).
-			Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
-			Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("X 轴属性") + ": " + xLabel)
-		xBtn.Children(func() {
-			ui.Text(c, i18n.T("X 轴")+": "+xLabel).FontSize(12).TextColor(pal.Text).SingleLine()
-			ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
-		})
-		chrome.Menu(c, xBtn, func(m *ui.Menu) {
-			for _, p := range db.Properties {
-				cand := p
-				if m.Item(cand.Name).Checked(cand.ID == cfg.XPropID).Chosen() {
+			// Quick Y-axis metric selector.
+			yLabel := i18n.T("记录数")
+			if cfg.YMode == "prop" {
+				if yp, idx := db.PropertyByID(cfg.YPropID); idx >= 0 {
+					yLabel = yp.Name
+				}
+			}
+			yBtn := ui.ButtonBase(c.Key("ch-y-quick")).Height(26).Padding(0, 16).Radius(8).
+				Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
+				Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("Y 轴计算") + ": " + yLabel)
+			yBtn.Children(func() {
+				ui.Text(c, i18n.T("Y 轴")+": "+yLabel).FontSize(12).TextColor(pal.Text).SingleLine()
+				ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
+			})
+			chrome.Menu(c, yBtn, func(m *ui.Menu) {
+				if m.Item(i18n.T("记录数")).Checked(cfg.YMode != "prop").Chosen() {
 					vc := view.Clone()
-					ensureChartConfig(&vc, db).XPropID = cand.ID
+					ensureChartConfig(&vc, db).YMode = "count"
 					saveViewAndNotify(st, vc, opts)
 				}
-			}
-		})
-
-		// Quick Y-axis metric selector.
-		yLabel := i18n.T("记录数")
-		if cfg.YMode == "prop" {
-			if yp, idx := db.PropertyByID(cfg.YPropID); idx >= 0 {
-				yLabel = yp.Name
-			}
-		}
-		yBtn := ui.ButtonBase(c.Key("ch-y-quick")).Height(26).Padding(0, 16).Radius(8).
-			Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
-			Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("Y 轴计算") + ": " + yLabel)
-		yBtn.Children(func() {
-			ui.Text(c, i18n.T("Y 轴")+": "+yLabel).FontSize(12).TextColor(pal.Text).SingleLine()
-			ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
-		})
-		chrome.Menu(c, yBtn, func(m *ui.Menu) {
-			if m.Item(i18n.T("记录数")).Checked(cfg.YMode != "prop").Chosen() {
-				vc := view.Clone()
-				ensureChartConfig(&vc, db).YMode = "count"
-				saveViewAndNotify(st, vc, opts)
-			}
-			m.Separator()
-			for _, p := range db.Properties {
-				if p.Type != database.PropNumber {
-					continue
+				m.Separator()
+				for _, p := range db.Properties {
+					if p.Type != database.PropNumber {
+						continue
+					}
+					cand := p
+					if m.Item(cand.Name + " (" + i18n.T("求和") + ")").Checked(cfg.YMode == "prop" && cfg.YPropID == cand.ID).Chosen() {
+						vc := view.Clone()
+						cc := ensureChartConfig(&vc, db)
+						cc.YMode = "prop"
+						cc.YPropID = cand.ID
+						cc.YAgg = database.AggSum
+						saveViewAndNotify(st, vc, opts)
+					}
 				}
-				cand := p
-				if m.Item(cand.Name + " (" + i18n.T("求和") + ")").Checked(cfg.YMode == "prop" && cfg.YPropID == cand.ID).Chosen() {
-					vc := view.Clone()
-					cc := ensureChartConfig(&vc, db)
-					cc.YMode = "prop"
-					cc.YPropID = cand.ID
-					cc.YAgg = database.AggSum
-					saveViewAndNotify(st, vc, opts)
-				}
-			}
+			})
 		})
 	})
 }

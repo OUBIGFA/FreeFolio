@@ -177,7 +177,7 @@ func (ob *qaState) oneBotContextMeter(c *ui.Context, s *qaSession, busy, ctxClea
 		}
 	}
 
-	pill := ui.Row(c.Key("onebot-context-meter")).Height(26).Padding(0, 8).Gap(6).Radius(controlRadius).
+	pill := ui.Row(c.Key("onebot-context-meter")).Height(26).Padding(0, 6).Gap(4).Radius(controlRadius).Shrink(0).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
 		Label(i18n.T("当前上下文")).Tooltip(strings.Join(lines, "\n"))
 	ink := t.TextMuted.Alpha(0.78)

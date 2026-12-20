@@ -190,10 +190,17 @@ func (a *App) settingsView(c *ui.Context) {
 	}
 	ui.Overlay(c.Key("settings"), func() {
 		ui.Column(c.Key("settings-surface")).Fill().Modal().Role(ui.RoleDialog).Label(i18n.T("设置")).Disabled(a.updates.installing).Background(t.Background).Children(func() {
-			ui.Box(c.Key("settings-title")).Height(max(12, bar.Height)).DragWindow()
+			titleH := max(12, bar.Height)
+			ui.Row(c.Key("settings-title")).Height(titleH).DragWindow().Children(func() {
+				if !compact {
+					ui.Box(c.Key("settings-title-nav")).Width(rail).Height(titleH).Shrink(0).Background(sidebarSurface(t))
+					ui.Box(c.Key("settings-title-divider")).Width(1).Height(titleH).Shrink(0).Background(paneDivider(t))
+				}
+				ui.Spacer(c)
+			})
 			ui.Row(c.Key("settings-body")).Grow(1).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Children(func() {
 				if !compact {
-					ui.Column(c.Key("settings-nav")).Width(rail).Shrink(0).Padding(0, 0, 16, 0).Gap(12).Children(func() {
+					ui.Column(c.Key("settings-nav")).Width(rail).Shrink(0).Background(sidebarSurface(t)).Padding(0, 0, 16, 0).Gap(12).Children(func() {
 						// The way back heads the navigation, beside its title.
 						ui.Row(c.Key("settings-back-row")).PaddingX(16).Gap(8).AlignItems(ui.Center).Children(func() {
 							back()
@@ -244,7 +251,7 @@ func (a *App) settingsView(c *ui.Context) {
 					}
 				}
 				if !compact {
-					ui.Box(c.Key("settings-divider")).Width(1).Background(t.Text.Alpha(0.08)).Shrink(0)
+					ui.Box(c.Key("settings-divider")).Width(1).Background(paneDivider(t)).Shrink(0)
 				}
 				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Margin(0, 12, 12, 0).Clip()
 				if compact {

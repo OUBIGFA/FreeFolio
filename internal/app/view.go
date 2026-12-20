@@ -212,7 +212,7 @@ func (a *App) View(c *ui.Context) {
 		}
 		// The docked sidebar slides as it folds: its column narrows while
 		// what is in it keeps its width, cut by the column.
-		dock := ui.Column(c.Key("dock")).Shrink(0).Clip()
+		dock := ui.Column(c.Key("dock")).Shrink(0).Clip().Background(sidebarSurface(t))
 		target := a.sidebarW()
 		switch {
 		case a.sidebarHorizontal():
@@ -265,8 +265,36 @@ func (a *App) View(c *ui.Context) {
 			side.Children(func() { a.sidebar(c, false, a.sidebarW()) })
 			a.sidebarResizer(c, docked)
 		})
+		if docked >= 0.5 {
+			divCol := paneDivider(t)
+			onLeft := a.prefs.SidebarLeft
+			dock.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 1 || r.H <= 0 {
+					return
+				}
+				x := r.X
+				if onLeft {
+					x = r.X + r.W - 1
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
+			})
+		}
 		if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
-			ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
+			divCol := paneDivider(t)
+			onLeft := a.prefs.SidebarLeft
+			noteCol := ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).
+				Background(noteListSurface(t))
+			noteCol.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if r.W <= 1 || r.H <= 0 {
+					return
+				}
+				x := r.X
+				if onLeft {
+					x = r.X + r.W - 1
+				}
+				p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
+			})
+			noteCol.Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
 			a.splitResizing = a.splitResizing || a.navigation.dragging
 			docked += a.navigation.width
 		}

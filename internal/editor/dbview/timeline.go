@@ -219,90 +219,92 @@ func renderTimelineSubToolbar(
 	anchorDate := originDay.AddDate(0, 0, centerDays)
 	anchorLabel := fmt.Sprintf(i18n.T("%d 年 %d 月"), anchorDate.Year(), int(anchorDate.Month()))
 
-	ui.Row(c.Key("tl-bar")).Height(40).Padding(8, 28).Gap(12).AlignItems(ui.Center).Children(func() {
-		tblBtn := toolbarPillBtn(c, "tl-toggle-tbl", iconPanelRight, i18n.T("显示表格"), tcfg.ShowTable, pal)
-		if tblBtn.Clicked() {
-			vc := view.Clone()
-			ensureTimelineConfig(&vc, db).ShowTable = !tcfg.ShowTable
-			saveViewAndNotify(st, vc, opts)
-		}
-
-		ui.Text(c, anchorLabel).FontSize(13.5).FontWeight(600).TextColor(pal.Text).SingleLine()
-
-		dateBtn := renderFieldBindingPill(c, "tl-bind-date", i18n.T("时间"), startProp.Name, startProp.Type != database.PropDate, pal)
-		chrome.Menu(c, dateBtn, func(m *ui.Menu) {
-			appendDatePropMenuItems(m, db, startProp.ID, false, opts.ReadOnly, func(propID string) {
+	ui.Row(c.Key("tl-bar")).MinHeight(40).Wrap().Justify(ui.SpaceBetween).Padding(6, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("tl-bar-left")).Wrap().Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
+			tblBtn := toolbarPillBtn(c, "tl-toggle-tbl", iconPanelRight, i18n.T("显示表格"), tcfg.ShowTable, pal)
+			if tblBtn.Clicked() {
 				vc := view.Clone()
-				ensureTimelineConfig(&vc, db).StartPropID = propID
+				ensureTimelineConfig(&vc, db).ShowTable = !tcfg.ShowTable
 				saveViewAndNotify(st, vc, opts)
-			}, func() {
-				addDefaultDateProperty(st, db, *view, opts)
-			})
-		})
-
-		colorLabel := i18n.T("无")
-		if colorProp != nil {
-			colorLabel = colorProp.Name
-		}
-		colorBtn := renderFieldBindingPill(c, "tl-bind-color", i18n.T("配色"), colorLabel, colorProp == nil, pal)
-		chrome.Menu(c, colorBtn, func(m *ui.Menu) {
-			appendColorPropMenuItems(m, db, colorProp, tcfg.ColorPropID, i18n.T("不按属性着色"), opts.ReadOnly, func(propID string) {
-				vc := view.Clone()
-				ensureTimelineConfig(&vc, db).ColorPropID = propID
-				saveViewAndNotify(st, vc, opts)
-			}, func() {
-				addDefaultStatusProperty(st, db, *view, opts)
-			})
-		})
-
-		ui.Spacer(c)
-
-		maxScroll := max(float32(0), leftW+canvasW-viewportW)
-		prevBtn := ui.Box(c.Key("tl-prev")).Size(26, 26).Radius(8).Center().
-			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("向左滚动")).Tooltip(i18n.T("向左滚动"))
-		if prevBtn.Hovered() {
-			prevBtn.Background(pal.RowHover)
-		}
-		prevBtn.Children(func() { ui.Icon(c, iconChevronLeft).FontSize(14).TextColor(pal.TextMuted) })
-		if prevBtn.Clicked() {
-			st.TimelineScrollX.X = max(0, st.TimelineScrollX.X-laneW*0.45)
-		}
-
-		todayBtn := chrome.Button(c.Key("tl-today"), i18n.T("今天")).Height(26).Padding(0, 16)
-		if todayBtn.Clicked() {
-			target := todayX - laneW*0.28
-			st.TimelineScrollX.X = min(maxScroll, max(0, target))
-		}
-
-		nextBtn := ui.Box(c.Key("tl-next")).Size(26, 26).Radius(8).Center().
-			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("向右滚动")).Tooltip(i18n.T("向右滚动"))
-		if nextBtn.Hovered() {
-			nextBtn.Background(pal.RowHover)
-		}
-		nextBtn.Children(func() { ui.Icon(c, iconChevronRight).FontSize(14).TextColor(pal.TextMuted) })
-		if nextBtn.Clicked() {
-			st.TimelineScrollX.X = min(maxScroll, st.TimelineScrollX.X+laneW*0.45)
-		}
-
-		zBtn := ui.ButtonBase(c.Key("tl-zoom-btn")).Height(26).Padding(0, 16).Radius(8).
-			Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
-			Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("缩放粒度") + ": " + spec.label)
-		if zBtn.Hovered() {
-			zBtn.Background(pal.RowHover)
-		}
-		zBtn.Children(func() {
-			ui.Text(c, spec.label).FontSize(12.5).TextColor(pal.Text).SingleLine()
-			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
-		})
-		chrome.Menu(c, zBtn, func(m *ui.Menu) {
-			for _, z := range timelineZoomLevels() {
-				cand := z
-				if m.Item(cand.label).Checked(cand.id == spec.id).Chosen() {
-					vc := view.Clone()
-					ensureTimelineConfig(&vc, db).Zoom = cand.id
-					saveViewAndNotify(st, vc, opts)
-				}
 			}
+
+			ui.Text(c, anchorLabel).FontSize(13.5).FontWeight(600).TextColor(pal.Text).SingleLine().Shrink(0)
+
+			dateBtn := renderFieldBindingPill(c, "tl-bind-date", i18n.T("时间"), startProp.Name, startProp.Type != database.PropDate, pal)
+			chrome.Menu(c, dateBtn, func(m *ui.Menu) {
+				appendDatePropMenuItems(m, db, startProp.ID, false, opts.ReadOnly, func(propID string) {
+					vc := view.Clone()
+					ensureTimelineConfig(&vc, db).StartPropID = propID
+					saveViewAndNotify(st, vc, opts)
+				}, func() {
+					addDefaultDateProperty(st, db, *view, opts)
+				})
+			})
+
+			colorLabel := i18n.T("无")
+			if colorProp != nil {
+				colorLabel = colorProp.Name
+			}
+			colorBtn := renderFieldBindingPill(c, "tl-bind-color", i18n.T("配色"), colorLabel, colorProp == nil, pal)
+			chrome.Menu(c, colorBtn, func(m *ui.Menu) {
+				appendColorPropMenuItems(m, db, colorProp, tcfg.ColorPropID, i18n.T("不按属性着色"), opts.ReadOnly, func(propID string) {
+					vc := view.Clone()
+					ensureTimelineConfig(&vc, db).ColorPropID = propID
+					saveViewAndNotify(st, vc, opts)
+				}, func() {
+					addDefaultStatusProperty(st, db, *view, opts)
+				})
+			})
+		})
+
+		ui.Row(c.Key("tl-bar-right")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+			maxScroll := max(float32(0), leftW+canvasW-viewportW)
+			prevBtn := ui.Box(c.Key("tl-prev")).Size(26, 26).Radius(8).Center().Shrink(0).
+				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("向左滚动")).Tooltip(i18n.T("向左滚动"))
+			if prevBtn.Hovered() {
+				prevBtn.Background(pal.RowHover)
+			}
+			prevBtn.Children(func() { ui.Icon(c, iconChevronLeft).FontSize(14).TextColor(pal.TextMuted) })
+			if prevBtn.Clicked() {
+				st.TimelineScrollX.X = max(0, st.TimelineScrollX.X-laneW*0.45)
+			}
+
+			todayBtn := chrome.Button(c.Key("tl-today"), i18n.T("今天")).Height(26).Padding(0, 12).Shrink(0)
+			if todayBtn.Clicked() {
+				target := todayX - laneW*0.28
+				st.TimelineScrollX.X = min(maxScroll, max(0, target))
+			}
+
+			nextBtn := ui.Box(c.Key("tl-next")).Size(26, 26).Radius(8).Center().Shrink(0).
+				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("向右滚动")).Tooltip(i18n.T("向右滚动"))
+			if nextBtn.Hovered() {
+				nextBtn.Background(pal.RowHover)
+			}
+			nextBtn.Children(func() { ui.Icon(c, iconChevronRight).FontSize(14).TextColor(pal.TextMuted) })
+			if nextBtn.Clicked() {
+				st.TimelineScrollX.X = min(maxScroll, st.TimelineScrollX.X+laneW*0.45)
+			}
+
+			zBtn := ui.ButtonBase(c.Key("tl-zoom-btn")).Height(26).Padding(0, 12).Radius(8).Shrink(0).
+				Background(pal.Surface).Border(1, pal.Border).Gap(8).AlignItems(ui.Center).
+				Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("缩放粒度") + ": " + spec.label)
+			if zBtn.Hovered() {
+				zBtn.Background(pal.RowHover)
+			}
+			zBtn.Children(func() {
+				ui.Text(c, spec.label).FontSize(12.5).TextColor(pal.Text).SingleLine()
+				ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
+			})
+			chrome.Menu(c, zBtn, func(m *ui.Menu) {
+				for _, z := range timelineZoomLevels() {
+					cand := z
+					if m.Item(cand.label).Checked(cand.id == spec.id).Chosen() {
+						vc := view.Clone()
+						ensureTimelineConfig(&vc, db).Zoom = cand.id
+						saveViewAndNotify(st, vc, opts)
+					}
+				}
+			})
 		})
 	})
 }
@@ -626,33 +628,36 @@ func renderTimelineRecordRow(
 					pillBg, _ := TagColors(pal.Dark, colName)
 					barBg = pillBg
 				}
+				// Composite bar fill onto Paper so bars stay opaque and the red Today line passes cleanly behind them.
+				barBg = barBg.Over(pal.Paper)
 
 				bar := ui.Row(c.Key("tlbar:"+rec.ID)).Absolute().Left(leftW+barX).Top(5).Width(barW).Height(30).
-					Radius(8).Background(barBg).Border(1, accent.Alpha(0.45)).
-					BorderWidth(1, 1, 1, 3).AlignItems(ui.Center).Clip().
+					Radius(8).Background(barBg).BorderWidth(1, 1, 1, 3).BorderColor(accent.Alpha(0.45)).
+					AlignItems(ui.Center).Clip().
 					Role(ui.RoleListItem).Label(rec.Title)
 				if !draggingThis {
 					bar.Transition(ui.ElementTransition{
-						Animation: &dbSpringList,
-						Position:  true,
-						Width:     true,
-						Colors:    true,
-						Shadows:   true,
+						Duration: 120 * time.Millisecond,
+						Colors:   true,
 					})
 				}
 				barHovered := bar.Hovered()
-				// Hover outlines the bar; only a drag lifts it.
+				// Keep the 3px leading accent bar and layout completely stationary on hover:
+				// only strengthen border and background tone (no vertical lift, no scale, no width jump).
 				if draggingThis {
-					bar.Border(1, accent)
+					bar.BorderColor(accent).Background(barBg.Mix(accent, 0.14))
 				} else if barHovered {
-					bar.Border(1, accent)
+					mixRatio := float32(0.08)
+					if pal.Dark {
+						mixRatio = 0.14
+					}
+					bar.BorderColor(accent).Background(barBg.Mix(accent, mixRatio))
 				}
 				if pulse := st.Motion.pulseAlpha(c, rec.ID); pulse > 0.01 {
 					bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
 						paintCreationPulse(p, r, 7, pulse, accent)
 					})
 				}
-				applyCardHoverLift(bar, barHovered && !draggingThis, false)
 				attachRecordContextMenu(bar, st, rec, opts)
 
 				bar.Children(func() {
@@ -660,6 +665,11 @@ func renderTimelineRecordRow(
 					if !readOnlyDate {
 						lGrip := ui.Box(c.Key("tlgL")).Width(7).Height(30).Shrink(0).Cursor(ui.CursorResizeEW).
 							Role(ui.RoleButton).Label(i18n.T("调整开始日期") + ": " + rec.Title)
+						if (barHovered || draggingThis) && barW >= 44 {
+							lGrip.Draw(func(p *ui.Painter, r ui.Rect) {
+								p.Fill(ui.Rect{X: r.X + 2.5, Y: r.Y + 9, W: 2, H: 12}, accent.Alpha(0.72), 1)
+							})
+						}
 						trackTimelineDrag(st, lGrip, rec, tlDragLeft, sDay, eDay, sVal, eVal, startProp, endProp, spec.dayW, loc, opts)
 					}
 
@@ -695,6 +705,11 @@ func renderTimelineRecordRow(
 					if !readOnlyDate {
 						rGrip := ui.Box(c.Key("tlgR")).Width(7).Height(30).Shrink(0).Cursor(ui.CursorResizeEW).
 							Role(ui.RoleButton).Label(i18n.T("调整结束日期") + ": " + rec.Title)
+						if (barHovered || draggingThis) && barW >= 44 {
+							rGrip.Draw(func(p *ui.Painter, r ui.Rect) {
+								p.Fill(ui.Rect{X: r.X + 2.5, Y: r.Y + 9, W: 2, H: 12}, accent.Alpha(0.72), 1)
+							})
+						}
 						trackTimelineDrag(st, rGrip, rec, tlDragRight, sDay, eDay, sVal, eVal, startProp, endProp, spec.dayW, loc, opts)
 					}
 				})

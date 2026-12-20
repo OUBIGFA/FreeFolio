@@ -211,7 +211,6 @@ func renderCollapsedBoardColumn(
 	if col.Hovered() {
 		col.Border(1, pal.BorderStrong)
 	}
-	applyPressSpring(col, false)
 
 	if !opts.ReadOnly {
 		colAccent := columnAccentColor(g.Color, pal)
@@ -346,7 +345,6 @@ func renderExpandedBoardColumn(
 					if addBtn.Hovered() {
 						addBtn.Background(colAccent.Alpha(0.14))
 					}
-					applyPressSpring(addBtn, false)
 					if addVis > 0.02 {
 						addBtn.Children(func() { ui.Icon(c, iconPlus).FontSize(13).TextColor(colAccent) })
 					}
@@ -368,7 +366,6 @@ func renderExpandedBoardColumn(
 						if menuBtn.Hovered() {
 							menuBtn.Background(colAccent.Alpha(0.14))
 						}
-						applyPressSpring(menuBtn, false)
 						if menuVis > 0.02 {
 							menuBtn.Children(func() { ui.Icon(c, iconMoreHoriz).FontSize(13).TextColor(colAccent) })
 						}
@@ -404,7 +401,6 @@ func renderExpandedBoardColumn(
 					if foldBtn.Hovered() {
 						foldBtn.Background(colAccent.Alpha(0.14))
 					}
-					applyPressSpring(foldBtn, false)
 					foldBtn.Children(func() { ui.Icon(c, iconChevronLeft).FontSize(13).TextColor(pal.TextMuted) })
 					if foldBtn.Clicked() {
 						vc := view.Clone()
@@ -448,7 +444,6 @@ func renderExpandedBoardColumn(
 					if footAdd.Hovered() {
 						footAdd.Background(colAccent.Alpha(0.12))
 					}
-					applyPressSpring(footAdd, false)
 					footAdd.Children(func() {
 						ui.Icon(c, iconPlus).FontSize(13).TextColor(colAccent.Alpha(0.8))
 						ui.Text(c, i18n.T("新建")).FontSize(12.5).FontWeight(500).TextColor(colAccent.Alpha(0.85)).SingleLine()
@@ -611,7 +606,6 @@ func renderBoardCard(
 			card.Border(1, pal.BorderStrong)
 		}
 	}
-	applyCardHoverLift(card, cardHovered, false)
 	if card.Focused() {
 		st.BoardFocusedCardID = rec.ID
 	}
@@ -963,7 +957,6 @@ func renderAddBoardGroupSlot(
 			}
 			p.StrokeDashed(r, col, 12, 1.1)
 		})
-		applyPressSpring(btn, false)
 		btn.Children(func() {
 			ui.Icon(c, iconPlus).FontSize(13).TextColor(pal.TextMuted)
 			ui.Text(c, i18n.T("添加分组")).FontSize(13).TextColor(pal.TextMuted).SingleLine()

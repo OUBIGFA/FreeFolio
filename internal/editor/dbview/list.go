@@ -130,7 +130,6 @@ func renderListAddRow(
 	if addHovered {
 		row.Background(pal.RowHover)
 	}
-	applyPressSpring(row, false)
 	ink := pal.TextMuted
 	if addHovered {
 		ink = pal.Accent

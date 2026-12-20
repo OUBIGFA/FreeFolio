@@ -91,7 +91,7 @@ func renderBoardSubToolbar(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Row(c.Key("board-subtb")).Height(36).Padding(4, 32).Gap(12).AlignItems(ui.Center).
+	ui.Row(c.Key("board-subtb")).MinHeight(36).Wrap().Padding(6, 24).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.5)).Children(func() {
 		groupLabel := groupProp.Name
 		if groupProp.ID == "" {
@@ -106,7 +106,6 @@ func renderBoardSubToolbar(
 		if grpBtn.Hovered() {
 			grpBtn.Background(pal.RowHover).Border(1, pal.BorderStrong)
 		}
-		applyPressSpring(grpBtn, false)
 		grpBtn.Children(func() {
 			ui.Text(c, i18n.T("分组方式")).FontSize(12).TextColor(pal.TextMuted).NoWrap()
 			ui.Text(c, groupLabel).FontSize(12.5).FontWeight(500).TextColor(pal.Text).NoWrap()
@@ -176,26 +175,23 @@ func renderBoardSubToolbar(
 			}
 		})
 
-		// Overlapping Circular Assignee Filter Avatars matching DayFlow .df-board-people.
+		// Circular assignee filter avatars with clean breathing room.
 		if personProp != nil && len(assignees) > 0 {
 			hasFilter := st.BoardAssigneeFilter != ""
-			ui.Row(c.Key("board-people")).AlignItems(ui.Center).Children(func() {
-				for idx, person := range assignees {
+			ui.Row(c.Key("board-people")).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+				for _, person := range assignees {
 					name := person
 					active := st.BoardAssigneeFilter == name
-					btn := ui.Box(c.Key("bp:"+name)).Size(26, 26).Radius(999).Center().
+					btn := ui.Box(c.Key("bp:"+name)).Size(24, 24).Radius(999).Center().Shrink(0).
 						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
 						Label(i18n.T("筛选成员") + ": " + name).Tooltip(name)
-					if idx > 0 {
-						btn.Margin(0, 0, 0, -8)
-					}
 					if active {
 						btn.Border(2, pal.Accent)
 					} else if hasFilter {
 						btn.Opacity(0.36)
 					}
 					btn.Children(func() {
-						renderPersonAvatarCircle(c, name, 22, pal.Paper)
+						renderPersonAvatarCircle(c, name, 20, pal.Paper)
 					})
 					if btn.Clicked() {
 						if active {

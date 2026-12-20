@@ -166,7 +166,6 @@ func renderFeedCard(
 			Animation:    &dbSpringCard,
 			Position:     true,
 			Colors:       true,
-			Shadows:      true,
 			ExitDuration: 150 * time.Millisecond,
 			Enter:        &ui.Motion{Y: -8, Scale: 0.97, Opacity: 0.78},
 			Exit:         &ui.Motion{Scale: 0.95, Opacity: 0},
@@ -186,7 +185,6 @@ func renderFeedCard(
 	if hovered {
 		card.Border(1, pal.BorderStrong)
 	}
-	applyCardHoverLift(card, hovered, false)
 	attachRecordContextMenu(card, st, rec, opts)
 
 	var consumedTitle, consumedProps bool

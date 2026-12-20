@@ -159,12 +159,12 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 			})
 		})
 	}
-	ui.Column(c.Key("composer-margin")).Padding(12, 20, 20, 20).Gap(8).Shrink(0).Children(func() {
+	ui.Column(c.Key("composer-margin")).Padding(12, 16, 16, 16).Gap(8).Shrink(0).Children(func() {
 		ob.host.chatGPT().chatGPTUsageView(c)
 		ob.oneBotQueuePanel(c, s)
 		ob.oneBotSlashPanel(c, s)
 		ob.oneBotMentionPanel(c)
-		composer := ui.Column(c.Key("composer")).Radius(12).Border(1, t.Border).Background(field(t)).Padding(12, 16, 8, 16).Gap(8)
+		composer := ui.Column(c.Key("composer")).Radius(12).Border(1, t.Border).Background(field(t)).Padding(10, 12, 8, 12).Gap(8)
 		if ob.dropHover {
 			composer.Border(1.5, t.Accent).Background(t.Accent.Alpha(0.06))
 		} else if composer.FocusWithin() {
@@ -342,49 +342,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				ob.focusInput = false
 				in.Focus()
 			}
-			ui.Row(c.Key("composer-toolbar")).Gap(4).AlignItems(ui.Center).Children(func() {
-				chrome.Menu(c, iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(26, 26).Role(ui.RoleMenuButton), func(m *ui.Menu) {
-					if m.Item(i18n.T("添加附件")).Chosen() {
-						ob.pickOneBotAttachments()
-					}
-					if sp := ob.qaActiveSpace(); sp != nil && ob.host.fileLocations() == nil {
-						ob.referenceMenu(m, sp.ID)
-						if ob.activeScopeDoc(sp) != "" {
-							if m.Item(i18n.T("切换到整个空间")).Chosen() {
-								ob.scopeSpace, ob.scopeDoc = "", ""
-							}
-						} else if d := ob.host.activeDocument(); d != nil && d.space == sp && d.loadErr == nil {
-							if m.Item(i18n.T("关联当前文档")).Chosen() {
-								ob.scopeSpace, ob.scopeDoc = sp.ID, d.rel
-							}
-						}
-					}
-					m.Separator()
-					for _, scope := range []string{"selection", "section", "document"} {
-						if m.Item(oneBotScopeLabel(scope)).Chosen() {
-							ob.beginOneBotEdit(scope)
-						}
-					}
-					if m.Item(i18n.T("选定多篇文档")).Chosen() {
-						ob.editScope = "documents"
-						ob.editOptionsOpen = true
-						ob.editDocumentsOpen = true
-					}
-					if m.Item(i18n.T("创建新文档")).Chosen() {
-						ob.beginOneBotEdit("new")
-						ob.editOptionsOpen = true
-					}
-					m.Separator()
-					if m.Item(i18n.T("提供三个方案")).Checked(ob.editCount == 3).Chosen() {
-						ob.editCount = 3
-						if !ob.editMode {
-							ob.beginOneBotEdit("document")
-						}
-					}
-					if m.Item(i18n.T("更多编辑选项")).Chosen() {
-						ob.editOptionsOpen = true
-					}
-				})
+			ui.Row(c.Key("composer-toolbar")).Gap(6).AlignItems(ui.Center).Children(func() {
 				sendLabel, queueLabel := i18n.T("发送 (Enter)"), i18n.T("加入发送队列 (Enter)")
 				if ob.host.preferences().SendWithCtrl {
 					sendLabel, queueLabel = i18n.T("发送 (Ctrl+Enter)"), i18n.T("加入发送队列 (Ctrl+Enter)")
@@ -394,26 +352,70 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					busy = true
 				}
 				ctxCleared := len(s.turns) == 0 || s.turns[len(s.turns)-1].contextBreakAfter
-				if !ctxCleared && iconButton(c, "qa-clear-context", iconEraser, i18n.T("清除上下文"), i18n.T("清除上下文（保留上方记录，重新开始对话）"), busy).Size(24, 24).Clicked() {
-					ob.clearOneBotContext(s.spaceID)
-				}
-				mentionBtn := iconButton(c, "qa-mention-btn", iconAtSign, i18n.T("引用文档或节点"), i18n.T("引用文档、白板节点或其他空间 (@)"), false).Size(24, 24)
-				if ob.mentionOpen {
-					mentionBtn.Background(t.Accent.Alpha(0.12)).TextColor(t.Accent)
-				}
-				if mentionBtn.Clicked() {
-					ob.mentionOpen = !ob.mentionOpen
-					ob.mentionQuery = ""
-					ob.slashOpen = false
-				}
-				slashBtn := iconButton(c, "qa-slash-btn", iconSlashCmd, i18n.T("快捷指令"), i18n.T("快捷指令 (/)"), false).Size(24, 24)
-				if ob.slashOpen {
-					slashBtn.Background(t.Accent.Alpha(0.12)).TextColor(t.Accent)
-				}
-				if slashBtn.Clicked() {
-					ob.slashOpen = !ob.slashOpen
-					ob.mentionOpen = false
-				}
+				ui.Row(c.Key("composer-tools")).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
+					chrome.Menu(c, iconButton(c, "context-add", iconPlus, i18n.T("添加上下文"), i18n.T("添加附件或编辑范围"), false).Size(26, 26).Shrink(0).Role(ui.RoleMenuButton), func(m *ui.Menu) {
+						if m.Item(i18n.T("添加附件")).Chosen() {
+							ob.pickOneBotAttachments()
+						}
+						if sp := ob.qaActiveSpace(); sp != nil && ob.host.fileLocations() == nil {
+							ob.referenceMenu(m, sp.ID)
+							if ob.activeScopeDoc(sp) != "" {
+								if m.Item(i18n.T("切换到整个空间")).Chosen() {
+									ob.scopeSpace, ob.scopeDoc = "", ""
+								}
+							} else if d := ob.host.activeDocument(); d != nil && d.space == sp && d.loadErr == nil {
+								if m.Item(i18n.T("关联当前文档")).Chosen() {
+									ob.scopeSpace, ob.scopeDoc = sp.ID, d.rel
+								}
+							}
+						}
+						m.Separator()
+						for _, scope := range []string{"selection", "section", "document"} {
+							if m.Item(oneBotScopeLabel(scope)).Chosen() {
+								ob.beginOneBotEdit(scope)
+							}
+						}
+						if m.Item(i18n.T("选定多篇文档")).Chosen() {
+							ob.editScope = "documents"
+							ob.editOptionsOpen = true
+							ob.editDocumentsOpen = true
+						}
+						if m.Item(i18n.T("创建新文档")).Chosen() {
+							ob.beginOneBotEdit("new")
+							ob.editOptionsOpen = true
+						}
+						m.Separator()
+						if m.Item(i18n.T("提供三个方案")).Checked(ob.editCount == 3).Chosen() {
+							ob.editCount = 3
+							if !ob.editMode {
+								ob.beginOneBotEdit("document")
+							}
+						}
+						if m.Item(i18n.T("更多编辑选项")).Chosen() {
+							ob.editOptionsOpen = true
+						}
+					})
+					if !ctxCleared && iconButton(c, "qa-clear-context", iconEraser, i18n.T("清除上下文"), i18n.T("清除上下文（保留上方记录，重新开始对话）"), busy).Size(24, 24).Shrink(0).Clicked() {
+						ob.clearOneBotContext(s.spaceID)
+					}
+					mentionBtn := iconButton(c, "qa-mention-btn", iconAtSign, i18n.T("引用文档或节点"), i18n.T("引用文档、白板节点或其他空间 (@)"), false).Size(24, 24).Shrink(0)
+					if ob.mentionOpen {
+						mentionBtn.Background(t.Accent.Alpha(0.12)).TextColor(t.Accent)
+					}
+					if mentionBtn.Clicked() {
+						ob.mentionOpen = !ob.mentionOpen
+						ob.mentionQuery = ""
+						ob.slashOpen = false
+					}
+					slashBtn := iconButton(c, "qa-slash-btn", iconSlashCmd, i18n.T("快捷指令"), i18n.T("快捷指令 (/)"), false).Size(24, 24).Shrink(0)
+					if ob.slashOpen {
+						slashBtn.Background(t.Accent.Alpha(0.12)).TextColor(t.Accent)
+					}
+					if slashBtn.Clicked() {
+						ob.slashOpen = !ob.slashOpen
+						ob.mentionOpen = false
+					}
+				})
 				ob.oneBotCompactModel(c)
 				ob.reasoningMenu(c)
 				ui.Spacer(c).MinWidth(0)
@@ -521,9 +523,9 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 			}
 		}
 	}
-	b := ui.Row(c.Key("onebot-model")).Height(26).Padding(0, 6).Gap(4).Radius(8).
+	b := ui.Row(c.Key("onebot-model")).Height(26).Padding(0, 6).Gap(4).Radius(controlRadius).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
-		MinWidth(72).Shrink(1).Label(i18n.T("选择模型"))
+		MinWidth(56).Shrink(1).Label(i18n.T("选择模型"))
 	ink := t.TextMuted
 	if ob.modelPickerOpen {
 		b.Background(t.Accent.Alpha(0.12))

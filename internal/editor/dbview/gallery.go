@@ -215,7 +215,6 @@ func renderGalleryCard(
 			Animation:    &dbSpringCard,
 			Position:     animatePos,
 			Colors:       true,
-			Shadows:      true,
 			ExitDuration: 150 * time.Millisecond,
 			Enter:        &ui.Motion{Y: -8, Scale: 0.96, Opacity: 0.78},
 			Exit:         &ui.Motion{Scale: 0.94, Opacity: 0},
@@ -237,7 +236,6 @@ func renderGalleryCard(
 	if hovered {
 		card.Border(1, pal.BorderStrong)
 	}
-	applyCardHoverLift(card, hovered, cardDragging)
 
 	if !opts.ReadOnly && len(view.Sorts) == 0 {
 		if d, ok := ui.Drop[rowDrag](card); ok && d.recordID != rec.ID {
@@ -282,7 +280,6 @@ func renderGalleryAddCard(
 	if hovered {
 		box.Background(pal.RowHover)
 	}
-	applyPressSpring(box, false)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		col := pal.BorderStrong
 		if hovered {

@@ -41,7 +41,7 @@ type colDrag struct{ propID string }
 type rowDrag struct{ recordID string }
 
 const (
-	tableGutterW = float32(46)
+	tableGutterW = float32(50)
 	tableHeaderH = float32(42)
 	tableFooterH = float32(36)
 	tableAddColW = float32(40)
@@ -174,7 +174,7 @@ func tableView(
 		}
 
 		wrap.Children(func() {
-			if selectedCount > 0 {
+			if selectedCount > 0 && opts.ReadOnly {
 				ui.Row(c.Key("table-meta")).Height(20).Padding(0, 4).AlignItems(ui.Center).Justify(ui.End).Children(func() {
 					ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 项"), selectedCount)).FontSize(11.5).FontWeight(500).TextColor(be.primary).NoWrap()
 				})
@@ -324,7 +324,7 @@ func renderSelectAllGutter(
 	allSelected := rowTotal > 0 && selectedCount == rowTotal
 	indeterminate := !allSelected && selectedCount > 0
 
-	gut := ui.Row(c.Key("gutter-all")).Width(tableGutterW).Shrink(0).Center()
+	gut := ui.Row(c.Key("gutter-all")).Width(tableGutterW).PaddingStart(8).Shrink(0).Center()
 	gutTarget := float32(0.50)
 	if gut.Hovered() || allSelected || indeterminate {
 		gutTarget = 1
@@ -902,7 +902,7 @@ func renderRecordRow(
 			// Gutter: subtle quiet checkbox (fades to full contrast on hover/select) + vertical row pill handle.
 			gut := ui.Box(c.Key("gut")).Width(tableGutterW).Height(rowH).Shrink(0)
 			gut.Children(func() {
-				cbWrap := ui.Box(c.Key("cbw")).Fill().Center()
+				cbWrap := ui.Box(c.Key("cbw")).Fill().PaddingStart(8).Center()
 				cbTarget := float32(0.42)
 				if hovered || selected || len(st.SelectedIDs) > 0 {
 					cbTarget = 1
@@ -928,8 +928,8 @@ func renderRecordRow(
 					if hovered || rowOpen || rowDragging {
 						rVisTarget = 1
 					}
-					rowHandle := ui.Box(c.Key("rhnd")).Absolute().Left(2).Top((rowH-22)/2).
-						Size(8, 22).Radius(999).Background(be.primary).Center().Cursor(ui.CursorGrab).
+					rowHandle := ui.Box(c.Key("rhnd")).Absolute().Left(5).Top((rowH-16)/2).
+						Size(4, 16).Radius(999).Background(pal.TextMuted.Alpha(0.42)).Center().Cursor(ui.CursorGrab).
 						Role(ui.RoleMenuButton).Label(i18n.T("行选项") + ": " + rec.Title)
 					rVis := rowHandle.AnimateTo("vis", rVisTarget, ui.Animation{
 						Duration:  120 * time.Millisecond,
@@ -938,7 +938,7 @@ func renderRecordRow(
 					})
 					rowHandle.Opacity(rVis).IgnoreInput(!(hovered || rowOpen || rowDragging))
 					if rowHandle.Hovered() || rowOpen {
-						rowHandle.Background(be.primaryHover)
+						rowHandle.Background(pal.TextMuted.Alpha(0.85))
 					}
 					if len(view.Sorts) == 0 {
 						rowHandle.Drag(rowDrag{recordID: rec.ID})
@@ -991,7 +991,6 @@ func renderRecordRow(
 						if openBtn.Hovered() {
 							openBtn.Background(be.rowSelected).Border(1, be.primary.Alpha(0.45))
 						}
-						applyPressSpring(openBtn, false)
 						openBtn.Children(func() {
 							ui.Text(c, i18n.T("打开")).FontSize(11).FontWeight(500).TextColor(pal.Text).SingleLine()
 						})

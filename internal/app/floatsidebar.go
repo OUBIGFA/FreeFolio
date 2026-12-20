@@ -268,12 +268,13 @@ func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Elem
 		return panel
 	}
 	panel.Children(func() {
-		ui.Column(c.Key("floating-side")).Width(opt.sideW).Shrink(0).MinHeight(0).Children(func() {
+		ui.Column(c.Key("floating-side")).Width(opt.sideW).Shrink(0).MinHeight(0).Background(sidebarSurface(t)).Children(func() {
 			a.sidebar(c, true, opt.sideW)
 			a.sidebarResizer(c, opt.sideW)
 		})
 		if opt.listW > 0 {
-			noteCol := ui.Column(c.Key("note-list-column")).Width(opt.listW).Shrink(0).MinHeight(0).BorderColor(t.Border.Alpha(0.5))
+			noteCol := ui.Column(c.Key("note-list-column")).Width(opt.listW).Shrink(0).MinHeight(0).
+				Background(noteListSurface(t)).BorderColor(paneDivider(t))
 			if !opt.noteOnLeft {
 				noteCol.BorderWidth(0, 0, 0, 1)
 			} else {

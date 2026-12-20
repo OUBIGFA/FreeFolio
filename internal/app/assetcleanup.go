@@ -210,7 +210,7 @@ func (a *App) cleanupView(c *ui.Context) {
 	w, h := c.Size()
 	t := c.Theme()
 	styledFloatingModal(c, "asset-cleanup", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
-		ui.Column(c).Width(min(700, w-40)).MaxHeight(h - 56).Gap(20).Children(func() {
+		ui.Column(c).Width(min(700, w-40)).MaxHeight(max(200, h-88)).Gap(20).Children(func() {
 			ui.Row(c.Key("cleanup-header")).Gap(20).AlignItems(ui.Center).Children(func() {
 				drag("cleanup-drag", func() {
 					ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
