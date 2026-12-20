@@ -52,6 +52,8 @@ const (
 	AIVideo AIRole = "video"
 	// AI3D generates a geometry or textured model attachment.
 	AI3D AIRole = "3d"
+	// AIBob3D runs Bob parametric 3D modeling and path tracing via a provider AI or script.
+	AIBob3D AIRole = "bob3d"
 	// AIRetopo converts a connected 3D model into a quad mesh locally.
 	AIRetopo AIRole = "retopo"
 	// AISVG redraws an input image as a standalone vector attachment.
@@ -80,7 +82,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIRetopo}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIBob3D, AIRetopo}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -90,6 +92,8 @@ const MaxAIOutputs = 30
 // defaults.
 type AIParams struct {
 	Geometry model3d.Options `json:"geometry,omitzero"`
+	// Bob holds a Bob 3D modeling node's export, render, iteration and script controls.
+	Bob model3d.BobOptions `json:"bob,omitzero"`
 	// Remesh holds a quad remeshing node's AutoRemesher controls.
 	Remesh         model3d.RemeshOptions `json:"remesh,omitzero"`
 	ReferenceAudio string                `json:"referenceAudio,omitempty"`
@@ -238,7 +242,7 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
-	case AI3D, AI3DInput, AIRetopo:
+	case AI3D, AIBob3D, AI3DInput, AIRetopo:
 		return "3d"
 	case AISVG:
 		return "svg"
@@ -351,7 +355,7 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 420, 380
 	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
 		return 380, 528
-	case AI3D:
+	case AI3D, AIBob3D:
 		return 380, 528
 	case AI3DInput:
 		return 360, 380
@@ -817,6 +821,7 @@ func AIHash(n *AINode, inputs []string) string {
 	h := sha256.New()
 	params := n.Params
 	params.AutoSpread, params.ReferenceVoice, params.TextHeight = false, "", 0
+	params.Bob.Report = ""
 	cfg, _ := json.Marshal(struct {
 		Role                           AIRole
 		Connection, Model, Instruction string

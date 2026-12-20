@@ -25,6 +25,13 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 			return m
 		}
 		m.NeedsDownload = !installed[runtime.ID]
+	} else if m.Connection == "local-bob" {
+		supported, ready := bobEngineInstalled(wa.host.optionalResources().resourceDirectory(), installed)
+		if !supported {
+			m.Unavailable = i18n.T("此平台暂不支持 Bob 3D 建模")
+			return m
+		}
+		m.NeedsDownload = !ready
 	} else if m.Connection == "local-ncnn" {
 		runtime, ok := localresource.UpscaleRuntime()
 		m.NeedsDownload = !ok || !installed[runtime.ID]
@@ -150,7 +157,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 
 func (wa *whiteboardAIFeature) boardRoleUnavailable(role whiteboard.AIRole) string {
 	switch role {
-	case whiteboard.AI3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
 	default:
 		return ""
 	}

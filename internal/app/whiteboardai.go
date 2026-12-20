@@ -81,6 +81,18 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 		for i := range out {
 			out[i] = wa.boardModelAvailability(out[i])
 		}
+		if role == whiteboard.AIBob3D {
+			root := wa.host.optionalResources().resourceDirectory()
+			supported, ready := bobEngineInstalled(root, wa.host.optionalResources().installed)
+			for i := range out {
+				if !supported {
+					out[i].Unavailable = i18n.T("此平台暂不支持 Bob 3D 建模")
+				} else if !ready {
+					out[i].NeedsDownload = true
+					out[i].Unavailable = i18n.T("请在设置的可选资源中下载 Bob 引擎")
+				}
+			}
+		}
 	}()
 	if role == whiteboard.AIModel {
 		wa.host.optionalResources().ensureResourcesInspected()
@@ -206,7 +218,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			// A gateway's image and video models may use its media protocol.
 			protocol := c.ProtocolFor(m.ID)
 			switch role {
-			case whiteboard.AIText:
+			case whiteboard.AIText, whiteboard.AIBob3D:
 				ok = !c.GenerationOnly(m.ID)
 			case whiteboard.AIImage:
 				ok = agent.SupportsMedia(protocol, c.Vendor, m.Capabilities, agent.MediaImage)
@@ -219,7 +231,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				item := editor.BoardAIModel{Connection: c.ID, ConnectionName: c.Name, Model: m.ID, Name: m.Name}
 				// Ollama can also point to a remote host; only a loopback
 				// Ollama connection identifies a model on this computer.
-				if role == whiteboard.AIText {
+				if role == whiteboard.AIText || role == whiteboard.AIBob3D {
 					item.TextControls = agent.NodeParameters(c.Protocol, c.Vendor, m.Capabilities, c.Parameters)
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
@@ -237,6 +249,15 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 		if preset.Role == role {
 			out = append(out, preset.Model)
 		}
+	}
+	if role == whiteboard.AIBob3D {
+		out = append(out, editor.BoardAIModel{
+			Connection:     "local-bob",
+			ConnectionName: "Bob",
+			Model:          "bob-script",
+			Name:           i18n.T("仅运行脚本（本机）"),
+			Local:          true,
+		})
 	}
 	return out
 }
@@ -315,6 +336,7 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 	}, Models: wa.boardAIModels, Unavailable: wa.boardRoleUnavailable, Presets: wa.boardEnhancementPresets, Default: wa.boardAIDefault, Remember: wa.rememberBoardAIModel, ReadFile: read}
 	ai.Open3D = func(rel string) { wa.host.modelWindows().open(rel, func() ([]byte, error) { return read(rel) }) }
 	ai.Save3D = func(rel string) { wa.save3DAsset(rel, read) }
+	ai.SaveBobScript = func(name, script string) { wa.saveBobScript(name, script) }
 	ai.Import3D = func() { wa.pickBoard3D(d, "") }
 	ai.Replace3D = func(nodeID string) { wa.pickBoard3D(d, nodeID) }
 	ai.PickReferenceAudio = func(nodeID string) { wa.pickReferenceAudio(d, nodeID) }
@@ -431,6 +453,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	r.Media = func(ctx context.Context, job editor.BoardAIJob, progress func(string)) ([]editor.BoardAIMedia, error) {
 		if job.Node.Role == whiteboard.AI3D {
 			return wa.generate3D(ctx, d, job, progress, find, comfyMgr, comfyCfg)
+		}
+		if job.Node.Role == whiteboard.AIBob3D {
+			return wa.runBob3D(ctx, d, job, progress, find, providerFor, resourceDir)
 		}
 		if job.Node.Role == whiteboard.AIRetopo {
 			return wa.remesh3D(ctx, d, job, progress, resourceDir)

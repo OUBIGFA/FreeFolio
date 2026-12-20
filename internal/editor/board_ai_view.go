@@ -18,6 +18,7 @@ var (
 	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
 	aiRoleIcons   = map[whiteboard.AIRole]string{
 		whiteboard.AI3D:           "rectangle",
+		whiteboard.AIBob3D:        "diamond",
 		whiteboard.AI3DInput:      "rectangle",
 		whiteboard.AISVG:          "sloppiness-artist",
 		whiteboard.AIPrompt:       "text",
@@ -58,7 +59,7 @@ func aiRoleTone(role whiteboard.AIRole) string {
 		return "compose"
 	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
 		return "process"
-	case whiteboard.AI3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
 		return "model"
 	case whiteboard.AIVideo:
 		return "video"
@@ -432,6 +433,7 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 			add(whiteboard.AI3DInput, "")()
 		}},
 		{"ai-3d", "3D 生成", "3D", "rectangle", "model", add(whiteboard.AI3D, "")},
+		{"ai-bob3d", "Bob 3D 建模", "3D", "diamond", "model", add(whiteboard.AIBob3D, "")},
 		{"ai-3d-multiview", "多视图 3D", "3D", "rectangle", "model", func() {
 			id := b.AddAINode(whiteboard.AI3D, b.viewCenter(), o)
 			if id == "" {
@@ -482,7 +484,7 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-bob3d": whiteboard.AIBob3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -741,7 +743,7 @@ func translated(values ...string) []string {
 // aiEditBuffers are the panel's text fields, kept while a node is edited so
 // typing and IME composition survive frames.
 type aiEditBuffers struct {
-	title, instruction, note, template, extra, lyrics, voiceStyle, negative string
+	title, instruction, note, template, extra, lyrics, voiceStyle, negative, bobScript string
 }
 
 // The settings panel's form (docs/ui-design.md, "AI node settings"): each
@@ -815,7 +817,7 @@ func (b *Board) aiProperties(c *ui.Context, o BoardOptions) {
 			raw, _ := json.Marshal(n.Params.Extra)
 			extra = string(raw)
 		}
-		b.ai.buf = aiEditBuffers{n.Title, n.Instruction, n.Note, n.Params.Template, extra, n.Params.Lyrics, n.Params.VoiceStyle, defaultNegativePrompt(n)}
+		b.ai.buf = aiEditBuffers{n.Title, n.Instruction, n.Note, n.Params.Template, extra, n.Params.Lyrics, n.Params.VoiceStyle, defaultNegativePrompt(n), n.Params.Bob.Script}
 		s.extraErr = ""
 	}
 	b.aiSettingsPopup(c, o, e, n)
@@ -828,6 +830,8 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	switch n.Role {
 	case whiteboard.AI3D:
 		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
+	case whiteboard.AIBob3D:
+		b.aiBobContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AI3DInput:
 		ui.Text(c, i18n.T("导入外部 GLB、OBJ 或 STL 模型，可预览并连接到四边面重拓扑节点")).FontSize(12).TextColor(o.Theme.TextMuted)
 		if !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
@@ -1049,6 +1053,10 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	n = b.Scene.AIInputNode(n)
 	if n.Role == whiteboard.AI3D {
 		b.ai3DFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		return
+	}
+	if n.Role == whiteboard.AIBob3D {
+		b.aiBobFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
 		return
 	}
 	if n.Role == whiteboard.AIRetopo {
@@ -1372,6 +1380,9 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 			if o.AI.Save3D != nil && chrome.Button(c.Key("save-3d"), i18n.T("导出 3D 文件")).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
+			if n.Role == whiteboard.AIBob3D && strings.TrimSpace(n.Params.Bob.Script) != "" && o.AI.SaveBobScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
+				o.AI.SaveBobScript(cmpOr(n.Title, "model")+".pipe", n.Params.Bob.Script)
+			}
 		}
 		if out.Kind == "svg" {
 			if o.AI.CopySVG != nil && chrome.Button(c.Key("copy-svg-code"), i18n.T("复制 SVG 代码")).Clicked() {
@@ -1540,6 +1551,9 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			}
 			if o.AI.Save3D != nil && boardFlatButton(c, "board-3d-export", i18n.T("导出 3D 文件"), false, st).Height(26).Clicked() {
 				o.AI.Save3D(out.Path)
+			}
+			if n.Role == whiteboard.AIBob3D && strings.TrimSpace(n.Params.Bob.Script) != "" && o.AI.SaveBobScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
+				o.AI.SaveBobScript(cmpOr(n.Title, "model")+".pipe", n.Params.Bob.Script)
 			}
 		}
 		if len(n.Outputs) > 1 && (!n.ImageHistory() || !b.aiInlineActive()) {

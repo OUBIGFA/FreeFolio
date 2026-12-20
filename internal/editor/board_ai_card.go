@@ -610,6 +610,8 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			hint = i18n.T("运行后生成音频")
 		case whiteboard.AI3D:
 			hint = i18n.T("运行后生成 3D 模型")
+		case whiteboard.AIBob3D:
+			hint = i18n.T("运行后生成 3D 模型与渲染图")
 		case whiteboard.AI3DInput:
 			hint = i18n.T("点击选择或拖入 GLB / OBJ / STL")
 		case whiteboard.AIRetopo:
@@ -677,7 +679,7 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 func isAIMediaGeneratingRole(role whiteboard.AIRole) bool {
 	switch role {
 	case whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AIEnhance,
-		whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AI3D, whiteboard.AISVG:
+		whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AISVG:
 		return true
 	}
 	return false
@@ -904,7 +906,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 			continue
 		}
-		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AIRetopo) && n.Output() != nil && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
+		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AIRetopo) && n.Output() != nil && n.Output().Kind == "3d" && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
 			r := l.preview
 			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("预览 3D")).Tooltip(i18n.T("点击预览 3D")).Clicked() {
 				o.AI.Open3D(n.Output().Path)
@@ -1187,7 +1189,8 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		b.selectIDs([]string{id})
 		// A deliberate image run requests a new variation, even with the
 		// same prompt. Whole-workflow runs still use the input cache.
-		force := (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AI3D)
+		role := b.aiNode(b.Scene.ElementByID(id)).Role
+		force := (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || role == whiteboard.AI3D || role == whiteboard.AIBob3D)
 		b.RunAI([]string{id}, false, force, o)
 	}
 }
@@ -1200,6 +1203,10 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		if n.Connection != "comfyui-3d" {
 			ui.Text(c, i18n.T("云端生成可能计费")).FontSize(11.5).TextColor(boardChromeFor(o.Theme).muted)
 		}
+		return
+	}
+	if n.Role == whiteboard.AIBob3D {
+		b.aiBobInline(c, o, id, n, disabled)
 		return
 	}
 	if n.Connection == "local-moss" {

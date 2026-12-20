@@ -22,6 +22,29 @@ func aiModel3DInput(snap *whiteboard.Scene, from string, upstream func(string) *
 		}
 	}
 	out := whiteboard.AINodeOf(snap.ElementByID(from)).Output()
+	if up := whiteboard.AINodeOf(snap.ElementByID(from)); up != nil && (out == nil || out.Kind != "3d") {
+		// Nodes such as Bob 3D store both a 3D model and path-traced renders in
+		// one run. Resolve the 3D asset even while the user views a render.
+		run := 0
+		if out != nil {
+			run = out.Run
+		}
+		out = nil
+		for idx := range up.Outputs {
+			if up.Outputs[idx].Kind == "3d" && up.Outputs[idx].Path != "" && (run == 0 || up.Outputs[idx].Run == run) {
+				out = &up.Outputs[idx]
+				break
+			}
+		}
+		if out == nil {
+			for idx := len(up.Outputs) - 1; idx >= 0; idx-- {
+				if up.Outputs[idx].Kind == "3d" && up.Outputs[idx].Path != "" {
+					out = &up.Outputs[idx]
+					break
+				}
+			}
+		}
+	}
 	if out == nil || out.Kind != "3d" {
 		return nil, errors.New(i18n.T("上游节点还没有 3D 结果"))
 	}

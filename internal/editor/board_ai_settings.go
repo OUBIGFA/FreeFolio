@@ -63,7 +63,7 @@ func aiHasContentEditor(n *whiteboard.AINode) bool {
 	switch n.Role {
 	case whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIConcat, whiteboard.AI3DInput,
 		whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers,
-		whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout:
+		whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIBob3D:
 		return true
 	case whiteboard.AI3D:
 		return n.Connection != "comfyui-3d"
@@ -84,7 +84,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	simple := n.Role == whiteboard.AIPrompt || n.Role == whiteboard.AIImageInput || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AINote || n.Role == whiteboard.AIModel || n.Role == whiteboard.AILoRA
 	details := strings.HasPrefix(effective.Connection, "comfyui") && !simple && (effective.Connection != "comfyui" || n.Role == whiteboard.AICutout)
 	inputs := b.Scene.AIInputs(id)
-	if n.Role == whiteboard.AI3D || n.Role == whiteboard.AIRetopo {
+	if n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIRetopo {
 		details = true
 	}
 	hasContentCol := simple || aiHasContentEditor(n)
@@ -93,7 +93,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	hasInputsCol := len(inputs) > 3
 	winW, winH := c.Size()
 	resultColumn := n.Output() != nil && !simple
-	if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIRetopo) && (winH < 600 || winW < 1000) {
+	if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIRetopo) && (winH < 600 || winW < 1000) {
 		resultColumn = false
 	}
 
@@ -271,6 +271,8 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						aiSettingsCard(c, o.Theme, "settings-details", func() {
 							if n.Role == whiteboard.AI3D {
 								b.ai3DFields(c, o, id, n, disabled, true)
+							} else if n.Role == whiteboard.AIBob3D {
+								b.aiBobFields(c, o, id, n, disabled, true)
 							} else if n.Role == whiteboard.AIRetopo {
 								b.aiRemeshFields(c, o, id, n, disabled, true)
 							} else {
@@ -289,7 +291,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						})
 					}
 				})
-				if !resultColumn && !(n.Role == whiteboard.AI3D && winH < 600) {
+				if !resultColumn && !((n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D) && winH < 600) {
 					if n.Output() != nil || n.Role == whiteboard.AIImageInput {
 						aiSettingsCard(c, o.Theme, "settings-result-inline", func() {
 							b.aiOutputActions(c, o, id, n)

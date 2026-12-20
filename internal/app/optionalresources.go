@@ -266,6 +266,9 @@ func allInspectableSingleResources() []localresource.Resource {
 	if remesh, ok := localresource.RemeshRuntime(); ok {
 		items = append(items, remesh)
 	}
+	if bob, ok := localresource.BobRuntime(); ok {
+		items = append(items, bob)
+	}
 	if asr, ok := localresource.ASRRuntime(); ok {
 		items = append(items, asr)
 	}
@@ -349,8 +352,9 @@ func (rs *resourceState) resourceAction(item localresource.Resource, remove bool
 	engine, supported := localresource.Runtime()
 	upscaleEngine, _ := localresource.UpscaleRuntime()
 	remeshEngine, _ := localresource.RemeshRuntime()
+	bobEngine, _ := localresource.BobRuntime()
 	// Only cutout models load ONNX Runtime; standalone programs bring their own.
-	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != remeshEngine.ID && item.ID != "sherpa-onnx-asr" && !state.installed[engine.ID] {
+	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != remeshEngine.ID && item.ID != bobEngine.ID && item.ID != "sherpa-onnx-asr" && !state.installed[engine.ID] {
 		items = append([]localresource.Resource{engine}, items...)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -811,6 +815,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 	engine, supported := localresource.Runtime()
 	upscaleEngine, upscaleSupported := localresource.UpscaleRuntime()
 	remeshEngine, remeshSupported := localresource.RemeshRuntime()
+	bobEngine, bobSupported := localresource.BobRuntime()
 	items := append([]localresource.Resource(nil), localresource.Models...)
 	if supported {
 		items = append(items, engine)
@@ -915,6 +920,13 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			} else {
 				detail := fmt.Sprintf("%s · MIT", i18n.T("3D 模型转四边面，CPU 运行"))
 				rs.settingsResourceRow(c, remeshEngine, detail)
+			}
+			settingsSeparator(c)
+			if !bobSupported {
+				settingRow(c, "no-bob", i18n.T("Bob 3D 建模引擎"), i18n.T("此平台暂不支持 Bob 3D 建模"), func() {})
+			} else {
+				detail := fmt.Sprintf("%s · MIT", i18n.T("AI 参数化 3D 建模与路径追踪，Windows 需 WSL 或 Docker"))
+				rs.settingsResourceRow(c, bobEngine, detail)
 			}
 		})
 	}
