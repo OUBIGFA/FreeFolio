@@ -135,7 +135,7 @@ func TestAppearancePreviewBrandStaysAtWindowStart(t *testing.T) {
 			t.Fatal("appearance preview is missing")
 		}
 		logo, ok := tt.Find("FreeFolio")
-		if !ok || logo.X < frame.X || logo.X > frame.X+40 || logo.Y < frame.Y || logo.Y+logo.H > frame.Y+30 {
+		if !ok || logo.X < frame.X || logo.X > frame.X+40 || logo.Y < frame.Y || logo.Y+logo.H > frame.Y+34 {
 			t.Errorf("left=%v: preview brand %+v is not at the start of %+v", left, logo, frame)
 		}
 		count := 0
@@ -153,13 +153,164 @@ func TestAppearancePreviewBrandStaysAtWindowStart(t *testing.T) {
 func TestAppearancePreviewTitleCentersOverPage(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.prefs.SidebarLeft = true
+	a.prefs.SidebarEdge = ""
+	a.navigation.three = false
 	tt := ui.NewTester(a.appearancePreview, 680, 350)
 	title, found := tt.Find("留一点空白.md")
-	// 13-DIP frame inset (12 padding, 1 border), 136-DIP sidebar, 12-DIP gap
-	// and 13-DIP trailing inset.
-	center := float32((161 + 667) / 2)
+	// 1-DIP border, 136-DIP sidebar, 8-DIP breathing gutter on left and
+	// 9-DIP trailing inset (8 padding + 1 border).
+	center := float32((145 + 671) / 2)
 	if !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 		t.Fatalf("preview title %+v is not centered over the page at %g", title, center)
+	}
+}
+
+func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		left  bool
+		edge  string
+		three bool
+	}{
+		{name: "left-2pane", left: true},
+		{name: "left-3pane", left: true, three: true},
+		{name: "right-2pane", left: false},
+		{name: "right-3pane", left: false, three: true},
+		{name: "top-bar", left: true, edge: "top"},
+		{name: "bottom-bar", left: true, edge: "bottom"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := newTestApp(t)
+			a.prefs.SidebarLeft = tc.left
+			a.prefs.SidebarEdge = tc.edge
+			a.navigation.three = tc.three
+			tt := ui.NewTester(a.appearancePreview, 680, 350)
+			tt.Frame()
+			tt.Frame()
+			frame, ok := tt.Find("外观预览")
+			if !ok {
+				t.Fatal("missing appearance preview")
+			}
+			logo, ok := tt.Find("FreeFolio")
+			if !ok || logo.X < frame.X || logo.X > frame.X+40 || logo.Y < frame.Y || logo.Y+logo.H > frame.Y+34 {
+				t.Fatalf("brand %+v not at preview start of %+v", logo, frame)
+			}
+			if tc.three {
+				if !tt.HasText("全部") {
+					t.Fatal("3-pane preview missing note-list column")
+				}
+			}
+			if tc.edge == "" {
+				img := tt.Image()
+				y := int(frame.Y + 150)
+				var sideCol, gutterCol color.RGBA
+				if tc.left {
+					sideX := int(frame.X) + 1 + 136
+					if tc.three {
+						sideX += 96
+					}
+					sideCol = img.RGBAAt(int(frame.X)+20, y)
+					gutterCol = img.RGBAAt(sideX+4, y)
+					borderCol := img.RGBAAt(sideX+8, y)
+					paperCol := img.RGBAAt(sideX+16, y)
+					if borderCol == gutterCol || borderCol == paperCol {
+						t.Fatalf("preview card border missing after breathing gutter: gutter=%v border=%v paper=%v", gutterCol, borderCol, paperCol)
+					}
+				} else {
+					sideStart := int(frame.X+frame.W) - 1 - 136
+					if tc.three {
+						sideStart -= 96
+					}
+					sideCol = img.RGBAAt(int(frame.X+frame.W)-20, y)
+					gutterCol = img.RGBAAt(sideStart-4, y)
+					borderCol := img.RGBAAt(sideStart-9, y)
+					paperCol := img.RGBAAt(sideStart-16, y)
+					if borderCol == gutterCol || borderCol == paperCol {
+						t.Fatalf("right preview card border missing before breathing gutter: gutter=%v border=%v paper=%v", gutterCol, borderCol, paperCol)
+					}
+				}
+				if sideCol == gutterCol {
+					t.Fatalf("preview sidebar surface did not step from chrome gutter: side=%v gutter=%v", sideCol, gutterCol)
+				}
+			}
+		})
+	}
+}
+
+func TestNoBorderTouchingBorderAcrossWindowModes(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, tc := range []struct {
+			name   string
+			left   bool
+			three  bool
+			folded bool
+		}{
+			{name: "left-2pane", left: true},
+			{name: "left-3pane", left: true, three: true},
+			{name: "right-2pane", left: false},
+			{name: "right-3pane", left: false, three: true},
+			{name: "left-rail", left: true, folded: true},
+			{name: "right-rail", left: false, folded: true},
+		} {
+			mode := "light"
+			if dark {
+				mode = "dark"
+			}
+			t.Run(mode+"/"+tc.name, func(t *testing.T) {
+				a, tt := newTestApp(t)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.SetSize(1400, 800)
+				a.prefs.Appearance = mode
+				a.prefs.SidebarLeft = tc.left
+				a.prefs.SidebarEdge = ""
+				a.sidebarHidden = tc.folded
+				a.prefs.NoteListHidden = !tc.three
+				settle(tt)
+
+				img := tt.Image()
+				y := 400
+				dockW := int(a.sidebarW())
+				if tc.folded {
+					dockW = navigationRailWidth
+				} else if tc.three && a.navigation.three {
+					dockW += int(a.navigation.width)
+				}
+				if tc.left {
+					divider := img.RGBAAt(dockW-1, y)
+					gutter := img.RGBAAt(dockW+4, y)
+					cardBorder := img.RGBAAt(dockW+8, y)
+					paper := img.RGBAAt(dockW+16, y)
+					if divider == gutter {
+						t.Fatalf("missing paneDivider at x=%d: divider=%v gutter=%v", dockW-1, divider, gutter)
+					}
+					for x := dockW; x < dockW+8; x++ {
+						if got := img.RGBAAt(x, y); got != gutter {
+							t.Fatalf("breathing gutter broken at x=%d: got=%v want=%v (dockW=%d)", x, got, gutter, dockW)
+						}
+					}
+					if cardBorder == gutter || cardBorder == paper {
+						t.Fatalf("editor card border not distinct after 8px gutter: gutter=%v border=%v paper=%v", gutter, cardBorder, paper)
+					}
+				} else {
+					sideStart := 1400 - dockW
+					divider := img.RGBAAt(sideStart, y)
+					gutter := img.RGBAAt(sideStart-4, y)
+					cardBorder := img.RGBAAt(sideStart-9, y)
+					paper := img.RGBAAt(sideStart-16, y)
+					if divider == gutter {
+						t.Fatalf("missing right paneDivider at x=%d: divider=%v gutter=%v", sideStart, divider, gutter)
+					}
+					for x := sideStart - 8; x < sideStart; x++ {
+						if got := img.RGBAAt(x, y); got != gutter {
+							t.Fatalf("right breathing gutter broken at x=%d: got=%v want=%v (sideStart=%d)", x, got, gutter, sideStart)
+						}
+					}
+					if cardBorder == gutter || cardBorder == paper {
+						t.Fatalf("right editor card border not distinct before 8px gutter: gutter=%v border=%v paper=%v", gutter, cardBorder, paper)
+					}
+				}
+			})
+		}
 	}
 }
 

@@ -267,7 +267,7 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
 		})
 		sel.Popup(func(panel ui.Element) {
-			panel.Background(chrome.Surface(st.dark)).Border(1, st.border).Padding(4).Gap(4).Radius(12).MinWidth(180).MaxHeight(320)
+			chrome.DropdownPanel(panel, c.Theme()).Border(1, st.border).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(10).MinWidth(180).MaxHeight(320)
 			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 				for i, val := range values {
 					itemText := val

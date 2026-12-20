@@ -705,14 +705,8 @@ func (a *App) main(c *ui.Context, docked float32) {
 			}
 			a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
 			left := float32(8)
-			if docked > 0.5 && a.prefs.SidebarLeft {
-				left = 0
-			}
 			panel := a.qa.shown
 			right := float32(8)
-			if docked > 0.5 && !a.prefs.SidebarLeft {
-				right = min(8, panel)
-			}
 			bottomPad := float32(12)
 			if bottomBar {
 				bottomPad = 0
@@ -879,7 +873,11 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	besideQA := qaReserve > 0.5
 	// Icon buttons sit edge to edge: each is 30 DIP around a 16 DIP glyph,
 	// so the glyphs keep their own room without gaps the title needs.
-	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, right+8, 0, left).Gap(0).AlignItems(ui.Center).DragWindow()
+	toolbarPadRight := right + 8
+	if docked > 0.5 && !a.prefs.SidebarLeft && right == 0 {
+		toolbarPadRight = 0
+	}
+	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, toolbarPadRight, 0, left).Gap(0).AlignItems(ui.Center).DragWindow()
 	if a.prefs.SidebarLeft {
 		// Center the title over the entire page; the groups below own the
 		// caption reserves so those reserves cannot shift the title.

@@ -32,17 +32,23 @@ var tourArts = map[string]tourArt{
 	"done":      {0, 2, (*tourDraw).done},
 }
 
+type tourLayout struct {
+	sidebarLeft bool
+	sidebarEdge string
+	threeCol    bool
+}
+
 // tourDraw draws a picture in r at t seconds into its loop.
 type tourDraw struct {
-	p           *ui.Painter
-	r           ui.Rect
-	t           float32
-	tl          tourLook
-	sidebarLeft bool
+	p      *ui.Painter
+	r      ui.Rect
+	t      float32
+	tl     tourLook
+	layout tourLayout
 }
 
 // paintTourArt draws the picture called id, its loop running from since.
-func paintTourArt(p *ui.Painter, r ui.Rect, id string, tl tourLook, since time.Time, still, sidebarLeft bool) {
+func paintTourArt(p *ui.Painter, r ui.Rect, id string, tl tourLook, since time.Time, still bool, layout tourLayout) {
 	art, ok := tourArts[id]
 	if !ok {
 		return
@@ -55,7 +61,7 @@ func paintTourArt(p *ui.Painter, r ui.Rect, id string, tl tourLook, since time.T
 		}
 		p.AnimationFrame()
 	}
-	art.paint(&tourDraw{p: p, r: r, t: t, tl: tl, sidebarLeft: sidebarLeft})
+	art.paint(&tourDraw{p: p, r: r, t: t, tl: tl, layout: layout})
 }
 
 // seg is how far t is from a to b, from 0 to 1.
@@ -97,6 +103,7 @@ func (d *tourDraw) dot(cx, cy, radius float32, c ui.Color) {
 // panel is a flat surface of the mock.
 func (d *tourDraw) panel(r ui.Rect, radius float32) {
 	d.p.Fill(r, d.tl.panel, radius)
+	d.p.Stroke(r, d.tl.border, radius, 1)
 }
 
 // row is a row of the mock's list: a document's icon in color c and a
@@ -110,6 +117,7 @@ func (d *tourDraw) row(r ui.Rect, c ui.Color, alpha float32) {
 // sheet is a sheet of writing: a title and lines.
 func (d *tourDraw) sheet(r ui.Rect, radius float32, lines int) {
 	d.p.Fill(r, d.tl.paper, radius)
+	d.p.Stroke(r, d.tl.cardBorder, radius, 1)
 	pad := min(r.W*0.12, 16)
 	d.p.Fill(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: (r.W - 2*pad) * 0.5, H: 6}, d.tl.paperInk.Alpha(0.7), 3)
 	for i := range lines {
@@ -133,71 +141,146 @@ func (d *tourDraw) pointer(x, y, alpha float32) {
 	d.p.StrokePath(path, 1.2, white.Alpha(0.95*alpha))
 }
 
+// miniWindow paints a miniature FreeFolio workspace using the real neutral
+// stepped surfaces (sidebarSurface -> paneDivider -> optional noteListSurface
+// -> 5px breathing gap -> paper card) and returns the sidebar and page rects.
+func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (side, page ui.Rect) {
+	tl := d.tl
+	d.p.Fill(win, tl.chrome, 10)
+	d.p.Clip(win, 10, func() {
+		if d.layout.sidebarEdge != "" {
+			barH := float32(18)
+			if d.layout.sidebarEdge == "bottom" {
+				page = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: win.H - barH - 24}
+				side = ui.Rect{X: win.X + 6, Y: win.Y + win.H - barH - 5, W: win.W - 12, H: barH}
+			} else {
+				side = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: barH}
+				page = ui.Rect{X: win.X + 6, Y: side.Y + side.H + 5, W: win.W - 12, H: win.H - (side.Y + side.H - win.Y) - 11}
+			}
+			d.p.Fill(side, tl.surface, 5)
+			d.p.Stroke(side, tl.border, 5, 1)
+			return
+		}
+		noteW := float32(0)
+		if showNoteList {
+			noteW = 36
+		}
+		const gap = float32(6)
+		if d.layout.sidebarLeft {
+			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: win.H}
+			d.p.Fill(side, tl.sidebar, 0)
+			d.p.Fill(ui.Rect{X: side.X + side.W - 1, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+			if noteW > 0 {
+				note := ui.Rect{X: side.X + side.W, Y: win.Y, W: noteW, H: win.H}
+				d.p.Fill(note, tl.noteList, 0)
+				d.p.Fill(ui.Rect{X: note.X + note.W - 1, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+			}
+			px := win.X + sideW + noteW + gap
+			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - gap, H: win.H - 20}
+		} else {
+			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: win.H}
+			d.p.Fill(side, tl.sidebar, 0)
+			d.p.Fill(ui.Rect{X: side.X, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+			if noteW > 0 {
+				note := ui.Rect{X: side.X - noteW, Y: win.Y, W: noteW, H: win.H}
+				d.p.Fill(note, tl.noteList, 0)
+				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+			}
+			page = ui.Rect{X: win.X + gap, Y: win.Y + 14, W: win.W - sideW - noteW - 2*gap, H: win.H - 20}
+		}
+	})
+	d.p.Stroke(win, tl.border, 10, 1)
+	return side, page
+}
+
 // welcome is the whole window, its parts lighting up in the order the
 // tour visits them: the spaces, the favorites, the pinned, the page.
 func (d *tourDraw) welcome() {
 	tl := d.tl
 	win := d.centered(240, 132, 0)
-	d.panel(win, 11)
-	for i := range 3 {
-		d.dot(win.X+12+float32(i)*9, win.Y+11, 2.6, tl.ink.Alpha(0.22))
-	}
 	glow := func(i int) float32 {
 		at := float32(i) * 1.2
 		return thereAndBack(d.t, at, at+0.35, at+0.9, at+1.2)
 	}
 	lit := func(k float32, base float32) ui.Color { return tl.ink.Alpha(base).Mix(tl.accent, k) }
-	side := ui.Rect{X: win.X + 8, Y: win.Y + 22, W: 66, H: win.H - 30}
-	page := ui.Rect{X: win.X + 8, Y: win.Y + 8, W: win.W - 90, H: win.H - 16}
-	if d.sidebarLeft {
-		page.X = win.X + 82
-	} else {
-		side.X = win.X + win.W - side.W - 8
-	}
-	// The favorites' tiles.
-	k := glow(1)
-	for i := range 2 {
-		d.p.Fill(ui.Rect{X: side.X + float32(i)*35, Y: side.Y, W: 31, H: 17}, lit(k, 0.13), 5)
-	}
-	// The pinned rows, the line, the rest.
-	k = glow(2)
-	for i := range 2 {
-		d.p.Fill(ui.Rect{X: side.X, Y: side.Y + 24 + float32(i)*11, W: side.W, H: 8}, lit(k, 0.16), 3)
-	}
-	d.p.Fill(ui.Rect{X: side.X + 4, Y: side.Y + 49, W: side.W - 8, H: 1}, tl.ink.Alpha(0.14), 0)
-	for i := range 2 {
-		d.p.Fill(ui.Rect{X: side.X, Y: side.Y + 55 + float32(i)*11, W: side.W * 0.8, H: 8}, tl.ink.Alpha(0.1), 3)
-	}
-	// The spaces at the foot.
-	k = glow(0)
-	for i := range 3 {
-		c := tl.ink.Alpha(0.2)
-		if i == 0 {
-			c = tl.accent
+	side, page := d.miniWindow(win, 76, d.layout.threeCol)
+	if d.layout.sidebarEdge != "" {
+		k := glow(0)
+		for i := range 3 {
+			c := tl.ink.Alpha(0.25)
+			if i == 0 {
+				c = tl.accent
+			}
+			d.dot(side.X+side.W/2+float32(i-1)*14, side.Y+side.H/2, 3+0.8*k, c.Mix(tl.accent, k))
 		}
-		d.dot(side.X+side.W/2+float32(i-1)*14, side.Y+side.H-6, 3.2+0.8*k, c.Mix(tl.accent, k))
+		d.p.Fill(ui.Rect{X: side.X + 6, Y: side.Y + 4, W: 44, H: 10}, lit(glow(1), 0.14), 4)
+		d.p.Fill(ui.Rect{X: side.X + side.W - 46, Y: side.Y + 4, W: 40, H: 10}, tl.ink.Alpha(0.1), 4)
+	} else {
+		inX, inW := side.X+8, side.W-16
+		// Top search bar.
+		d.p.Fill(ui.Rect{X: inX, Y: side.Y + 12, W: inW, H: 10}, tl.surface, 4)
+		d.p.Stroke(ui.Rect{X: inX, Y: side.Y + 12, W: inW, H: 10}, tl.border, 4, 1)
+		// The favorites' tiles.
+		k := glow(1)
+		tileW := (inW - 4) / 2
+		for i := range 2 {
+			d.p.Fill(ui.Rect{X: inX + float32(i)*(tileW+4), Y: side.Y + 28, W: tileW, H: 15}, lit(k, 0.12), 4)
+		}
+		// The pinned rows, the line, the rest.
+		k = glow(2)
+		for i := range 2 {
+			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 49 + float32(i)*10, W: inW, H: 7}, lit(k, 0.14), 3)
+		}
+		d.p.Fill(ui.Rect{X: inX + 2, Y: side.Y + 72, W: inW - 4, H: 1}, tl.divider, 0)
+		for i := range 2 {
+			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 78 + float32(i)*10, W: inW * 0.78, H: 7}, tl.ink.Alpha(0.1), 3)
+		}
+		// The bordered space bar capsule at the foot.
+		k = glow(0)
+		bar := ui.Rect{X: inX, Y: side.Y + side.H - 22, W: inW, H: 15}
+		d.p.Fill(bar, tl.surface, 5)
+		d.p.Stroke(bar, tl.border, 5, 1)
+		for i := range 3 {
+			c := tl.ink.Alpha(0.24)
+			if i == 0 {
+				c = tl.accent
+			}
+			d.dot(bar.X+14+float32(i)*12, bar.Y+bar.H/2, 2.8+0.7*k, c.Mix(tl.accent, k))
+		}
 	}
-	d.sheet(page, 7, 6)
-	// A tag in the page's writing.
-	k = glow(3)
-	d.p.Fill(ui.Rect{X: page.X + 16, Y: page.Y + 92, W: 34, H: 10}, tl.accent.Alpha(0.16+0.5*k), 3)
+	d.sheet(page, 6, 5)
+	// A bookmark/highlight accent in the page's writing.
+	k := glow(3)
+	d.p.Fill(ui.Rect{X: page.X + 14, Y: page.Y + page.H - 22, W: 34, H: 9}, tl.accent.Alpha(0.16+0.5*k), 3)
 }
 
 // spaces is the foot of the sidebar: the pointer presses +, a new space
-// takes its place among the others and the window takes its color.
+// takes its place among the others and the space's accent updates.
 func (d *tourDraw) spaces() {
 	tl, t := d.tl, d.t
 	k := thereAndBack(t, 1.25, 1.75, 3.7, 4.2)
 	tint := tl.accent.Mix(tl.alt, k)
-	win := d.centered(156, 78, -24)
-	d.p.Fill(win, tint.Alpha(0.72), 10)
-	for i := range 3 {
-		d.p.Fill(ui.Rect{X: win.X + 8, Y: win.Y + 14 + float32(i)*11, W: 34, H: 6}, white.Alpha(0.45), 3)
+	win := d.centered(164, 82, -24)
+	side, page := d.miniWindow(win, 50, false)
+	if d.layout.sidebarEdge == "" {
+		d.dot(side.X+13, side.Y+14, 4, tint)
+		d.p.Fill(ui.Rect{X: side.X + 21, Y: side.Y + 12, W: 20, H: 4}, tl.ink.Alpha(0.32), 2)
+		for i := range 3 {
+			row := ui.Rect{X: side.X + 6, Y: side.Y + 25 + float32(i)*13, W: side.W - 12, H: 9}
+			if i == 0 {
+				d.p.Fill(row, tint.Alpha(0.16), 3)
+				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 2.5, W: row.W * 0.65, H: 4}, tint, 2)
+			} else {
+				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 2.5, W: row.W * 0.58, H: 4}, tl.ink.Alpha(0.22), 2)
+			}
+		}
+	} else {
+		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, tint)
 	}
-	d.sheet(ui.Rect{X: win.X + 52, Y: win.Y + 7, W: win.W - 59, H: win.H - 14}, 6, 3)
+	d.sheet(page, 6, 3)
 
 	bar := d.centered(228, 38, 50)
-	d.panel(bar, 12)
+	d.panel(bar, 10)
 	cy := bar.Y + bar.H/2
 	slot := func(i int) float32 { return bar.X + 34 + float32(i)*38 }
 	d.dot(slot(0), cy, lerp(7.5, 6, k), tl.accent.Mix(tl.ink.Alpha(0.3), k))
@@ -220,34 +303,81 @@ func (d *tourDraw) spaces() {
 	d.pointer(lerp(bar.X+bar.W/2-20, px-2, move), lerp(bar.Y-26, cy-1, move), 1)
 }
 
-// theme is the theme card's field of colors beside a window: as the
-// handle wanders over the field, the window takes the color under it.
+// theme mirrors the real space color card (2D color canvas, hue bar, and preset
+// swatches) beside a miniature FreeFolio window whose space icon and active
+// sidebar item follow the chosen color.
 func (d *tourDraw) theme() {
 	tl := d.tl
-	pad := ui.Rect{X: d.r.X + 46, Y: d.r.Y + (d.r.H-108)/2, W: 108, H: 108}
-	d.panel(pad, 14)
-	at := func(fx, fy float32) ui.Color { return tl.accent.Mix(tl.alt, fx).Mix(tl.alt2, fy*0.85) }
-	const n = 7
-	for i := range n {
-		for j := range n {
-			fx, fy := float32(i)/(n-1), float32(j)/(n-1)
-			d.dot(pad.X+14+fx*(pad.W-28), pad.Y+14+fy*(pad.H-28), 2.4, at(fx, fy).Alpha(0.7))
+	pad := ui.Rect{X: d.r.X + 42, Y: d.r.Y + (d.r.H-112)/2, W: 112, H: 112}
+	d.panel(pad, 10)
+	swatches := []ui.Color{
+		ui.Hex("#EF4444"), ui.Hex("#F97316"), ui.Hex("#EAB308"), ui.Hex("#22C55E"), ui.Hex("#14B8A6"), ui.Hex("#3B82F6"),
+		ui.Hex("#6366F1"), ui.Hex("#A855F7"), ui.Hex("#EC4899"), ui.Hex("#92400E"), ui.Hex("#64748B"), ui.Hex("#18181B"),
+	}
+	cycle := d.t / 7 * 4
+	activeIdx := int(cycle) % 4
+	nextIdx := (activeIdx + 1) % 4
+	pickOrder := []int{5, 3, 1, 7}
+	fromCol := swatches[pickOrder[activeIdx]]
+	toCol := swatches[pickOrder[nextIdx]]
+	blend := smooth(seg(cycle-float32(int(cycle)), 0.72, 1.0))
+	col := fromCol.Mix(toCol, blend)
+
+	// Miniature color field + hue strip.
+	field := ui.Rect{X: pad.X + 9, Y: pad.Y + 9, W: pad.W - 18, H: 44}
+	d.p.Fill(field, col.Alpha(0.22), 6)
+	d.p.Fill(ui.Rect{X: field.X + field.W*0.35, Y: field.Y, W: field.W * 0.65, H: field.H}, col.Alpha(0.42), 6)
+	d.p.Stroke(field, tl.border, 6, 1)
+	knobX := field.X + 14 + (field.W-28)*(0.25+0.55*smooth(seg(cycle-float32(int(cycle)), 0, 0.72)))
+	knobY := field.Y + 14 + (field.H-28)*0.35
+	d.dot(knobX, knobY, 5.5, white)
+	d.p.Stroke(ui.Rect{X: knobX - 5.5, Y: knobY - 5.5, W: 11, H: 11}, black.Alpha(0.22), 5.5, 1)
+	d.dot(knobX, knobY, 3.8, col)
+
+	// Hue strip.
+	hueBar := ui.Rect{X: pad.X + 9, Y: field.Y + field.H + 7, W: pad.W - 18, H: 6}
+	segW := hueBar.W / 6
+	for i := range 6 {
+		d.p.Fill(ui.Rect{X: hueBar.X + float32(i)*segW, Y: hueBar.Y, W: segW + 0.5, H: hueBar.H}, swatches[i], 3)
+	}
+
+	// 2x6 preset color pills matching spaceeditor.go.
+	const cols = 6
+	pillGap := float32(3)
+	pillW := (pad.W - 18 - float32(cols-1)*pillGap) / cols
+	for i, sw := range swatches {
+		row, colIdx := i/cols, i%cols
+		pr := ui.Rect{
+			X: pad.X + 9 + float32(colIdx)*(pillW+pillGap),
+			Y: hueBar.Y + hueBar.H + 8 + float32(row)*14,
+			W: pillW,
+			H: 10,
+		}
+		d.p.Fill(pr, sw, 3)
+		if i == pickOrder[activeIdx] {
+			d.p.Stroke(ui.Rect{X: pr.X - 1.5, Y: pr.Y - 1.5, W: pr.W + 3, H: pr.H + 3}, tl.ink.Alpha(0.55), 4, 1)
 		}
 	}
-	a := float64(d.t) / 7 * 2 * math.Pi
-	fx, fy := float32(0.5+0.36*math.Sin(a)), float32(0.5+0.36*math.Sin(2*a+0.6))
-	col := at(fx, fy)
-	hx, hy := pad.X+14+fx*(pad.W-28), pad.Y+14+fy*(pad.H-28)
-	d.dot(hx, hy, 10, white)
-	d.p.Stroke(ui.Rect{X: hx - 10, Y: hy - 10, W: 20, H: 20}, black.Alpha(0.18), 10, 1)
-	d.dot(hx, hy, 7.5, col)
 
-	win := ui.Rect{X: pad.X + pad.W + 24, Y: pad.Y, W: 136, H: 108}
-	d.p.Fill(win, col, 12)
-	for i := range 4 {
-		d.p.Fill(ui.Rect{X: win.X + 9, Y: win.Y + 22 + float32(i)*12, W: 30 - float32(i%2)*6, H: 6}, white.Alpha(0.5), 3)
+	win := ui.Rect{X: pad.X + pad.W + 20, Y: pad.Y, W: 142, H: 112}
+	side, page := d.miniWindow(win, 46, false)
+	if d.layout.sidebarEdge == "" {
+		d.dot(side.X+12, side.Y+16, 4.5, col)
+		d.p.Fill(ui.Rect{X: side.X + 20, Y: side.Y + 14, W: 18, H: 4}, tl.ink.Alpha(0.35), 2)
+		for i := range 4 {
+			row := ui.Rect{X: side.X + 6, Y: side.Y + 28 + float32(i)*14, W: side.W - 12, H: 10}
+			if i == 0 {
+				d.p.Fill(row, col.Alpha(0.16), 3.5)
+				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 3, W: row.W - 10, H: 4}, col, 2)
+			} else {
+				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 3, W: (row.W - 10) * (0.85 - float32(i%2)*0.2), H: 4}, tl.ink.Alpha(0.22), 2)
+			}
+		}
+		d.dot(side.X+side.W/2, side.Y+side.H-12, 3.5, col)
+	} else {
+		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, col)
 	}
-	d.sheet(ui.Rect{X: win.X + 50, Y: win.Y + 8, W: win.W - 58, H: win.H - 16}, 7, 5)
+	d.sheet(page, 6, 4)
 }
 
 // swipe is the sidebar's list paging to the next space under two
@@ -256,9 +386,9 @@ func (d *tourDraw) swipe() {
 	tl, t := d.tl, d.t
 	k := thereAndBack(t, 0.7, 1.5, 2.9, 3.7)
 	box := d.centered(172, 116, -10)
-	d.panel(box, 12)
-	d.p.Fill(box, tl.accent.Mix(tl.alt, k).Alpha(0.14), 12)
-	d.p.Clip(box, 12, func() {
+	d.p.Fill(box, tl.sidebar, 10)
+	d.p.Stroke(box, tl.border, 10, 1)
+	d.p.Clip(box, 10, func() {
 		for i, c := range []ui.Color{tl.accent, tl.alt} {
 			x := box.X + (float32(i)-k)*box.W
 			d.dot(x+19, box.Y+18, 5.5, c)
@@ -266,7 +396,7 @@ func (d *tourDraw) swipe() {
 			for j := range 3 {
 				row := ui.Rect{X: x + 8, Y: box.Y + 32 + float32(j)*25, W: box.W - 16, H: 22}
 				if j == 0 {
-					d.p.Fill(row, tl.panel, 7)
+					d.p.Fill(row, c.Alpha(0.14), 6)
 				}
 				d.row(row, c, 0.85)
 			}

@@ -88,7 +88,11 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 		}
 	})
 	sel.Popup(func(panel ui.Element) {
-		panel.Background(chrome.Surface(st.dark)).Border(1, st.border).Padding(4).Gap(4).Radius(12).MinWidth(300).MaxHeight(360)
+		theme := o.Theme
+		if theme == nil {
+			theme = c.Theme()
+		}
+		chrome.DropdownPanel(panel, theme).Border(1, st.border).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(10).MinWidth(300).MaxHeight(360)
 		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 			for _, m := range models {
 				val := m.Connection + "\x00" + m.Model

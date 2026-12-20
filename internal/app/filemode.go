@@ -555,7 +555,7 @@ func (a *App) fileView(c *ui.Context) {
 			}
 			a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
 			if a.split != nil {
-				ui.Column(c.Key("file-split")).Grow(1).MinWidth(0).MinHeight(0).Children(func() { a.splitView(c) })
+				ui.Column(c.Key("file-split")).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 8, 8).Children(func() { a.splitView(c) })
 			} else if d := a.doc; d != nil {
 				paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
 				borderCol := editorCardBorder(t)

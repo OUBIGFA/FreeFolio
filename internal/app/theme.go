@@ -724,9 +724,14 @@ type tourLook struct {
 	scrim      ui.Color
 	scrimAlpha float32
 	ring       ui.Color
-	// ink draws the mock's bars and glyphs, panel its glass surfaces, and
-	// paper and paperInk its sheet of writing.
+	// ink draws the mock's bars and glyphs; chrome, sidebar, noteList and
+	// surface mirror the stepped neutral workspace surfaces; paper and paperInk
+	// draw the document card with cardBorder.
 	ink, panel        ui.Color
+	chrome, sidebar   ui.Color
+	noteList, surface ui.Color
+	divider, border   ui.Color
+	cardBorder        ui.Color
 	paper, paperInk   ui.Color
 	accent, alt, alt2 ui.Color
 }
@@ -740,16 +745,20 @@ func tourColors(l spaceLook) tourLook {
 		r, g, b := space.FromHSB(h+by, min(max(s, 0.5), 0.75), min(max(v, 0.62), 0.9))
 		return ui.RGB(uint8(math.Round(r*255)), uint8(math.Round(g*255)), uint8(math.Round(b*255)))
 	}
+	nt := neutralTheme(l.Dark)
+	doc := documentTheme(l.Dark)
 	tl := tourLook{
-		scrim: black, scrimAlpha: 0.42, ring: white,
-		ink: l.text, panel: white.Alpha(0.78),
-		paper: ui.Hex("#FFFFFF"), paperInk: ui.Hex("#1F2329"),
+		scrim: black, scrimAlpha: 0.42, ring: acc,
+		ink: l.text, panel: chrome.Surface(l.Dark),
+		chrome: nt.Background, sidebar: sidebarSurface(nt),
+		noteList: noteListSurface(nt), surface: chrome.Surface(l.Dark),
+		divider: paneDivider(nt), border: nt.Border,
+		cardBorder: editorCardBorder(nt),
+		paper:      doc.Background, paperInk: doc.Text,
 		accent: acc, alt: turned(140), alt2: turned(-95),
 	}
 	if l.Dark {
 		tl.scrimAlpha = 0.56
-		tl.panel = white.Alpha(0.13)
-		tl.paper, tl.paperInk = ui.Hex("#1F2023"), ui.Hex("#E3E4E7")
 	}
 	return tl
 }

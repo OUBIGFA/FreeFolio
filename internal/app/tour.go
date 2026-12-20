@@ -392,8 +392,8 @@ func holeContour(path *ui.Path, r ui.Rect, radius float32) {
 func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, tl tourLook, first, fresh bool, w, h float32) {
 	t := &a.tour
 	th := documentTheme(a.paperDark)
-	card := ui.Themed(c.Key("tour-card"), th).Absolute().Width(tourCardWidth).Radius(24).
-		Background(th.Background).Border(1, th.Border.Alpha(0.7)).
+	card := ui.Themed(c.Key("tour-card"), th).Absolute().Width(tourCardWidth).Radius(12).
+		Background(th.Background).Border(1, th.Border).
 		Clip().TransformOrigin(0.5, 0.5)
 	ch := card.LayoutBounds().H
 	if ch < 1 {
@@ -423,15 +423,25 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 		}
 	}
 	last := len(tourSteps) - 1
-	look, since, still := a.look, t.since, a.reduceMotion
+	since, still := t.since, a.reduceMotion
+	layout := tourLayout{
+		sidebarLeft: a.prefs.SidebarLeft,
+		sidebarEdge: a.prefs.SidebarEdge,
+		threeCol:    a.navigation.three && !a.sidebarHorizontal(),
+	}
 	card.Children(func() {
 		art := ui.Box(c.Key("art")).Height(tourArtHeight)
-		art.Draw(func(p *ui.Painter, r ui.Rect) { look.paint(p, r, 0, false) })
+		art.Draw(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(r, tl.chrome, 0)
+			if r.W > 0 && r.H > 1 {
+				p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 1, W: r.W, H: 1}, tl.divider, 0)
+			}
+		})
 		art.Children(func() {
 			pic := ui.Box(c.Key("art-" + step.id)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
 			enter(pic, 10)
 			id := step.id
-			pic.Draw(func(p *ui.Painter, r ui.Rect) { paintTourArt(p, r, id, tl, since, still, a.prefs.SidebarLeft) })
+			pic.Draw(func(p *ui.Painter, r ui.Rect) { paintTourArt(p, r, id, tl, since, still, layout) })
 			if t.step < last {
 				x := ui.Box(c.Key("tour-skip")).Absolute().Right(10).Top(10).Size(26, 26).Radius(999).Center().
 					Focusable().Role(ui.RoleButton).Label(i18n.T("跳过教程")).Tooltip(i18n.T("跳过教程 (Esc)")).Cursor(ui.CursorPointer)
@@ -505,7 +515,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 // accent, the other quiet.
 func tourButton(c *ui.Context, key, label string, primary bool) ui.Element {
 	t := c.Theme()
-	b := ui.Box(c.Key(key)).Height(34).PaddingX(24).Radius(8).Center().Cursor(ui.CursorPointer).
+	b := ui.Box(c.Key(key)).Height(30).PaddingX(16).Radius(controlRadius).Center().Cursor(ui.CursorPointer).
 		Focusable().Role(ui.RoleButton).Label(label)
 	ink := t.Text.Alpha(0.72)
 	switch {

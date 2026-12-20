@@ -19,6 +19,9 @@ func Surface(dark bool) ui.Color {
 }
 
 func DropdownPanel(panel ui.Element, t *ui.Theme) ui.Element {
+	if t == nil {
+		t = ui.LightTheme()
+	}
 	return panel.Background(Surface(t.Dark)).Border(1, t.Border).NoShadow()
 }
 
@@ -73,7 +76,8 @@ func Select(c *ui.Context, selected *string, options []string) ui.Element {
 
 func optionList(c *ui.Context, panel ui.Element, options []string, item func(string) ui.Element) {
 	t := c.Theme()
-	DropdownPanel(panel, t).Margin(4, 0, 0, 0).Padding(4).Radius(8)
+	// MyGo AttachTo offsets vertically by top - bottom and mirrors automatically when flipping.
+	DropdownPanel(panel, t).Margin(6, 0, 0, 0).Padding(4).Radius(8)
 	// Let the anchored panel use the available window height before scrolling.
 	list := ui.Scroll(c).MinHeight(0)
 	scroll := ui.Local(list, "scroll", func() ui.ScrollState { return ui.ScrollState{} })

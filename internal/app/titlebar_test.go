@@ -345,7 +345,7 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 					a.prefs.SidebarWidth = sidebarWidth
 					settle(tt)
 					title, found := tt.Find("Welcome.md")
-					center := (sidebarWidth + float32(width) - 8) / 2
+					center := (sidebarWidth + float32(width)) / 2
 					if a.navigation.three {
 						center += a.navigation.width / 2
 					}

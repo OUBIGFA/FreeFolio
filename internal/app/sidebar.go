@@ -1954,21 +1954,25 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 			} else {
 				ui.Box(c).Width(8).Shrink(0)
 			}
-			picker := ui.ButtonBase(c.Key("all-spaces")).Height(28).PaddingX(pickerPad).Gap(4).Radius(8).Center().Shrink(0).
+			picker := ui.ButtonBase(c.Key("all-spaces")).Height(barH + 4).Center().Shrink(0).
 				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
 				Label(i18n.T("全部空间")).Tooltip(fmt.Sprintf(i18n.T("全部空间（共 %d 个）"), len(a.state.Spaces)))
-			if picker.Hovered() {
-				picker.Background(hoverFill(t))
-			}
+			lit := picker.Hovered() || picker.FocusVisible()
 			picker.Children(func() {
-				if inBar || sideW >= 260 {
-					ui.Text(c, fmt.Sprint(len(a.state.Spaces))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
+				pill := ui.Row(c.Key("all-spaces-pill")).Height(28).PaddingX(pickerPad).Gap(4).Radius(controlRadius).Center()
+				if lit {
+					pill.Background(hoverFill(t))
 				}
-				chev := iconChevronUp
-				if inBar && !up {
-					chev = iconChevronDown
-				}
-				ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted)
+				pill.Children(func() {
+					if inBar || sideW >= 260 {
+						ui.Text(c, fmt.Sprint(len(a.state.Spaces))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
+					}
+					chev := iconChevronUp
+					if inBar && !up {
+						chev = iconChevronDown
+					}
+					ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted)
+				})
 			})
 			buildPicker := func(m *ui.Menu) {
 				for i, s := range a.state.Spaces {

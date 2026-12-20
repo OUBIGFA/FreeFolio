@@ -690,7 +690,7 @@ func renderCalendarHeader(
 				*jump = !*jump
 			}
 			ui.PopoverBase(c.Key("choose-period"), heading, jump, func(panel ui.Element) {
-				chrome.DropdownPanel(panel, c.Theme()).Padding(8).Radius(8)
+				chrome.DropdownPanel(panel, c.Theme()).Margin(6, 0, 0, 0).Padding(8).Radius(8)
 				if dateinput.YearMonth(c.Key("period"), &st.CalendarCursor) {
 					d := st.CalendarCursor
 					st.CalendarMiniMonth = time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, loc)

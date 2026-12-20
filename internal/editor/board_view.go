@@ -186,7 +186,7 @@ func boardButton(c *ui.Context, id, label string, active bool) ui.Element {
 func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 	st := boardChromeFor(o.Theme)
 	ui.Row(c.Key("board-toolbar-wrap")).Absolute().Top(12).Left(8).Right(8).Justify(ui.Center).PassThrough().Children(func() {
-		boardSurface(ui.Row(c.Key("board-toolbar")).Padding(4).Gap(4).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
+		boardSurface(ui.Row(c.Key("board-toolbar")).Height(boardToolSize+10).Padding(0, 4).Gap(4).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
 			lock := "unlocked"
 			if b.ToolLocked {
 				lock = "locked"
@@ -224,7 +224,19 @@ func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 			}
 			b.aiToolbar(c, o)
 			boardToolbarDivider(c, "board-more-sep", st)
-			menu := boardIconButton(c, "board-more", "dots", i18n.T("更多工具"), false)
+			menu := ui.ButtonBase(c.Key("board-more")).Size(boardToolSize, boardToolSize+14).Center().Focusable().Label(i18n.T("更多工具")).Tooltip(i18n.T("更多工具"))
+			menuLit := menu.Hovered() || menu.FocusVisible()
+			menu.Children(func() {
+				pill := ui.Box(c).Size(boardToolSize, boardToolSize).Center().Radius(6)
+				if menuLit {
+					pill.Background(c.Theme().SurfaceHover)
+				}
+				pill.Children(func() {
+					if icon := boardIcon("dots"); icon != nil {
+						ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().Text)
+					}
+				})
+			})
 			chrome.Menu(c, menu, func(m *ui.Menu) {
 				if m.Item(i18n.T("dim0 手绘图形")).Chosen() {
 					b.libraryQuery = "dim0"

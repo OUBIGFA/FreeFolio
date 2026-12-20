@@ -26,17 +26,18 @@ func YearMonth(c *ui.Context, date *time.Time) bool {
 		}
 		t := c.Theme()
 		box := ui.ComboboxBase(c.Key("year"), draft)
-		box.Input.Width(60).Height(28).PaddingX(8).Radius(8).Background(t.Surface).Border(1, t.Border).
+		box.Input.Width(58).Height(26).PaddingX(8).Radius(6).FontSize(12.5).FontFeatures("tnum").
+			Background(t.Surface).Border(1, t.Border).
 			Label(i18n.T("年份")).Tooltip(i18n.T("选择或输入年份")).AutoComplete(ui.AutoCompleteList)
 		box.Popup(func(panel ui.Element) {
-			chrome.DropdownPanel(panel, t).Padding(4).Radius(8)
+			chrome.DropdownPanel(panel, t).Margin(6, 0, 0, 0).Padding(4).Radius(8)
 			ui.Scroll(c.Key("years")).MaxHeight(176).PaddingEnd(12).Children(func() {
 				option := func(value string) {
-					item := box.Item(value).Label(value).Height(28).PaddingX(8).Radius(8).AlignItems(ui.Center)
+					item := box.Item(value).Label(value).Height(26).PaddingX(8).Radius(6).AlignItems(ui.Center)
 					if item.Highlighted() {
 						item.Background(t.SurfaceHover)
 					}
-					item.Children(func() { ui.Text(c, value).SingleLine() })
+					item.Children(func() { ui.Text(c, value).FontSize(12.5).FontFeatures("tnum").SingleLine() })
 				}
 				if box.Filtering() && *draft != "" {
 					// A complete year is selectable even outside the nearby choices.
@@ -64,7 +65,7 @@ func YearMonth(c *ui.Context, date *time.Time) bool {
 			months[i] = fmt.Sprintf(i18n.T("%d月"), i+1)
 		}
 		choice := months[month-1]
-		if chrome.Select(c.Key("month"), &choice, months[:]).MinWidth(0).Width(76).PaddingX(6).Gap(4).Height(28).Label(i18n.T("月份")).Changed() {
+		if chrome.Select(c.Key("month"), &choice, months[:]).MinWidth(0).Width(70).PaddingX(6).Gap(4).Height(26).FontSize(12.5).FontFeatures("tnum").Label(i18n.T("月份")).Changed() {
 			month = time.Month(slices.Index(months[:], choice) + 1)
 		}
 	})

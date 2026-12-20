@@ -94,7 +94,7 @@ func (e *Editor) propertyTypeControl(c *ui.Context, p property, editable bool) {
 	case "tags":
 		icon = propertyTagIcon
 	}
-	button := ui.ButtonBase(c.Key("property-type")).Size(28, 28).Radius(8).Center().Shrink(0).
+	button := ui.ButtonBase(c.Key("property-type")).Size(28, 28).Radius(6).Center().Shrink(0).
 		Label(i18n.T("属性类型") + " " + p.key + " · " + name).Tooltip(i18n.T("更改属性类型") + " · " + name).Disabled(!editable)
 	button.Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(c.Theme().TextMuted).Label(name) })
 	chrome.Menu(c, button, func(m *ui.Menu) { e.propertyTypeMenu(m, p) })
@@ -217,8 +217,9 @@ func parsePropertyDate(value string) (time.Time, string, bool) {
 func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 	ps := e.propsState()
 	id := "date:" + p.key
-	b := ui.ButtonBase(c.Key("date-value")).MinHeight(propsRowH).Grow(1).MinWidth(0).Padding(4, 8).Radius(8).AlignItems(ui.Center).Justify(ui.Start).Label(p.key).Cursor(ui.CursorPointer)
-	if b.Hovered() {
+	b := ui.ButtonBase(c.Key("date-value")).MinHeight(propsRowH).Grow(1).MinWidth(0).Padding(4, 8).Radius(6).Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Label(p.key).Cursor(ui.CursorPointer)
+	active := ps.popup == id
+	if b.Hovered() || active {
 		b.Background(e.page.Hover)
 	}
 	b.Children(func() {
@@ -229,7 +230,10 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 		if label == "" {
 			label, ink = i18n.T("空"), c.Theme().TextMuted
 		}
-		ui.Text(c, label).FontSize(13).TextColor(ink).SingleLine().MinWidth(0).Shrink(1)
+		ui.Text(c, label).FontSize(13).FontFeatures("tnum").TextColor(ink).SingleLine().MinWidth(0).Shrink(1)
+		if b.Hovered() || active {
+			ui.Icon(c, propertyCalendarIcon).FontSize(13).TextColor(c.Theme().TextMuted).Shrink(0)
+		}
 	})
 	if b.Clicked() {
 		ps.popup = id
@@ -250,8 +254,13 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 	open := ps.popup == id
 	ui.PopoverBase(c.Key("property-calendar"), b, &open, func(panel ui.Element) {
 		propertyPopover(c, panel)
-		ui.Column(c).Gap(12).Children(func() {
-			input := chrome.TextInput(c.Key("date-text"), &ps.query).Label(i18n.T("日期值")).Placeholder("YYYY-MM-DD").FontSize(13)
+		isDateTime := e.propertyType(p) == "datetime"
+		placeholder := "YYYY-MM-DD"
+		if isDateTime {
+			placeholder = "YYYY-MM-DD HH:MM:SS"
+		}
+		ui.Column(c).Gap(10).Children(func() {
+			input := chrome.TextInput(c.Key("date-text"), &ps.query).Label(i18n.T("日期值")).Placeholder(placeholder).FontSize(12.5).FontFeatures("tnum")
 			submit := func() {
 				if err := validatePropertyValue(e.propertyType(p), ps.query); err != "" {
 					ps.err = err
@@ -263,31 +272,28 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 			if input.Submitted() {
 				submit()
 			}
-			if dateinput.YearMonth(c.Key("year-month"), &ps.date) {
-				ps.query = ps.date.Format(ps.dateLayout)
-				e.commitPropertyValue(i, p, ps.query)
-			}
-			if ui.Calendar(c.Key("calendar"), &ps.date).Browse().AutoFocus().AlignSelf(ui.Center).Changed() {
+			if dayPicked, changed := dateinput.Calendar(c.Key("calendar"), &ps.date, c.Now()); changed {
 				e.commitPropertyValue(i, p, ps.date.Format(ps.dateLayout))
 				ps.query = ps.date.Format(ps.dateLayout)
-				if e.propertyType(p) == "date" {
+				if dayPicked && !isDateTime {
 					open = false
 				}
 			}
-			if e.propertyType(p) == "datetime" {
-				if ui.TimeInput(c.Key("time"), &ps.date).Label(i18n.T("时间")).Changed() {
+			if isDateTime {
+				showSec := strings.Contains(ps.dateLayout, ":05") || ps.dateLayout == time.RFC3339Nano
+				if dateinput.TimeField(c.Key("time"), &ps.date, showSec) {
 					e.commitPropertyValue(i, p, ps.date.Format(ps.dateLayout))
 					ps.query = ps.date.Format(ps.dateLayout)
 				}
 			}
-			ui.Row(c).Gap(8).Children(func() {
-				if chrome.Button(c, i18n.T("今天")).Clicked() {
+			ui.Row(c).Padding(2, 0, 0, 0).Gap(6).AlignItems(ui.Center).Children(func() {
+				if chrome.Button(c, i18n.T("今天")).Height(26).FontSize(12.5).Clicked() {
 					now := c.Now()
 					ps.date = time.Date(now.Year(), now.Month(), now.Day(), ps.date.Hour(), ps.date.Minute(), ps.date.Second(), ps.date.Nanosecond(), ps.date.Location())
 					e.commitPropertyValue(i, p, ps.date.Format(ps.dateLayout))
 					open = false
 				}
-				if chrome.Button(c, i18n.T("清空")).Clicked() {
+				if chrome.Button(c, i18n.T("清空")).Height(26).FontSize(12.5).Clicked() {
 					kind := e.propertyType(p)
 					if e.setPropertyType != nil {
 						if err := e.setPropertyType(p.key, kind); err != nil {
@@ -300,7 +306,7 @@ func (e *Editor) propertyDate(c *ui.Context, i int, p property, value string) {
 					open = false
 				}
 				ui.Spacer(c)
-				if chrome.PrimaryButton(c, i18n.T("完成")).Clicked() {
+				if chrome.PrimaryButton(c, i18n.T("完成")).Height(26).FontSize(12.5).Clicked() {
 					submit()
 				}
 			})
@@ -413,6 +419,6 @@ func (e *Editor) propertyListEditor(c *ui.Context, anchor ui.Element, i int, p p
 func propertyPopover(c *ui.Context, panel ui.Element) {
 	t := c.Theme()
 	w, _ := c.Size()
-	chrome.DropdownPanel(panel, t).Width(min(272, w-32)).MinWidth(0).Padding(12).Margin(4, 0, 0, 0).
-		Radius(16).Label(i18n.T("属性编辑"))
+	chrome.DropdownPanel(panel, t).Width(min(276, w-32)).MinWidth(0).Padding(12).Margin(6, 0, 0, 0).
+		Radius(10).Label(i18n.T("属性编辑"))
 }

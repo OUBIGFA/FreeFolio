@@ -860,28 +860,173 @@ func (a *App) appearancePreview(c *ui.Context) {
 	if column == 0 {
 		column = 820
 	}
-	// The preview is laid out as the window is: the sidebar runs the full
-	// height with its toggle, history arrows and search at its top. The
-	// brand leads the window, in the left sidebar's header or the page's
-	// toolbar, with the document's name and space above the page.
-	frame := ui.Row(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
-		Background(t.Background).Clip().Label(i18n.T("外观预览")).
-		Padding(0, 12, 12, 12).Gap(12).AlignItems(ui.Stretch)
-	if !a.prefs.SidebarLeft {
-		frame.Reverse()
+	horizontal := a.sidebarHorizontal()
+	bottomBar := a.prefs.SidebarEdge == "bottom"
+	threeCol := a.navigation.three && !horizontal
+
+	rowH := float32(22)
+	switch a.sidebarDensity() {
+	case "compact":
+		rowH = 19
+	case "comfortable":
+		rowH = 26
 	}
+
 	icon := func(svg *ui.SVG) { ui.Icon(c, svg).FontSize(11).TextColor(t.TextMuted) }
 	previewBrand := func() {
-		ui.Row(c.Key("preview-brand")).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("preview-brand")).Gap(6).Shrink(0).AlignItems(ui.Center).Children(func() {
 			ui.Image(c, brandLogo()).Size(14, 14)
 			ui.Text(c, "FreeFolio").FontSize(11).FontWeight(600)
 		})
 	}
+	previewCaption := func() {
+		ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, title+".md").FontSize(11).FontWeight(600).SingleLine()
+			if sp := a.state.ActiveSpace(); sp != nil {
+				ui.Text(c, sp.Name).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+			}
+		})
+	}
+	previewSheet := func() {
+		sheet := ui.Themed(c.Key("preview-paper"), paper).Grow(1).MinHeight(0).Radius(panelRadius).Background(paper.Background).
+			Clip().Disabled(true).DimDisabled(false)
+		strokeEditorCardBorder(sheet, t, panelRadius)
+		w := sheet.LayoutBounds().W
+		if w <= 0 {
+			w = 460
+			c.AnimationFrame()
+		}
+		col := max(160, column*w/1100)
+		if column < 0 {
+			col = editor.FullColumn
+		}
+		sheet.Children(func() {
+			editor.View(c.Key("sample-text"), a.sampleEditor, editor.Options{
+				Width: w - 2, Theme: paper, Page: pageStyle(a.paperDark), Column: col,
+				FontSize: a.prefs.ReadingSize(), LineHeight: a.prefs.ReadingLine(), FontFamily: a.fonts.bodyFont(),
+			})
+		})
+	}
+	previewToolbar := func(showBrand bool) {
+		bar := ui.Row(c.Key("preview-bar")).Height(34).Shrink(0).Gap(8).AlignItems(ui.Center)
+		bar.Children(func() {
+			if !showBrand {
+				start := ui.Row(c.Key("preview-start")).Width(0).Shrink(0)
+				end := ui.Row(c.Key("preview-end")).Gap(8).Shrink(0).AlignItems(ui.Center).MarginStart(ui.Auto).Children(func() {
+					icon(iconAsk)
+					icon(iconEllipsis)
+				})
+				centeredTitle(c, bar, start, end, previewCaption)
+				return
+			}
+			previewBrand()
+			previewCaption()
+			icon(iconAsk)
+			icon(iconEllipsis)
+		})
+	}
+	previewSpaceDots := func(compact bool) {
+		h := float32(22)
+		if compact {
+			h = 20
+		}
+		ui.Row(c.Key("preview-spaces")).Height(h).Padding(0, 6).Gap(6).Radius(controlRadius).
+			Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Children(func() {
+			for i := range 3 {
+				dot := ui.Box(c.Key(i)).Size(6, 6).Radius(3)
+				if i == 0 {
+					dot.Background(t.Accent)
+				} else {
+					dot.Background(t.TextMuted.Alpha(0.35))
+				}
+			}
+			if !compact {
+				ui.Spacer(c)
+			}
+			ui.Icon(c, iconPlus).FontSize(10).TextColor(t.TextMuted)
+		})
+	}
+
+	if horizontal {
+		frame := ui.Column(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
+			Background(t.Background).Clip().Label(i18n.T("外观预览")).AlignItems(ui.Stretch)
+		previewHorizBar := func(foot bool) {
+			strip := ui.Row(c.Key("preview-sidebar-bar")).Height(26).Shrink(0).Gap(6).AlignItems(ui.Center)
+			if foot {
+				strip.Margin(6, 8, 8, 8)
+			} else {
+				strip.Margin(0, 8, 6, 8)
+			}
+			strip.Children(func() {
+				ui.Row(c.Key("preview-bar-files")).Height(22).Padding(0, 6).Gap(4).Radius(controlRadius).
+					Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Row(c).Height(16).Padding(0, 5).Gap(4).Radius(4).Background(t.Accent.Alpha(0.12)).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, iconFile).FontSize(9).TextColor(t.Accent)
+						ui.Text(c, title).FontSize(10).TextColor(t.Accent).SingleLine()
+					})
+				})
+				ui.Spacer(c)
+				previewSpaceDots(true)
+				ui.Spacer(c)
+				ui.Row(c).Width(72).Height(20).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).
+					PaddingX(6).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
+					ui.Text(c, i18n.T("搜索")).FontSize(10).TextColor(t.TextMuted).SingleLine()
+				})
+				icon(a.sidebarIcon(false))
+			})
+		}
+		frame.Children(func() {
+			ui.Column(c.Key("preview-top-toolbar")).Padding(0, 8).Shrink(0).Children(func() {
+				previewToolbar(true)
+			})
+			if !bottomBar {
+				previewHorizBar(false)
+			}
+			bodyBottom := float32(12)
+			if bottomBar {
+				bodyBottom = 0
+			}
+			ui.Column(c.Key("preview-main")).Grow(1).MinHeight(0).Padding(0, 8, bodyBottom, 8).Children(func() {
+				previewSheet()
+			})
+			if bottomBar {
+				previewHorizBar(true)
+			}
+		})
+		return
+	}
+
+	// Vertical left/right modes mirror the real stepped 2-pane or 3-pane
+	// chrome: sidebarSurface -> paneDivider -> optional noteListSurface ->
+	// paneDivider -> 8px breathing gutter -> paper card with editorCardBorder.
+	frame := ui.Row(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
+		Background(t.Background).Clip().Label(i18n.T("外观预览")).AlignItems(ui.Stretch)
+	if !a.prefs.SidebarLeft {
+		frame.Reverse()
+	}
+	divCol := paneDivider(t)
+	onLeft := a.prefs.SidebarLeft
+	drawInnerDivider := func(el ui.Element) {
+		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if r.W <= 1 || r.H <= 0 {
+				return
+			}
+			x := r.X
+			if onLeft {
+				x = r.X + r.W - 1
+			}
+			p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
+		})
+	}
 	frame.Children(func() {
-		ui.Column(c.Key("preview-side")).Width(136).Shrink(0).Gap(8).Children(func() {
-			height := float32(26)
+		side := ui.Column(c.Key("preview-side")).Width(136).Shrink(0).Background(sidebarSurface(t)).
+			Padding(0, 8, 8, 8).Gap(6)
+		drawInnerDivider(side)
+		side.Children(func() {
+			height := float32(28)
 			if a.prefs.SidebarLeft {
-				height = 30
+				height = 34
 			}
 			ui.Row(c).Height(height).AlignItems(ui.Center).Children(func() {
 				if a.prefs.SidebarLeft {
@@ -893,75 +1038,66 @@ func (a *App) appearancePreview(c *ui.Context) {
 					ui.Spacer(c)
 				}
 			})
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
 				icon(iconBack)
 				icon(iconForward)
 				icon(iconReload)
-				ui.Row(c).Grow(1).MinWidth(0).Height(20).Radius(controlRadius).Background(t.Surface).PaddingX(8).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconSearch).FontSize(11).TextColor(t.TextMuted)
-					ui.Text(c, i18n.T("搜索")).FontSize(11).TextColor(t.TextMuted).SingleLine()
+				ui.Row(c).Grow(1).MinWidth(0).Height(20).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).PaddingX(6).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
+					ui.Text(c, i18n.T("搜索")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 				})
 			})
-			for i, name := range []string{title, i18n.T("读书笔记"), i18n.T("旅行计划")} {
-				row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(22).Radius(controlRadius).PaddingX(8).Gap(8).AlignItems(ui.Center)
-				ink := t.Text
-				if i == 0 {
-					row.Background(t.Accent.Alpha(0.12))
-					ink = t.Accent
-				}
-				row.Children(func() {
-					if i == 1 {
-						ui.Icon(c, iconFolder).FontSize(11).TextColor(a.sidebarFolderIconColor(t))
-					} else {
-						ui.Icon(c, iconFile).FontSize(11).TextColor(ink)
+			ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
+				for i, name := range []string{title, i18n.T("读书笔记"), i18n.T("旅行计划")} {
+					row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(6).Gap(6).AlignItems(ui.Center)
+					ink := t.Text
+					if i == 0 {
+						row.Background(t.Accent.Alpha(0.12))
+						ink = t.Accent
 					}
-					ui.Text(c, name).FontSize(11).TextColor(ink).SingleLine()
-				})
-			}
-		})
-		ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).Children(func() {
-			bar := ui.Row(c.Key("preview-bar")).Height(30).Shrink(0).Gap(8).AlignItems(ui.Center)
-			bar.Children(func() {
-				caption := func() {
-					ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, title+".md").FontSize(11).FontWeight(600).SingleLine()
-						if sp := a.state.ActiveSpace(); sp != nil {
-							ui.Text(c, sp.Name).FontSize(11).TextColor(t.TextMuted).SingleLine()
+					row.Children(func() {
+						if i == 1 {
+							ui.Icon(c, iconFolder).FontSize(11).TextColor(a.sidebarFolderIconColor(t))
+						} else {
+							ui.Icon(c, iconFile).FontSize(11).TextColor(ink)
 						}
+						ui.Text(c, name).FontSize(11).TextColor(ink).SingleLine()
 					})
 				}
-				if a.prefs.SidebarLeft {
-					start := ui.Row(c.Key("preview-start")).Width(0).Shrink(0)
-					end := ui.Row(c.Key("preview-end")).Gap(8).Shrink(0).AlignItems(ui.Center).MarginStart(ui.Auto).Children(func() {
-						icon(iconAsk)
-						icon(iconEllipsis)
-					})
-					centeredTitle(c, bar, start, end, caption)
-					return
-				}
-				previewBrand()
-				caption()
-				icon(iconAsk)
-				icon(iconEllipsis)
 			})
-			sheet := ui.Themed(c.Key("preview-paper"), paper).Grow(1).MinHeight(0).Radius(8).Background(paper.Background).
-				Border(1, paper.Border).Clip().Disabled(true).DimDisabled(false)
-			w := sheet.LayoutBounds().W
-			if w <= 0 {
-				w = 460 // replaced by the measured width on the next frame
-				c.AnimationFrame()
-			}
-			// The page's column as it is in a window about 1100 wide.
-			col := max(160, column*w/1100)
-			if column < 0 {
-				col = editor.FullColumn
-			}
-			sheet.Children(func() {
-				editor.View(c.Key("sample-text"), a.sampleEditor, editor.Options{
-					Width: w - 2, Theme: paper, Page: pageStyle(a.paperDark), Column: col,
-					FontSize: a.prefs.ReadingSize(), LineHeight: a.prefs.ReadingLine(), FontFamily: a.fonts.bodyFont(),
+			ui.Spacer(c)
+			previewSpaceDots(false)
+		})
+		if threeCol {
+			noteCol := ui.Column(c.Key("preview-note-list")).Width(96).Shrink(0).Background(noteListSurface(t)).
+				Padding(8, 6).Gap(4)
+			drawInnerDivider(noteCol)
+			noteCol.Children(func() {
+				ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 				})
+				for i, name := range []string{title, i18n.T("读书笔记"), i18n.T("旅行计划")} {
+					if i > 1 {
+						ui.Box(c).Height(1).Margin(0, 6).Background(listDivider(t))
+					}
+					item := ui.Column(c.Key(fmt.Sprintf("preview-note-%d", i))).Padding(5, 6).Radius(controlRadius).Gap(3)
+					if i == 0 {
+						item.Background(t.Accent.Alpha(0.10))
+					}
+					item.Children(func() {
+						ink := t.Text
+						if i == 0 {
+							ink = t.Accent
+						}
+						ui.Text(c, name).FontSize(10.5).FontWeight(500).TextColor(ink).SingleLine()
+						ui.Box(c).Height(3).WidthPercent(72).Radius(1.5).Background(t.TextMuted.Alpha(0.22))
+					})
+				}
 			})
+		}
+		ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).Padding(0, 8, 12, 8).Children(func() {
+			previewToolbar(!a.prefs.SidebarLeft)
+			previewSheet()
 		})
 	})
 }

@@ -34,6 +34,8 @@ var enEditor = map[string]string{
 	"日期值":              "Date value",
 	"年份":               "Year",
 	"月份":               "Month",
+	"分钟":               "Minute",
+	"秒":                "Second",
 	"选择或输入年份":          "Choose or enter a year",
 	"选择年月":             "Choose year and month",
 	"列表值":              "List value",

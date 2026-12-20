@@ -447,7 +447,7 @@ func styledPopover(c *ui.Context, key string, anchor ui.Element, open *bool, pal
 	}
 	return ui.PopoverBase(c.Key(key), anchor, open, func(panel ui.Element) {
 		panel.Radius(12).Background(chrome.Surface(pal.Dark)).Border(1, pal.PopoverBorder).
-			Transition(dbPopoverMotion).Margin(8, 0, 0, 0).Padding(8).Children(fn)
+			Transition(dbPopoverMotion).Margin(6, 0, 0, 0).Padding(8).Children(fn)
 	})
 }
 

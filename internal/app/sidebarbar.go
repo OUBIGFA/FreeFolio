@@ -380,10 +380,12 @@ func (a *App) barPanel(c *ui.Context, key, label string, anchor ui.Element, w fl
 	}
 	ui.Overlay(c.Key(key+"-overlay"), func() {
 		at, self := ui.AnchorBottomLeft, ui.AnchorTopLeft
+		topGap, bottomGap := float32(6), float32(0)
 		if up {
 			at, self = ui.AnchorTopLeft, ui.AnchorBottomLeft
+			topGap, bottomGap = 0, 6
 		}
-		panel := chrome.DropdownPanel(ui.Column(c.Key(key)), t).AttachTo(anchor, at, self).Margin(6, 0, 6, 0).Width(w).
+		panel := chrome.DropdownPanel(ui.Column(c.Key(key)), t).AttachTo(anchor, at, self).Margin(topGap, 0, bottomGap, 0).Width(w).
 			Radius(12).Clip().Role(ui.RoleDialog).Label(label)
 		if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
 			if key == "space-draft" {
@@ -677,23 +679,28 @@ func (a *App) barFileArea(c *ui.Context, activeSpace *space.Space, items []barFi
 			if compact {
 				btnW = compactPickerW
 			}
-			picker := ui.ButtonBase(c.Key("all-bar-files")).Height(28).Width(min(btnW, max(28, layout.boxW-barFileContainerExtra))).
-				Padding(0, 6).Gap(4).Radius(8).Center().Shrink(0).Cursor(ui.CursorPointer).
+			pickerWClamped := min(btnW, max(28, layout.boxW-barFileContainerExtra))
+			picker := ui.ButtonBase(c.Key("all-bar-files")).Height(42).Width(pickerWClamped).
+				Center().Shrink(0).Cursor(ui.CursorPointer).
 				Focusable().Role(ui.RoleMenuButton).Label(i18n.T("全部文件")).
 				Tooltip(fmt.Sprintf(i18n.T("全部文件（共 %d 个）"), len(items)))
-			if picker.Hovered() || picker.FocusVisible() {
-				picker.Background(hoverFill(t))
-			}
+			lit := picker.Hovered() || picker.FocusVisible()
 			picker.Children(func() {
-				if compact {
-					ui.Icon(c, iconFileSimple).FontSize(barFileIconSize).TextColor(t.TextMuted).Shrink(0)
+				pill := ui.Row(c.Key("all-bar-files-pill")).Height(28).Width(pickerWClamped).Padding(0, 6).Gap(4).Radius(controlRadius).Center()
+				if lit {
+					pill.Background(hoverFill(t))
 				}
-				ui.Text(c, fmt.Sprint(len(items))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
-				chev := iconChevronDown
-				if up {
-					chev = iconChevronUp
-				}
-				ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+				pill.Children(func() {
+					if compact {
+						ui.Icon(c, iconFileSimple).FontSize(barFileIconSize).TextColor(t.TextMuted).Shrink(0)
+					}
+					ui.Text(c, fmt.Sprint(len(items))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
+					chev := iconChevronDown
+					if up {
+						chev = iconChevronUp
+					}
+					ui.Icon(c, chev).FontSize(13).TextColor(t.TextMuted).Shrink(0)
+				})
 			})
 			chrome.Menu(c, picker, func(m *ui.Menu) {
 				hasFav, hasPin := false, false

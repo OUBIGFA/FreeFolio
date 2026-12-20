@@ -307,3 +307,30 @@ func TestTourStaysAwayWithBrokenPrefs(t *testing.T) {
 		t.Fatalf("broken %v, tour %v", b.prefsBroken, b.tour.open)
 	}
 }
+
+func TestTourArtUsesNeutralSurfacesAcrossModes(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		look := lookOf(space.Theme{Colors: []string{"#FF4D4F"}}, dark)
+		tl := tourColors(look)
+		nt := neutralTheme(dark)
+		if tl.sidebar != sidebarSurface(nt) || tl.noteList != noteListSurface(nt) || tl.divider != paneDivider(nt) {
+			t.Fatalf("dark=%v: tourColors diverged from current stepped surfaces: %+v", dark, tl)
+		}
+		if tl.paper != documentTheme(dark).Background {
+			t.Fatalf("dark=%v: tour paper=%v want %v", dark, tl.paper, documentTheme(dark).Background)
+		}
+	}
+	for _, edge := range []string{"", "top", "bottom"} {
+		a, tt := newTourApp(t)
+		a.prefs.SidebarEdge = edge
+		tt.Frame()
+		if !tt.HasText("欢迎来到 FreeFolio") {
+			t.Fatalf("edge=%q: welcome tour missing", edge)
+		}
+		tt.Key(0, ui.KeyRight)
+		settleTour(tt)
+		if !tt.HasText("用空间分开不同的事") {
+			t.Fatalf("edge=%q: spaces step missing", edge)
+		}
+	}
+}

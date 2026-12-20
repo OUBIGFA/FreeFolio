@@ -332,9 +332,7 @@ func dateCellPopover(
 			}
 		})
 
-		jumped := dateinput.YearMonth(c.Key("year-month"), &st.EditDateCursor)
-		cal := ui.Calendar(c.Key("date-cal"), &st.EditDateCursor).Browse()
-		if jumped || cal.Changed() {
+		if _, changed := dateinput.Calendar(c.Key("date-cal"), &st.EditDateCursor, now); changed {
 			target := &st.EditDateStart
 			if st.EditDateHasEnd && st.EditDateEditingEnd {
 				target = &st.EditDateEnd

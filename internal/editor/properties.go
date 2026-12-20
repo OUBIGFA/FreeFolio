@@ -529,7 +529,7 @@ func (e *Editor) propertiesView(c *ui.Context) {
 			if e.propsFolded {
 				icon = iconChevronRight
 			}
-			toggle := ui.ButtonBase(c.Key("properties-toggle")).Height(propsToggleH).PaddingX(8).Gap(8).Radius(8).
+			toggle := ui.ButtonBase(c.Key("properties-toggle")).Height(propsToggleH).PaddingX(8).Gap(8).Radius(6).
 				AlignSelf(ui.Start).AlignItems(ui.Center).Role(ui.RoleButton).Label(i18n.T("笔记属性")).Expanded(!e.propsFolded).
 				KeepFocus().Cursor(ui.CursorPointer)
 			if toggle.Hovered() {
@@ -580,7 +580,7 @@ func (e *Editor) propertiesView(c *ui.Context) {
 						}
 					})
 				} else {
-					add := ui.ButtonBase(c.Key("property-add")).Height(26).PaddingX(8).Gap(8).Radius(8).AlignSelf(ui.Start).
+					add := ui.ButtonBase(c.Key("property-add")).Height(26).PaddingX(8).Gap(8).Radius(6).AlignSelf(ui.Start).
 						AlignItems(ui.Center).Label(i18n.T("添加属性")).KeepFocus().Cursor(ui.CursorPointer)
 					if add.Hovered() {
 						add.Background(pg.Hover)
@@ -640,7 +640,7 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 			}
 			return
 		}
-		del := ui.ButtonBase(c.Key("property-delete")).Size(24, 24).Radius(8).Center().Label(i18n.T("删除属性")).
+		del := ui.ButtonBase(c.Key("property-delete")).Size(24, 24).Radius(6).Center().Label(i18n.T("删除属性")).
 			Tooltip(i18n.T("删除属性")).KeepFocus().Cursor(ui.CursorPointer)
 		if !row.Hovered() && !row.FocusWithin() {
 			del.Opacity(0)
@@ -733,7 +733,7 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 	id := "tags:" + p.key
 	draft := ps.drafts[id]
 	before := e.Doc.Frontmatter
-	box := ui.Row(c.Key("value-list")).Wrap().Gap(4).AlignItems(ui.Center).Grow(1).MinWidth(0).Padding(4, 8).Radius(8)
+	box := ui.Row(c.Key("value-list")).Wrap().Gap(4).AlignItems(ui.Center).Grow(1).MinWidth(0).Padding(4, 8).Radius(6)
 	var in ui.Element
 	box.Children(func() {
 		for j, v := range p.values {

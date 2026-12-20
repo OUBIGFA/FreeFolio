@@ -155,10 +155,11 @@ func slidingPill(c *ui.Context, match any, fill ui.Color, radius float32) {
 		Transition(ui.ElementTransition{Duration: 95 * time.Millisecond, Match: match})
 }
 
-func (e *Editor) toolbarMenu(c *ui.Context, button ui.Element, build func(*ui.Menu)) {
+func (e *Editor) toolbarMenu(c *ui.Context, button ui.Element, build func(*ui.Menu)) bool {
 	open := ui.Local(button, "toolbar-menu", func() bool { return false })
 	chrome.Menu(c, button, build, ui.PopoverMenuButtonOptions{Open: open})
 	e.toolbarMenuOpen = e.toolbarMenuOpen || *open
+	return *open
 }
 
 func menuPanel(c *ui.Context, el ui.Element) ui.Element {
@@ -755,13 +756,15 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options, show
 		bar := ui.Row(c.Key("selection-bar")).Absolute().Left(x).Top(y).Height(height).PaddingX(8).Gap(4).AlignItems(ui.Center)
 		e.popover(c, bar).Children(func() {
 			drop := func(key, tip string, icon *ui.SVG, build func(m *ui.Menu)) {
-				b := ui.ButtonBase(c.Key(key)).Size(38, 26).Radius(8).Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
-				if b.Hovered() {
-					b.Background(e.page.Hover)
-				}
-				e.toolbarMenu(c, b, build)
+				b := ui.ButtonBase(c.Key(key)).Size(38, height+4).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+				menuOpen := e.toolbarMenu(c, b, build)
+				lit := b.Hovered() || menuOpen
 				b.Children(func() {
-					ui.Row(c).Grow(1).Gap(4).Justify(ui.Center).AlignItems(ui.Center).Children(func() {
+					pill := ui.Row(c).Size(38, 26).Radius(6).Gap(4).Justify(ui.Center).AlignItems(ui.Center)
+					if lit {
+						pill.Background(e.page.Hover)
+					}
+					pill.Children(func() {
 						ui.Icon(c, icon).FontSize(16).TextColor(e.page.CodeText)
 						ui.Icon(c, iconChevron).FontSize(11).TextColor(e.page.Placeholder)
 					})
@@ -849,9 +852,9 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options, show
 		})
 		if e.annotatePanel {
 			// Below the bar, or above it when the window ends first.
-			py := y + height + 4
-			if py+annotationPanelHeight > windowH-8 && y-annotationPanelHeight-4 > 8 {
-				py = y - annotationPanelHeight - 4
+			py := y + height + 6
+			if py+annotationPanelHeight > windowH-8 && y-annotationPanelHeight-6 > 8 {
+				py = y - annotationPanelHeight - 6
 			}
 			px := max(8, min(x+width-annotationPanelWidth, windowW-annotationPanelWidth-8))
 			py = max(8, min(py, windowH-annotationPanelHeight-8))
@@ -860,9 +863,9 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options, show
 		if e.colorPanel {
 			// Under its button, or above the bar when the window ends first.
 			h := float32(textColorPanelHeight)
-			py := y + height + 4
-			if py+h > windowH-8 && y-h-4 > 8 {
-				py = y - h - 4
+			py := y + height + 6
+			if py+h > windowH-8 && y-h-6 > 8 {
+				py = y - h - 6
 			}
 			e.textColorPanel(c, colorX-8, max(8, min(py, windowH-h-8)))
 		}

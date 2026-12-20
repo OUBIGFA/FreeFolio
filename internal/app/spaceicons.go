@@ -159,9 +159,11 @@ func (a *App) iconPicker(c *ui.Context, f *spaceForm, anchor ui.Element) {
 			chrome.DropdownPanel(panel, t).Width(pickerW).Height(348).Padding(16, 16, 12, 16).Radius(panelRadius).
 				Role(ui.RoleDialog).Label(i18n.T("选择空间图标"))
 			if f.id != "" {
-				panel.AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).Margin(12, 0, 0, 0)
+				panel.AttachTo(anchor, ui.AnchorBottom, ui.AnchorTop).Margin(8, 0, 0, 0)
 			} else if !a.prefs.SidebarLeft {
 				panel.AttachTo(anchor, ui.AnchorBottomRight, ui.AnchorTopRight).Margin(8, 0, 0, 0)
+			} else {
+				panel.Margin(8, 0, 0, 0)
 			}
 			panel.Children(func() {
 				a.pickerHeader(c, f)

@@ -147,3 +147,35 @@ func TestPropertyListEditsCommaAsOneItem(t *testing.T) {
 		t.Fatalf("list item changed shape: %+v", p)
 	}
 }
+
+func TestPropertyDateTimeUsesNativeTimePickerAndClearsAnchor(t *testing.T) {
+	e, tt := newTester("---\nat: 2026-12-01T14:30:00\n---\n\nBody")
+	tt.Frame()
+	anchor, ok := tt.Find("at")
+	if !ok {
+		t.Fatal("missing datetime property button")
+	}
+	if err := tt.Click("at"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	panel, ok := tt.Find("属性编辑")
+	if !ok {
+		t.Fatal("missing datetime popover")
+	}
+	gap := panel.Y - (anchor.Y + anchor.H)
+	if gap < 4 {
+		t.Fatalf("datetime popover touches anchor: anchor=%+v panel=%+v gap=%g", anchor, panel, gap)
+	}
+	if err := tt.Click("小时"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("09"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !strings.Contains(e.Doc.Frontmatter, "2026-12-01T09:30:00") {
+		t.Fatalf("native hour picker did not update datetime: %q", e.Doc.Frontmatter)
+	}
+}

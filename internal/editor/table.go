@@ -13,7 +13,6 @@ import (
 	"math"
 	"strings"
 
-	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -787,8 +786,7 @@ func (e *Editor) tableToolbar(c *ui.Context, surface ui.Element, showSelection b
 				}
 			}
 			e.tableAlignButton(c, "table:align", sel.id, lines)
-			more := markButton(c, e.page, "table:more", iconMore, i18n.T("更多表格操作"), false)
-			chrome.Menu(c, more, func(m *ui.Menu) {
+			e.floatingBarMenuButton(c, "table:more", iconMore, i18n.T("更多表格操作"), 40, func(m *ui.Menu) {
 				id, rows, at := sel.id, sel.rows, sel.index
 				done := func() {
 					e.tableSel, e.tableDanger = tableSelection{}, false
@@ -840,7 +838,7 @@ func (e *Editor) tableToolbar(c *ui.Context, surface ui.Element, showSelection b
 				e.deleteTableLine()
 			}
 		})
-		e.cellFillPanel(c, bounds.X+x, bounds.Y+y+44, sel.id, lines, "")
+		e.cellFillPanel(c, bounds.X+x, bounds.Y+y+46, sel.id, lines, "")
 	})
 }
 
@@ -891,7 +889,7 @@ func (e *Editor) cellToolbar(c *ui.Context, bounds ui.Rect, id string, r documen
 				e.RequestFocus = true
 			}
 			style := e.Engine.CellsStyle(id, r)
-			e.toolbarMenu(c, markButton(c, e.page, "cell:style", iconBold, i18n.T("文字样式"), false), func(m *ui.Menu) {
+			e.floatingBarMenuButton(c, "cell:style", iconBold, i18n.T("文字样式"), 40, func(m *ui.Menu) {
 				for _, item := range []struct {
 					label, mark string
 					on          bool
@@ -917,7 +915,22 @@ func (e *Editor) cellToolbar(c *ui.Context, bounds ui.Rect, id string, r documen
 		if e.colorPanel {
 			e.textColorPanel(c, bounds.X+x, bounds.Y+y+44)
 		}
-		e.cellFillPanel(c, bounds.X+x, bounds.Y+y+44, id, r, current)
+		e.cellFillPanel(c, bounds.X+x, bounds.Y+y+46, id, r, current)
+	})
+}
+
+func (e *Editor) floatingBarMenuButton(c *ui.Context, key string, icon *ui.SVG, tip string, barHeight float32, build func(*ui.Menu)) {
+	b := ui.ButtonBase(c.Key(key)).Size(26, barHeight+4).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	menuOpen := e.toolbarMenu(c, b, build)
+	lit := b.Hovered() || menuOpen
+	b.Children(func() {
+		pill := ui.Box(c).Size(24, 24).Radius(6).Center()
+		if lit {
+			pill.Background(e.page.Hover)
+		}
+		pill.Children(func() {
+			ui.Icon(c, icon).FontSize(18).TextColor(e.page.CodeText)
+		})
 	})
 }
 
@@ -935,7 +948,7 @@ func (e *Editor) tableAlignButton(c *ui.Context, key, id string, r document.Cell
 	if icon == nil {
 		icon = iconAlignLeft
 	}
-	e.toolbarMenu(c, markButton(c, e.page, key, icon, i18n.T("单元格对齐"), false), func(m *ui.Menu) {
+	e.floatingBarMenuButton(c, key, icon, i18n.T("单元格对齐"), 40, func(m *ui.Menu) {
 		vertical := "top"
 		if table := e.blockByID(id); table != nil && r.Row0 < len(table.Children) && r.Col0 < len(table.Children[r.Row0].Children) {
 			if v := table.Children[r.Row0].Children[r.Col0].VAlign; v != "" {
