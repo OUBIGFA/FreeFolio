@@ -28,7 +28,7 @@ type BobEvalOutput struct {
 type BobEngine interface {
 	Spec(ctx context.Context, topic string) (string, error)
 	Eval(ctx context.Context, script string, scene, full bool) (BobEvalOutput, error)
-	RenderPreview(ctx context.Context, script string, scene bool, width, height, spp int) (BobEvalOutput, error)
+	RenderPreview(ctx context.Context, script string, scene bool) (BobEvalOutput, error)
 	Inspect(ctx context.Context, data []byte, format string) (model3d.BobInspectReport, error)
 }
 
@@ -101,13 +101,14 @@ func (best *bobCandidate) consider(script string, out BobEvalOutput) {
 	}
 	// Prefer strictly higher quality; on equal quality prefer the newer refinement.
 	if score >= best.score {
+		if best.script != script {
+			best.preview = nil
+		}
 		best.script = script
 		best.report = out.Report
 		best.rawJSON = out.RawJSON
 		if len(out.RenderBytes) > 0 {
 			best.preview = out.RenderBytes
-		} else if best.script != script {
-			best.preview = nil
 		}
 		best.score = score
 	}
@@ -204,12 +205,7 @@ func (bm *BobModeler) runToolLoop(
 	best *bobCandidate,
 	reportProgress func(string, int, int, string),
 ) (fallback bool, summary string, steps int, err error) {
-	maxSteps := req.Options.MaxSteps
-	if maxSteps < 2 {
-		maxSteps = 2
-	}
-	// Allow enough tool-calling steps (spec + eval + fix cycles + summary).
-	agentBudget := maxSteps*2 + 2
+	maxSteps := max(1, req.Options.MaxSteps)
 	evalCount := 0
 
 	tools := []Tool{
@@ -250,6 +246,9 @@ func (bm *BobModeler) runToolLoop(
 				if script == "" {
 					return "", errors.New("script must not be empty")
 				}
+				if evalCount >= maxSteps {
+					return "", ErrIncomplete
+				}
 				evalCount++
 				reportProgress("eval", min(evalCount, maxSteps), maxSteps, "")
 				sceneFlag := req.Options.Scene
@@ -264,19 +263,18 @@ func (bm *BobModeler) runToolLoop(
 				return formatBobToolFeedback(out), nil
 			},
 		},
-		{
+	}
+	if req.Options.VisualReview || req.Options.RenderMode != "none" {
+		tools = append(tools, Tool{
 			Spec: ToolSpec{
 				Name:        "bob_render_preview",
 				Description: "Run a fast preview path-trace render (400px, 8 spp) of a Bob script to verify camera framing, lighting and render diagnostics.",
-				Parameters:  json.RawMessage(`{"type":"object","properties":{"script":{"type":"string","description":"Complete Bob .pipe script"},"width":{"type":"integer"},"height":{"type":"integer"},"spp":{"type":"integer"}},"required":["script"]}`),
+				Parameters:  json.RawMessage(`{"type":"object","properties":{"script":{"type":"string","description":"Complete Bob .pipe script"}},"required":["script"]}`),
 			},
 			Mutates: true,
 			Run: func(ctx context.Context, raw json.RawMessage) (string, error) {
 				var args struct {
 					Script string `json:"script"`
-					Width  int    `json:"width"`
-					Height int    `json:"height"`
-					SPP    int    `json:"spp"`
 				}
 				if err := json.Unmarshal(raw, &args); err != nil {
 					return "", err
@@ -286,14 +284,14 @@ func (bm *BobModeler) runToolLoop(
 					return "", errors.New("script must not be empty")
 				}
 				reportProgress("preview", min(max(evalCount, 1), maxSteps), maxSteps, "")
-				out, err := bm.Engine.RenderPreview(ctx, script, req.Options.Scene, args.Width, args.Height, args.SPP)
+				out, err := bm.Engine.RenderPreview(ctx, script, req.Options.Scene)
 				if err != nil {
 					return "", err
 				}
 				best.consider(script, out)
 				return formatBobToolFeedback(out), nil
 			},
-		},
+		})
 	}
 	if len(req.ReferenceModelData) > 0 {
 		tools = append(tools, Tool{
@@ -303,6 +301,9 @@ func (bm *BobModeler) runToolLoop(
 				Parameters:  json.RawMessage(`{"type":"object","properties":{}}`),
 			},
 			Run: func(ctx context.Context, _ json.RawMessage) (string, error) {
+				if refInspect != nil {
+					return refInspect.Raw, nil
+				}
 				insp, err := bm.Engine.Inspect(ctx, req.ReferenceModelData, req.ReferenceModelFormat)
 				if err != nil {
 					return "", err
@@ -315,10 +316,13 @@ func (bm *BobModeler) runToolLoop(
 	system := buildBobSystemPrompt(coreSpec, req.Options, true)
 	userMsg := buildBobUserMessage(req, refInspect)
 	ag := &Agent{
-		Provider:     bm.Provider,
-		System:       system,
-		Tools:        tools,
-		MaxSteps:     agentBudget,
+		Provider: bm.Provider,
+		System:   system,
+		Tools:    tools,
+		MaxSteps: maxSteps + 1,
+		stopAfterTools: func() bool {
+			return evalCount >= maxSteps || req.Options.RenderMode == "none" && best.score == 4
+		},
 		SelfHeal:     true,
 		EmptyRetries: 1,
 		Retries:      max(bm.Retries, 1),
@@ -336,7 +340,10 @@ func (bm *BobModeler) runToolLoop(
 		}
 		return false, "", steps, runErr
 	}
-	if len(res.Added) > 0 {
+	if evalCount >= maxSteps && best.score == 0 {
+		return false, "", steps, ErrIncomplete
+	}
+	if len(res.Added) > 0 && res.Added[len(res.Added)-1].Role == Assistant {
 		summary = res.Added[len(res.Added)-1].Text
 	}
 	// If the provider answered with a script directly without calling bob_eval,
@@ -448,7 +455,7 @@ func (bm *BobModeler) runVisualReview(
 	reportProgress("visual", req.Options.MaxSteps, req.Options.MaxSteps, "")
 	previewBytes := best.preview
 	if len(previewBytes) == 0 {
-		out, err := bm.Engine.RenderPreview(ctx, best.script, req.Options.Scene, 480, 360, 8)
+		out, err := bm.Engine.RenderPreview(ctx, best.script, req.Options.Scene)
 		if err != nil || !out.Report.OK || len(out.RenderBytes) == 0 {
 			return "", 0
 		}

@@ -37,7 +37,7 @@ func (f *fakeBobEngine) Eval(_ context.Context, script string, scene, full bool)
 	}, nil
 }
 
-func (f *fakeBobEngine) RenderPreview(_ context.Context, script string, _ bool, _, _, _ int) (BobEvalOutput, error) {
+func (f *fakeBobEngine) RenderPreview(_ context.Context, script string, _ bool) (BobEvalOutput, error) {
 	f.previewCalls = append(f.previewCalls, script)
 	if f.previewFn != nil {
 		return f.previewFn(script)
@@ -75,6 +75,27 @@ func (sp *scriptedProvider) Complete(_ context.Context, req Request, _ func(Delt
 		return Response{}, errors.New("unexpected extra Complete call")
 	}
 	return sp.replies[idx](req)
+}
+
+func TestBobModelOnlyFinishesAtCleanGeometry(t *testing.T) {
+	options, err := model3d.NewBobOptions().Values()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engine := &fakeBobEngine{}
+	provider := &scriptedProvider{replies: []func(Request) (Response, error){func(req Request) (Response, error) {
+		for _, tool := range req.Tools {
+			if tool.Name == "bob_render_preview" {
+				t.Fatal("model-only request exposed preview rendering")
+			}
+		}
+		return Response{Message: Message{Role: Assistant, Calls: []ToolCall{{ID: "box", Name: "bob_eval", Args: `{"script":"part = box(1,1,1)"}`}}}}, nil
+	}}}
+	modeler := BobModeler{Provider: provider, Engine: engine}
+	result, err := modeler.Run(context.Background(), BobModelRequest{Instruction: "Box", SupportsTools: true, SupportsVision: true, Options: options}, nil)
+	if err != nil || result.Script == "" || len(provider.seen) != 1 || len(engine.previewCalls) != 0 || len(engine.evalCalls) != 1 {
+		t.Fatalf("model-only result: %+v, requests: %d, err: %v", result, len(provider.seen), err)
+	}
 }
 
 func TestBobModelerToolLoopFixesSyntaxAndVisualReview(t *testing.T) {

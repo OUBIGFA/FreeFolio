@@ -891,8 +891,7 @@ func (a *App) floatingDragCard(c *ui.Context, x, y, w, lift float32, intoFolder,
 		card.Label(title)
 	}
 	card.Draw(func(p *ui.Painter, r ui.Rect) {
-		grow := 1.5 * lift
-		fr := ui.Rect{X: r.X - grow, Y: r.Y + insetY - grow*0.6, W: r.W + 2*grow, H: r.H - 2*insetY + 1.2*grow}
+		fr := ui.Rect{X: r.X, Y: r.Y + insetY, W: r.W, H: r.H - 2*insetY}
 		if count > 1 && lift > 0.01 {
 			layers := min(count-1, 2)
 			for layer := layers; layer >= 1; layer-- {

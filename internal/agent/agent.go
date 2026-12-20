@@ -175,7 +175,8 @@ type Agent struct {
 	Tools    []Tool
 	// MaxSteps is how many model steps one turn may take, tool calls
 	// between them; the last step is asked to answer without tools.
-	MaxSteps int
+	MaxSteps       int
+	stopAfterTools func() bool
 	// ContextChars bounds the conversation sent each step.
 	ContextChars int
 	// ContextWindow is the model's context limit in tokens when known.
@@ -430,7 +431,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 		wg.Wait()
 		active = append(active, results...)
 		res.Added = append(res.Added, results...)
-		if err := ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil || a.stopAfterTools != nil && a.stopAfterTools() {
 			res.History = active
 			res.Replaced = replaced
 			res.LastContextTokens = lastContextTokens

@@ -1,0 +1,289 @@
+package localresource
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
+)
+
+type installedVersion struct {
+	PackFile
+	Version string
+}
+
+type versionTable map[string]installedVersion
+
+var resourceVersions sync.Map
+var activationLock sync.Mutex
+
+func versionsPath(root, config string) string {
+	return filepath.Join(config, "resource-versions", fmt.Sprintf("%x.json", sha256.Sum256([]byte(filepath.Clean(root)))))
+}
+
+func (item Resource) packFile() PackFile {
+	return PackFile{RelPath: item.File, Size: item.Size, URL: item.URL, SHA: item.SHA}
+}
+
+func (file PackFile) versionKey() string {
+	return file.RelPath + "@" + file.SHA
+}
+
+func (change fileUpdate) stagedName() string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(change.next.versionKey())))
+}
+
+func readVersions(root string) versionTable {
+	versions, _ := resourceVersions.Load(filepath.Clean(root))
+	table, _ := versions.(versionTable)
+	return table
+}
+
+func LoadVersions(root, config string) error {
+	activationLock.Lock()
+	defer activationLock.Unlock()
+	data, err := os.ReadFile(versionsPath(root, config))
+	versions := versionTable{}
+	if err == nil {
+		if err = json.Unmarshal(data, &versions); err != nil || versions == nil {
+			return errors.New("invalid resource version list")
+		}
+		for _, entry := range versions {
+			if !validDownload(entry.PackFile) || !filepath.IsLocal(entry.RelPath) {
+				return errors.New("invalid installed resource")
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if item, ok := BobRuntime(); ok {
+		if _, found := versions[item.packFile().versionKey()]; !found {
+			legacy := PackFile{RelPath: "bob-0.1.9-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.9/bob-linux-x86_64", SHA: "2be37de18483e1bb33d3e5256698207c286d5d75ef07cc548508a49b7e645fb5", Size: 1105392}
+			if _, err := os.Lstat(filepath.Join(root, item.File)); os.IsNotExist(err) {
+				if _, err := verifyExactFile(root, legacy); err == nil {
+					versions[item.packFile().versionKey()] = installedVersion{PackFile: legacy, Version: "0.1.9"}
+				}
+			}
+		}
+	}
+	resourceVersions.Store(filepath.Clean(root), versions)
+	return nil
+}
+
+func saveVersions(root, config string, versions versionTable) error {
+	data, err := json.Marshal(versions)
+	if err != nil {
+		return err
+	}
+	file := versionsPath(root, config)
+	if err = os.MkdirAll(filepath.Dir(file), 0700); err != nil {
+		return err
+	}
+	if err = fsutil.WriteFileAtomic(file, data, 0600); err != nil {
+		return err
+	}
+	resourceVersions.Store(filepath.Clean(root), versions)
+	return nil
+}
+
+func MigrateVersions(fromDir, toDir, config string) error {
+	if len(readVersions(fromDir)) == 0 {
+		return nil
+	}
+	if err := LoadVersions(toDir, config); err != nil {
+		return err
+	}
+	activationLock.Lock()
+	defer activationLock.Unlock()
+	versions := maps.Clone(readVersions(toDir))
+	for key, entry := range readVersions(fromDir) {
+		if previous, found := versions[key]; found && previous.SHA != entry.SHA {
+			if _, err := os.Lstat(filepath.Join(toDir, previous.RelPath)); !os.IsNotExist(err) {
+				return fmt.Errorf("destination version conflict: %s", previous.RelPath)
+			}
+		}
+		versions[key] = entry
+	}
+	return saveVersions(toDir, config, versions)
+}
+
+func activeVersion(root string, base PackFile) installedVersion {
+	if versions := readVersions(root); len(versions) > 0 {
+		if entry, found := versions[base.versionKey()]; found && filepath.Dir(entry.RelPath) == filepath.Dir(base.RelPath) {
+			return entry
+		}
+	}
+	return installedVersion{PackFile: base}
+}
+
+func ActiveResource(root string, item Resource) Resource {
+	version := activeVersion(root, item.packFile())
+	if version.SHA == item.SHA {
+		return item
+	}
+	if item.ID == "onnxruntime" {
+		item.Name = "ONNX Runtime " + version.Version + " CPU"
+		previous, _, _ := strings.Cut(strings.TrimPrefix(item.File, "onnxruntime-"), "-")
+		item.member = strings.Replace(item.member, previous, version.Version, 1)
+	} else if item.ID == "sherpa-onnx-asr" {
+		item.Name = "sherpa-onnx " + version.Version + " CPU"
+	} else if item.ID == "bob" || item.ID == "autoremesher" || item.ID == "f3d" {
+		item.Name = strings.Fields(item.Name)[0] + " " + version.Version
+	}
+	item.File, item.URL, item.Size, item.SHA = version.RelPath, version.URL, version.Size, version.SHA
+	return item
+}
+
+func ActivePack(root string, pack ResourcePack) ResourcePack {
+	if len(readVersions(root)) == 0 {
+		return pack
+	}
+	pack.Files = slices.Clone(pack.Files)
+	pack.Dependencies = slices.Clone(pack.Dependencies)
+	for _, files := range [][]PackFile{pack.Files, pack.Dependencies} {
+		for index, file := range files {
+			files[index] = activeVersion(root, file).PackFile
+		}
+	}
+	return pack
+}
+
+func (update ResourceUpdate) Pending(root string) bool {
+	for _, change := range update.files {
+		if activeVersion(root, change.base).SHA != change.next.SHA {
+			return true
+		}
+	}
+	return false
+}
+
+func (update ResourceUpdate) Install(ctx context.Context, root, config string, progress func(int64), trash func(string) error) error {
+	return update.install(ctx, root, config, resourceHTTPClient(2*time.Hour), progress, trash)
+}
+
+func (update ResourceUpdate) install(ctx context.Context, root, config string, client *http.Client, progress func(int64), trash func(string) error) error {
+	if !filepath.IsAbs(root) || !filepath.IsAbs(config) || len(update.files) == 0 || trash == nil {
+		return errors.New("invalid resource update")
+	}
+	stage := filepath.Join(root, ".freefolio-updates")
+	if err := os.MkdirAll(stage, 0700); err != nil {
+		return err
+	}
+	if info, err := os.Lstat(stage); err != nil || !info.IsDir() {
+		return errors.New("invalid update directory")
+	}
+	if progress == nil {
+		progress = func(int64) {}
+	}
+	var done int64
+	for _, change := range update.files {
+		file := change.next
+		if !validDownload(file.PackFile) || !filepath.IsLocal(file.RelPath) {
+			return errors.New("invalid resource update file")
+		}
+		if activeVersion(root, change.base).SHA != file.SHA {
+			err := downloadFile(ctx, filepath.Join(stage, change.stagedName()), file.URL, file.Size, file.SHA, client, func(received int64) { progress(done + received) })
+			if err != nil {
+				return err
+			}
+		}
+		done += file.Size
+		progress(done)
+	}
+	activationLock.Lock()
+	defer activationLock.Unlock()
+	return update.activate(ctx, root, config, stage, trash)
+}
+
+func (update ResourceUpdate) activate(ctx context.Context, root, config, stage string, trash func(string) error) (result error) {
+	versions := maps.Clone(readVersions(root))
+	if versions == nil {
+		versions = versionTable{}
+	}
+	var changes []fileUpdate
+	for _, change := range update.files {
+		current := activeVersion(root, change.base)
+		if current.SHA == change.next.SHA {
+			continue
+		}
+		if current != change.current {
+			return errors.New("installed version changed during download")
+		}
+		if _, err := verifyExactFile(root, current.PackFile); err != nil {
+			return err
+		}
+		staged := change.next.PackFile
+		staged.RelPath = change.stagedName()
+		if _, err := verifyExactFile(stage, staged); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		changes = append(changes, change)
+		versions[change.base.versionKey()] = change.next
+	}
+	if len(changes) == 0 {
+		return nil
+	}
+	backup, err := os.MkdirTemp(root, ".freefolio-previous-*")
+	if err != nil {
+		return err
+	}
+	var moved []fileUpdate
+	published := 0
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		for index, change := range slices.Backward(moved) {
+			path := filepath.Join(root, change.next.RelPath)
+			if index < published {
+				result = errors.Join(result, os.Rename(path, filepath.Join(stage, change.stagedName())))
+			}
+			result = errors.Join(result, os.Rename(filepath.Join(backup, change.stagedName()), filepath.Join(root, change.current.RelPath)))
+		}
+		_ = os.Remove(backup)
+	}()
+	for _, change := range changes {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		oldPath := filepath.Join(root, change.current.RelPath)
+		if err := os.Rename(oldPath, filepath.Join(backup, change.stagedName())); err != nil {
+			return err
+		}
+		moved = append(moved, change)
+		if err := publishDownload(filepath.Join(stage, change.stagedName()), filepath.Join(root, change.next.RelPath)); err != nil {
+			return err
+		}
+		published++
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := saveVersions(root, config, versions); err != nil {
+		return err
+	}
+	committed = true
+	for _, change := range changes {
+		_ = os.Remove(filepath.Join(stage, change.stagedName()))
+	}
+	_ = os.Remove(stage)
+	if err := trash(backup); err != nil {
+		return fmt.Errorf("updated, previous files retained at %s: %w", backup, err)
+	}
+	return nil
+}

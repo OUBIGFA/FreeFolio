@@ -19,6 +19,7 @@ var (
 	aiRoleIcons   = map[whiteboard.AIRole]string{
 		whiteboard.AI3D:           "rectangle",
 		whiteboard.AIBob3D:        "diamond",
+		whiteboard.AIThree3D:      "diamond",
 		whiteboard.AI3DInput:      "rectangle",
 		whiteboard.AISVG:          "sloppiness-artist",
 		whiteboard.AIPrompt:       "text",
@@ -59,7 +60,7 @@ func aiRoleTone(role whiteboard.AIRole) string {
 		return "compose"
 	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
 		return "process"
-	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
 		return "model"
 	case whiteboard.AIVideo:
 		return "video"
@@ -369,9 +370,13 @@ func aiItemBadge(c *ui.Context, icon, kind string, dark bool) {
 // aiBarCatalog builds the grouped node catalog shared by the AI node sidebar
 // and the board's right-click context menu.
 func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, map[string]string) {
+	return b.aiCatalogAt(o, b.viewCenter())
+}
+
+func (b *Board) aiCatalogAt(o BoardOptions, at whiteboard.Point) ([]aiBarItem, map[string]string, map[string]string) {
 	add := func(role whiteboard.AIRole, title string) func() {
 		return func() {
-			id := b.AddAINode(role, b.viewCenter(), o)
+			id := b.AddAINode(role, at, o)
 			if title != "" && id != "" {
 				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Title = i18n.T(title) })
 			}
@@ -383,7 +388,6 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 	items := []aiBarItem{
 		{"ai-prompt", "文字节点", "输入", "text", "input", add(whiteboard.AIPrompt, "")},
 		{"note", "便签文字", "输入", "sticky-note", "input", func() {
-			at := b.viewCenter()
 			b.edit(o, func() {
 				e := b.newElement(whiteboard.KindNote, whiteboard.Point{at[0] - 110, at[1] - 80}, 220, 160)
 				b.Scene.Elements = append(b.Scene.Elements, e)
@@ -395,11 +399,10 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		}},
 		{"picture", "插入图片", "输入", "image", "input", func() {
 			if o.PickImage != nil {
-				o.PickImage()
+				o.PickImage(at)
 			}
 		}},
 		{"frame", "标注画框", "输入", "frame", "input", func() {
-			at := b.viewCenter()
 			b.edit(o, func() {
 				f := whiteboard.NewElement(whiteboard.KindFrame, at[0]-170, at[1]-160, 340, 320)
 				f.Name = i18n.T("标注区：放入底图并圈画")
@@ -427,15 +430,16 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-layers", "图层拆分", "图片处理", "duplicate", "process", add(whiteboard.AILayers, "")},
 		{"ai-3d-import", "导入 3D 模型", "3D", "rectangle", "model", func() {
 			if o.AI != nil && o.AI.Import3D != nil {
-				o.AI.Import3D()
+				o.AI.Import3D(at)
 				return
 			}
 			add(whiteboard.AI3DInput, "")()
 		}},
 		{"ai-3d", "3D 生成", "3D", "rectangle", "model", add(whiteboard.AI3D, "")},
 		{"ai-bob3d", "Bob 3D 建模", "3D", "diamond", "model", add(whiteboard.AIBob3D, "")},
+		{"ai-threejs", "Three.js 建模", "3D", "diamond", "model", add(whiteboard.AIThree3D, "")},
 		{"ai-3d-multiview", "多视图 3D", "3D", "rectangle", "model", func() {
-			id := b.AddAINode(whiteboard.AI3D, b.viewCenter(), o)
+			id := b.AddAINode(whiteboard.AI3D, at, o)
 			if id == "" {
 				return
 			}
@@ -473,6 +477,7 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 				}
 				if e := b.Scene.ElementByID(id); e != nil {
 					e.H = max(e.H, aiMinHeight(n))
+					e.Y = at[1] - e.H/2
 				}
 			})
 			b.RequestFocus = true
@@ -484,7 +489,7 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-bob3d": whiteboard.AIBob3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-bob3d": whiteboard.AIBob3D, "ai-threejs": whiteboard.AIThree3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -530,13 +535,13 @@ func (b *Board) aiBarCatalog(o BoardOptions) ([]aiBarItem, map[string]string, ma
 					unavailable["model-"+m.Model] = i18n.T("请先下载模型及依赖")
 				}
 				descriptions["model-"+m.Model] = m.Description
-				items = append(items, aiBarItem{"model-" + m.Model, label, group, icon, tone, func() { b.insertAIModelPreset(preset, label, o) }})
+				items = append(items, aiBarItem{"model-" + m.Model, label, group, icon, tone, func() { b.insertAIModelPreset(preset, label, at, o) }})
 			}
 		}
 
 	}
 	for _, t := range aiTemplates {
-		items = append(items, aiBarItem{"tpl-" + t.key, t.label, "模板", "sparkles", "template", func() { b.insertAITemplate(t.key, o) }})
+		items = append(items, aiBarItem{"tpl-" + t.key, t.label, "模板", "sparkles", "template", func() { b.insertAITemplate(t.key, at, o) }})
 	}
 	if o.AI.ImportCanvas != nil {
 		items = append(items, aiBarItem{"canvas-import", "导入 JSON Canvas", "交换", "duplicate", "template", func() {
@@ -743,7 +748,7 @@ func translated(values ...string) []string {
 // aiEditBuffers are the panel's text fields, kept while a node is edited so
 // typing and IME composition survive frames.
 type aiEditBuffers struct {
-	title, instruction, note, template, extra, lyrics, voiceStyle, negative, bobScript string
+	title, instruction, note, template, extra, lyrics, voiceStyle, negative, modelScript, openClareSettings string
 }
 
 // The settings panel's form (docs/ui-design.md, "AI node settings"): each
@@ -817,7 +822,7 @@ func (b *Board) aiProperties(c *ui.Context, o BoardOptions) {
 			raw, _ := json.Marshal(n.Params.Extra)
 			extra = string(raw)
 		}
-		b.ai.buf = aiEditBuffers{n.Title, n.Instruction, n.Note, n.Params.Template, extra, n.Params.Lyrics, n.Params.VoiceStyle, defaultNegativePrompt(n), n.Params.Bob.Script}
+		b.ai.buf = aiEditBuffers{n.Title, n.Instruction, n.Note, n.Params.Template, extra, n.Params.Lyrics, n.Params.VoiceStyle, defaultNegativePrompt(n), n.ModelScript(), n.Params.OpenClare.Settings}
 		s.extraErr = ""
 	}
 	b.aiSettingsPopup(c, o, e, n)
@@ -830,8 +835,8 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	switch n.Role {
 	case whiteboard.AI3D:
 		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
-	case whiteboard.AIBob3D:
-		b.aiBobContent(c, o, id, n, b.ReadOnly || e.Locked)
+	case whiteboard.AIBob3D, whiteboard.AIThree3D:
+		b.aiModelScriptContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AI3DInput:
 		ui.Text(c, i18n.T("导入外部 GLB、OBJ 或 STL 模型，可预览并连接到四边面重拓扑节点")).FontSize(12).TextColor(o.Theme.TextMuted)
 		if !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
@@ -911,7 +916,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 }
 
 func (b *Board) aiModelField(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
-	aiField(c, "model-field", "模型", func(compact bool) {
+	aiField(c, "model-field", aiSourceLabel(n.Role), func(compact bool) {
 		height, width := float32(aiFieldHeight), float32(100)
 		if compact {
 			height, width = 28, 70
@@ -1053,6 +1058,10 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	n = b.Scene.AIInputNode(n)
 	if n.Role == whiteboard.AI3D {
 		b.ai3DFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		return
+	}
+	if n.Role == whiteboard.AIThree3D {
+		b.aiThreeFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
 		return
 	}
 	if n.Role == whiteboard.AIBob3D {
@@ -1380,8 +1389,8 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 			if o.AI.Save3D != nil && chrome.Button(c.Key("save-3d"), i18n.T("导出 3D 文件")).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
-			if n.Role == whiteboard.AIBob3D && strings.TrimSpace(n.Params.Bob.Script) != "" && o.AI.SaveBobScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
-				o.AI.SaveBobScript(cmpOr(n.Title, "model")+".pipe", n.Params.Bob.Script)
+			if strings.TrimSpace(n.ModelScript()) != "" && o.AI.SaveModelScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
+				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
 		}
 		if out.Kind == "svg" {
@@ -1552,8 +1561,8 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			if o.AI.Save3D != nil && boardFlatButton(c, "board-3d-export", i18n.T("导出 3D 文件"), false, st).Height(26).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
-			if n.Role == whiteboard.AIBob3D && strings.TrimSpace(n.Params.Bob.Script) != "" && o.AI.SaveBobScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
-				o.AI.SaveBobScript(cmpOr(n.Title, "model")+".pipe", n.Params.Bob.Script)
+			if strings.TrimSpace(n.ModelScript()) != "" && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
+				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
 		}
 		if len(n.Outputs) > 1 && (!n.ImageHistory() || !b.aiInlineActive()) {
@@ -1741,7 +1750,7 @@ func (b *Board) aiNodeGroupsContextMenu(m *ui.Menu, o BoardOptions) {
 	if o.AI == nil || b.ReadOnly {
 		return
 	}
-	items, unavailable, _ := b.aiBarCatalog(o)
+	items, unavailable, _ := b.aiCatalogAt(o, b.menuAt)
 	var groups []string
 	byGroup := map[string][]aiBarItem{}
 	for _, it := range items {
@@ -1783,7 +1792,7 @@ func (b *Board) aiContextMenu(m *ui.Menu, o BoardOptions) {
 			label string
 		}{{whiteboard.AIText, "OneBot 文本编辑或汇总选中内容"}, {whiteboard.AIImage, "OneBot 用选中内容生成或编辑图像"}, {whiteboard.AIVideo, "OneBot 用选中内容生成视频"}} {
 			if m.Item(i18n.T(a.label)).Chosen() {
-				if b.AIFromSelection(a.role, o) != "" {
+				if b.aiFromSelectionAt(a.role, b.menuAt, o) != "" {
 					b.ai.focusInstruction = true
 				}
 			}

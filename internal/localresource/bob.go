@@ -20,13 +20,13 @@ import (
 )
 
 const (
-	BobVersionTag = "0.1.9"
-	bobBinarySHA  = "2be37de18483e1bb33d3e5256698207c286d5d75ef07cc548508a49b7e645fb5"
-	bobBinarySize = 1105392
+	BobVersionTag = "0.1.10"
+	bobBinarySHA  = "9eb178a38ede664475ca8f418aff7edff4cf656fd2012c720fd19670e1b212fb"
+	bobBinarySize = 1109488
 	bobMaxOutput  = 4 << 20
 )
 
-// BobRuntime is the official, unmodified Bob 0.1.9 static Linux x86-64 release,
+// BobRuntime is the official, unmodified Bob static Linux x86-64 release,
 // pinned to the SHA-256 digest published with the GitHub release. Linux x64
 // runs it natively; Windows runs it through WSL (or Docker); macOS runs it
 // through Docker (using QEMU on Apple Silicon to avoid Rosetta issue #34).
@@ -108,7 +108,8 @@ func BobSpec(ctx context.Context, root, topic string) (string, error) {
 		return "", fmt.Errorf("unsupported bob spec topic: %q", topic)
 	}
 	override := strings.TrimSpace(os.Getenv("FREEFOLIO_BOB_BIN"))
-	cacheKey := override + "\x00" + root + "\x00" + bobBinarySHA + "\x00" + topic
+	runtimeFile, _ := BobRuntime()
+	cacheKey := override + "\x00" + root + "\x00" + ActiveResource(root, runtimeFile).SHA + "\x00" + topic
 	bobSpecMu.Lock()
 	if cached, ok := bobSpecCache[cacheKey]; ok {
 		bobSpecMu.Unlock()
@@ -153,17 +154,6 @@ func BobEval(ctx context.Context, root string, req BobEvalRequest) (BobEvalResul
 		return BobEvalResult{}, fmt.Errorf("unsupported bob render format: %q", req.RenderFormat)
 	}
 
-	scratch, err := os.MkdirTemp("", "freefolio-bob-*")
-	if err != nil {
-		return BobEvalResult{}, err
-	}
-	defer os.RemoveAll(scratch)
-
-	scriptPath := filepath.Join(scratch, "scene.pipe")
-	if err := os.WriteFile(scriptPath, []byte(req.Script), 0o600); err != nil {
-		return BobEvalResult{}, err
-	}
-
 	args := []string{"eval", "--json"}
 	if req.Full {
 		args = append(args, "--full")
@@ -180,10 +170,12 @@ func BobEval(ctx context.Context, root string, req BobEvalRequest) (BobEvalResul
 	if req.SPP > 0 {
 		args = append(args, "--spp", strconv.Itoa(req.SPP))
 	}
-	if req.Frames > 0 {
+	if renderFmt == "png" {
+		args = append(args, "--frames", "1")
+	} else if req.Frames > 0 && renderFmt != "" {
 		args = append(args, "--frames", strconv.Itoa(req.Frames))
 	}
-	if req.FPS > 0 {
+	if req.FPS > 0 && renderFmt != "png" && renderFmt != "" {
 		args = append(args, "--fps", strconv.Itoa(req.FPS))
 	}
 	var modelName, renderName string
@@ -195,9 +187,16 @@ func BobEval(ctx context.Context, root string, req BobEvalRequest) (BobEvalResul
 		renderName = "render." + renderFmt
 		args = append(args, "--render", renderName)
 	}
-	args = append(args, "scene.pipe")
-
-	stdout, stderr, runErr := runBob(ctx, root, scratch, nil, args)
+	var scratch string
+	if modelName != "" || renderName != "" {
+		var err error
+		scratch, err = os.MkdirTemp("", "freefolio-bob-*")
+		if err != nil {
+			return BobEvalResult{}, err
+		}
+		defer os.RemoveAll(scratch)
+	}
+	stdout, stderr, runErr := runBob(ctx, root, scratch, strings.NewReader(req.Script), args)
 	if ctx.Err() != nil {
 		return BobEvalResult{}, ctx.Err()
 	}
@@ -363,6 +362,7 @@ func runBob(ctx context.Context, root, workdir string, stdin io.Reader, args []s
 	if !ok {
 		return nil, nil, errors.New("bob is not supported on this platform")
 	}
+	pkg = ActiveResource(root, pkg)
 	binFile, err := verified(root, pkg)
 	if err != nil {
 		return nil, nil, err
@@ -389,7 +389,7 @@ func runBob(ctx context.Context, root, workdir string, stdin io.Reader, args []s
 
 	case "windows":
 		binFile.Close()
-		return runBobWindows(ctx, binPath, workdir, stdin, args)
+		return runBobWindows(ctx, binPath, workdir, pkg.SHA, stdin, args)
 
 	case "darwin":
 		binFile.Close()
@@ -401,7 +401,7 @@ func runBob(ctx context.Context, root, workdir string, stdin io.Reader, args []s
 	}
 }
 
-func runBobWindows(ctx context.Context, binPath, workdir string, stdin io.Reader, args []string) ([]byte, []byte, error) {
+func runBobWindows(ctx context.Context, binPath, workdir, digest string, stdin io.Reader, args []string) ([]byte, []byte, error) {
 	if wslPath, err := exec.LookPath("wsl.exe"); err == nil {
 		// Copy the verified ELF binary once into WSL's Linux /tmp keyed by its
 		// digest so repeated eval calls execute in milliseconds without DrvFs
@@ -410,7 +410,7 @@ func runBobWindows(ctx context.Context, binPath, workdir string, stdin io.Reader
 			"src=$(wslpath -u -- \"$1\")\n" +
 			"wd=\"$2\"\n" +
 			"shift 2\n" +
-			"dst=\"/tmp/freefolio-bob-" + BobVersionTag + "-" + bobBinarySHA[:12] + "\"\n" +
+			"dst=\"/tmp/freefolio-bob-" + digest + "\"\n" +
 			"if [ ! -x \"$dst\" ]; then\n" +
 			"  tmp=\"$dst.$$\"\n" +
 			"  cp \"$src\" \"$tmp\"\n" +
@@ -433,6 +433,11 @@ func runBobWindows(ctx context.Context, binPath, workdir string, stdin io.Reader
 			return stdout, stderr, runErr
 		}
 		if dockerPath := findDockerBinary(); dockerPath != "" {
+			if script, ok := stdin.(*strings.Reader); ok {
+				if _, err := script.Seek(0, io.SeekStart); err != nil {
+					return nil, nil, err
+				}
+			}
 			return runBobDockerAt(ctx, dockerPath, binPath, workdir, stdin, args)
 		}
 		return stdout, stderr, fmt.Errorf("WSL 运行 Bob 失败（请确认已安装 Linux 发行版，如 wsl --install -d Ubuntu，或安装 Docker）：%w", bobExecError(runErr, stderr, stdout))

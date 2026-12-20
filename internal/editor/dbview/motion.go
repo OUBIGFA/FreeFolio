@@ -2,7 +2,6 @@ package dbview
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
@@ -23,15 +22,15 @@ var (
 		ExitDuration: 100 * time.Millisecond,
 		ExitEase:     ui.EaseIn,
 		Colors:       true,
-		Enter:        &ui.Motion{Y: -6, Scale: 0.97, Opacity: 0, Flip: true},
-		Exit:         &ui.Motion{Y: -4, Scale: 0.98, Opacity: 0, Flip: true},
+		Enter:        &ui.Motion{Y: -6, Opacity: 0, Flip: true},
+		Exit:         &ui.Motion{Y: -4, Opacity: 0, Flip: true},
 	}
 )
 
 const (
 	dbDragLiftDur   = 130 * time.Millisecond
 	dbDragSettleDur = 220 * time.Millisecond
-	dbCreatePulse   = 620 * time.Millisecond
+	dbCreatePulse   = 240 * time.Millisecond
 )
 
 type dbDragKind uint8
@@ -57,10 +56,7 @@ type dbDragPreview struct {
 	cardW, cardH  float32
 	grabX, grabY  float32
 	x, y          float32
-	prevX         float32
-	tilt          float32
 	started       time.Time
-	lastAt        time.Time
 }
 
 type dbDragSettle struct {
@@ -224,26 +220,10 @@ func (m *dbMotionState) trackDrag(
 			grabY:         gy,
 			x:             px - gx,
 			y:             py - gy,
-			prevX:         px,
-			tilt:          0,
 			started:       now,
-			lastAt:        now,
 		}
 		m.settle = dbDragSettle{}
 	} else {
-		dt := float32(now.Sub(g.lastAt).Seconds())
-		if m.reduceMotion {
-			g.tilt = 0
-		} else if dt > 0.001 && dt < 0.2 {
-			vx := (px - g.prevX) / dt
-			targetTilt := clampF32(vx*0.0032, -2.6, 2.6)
-			alpha := 1 - float32(math.Exp(-float64(dt)/0.055))
-			g.tilt += (targetTilt - g.tilt) * alpha
-		} else {
-			g.tilt *= 0.85
-		}
-		g.prevX = px
-		g.lastAt = now
 		g.x = px - g.grabX
 		g.y = py - g.grabY
 		g.seenThisFrame = true
@@ -304,21 +284,17 @@ func (m *dbMotionState) finishFrame(c *ui.Context, pal Palette) {
 	case m.drag.active:
 		g := &m.drag
 		lift := float32(1)
-		tilt := g.tilt
 		if m.reduceMotion || c.Preferences().ReduceMotion {
-			lift, tilt = 0, 0
+			lift = 0
 		} else {
 			elapsed := now.Sub(g.started)
 			if elapsed < dbDragLiftDur {
 				lift = dbEaseOut(clampF32(float32(elapsed)/float32(dbDragLiftDur), 0, 1))
 				c.AnimationFrame()
 			}
-			if math.Abs(float64(tilt)) > 0.05 {
-				c.AnimationFrame()
-			}
 		}
 		ui.Overlay(c, func() {
-			renderFloatingDragOverlay(c, g.kind, g.x, g.y, g.cardW, g.cardH, lift, tilt, g.title, g.subtitle, g.accent, g.hasAccent, pal)
+			renderFloatingDragOverlay(c, g.kind, g.x, g.y, g.cardW, g.cardH, lift, g.title, g.subtitle, g.accent, g.hasAccent, pal)
 		})
 
 	case m.settle.active:
@@ -332,7 +308,7 @@ func (m *dbMotionState) finishFrame(c *ui.Context, pal Palette) {
 			}
 			c.AnimationFrame()
 			ui.Overlay(c, func() {
-				renderFloatingDragOverlay(c, s.kind, s.fromX, s.fromY, s.fromW, s.fromH, 0.85, 0, s.title, s.subtitle, s.accent, s.hasAccent, pal)
+				renderFloatingDragOverlay(c, s.kind, s.fromX, s.fromY, s.fromW, s.fromH, 0.85, s.title, s.subtitle, s.accent, s.hasAccent, pal)
 			})
 			return
 		}
@@ -348,7 +324,7 @@ func (m *dbMotionState) finishFrame(c *ui.Context, pal Palette) {
 		h := s.fromH + (s.toRect.H-s.fromH)*k
 		lift := 1 - k
 		ui.Overlay(c, func() {
-			renderFloatingDragOverlay(c, s.kind, x, y, w, h, lift, 0, s.title, s.subtitle, s.accent, s.hasAccent, pal)
+			renderFloatingDragOverlay(c, s.kind, x, y, w, h, lift, s.title, s.subtitle, s.accent, s.hasAccent, pal)
 		})
 	}
 }
@@ -356,7 +332,7 @@ func (m *dbMotionState) finishFrame(c *ui.Context, pal Palette) {
 func renderFloatingDragOverlay(
 	c *ui.Context,
 	kind dbDragKind,
-	x, y, w, h, lift, tilt float32,
+	x, y, w, h, lift float32,
 	title, subtitle string,
 	accent ui.Color,
 	hasAccent bool,
@@ -366,7 +342,7 @@ func renderFloatingDragOverlay(
 		title = "…"
 	}
 	fill := pal.PopoverBg.Alpha(0.96)
-	rim := pal.BorderStrong
+	rim := pal.BorderStrong.Mix(pal.Accent, 0.35*lift)
 	if hasAccent {
 		rim = accent.Alpha(0.45)
 	}
@@ -377,7 +353,6 @@ func renderFloatingDragOverlay(
 		pillH := float32(36)
 		box := ui.Row(c.Key("db-drag-pill")).Absolute().Left(x).Top(y).Size(pillW, pillH).
 			Padding(0, 20).Radius(8).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
-			Scale(1+0.025*lift, 1+0.025*lift).Rotate(tilt*0.5*lift).
 			Background(fill).Border(1, rim)
 		box.Children(func() {
 			if hasAccent {
@@ -396,7 +371,6 @@ func renderFloatingDragOverlay(
 		pillH := clampF32(h, 34, 44)
 		box := ui.Row(c.Key("db-drag-row")).Absolute().Left(x).Top(y).Size(pillW, pillH).
 			Padding(0, 20).Radius(8).Gap(12).AlignItems(ui.Center).IgnoreInput(true).
-			Scale(1+0.015*lift, 1+0.015*lift).Rotate(tilt*0.35*lift).
 			Background(fill).Border(1, rim)
 		box.Children(func() {
 			if hasAccent {
@@ -417,8 +391,6 @@ func renderFloatingDragOverlay(
 		cardH := clampF32(h, 64, 150)
 		box := ui.Column(c.Key("db-drag-card")).Absolute().Left(x).Top(y).Width(cardW).MinHeight(cardH).
 			Padding(16, 20).Radius(12).Gap(12).IgnoreInput(true).
-			TransformOrigin(0.5, 0.5).
-			Scale(1+0.01*lift, 1+0.01*lift).
 			Background(fill).Border(1, rim)
 		box.Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {

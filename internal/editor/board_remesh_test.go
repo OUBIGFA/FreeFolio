@@ -112,7 +112,7 @@ func TestBoardRetopoNodeReadsUpstreamModelAndExposesEveryControl(t *testing.T) {
 func TestBoardRetopoSettingsFitEveryWindow(t *testing.T) {
 	dir := os.Getenv("FREEFOLIO_SNAPSHOT")
 	defer i18n.SetLanguage("zh-Hans")
-	for _, size := range [][2]int{{1400, 900}, {900, 700}, {640, 420}} {
+	for _, size := range [][2]int{{1400, 900}, {1080, 760}, {640, 800}, {900, 720}, {900, 700}, {640, 420}} {
 		for _, lang := range []string{"zh-Hans", "en"} {
 			for _, dark := range []bool{false, true} {
 				i18n.SetLanguage(lang)
@@ -150,6 +150,24 @@ func TestBoardRetopoSettingsFitEveryWindow(t *testing.T) {
 					r, ok := tt.Find(i18n.T(label))
 					if !ok || r.Y+r.H > float32(size[1]) {
 						t.Errorf("%s %v control %q hidden: %+v", lang, size, label, r)
+					}
+				}
+				if size[1] >= 720 {
+					for label, hint := range map[string]string{
+						"边长缩放":    "数值越大面越少，用于生成低模",
+						"曲率自适应密度": "0 为均匀分布，1 时高曲率处更密",
+						"各向异性":    "0 为方形，1 时沿平坦方向拉长",
+					} {
+						slider, found := tt.AccessByRole(ui.RoleSlider, i18n.T(label))
+						if !found || slider.Bounds.H < 28 {
+							t.Fatalf("%s %v %s slider needs room for ticks: %+v", lang, size, label, slider.Bounds)
+						}
+						if size[1] >= 760 {
+							caption, visible := tt.Find(i18n.T(hint))
+							if !visible || caption.Y < slider.Bounds.Y+slider.Bounds.H+3 || caption.Y+caption.H > panel.Bounds.Y+panel.Bounds.H {
+								t.Errorf("%s %v %s slider %+v overlaps caption %+v", lang, size, label, slider.Bounds, caption)
+							}
+						}
 					}
 				}
 				if dir != "" {

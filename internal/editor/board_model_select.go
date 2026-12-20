@@ -9,11 +9,44 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func aiSourceLabel(role whiteboard.AIRole) string {
+	switch role {
+	case whiteboard.AIThree3D, whiteboard.AIBob3D:
+		return "脚本来源"
+	case whiteboard.AIRetopo:
+		return "重拓扑引擎"
+	}
+	return "模型"
+}
+
+func (m BoardAIModel) sourceLabel(role whiteboard.AIRole) string {
+	if role != whiteboard.AIThree3D && role != whiteboard.AIBob3D && role != whiteboard.AIRetopo {
+		return m.label()
+	}
+	name := cmpOr(m.Name, m.Model)
+	if role != whiteboard.AIRetopo {
+		if m.Connection == "local-threejs" || m.Connection == "local-bob" {
+			name = i18n.T("仅运行脚本（本机）")
+		} else {
+			if m.ConnectionName != "" {
+				name = m.ConnectionName + " · " + name
+			}
+			name = i18n.T("AI 编写脚本") + " · " + name
+		}
+	}
+	if m.NeedsDownload {
+		name += " · " + i18n.T("未下载")
+	} else if m.Unavailable != "" {
+		name += " · " + m.Unavailable
+	}
+	return name
+}
+
 func (m BoardAIModel) sourceColor() ui.Color {
 	if strings.HasPrefix(m.Connection, "comfyui") {
 		return ui.Hex("#9159C7")
 	}
-	if m.Local || m.Connection == "local" || m.Connection == "local-ncnn" || m.Connection == "local-moss" || m.Connection == "local-remesh" {
+	if m.Local || m.Connection == "local-bob" || m.Connection == "local-threejs" || m.Connection == "local" || m.Connection == "local-ncnn" || m.Connection == "local-moss" || m.Connection == "local-remesh" {
 		return ui.Hex("#27965B")
 	}
 	return ui.Hex("#397BC8")
@@ -58,7 +91,7 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 	sel := ui.SelectBase(c.Key(key), &current)
 	st := boardChromeFor(o.Theme)
 	ins := aiInspectorColors(o.Theme)
-	label := shown.label()
+	label := shown.sourceLabel(n.Role)
 	if n.Model == "" {
 		label = i18n.T("选择模型")
 	}
@@ -70,7 +103,7 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 		ui.Box(c).Size(8, 8).Radius(999).Background(m.sourceColor()).Shrink(0)
 		ui.Text(c, text).FontSize(textSize).TextColor(st.text).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 	}
-	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(i18n.T("模型")).Value(label).Description(label)
+	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(i18n.T(aiSourceLabel(n.Role))).Value(label).Description(label)
 	tooltipIfTruncated(trig, label)
 	borderCol := ins.fieldBorder
 	if !disabled && trig.Hovered() {
@@ -92,17 +125,17 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 		if theme == nil {
 			theme = c.Theme()
 		}
-		chrome.DropdownPanel(panel, theme).Border(1, st.border).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(10).MinWidth(300).MaxHeight(360)
+		chrome.DropdownPanel(panel, theme).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(300).MaxHeight(360)
 		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 			for _, m := range models {
 				val := m.Connection + "\x00" + m.Model
 				isCurrent := val == current
-				item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).Label(m.label()).WidthPercent(100).Disabled(m.NeedsDownload || m.Unavailable != "").Tooltip(m.Unavailable)
+				item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).Label(m.sourceLabel(n.Role)).WidthPercent(100).Disabled(m.NeedsDownload || m.Unavailable != "").Tooltip(m.Unavailable)
 				if item.Highlighted() {
 					item.Background(st.hover)
 				}
 				item.Children(func() {
-					content(m, m.label())
+					content(m, m.sourceLabel(n.Role))
 					if isCurrent {
 						ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
 					}

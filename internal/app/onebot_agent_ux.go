@@ -63,7 +63,7 @@ func (ob *qaState) oneBotQueuePanel(c *ui.Context, s *qaSession) {
 				rot = 90
 			}
 			ui.Box(c.Key("q-chev")).Size(14, 14).Center().Shrink(0).
-				AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+				AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 				ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
 			})
 			ui.Text(c, fmt.Sprintf(i18n.T("待发送队列 (%d)"), len(s.queued))).FontSize(12).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()

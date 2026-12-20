@@ -1,6 +1,12 @@
 package chrome
 
-import "github.com/egoist/mygo/ui"
+import (
+	"time"
+
+	"github.com/egoist/mygo/ui"
+)
+
+var DisclosureMotion = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
 
 func compact(c *ui.Context, control ui.Element) ui.Element {
 	size := max(float32(13), c.Theme().FontSize)

@@ -56,10 +56,10 @@ func TestBoardBobNodeWorkflowScriptPersistenceAndDownstream3D(t *testing.T) {
 		f.files[renderRel] = pngBytes
 		return []BoardAIMedia{
 			{
-				Output:    whiteboard.AIOutput{Kind: "3d", Path: modelRel, MIME: "model/gltf-binary", Text: "三角面 96，顶点 64"},
-				Data:      glb,
-				BobScript: `cup = cyl(0.04, 0.09, z0=0) | shell(0.004) | mat("ceramic")`,
-				BobReport: "1 个零件 · 水密通过 · 96 面",
+				Output:      whiteboard.AIOutput{Kind: "3d", Path: modelRel, MIME: "model/gltf-binary", Text: "三角面 96，顶点 64"},
+				Data:        glb,
+				ModelScript: `cup = cyl(0.04, 0.09, z0=0) | shell(0.004) | mat("ceramic")`,
+				BobReport:   "1 个零件 · 水密通过 · 96 面",
 			},
 			{
 				Output: whiteboard.AIOutput{Kind: "image", Path: renderRel, MIME: "image/png"},
@@ -72,7 +72,7 @@ func TestBoardBobNodeWorkflowScriptPersistenceAndDownstream3D(t *testing.T) {
 	opened3D := ""
 	exportedName, exportedScript := "", ""
 	o.AI.Open3D = func(rel string) { opened3D = rel }
-	o.AI.SaveBobScript = func(name, script string) { exportedName, exportedScript = name, script }
+	o.AI.SaveModelScript = func(name, script string) { exportedName, exportedScript = name, script }
 
 	b := NewBoard(whiteboard.NewScene())
 	bobID := b.AddAINode(whiteboard.AIBob3D, whiteboard.Point{200, 300}, o)

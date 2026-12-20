@@ -384,9 +384,9 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 			grip := ui.Box(c.Key("bar-height-resizer")).Absolute().Left(12).Right(12).Height(8).
 				Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整下拉面板高度"))
 			if up {
-				grip.Top(0)
+				resizeGrip(c, grip.Top(0), true, ui.Start, false)
 			} else {
-				grip.Bottom(0)
+				resizeGrip(c, grip.Bottom(0), true, ui.End, false)
 			}
 			_, dy, held := grip.Dragged()
 			if held {
@@ -459,6 +459,7 @@ func (a *App) floatingGrips(c *ui.Context, x, y, w, h float32) {
 		}
 		grip := ui.Box(c.Key(key)).Absolute().Left(x+12).Top(gy).Size(w-24, edge).
 			Cursor(ui.CursorResizeNS).Role(ui.RoleSplitter).Label(label)
+		resizeGrip(c, grip, true, ui.Center, false)
 		_, dy, held := grip.Dragged()
 		if !held {
 			continue

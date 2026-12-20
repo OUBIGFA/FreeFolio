@@ -28,6 +28,18 @@ func main() {
 		}
 		return
 	}
+	cfg, err := app.DefaultConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if home := os.Getenv("FREEFOLIO_HOME"); home != "" {
+		cfg = app.Config{ConfigDir: filepath.Join(home, "config"), DocumentsDir: filepath.Join(home, "spaces")}
+	}
+	if len(os.Args) > 2 && (os.Args[1] == "moss-worker" || os.Args[1] == "cutout-worker") {
+		if err := localresource.LoadVersions(os.Args[2], cfg.ConfigDir); err != nil {
+			log.Fatal(err)
+		}
+	}
 	if len(os.Args) > 1 && os.Args[1] == "moss-worker" {
 		if len(os.Args) != 4 {
 			log.Fatal("invalid speech arguments")
@@ -49,15 +61,6 @@ func main() {
 	// Every HTTP client built on the default transport follows the proxy
 	// environment, else the system proxy (ArcMD 14e92c1).
 	sysproxy.Install()
-	cfg, err := app.DefaultConfig()
-	if err != nil {
-		log.Fatal(err)
-	}
-	// FREEFOLIO_HOME keeps a development run's settings and spaces in one
-	// folder, away from the user's own.
-	if home := os.Getenv("FREEFOLIO_HOME"); home != "" {
-		cfg = app.Config{ConfigDir: filepath.Join(home, "config"), DocumentsDir: filepath.Join(home, "spaces")}
-	}
 	if code, handled := dispatchCLI(os.Args[1:], cfg, os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)
 	}

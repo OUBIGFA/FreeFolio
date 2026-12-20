@@ -88,7 +88,7 @@ func prepare3DImport(src string) prepared3DImport {
 	return prepared3DImport{name: name, format: format, mime: mimeFor3D(format), summary: summary, data: data}
 }
 
-func (wa *whiteboardAIFeature) apply3DImport(d *document, nodeID string, item prepared3DImport, offset float64) {
+func (wa *whiteboardAIFeature) apply3DImport(d *document, nodeID string, item prepared3DImport, at whiteboard.Point) {
 	if d == nil || d.board == nil || d.closed.Load() || d.ed.ReadOnly {
 		return
 	}
@@ -110,9 +110,6 @@ func (wa *whiteboardAIFeature) apply3DImport(d *document, nodeID string, item pr
 			return
 		}
 	} else {
-		at := d.board.ViewCenter()
-		at[0] += offset
-		at[1] += offset
 		d.board.Insert3DNode(rel, item.mime, item.summary, title, at, o)
 	}
 	if d.board.Revision() != before {
@@ -120,7 +117,7 @@ func (wa *whiteboardAIFeature) apply3DImport(d *document, nodeID string, item pr
 	}
 }
 
-func (wa *whiteboardAIFeature) import3DFiles(d *document, nodeID string, paths []string) {
+func (wa *whiteboardAIFeature) import3DFiles(d *document, nodeID string, paths []string, at whiteboard.Point) {
 	if d == nil || d.board == nil || d.ed.ReadOnly || len(paths) == 0 {
 		return
 	}
@@ -134,17 +131,18 @@ func (wa *whiteboardAIFeature) import3DFiles(d *document, nodeID string, paths [
 		}
 		return func() {
 			for i, item := range items {
-				wa.apply3DImport(d, nodeID, item, float64(i)*32)
+				offset := float64(i) * 32
+				wa.apply3DImport(d, nodeID, item, whiteboard.Add(at, whiteboard.Point{offset, offset}))
 			}
 		}
 	})
 }
 
-func (wa *whiteboardAIFeature) pickBoard3D(d *document, nodeID string) {
+func (wa *whiteboardAIFeature) pickBoard3D(d *document, nodeID string, at whiteboard.Point) {
 	if d == nil || d.board == nil || d.ed.ReadOnly {
 		return
 	}
-	apply := func(paths []string) { wa.import3DFiles(d, nodeID, paths) }
+	apply := func(paths []string) { wa.import3DFiles(d, nodeID, paths, at) }
 	if picker := wa.host.filePicker(); picker != nil {
 		picker(apply)
 		return
@@ -282,18 +280,9 @@ func (wa *whiteboardAIFeature) generate3D(ctx context.Context, d *document, job 
 	return out, nil
 }
 
-// remesh3D converts the connected model to quads with the downloaded
-// AutoRemesher. The result is a new OBJ attachment; the source file stays.
 func (wa *whiteboardAIFeature) remesh3D(ctx context.Context, d *document, job editor.BoardAIJob, progress func(string), root string) ([]editor.BoardAIMedia, error) {
 	if job.Model3D == nil {
 		return nil, errors.New(i18n.T("请连接一个 3D 模型"))
-	}
-	rt, ok := localresource.RemeshRuntime()
-	if !ok {
-		return nil, errors.New(i18n.T("此平台暂不支持本地重拓扑"))
-	}
-	if !localresource.Present(root, rt) {
-		return nil, errors.New(i18n.T("请在设置的可选资源中下载 AutoRemesher"))
 	}
 	report := func(text string) {
 		if progress != nil {
@@ -301,11 +290,31 @@ func (wa *whiteboardAIFeature) remesh3D(ctx context.Context, d *document, job ed
 		}
 	}
 	report(i18n.T("正在准备 3D 模型"))
-	input, err := model3d.TriangleOBJ(ctx, job.Model3D.Data)
-	if err != nil {
-		return nil, fmt.Errorf(i18n.T("无法读取 3D 模型 %s：%v"), job.Model3D.Name, err)
+	var res localresource.RemeshResult
+	var err error
+	if job.Node.Model == "openclare" {
+		pack, ok := localresource.OpenClarePack()
+		if !ok {
+			return nil, errors.New(i18n.T("此平台暂不支持本地重拓扑"))
+		}
+		if !localresource.PackPresent(root, pack) {
+			return nil, errors.New(i18n.T("请在设置的可选资源中下载 openclare"))
+		}
+		res, err = localresource.OpenClare(ctx, root, job.Model3D.Data, job.Node.Params.OpenClare, report)
+	} else {
+		rt, ok := localresource.RemeshRuntime()
+		if !ok {
+			return nil, errors.New(i18n.T("此平台暂不支持本地重拓扑"))
+		}
+		if !localresource.Present(root, rt) {
+			return nil, errors.New(i18n.T("请在设置的可选资源中下载 AutoRemesher"))
+		}
+		input, err := model3d.TriangleOBJ(ctx, job.Model3D.Data)
+		if err != nil {
+			return nil, fmt.Errorf(i18n.T("无法读取 3D 模型 %s：%v"), job.Model3D.Name, err)
+		}
+		res, err = localresource.Remesh(ctx, root, input, job.Node.Params.Remesh, func(p int) { report(fmt.Sprintf(i18n.T("正在重拓扑 %d%%"), p)) })
 	}
-	res, err := localresource.Remesh(ctx, root, input, job.Node.Params.Remesh, func(p int) { report(fmt.Sprintf(i18n.T("正在重拓扑 %d%%"), p)) })
 	if err != nil {
 		return nil, err
 	}

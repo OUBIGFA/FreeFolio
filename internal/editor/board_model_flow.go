@@ -6,13 +6,12 @@ import (
 )
 
 // insertAIModelPreset creates real, editable model links in one undo step.
-func (b *Board) insertAIModelPreset(preset BoardAIPreset, label string, o BoardOptions) {
+func (b *Board) insertAIModelPreset(preset BoardAIPreset, label string, at whiteboard.Point, o BoardOptions) {
 	if b.ReadOnly || preset.Model.NeedsDownload || preset.Model.Unavailable != "" {
 		return
 	}
 	m := preset.Model
 	b.edit(o, func() {
-		at := b.viewCenter()
 		genAt := at
 		if m.BaseModel != "" {
 			genAt[0] += 400

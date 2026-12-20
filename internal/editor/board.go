@@ -58,7 +58,7 @@ type BoardOptions struct {
 	OpenWiki          func(string, bool)
 	WikiSuggest       func(string) []string
 	LinkedMentions    func() []string
-	PickImage         func()
+	PickImage         func(whiteboard.Point)
 	DropFiles         func([]string)
 	Export            func(string)
 	History           func()
@@ -103,6 +103,7 @@ type Board struct {
 	multiLine                                  bool
 	moveApplied                                whiteboard.Point
 	start, last                                whiteboard.Point
+	menuAt                                     whiteboard.Point
 	before                                     *whiteboard.Scene
 	creating                                   string
 	lastCreated                                string
@@ -405,9 +406,16 @@ func (b *Board) InsertImage(data []byte, at whiteboard.Point) error {
 	return b.insertImage(data, at, !b.options.ImageAnnotation)
 }
 
+func (b *Board) InsertImageAt(data []byte, at whiteboard.Point) error {
+	return b.insertImageResource(data, at, !b.options.ImageAnnotation, "")
+}
+
 // User image insertion creates an input node in the same undo transaction.
 // Explicit ordinary output and annotation insertion keep their image form.
 func (b *Board) insertImage(data []byte, at whiteboard.Point, node bool) error {
+	if node && b.lastRect.W > 0 && b.lastRect.H > 0 {
+		at = b.viewCenter()
+	}
 	return b.insertImageResource(data, at, node, "")
 }
 
@@ -416,6 +424,9 @@ func (b *Board) insertImage(data []byte, at whiteboard.Point, node bool) error {
 func (b *Board) InsertImageReference(data []byte, ref string, at whiteboard.Point) error {
 	if ref == "" {
 		return fmt.Errorf("image reference is empty")
+	}
+	if b.lastRect.W > 0 && b.lastRect.H > 0 {
+		at = b.viewCenter()
 	}
 	return b.insertImageResource(data, at, true, ref)
 }
@@ -443,9 +454,6 @@ func (b *Board) insertImageResource(data []byte, at whiteboard.Point, node bool,
 	scale := math.Min(1, 600/math.Max(w, h))
 	w *= scale
 	h *= scale
-	if node && b.lastRect.W > 0 && b.lastRect.H > 0 {
-		at = b.viewCenter()
-	}
 	b.edit(b.options, func() {
 		e := whiteboard.NewElement(whiteboard.KindImage, at[0]-w/2, at[1]-h/2, w, h)
 		e.FileID = id
@@ -590,7 +598,7 @@ func (b *Board) RunAction(action string, o BoardOptions) {
 	}
 	if action == "insert-image" {
 		if o.PickImage != nil {
-			o.PickImage()
+			o.PickImage(b.viewCenter())
 		}
 		return
 	}

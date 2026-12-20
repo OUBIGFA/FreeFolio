@@ -5,6 +5,8 @@ GitHub repository sync uses the user's Git or optional publisher-supplied
 
 Quad retopology runs the official [AutoRemesher 1.2.0](autoremesher/README.md) release, MIT, downloaded on request and never bundled.
 
+[Three.js, Deno, openclare and F3D](whiteboard-3d/README.md) are optional whiteboard resources, downloaded separately and not bundled.
+
 Local background removal uses [onnxruntime_purego v1.28.0](https://github.com/getcharzp/onnxruntime_purego/tree/v1.28.0) under its [MIT license](onnxruntime-purego/LICENSE). Neither the model weights nor the ONNX Runtime binaries are bundled. Optional downloads, pinned sources, platform support and license details are listed in [Optional resources](../docs/optional-resources.md).
 
 FreeFolio uses `github.com/egoist/mygo` v0.11.1 for native windows, UI primitives,

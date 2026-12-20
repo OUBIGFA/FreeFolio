@@ -69,6 +69,7 @@ func Upscale(ctx context.Context, root, modelID string, scale int, input []byte,
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	pkg = ActiveResource(root, pkg)
 	archive, err := verified(root, pkg)
 	if err != nil {
 		return nil, err

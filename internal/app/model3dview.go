@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -21,12 +22,16 @@ type model3DHost interface {
 	backgroundResult(func() func())
 	makeWindow(string, func(*ui.Context), func() bool) windowHandle
 	interfaceFont() string
+	optionalResources() *resourceState
 }
 type model3DFeature struct {
 	host    model3DHost
 	windows []*model3DWindow
 }
 type model3DWindow struct {
+	studio                localresource.F3DSession
+	studioBusy            bool
+	lastFrame             image.Image
 	win                   windowHandle
 	name                  string
 	data                  []byte
@@ -52,12 +57,17 @@ type model3DWindow struct {
 }
 
 func (mf *model3DFeature) open(name string, read func() ([]byte, error)) {
-	w := &model3DWindow{name: name, loading: true, view: model3d.View{Width: 800, Height: 600, Yaw: .45, Pitch: .2, Distance: 3}}
+	mf.host.optionalResources().ensureResourcesInspected()
+	w := &model3DWindow{name: name, loading: true, view: model3d.PreviewView(800, 600, 3)}
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
 	mf.windows = append(mf.windows, w)
 	w.win = mf.host.makeWindow(i18n.T("3D 预览"), func(c *ui.Context) { mf.view(c, w) }, func() bool {
 		w.closed = true
+		w.lastFrame = nil
+		if !w.studioBusy {
+			go w.studio.Close()
+		}
 		if w.cancel != nil {
 			w.cancel()
 		}
@@ -152,7 +162,7 @@ func (mf *model3DFeature) dismissOutside(w *model3DWindow) {
 	}
 }
 func (mf *model3DFeature) render(w *model3DWindow) {
-	if w.session != nil && w.session.GPU() {
+	if w.session != nil && w.session.GPU() && !studioRender(w.view) {
 		w.refineAt = time.Time{}
 		view := w.view
 		view.Interactive = false
@@ -178,13 +188,20 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 	if w.busy {
 		// Finish short interactive frames so continuous input cannot starve the
 		// display. Only a superseded full-detail frame is worth canceling.
-		if (w.session == nil || !w.session.GPU()) && !w.rendering.Interactive && w.rendering != view && w.cancel != nil {
+		if (w.studioBusy || w.session == nil || !w.session.GPU()) && !w.rendering.Interactive && w.rendering != view && w.cancel != nil {
 			w.cancel()
 		}
 		return
 	}
 	w.busy = true
 	w.rendering = view
+	w.studioBusy = studioRender(view)
+	studio := w.studioBusy
+	root := ""
+	if studio {
+		root = mf.host.optionalResources().resourceDirectory()
+	}
+	data := w.data
 	model := w.model
 	session := w.session
 	buf := w.spareBuf
@@ -193,9 +210,11 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 	w.cancel = cancel
 	mf.host.backgroundResult(func() func() {
 		var rgba *image.RGBA
-		var im *image.NRGBA
+		var im image.Image
 		var err error
-		if session != nil {
+		if studio {
+			im, err = w.studio.Render(ctx, root, model, data, view)
+		} else if session != nil {
 			rgba, err = session.RenderInto(ctx, view, buf)
 		} else {
 			im, err = model.Render(ctx, view)
@@ -204,10 +223,14 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 		cancel()
 		return func() {
 			w.busy = false
+			w.studioBusy = false
+			if w.closed && studio {
+				go w.studio.Close()
+			}
 			if w.closed {
 				return
 			}
-			if err == nil && !canceled && (view.Interactive || session.GPU() || view == w.requested) {
+			if err == nil && !canceled && (view.Interactive || !studio && session.GPU() || view == w.requested) {
 				var src image.Image
 				if rgba != nil {
 					w.spareBuf = w.frameBuf
@@ -223,6 +246,8 @@ func (mf *model3DFeature) requestRender(w *model3DWindow, view model3d.View) {
 						w.bitmap.Update(src)
 					}
 					w.frameGen++
+					w.lastFrame = src
+					w.err = ""
 				}
 			} else if !canceled {
 				if rgba != nil && w.spareBuf == nil {
@@ -285,17 +310,16 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 				button("zoom-in", "放大", func() { w.view.Distance = math.Max(1.25, w.view.Distance*.85) })
 				button("zoom-out", "缩小", func() { w.view.Distance = math.Min(12, w.view.Distance/.85) })
 				button("reset", "复位视角", resetView)
-				wire := w.view.Wireframe
-				if chrome.InlineSwitch(c.Key("wireframe"), &wire, i18n.T("线框")).Disabled(w.model == nil).Changed() {
-					w.view.Wireframe = wire
-					mf.render(w)
+				mf.previewModes(c, w)
+				if chrome.Button(c.Key("snapshot"), i18n.T("导出 PNG")).Disabled(w.exporting || w.lastFrame == nil || w.studioBusy || studioRender(w.view) && !w.refineAt.IsZero()).Clicked() {
+					mf.exportFrame(w)
 				}
 				if chrome.Button(c.Key("export"), i18n.T("导出 3D 文件")).Disabled(len(w.data) == 0 || w.exporting).Clicked() {
 					mf.export(w)
 				}
 			})
 			if w.err != "" {
-				ui.Text(c, w.err).TextColor(t.Danger).FontSize(13)
+				ui.Text(c, w.err).TextColor(t.Danger).FontSize(13).SingleLine().Tooltip(w.err)
 			}
 			canvas := ui.Box(c.Key("model3d-canvas")).Grow(1).MinHeight(160).Focusable().Label(i18n.T("3D 模型，拖动旋转，方向键旋转，加减键缩放")).Background(t.Surface).Radius(panelRadius)
 			canvas.HandleInput(func(ev ui.InputEvent) bool {
@@ -387,7 +411,7 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 			if w.width > 0 && w.height > 0 {
 				pixelScale := float64(max(float32(1), w.pixelScale))
 				maxSide := 1000.
-				if w.session != nil && w.session.GPU() {
+				if w.session != nil && w.session.GPU() || studioRender(w.view) {
 					maxSide = 1600.
 				}
 				width := max(1, int(math.Round(float64(w.width)*pixelScale)))
@@ -413,7 +437,9 @@ func (mf *model3DFeature) view(c *ui.Context, w *model3DWindow) {
 					c.After(w.refineAt.Sub(c.Now()))
 				}
 			}
-			if w.loading || w.preparing || (w.busy && w.bitmap == nil) {
+			if w.studioBusy {
+				ui.Text(c, i18n.T("F3D 正在渲染，移动视角可中断")).FontSize(12).TextColor(t.TextMuted)
+			} else if w.loading || w.preparing || (w.busy && w.bitmap == nil) {
 				ui.Text(c, i18n.T("正在准备 3D 预览")).FontSize(12).TextColor(t.TextMuted)
 			} else if w.model != nil {
 				hint := fmt.Sprintf(i18n.T("%d 个三角面，拖动旋转，右键平移，滚轮缩放"), w.model.Faces)

@@ -73,6 +73,7 @@ func SpeechWorker(root, scratch string, stdin io.Reader, stdout io.Writer) error
 	if !ok {
 		return errors.New("MOSS runtime is unavailable on this platform")
 	}
+	r = ActiveResource(root, r)
 	f, err := verified(root, r)
 	if err != nil {
 		return err

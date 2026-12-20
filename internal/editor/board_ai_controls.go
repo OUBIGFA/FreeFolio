@@ -267,7 +267,7 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
 		})
 		sel.Popup(func(panel ui.Element) {
-			chrome.DropdownPanel(panel, c.Theme()).Border(1, st.border).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(10).MinWidth(180).MaxHeight(320)
+			chrome.DropdownPanel(panel, c.Theme()).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(180).MaxHeight(320)
 			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 				for i, val := range values {
 					itemText := val
@@ -449,13 +449,13 @@ func aiNumberControl(c *ui.Context, theme *ui.Theme, key, label string, value, l
 		// Compact creative-tool slider row: label left + unified numeric readout
 		// right (ordered first so keyboard/AT range queries hit the text input),
 		// with a tactile StepSlider directly underneath.
-		ui.Column(c.Key("number-" + key)).WidthPercent(100).Gap(4).Children(func() {
-			ui.Row(c.Key("num-top-" + key)).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Column(c.Key("number-" + key)).WidthPercent(100).Shrink(0).Gap(4).Children(func() {
+			ui.Row(c.Key("num-top-" + key)).WidthPercent(100).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, i18n.T(label)).FontSize(12.5).TextColor(st.muted).Grow(1).MinWidth(0)
 				renderStepper(0, 118, 26)
 			})
 			sv := cur
-			sl := ui.StepSlider(c.Key("slider-"+key), &sv, lo, hi, step).WidthPercent(100).Height(16).Disabled(disabled)
+			sl := ui.StepSlider(c.Key("slider-"+key), &sv, lo, hi, step).WidthPercent(100).Shrink(0).Disabled(disabled).Label(i18n.T(label))
 			if sl.Changed() && !disabled && sv != cur {
 				cur = math.Round(math.Max(lo, math.Min(hi, sv))*pow) / pow
 				changed = true

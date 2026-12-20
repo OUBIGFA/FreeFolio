@@ -368,11 +368,15 @@ func TestExternal3DModelImportDragDropReplaceAndRetopoFeed(t *testing.T) {
 	// 1. Sidebar "导入 3D 模型" via file picker imports GLB and preserves source file.
 	a.pickFiles = func(done func([]string)) { done([]string{glbPath}) }
 	o := a.boardOptionsWith(nil, d)
-	o.AI.Import3D()
+	at := whiteboard.Point{132, 475}
+	o.AI.Import3D(at)
 	if len(d.board.Scene.Elements) != 1 {
 		t.Fatalf("expected 1 imported 3D node, got %d", len(d.board.Scene.Elements))
 	}
 	nodeEl := d.board.Scene.Elements[0]
+	if whiteboard.ElementBounds(nodeEl).Center() != at {
+		t.Fatal("import lost the chosen canvas position")
+	}
 	node := whiteboard.AINodeOf(nodeEl)
 	if node == nil || node.Role != whiteboard.AI3DInput || node.Output() == nil || node.Output().Kind != "3d" {
 		t.Fatalf("unexpected imported node: %+v", node)

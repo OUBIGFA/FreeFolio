@@ -514,8 +514,8 @@ func (ob *qaState) qaCitationPreview(c *ui.Context, s *qaSession) {
 			IgnoreInput(true).Transition(ui.ElementTransition{
 			Duration: 140 * time.Millisecond,
 			Ease:     qaCiteEase,
-			Enter:    &ui.Motion{Scale: 0.97, Opacity: 0},
-			Exit:     &ui.Motion{Scale: 0.97, Opacity: 0},
+			Enter:    &ui.Motion{Opacity: 0},
+			Exit:     &ui.Motion{Opacity: 0},
 		})
 		switch p.place {
 		case qaPlaceLeft:

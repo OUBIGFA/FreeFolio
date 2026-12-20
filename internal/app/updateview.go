@@ -209,7 +209,7 @@ func (up *updateState) updateToast(c *ui.Context) {
 			Role(ui.RoleStatus).Label(n.Title())
 		if !up.host.motionReduced() {
 			if u.toastFrames == 0 {
-				pill.AnimatePose(ui.Pose{Scale: 0.96, Y: -4}, toastEnter)
+				pill.AnimatePose(ui.Pose{Y: -4}, toastEnter)
 				c.AnimationFrame()
 			} else {
 				pill.AnimatePose(ui.Pose{}, toastEnter)

@@ -69,6 +69,7 @@ func Transcribe(ctx context.Context, root, modelID string, chunks [][]byte, prog
 	if !ok {
 		return "", errors.New("local transcription is unavailable on this platform")
 	}
+	r = ActiveResource(root, r)
 	f, err := verified(root, r)
 	if err != nil {
 		return "", err

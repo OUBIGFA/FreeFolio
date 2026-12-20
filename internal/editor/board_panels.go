@@ -87,7 +87,7 @@ func (b *Board) libraryPanel(c *ui.Context, o BoardOptions) {
 			b.RequestFocus = true
 		}
 		if o.SaveLibrary != nil {
-			row.ContextMenu(func(m *ui.Menu) {
+			chrome.ContextMenu(c, row, func(m *ui.Menu) {
 				if m.Item(i18n.T("移除自定义组件")).Chosen() {
 					next := make([]whiteboard.LibraryItem, 0, len(user))
 					for _, it := range user {

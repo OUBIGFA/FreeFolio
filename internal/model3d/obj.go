@@ -16,10 +16,6 @@ import (
 	"github.com/qmuntal/gltf"
 )
 
-// Wavefront OBJ support covers the geometry quad remeshers read and write:
-// "v" positions and "f" polygons. Texture coordinates, normals, groups and
-// material libraries are ignored, so no sidecar file is ever opened.
-
 // IsOBJ reports text that declares OBJ vertices and faces. GLB and ZIP
 // containers are never OBJ.
 func IsOBJ(data []byte) bool {
@@ -51,6 +47,8 @@ func IsSTL(data []byte) bool {
 // polyMesh keeps polygons flat: sizes[i] corners of face i follow the
 // previous faces' corners, which keeps two million faces compact.
 type polyMesh struct {
+	uv        [][2]float32
+	cornerUV  []uint32
 	positions [][3]float32
 	corners   []uint32
 	sizes     []uint32
@@ -98,6 +96,19 @@ func parseOBJ(ctx context.Context, data []byte) (*polyMesh, error) {
 				return nil, errors.New("OBJ exceeds vertex limit")
 			}
 			m.positions = append(m.positions, p)
+		case "vt":
+			if len(fields) < 3 || len(m.uv) >= maxFaces*3 {
+				continue
+			}
+			var coord [2]float32
+			for axis := range coord {
+				value, err := strconv.ParseFloat(string(fields[axis+1]), 32)
+				if err != nil || !finite(value) {
+					return nil, errors.New("invalid OBJ texture coordinate")
+				}
+				coord[axis] = float32(value)
+			}
+			m.uv = append(m.uv, coord)
 		case "f":
 			n := len(fields) - 1
 			if n < 3 {
@@ -108,7 +119,18 @@ func parseOBJ(ctx context.Context, data []byte) (*polyMesh, error) {
 				return nil, errors.New("OBJ exceeds two million triangles")
 			}
 			for _, field := range fields[1:] {
-				ref, _, _ := bytes.Cut(field, []byte("/"))
+				ref, attrs, _ := bytes.Cut(field, []byte("/"))
+				if len(m.uv) > 0 && len(raw) == len(m.cornerUV) {
+					tex, _, _ := bytes.Cut(attrs, []byte("/"))
+					if index, err := strconv.Atoi(string(tex)); err == nil {
+						if index < 0 {
+							index += len(m.uv) + 1
+						}
+						if index > 0 && index <= len(m.uv) {
+							m.cornerUV = append(m.cornerUV, uint32(index-1))
+						}
+					}
+				}
 				i, err := strconv.ParseInt(string(ref), 10, 64)
 				if err != nil || i == 0 {
 					return nil, errors.New("invalid OBJ face index")
@@ -172,7 +194,18 @@ func parseOBJModel(ctx context.Context, data []byte) (*Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	p := part{positions: mesh.positions, indices: mesh.triangles(), edges: mesh.edges(), transform: fauxgl.Identity(), color: fauxgl.Color{R: .72, G: .75, B: .79, A: 1}}
+	var coords [][2]float32
+	if len(mesh.cornerUV) == len(mesh.corners) {
+		positions := make([][3]float32, len(mesh.corners))
+		coords = make([][2]float32, len(mesh.corners))
+		for index, vertex := range mesh.corners {
+			positions[index] = mesh.positions[vertex]
+			coords[index] = mesh.uv[mesh.cornerUV[index]]
+			mesh.corners[index] = uint32(index)
+		}
+		mesh.positions = positions
+	}
+	p := part{uv: coords, positions: mesh.positions, indices: mesh.triangles(), edges: mesh.edges(), transform: fauxgl.Identity(), color: fauxgl.Color{R: .72, G: .75, B: .79, A: 1}}
 	lo, hi := fauxgl.V(1e30, 1e30, 1e30), fauxgl.V(-1e30, -1e30, -1e30)
 	for _, pos := range p.positions {
 		v := vector(pos)
@@ -264,6 +297,33 @@ func FormatFromPath(name string) string {
 // otherwise treat every UV chart as a separate surface. Materials, UVs and
 // normals are dropped because remeshing replaces the topology they follow.
 func TriangleOBJ(ctx context.Context, data []byte) ([]byte, error) {
+	mesh, err := weldTriangles(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	return mesh.obj(), nil
+}
+
+func TriangleBuffers(ctx context.Context, data []byte) ([]byte, error) {
+	mesh, err := weldTriangles(ctx, data)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, 0, 8+len(mesh.positions)*12+len(mesh.triangles)*4)
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(mesh.positions)))
+	out = binary.LittleEndian.AppendUint32(out, uint32(len(mesh.triangles)/3))
+	for _, point := range mesh.positions {
+		for _, coord := range point {
+			out = binary.LittleEndian.AppendUint32(out, math.Float32bits(coord))
+		}
+	}
+	for _, index := range mesh.triangles {
+		out = binary.LittleEndian.AppendUint32(out, index)
+	}
+	return out, nil
+}
+
+func weldTriangles(ctx context.Context, data []byte) (*welder, error) {
 	if len(data) == 0 || len(data) > MaxBytes {
 		return nil, errors.New("3D model is empty or too large")
 	}
@@ -288,7 +348,7 @@ func TriangleOBJ(ctx context.Context, data []byte) ([]byte, error) {
 	if len(w.triangles) == 0 {
 		return nil, errors.New("3D model has no triangle geometry")
 	}
-	return w.obj(), nil
+	return w, nil
 }
 
 type welder struct {

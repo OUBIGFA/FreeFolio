@@ -94,6 +94,11 @@ func TestWhiteboardBobAvailabilityAndRealEndToEnd(t *testing.T) {
 	b.Edit(o, func() {
 		e := b.Scene.ElementByID(id)
 		n := whiteboard.AINodeOf(e)
+		defaults, err := n.Params.Bob.Values()
+		if err != nil || defaults.RenderMode != "none" || defaults.VisualReview {
+			t.Fatalf("new Bob node started with expensive render options: %+v, %v", defaults, err)
+		}
+		n.Params.Bob = model3d.BobOptions{}
 		n.Connection, n.Model = "conn-openai", "gpt-5"
 		n.Instruction = "Make a ceramic coffee mug"
 		_ = whiteboard.SetAINode(e, n)

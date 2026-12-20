@@ -1153,14 +1153,8 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 			df.dbPeek.panelWidth = min(maxSide, max(minSide, sideW-dx))
 			c.After(0)
 		}
-		active := held || div.Hovered()
-		lineCol := t.Border
-		if active {
-			lineCol = t.Accent.Alpha(0.55)
-		}
-		div.Children(func() {
-			ui.Box(c).Width(1).HeightPercent(100).Background(lineCol)
-		})
+		div.Children(func() { ui.Box(c).Width(1).HeightPercent(100).Background(t.Border) })
+		resizeGrip(c, div, false, ui.Center, false)
 
 		dt := documentTheme(df.host.paperIsDark())
 		drawer := ui.Themed(c.Key("db-side-peek"), dt).Width(sideW).Shrink(0).MinHeight(0).Clip()
@@ -1170,8 +1164,8 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 				Width:        !df.dbPeek.resizing,
 				ExitDuration: 150 * time.Millisecond,
 				ExitEase:     ui.EaseIn,
-				Enter:        &ui.Motion{X: 24, Opacity: 0.88},
-				Exit:         &ui.Motion{X: 24, Collapse: true, Opacity: 0},
+				Enter:        &ui.Motion{X: 8, Opacity: 0.88},
+				Exit:         &ui.Motion{X: 8, Collapse: true, Opacity: 0},
 			})
 		}
 		drawer.Children(func() {
@@ -1216,8 +1210,8 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 					Animation:    &modalSpring,
 					Colors:       true,
 					ExitDuration: 130 * time.Millisecond,
-					Enter:        &ui.Motion{Y: 12, Scale: 0.96, Opacity: 0.85},
-					Exit:         &ui.Motion{Y: 10, Scale: 0.97, Opacity: 0},
+					Enter:        &ui.Motion{Y: 8, Opacity: 0.85},
+					Exit:         &ui.Motion{Y: 6, Opacity: 0},
 				})
 			}
 		}

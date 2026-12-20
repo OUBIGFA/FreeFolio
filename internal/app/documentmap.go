@@ -114,7 +114,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32) {
 			})
 			divider := ui.Box(c.Key("map-divider")).Height(7).WidthPercent(100).Center().Focusable().Role(ui.RoleSplitter).
 				Label(i18n.T("调整思维导图高度")).Tooltip(i18n.T("调整思维导图高度")).Cursor(ui.CursorResizeNS)
-			resizeGrip(c, divider, true, divider.Hovered() || divider.Pressed() || divider.FocusVisible(), false)
+			resizeGrip(c, divider, true, ui.Center, false)
 			adjustV := func(dy float32) {
 				denom := max(float32(200), wsH)
 				next := min(float32(.68), max(float32(.28), d.mapVFraction-dy/denom))
@@ -153,7 +153,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32) {
 		})
 		divider := ui.Box(c.Key("map-divider")).Width(7).HeightPercent(100).Center().Focusable().Role(ui.RoleSplitter).
 			Label(i18n.T("调整思维导图宽度")).Tooltip(i18n.T("调整思维导图宽度")).Cursor(ui.CursorResizeEW)
-		resizeGrip(c, divider, false, divider.Hovered() || divider.Pressed() || divider.FocusVisible(), false)
+		resizeGrip(c, divider, false, ui.Center, false)
 		adjust := func(dx float32) {
 			next := min(float32(.76), max(float32(.22), d.mapFraction-dx/max(1, width)))
 			d.mapFraction = snapMapFraction(next, width)

@@ -90,6 +90,8 @@ func Worker(root, id, scratch string, stdin io.Reader, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	runtimeFile = ActiveResource(root, runtimeFile)
+	model = ActiveResource(root, model)
 	archive, err := verified(root, runtimeFile)
 	if err != nil {
 		return err

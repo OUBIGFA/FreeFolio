@@ -64,7 +64,7 @@ func TestLoRAFlowRunsFromFinalNodeAndInvalidatesCache(t *testing.T) {
 	b := NewBoard(nil)
 	strength := .35
 	m := BoardAIModel{Connection: "comfyui-zimage", Model: "z-detail", BaseModel: "z-image-turbo-int8", Name: "Detailer", LoRAStrength: &strength}
-	b.insertAIModelPreset(BoardAIPreset{Role: whiteboard.AIImage, Model: m}, "Detailer flow", o)
+	b.insertAIModelPreset(BoardAIPreset{Role: whiteboard.AIImage, Model: m}, "Detailer flow", b.viewCenter(), o)
 	id := b.SelectedIDs()[0]
 	n := b.aiNode(b.Scene.ElementByID(id))
 	lora := b.Scene.ElementByID(n.LinkAt("model"))

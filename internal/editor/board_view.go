@@ -60,6 +60,14 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 	root := ui.Box(c.Key("whiteboard-root")).Font(o.InterfaceFont).FontSize(13).Grow(1).WidthPercent(100).MinWidth(0).MinHeight(0).Clip()
 	root.Children(func() {
 		viewport := ui.Box(c.Key("board-viewport")).Fill()
+		viewport.ObserveInput(func(event ui.InputEvent) {
+			switch {
+			case event.Kind == ui.InputPointerDown && event.Button == 1:
+				b.menuAt = b.scenePoint(event.X, event.Y)
+			case event.Kind == ui.InputKeyDown && (event.Key == ui.KeyContextMenu || event.Key == ui.KeyF10 && event.Mods == ui.Shift):
+				b.menuAt = b.viewCenter()
+			}
+		})
 		viewport.HandleInput(func(ev ui.InputEvent) bool {
 			switch ev.Kind {
 			case ui.InputZoom:
@@ -97,7 +105,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 					o.DropFiles(paths)
 				}
 			}
-			canvas.ContextMenu(func(m *ui.Menu) {
+			chrome.ContextMenu(c, canvas, func(m *ui.Menu) {
 				if o.ImageAnnotation {
 					b.annotationMenu(m, o)
 				} else {
@@ -218,7 +226,7 @@ func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 					b.penSelection()
 					b.RequestFocus = true
 					if d.tool == ToolImage && o.PickImage != nil {
-						o.PickImage()
+						o.PickImage(b.viewCenter())
 					}
 				}
 			}
@@ -256,7 +264,7 @@ func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 						b.penSelection()
 						b.RequestFocus = true
 						if d.tool == ToolImage && o.PickImage != nil {
-							o.PickImage()
+							o.PickImage(b.viewCenter())
 						}
 					}
 				}

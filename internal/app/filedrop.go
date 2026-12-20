@@ -212,7 +212,7 @@ func (a *App) fileDropOverlay(c *ui.Context) {
 			root.Children(func() {
 				card := ui.Column(c.Key("file-drop-card")).Width(340).Padding(44, 32).Center().Gap(12).Radius(16).
 					Background(cols.fill).
-					Opacity(v).Scale(0.94+0.06*v, 0.94+0.06*v)
+					Opacity(v)
 				card.Draw(func(p *ui.Painter, r ui.Rect) {
 					p.Stroke(r, scaleAlpha(cols.rim, v), 18, 1)
 					inset := ui.Rect{X: r.X + 7, Y: r.Y + 7, W: max(0, r.W-14), H: max(0, r.H-14)}

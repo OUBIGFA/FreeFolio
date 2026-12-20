@@ -551,7 +551,7 @@ func (a *App) fileLocations() *space.Space {
 // layoutResizing reports whether the window or the sidebar's edge is
 // resizing this frame: panels sized from them follow at once, as a slide
 // chasing every frame's new width lags behind the pointer.
-func (a *App) layoutResizing() bool { return a.resized || a.sidebarResizing }
+func (a *App) layoutResizing() bool { return a.resized || a.sidebarResizing || a.navigation.dragging }
 
 // boardOnScreen reports whether a whiteboard shows in the document area.
 // Squeezing a media-heavy canvas every animation frame is costly, so side

@@ -77,6 +77,9 @@ func Test3DCloseCancelsWorkAndReleasesImages(t *testing.T) {
 	mf.open("cube.glb", func() ([]byte, error) { return cube3D(t), nil })
 	h.complete(t)
 	w := mf.windows[0]
+	if w.view.Shading != model3d.Clay || !w.view.Edges || w.view.Wireframe {
+		t.Fatal("expected clay with visible edges by default")
+	}
 	window.close()
 	for len(h.jobs) > 0 {
 		h.complete(t)
@@ -155,6 +158,9 @@ func Test3DViewerOutsideDismissPreservesExportAndInternalClicks(t *testing.T) {
 					window.close()
 				}
 			})
+			if mode == "closed" && w.session != nil {
+				w.session.Close()
+			}
 			w.loading = mode == "loading"
 			w.pinned = mode == "pinned"
 			w.exporting = mode == "exporting"

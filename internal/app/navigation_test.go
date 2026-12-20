@@ -274,67 +274,66 @@ func TestNavigationNoteListCollapseByDrag(t *testing.T) {
 	}
 }
 
-func TestNavigationResizersHideGrips(t *testing.T) {
-	a, tt := newTestApp(t)
-	tt.SetSize(1600, 850)
-	tt.Move(10, 10)
-	settle(tt)
-	if !a.navigation.three {
-		t.Fatal("expected 3-column mode")
-	}
-	edge, ok := tt.Find("调整侧边栏宽度")
-	if !ok {
-		t.Fatal("missing sidebar resizer")
-	}
-	cx, cy := edge.X+edge.W/2, edge.Y+edge.H/2
-	before := tt.Image().At(int(cx), int(cy))
-	tt.Move(cx, cy)
-	tt.Advance(200 * time.Millisecond)
-	tt.Frame()
-	if got := tt.Image().At(int(cx), int(cy)); got != before {
-		t.Fatalf("sidebar resizer painted hover grip in 3-column mode: got %v, want %v", got, before)
-	}
-	beforeW := a.sidebarW()
-	dragDelta := float32(40)
-	if !a.prefs.SidebarLeft {
-		dragDelta = -dragDelta
-	}
-	tt.Press(cx, cy)
-	tt.Move(cx+dragDelta, cy)
-	tt.Frame()
-	tt.Release(cx+dragDelta, cy)
-	settle(tt)
-	if a.sidebarW() == beforeW {
-		t.Fatalf("dragging sidebar resizer in 3-column mode did not resize sidebar (width stayed %g)", beforeW)
-	}
-	tt.Move(10, 10)
-	settle(tt)
-	listEdge, ok := tt.Find("调整笔记列表宽度")
-	if !ok {
-		t.Fatal("missing note list resizer")
-	}
-	lx, ly := listEdge.X+listEdge.W/2, listEdge.Y+listEdge.H/2
-	beforeList := tt.Image().At(int(lx), int(ly))
-	tt.Move(lx, ly)
-	tt.Advance(200 * time.Millisecond)
-	tt.Frame()
-	if got := tt.Image().At(int(lx), int(ly)); got != beforeList {
-		t.Errorf("note list resizer painted hover grip: got %v, want %v", got, beforeList)
-	}
-	a.prefs.NoteListHidden = true
-	tt.Move(10, 10)
-	settle(tt)
-	edge2, ok := tt.Find("调整侧边栏宽度")
-	if !ok {
-		t.Fatal("missing sidebar resizer in 2-column mode")
-	}
-	cx2, cy2 := edge2.X+edge2.W/2, edge2.Y+edge2.H/2
-	before2 := tt.Image().At(int(cx2), int(cy2))
-	tt.Move(cx2, cy2)
-	tt.Advance(200 * time.Millisecond)
-	tt.Frame()
-	if got := tt.Image().At(int(cx2), int(cy2)); got != before2 {
-		t.Fatalf("sidebar resizer painted hover grip in 2-column mode: got %v, want %v", got, before2)
+func TestNavigationResizerFeedback(t *testing.T) {
+	for _, left := range []bool{true, false} {
+		for _, dark := range []bool{true, false} {
+			app, tester := newTestApp(t)
+			tester.SetSize(1600, 850)
+			tester.SetDark(dark)
+			tester.SetPreferences(ui.Preferences{ReduceMotion: dark})
+			app.prefs.SidebarLeft = left
+			check := func(label string, width func() float32) {
+				t.Helper()
+				tester.Move(10, 10)
+				settle(tester)
+				bounds, found := tester.Find(label)
+				if !found {
+					t.Fatalf("missing %s", label)
+				}
+				position, middle := bounds.X+1, bounds.Y+bounds.H/2
+				delta := float32(-32)
+				if left {
+					position, delta = bounds.X+bounds.W-2, 32
+				}
+				before := width()
+				rest := tester.Image().At(int(position), int(middle))
+				tester.Move(position, middle)
+				tester.Frame()
+				if !dark {
+					tester.Advance(resizeGripFade)
+					tester.Frame()
+				}
+				hover := tester.Image().At(int(position), int(middle))
+				if hover == rest || width() != before {
+					t.Fatalf("%s hover did not highlight in place, left=%t dark=%t", label, left, dark)
+				}
+				tester.Press(position, middle)
+				tester.Frame()
+				pressed := tester.Image().At(int(position), int(middle))
+				if pressed == hover || pressed == rest {
+					t.Fatalf("%s press did not strengthen feedback", label)
+				}
+				tester.Move(position+delta, middle)
+				tester.Frame()
+				tester.Frame()
+				if width() != before+32 || tester.Image().At(int(position+delta), int(middle)) != pressed {
+					t.Fatalf("%s drag lost feedback, left=%t width %g to %g", label, left, before, width())
+				}
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+					savePNG(t, filepath.Join(snapshotDir(t, ""), fmt.Sprintf("resize-%s-%t-%t-%t.png", label, left, dark, app.navigation.three)), tester)
+				}
+				tester.Release(position+delta, middle)
+				tester.Move(10, 10)
+				settle(tester)
+				if tester.Image().At(int(position+delta), int(middle)) != rest {
+					t.Fatalf("%s feedback persisted after release", label)
+				}
+			}
+			check("调整侧边栏宽度", app.sidebarW)
+			check("调整笔记列表宽度", func() float32 { return app.navigation.width })
+			app.prefs.NoteListHidden = true
+			check("调整侧边栏宽度", app.sidebarW)
+		}
 	}
 }
 

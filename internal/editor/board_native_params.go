@@ -13,7 +13,10 @@ import (
 )
 
 func (b *Board) nativeControls(o BoardOptions, n *whiteboard.AINode) []localresource.NativeControl {
-	if n.Role == whiteboard.AIText && o.AI != nil && o.AI.Models != nil {
+	if n.Role == whiteboard.AIRetopo && n.Model == "openclare" {
+		return openClareControls(n)
+	}
+	if (n.Role == whiteboard.AIText || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIBob3D) && o.AI != nil && o.AI.Models != nil {
 		var out []localresource.NativeControl
 		for _, m := range o.AI.Models(n.Role) {
 			if m.Model == n.Model && m.Connection == n.Connection {
@@ -61,6 +64,7 @@ func (b *Board) nativeControls(o BoardOptions, n *whiteboard.AINode) []localreso
 // or hidden in a scroll area on a small window; keyboard focus stays available.
 func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	controls := b.nativeControls(o, n)
+	openClare := n.Role == whiteboard.AIRetopo && n.Model == "openclare"
 	inherited := map[string]any{}
 	if n.LinkAt("model") != "" {
 		if flow, err := b.Scene.AIModelFlow(n.LinkAt("model")); err == nil && flow != nil {
@@ -80,12 +84,19 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 	winW, winH := c.Size()
 	columns := max(1, min(3, int((winW-48)/260)))
 	rows := max(1, int((winH-210)/70))
+	if openClare {
+		rows = max(1, int((winH-210)/96))
+	}
 	perPage := columns * rows
 	pages := max(1, (len(controls)+perPage-1)/perPage)
 	s := b.aiState()
 	s.parameterPage = max(0, min(s.parameterPage, pages-1))
 	set := func(key string, value any) {
 		if disabled {
+			return
+		}
+		if openClare {
+			b.setOpenClareSetting(o, id, key, value)
 			return
 		}
 		b.updateAINode(o, id, func(node *whiteboard.AINode) {
@@ -108,7 +119,11 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 					}
 				}
 				if aiGhostAction(c, o.Theme, "native-reset", "恢复模型参数默认值", iconRefreshCW, disabled).Clicked() {
-					b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Native = nil })
+					if openClare {
+						b.setOpenClareSetting(o, id, "", nil)
+					} else {
+						b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Native = nil })
+					}
 					s.nativeText = nil
 				}
 			})
@@ -188,5 +203,5 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 }
 
 func (b *Board) hasNativeControls(o BoardOptions, n *whiteboard.AINode) bool {
-	return (n.Role == whiteboard.AIText || strings.HasPrefix(b.Scene.AIInputNode(n).Connection, "comfyui") || n.Connection == "local-ncnn" || n.Connection == "local-moss") && len(b.nativeControls(o, n)) > 0
+	return (n.Role == whiteboard.AIRetopo && n.Model == "openclare" || n.Role == whiteboard.AIText || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIBob3D || strings.HasPrefix(b.Scene.AIInputNode(n).Connection, "comfyui") || n.Connection == "local-ncnn" || n.Connection == "local-moss") && len(b.nativeControls(o, n)) > 0
 }

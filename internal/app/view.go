@@ -358,8 +358,7 @@ func (a *App) sidebarW() float32 {
 // sidebarResizer is the sidebar's inner edge, docked or pinned floating:
 // dragging it sets the width, a double click goes back to the standard one
 // or, from it, to the widest, and the arrow keys move it by 10. Floating,
-// its outer edge stays as docked it stays at the window's. The hit area has
-// no painted grip.
+// its outer edge stays as docked it stays at the window's.
 func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 	floating := a.floatingSidebarActive()
 	if a.folded() && !floating || a.trashView.open || docked < sidebarMin-1 {
@@ -372,9 +371,9 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 	h := ui.Box(c.Key("sidebar-resizer")).Absolute().Top(0).Bottom(0).Width(8).Cursor(ui.CursorResizeEW).
 		Focusable().Role(ui.RoleSplitter).Label(label).Description(hint)
 	if onLeft {
-		h.Right(0)
+		resizeGrip(c, h.Right(0), false, ui.End, false)
 	} else {
-		h.Left(0)
+		resizeGrip(c, h.Left(0), false, ui.Start, false)
 	}
 	a.resizerTip(c, h, hint)
 	set := func(w float32) {

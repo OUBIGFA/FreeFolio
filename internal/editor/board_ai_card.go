@@ -608,10 +608,13 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 			hint = i18n.T("请连接一张输入图片")
 		case whiteboard.AIAudio:
 			hint = i18n.T("运行后生成音频")
-		case whiteboard.AI3D:
+		case whiteboard.AI3D, whiteboard.AIThree3D:
 			hint = i18n.T("运行后生成 3D 模型")
 		case whiteboard.AIBob3D:
-			hint = i18n.T("运行后生成 3D 模型与渲染图")
+			hint = i18n.T("运行后生成 3D 模型")
+			if n.Params.Bob.RenderMode != "none" {
+				hint = i18n.T("运行后生成 3D 模型与渲染图")
+			}
 		case whiteboard.AI3DInput:
 			hint = i18n.T("点击选择或拖入 GLB / OBJ / STL")
 		case whiteboard.AIRetopo:
@@ -679,7 +682,7 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 func isAIMediaGeneratingRole(role whiteboard.AIRole) bool {
 	switch role {
 	case whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AIEnhance,
-		whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AISVG:
+		whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISVG:
 		return true
 	}
 	return false
@@ -803,7 +806,7 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 		if theme == nil {
 			theme = c.Theme()
 		}
-		chrome.DropdownPanel(panel, theme).Border(1, st.border).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(10).MinWidth(140).MaxHeight(320)
+		chrome.DropdownPanel(panel, theme).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(140).MaxHeight(320)
 		ui.Scroll(c.Key("inline-sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
 			for i, val := range values {
 				itemText := val
@@ -906,7 +909,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 			continue
 		}
-		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AIRetopo) && n.Output() != nil && n.Output().Kind == "3d" && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
+		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AIRetopo) && n.Output() != nil && n.Output().Kind == "3d" && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
 			r := l.preview
 			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("预览 3D")).Tooltip(i18n.T("点击预览 3D")).Clicked() {
 				o.AI.Open3D(n.Output().Path)
@@ -1084,14 +1087,21 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						empty := ""
 						note := i18n.T("当前模式无需提示词")
 						chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
-					} else if src != "" {
+					} else if src != "" && !localModelScript(n) {
 						// Linked: the upstream text is the instruction. The
 						// field shows the source, never the hidden own value.
 						empty := ""
 						note := fmt.Sprintf(i18n.T("已连接：%s"), src)
 						chrome.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
 					} else {
-						ph := i18n.T("输入指令或要求")
+						ph, label := i18n.T("输入指令或要求"), i18n.T("指令")
+						if localModelScript(n) {
+							ph = i18n.T("输入脚本，或打开全部设置")
+							label = i18n.T("Bob 脚本")
+							if n.Role == whiteboard.AIThree3D {
+								label = i18n.T("Three.js 脚本")
+							}
+						}
 						switch n.Role {
 						case whiteboard.AIImage:
 							ph = i18n.T("描述画面或输入提示词")
@@ -1106,7 +1116,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						}
 						// Match the reserved area, including the text area's native minimum.
 						ui.Box(c.Key("ai-inline-field-" + id)).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Shrink(0).Children(func() {
-							el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).Fill().MinHeight(0).Disabled(disabled).Label(i18n.T("指令"))
+							el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).Fill().MinHeight(0).Disabled(disabled).Label(label)
 							if el.Hovered() {
 								s.hoverTextArea = true
 							}
@@ -1190,7 +1200,7 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		// A deliberate image run requests a new variation, even with the
 		// same prompt. Whole-workflow runs still use the input cache.
 		role := b.aiNode(b.Scene.ElementByID(id)).Role
-		force := (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || role == whiteboard.AI3D || role == whiteboard.AIBob3D)
+		force := (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || role == whiteboard.AI3D || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D)
 		b.RunAI([]string{id}, false, force, o)
 	}
 }
@@ -1203,6 +1213,10 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 		if n.Connection != "comfyui-3d" {
 			ui.Text(c, i18n.T("云端生成可能计费")).FontSize(11.5).TextColor(boardChromeFor(o.Theme).muted)
 		}
+		return
+	}
+	if n.Role == whiteboard.AIThree3D {
+		b.aiThreeFields(c, o, id, n, disabled, true)
 		return
 	}
 	if n.Role == whiteboard.AIBob3D {

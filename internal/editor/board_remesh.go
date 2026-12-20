@@ -2,6 +2,7 @@ package editor
 
 import (
 	"errors"
+	"fmt"
 	"path"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -62,6 +63,10 @@ func aiModel3DInput(snap *whiteboard.Scene, from string, upstream func(string) *
 // face budget and features in the parameters column, surface shaping in the
 // details column. Stored zero values keep following the program's defaults.
 func (b *Board) aiRemeshFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled, details bool) {
+	if n.Model == "openclare" {
+		b.aiOpenClareFields(c, o, id, n, disabled, details)
+		return
+	}
 	p := n.Params.Remesh
 	v, err := p.Values()
 	if err != nil {
@@ -82,7 +87,7 @@ func (b *Board) aiRemeshFields(c *ui.Context, o BoardOptions, id string, n *whit
 	_, height := c.Size()
 	field := func(key, label, hint string, value float64, r model3d.RemeshRange, step float64, fn func(float64)) {
 		if height >= 600 {
-			ui.Column(c.Key("remesh-grp-" + key)).WidthPercent(100).Gap(4).Children(func() {
+			ui.Column(c.Key("remesh-grp-" + key)).WidthPercent(100).Shrink(0).Gap(4).Children(func() {
 				aiParamNumber(c, "remesh-"+key, label, value, r.Min, r.Max, step, disabled, fn)
 				if height >= 760 {
 					ui.Text(c, i18n.T(hint)).FontSize(11.5).TextColor(muted)
@@ -124,6 +129,21 @@ func (b *Board) aiRemeshFields(c *ui.Context, o BoardOptions, id string, n *whit
 // aiRemeshInline keeps the face budget, the control changed most often, on
 // the card; the rest are in the node's full settings.
 func (b *Board) aiRemeshInline(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+	if n.Model == "openclare" {
+		values, _ := n.Params.OpenClare.Values()
+		if values.SizeRange {
+			ui.Text(c, i18n.T("边长范围")).FontSize(11.5).TextColor(boardChromeFor(o.Theme).muted)
+			ui.Text(c, fmt.Sprintf("%g – %g", values.Smallest, values.Largest)).FontSize(12).SingleLine()
+			return
+		}
+		count := float64(values.Target)
+		ui.Text(c, i18n.T("目标面数")).FontSize(11.5).TextColor(boardChromeFor(o.Theme).muted).Shrink(0)
+		ui.NumberInput(c.Key("inline-openclare-"+id), &count, 1, 1000000, 100).Grow(1).MinWidth(0).Height(26).Disabled(disabled).Label(i18n.T("目标面数"))
+		if count != float64(values.Target) && !disabled {
+			b.updateAINode(o, id, func(node *whiteboard.AINode) { node.Params.OpenClare.Target = int(count) })
+		}
+		return
+	}
 	v, err := n.Params.Remesh.Values()
 	if err != nil {
 		v, _ = model3d.RemeshOptions{}.Values()

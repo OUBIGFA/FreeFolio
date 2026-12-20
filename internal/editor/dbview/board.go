@@ -568,8 +568,8 @@ func renderBoardCard(
 			Position:     true,
 			Colors:       true,
 			ExitDuration: 150 * time.Millisecond,
-			Enter:        &ui.Motion{Y: -6, Scale: 0.97, Opacity: 0.78},
-			Exit:         &ui.Motion{Scale: 0.95, Opacity: 0},
+			Enter:        &ui.Motion{Y: -6, Opacity: 0.78},
+			Exit:         &ui.Motion{Opacity: 0},
 		})
 
 	st.BoardDrag.curCards = append(st.BoardDrag.curCards, boardCardFrame{
@@ -1001,7 +1001,7 @@ func renderAddBoardGroupSlot(
 		Border(1, pal.Accent).Gap(12).Shrink(0).
 		Transition(ui.ElementTransition{
 			Animation: &dbSpringSnappy,
-			Enter:     &ui.Motion{Scale: 0.96, Opacity: 0},
+			Enter:     &ui.Motion{Opacity: 0},
 		}).Children(func() {
 		in := chrome.TextInput(c.Key("board-new-grp-in"), &st.NewGroupName).
 			Placeholder(i18n.T("分组名称…")).Label(i18n.T("分组名称")).

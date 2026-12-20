@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
@@ -22,9 +23,9 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	if t.Dark {
 		return boardChrome{
 			dark:         true,
-			surface:      ui.Hex("#161618"),
+			surface:      chrome.Surface(t.Dark),
 			surfaceMuted: ui.Hex("#232326"),
-			border:       ui.Hex("#29292F"),
+			border:       t.Border,
 			divider:      t.Text.Alpha(0.08),
 			hover:        t.SurfaceHover,
 			activeBg:     t.Accent.Alpha(0.20),
@@ -39,9 +40,9 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	// paper's gray surface.
 	return boardChrome{
 		dark:         false,
-		surface:      ui.Hex("#FFFFFF"),
+		surface:      chrome.Surface(t.Dark),
 		surfaceMuted: ui.Hex("#F2F2F5"),
-		border:       ui.Hex("#DCDCE3"),
+		border:       t.Border,
 		divider:      t.Text.Alpha(0.08),
 		hover:        t.SurfaceHover,
 		activeBg:     t.Accent.Alpha(0.14),
@@ -54,7 +55,7 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 }
 
 func boardSurface(el ui.Element, st boardChrome) ui.Element {
-	return el.Background(st.surface).Border(1, st.border).Radius(8)
+	return el.Background(st.surface).Border(1, st.border).Radius(8).NoShadow()
 }
 
 func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.Rect, st boardChrome) ui.Element {
@@ -234,7 +235,7 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 	return aiNodeColors{
 		accent:      accent,
 		accentSoft:  accent.Alpha(0.10),
-		cardBg:      ui.Hex("#FFFFFF"),
+		cardBg:      chrome.Surface(dark),
 		mediaBg:     ui.Hex("#F2F2F5"),
 		divider:     ui.Hex("#EBEBEB"),
 		border:      ui.Hex("#DCDCE3"),

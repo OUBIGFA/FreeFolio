@@ -37,7 +37,7 @@ func downloadFile(ctx context.Context, target, source string, size int64, digest
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, err := verifyPackFile(filepath.Dir(target), PackFile{RelPath: filepath.Base(target), Size: size, SHA: digest}); err == nil {
+	if _, err := verifyExactFile(filepath.Dir(target), PackFile{RelPath: filepath.Base(target), Size: size, SHA: digest}); err == nil {
 		gate.received.Store(size)
 		partialGate.received.Store(size)
 		if progress != nil {
@@ -73,7 +73,7 @@ func downloadFile(ctx context.Context, target, source string, size int64, digest
 		}
 		offset = 0
 	}
-	hash := sha256.New()
+	hash := resourceHash(digest)
 	if offset > 0 {
 		if _, err = io.CopyN(hash, f, offset); err != nil {
 			return err
@@ -153,7 +153,7 @@ func downloadFile(ctx context.Context, target, source string, size int64, digest
 		if err = f.Truncate(0); err != nil {
 			return err
 		}
-		return fmt.Errorf("SHA-256 mismatch: %s", filepath.Base(target))
+		return fmt.Errorf("SHA-%d mismatch: %s", hash.Size()*8, filepath.Base(target))
 	}
 	if err = ctx.Err(); err != nil {
 		return err

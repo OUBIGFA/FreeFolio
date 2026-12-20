@@ -81,6 +81,17 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 		for i := range out {
 			out[i] = wa.boardModelAvailability(out[i])
 		}
+		if role == whiteboard.AIThree3D {
+			pack, supported := localresource.ThreePack()
+			for index := range out {
+				if !supported {
+					out[index].Unavailable = i18n.T("此平台暂不支持 Three.js 建模")
+				} else if !wa.host.optionalResources().installed[pack.ID] {
+					out[index].NeedsDownload = true
+					out[index].Unavailable = i18n.T("请在设置的可选资源中下载 Three.js")
+				}
+			}
+		}
 		if role == whiteboard.AIBob3D {
 			root := wa.host.optionalResources().resourceDirectory()
 			supported, ready := bobEngineInstalled(root, wa.host.optionalResources().installed)
@@ -144,7 +155,10 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 		return out
 	}
 	if role == whiteboard.AIRetopo {
-		return []editor.BoardAIModel{{Connection: "local-remesh", Model: "autoremesher", Name: "AutoRemesher"}}
+		return []editor.BoardAIModel{
+			{Connection: "local-remesh", Model: "autoremesher", Name: "AutoRemesher", Local: true},
+			{Connection: "local-remesh", Model: "openclare", Name: "openclare", Local: true},
+		}
 	}
 	if role == whiteboard.AIUpscale {
 		for _, model := range localresource.UpscaleModels {
@@ -218,7 +232,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			// A gateway's image and video models may use its media protocol.
 			protocol := c.ProtocolFor(m.ID)
 			switch role {
-			case whiteboard.AIText, whiteboard.AIBob3D:
+			case whiteboard.AIText, whiteboard.AIBob3D, whiteboard.AIThree3D:
 				ok = !c.GenerationOnly(m.ID)
 			case whiteboard.AIImage:
 				ok = agent.SupportsMedia(protocol, c.Vendor, m.Capabilities, agent.MediaImage)
@@ -231,7 +245,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				item := editor.BoardAIModel{Connection: c.ID, ConnectionName: c.Name, Model: m.ID, Name: m.Name}
 				// Ollama can also point to a remote host; only a loopback
 				// Ollama connection identifies a model on this computer.
-				if role == whiteboard.AIText || role == whiteboard.AIBob3D {
+				if role == whiteboard.AIText || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D {
 					item.TextControls = agent.NodeParameters(c.Protocol, c.Vendor, m.Capabilities, c.Parameters)
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
@@ -250,6 +264,9 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			out = append(out, preset.Model)
 		}
 	}
+	if role == whiteboard.AIThree3D {
+		out = append(out, editor.BoardAIModel{Connection: "local-threejs", ConnectionName: "Three.js", Model: "threejs", Name: i18n.T("仅运行脚本（本机）"), Local: true})
+	}
 	if role == whiteboard.AIBob3D {
 		out = append(out, editor.BoardAIModel{
 			Connection:     "local-bob",
@@ -262,10 +279,15 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 	return out
 }
 
-// boardAIDefault is the model the role last used, while it still exists,
-// else the first that can run it. OneBot's choices play no part.
 func (wa *whiteboardAIFeature) boardAIDefault(role whiteboard.AIRole) editor.BoardAIModel {
 	models := wa.boardAIModels(role)
+	if role == whiteboard.AIThree3D || role == whiteboard.AIBob3D {
+		for _, entry := range models {
+			if entry.Connection == "local-threejs" || entry.Connection == "local-bob" {
+				return entry
+			}
+		}
+	}
 	if ref, ok := wa.host.preferences().AI.Whiteboard[string(role)]; ok {
 		for _, m := range models {
 			if m.Connection == ref.Connection && m.Model == ref.Model && !m.NeedsDownload && m.Unavailable == "" {
@@ -336,9 +358,10 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 	}, Models: wa.boardAIModels, Unavailable: wa.boardRoleUnavailable, Presets: wa.boardEnhancementPresets, Default: wa.boardAIDefault, Remember: wa.rememberBoardAIModel, ReadFile: read}
 	ai.Open3D = func(rel string) { wa.host.modelWindows().open(rel, func() ([]byte, error) { return read(rel) }) }
 	ai.Save3D = func(rel string) { wa.save3DAsset(rel, read) }
-	ai.SaveBobScript = func(name, script string) { wa.saveBobScript(name, script) }
-	ai.Import3D = func() { wa.pickBoard3D(d, "") }
-	ai.Replace3D = func(nodeID string) { wa.pickBoard3D(d, nodeID) }
+	ai.SaveModelScript = wa.saveModelScript
+	ai.ImportModelScript = wa.importModelScript
+	ai.Import3D = func(at whiteboard.Point) { wa.pickBoard3D(d, "", at) }
+	ai.Replace3D = func(nodeID string) { wa.pickBoard3D(d, nodeID, whiteboard.Point{}) }
 	ai.PickReferenceAudio = func(nodeID string) { wa.pickReferenceAudio(d, nodeID) }
 	wa.wireVoices(d, ai)
 	ai.CopySVG = func(rel string, done func(string, error)) { wa.copySVG(d, rel, read, done) }
@@ -433,7 +456,11 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 		for _, img := range job.Images {
 			msg.Parts = append(msg.Parts, agent.ContentPart{Type: "image", MIME: img.MIME, Data: "data:" + img.MIME + ";base64," + base64.StdEncoding.EncodeToString(img.Data), Name: img.Label})
 		}
-		ag := &agent.Agent{Provider: provider, System: boardAISystem, Retries: 2}
+		system := boardAISystem
+		if job.Node.Role == whiteboard.AIThree3D {
+			system = threeModelSystem
+		}
+		ag := &agent.Agent{Provider: provider, System: system, Retries: 2}
 		added, err := ag.Run(ctx, []agent.Message{msg}, func(e agent.Event) {
 			if e.Kind == agent.TextDelta {
 				delta(e.Text)
@@ -453,6 +480,9 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	r.Media = func(ctx context.Context, job editor.BoardAIJob, progress func(string)) ([]editor.BoardAIMedia, error) {
 		if job.Node.Role == whiteboard.AI3D {
 			return wa.generate3D(ctx, d, job, progress, find, comfyMgr, comfyCfg)
+		}
+		if job.Node.Role == whiteboard.AIThree3D {
+			return wa.runThree3D(ctx, d, job, progress, r, resourceDir)
 		}
 		if job.Node.Role == whiteboard.AIBob3D {
 			return wa.runBob3D(ctx, d, job, progress, find, providerFor, resourceDir)

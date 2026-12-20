@@ -237,8 +237,8 @@ func renderFormFillCard(
 					Animation:    &dbSpringSnappy,
 					Colors:       true,
 					ExitDuration: 120 * time.Millisecond,
-					Enter:        &ui.Motion{Y: -6, Scale: 0.98, Opacity: 0},
-					Exit:         &ui.Motion{Y: -4, Scale: 0.98, Opacity: 0},
+					Enter:        &ui.Motion{Y: -6, Opacity: 0},
+					Exit:         &ui.Motion{Y: -4, Opacity: 0},
 				}).Children(func() {
 				ui.Icon(c, iconCheck).FontSize(14).TextColor(okFg)
 				ui.Text(c, fmt.Sprintf(i18n.T("已提交「%s」"), st.FormSubmittedTitle)).

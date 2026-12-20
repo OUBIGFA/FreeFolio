@@ -2,7 +2,6 @@ package localresource
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -271,6 +270,17 @@ var ComfyPacks = append([]ResourcePack{
 	},
 }, append(append(append(append(enhancementPacks, qwenAdapterPacks...), mediaPacks...), append(append(zImagePacks, designPacks...), mossPack, svgPack)...), model3DPacks...)...)
 
+func AllPacks() []ResourcePack {
+	packs := append(append([]ResourcePack(nil), ComfyPacks...), ASRModels...)
+	if three, supported := ThreePack(); supported {
+		packs = append(packs, three)
+	}
+	if engine, supported := OpenClarePack(); supported {
+		packs = append(packs, engine)
+	}
+	return packs
+}
+
 // ComfyPack returns the resource pack matching id.
 func ComfyPack(id string) (ResourcePack, bool) {
 	for _, p := range ComfyPacks {
@@ -340,6 +350,10 @@ func resolvePackFilePath(root, rel string) (string, error) {
 }
 
 func verifyPackFile(root string, pf PackFile) (string, error) {
+	return verifyExactFile(root, activeVersion(root, pf).PackFile)
+}
+
+func verifyExactFile(root string, pf PackFile) (string, error) {
 	target, err := resolvePackFilePath(root, pf.RelPath)
 	if err != nil {
 		return "", err
@@ -359,13 +373,13 @@ func verifyPackFile(root string, pf PackFile) (string, error) {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := resourceHash(pf.SHA)
 	n, err := io.Copy(h, io.LimitReader(f, pf.Size+1))
 	if err != nil {
 		return "", err
 	}
 	if n != pf.Size || fmt.Sprintf("%x", h.Sum(nil)) != pf.SHA {
-		return "", fmt.Errorf("SHA-256 mismatch: %s", pf.RelPath)
+		return "", fmt.Errorf("SHA-%d mismatch: %s", h.Size()*8, pf.RelPath)
 	}
 	return target, nil
 }
@@ -376,6 +390,7 @@ func PackPresent(root string, pack ResourcePack) bool {
 		return false
 	}
 	for _, pf := range pack.ResourceFiles() {
+		pf = activeVersion(root, pf).PackFile
 		target, err := resolvePackFilePath(root, pf.RelPath)
 		if err != nil {
 			return false
@@ -391,13 +406,7 @@ func PackPresent(root string, pack ResourcePack) bool {
 // InstallPack downloads any missing verified files in pack into root/comfyui/...
 // Verified files are skipped and interrupted weight files resume by byte range.
 func InstallPack(ctx context.Context, root string, pack ResourcePack, progress func(done, total int64)) error {
-	client := &http.Client{Timeout: 2 * time.Hour, CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if req.URL.Scheme != "https" || req.URL.User != nil || len(via) >= 10 {
-			return errors.New("unsafe resource redirect")
-		}
-		return nil
-	}}
-	return installPack(ctx, root, pack, client, progress)
+	return installPack(ctx, root, ActivePack(root, pack), resourceHTTPClient(2*time.Hour), progress)
 }
 
 func installPack(ctx context.Context, root string, pack ResourcePack, client *http.Client, progress func(done, total int64)) error {
@@ -443,12 +452,12 @@ func RemovePack(root string, pack ResourcePack, trash func(string) error) error 
 		// SeedVR2 variants share a VAE; removing one must leave the other
 		// installed variant usable. A standalone LoRA never owns its base.
 		shared := false
-		for _, other := range append(append([]ResourcePack(nil), ComfyPacks...), ASRModels...) {
+		for _, other := range AllPacks() {
 			if other.ID == pack.ID || !PackPresent(root, other) {
 				continue
 			}
 			for _, f := range other.ResourceFiles() {
-				if f.RelPath == pf.RelPath && f.SHA == pf.SHA {
+				if f.RelPath == pf.RelPath && activeVersion(root, f).SHA == activeVersion(root, pf).SHA {
 					shared = true
 				}
 			}

@@ -2,7 +2,6 @@ package localresource
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -49,6 +48,8 @@ func CollectMigratableFiles(root string) ([]MigrationItem, int64, bool) {
 	var candidates []MigrationItem
 	seen := map[string]bool{}
 	addCandidate := func(rel string, size int64, sha string, comfy bool) {
+		file := activeVersion(root, PackFile{RelPath: rel, Size: size, SHA: sha})
+		rel, size, sha = file.RelPath, file.Size, file.SHA
 		rel = filepath.FromSlash(strings.TrimSpace(rel))
 		if rel == "" || !filepath.IsLocal(rel) || seen[rel] {
 			return
@@ -73,10 +74,16 @@ func CollectMigratableFiles(root string) ([]MigrationItem, int64, bool) {
 	if rm, ok := RemeshRuntime(); ok {
 		addCandidate(rm.File, rm.Size, rm.SHA, false)
 	}
+	if viewer, ok := F3DRuntime(); ok {
+		addCandidate(viewer.File, viewer.Size, viewer.SHA, false)
+	}
+	if bob, ok := BobRuntime(); ok {
+		addCandidate(bob.File, bob.Size, bob.SHA, false)
+	}
 	if rt, ok := ASRRuntime(); ok {
 		addCandidate(rt.File, rt.Size, rt.SHA, false)
 	}
-	for _, pack := range append(append([]ResourcePack(nil), ComfyPacks...), ASRModels...) {
+	for _, pack := range AllPacks() {
 		for _, pf := range pack.ResourceFiles() {
 			addCandidate(pf.RelPath, pf.Size, pf.SHA, strings.HasPrefix(pf.RelPath, "comfyui/"))
 		}
@@ -202,7 +209,7 @@ func migrateItems(ctx context.Context, fromDir, toDir string, items []MigrationI
 }
 
 func filesMatchSHA(src, dst string, size int64, expectedSHA string) (bool, error) {
-	dstSHA, err := fileSHA256(dst, size)
+	dstSHA, err := fileDigest(dst, size, expectedSHA)
 	if err != nil {
 		return false, err
 	}
@@ -210,13 +217,13 @@ func filesMatchSHA(src, dst string, size int64, expectedSHA string) (bool, error
 		if dstSHA != expectedSHA {
 			return false, nil
 		}
-		srcSHA, err := fileSHA256(src, size)
+		srcSHA, err := fileDigest(src, size, expectedSHA)
 		if err != nil {
 			return false, err
 		}
 		return srcSHA == expectedSHA, nil
 	}
-	srcSHA, err := fileSHA256(src, size)
+	srcSHA, err := fileDigest(src, size, expectedSHA)
 	if err != nil {
 		return false, err
 	}
@@ -224,12 +231,16 @@ func filesMatchSHA(src, dst string, size int64, expectedSHA string) (bool, error
 }
 
 func fileSHA256(path string, size int64) (string, error) {
+	return fileDigest(path, size, "")
+}
+
+func fileDigest(path string, size int64, expectedSHA string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := resourceHash(expectedSHA)
 	n, err := io.Copy(h, io.LimitReader(f, size+1))
 	if err != nil {
 		return "", err
@@ -261,7 +272,7 @@ func moveFileCopy(ctx context.Context, src, dst string, size int64, expectedSHA 
 		}
 	}()
 
-	hash := sha256.New()
+	hash := resourceHash(expectedSHA)
 	buf := make([]byte, 256*1024)
 	var copied int64
 	for {
@@ -293,7 +304,7 @@ func moveFileCopy(ctx context.Context, src, dst string, size int64, expectedSHA 
 		return fmt.Errorf("unexpected resource size: %s", filepath.Base(src))
 	}
 	if expectedSHA != "" && fmt.Sprintf("%x", hash.Sum(nil)) != expectedSHA {
-		return fmt.Errorf("SHA-256 mismatch: %s", filepath.Base(src))
+		return fmt.Errorf("SHA-%d mismatch: %s", hash.Size()*8, filepath.Base(src))
 	}
 	if err := ctx.Err(); err != nil {
 		return err

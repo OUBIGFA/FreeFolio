@@ -1,0 +1,127 @@
+{
+  "reviewed": "2026-12-20",
+  "resources": [
+    {
+      "program": "Deno",
+      "source": "https://github.com/denoland/deno",
+      "release": "v2.9.9",
+      "revision": "2dd4b99cebf52880ce1a8549fb4bdb2b5850335f",
+      "license": "MIT",
+      "licenseURL": "https://github.com/denoland/deno/blob/v2.9.9/LICENSE.md",
+      "bundled": false,
+      "files": [
+        {
+          "platform": "darwin/arm64",
+          "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-apple-darwin.zip",
+          "bytes": 39730351,
+          "sha256": "09a92f9c78ae8f6215631156dd5585f038aa81f9e20d185d6f8a7dcfe925e17f"
+        },
+        {
+          "platform": "windows/arm64",
+          "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-pc-windows-msvc.zip",
+          "bytes": 42111634,
+          "sha256": "ff26a561821d20dde72a982a69d5db2dfc70cec75abdfdf620666f4f076d9d41"
+        },
+        {
+          "platform": "linux/arm64",
+          "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-aarch64-unknown-linux-gnu.zip",
+          "bytes": 40977444,
+          "sha256": "038787cef2029b4c8260abfea17bbfd7b7af2d62e023d4d629d0006848c36df1"
+        },
+        {
+          "platform": "darwin/amd64",
+          "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-apple-darwin.zip",
+          "bytes": 44261942,
+          "sha256": "a9b39ef1fb1839eb3a5c37573f3967ce43be4ea0cc0592cacec7a924b2f9e6cb"
+        },
+        {
+          "platform": "windows/amd64",
+          "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-pc-windows-msvc.zip",
+          "bytes": 44360302,
+          "sha256": "efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade"
+        },
+        {
+          "platform": "linux/amd64",
+          "url": "https://github.com/denoland/deno/releases/download/v2.9.9/deno-x86_64-unknown-linux-gnu.zip",
+          "bytes": 43134427,
+          "sha256": "96d071a7efe3104f3aab665ea4cfd7be8268a9b0e1ecdb4648b0108da91dd909"
+        }
+      ]
+    },
+    {
+      "program": "F3D",
+      "source": "https://github.com/f3d-app/f3d",
+      "release": "v4.0.1",
+      "revision": "2770a5b90e89ea6939501810c8410386cc3f4fff",
+      "license": "BSD-3-Clause",
+      "licenseURL": "https://github.com/f3d-app/f3d/blob/v4.0.1/LICENSE.md",
+      "bundled": false,
+      "files": [
+        {
+          "platform": "linux/amd64",
+          "url": "https://github.com/f3d-app/f3d/releases/download/v4.0.1/F3D-4.0.1-Linux-x86_64-raytracing.tar.gz",
+          "bytes": 183989914,
+          "sha256": "c25b3ad6a4b9527fadeb0a1aec66baf608a40dbf6bf5666ea85fc6f1b2bfbf95"
+        },
+        {
+          "platform": "windows/amd64",
+          "url": "https://github.com/f3d-app/f3d/releases/download/v4.0.1/F3D-4.0.1-Windows-x86_64-raytracing.zip",
+          "bytes": 110967948,
+          "sha256": "8df790b42a67904d887f728f974b10fb1a9329967f9467019000c06172e99daf"
+        }
+      ]
+    },
+    {
+      "program": "openclare",
+      "source": "https://github.com/marcgardent/openclare",
+      "release": "v0.44.2",
+      "revision": "1cb48a0b5b53d8860a736df17ed5f8ab04ea4909",
+      "license": "GPL-3.0-or-later",
+      "licenseURL": "https://github.com/marcgardent/openclare/blob/v0.44.2/LICENSE",
+      "bundled": false,
+      "files": [
+        {
+          "platform": "linux/amd64",
+          "url": "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-linux-x64.tar.gz",
+          "bytes": 2296260,
+          "sha256": "c59fa23def688a10f243df4e1cb656add096ddee1b177700f36fe1014dcb9478"
+        },
+        {
+          "platform": "darwin/arm64",
+          "url": "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-macos-arm64.tar.gz",
+          "bytes": 1750368,
+          "sha256": "e4bc3ad1cf1f14d103b5b5dcd460463d226afe9695d619b120656aa8b7e21a63"
+        },
+        {
+          "platform": "darwin/amd64",
+          "url": "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-macos-x64.tar.gz",
+          "bytes": 2176035,
+          "sha256": "77071cf7f01e5132afcc296e071b9f02e8b40f5fb58867f1bc14bd20b3d94685"
+        },
+        {
+          "platform": "windows/amd64",
+          "url": "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-windows-x64.tar.gz",
+          "bytes": 2313067,
+          "sha256": "7434e007d02300eb8797a810bedffc2eeed324a1517fc820b46a93b1a554ec86"
+        }
+      ]
+    },
+    {
+      "program": "Three.js",
+      "source": "https://github.com/mrdoob/three.js",
+      "release": "r187",
+      "revision": "7e89746a687bb88271253698fa108b1dd59825d0",
+      "license": "MIT",
+      "licenseURL": "https://github.com/mrdoob/three.js/blob/r187/LICENSE",
+      "bundled": false,
+      "files": [
+        {
+          "platform": "all",
+          "url": "https://registry.npmjs.org/three/-/three-0.187.0.tgz",
+          "bytes": 4795351,
+          "sha256": "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728"
+        }
+      ]
+    }
+  ]
+}

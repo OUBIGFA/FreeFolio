@@ -62,8 +62,9 @@ type aiSlotSpec struct {
 var aiSlotSpecs = map[AIRole][]aiSlotSpec{
 	AI3D:           {{"prompt", "提示词", AITypeString, false, true}, {"image", "输入图片", AITypeImage, false, false}},
 	AIBob3D:        {{"prompt", "建模说明", AITypeString, false, true}, {"text", "参考文本", AITypeString, true, false}, {"image", "参考图", AITypeImage, true, false}, {"model3d", "参考 3D", AIType3D, false, false}},
+	AIThree3D:      {{"prompt", "建模说明", AITypeString, false, true}, {"text", "参考文本", AITypeString, true, false}, {"image", "参考图", AITypeImage, true, false}, {"model3d", "参考 3D", AIType3D, false, false}},
 	AISVG:          {{"image", "输入图片", AITypeImage, false, false}},
-	AIRetopo:       {{"model3d", "3D 模型", AIType3D, false, false}},
+	AIRetopo:       {{"model3d", "3D 模型", AIType3D, false, false}, {"guides", "拓扑约束", AITypeString, false, false}},
 	AILoRA:         {{"model", "模型", AITypeModel, false, false}},
 	AICutout:       {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "抠图说明", AITypeString, false, true}},
 	AIUpscale:      {{"image", "输入图片", AITypeImage, false, false}},
@@ -94,7 +95,7 @@ func (n *AINode) AcceptsPrompt() bool {
 		return n.Connection == "comfyui-rmbg3" || n.Connection == "comfyui-sa2va"
 	case AIReframe:
 		return n.Params.ReframeMode == "" || n.Params.ReframeMode == "ai"
-	case AIPrompt, AIText, AIPromptRefine, AIImage, AIOutpaint, AIEnhance, AILayers, AIVideo, AIAudio, AIBob3D:
+	case AIPrompt, AIText, AIPromptRefine, AIImage, AIOutpaint, AIEnhance, AILayers, AIVideo, AIAudio, AIBob3D, AIThree3D:
 		return true
 	}
 	return false
@@ -104,7 +105,7 @@ func (n *AINode) AcceptsPrompt() bool {
 // result is not passed on.
 func AIOutputType(role AIRole) string {
 	switch role {
-	case AI3D, AIBob3D, AI3DInput, AIRetopo:
+	case AI3D, AIBob3D, AIThree3D, AI3DInput, AIRetopo:
 		return AIType3D
 	case AIModel, AILoRA:
 		return AITypeModel
@@ -155,7 +156,7 @@ func AISlots(n *AINode) []AISlot {
 		if sp.typ == AITypeModel && n.Role != AILoRA && n.Connection != "" && n.Connection != "comfyui-zimage" && n.Connection != "comfyui-qwen-image" && n.LinkAt("model") == "" {
 			continue
 		}
-		disabled := n.Role == AI3D && sp.group == "image" && n.Connection != "comfyui-3d" && n.Params.Geometry.Input != "image" || n.Role == AIAudio && sp.group == "reference" && n.Connection != "local-moss" || n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && sp.typ == AITypeImage || n.Connection == "comfyui-ming" && sp.group == "mask")
+		disabled := n.Role == AIRetopo && sp.group == "guides" && n.Model != "openclare" || n.Role == AI3D && sp.group == "image" && n.Connection != "comfyui-3d" && n.Params.Geometry.Input != "image" || n.Role == AIAudio && sp.group == "reference" && n.Connection != "local-moss" || n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && sp.typ == AITypeImage || n.Connection == "comfyui-ming" && sp.group == "mask")
 		if !sp.list {
 			out = append(out, AISlot{Name: sp.group, Group: sp.group, Label: sp.label, Type: sp.typ, Widget: sp.widget, Disabled: disabled})
 			continue

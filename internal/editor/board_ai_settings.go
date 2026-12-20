@@ -52,6 +52,9 @@ func aiSettingsContextNote(n *whiteboard.AINode) string {
 	case whiteboard.AISVG:
 		return i18n.T("连接一张图片，生成完整 SVG 附件")
 	case whiteboard.AIRetopo:
+		if n.Model == "openclare" {
+			return i18n.T("使用 openclare 在本机重拓扑，另存 OBJ，不修改输入模型")
+		}
 		return i18n.T("连接 3D 节点的结果，在本机用 CPU 转换为四边面 OBJ") + " · " + i18n.T("支持 GLB、OBJ 和 STL；结果不含 UV 与贴图")
 	}
 	return ""
@@ -63,7 +66,7 @@ func aiHasContentEditor(n *whiteboard.AINode) bool {
 	switch n.Role {
 	case whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIConcat, whiteboard.AI3DInput,
 		whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers,
-		whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIBob3D:
+		whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIBob3D, whiteboard.AIThree3D:
 		return true
 	case whiteboard.AI3D:
 		return n.Connection != "comfyui-3d"
@@ -93,7 +96,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	hasInputsCol := len(inputs) > 3
 	winW, winH := c.Size()
 	resultColumn := n.Output() != nil && !simple
-	if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIRetopo) && (winH < 600 || winW < 1000) {
+	if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIRetopo) && (winH < 600 || winW < 1000) {
 		resultColumn = false
 	}
 
@@ -143,7 +146,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		pad, colGap, sectionGap = 12, 12, 12
 	}
 	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
-		popup.Width(width).Radius(10).Background(ins.shellBg).Border(1, st.border).Clip()
+		popup.Width(width).NoShadow().Radius(10).Background(ins.shellBg).Border(1, st.border).Clip()
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
 			ui.Row(c.Key("settings-heading")).WidthPercent(100).Padding(8, pad, 0, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 				drag("settings-drag", func() {
@@ -154,7 +157,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					ui.Box(c).Width(1).Height(14).Background(st.divider).Shrink(0)
 					// Quiet inline node name input: transparent at rest, framed on hover/focus.
 					nameW := float32(160)
-					if width < 560 {
+					if width < 720 {
 						nameW = 108
 					}
 					nameWrap := ui.Row(c.Key("identity-name")).Width(nameW).Height(28).Radius(8).Padding(0, 8).AlignItems(ui.Center).Shrink(0)
@@ -229,7 +232,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 								h = 28
 							}
 							ui.Row(c.Key("identity-model")).WidthPercent(100).Gap(12).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, i18n.T("模型")).FontSize(12.5).FontWeight(500).TextColor(st.muted).Shrink(0)
+								ui.Text(c, i18n.T(aiSourceLabel(n.Role))).FontSize(12.5).FontWeight(500).TextColor(st.muted).Shrink(0)
 								ui.Row(c.Key("identity-model-select")).Grow(1).MinWidth(0).Children(func() {
 									b.aiModelSelect(c, o, id, n, "board-ai-model", disabled, h)
 								})
@@ -291,7 +294,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						})
 					}
 				})
-				if !resultColumn && !((n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D) && winH < 600) {
+				if !resultColumn && !((n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D) && winH < 600) {
 					if n.Output() != nil || n.Role == whiteboard.AIImageInput {
 						aiSettingsCard(c, o.Theme, "settings-result-inline", func() {
 							b.aiOutputActions(c, o, id, n)

@@ -740,7 +740,7 @@ func (ob *qaState) qaReasoning(c *ui.Context, turn *qaTurn) {
 				rot = 90
 			}
 			ui.Box(c.Key("chev")).Size(16, 16).Center().Shrink(0).
-				AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+				AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 				ui.Icon(c, iconChevronRight).FontSize(12).TextColor(t.TextMuted)
 			})
 		})
@@ -833,7 +833,7 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 				rot = 90
 			}
 			ui.Box(c.Key("chev")).Size(16, 16).Center().Shrink(0).
-				AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+				AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 				ui.Icon(c, iconChevronRight).FontSize(12).TextColor(t.TextMuted)
 			})
 		})
@@ -944,7 +944,7 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 					rot = 90
 				}
 				ui.Box(c.Key("hit-chev")).Size(14, 14).Center().Shrink(0).
-					AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+					AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 					ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
 				})
 			} else if canJump && hovered {

@@ -10,27 +10,61 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func (b *Board) aiBobContent(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	width, height := c.Size()
 	short := height < 600
 	narrow := width < 760
 	s := b.aiState()
+	three := n.Role == whiteboard.AIThree3D
+	local := localModelScript(n)
+	script := n.ModelScript()
+	setScript := func(value string) {
+		b.ai.buf.modelScript = value
+		b.updateAINode(o, id, func(node *whiteboard.AINode) { node.SetModelScript(value) })
+	}
 	var headerActions func()
-	if !narrow && strings.TrimSpace(n.Params.Bob.Script) != "" {
+	if three && strings.TrimSpace(script) == "" {
+		headerActions = func() {
+			if aiGhostAction(c, o.Theme, "three-example", "插入示例", iconCode, disabled).Clicked() {
+				setScript(model3d.ThreeExample)
+			}
+		}
+	}
+	if !narrow && strings.TrimSpace(script) != "" {
 		headerActions = func() {
 			if aiGhostAction(c, o.Theme, "bob-copy-script", "复制脚本", iconCopy, false).Clicked() {
-				b.services.WriteClipboard(n.Params.Bob.Script)
+				b.services.WriteClipboard(script)
 			}
 			if aiGhostAction(c, o.Theme, "bob-clear-script", "清空脚本", iconClose, disabled).Clicked() {
-				b.ai.buf.bobScript = ""
-				b.updateAINode(o, id, func(node *whiteboard.AINode) { node.Params.Bob.Script = "" })
+				setScript("")
 			}
 		}
 	}
 	aiCardHeader(c, o.Theme, "建模与脚本", headerActions)
-	if n.Connection == "local-bob" {
+	if o.AI != nil && o.AI.ImportModelScript != nil && strings.TrimSpace(script) == "" {
+		if aiGhostAction(c, o.Theme, "model-import", "导入脚本", iconCode, disabled).Clicked() {
+			o.AI.ImportModelScript(n.ModelScriptExt(), func(value string, err error) {
+				if err != nil {
+					b.err = err
+					return
+				}
+				element := b.Scene.ElementByID(id)
+				if element == nil || element.IsDeleted || element.Locked || b.ReadOnly || s.edit != id {
+					return
+				}
+				if current := b.aiNode(element); current != nil && current.Role == n.Role && current.ModelScript() == script {
+					setScript(value)
+				}
+			})
+		}
+	}
+	if local {
 		if !short {
-			aiHintStrip(c, o.Theme, i18n.T("仅脚本模式不调用供应商 AI，直接执行下方 Bob 脚本"))
+			if three {
+				aiHintStrip(c, o.Theme, i18n.T("在本机执行脚本，使用 scene 添加物体，使用 input 读取上游模型"))
+			} else {
+				aiHintStrip(c, o.Theme, i18n.T("仅脚本模式不调用供应商 AI，直接执行下方 Bob 脚本"))
+			}
 		}
 	} else {
 		linked := b.aiPromptSource(n)
@@ -49,14 +83,21 @@ func (b *Board) aiBobContent(c *ui.Context, o BoardOptions, id string, n *whiteb
 		}
 	}
 	scriptH := aiSettingsTextHeight(c, 118)
-	if n.Connection == "local-bob" {
+	if local {
 		scriptH = aiSettingsTextHeight(c, 180)
 	}
-	scriptArea := b.aiPanelTextArea(c, "bob-script", &b.ai.buf.bobScript, scriptH, o.Theme).Radius(8).FontSize(12).Placeholder(i18n.T("Bob .pipe 脚本：AI 运行后自动写入，也可直接手改并重跑")).Disabled(disabled).Label(i18n.T("Bob 脚本"))
-	if scriptArea.Changed() {
-		b.editAINode(o, id, func(node *whiteboard.AINode) { node.Params.Bob.Script = b.ai.buf.bobScript })
+	placeholder, label := i18n.T("Bob .pipe 脚本：AI 运行后自动写入，也可直接手改并重跑"), i18n.T("Bob 脚本")
+	if three {
+		placeholder, label = i18n.T("输入 JavaScript，或让 AI 根据建模说明生成脚本"), i18n.T("Three.js 脚本")
+		if local {
+			placeholder = i18n.T("输入 JavaScript，或插入示例后运行")
+		}
 	}
-	if !short && strings.TrimSpace(n.Params.Bob.Report) != "" {
+	scriptArea := b.aiPanelTextArea(c, "model-script", &b.ai.buf.modelScript, scriptH, o.Theme).Radius(8).FontSize(12).Placeholder(placeholder).Disabled(disabled).Label(label)
+	if scriptArea.Changed() {
+		b.editAINode(o, id, func(node *whiteboard.AINode) { node.SetModelScript(b.ai.buf.modelScript) })
+	}
+	if !three && !short && strings.TrimSpace(n.Params.Bob.Report) != "" {
 		aiHintStrip(c, o.Theme, n.Params.Bob.Report)
 	}
 }
@@ -74,11 +115,13 @@ func (b *Board) aiBobFields(c *ui.Context, o BoardOptions, id string, n *whitebo
 	}
 	if details {
 		aiCardHeader(c, o.Theme, "AI 建模策略", func() {
-			hasCustom := opts.Format != "" || opts.Scene != nil || opts.RenderMode != "" || opts.RenderSize != "" || opts.SPP != 0 || opts.Frames != 0 || opts.FPS != 0 || opts.MaxSteps != 0 || opts.VisualReview != nil || opts.IterativeEdit != nil
+			defaults, _ := model3d.NewBobOptions().Values()
+			hasCustom := err != nil || v != defaults
 			if aiGhostAction(c, o.Theme, "bob-defaults", "恢复默认参数", iconRefreshCW, disabled || !hasCustom).Clicked() {
 				set(func(p *model3d.BobOptions) {
 					savedScript, savedReport := p.Script, p.Report
-					*p = model3d.BobOptions{Script: savedScript, Report: savedReport}
+					*p = model3d.NewBobOptions()
+					p.Script, p.Report = savedScript, savedReport
 				})
 			}
 		})

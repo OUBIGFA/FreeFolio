@@ -111,6 +111,7 @@ func Runtime() (Resource, bool) {
 }
 
 func Present(root string, item Resource) bool {
+	item = ActiveResource(root, item)
 	info, err := os.Lstat(filepath.Join(root, item.File))
 	return err == nil && info.Mode().IsRegular() && info.Size() == item.Size
 }
@@ -147,6 +148,7 @@ func verified(root string, item Resource) (*os.File, error) {
 }
 
 func Remove(root string, item Resource, trash func(string) error) error {
+	item = ActiveResource(root, item)
 	file, err := verified(root, item)
 	if err != nil {
 		return err
@@ -158,13 +160,16 @@ func Remove(root string, item Resource, trash func(string) error) error {
 }
 
 func Install(ctx context.Context, root string, item Resource, progress func(int64)) error {
-	client := &http.Client{Timeout: 45 * time.Minute, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	return install(ctx, root, ActiveResource(root, item), resourceHTTPClient(45*time.Minute), progress)
+}
+
+func resourceHTTPClient(timeout time.Duration) *http.Client {
+	return &http.Client{Timeout: timeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" || req.URL.User != nil || len(via) >= 10 {
 			return errors.New("unsafe resource redirect")
 		}
 		return nil
 	}}
-	return install(ctx, root, item, client, progress)
 }
 
 type progressWriter func(int64)

@@ -53,7 +53,8 @@ const (
 	// AI3D generates a geometry or textured model attachment.
 	AI3D AIRole = "3d"
 	// AIBob3D runs Bob parametric 3D modeling and path tracing via a provider AI or script.
-	AIBob3D AIRole = "bob3d"
+	AIBob3D   AIRole = "bob3d"
+	AIThree3D AIRole = "threejs"
 	// AIRetopo converts a connected 3D model into a quad mesh locally.
 	AIRetopo AIRole = "retopo"
 	// AISVG redraws an input image as a standalone vector attachment.
@@ -82,7 +83,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIBob3D, AIRetopo}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIBob3D, AIThree3D, AIRetopo}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -93,10 +94,12 @@ const MaxAIOutputs = 30
 type AIParams struct {
 	Geometry model3d.Options `json:"geometry,omitzero"`
 	// Bob holds a Bob 3D modeling node's export, render, iteration and script controls.
-	Bob model3d.BobOptions `json:"bob,omitzero"`
+	Bob   model3d.BobOptions   `json:"bob,omitzero"`
+	Three model3d.ThreeOptions `json:"three,omitzero"`
 	// Remesh holds a quad remeshing node's AutoRemesher controls.
-	Remesh         model3d.RemeshOptions `json:"remesh,omitzero"`
-	ReferenceAudio string                `json:"referenceAudio,omitempty"`
+	Remesh         model3d.RemeshOptions    `json:"remesh,omitzero"`
+	OpenClare      model3d.OpenClareOptions `json:"openclare,omitzero"`
+	ReferenceAudio string                   `json:"referenceAudio,omitempty"`
 	// ReferenceVoice names the voice-library voice ReferenceAudio is a copy
 	// of, for display. The recording itself is hashed, so the name is left
 	// out of AIHash.
@@ -242,7 +245,7 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
-	case AI3D, AIBob3D, AI3DInput, AIRetopo:
+	case AI3D, AIBob3D, AIThree3D, AI3DInput, AIRetopo:
 		return "3d"
 	case AISVG:
 		return "svg"
@@ -355,7 +358,7 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 420, 380
 	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
 		return 380, 528
-	case AI3D, AIBob3D:
+	case AI3D, AIBob3D, AIThree3D:
 		return 380, 528
 	case AI3DInput:
 		return 360, 380
@@ -384,6 +387,9 @@ func NewAINode(role AIRole, x, y float64) *Element {
 	e.FillColor = "#ffffff"
 	e.FillStyle = FillSolid
 	n := &AINode{Role: role}
+	if role == AIBob3D {
+		n.Params.Bob = model3d.NewBobOptions()
+	}
 	if role == AIConcat {
 		n.Params.Template = "{all}"
 	}
@@ -812,6 +818,32 @@ func (s *Scene) AIPlan(targets []string, upstream bool) ([]string, map[string][]
 		}
 	}
 	return order, plan, nil
+}
+
+func (node *AINode) ModelScript() string {
+	switch node.Role {
+	case AIThree3D:
+		return node.Params.Three.Script
+	case AIBob3D:
+		return node.Params.Bob.Script
+	}
+	return ""
+}
+
+func (node *AINode) SetModelScript(script string) {
+	switch node.Role {
+	case AIThree3D:
+		node.Params.Three.Script = script
+	case AIBob3D:
+		node.Params.Bob.Script = script
+	}
+}
+
+func (node *AINode) ModelScriptExt() string {
+	if node.Role == AIThree3D {
+		return ".js"
+	}
+	return ".pipe"
 }
 
 // AIHash identifies a run's inputs: the node's settings and each input's

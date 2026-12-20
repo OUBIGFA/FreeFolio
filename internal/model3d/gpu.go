@@ -67,12 +67,15 @@ fn vs_main(in: VSIn) -> VSOut {
 @fragment
 fn fs_main(in: VSOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
 	let texel = textureSample(base_tex, base_samp, in.uv);
-	let albedo = texel * in.color * mat.base_color;
-	if (cam.params.x > 0.5) {
-		let wire = mix(albedo.rgb, vec3<f32>(0.22, 0.45, 0.90), 0.35);
-		return vec4<f32>(wire, 1.0);
+	var albedo = texel * in.color * mat.base_color;
+	if (cam.params.y == 1.0) { albedo = vec4<f32>(0.95, 0.95, 0.95, 1.0); }
+	if (cam.params.y == 2.0) { return vec4<f32>(normalize(in.normal) * 0.5 + vec3<f32>(0.5), 1.0); }
+	if (cam.params.y == 4.0) {
+		let tile = floor(in.uv * 12.0);
+		let shade_uv = select(0.30,0.85, (i32(tile.x + tile.y) & 1) == 0);
+		return vec4<f32>(shade_uv,shade_uv,shade_uv,1.0);
 	}
-	if (mat.flags.x > 0.5) {
+	if ((mat.flags.x > 0.5 && cam.params.y == 0.0) || cam.params.y == 3.0) {
 		return vec4<f32>(albedo.rgb * albedo.a, albedo.a);
 	}
 	var n = normalize(in.normal);
@@ -90,6 +93,23 @@ fn fs_main(in: VSOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f
 	let shade = 0.38 + 0.58 * ndl + 0.14 * fill + 0.06 * rim;
 	let rgb = min(albedo.rgb * shade + vec3<f32>(spec), vec3<f32>(1.0));
 	return vec4<f32>(rgb * albedo.a, albedo.a);
+}
+@fragment
+fn fs_edges(in: VSOut) -> @location(0) vec4<f32> {
+	if (cam.params.x > 0.5) {return vec4<f32>(0.22, 0.45, 0.90, 1.0);}
+	return vec4<f32>(0.12, 0.15, 0.20, 1.0);
+}
+
+@vertex
+fn vs_edges(in: VSIn) -> VSOut {
+	var out: VSOut;
+	out.clip_pos = cam.mvp * vec4<f32>(in.pos,1.0);
+	out.clip_pos.z -= 0.00002 * out.clip_pos.w;
+	out.world_pos = in.pos;
+	out.normal = in.normal;
+	out.uv = in.uv;
+	out.color = in.color;
+	return out;
 }
 `
 
@@ -283,12 +303,16 @@ func (rt *gpuRuntime) initPipelines() error {
 	}}
 
 	makePipeline := func(topology gputypes.PrimitiveTopology, samples uint32) (*wgpu.RenderPipeline, error) {
+		vertex, fragment := "vs_main", "fs_main"
+		if topology == gputypes.PrimitiveTopologyLineList {
+			vertex, fragment = "vs_edges", "fs_edges"
+		}
 		return rt.device.CreateRenderPipeline(&wgpu.RenderPipelineDescriptor{
 			Label:  "model3d-pipeline",
 			Layout: rt.pipeLayout,
 			Vertex: wgpu.VertexState{
 				Module:     shaderMod,
-				EntryPoint: "vs_main",
+				EntryPoint: vertex,
 				Buffers:    vertexBuffers,
 			},
 			Primitive: gputypes.PrimitiveState{
@@ -305,7 +329,7 @@ func (rt *gpuRuntime) initPipelines() error {
 			},
 			Fragment: &wgpu.FragmentState{
 				Module:     shaderMod,
-				EntryPoint: "fs_main",
+				EntryPoint: fragment,
 				Targets: []gputypes.ColorTargetState{{
 					Format:    gputypes.TextureFormatRGBA8Unorm,
 					WriteMask: gputypes.ColorWriteMaskAll,
@@ -917,7 +941,7 @@ func (s *Session) renderGPU(ctx context.Context, v View, dst *image.RGBA) (*imag
 	if err := s.ensureTargetsLocked(w, h); err != nil {
 		return nil, err
 	}
-	if v.Wireframe {
+	if v.Wireframe || v.Edges {
 		if err := s.ensureWireframeLocked(); err != nil {
 			return nil, err
 		}
@@ -932,6 +956,7 @@ func (s *Session) renderGPU(ctx context.Context, v View, dst *image.RGBA) (*imag
 	putFloat32(camData[68:], float32(eye.Y))
 	putFloat32(camData[72:], float32(eye.Z))
 	putFloat32(camData[76:], 1)
+	putFloat32(camData[84:], float32(v.Shading))
 	if v.Wireframe {
 		putFloat32(camData[80:], 1)
 	}
@@ -967,22 +992,28 @@ func (s *Session) renderGPU(ctx context.Context, v View, dst *image.RGBA) (*imag
 	if err != nil {
 		return nil, err
 	}
-	pipe := s.rt.solidPipe
-	if v.Wireframe {
-		pipe = s.rt.wirePipe
-	}
-	pass.SetPipeline(pipe)
-	pass.SetBindGroup(0, s.camGroup, nil)
-	for i := range s.parts {
-		gp := &s.parts[i]
-		pass.SetBindGroup(1, gp.bindGroup, nil)
-		pass.SetVertexBuffer(0, gp.vertexBuf, 0)
-		if v.Wireframe {
-			pass.SetIndexBuffer(gp.wireBuf, gputypes.IndexFormatUint32, 0)
-			pass.DrawIndexed(gputypes.DrawIndexedArgs{IndexCount: gp.wireCount, InstanceCount: 1})
-		} else {
-			pass.SetIndexBuffer(gp.indexBuf, gputypes.IndexFormatUint32, 0)
-			pass.DrawIndexed(gputypes.DrawIndexedArgs{IndexCount: gp.indexCount, InstanceCount: 1})
+	for passIndex := 0; passIndex < 2; passIndex++ {
+		lines := passIndex == 1
+		if !lines && v.Wireframe || lines && !v.Edges && !v.Wireframe {
+			continue
+		}
+		pipe := s.rt.solidPipe
+		if lines {
+			pipe = s.rt.wirePipe
+		}
+		pass.SetPipeline(pipe)
+		pass.SetBindGroup(0, s.camGroup, nil)
+		for i := range s.parts {
+			gp := &s.parts[i]
+			pass.SetBindGroup(1, gp.bindGroup, nil)
+			pass.SetVertexBuffer(0, gp.vertexBuf, 0)
+			if lines {
+				pass.SetIndexBuffer(gp.wireBuf, gputypes.IndexFormatUint32, 0)
+				pass.DrawIndexed(gputypes.DrawIndexedArgs{IndexCount: gp.wireCount, InstanceCount: 1})
+			} else {
+				pass.SetIndexBuffer(gp.indexBuf, gputypes.IndexFormatUint32, 0)
+				pass.DrawIndexed(gputypes.DrawIndexedArgs{IndexCount: gp.indexCount, InstanceCount: 1})
+			}
 		}
 	}
 	if err := pass.End(); err != nil {
@@ -1055,6 +1086,10 @@ func cameraMatrix(v View) ([16]float32, fauxgl.Vector) {
 	eye, target := cameraVectors(v)
 	aspect := float64(v.Width) / float64(v.Height)
 	proj := perspectiveRHZO(45*math.Pi/180, aspect, 0.01, 40)
+	if v.Orthographic {
+		half := v.orthoHalfHeight()
+		proj = [16]float32{0: float32(1 / (aspect * half)), 5: float32(1 / half), 10: 1 / (.01 - 40), 14: .01 / (.01 - 40), 15: 1}
+	}
 	view := lookAtRH(eye, target, fauxgl.V(0, 1, 0))
 	return mulMat4(proj, view), eye
 }

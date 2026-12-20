@@ -167,6 +167,9 @@ func (rs *resourceState) resourcesDownloading() bool {
 }
 
 func (rs *resourceState) cancelResourceDownloads() {
+	if rs.checkCancel != nil {
+		rs.checkCancel()
+	}
 	if rs.cancel != nil {
 		rs.cancel()
 	}

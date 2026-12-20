@@ -68,6 +68,7 @@ func Remesh(ctx context.Context, root string, input []byte, options model3d.Reme
 	case <-ctx.Done():
 		return RemeshResult{}, ctx.Err()
 	}
+	pkg = ActiveResource(root, pkg)
 	archive, err := verified(root, pkg)
 	if err != nil {
 		return RemeshResult{}, err

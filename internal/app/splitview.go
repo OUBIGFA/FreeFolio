@@ -355,7 +355,7 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, offset float
 	} else {
 		handle.Left(offset - 4)
 	}
-	resizeGrip(c, handle, s.vertical, held || handle.Hovered() || handle.FocusVisible(), held && s.dragSnapped)
+	resizeGrip(c, handle, s.vertical, ui.Center, held && s.dragSnapped)
 	if held {
 		pairSum := max(1, lengths[index]+lengths[index+1])
 		pct0 := int(math.Round(float64(lengths[index] * 100 / pairSum)))

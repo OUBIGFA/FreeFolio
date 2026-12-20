@@ -3,6 +3,7 @@ package editor
 import (
 	"math"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -55,7 +56,7 @@ type aiCardLayout struct {
 
 func aiRunnableRole(role whiteboard.AIRole) bool {
 	switch role {
-	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
 		return true
 	}
 	return false
@@ -106,6 +107,10 @@ func aiPromptHeightFor(n *whiteboard.AINode) float32 {
 	return aiPromptHeight
 }
 
+func localModelScript(node *whiteboard.AINode) bool {
+	return node.Role == whiteboard.AIThree3D && node.Connection == "local-threejs" || node.Role == whiteboard.AIBob3D && node.Connection == "local-bob"
+}
+
 // aiInlineShowsPrompt reports whether a default-layout card renders an
 // instruction field or disabled prompt notice. Roles without a prompt slot
 // (such as SVG conversion) omit the field altogether.
@@ -133,7 +138,7 @@ func aiInlineHasParams(n *whiteboard.AINode) bool {
 		return false
 	}
 	switch n.Role {
-	case whiteboard.AIBob3D, whiteboard.AILayers, whiteboard.AIEnhance, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIImage, whiteboard.AIVideo:
+	case whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AILayers, whiteboard.AIEnhance, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIImage, whiteboard.AIVideo:
 		return true
 	}
 	return false
@@ -157,7 +162,7 @@ func aiNodeWidgetHeight(n *whiteboard.AINode, linkedPrompt bool) float32 {
 		h += rowH
 	}
 	if aiInlineShowsPrompt(n) {
-		if !n.AcceptsPrompt() || linkedPrompt {
+		if !n.AcceptsPrompt() || linkedPrompt && !localModelScript(n) {
 			addRow(30)
 		} else {
 			addRow(aiPromptHeightFor(n))
@@ -190,7 +195,7 @@ func aiPreviewMin(role whiteboard.AIRole) float32 {
 		return 100
 	case whiteboard.AIVideo:
 		return 150
-	case whiteboard.AI3D, whiteboard.AIBob3D:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D:
 		return 196
 	case whiteboard.AI3DInput, whiteboard.AIRetopo:
 		return 220
@@ -685,7 +690,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 				selectLink()
 			}
 		}
-		button.ContextMenu(func(m *ui.Menu) {
+		chrome.ContextMenu(c, button, func(m *ui.Menu) {
 			selectLink()
 			b.contextMenu(m, o)
 		})
@@ -949,14 +954,14 @@ type aiPicker struct {
 func aiPickerRoles(pk *aiPicker) []whiteboard.AIRole {
 	var out []whiteboard.AIRole
 	if pk.from != "" {
-		for _, r := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare, whiteboard.AIRetopo} {
+		for _, r := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare, whiteboard.AIRetopo} {
 			if _, ok := whiteboard.AIFindInputByType(&whiteboard.AINode{Role: r}, pk.typ); ok {
 				out = append(out, r)
 			}
 		}
 		return out
 	}
-	for _, r := range []whiteboard.AIRole{whiteboard.AI3DInput, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
+	for _, r := range []whiteboard.AIRole{whiteboard.AI3DInput, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
 		if t := whiteboard.AIOutputType(r); t != "" && whiteboard.AIValidConnection(t, pk.typ) {
 			out = append(out, r)
 		}
@@ -973,7 +978,7 @@ func (b *Board) pickAINode(role whiteboard.AIRole, o BoardOptions) {
 		return
 	}
 	b.edit(o, func() {
-		at := b.viewCenter()
+		at := pk.at
 		e := b.newAINode(role, at, o)
 		n := b.aiNode(e)
 		if pk.from != "" {
@@ -982,6 +987,7 @@ func (b *Board) pickAINode(role whiteboard.AIRole, o BoardOptions) {
 		} else {
 			b.setAILink(pk.to, pk.slot, e.ID)
 		}
+		e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
 		if pk.portClick {
 			anchorID := pk.from
 			if anchorID == "" {
@@ -990,11 +996,7 @@ func (b *Board) pickAINode(role whiteboard.AIRole, o BoardOptions) {
 			if anchor := b.Scene.ElementByID(anchorID); anchor != nil {
 				pos := b.Scene.AIQuickSpawnPosition(anchor, pk.from != "", e.W, e.H)
 				e.X, e.Y = pos[0], pos[1]
-			} else {
-				e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
 			}
-		} else {
-			e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
 		}
 		whiteboard.Touch(e)
 		b.selectIDs([]string{e.ID})

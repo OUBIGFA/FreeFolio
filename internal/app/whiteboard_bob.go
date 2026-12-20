@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -39,16 +40,12 @@ func (eng localBobEngine) Eval(ctx context.Context, script string, scene, full b
 	return agent.BobEvalOutput{Report: res.Report, RawJSON: res.RawJSON}, nil
 }
 
-func (eng localBobEngine) RenderPreview(ctx context.Context, script string, scene bool, width, height, spp int) (agent.BobEvalOutput, error) {
-	preview := width == 0 && height == 0 && spp == 0
+func (eng localBobEngine) RenderPreview(ctx context.Context, script string, scene bool) (agent.BobEvalOutput, error) {
 	res, err := localresource.BobEval(ctx, eng.root, localresource.BobEvalRequest{
 		Script:       script,
 		Scene:        scene,
-		Preview:      preview,
+		Preview:      true,
 		RenderFormat: "png",
-		Width:        width,
-		Height:       height,
-		SPP:          spp,
 	})
 	if err != nil {
 		return agent.BobEvalOutput{}, err
@@ -65,7 +62,28 @@ func (eng localBobEngine) Inspect(ctx context.Context, data []byte, format strin
 	return localresource.BobInspect(ctx, eng.root, data, format)
 }
 
-func (wa *whiteboardAIFeature) saveBobScript(name, script string) {
+func (wa *whiteboardAIFeature) importModelScript(ext string, done func(string, error)) {
+	parent := wa.host.window()
+	if parent == nil || ext != ".js" && ext != ".pipe" {
+		return
+	}
+	wa.host.backgroundResult(func() func() {
+		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: parent, Title: i18n.T("导入脚本"), Filters: []mygo.FileFilter{{Name: ext, Extensions: []string{strings.TrimPrefix(ext, ".")}}}})
+		if err != nil {
+			return func() { done("", err) }
+		}
+		if len(files) == 0 {
+			return func() {}
+		}
+		data, err := readBoardBytes(files[0], 1<<20)
+		if err == nil && (!utf8.Valid(data) || strings.ContainsRune(string(data), 0)) {
+			err = errors.New(i18n.T("请选择 UTF-8 脚本"))
+		}
+		return func() { done(strings.TrimPrefix(string(data), "\uFEFF"), err) }
+	})
+}
+
+func (wa *whiteboardAIFeature) saveModelScript(name, script string) {
 	if strings.TrimSpace(script) == "" {
 		return
 	}
@@ -74,12 +92,16 @@ func (wa *whiteboardAIFeature) saveBobScript(name, script string) {
 	if defaultName == "" {
 		defaultName = "model.pipe"
 	}
+	filter := mygo.FileFilter{Name: "Bob Pipe", Extensions: []string{"pipe"}}
+	if strings.HasSuffix(defaultName, ".js") {
+		filter = mygo.FileFilter{Name: "JavaScript", Extensions: []string{"js"}}
+	}
 	wa.host.backgroundResult(func() func() {
 		dest, err := mygo.Dialog.Save(mygo.SaveDialogOptions{
 			Parent:      parent,
-			Title:       i18n.T("导出 Bob 脚本"),
+			Title:       i18n.T("导出脚本"),
 			DefaultPath: defaultName,
-			Filters:     []mygo.FileFilter{{Name: "Bob Pipe", Extensions: []string{"pipe"}}},
+			Filters:     []mygo.FileFilter{filter},
 		})
 		if err == nil && dest != "" {
 			err = fsutil.WriteFileAtomic(dest, []byte(script), 0644)
@@ -235,10 +257,12 @@ func (wa *whiteboardAIFeature) runBob3D(
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	report(i18n.T("正在导出 3D 与渲染"))
 	renderFmt := ""
 	if vals.RenderMode != "none" {
 		renderFmt = vals.RenderMode
+		report(i18n.T("正在导出 3D 与渲染"))
+	} else {
+		report(i18n.T("正在导出 3D 模型"))
 	}
 	evalRes, err := localresource.BobEval(ctx, resourceDir, localresource.BobEvalRequest{
 		Script:       finalScript,
@@ -288,9 +312,9 @@ func (wa *whiteboardAIFeature) runBob3D(
 			Text:   summary,
 			Prompt: job.Prompt,
 		},
-		Data:      evalRes.ModelBytes,
-		BobScript: finalScript,
-		BobReport: reportSummary,
+		Data:        evalRes.ModelBytes,
+		ModelScript: finalScript,
+		BobReport:   reportSummary,
 	}}
 
 	if len(evalRes.RenderBytes) > 0 && renderFmt != "" {

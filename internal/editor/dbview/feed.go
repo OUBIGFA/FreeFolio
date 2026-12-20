@@ -167,8 +167,8 @@ func renderFeedCard(
 			Position:     true,
 			Colors:       true,
 			ExitDuration: 150 * time.Millisecond,
-			Enter:        &ui.Motion{Y: -8, Scale: 0.97, Opacity: 0.78},
-			Exit:         &ui.Motion{Scale: 0.95, Opacity: 0},
+			Enter:        &ui.Motion{Y: -8, Opacity: 0.78},
+			Exit:         &ui.Motion{Opacity: 0},
 		})
 	if tinted {
 		card.DrawOver(func(p *ui.Painter, r ui.Rect) {

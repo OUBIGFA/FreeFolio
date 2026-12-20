@@ -620,7 +620,7 @@ func (a *App) pinPlaceholder(c *ui.Context, active bool) {
 	rh, rad, insetY := a.sidebarRowHeight(), a.sidebarRowRadius(), a.sidebarRowInsetY()
 	_ = rad
 	row := ui.Row(c.Key("pin-placeholder")).Height(rh).Radius(rad).Gap(8).Center().
-		Transition(ui.ElementTransition{Animation: &listAnim, Position: true, Enter: &ui.Motion{Scale: 0.98}})
+		Transition(ui.ElementTransition{Animation: &listAnim, Position: true, Enter: &ui.Motion{Opacity: 0}})
 	a.rows = append(a.rows, rowFrame{placeholder: true, parent: pinRoot, r: row.Bounds()})
 	border := t.TextMuted.Alpha(0.3)
 	if active {
@@ -645,7 +645,7 @@ func (a *App) dragSlot(c *ui.Context, depth int, parent string, index int, self 
 	row := ui.Box(c.Key("drag-slot")).Height(rh).Background(ui.Transparent)
 	var enter *ui.Motion
 	if !a.slot.fromList {
-		enter = &ui.Motion{Scale: 0.97}
+		enter = &ui.Motion{Opacity: 0}
 	}
 	row.Transition(ui.ElementTransition{
 		Animation: &listAnim,
@@ -1184,7 +1184,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 		if depth > 0 {
 			enter.Y = -6
 		} else if chosen && !a.newDocPulse.IsZero() {
-			enter.Y = -6
+			enter = nil
 		}
 		if a.scrolledIn(sp.ID, n.Path, c.Now()) {
 			enter = nil

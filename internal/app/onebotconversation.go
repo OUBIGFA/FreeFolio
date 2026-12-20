@@ -840,7 +840,7 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 						rot = 90
 					}
 					ui.Box(c.Key("diff-chev")).Size(14, 14).Center().Shrink(0).
-						AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+						AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 						ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
 					})
 				})

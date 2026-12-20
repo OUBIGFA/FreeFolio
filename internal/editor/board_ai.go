@@ -38,12 +38,12 @@ import (
 // BoardAI is what the host lends the board to run AI nodes. A nil BoardAI
 // hides the AI tools.
 type BoardAI struct {
-	Open3D func(rel string)
-	Save3D func(rel string)
-	// SaveBobScript exports a Bob 3D node's .pipe script to a file.
-	SaveBobScript func(name, script string)
+	Open3D            func(rel string)
+	Save3D            func(rel string)
+	SaveModelScript   func(name, script string)
+	ImportModelScript func(string, func(string, error))
 	// Import3D picks an external 3D model file and adds an AI3DInput node.
-	Import3D func()
+	Import3D func(whiteboard.Point)
 	// Replace3D picks an external 3D model file for an existing AI3DInput node.
 	Replace3D   func(nodeID string)
 	NativeSpecs func() localresource.ComfyInputSpecs
@@ -125,7 +125,7 @@ type BoardAIPreset struct {
 func (m BoardAIModel) label() string {
 	source := i18n.T("供应商模型")
 	switch m.Connection {
-	case "local", "local-ncnn", "local-moss", "local-remesh", "comfyui-3d", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
+	case "local", "local-ncnn", "local-moss", "local-remesh", "local-threejs", "local-bob", "comfyui-3d", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
 		source = i18n.T("本地模型")
 	}
 	if m.Local {
@@ -186,10 +186,10 @@ type BoardAIImage struct {
 // BoardAIMedia is a generated file the host saved: its output entry and
 // its bytes, which downstream nodes of the same run read.
 type BoardAIMedia struct {
-	Output    whiteboard.AIOutput
-	Data      []byte
-	BobScript string
-	BobReport string
+	Output      whiteboard.AIOutput
+	Data        []byte
+	ModelScript string
+	BobReport   string
 }
 
 // boardAIRun is a node's state during a run. It is never saved.
@@ -302,6 +302,7 @@ type boardAICardText struct {
 var aiRoleNames = map[whiteboard.AIRole]string{
 	whiteboard.AI3D:           "3D 生成",
 	whiteboard.AIBob3D:        "Bob 3D 建模",
+	whiteboard.AIThree3D:      "Three.js 建模",
 	whiteboard.AI3DInput:      "3D 模型",
 	whiteboard.AISVG:          "图片转 SVG",
 	whiteboard.AIPrompt:       "文字节点",
@@ -479,7 +480,6 @@ func (b *Board) updateAINode(o BoardOptions, id string, fn func(*whiteboard.AINo
 	})
 }
 
-// AddAINode adds a node of the role at a scene point (its center), with
 // Insert3DNode adds an external 3D model node centered at at as one undo step.
 func (b *Board) Insert3DNode(rel, mime, summary, title string, at whiteboard.Point, o BoardOptions) string {
 	if b.ReadOnly || rel == "" {
@@ -534,7 +534,6 @@ func (b *Board) Replace3DNode(id, rel, mime, summary, title string, o BoardOptio
 	return nil
 }
 
-// the role's remembered model, and selects it.
 func (b *Board) AddAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOptions) string {
 	if b.ReadOnly {
 		return ""
@@ -554,7 +553,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AIBob3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale || role == whiteboard.AIRetopo) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale || role == whiteboard.AIRetopo) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -656,11 +655,15 @@ func (b *Board) aiSelectionInputs() []*whiteboard.Element {
 // AIFromSelection makes a node at the viewport center, fed by each
 // selected element, as "框选即组合" asks: select, then choose what to make.
 func (b *Board) AIFromSelection(role whiteboard.AIRole, o BoardOptions) string {
+	return b.aiFromSelectionAt(role, b.viewCenter(), o)
+}
+
+func (b *Board) aiFromSelectionAt(role whiteboard.AIRole, at whiteboard.Point, o BoardOptions) string {
 	inputs := b.aiSelectionInputs()
 	if len(inputs) == 0 || b.ReadOnly {
 		return ""
 	}
-	id := b.AddAINode(role, b.viewCenter(), o)
+	id := b.AddAINode(role, at, o)
 	node := b.Scene.ElementByID(id)
 	if node == nil {
 		return ""
@@ -719,15 +722,18 @@ var aiTemplates = []struct {
 		role        whiteboard.AIRole
 		text, instr string
 	}{{whiteboard.AIBob3D, "", ""}, {whiteboard.AIRetopo, "", ""}}},
+	{"three-retopo", "Three.js 建模并重拓扑", []struct {
+		role        whiteboard.AIRole
+		text, instr string
+	}{{whiteboard.AIThree3D, "", ""}, {whiteboard.AIRetopo, "", ""}}},
 }
 
 // insertAITemplate lays a template's steps left to right, each connected to
 // the next, as one undo step.
-func (b *Board) insertAITemplate(key string, o BoardOptions) {
+func (b *Board) insertAITemplate(key string, at whiteboard.Point, o BoardOptions) {
 	if b.ReadOnly {
 		return
 	}
-	at := b.viewCenter()
 	for _, t := range aiTemplates {
 		if t.key != key {
 			continue
@@ -1026,6 +1032,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	var views map[string]BoardAIImage
 	var audio []byte
 	var model3D *BoardAIModel3D
+	var meshGuides string
 	var mask *BoardAIImage
 	annotated := false
 	// A linked prompt slot replaces the node's instruction, as a widget
@@ -1037,6 +1044,10 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 	}
 	addText := func(label, text string) {
 		hashes = append(hashes, "t:"+group+"\x00"+label+"\x00"+text)
+		if n.Role == whiteboard.AIRetopo && n.Model == "openclare" && group == "guides" {
+			meshGuides = text
+			return
+		}
 		if n.Role == whiteboard.AIAudio && group == "lyrics" {
 			lyrics = text
 			return
@@ -1214,6 +1225,9 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		return res, nil
 	}
 	job := BoardAIJob{NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Model3D: model3D, Mask: mask, ModelFlow: modelFlow}
+	if meshGuides != "" {
+		job.Node.Params.OpenClare.Guides = meshGuides
+	}
 	if modelFlow != nil {
 		job.Node.Connection, job.Node.Model = modelFlow.Connection, modelFlow.Model
 	}
@@ -1367,7 +1381,7 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		// image-only adapters; retain the document's text without sending it.
 		job.Prompt = ""
 	}
-	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 && n.Role != whiteboard.AIRetopo && !(n.Role == whiteboard.AI3D && (n.Params.Geometry.Views[0] != "" || n.Task3D != nil)) && !(n.Role == whiteboard.AIBob3D && strings.TrimSpace(n.Params.Bob.Script) != "") {
+	if strings.TrimSpace(job.Prompt) == "" && len(images) == 0 && n.Role != whiteboard.AIRetopo && !(n.Role == whiteboard.AI3D && (n.Params.Geometry.Views[0] != "" || n.Task3D != nil)) && strings.TrimSpace(n.ModelScript()) == "" {
 		return nil, errors.New(i18n.T("请填写提示词或连接输入"))
 	}
 	media, err := runner.Media(ctx, job, func(p string) { report("", p) })
@@ -1439,14 +1453,14 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 	}
 	r.status, r.err = "done", nil
 	var outs []whiteboard.AIOutput
-	var bobScript, bobReport string
+	var modelScript, bobReport string
 	if res.text != "" || len(res.media) == 0 {
 		outs = append(outs, whiteboard.AIOutput{Kind: "text", Text: res.text})
 	}
 	for _, m := range res.media {
 		outs = append(outs, m.Output)
-		if m.BobScript != "" {
-			bobScript = m.BobScript
+		if m.ModelScript != "" {
+			modelScript = m.ModelScript
 		}
 		if m.BobReport != "" {
 			bobReport = m.BobReport
@@ -1459,16 +1473,16 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 	n.InputHash, n.Error = res.hash, ""
 	n.Stale, n.StaleReason = false, ""
 	n.Task3D = nil
-	if n.Role == whiteboard.AIBob3D {
-		if bobScript != "" {
-			n.Params.Bob.Script = bobScript
+	if n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D {
+		if modelScript != "" {
+			n.SetModelScript(modelScript)
 			n.InputHash = whiteboard.AIHash(&n, res.hashes)
 		}
 		if bobReport != "" {
 			n.Params.Bob.Report = bobReport
 		}
 		if s.edit == id {
-			b.ai.buf.bobScript = n.Params.Bob.Script
+			b.ai.buf.modelScript = n.ModelScript()
 		}
 	}
 	b.edit(o, func() {
@@ -1647,6 +1661,10 @@ func (b *Board) aiNodeBuf(e *whiteboard.Element, n *whiteboard.AINode) *boardAIN
 	buf := s.bufs[e.ID]
 	current := n.Instruction
 	switch n.Role {
+	case whiteboard.AIThree3D, whiteboard.AIBob3D:
+		if localModelScript(n) {
+			current = n.ModelScript()
+		}
 	case whiteboard.AINote:
 		current = n.Note
 	case whiteboard.AIConcat:
@@ -1665,6 +1683,13 @@ func (b *Board) aiNodeBuf(e *whiteboard.Element, n *whiteboard.AINode) *boardAIN
 // undoable typing session and keeps both inline and properties buffers synced.
 func (b *Board) setAINodeText(o BoardOptions, id, text string) {
 	b.editAINode(o, id, func(n *whiteboard.AINode) {
+		if localModelScript(n) {
+			n.SetModelScript(text)
+			if b.ai.edit == id {
+				b.ai.buf.modelScript = text
+			}
+			return
+		}
 		switch n.Role {
 		case whiteboard.AINote:
 			n.Note = strings.Trim(strings.TrimSpace(text), "[]")

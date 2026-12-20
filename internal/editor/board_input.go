@@ -312,7 +312,7 @@ func (b *Board) key(ev ui.InputEvent, o BoardOptions) bool {
 	case ui.Key9:
 		b.Tool = ToolImage
 		if o.PickImage != nil {
-			o.PickImage()
+			o.PickImage(b.viewCenter())
 		}
 	case ui.Key0:
 		b.Tool = ToolEraser
@@ -491,7 +491,7 @@ func (b *Board) pointerDown(ev ui.InputEvent, o BoardOptions) bool {
 	}
 	if b.Tool == ToolImage {
 		if o.PickImage != nil {
-			o.PickImage()
+			o.PickImage(b.viewCenter())
 		}
 		return true
 	}
@@ -740,6 +740,9 @@ func (b *Board) pointerUp(ev ui.InputEvent, o BoardOptions) bool {
 	}
 	if mode == "ai-link" {
 		b.mode = ""
+		if !ev.Canceled && b.ai.drag != nil {
+			b.aiDragTo(b.scenePoint(ev.X, ev.Y))
+		}
 		if ev.Canceled {
 			b.ai.drag = nil
 			b.resetFrom(b.before)

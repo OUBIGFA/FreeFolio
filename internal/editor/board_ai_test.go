@@ -341,7 +341,7 @@ func TestBoardAIImageConversionMenuAndPermissions(t *testing.T) {
 	o.ReadOnly = false
 	tt.Frame()
 	tt.RightClickAt(260, 280)
-	if err := tt.ChooseMenuItem("AI 操作", "转为节点"); err != nil {
+	if err := chooseBoardMenu(tt, "AI 操作", "转为节点"); err != nil {
 		t.Fatal(err)
 	}
 	if !whiteboard.IsAINode(b.Scene.ElementByID(picture.ID)) {
@@ -485,10 +485,9 @@ func TestBoardAIOutputDragPickerAndPanel(t *testing.T) {
 		t.Fatal("picked node not linked into its prompt")
 	}
 	noArrows(t, b)
-	// Creating from a loose cable uses the current viewport center, preserving the link.
-	center := b.viewCenter()
+	center := b.scenePoint(x+260, y+40)
 	if image.X+image.W/2 != center[0] || image.Y+image.H/2 != center[1] {
-		t.Fatal("picked node is not centered")
+		t.Fatal("picked node missed the release position")
 	}
 
 	// Typing in the card is one undo step.
@@ -640,7 +639,7 @@ func TestBoardAILinkCenterSelectsThenDeletesAtEveryZoom(t *testing.T) {
 			}
 			tt.Frame()
 			tt.RightClickAt(button.Bounds.X+button.Bounds.W/2, button.Bounds.Y+button.Bounds.H/2)
-			if err := tt.ChooseMenuItem(i18n.T("AI 操作"), i18n.T("删除连线")); err != nil {
+			if err := chooseBoardMenu(tt, i18n.T("AI 操作"), i18n.T("删除连线")); err != nil {
 				t.Fatal(err)
 			}
 			if whiteboard.AINodeOf(b.Scene.ElementByID(to)).LinkAt("prompt") != "" {

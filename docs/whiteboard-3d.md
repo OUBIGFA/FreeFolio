@@ -1,0 +1,41 @@
+# 白板建模与预览
+
+在「设置 → 可选资源 → 本地模型」下载所需的工具。建模、重拓扑和预览都在白板中完成，不需要浏览器、Blender 或 ComfyUI。
+
+| 任务 | 工具 | 输入和输出 |
+| --- | --- | --- |
+| 用 JavaScript 建模 | [Three.js](https://github.com/mrdoob/three.js) | 脚本、文本、图片或参考模型 → GLB、OBJ、STL |
+| 参数化建模和路径追踪 | [Bob](bob-3d.md) | `.pipe` 脚本或建模说明 → 模型、可选 PNG 或 GIF |
+| 重排模型网格 | [openclare 或 AutoRemesher](retopology.md) | 连接 3D 模型 → 新 OBJ |
+| 查看模型 | 原生预览、可选 [F3D](https://github.com/f3d-app/f3d) | 旋转、平移、检查拓扑、导出当前画面或原文件 |
+
+## 用 Three.js 建模
+
+1. 在白板空白处右击，选择「添加 AI 节点 → 3D → Three.js 建模」。也可以把 3D 输出拖到空白处，松开后选择新节点。
+2. 「脚本来源」默认为「仅运行脚本（本机）」。直接编辑脚本，或打开「全部设置」，在空脚本中选择「插入示例」或「导入脚本」。导入 UTF-8 的 `.js` 文件，最大 1 MiB。只运行可信脚本。
+3. 选择格式和缩放倍数，点击「运行」。使用 GLB 保存材质和贴图。OBJ 和 STL 主要保留几何。
+4. 点击模型预览。需要继续编辑时，修改脚本后再运行。每次输出新附件，支持导出脚本、切换历史结果和撤销。
+
+选择「AI 编写脚本」后，所选对话模型根据说明编写代码。已有脚本默认参与修改。可以设置最大尝试次数。模型会收到说明、所连文字和图片、参考模型统计、参与修改的脚本及修正所需的错误信息，可能产生费用。建模仍由本机执行。
+
+脚本是异步函数体，已提供 `THREE`、空场景 `scene`、上游模型 `input`、文字 `text`、图片数据网址 `images` 和贴图函数 `texture`。没有连接模型时 `input` 为 `null`。可用 `await import('three/addons/...')` 加载官方模块。示例：
+
+```js
+const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js')
+const material = new THREE.MeshStandardMaterial({ color: 0x4977ac, roughness: 0.4 })
+if (images.length) material.map = await texture(images[0])
+const model = input ?? new THREE.Mesh(new RoundedBoxGeometry(1, 2, 3, 3, 0.1), material)
+model.rotation.y = Math.PI / 4
+scene.add(model)
+```
+
+脚本必须生成可见网格。单次执行上限 30 秒。只允许读取随包解压的模块，不开放网络、写文件、系统命令和本机库调用。依赖网页 DOM、浏览器渲染上下文、外部图片或额外解码器的示例不能直接运行。
+
+## 检查 3D 模型
+
+- 白板缩略图和预览窗口默认「白模+线条」。可切换白模、材质、材质+线条、线框、法线、原色、UV 棋盘格。四边面 OBJ 的线条不画用于填充的对角线。
+- 左键拖动旋转，右键拖动平移，滚轮缩放。「视角」可选择前后、左右、顶底、等轴测或正交投影。复位只调整相机。
+- 下载 F3D 后，在同一预览窗口打开「F3D」。选择环境光、环境光遮蔽、色调映射、光追采样和降噪，或显示坐标轴、网格、点云、骨骼、法线和深度。可指定动画时间。效果取决于模型数据和硬件。
+- 拖动时使用原生预览，停止后再生成 F3D 图像。线框和法线模式始终使用原生渲染。导出 PNG 保存当前显示的帧；导出 3D 文件保留原始附件。
+
+Three.js 与 openclare 共用 Deno。Three.js 支持 Windows、Linux、macOS 的 x64 和 arm64。openclare 支持 Windows x64、Linux x64 和 macOS x64、arm64。F3D 离屏资源支持 Windows 和 Linux x64。可选程序不随安装器分发，更新方式见[可选资源](optional-resources.md)。

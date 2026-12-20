@@ -124,11 +124,9 @@ const (
 )
 
 var (
-	// tourGlide moves the hole and the card: a spring that settles in
-	// about 0.4 s with the faintest overshoot.
-	tourGlide = ui.Animation{Spring: ui.SpringOptions{Mass: 1, Stiffness: 240, Damping: 29}}
+	tourGlide = ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut}
 	tourFade  = ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut}
-	tourEnter = ui.Animation{Duration: 300 * time.Millisecond, Ease: ui.EaseOut}
+	tourEnter = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}
 )
 
 // startTour shows the tour from its first step, over the sidebar as it
@@ -407,9 +405,9 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 	card.Left(card.AnimateTo("left", x, tourGlide)).Top(card.AnimateTo("top", y, tourGlide))
 	switch {
 	case first:
-		card.AnimatePose(ui.Pose{Y: 14, Scale: 0.96, Fade: 1}, ui.Animation{})
+		card.AnimatePose(ui.Pose{Y: 8, Fade: 1}, ui.Animation{})
 	case t.leaving:
-		card.AnimatePose(ui.Pose{Scale: 0.97, Fade: 1}, tourFade)
+		card.AnimatePose(ui.Pose{Fade: 1}, tourFade)
 	default:
 		card.AnimatePose(ui.Pose{}, tourEnter)
 	}
@@ -439,7 +437,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 		})
 		art.Children(func() {
 			pic := ui.Box(c.Key("art-" + step.id)).Absolute().Left(0).Top(0).Right(0).Bottom(0)
-			enter(pic, 10)
+			enter(pic, 8)
 			id := step.id
 			pic.Draw(func(p *ui.Painter, r ui.Rect) { paintTourArt(p, r, id, tl, since, still, layout) })
 			if t.step < last {
@@ -456,7 +454,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 			}
 		})
 		text := ui.Column(c.Key("text-"+step.id)).Padding(28, 32, 0, 32).Gap(12)
-		enter(text, 18)
+		enter(text, 8)
 		text.Children(func() {
 			// The dots below show the progress, so no eyebrow label repeats it.
 			ui.Text(c, i18n.T(step.title)).FontSize(20).FontWeight(600)

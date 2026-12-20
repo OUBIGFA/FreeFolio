@@ -64,6 +64,10 @@ type resourceState struct {
 	tab, comfyModelTab, loraBaseTab int
 	dir, confirm                    string
 	installed                       map[string]bool
+	updates                         map[string]localresource.ResourceUpdate
+	updateRoot                      string
+	checkCancel                     context.CancelFunc
+	checkErr                        error
 
 	gpuChecked bool
 	gpuDone    bool
@@ -187,7 +191,7 @@ func (rs *resourceState) resourceDirectory() string {
 const resourceBusyMigrate = "__migrate__"
 
 func (rs *resourceState) setResourceDirectory(dir string) {
-	if !filepath.IsAbs(dir) || rs.busy != "" || rs.resourcesDownloading() {
+	if !filepath.IsAbs(dir) || rs.busy != "" || rs.checkCancel != nil || rs.resourcesDownloading() {
 		return
 	}
 	newDir := filepath.Clean(dir)
@@ -208,6 +212,7 @@ func (rs *resourceState) setResourceDirectory(dir string) {
 	}
 	s := rs
 	s.busy, s.confirm, s.err = resourceBusyMigrate, "", nil
+	configDir := rs.host.appConfig().ConfigDir
 	s.comfyCaps = nil
 	s.received.Store(0)
 	s.total = total
@@ -216,9 +221,12 @@ func (rs *resourceState) setResourceDirectory(dir string) {
 	mgr := s.comfy
 	rs.host.backgroundResult(func() func() {
 		defer cancel()
-		err := localresource.Migrate(ctx, oldDir, newDir, func(done, _ int64) {
-			s.received.Store(done)
-		})
+		err := localresource.MigrateVersions(oldDir, newDir, configDir)
+		if err == nil {
+			err = localresource.Migrate(ctx, oldDir, newDir, func(done, _ int64) {
+				s.received.Store(done)
+			})
+		}
 		if mgr != nil {
 			mgr.InvalidateCaps()
 		}
@@ -266,6 +274,9 @@ func allInspectableSingleResources() []localresource.Resource {
 	if remesh, ok := localresource.RemeshRuntime(); ok {
 		items = append(items, remesh)
 	}
+	if viewer, ok := localresource.F3DRuntime(); ok {
+		items = append(items, viewer)
+	}
 	if bob, ok := localresource.BobRuntime(); ok {
 		items = append(items, bob)
 	}
@@ -289,9 +300,15 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 	state.inspection++
 	inspection := state.inspection
 	state.installed = nil
-	packs := append(append([]localresource.ResourcePack(nil), localresource.ComfyPacks...), localresource.ASRModels...)
+	packs := localresource.AllPacks()
 	engineDir := rs.host.preferences().ComfyUI.Dir
+	configDir := rs.host.appConfig().ConfigDir
+	if state.updateRoot != root {
+		state.updates, state.checkErr = nil, nil
+		state.updateRoot = root
+	}
 	rs.host.backgroundResult(func() func() {
+		versionErr := localresource.LoadVersions(root, configDir)
 		host := localresource.DetectHost(root)
 		installed := map[string]bool{}
 		for _, item := range items {
@@ -319,6 +336,15 @@ func (rs *resourceState) inspectResources(root string, items []localresource.Res
 		}
 		return func() {
 			if state.dir == root && state.inspection == inspection {
+				if versionErr != nil {
+					state.err = versionErr
+					return
+				}
+				for id, update := range state.updates {
+					if !installed[id] || !update.Pending(root) {
+						delete(state.updates, id)
+					}
+				}
 				state.installed = installed
 				state.machine, state.machineKnown = host, true
 			}
@@ -354,8 +380,8 @@ func (rs *resourceState) resourceAction(item localresource.Resource, remove bool
 	remeshEngine, _ := localresource.RemeshRuntime()
 	bobEngine, _ := localresource.BobRuntime()
 	// Only cutout models load ONNX Runtime; standalone programs bring their own.
-	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != remeshEngine.ID && item.ID != bobEngine.ID && item.ID != "sherpa-onnx-asr" && !state.installed[engine.ID] {
-		items = append([]localresource.Resource{engine}, items...)
+	if !remove && supported && item.ID != engine.ID && item.ID != upscaleEngine.ID && item.ID != remeshEngine.ID && item.ID != bobEngine.ID && item.ID != "sherpa-onnx-asr" && item.ID != "f3d" && !state.installed[engine.ID] {
+		items = append([]localresource.Resource{localresource.ActiveResource(root, engine)}, items...)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -435,6 +461,7 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 			s.err = err
 			return
 		}
+		download = localresource.ActivePack(root, download)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
@@ -442,6 +469,7 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 		s.cancel = nil
 	}
 	rs.setPackDownloadProgress(s, pack, download)
+	comfy := pack.Kind != "audio-moss" && pack.Kind != "asr" && pack.Kind != "threejs" && pack.Kind != "openclare"
 	mgr := rs.comfy
 	rs.host.backgroundResult(func() func() {
 		defer cancel()
@@ -479,15 +507,15 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 					mgr.Stop()
 				}
 			}
-			if err == nil && pack.Kind != "audio-moss" && pack.Kind != "asr" {
+			if err == nil && comfy {
 				_, err = localresource.WriteComfyExtraModelPaths(root)
 			}
 		}
-		if mgr != nil && pack.Kind != "audio-moss" && pack.Kind != "asr" {
+		if mgr != nil && comfy {
 			mgr.InvalidateCaps()
 		}
 		return func() {
-			if pack.Kind != "audio-moss" && pack.Kind != "asr" {
+			if comfy {
 				state.comfyCaps = nil
 			}
 			rs.finishResourceDownload(s, err)
@@ -529,6 +557,10 @@ func resourceStatusBadge(c *ui.Context, text string, accent bool) {
 
 func (rs *resourceState) settingsResourceRow(c *ui.Context, item localresource.Resource, detail string) {
 	s := rs
+	item = localresource.ActiveResource(rs.dir, item)
+	if item.ID == "realesrgan-vulkan" {
+		item.Name = i18n.T("Real-ESRGAN Vulkan 引擎与模型")
+	}
 	t := c.Theme()
 	job := s.downloads[item.ID]
 	activeDL := job != nil && job.busy != ""
@@ -557,6 +589,7 @@ func (rs *resourceState) settingsResourceRow(c *ui.Context, item localresource.R
 						s.confirm = ""
 					}
 				case s.installed[item.ID]:
+					rs.resourceUpdateButton(c, item.ID, item.Name)
 					if chrome.Button(c.Key("remove"), i18n.T("删除")).Label(i18n.T("删除") + " " + item.Name).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
 						s.confirm = item.ID
 					}
@@ -629,6 +662,7 @@ func (rs *resourceState) settingsPackRow(c *ui.Context, pack localresource.Resou
 						s.confirm = ""
 					}
 				case installed:
+					rs.resourceUpdateButton(c, pack.ID, pack.Name)
 					if chrome.Button(c.Key("remove"), i18n.T("删除")).Label(i18n.T("删除") + " " + pack.Name).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
 						s.confirm = pack.ID
 					}
@@ -783,12 +817,14 @@ func (rs *resourceState) packDetailAndBadge(pack localresource.ResourcePack) (ba
 	}
 	if pack.Kind == "audio-moss" {
 		if rt, ok := localresource.Runtime(); ok {
+			rt = localresource.ActiveResource(rs.dir, rt)
 			detail += "\n" + fmt.Sprintf(i18n.T("另需共用运行库：%s"), formatResourceBytes(rt.Size))
 		}
 	}
 	if pack.Kind == "asr" {
 		badge = "CPU"
 		if rt, ok := localresource.ASRRuntime(); ok {
+			rt = localresource.ActiveResource(rs.dir, rt)
 			detail += "\n" + fmt.Sprintf(i18n.T("另需共用运行库：%s"), formatResourceBytes(rt.Size))
 		}
 	}
@@ -848,6 +884,8 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 		}
 		settingRow(c, "host-info", i18n.T("内存与磁盘"), hostDesc, func() {})
 		settingsSeparator(c)
+		rs.resourceUpdatesRow(c)
+		settingsSeparator(c)
 		settingRow(c, "path", i18n.T("资源目录"), shortPath(root)+" · "+i18n.T("更改位置会迁移已下载资源"), func() {
 			if s.busy == resourceBusyMigrate {
 				if s.cancel != nil && chrome.Button(c.Key("cancel-migrate"), i18n.T("取消")).Clicked() {
@@ -855,7 +893,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 				}
 				return
 			}
-			if chrome.Button(c.Key("change"), i18n.T("更改位置")).Tooltip(root).Disabled(s.busy != "" || rs.resourcesDownloading()).Clicked() {
+			if chrome.Button(c.Key("change"), i18n.T("更改位置")).Tooltip(root).Disabled(s.busy != "" || s.checkCancel != nil || rs.resourcesDownloading()).Clicked() {
 				rs.chooseResourceDirectory()
 			}
 		})
@@ -927,6 +965,20 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			} else {
 				detail := fmt.Sprintf("%s · MIT", i18n.T("AI 参数化 3D 建模与路径追踪，Windows 需 WSL 或 Docker"))
 				rs.settingsResourceRow(c, bobEngine, detail)
+			}
+			settingsSeparator(c)
+			if viewer, ok := localresource.F3DRuntime(); ok {
+				rs.settingsResourceRow(c, viewer, i18n.T("白板 3D 预览的光追、环境光和网格，在本机离屏渲染"))
+				settingsSeparator(c)
+			}
+			if engine, supported := localresource.OpenClarePack(); supported {
+				rs.settingsPackRow(c, localresource.ActivePack(root, engine), "GPL-3.0+", false, i18n.T("本机重拓扑，支持四边面、三角面和多边形，与 Three.js 共用 Deno"))
+				settingsSeparator(c)
+			}
+			if three, supported := localresource.ThreePack(); supported {
+				rs.settingsPackRow(c, localresource.ActivePack(root, three), "MIT", false, i18n.T("Three.js 与 Deno，在本机用 JavaScript 建模，可连接对话模型"))
+			} else {
+				settingRow(c, "no-three", i18n.T("Three.js 建模"), i18n.T("此平台暂不支持 Three.js 建模"), func() {})
 			}
 		})
 	}
@@ -1044,6 +1096,10 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			added := false
 			packs := localresource.ComfyPacks
 			if s.tab == 6 {
+				if runtime, ok := localresource.ASRRuntime(); ok {
+					rs.settingsResourceRow(c, runtime, i18n.T("音频转写共用运行库"))
+					added = true
+				}
 				packs = localresource.ASRModels
 			}
 			for _, pack := range packs {
@@ -1060,6 +1116,7 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 					settingsSeparator(c)
 				}
 				added = true
+				pack = localresource.ActivePack(root, pack)
 				badge, accent, detail := rs.packDetailAndBadge(pack)
 				rs.settingsPackRow(c, pack, badge, accent, detail)
 			}

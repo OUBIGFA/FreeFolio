@@ -421,7 +421,7 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 			names = append(names, item.Name)
 		}
 		return names
-	}, PickImage: func() { a.pickBoardImages(d) }, DropFiles: func(paths []string) { a.insertBoardFiles(d, paths) }, UserLibrary: a.userBoardLibrary, SaveLibrary: a.saveBoardLibrary, ImportLibrary: a.importBoardLibrary, ExportLibrary: a.exportBoardLibrary}
+	}, PickImage: func(at whiteboard.Point) { a.pickBoardImages(d, at) }, DropFiles: func(paths []string) { a.insertBoardFiles(d, paths) }, UserLibrary: a.userBoardLibrary, SaveLibrary: a.saveBoardLibrary, ImportLibrary: a.importBoardLibrary, ExportLibrary: a.exportBoardLibrary}
 	if a.runAsync != nil {
 		o.Dispatch = a.runAsync
 	} else if a.win != nil {
@@ -473,8 +473,8 @@ func readBoardBytes(full string, limit int64) ([]byte, error) {
 	}
 	return b, err
 }
-func (a *App) pickBoardImages(d *document) {
-	done := func(paths []string) { a.insertBoardFiles(d, paths) }
+func (a *App) pickBoardImages(d *document, at whiteboard.Point) {
+	done := func(paths []string) { a.insertBoardFilesAt(d, paths, at) }
 	if a.pickFiles != nil {
 		a.pickFiles(done)
 		return
@@ -536,6 +536,12 @@ func (a *App) pickBoardNodeImage(d *document, nodeID string) {
 	}()
 }
 func (a *App) insertBoardFiles(d *document, paths []string) {
+	if d != nil && d.board != nil {
+		a.insertBoardFilesAt(d, paths, d.board.ViewCenter())
+	}
+}
+
+func (a *App) insertBoardFilesAt(d *document, paths []string, at whiteboard.Point) {
 	if d == nil || d.board == nil || d.ed.ReadOnly {
 		return
 	}
@@ -548,7 +554,7 @@ func (a *App) insertBoardFiles(d *document, paths []string) {
 		}
 	}
 	if len(modelPaths) > 0 {
-		a.boardAI.import3DFiles(d, "", modelPaths)
+		a.boardAI.import3DFiles(d, "", modelPaths, at)
 	}
 	if len(imagePaths) == 0 {
 		return
@@ -575,7 +581,7 @@ func (a *App) insertBoardFiles(d *document, paths []string) {
 				continue
 			}
 			before := d.board.Revision()
-			if err := d.board.InsertImage(f.data, d.board.ViewCenter()); err != nil {
+			if err := d.board.InsertImageAt(f.data, at); err != nil {
 				a.notify("插入图片失败；%v", err)
 			} else if d.board.Revision() != before {
 				a.boardChanged(d)

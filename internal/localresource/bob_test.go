@@ -54,7 +54,7 @@ func TestBobRealExecution(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BobVersion failed: %v", err)
 	}
-	if !strings.Contains(ver, "0.1.9") {
+	if !strings.Contains(ver, BobVersionTag) {
 		t.Fatalf("unexpected version: %q", ver)
 	}
 
@@ -131,6 +131,11 @@ render(size=(320, 240), spp=8)`
 	})
 	if err != nil || !gifRes.Report.OK || !bytes.HasPrefix(gifRes.RenderBytes, []byte("GIF8")) {
 		t.Fatalf("BobEval GIF failed: report=%+v bytes=%d err=%v", gifRes.Report, len(gifRes.RenderBytes), err)
+	}
+
+	still, err := BobEval(ctx, root, BobEvalRequest{Script: "part = box(1,1,1)\nrender(frames=3, fps=6)", Width: 160, Height: 120, SPP: 4, Full: true, RenderFormat: "png", Frames: 3})
+	if err != nil || !still.Report.OK || len(still.Report.Written) != 1 || still.Report.Written[0] != "render.png" {
+		t.Fatalf("PNG rendered more than one frame: %+v %v", still.Report, err)
 	}
 
 	badRes, err := BobEval(ctx, root, BobEvalRequest{Script: "x = box(1, 2, "})

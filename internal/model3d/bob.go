@@ -56,6 +56,10 @@ var (
 	BobRenderSizes = []string{"", "800x600", "1024x1024", "1280x720", "1920x1080"}
 )
 
+func NewBobOptions() BobOptions {
+	return BobOptions{RenderMode: "none", VisualReview: new(bool)}
+}
+
 // Values resolves defaults and rejects out-of-range or unsupported Bob controls.
 func (opts BobOptions) Values() (BobValues, error) {
 	format := strings.ToLower(strings.TrimSpace(opts.Format))

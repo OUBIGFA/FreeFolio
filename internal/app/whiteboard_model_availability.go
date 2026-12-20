@@ -19,6 +19,16 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 		runtime, ok := localresource.Runtime()
 		m.NeedsDownload = !ok || !installed[runtime.ID] || !installed[m.Model]
 	} else if m.Connection == "local-remesh" {
+		if m.Model == "openclare" {
+			engine, supported := localresource.OpenClarePack()
+			if !supported {
+				m.Unavailable = i18n.T("此平台暂不支持本地重拓扑")
+			} else if !installed[engine.ID] {
+				m.NeedsDownload = true
+				m.Unavailable = i18n.T("请在设置的可选资源中下载 openclare")
+			}
+			return m
+		}
 		runtime, ok := localresource.RemeshRuntime()
 		if !ok {
 			m.Unavailable = i18n.T("此平台暂不支持本地重拓扑")
@@ -157,7 +167,7 @@ func (wa *whiteboardAIFeature) boardModelAvailability(m editor.BoardAIModel) edi
 
 func (wa *whiteboardAIFeature) boardRoleUnavailable(role whiteboard.AIRole) string {
 	switch role {
-	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
 	default:
 		return ""
 	}

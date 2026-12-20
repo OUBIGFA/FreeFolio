@@ -42,6 +42,12 @@ func Menu(c *ui.Context, button ui.Element, build func(*ui.Menu), options ...ui.
 	return button.PopoverMenuButton(build, opt)
 }
 
+func ContextMenu(c *ui.Context, target ui.Element, build func(*ui.Menu)) ui.Element {
+	return target.PopoverMenu(build, ui.PopoverMenuOptions{Panel: func(panel ui.Element) {
+		DropdownPanel(panel, c.Theme())
+	}})
+}
+
 func MenuButton(c *ui.Context, label string, build func(*ui.Menu)) ui.Element {
 	button := Button(c, label)
 	button.Children(func() { dropdownChevron(c) })

@@ -510,8 +510,8 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 			Animation:    &dbSpringSnappy,
 			Colors:       true,
 			ExitDuration: 120 * time.Millisecond,
-			Enter:        &ui.Motion{Y: -6, Scale: 0.98, Opacity: 0.75},
-			Exit:         &ui.Motion{Y: -4, Scale: 0.98, Opacity: 0},
+			Enter:        &ui.Motion{Y: -6, Opacity: 0.75},
+			Exit:         &ui.Motion{Y: -4, Opacity: 0},
 		})
 	bar.Children(func() {
 		ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 项"), len(selected))).FontSize(12.5).FontWeight(600).TextColor(pal.Accent).NoWrap()

@@ -434,7 +434,6 @@ func (b *boardDragState) startOrUpdateGrab(
 		x:             g.x,
 		y:             g.y,
 		started:       g.started,
-		lastAt:        now,
 	}
 	st.Motion.settle = dbDragSettle{}
 	st.Motion.suppressOverlay = true
@@ -581,7 +580,7 @@ func (b *boardDragState) renderDragSlot(c *ui.Context, accent ui.Color, groupKey
 	slot := ui.Box(c.Key("board-drag-slot")).Height(h).Radius(12).Background(ui.Transparent)
 	var enter *ui.Motion
 	if !self {
-		enter = &ui.Motion{Scale: 0.97, Opacity: 0}
+		enter = &ui.Motion{Opacity: 0}
 	}
 	slot.Transition(ui.ElementTransition{
 		Animation: &boardListAnim,
@@ -700,13 +699,12 @@ func renderFloatingBoardCard(
 	roOpts := ctx.opts
 	roOpts.ReadOnly = true
 
-	grow := 1.5 * lift
 	card := ui.Column(c.Key("board-floating-card")).
 		Absolute().
-		Left(x-grow).
-		Top(y-grow*0.6).
-		Width(max(120, w+2*grow)).
-		MinHeight(max(44, h+1.2*grow)).
+		Left(x).
+		Top(y).
+		Width(max(120, w)).
+		MinHeight(max(44, h)).
 		Radius(12).
 		Background(cardBg).
 		Border(1, rimCol).

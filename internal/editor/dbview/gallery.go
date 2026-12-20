@@ -216,8 +216,8 @@ func renderGalleryCard(
 			Position:     animatePos,
 			Colors:       true,
 			ExitDuration: 150 * time.Millisecond,
-			Enter:        &ui.Motion{Y: -8, Scale: 0.96, Opacity: 0.78},
-			Exit:         &ui.Motion{Scale: 0.94, Opacity: 0},
+			Enter:        &ui.Motion{Y: -8, Opacity: 0.78},
+			Exit:         &ui.Motion{Opacity: 0},
 		})
 	}
 	if tinted {

@@ -9,10 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-var (
-	beuiEaseOut     = ui.CubicBezier(0.16, 1, 0.3, 1)
-	beuiSpringPress = ui.Animation{Spring: ui.SpringOptions{Stiffness: 500, Damping: 30, Mass: 0.6}}
-)
+var beuiEaseOut = ui.CubicBezier(0.16, 1, 0.3, 1)
 
 // renderBeuiCheckbox paints the animated rounded-md checkbox modeled after beUI Checkbox.
 func renderBeuiCheckbox(
@@ -33,32 +30,13 @@ func renderBeuiCheckbox(
 		cb.Cursor(ui.CursorPointer)
 	}
 
-	scale := float32(1)
-	if !disabled && cb.Pressed() {
-		scale = 0.92
-	}
-	cb.AnimatePose(ui.Pose{Scale: scale}, beuiSpringPress)
-
 	fillTarget := float32(0)
 	if showMark {
 		fillTarget = 1
 	}
-	fillProg := cb.AnimateTo("fill", fillTarget, ui.Animation{
-		Duration:  180 * time.Millisecond,
-		Ease:      beuiEaseOut,
-		NonMotion: true,
-	})
-	markDur := 260 * time.Millisecond
-	if indeterminate {
-		markDur = 190 * time.Millisecond
-	}
-	markProg := cb.AnimateTo("mark", fillTarget, ui.Animation{
-		Duration: markDur,
-		Ease:     beuiEaseOut,
-	})
-
+	fillProg := cb.Animate("fill", fillTarget, 120*time.Millisecond)
 	borderCol := be.checkboxBorder
-	if !disabled && cb.Hovered() {
+	if !disabled && (cb.Hovered() || cb.Pressed() || cb.FocusVisible()) {
 		borderCol = be.checkboxBorderHover
 	}
 
@@ -70,7 +48,7 @@ func renderBeuiCheckbox(
 		if fillProg > 0.01 {
 			p.Fill(r, be.primary.Alpha(fillProg), radius)
 		}
-		if markProg > 0.02 {
+		if showMark {
 			s := min(r.W, r.H) * 0.56 / 24
 			ox := r.X + r.W/2 - 12*s
 			oy := r.Y + r.H/2 - 12*s
@@ -79,18 +57,16 @@ func renderBeuiCheckbox(
 				path = (&ui.Path{}).
 					MoveTo(ox+6*s, oy+12*s).
 					LineTo(ox+18*s, oy+12*s).
-					Trim(0, markProg).
 					Cap(ui.RoundCap)
 			} else {
 				path = (&ui.Path{}).
 					MoveTo(ox+5*s, oy+13*s).
 					LineTo(ox+9*s, oy+17*s).
 					LineTo(ox+19*s, oy+7*s).
-					Trim(0, markProg).
 					Cap(ui.RoundCap).
 					Join(ui.RoundJoin)
 			}
-			p.StrokePath(path, 1.8, be.primaryFg.Alpha(markProg))
+			p.StrokePath(path, 1.8, be.primaryFg.Alpha(fillProg))
 		}
 	})
 

@@ -90,6 +90,6 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 		ob.host.savePrefs()
 	}
 	h.Right(ob.oneBotWidth(docked))
-	resizeGrip(c, h, false, held || h.Hovered() || h.FocusVisible(), false)
+	resizeGrip(c, h, false, ui.Center, false)
 	ob.host.resizerTip(c, h, hint)
 }

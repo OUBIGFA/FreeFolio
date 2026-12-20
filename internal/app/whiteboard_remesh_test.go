@@ -26,10 +26,15 @@ func TestRetopoNodeRemeshesUpstreamModelAttachment(t *testing.T) {
 	o := a.boardOptionsWith(nil, d)
 	a.resources.installed = map[string]bool{}
 	models := o.AI.Models(whiteboard.AIRetopo)
-	if len(models) != 1 || models[0].Connection != "local-remesh" || !models[0].NeedsDownload {
+	if len(models) != 2 || models[0].Connection != "local-remesh" || models[0].Model != "autoremesher" || !models[0].NeedsDownload || models[1].Model != "openclare" || !models[1].NeedsDownload {
 		t.Fatalf("remesher before download: %+v", models)
 	}
 
+	a.resources.installed["openclare"] = true
+	if choice := o.AI.Default(whiteboard.AIRetopo); choice.Model != "openclare" || choice.NeedsDownload {
+		t.Fatalf("installed openclare not offered: %+v", choice)
+	}
+	delete(a.resources.installed, "openclare")
 	rel, err := a.writeAssetFor(d, filepath.Dir(d.rel), "generated-model.glb", cube3D(t))
 	if err != nil {
 		t.Fatal(err)

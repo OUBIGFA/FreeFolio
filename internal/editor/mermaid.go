@@ -1019,7 +1019,7 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 			panel.Transition(ui.ElementTransition{
 				Duration: 165 * time.Millisecond,
 				Colors:   true,
-				Enter:    &ui.Motion{Opacity: 0, Scale: 0.97},
+				Enter:    &ui.Motion{Opacity: 0},
 			})
 		}
 		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {

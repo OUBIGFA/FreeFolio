@@ -1009,13 +1009,12 @@ func (p *navigationPanel) selection(c *ui.Context) {
 }
 
 func (p *navigationPanel) resizer(c *ui.Context) {
-	// Keep the resize hit area without a painted grip.
 	h := ui.Box(c.Key("note-list-resizer")).Absolute().Top(52).Bottom(0).Width(8).Focusable().Cursor(ui.CursorResizeEW).Role(ui.RoleSplitter).Label(i18n.T("调整笔记列表宽度"))
 	onLeft := p.host.sidebarOnLeft()
 	if onLeft {
-		h.Right(0)
+		resizeGrip(c, h.Right(0), false, ui.End, false)
 	} else {
-		h.Left(0)
+		resizeGrip(c, h.Left(0), false, ui.Start, false)
 	}
 	set := func(w float32) {
 		p.width = min(p.maximumWidth, max(noteListMinWidth, w))

@@ -328,7 +328,7 @@ func (e *Editor) findBox(c *ui.Context) {
 		Transition(ui.ElementTransition{
 			Duration: 120 * time.Millisecond,
 			Colors:   true,
-			Enter:    &ui.Motion{Opacity: 0, Scale: 0.98, Y: -3},
+			Enter:    &ui.Motion{Opacity: 0, Y: -3},
 		})
 	box.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -342,7 +342,7 @@ func (e *Editor) findBox(c *ui.Context) {
 				rot = 90
 			}
 			toggleBtn.Children(func() {
-				ui.Box(c.Key("chev")).Size(16, 16).Center().AnimatePose(ui.Pose{Rotate: rot}, ui.Snappy).Children(func() {
+				ui.Box(c.Key("chev")).Size(16, 16).Center().AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 					ui.Icon(c, iconChevronRight).FontSize(16).TextColor(pg.CodeText)
 				})
 			})

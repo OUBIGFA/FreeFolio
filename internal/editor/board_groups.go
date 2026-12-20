@@ -294,7 +294,7 @@ func (b *Board) groupControls(c *ui.Context, o BoardOptions) {
 			if button.DoubleClicked() || button.Focused() && button.Shortcut(0, ui.KeyEnter) {
 				b.beginGroupRename(group.ID)
 			}
-			button.ContextMenu(func(m *ui.Menu) {
+			chrome.ContextMenu(c, button, func(m *ui.Menu) {
 				if b.isolatedGroup == group.ID {
 					if m.Item(i18n.T("完成组内编辑")).Chosen() {
 						b.exitGroup()
