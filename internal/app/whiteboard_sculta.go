@@ -14,18 +14,13 @@ import (
 )
 
 func (wa *whiteboardAIFeature) runSculta(ctx context.Context, doc *document, job editor.BoardAIJob, progress func(string), runner *editor.BoardAIRunner, root string) ([]editor.BoardAIMedia, error) {
-	o := job.Node.Params.Three
-	s := model3d.ScultaOptions{Script: o.Script, Format: o.Format, CAD: o.CAD, Drawing: o.Drawing, View: o.View, Size: o.Size, Unit: o.Unit, Dialect: o.Dialect, Profile: o.Profile, Pivot: o.Pivot, Smooth: o.Smooth, LastOnly: o.LastOnly, Relaxed: o.Relaxed, Disjoint: o.Disjoint, RawBox: o.RawBox, Tolerance: o.Tolerance, MaxSteps: o.MaxSteps, StartFresh: o.StartFresh, Critique: o.Critique}
-	if o.Strict != nil {
-		s.Relaxed = !*o.Strict
-	}
-	if o.Scene != nil {
-		s.LastOnly = !*o.Scene
-	}
-	s, err := s.Values()
+	s, err := job.Node.Params.Sculta.Values()
 	if err != nil {
 		return nil, err
 	}
+	strict := s.StrictEnabled()
+	scene := s.SceneEnabled()
+	critique := s.CritiqueEnabled()
 	pack, supported := localresource.ScultaPack()
 	if !supported {
 		return nil, errors.New(i18n.T("此平台暂不支持 Sculta 建模"))
@@ -33,13 +28,13 @@ func (wa *whiteboardAIFeature) runSculta(ctx context.Context, doc *document, job
 	if !localresource.PackPresent(root, pack) {
 		return nil, errors.New(i18n.T("请在设置的可选资源中下载 Sculta"))
 	}
-	if runner == nil || job.Node.Connection == "local-threejs" {
+	if runner == nil || job.Node.Connection == "" || job.Node.Model == "" {
 		return nil, errors.New(i18n.T("请选择对话模型"))
 	}
 	if progress == nil {
 		progress = func(string) {}
 	}
-	request := localresource.ScultaRequest{Script: s.Script, Format: s.Format, CAD: s.CAD, Unit: s.Unit, Dialect: s.Dialect, Profile: s.Profile, Pivot: s.Pivot, Strict: !s.Relaxed, Scene: !s.LastOnly, Render: s.Drawing == "png" || s.Drawing == "both", Draw: s.Drawing == "svg" || s.Drawing == "both", Size: s.Size, Smooth: s.Smooth, Tolerance: s.Tolerance, Disjoint: s.Disjoint, RawBox: s.RawBox, Critique: *s.Critique}
+	request := localresource.ScultaRequest{Script: s.Script, Format: s.Format, CAD: s.CAD, Unit: s.Unit, Dialect: s.Dialect, Profile: s.Profile, Pivot: s.Pivot, Strict: strict, Scene: scene, Render: s.Drawing == "png" || s.Drawing == "both", Draw: s.Drawing == "svg" || s.Drawing == "both", Size: s.Size, Smooth: s.Smooth, Tolerance: s.Tolerance, Disjoint: s.Disjoint, RawBox: s.RawBox, Critique: critique}
 	if job.Model3D != nil {
 		request.Reference = job.Model3D.Data
 		request.ReferenceFormat = model3d.FormatFromPath(job.Model3D.Name)
@@ -57,7 +52,7 @@ func (wa *whiteboardAIFeature) runSculta(ctx context.Context, doc *document, job
 	}
 	for attempt := 1; attempt <= s.MaxSteps; attempt++ {
 		progress(fmt.Sprintf(i18n.T("正在 AI 建模（%d/%d）"), attempt, s.MaxSteps))
-		prompt := fmt.Sprintf("Generate complete Sculta code only. Follow the selected official Sculta dialect below. Use the requested units, profile, pivot and outputs. Create named parts. Prefer stable geometry, use features and clearance checks to refine assemblies, and resolve all strict geometry warnings.\nOfficial Sculta %s language reference:\n%s\n\nModeling request:\n%s\n\nSettings: dialect=%s; unit=%s; profile=%s; pivot=%s; mesh=%s; CAD=%s; drawing=%s; view=%s; image size=%d; smoothing angle=%d; contact tolerance=%g; strict=%t; full scene=%t; report disjoint=%t; raw bounding box=%t; critique=%t", localresource.ScultaVersion, spec, job.Prompt, s.Dialect, s.Unit, s.Profile, s.Pivot, s.Format, s.CAD, s.Drawing, s.View, s.Size, s.Smooth, s.Tolerance, !s.Relaxed, !s.LastOnly, s.Disjoint, s.RawBox, *s.Critique)
+		prompt := fmt.Sprintf("Generate complete Sculta code only. Follow the selected official Sculta dialect below. Use the requested units, profile, pivot and outputs. Create named parts. Prefer stable geometry, use features and clearance checks to refine assemblies, and resolve all strict geometry warnings.\nOfficial Sculta %s language reference:\n%s\n\nModeling request:\n%s\n\nSettings: dialect=%s; unit=%s; profile=%s; pivot=%s; mesh=%s; CAD=%s; drawing=%s; view=%s; image size=%d; smoothing angle=%d; contact tolerance=%g; strict=%t; full scene=%t; report disjoint=%t; raw bounding box=%t; critique=%t", localresource.ScultaVersion, spec, job.Prompt, s.Dialect, s.Unit, s.Profile, s.Pivot, s.Format, s.CAD, s.Drawing, s.View, s.Size, s.Smooth, s.Tolerance, strict, scene, s.Disjoint, s.RawBox, critique)
 		if len(request.Reference) > 0 {
 			prompt += fmt.Sprintf("\nConnected input file: input.%s. Load it with load(\"input.%s\").", request.ReferenceFormat, request.ReferenceFormat)
 			prompt += "\nOfficial Sculta inspection report for the connected input:\n" + referenceReport

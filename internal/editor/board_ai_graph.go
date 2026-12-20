@@ -56,7 +56,7 @@ type aiCardLayout struct {
 
 func aiRunnableRole(role whiteboard.AIRole) bool {
 	switch role {
-	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AISVG, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo:
 		return true
 	}
 	return false
@@ -108,7 +108,7 @@ func aiPromptHeightFor(n *whiteboard.AINode) float32 {
 }
 
 func localModelScript(node *whiteboard.AINode) bool {
-	return node.Role == whiteboard.AIThree3D && node.Params.Three.Engine != "sculta" && node.Connection == "local-threejs" || node.Role == whiteboard.AIBob3D && node.Connection == "local-bob"
+	return node.Role == whiteboard.AIThree3D && node.Connection == "local-threejs" || node.Role == whiteboard.AIBob3D && node.Connection == "local-bob"
 }
 
 // aiInlineShowsPrompt reports whether a default-layout card renders an
@@ -138,7 +138,7 @@ func aiInlineHasParams(n *whiteboard.AINode) bool {
 		return false
 	}
 	switch n.Role {
-	case whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AILayers, whiteboard.AIEnhance, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIImage, whiteboard.AIVideo:
+	case whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AILayers, whiteboard.AIEnhance, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIImage, whiteboard.AIVideo:
 		return true
 	}
 	return false
@@ -195,7 +195,7 @@ func aiPreviewMin(role whiteboard.AIRole) float32 {
 		return 100
 	case whiteboard.AIVideo:
 		return 150
-	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D:
 		return 196
 	case whiteboard.AI3DInput, whiteboard.AIRetopo:
 		return 220
@@ -954,14 +954,14 @@ type aiPicker struct {
 func aiPickerRoles(pk *aiPicker) []whiteboard.AIRole {
 	var out []whiteboard.AIRole
 	if pk.from != "" {
-		for _, r := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare, whiteboard.AIRetopo} {
+		for _, r := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AISVG, whiteboard.AILoRA, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AIConcat, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AICompare, whiteboard.AIRetopo} {
 			if _, ok := whiteboard.AIFindInputByType(&whiteboard.AINode{Role: r}, pk.typ); ok {
 				out = append(out, r)
 			}
 		}
 		return out
 	}
-	for _, r := range []whiteboard.AIRole{whiteboard.AI3DInput, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
+	for _, r := range []whiteboard.AIRole{whiteboard.AI3DInput, whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIConcat, whiteboard.AIImage, whiteboard.AIOutpaint, whiteboard.AIReframe, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AICutout, whiteboard.AIUpscale} {
 		if t := whiteboard.AIOutputType(r); t != "" && whiteboard.AIValidConnection(t, pk.typ) {
 			out = append(out, r)
 		}

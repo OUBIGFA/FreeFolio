@@ -304,6 +304,7 @@ var aiRoleNames = map[whiteboard.AIRole]string{
 	whiteboard.AI3D:           "3D 生成",
 	whiteboard.AIBob3D:        "Bob 3D 建模",
 	whiteboard.AIThree3D:      "Three.js 建模",
+	whiteboard.AISculta3D:     "Sculta 参数化建模",
 	whiteboard.AI3DInput:      "3D 模型",
 	whiteboard.AISVG:          "图片转 SVG",
 	whiteboard.AIPrompt:       "文字节点",
@@ -332,9 +333,6 @@ var aiRoleNames = map[whiteboard.AIRole]string{
 }
 
 func aiNodeRoleName(n *whiteboard.AINode) string {
-	if n != nil && n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta" {
-		return "Sculta 参数化建模"
-	}
 	if n == nil {
 		return ""
 	}
@@ -564,7 +562,7 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
-	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale || role == whiteboard.AIRetopo) {
+	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D || role == whiteboard.AISculta3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale || role == whiteboard.AIRetopo) {
 		model = o.AI.Default(role)
 		n.Connection, n.Model = model.Connection, model.Model
 		n.Params.LoRAStrength = model.LoRAStrength
@@ -1498,7 +1496,7 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 	n.InputHash, n.Error = res.hash, ""
 	n.Stale, n.StaleReason = false, ""
 	n.Task3D = nil
-	if n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D {
+	if n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AISculta3D {
 		if modelScript != "" {
 			n.SetModelScript(modelScript)
 			n.InputHash = whiteboard.AIHash(&n, res.hashes)

@@ -15,10 +15,11 @@ func TestProviderReasoningChoices(t *testing.T) {
 	}{
 		{ChatGPT, "chatgpt", "test", Capabilities{Efforts: []string{"medium", "xhigh"}}, []string{"", "medium", "xhigh"}},
 		{Chat, "custom", "unknown", Capabilities{}, nil},
-		{Gemini, "google", "gemini-3-pro-preview", Capabilities{Reasoning: Supported}, []string{"", "low", "high"}},
-		{Gemini, "google", "models/gemini-helium", Capabilities{}, []string{"", "minimal", "low", "medium", "high", "xhigh"}},
-		{Gemini, "google", "gemini-helium", Capabilities{Reasoning: Unsupported}, nil},
-		{Chat, "deepseek", "deepseek-v4-pro", Capabilities{Reasoning: Supported}, []string{"", "off", "high", "max"}},
+		{Gemini, "google", "gemini-3-pro-preview", Capabilities{Reasoning: Supported}, nil},
+		{Gemini, "google", "gemini-4-helium", Capabilities{}, nil},
+		{Gemini, "google", "gemini-4-helium", Capabilities{Reasoning: Supported, Efforts: []string{"minimal", "low", "medium", "high", "xhigh"}}, []string{"", "minimal", "low", "medium", "high", "xhigh"}},
+		{Gemini, "google", "gemini-4-helium", Capabilities{Reasoning: Unsupported, Efforts: []string{"high"}}, nil},
+		{Chat, "deepseek", "deepseek-v4-pro", Capabilities{Reasoning: Supported}, nil},
 		{Chat, "custom", "test", Capabilities{Reasoning: Supported, Efforts: []string{"default", "none", "high", "high"}}, []string{"", "off", "high"}},
 		{Chat, "custom", "test", Capabilities{Reasoning: Unsupported, Efforts: []string{"high"}}, nil},
 	} {
@@ -44,7 +45,7 @@ func TestReasoningWireChoices(t *testing.T) {
 }
 
 func TestGeminiHeliumUsesOnlyGoogleThinkingLevels(t *testing.T) {
-	s := Settings{Protocol: Gemini, Model: "gemini-helium", Parameters: Parameters{Reasoning: "xhigh", ThinkingBudget: 4096}}
+	s := Settings{Protocol: Gemini, Model: "gemini-4-helium", Capabilities: Capabilities{Reasoning: Supported, Efforts: []string{"minimal", "low", "medium", "high", "xhigh"}}, Parameters: Parameters{Reasoning: "xhigh", ThinkingBudget: 4096}}
 	s.MatchReasoning()
 	if s.Parameters.Reasoning != "xhigh" || s.Parameters.ThinkingBudget != 0 {
 		t.Fatalf("Gemini Helium parameters: %+v", s.Parameters)

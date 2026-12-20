@@ -124,6 +124,7 @@ func (a *App) runDeferredStartup() {
 		return
 	}
 	a.chatgpt.loadChatGPTSession(a.prefs.AI.Active, false)
+	a.qa.enrichMissingModelCapabilities()
 	a.syncWatches()
 	if a.launch.deferSearch {
 		a.launch.deferSearch = false

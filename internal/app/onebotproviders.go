@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -494,7 +495,7 @@ func (ob *qaState) fetchModels() {
 						byID[m.ID] = m
 					}
 					for i, m := range models {
-						if fallback, ok := byID[m.ID]; ok {
+						if fallback, ok := agent.MatchCatalogModel(m, byID); ok {
 							models[i] = agent.MergeModelInfo(m, fallback)
 						}
 					}
@@ -596,7 +597,7 @@ func (ob *qaState) fetchModelCapabilities() {
 			byID[m.ID] = m
 		}
 		for i, m := range c.Models {
-			if fallback, ok := byID[m.ID]; ok {
+			if fallback, ok := agent.MatchCatalogModel(m, byID); ok {
 				c.Models[i] = agent.MergeModelInfo(m, fallback)
 			}
 		}
@@ -609,6 +610,78 @@ func (ob *qaState) fetchModelCapabilities() {
 	go func() {
 		models, err := agent.FetchCatalog(ctx, s.Vendor)
 		ob.host.window().Update(func() { done(models, err) })
+	}()
+}
+
+// enrichMissingModelCapabilities refreshes models.dev metadata in the
+// background once at startup for enabled models whose saved record lacks
+// catalog capabilities (for example newly aliased provider models).
+func (ob *qaState) enrichMissingModelCapabilities() {
+	if ob.sync || ob.host.window() == nil {
+		return
+	}
+	var vendors []string
+	for _, c := range ob.host.preferences().AI.Connections {
+		if c.Protocol == agent.ChatGPT || c.Protocol == agent.Hunyuan3D || c.Vendor == "" || c.Vendor == "custom" || c.Vendor == "ollama" {
+			continue
+		}
+		needsCatalog := false
+		for _, m := range c.Models {
+			if m.Enabled && !m.UserOverride && !strings.Contains(m.Source, "models.dev") {
+				needsCatalog = true
+				break
+			}
+		}
+		if needsCatalog && !slices.Contains(vendors, c.Vendor) {
+			vendors = append(vendors, c.Vendor)
+		}
+	}
+	if len(vendors) == 0 {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		fetched := map[string]map[string]agent.ModelInfo{}
+		for _, vendor := range vendors {
+			models, err := agent.FetchCatalog(ctx, vendor)
+			if err != nil || len(models) == 0 {
+				continue
+			}
+			byID := map[string]agent.ModelInfo{}
+			for _, m := range models {
+				byID[m.ID] = m
+			}
+			fetched[vendor] = byID
+		}
+		if len(fetched) == 0 {
+			return
+		}
+		ob.host.window().Update(func() {
+			changed := false
+			conns := ob.host.preferences().AI.Connections
+			for ci := range conns {
+				byID, ok := fetched[conns[ci].Vendor]
+				if !ok {
+					continue
+				}
+				for mi, m := range conns[ci].Models {
+					if m.UserOverride {
+						continue
+					}
+					if fallback, found := agent.MatchCatalogModel(m, byID); found {
+						merged := agent.MergeModelInfo(m, fallback)
+						if !reflect.DeepEqual(merged, m) {
+							conns[ci].Models[mi] = merged
+							changed = true
+						}
+					}
+				}
+			}
+			if changed {
+				ob.host.savePrefs()
+			}
+		})
 	}()
 }
 

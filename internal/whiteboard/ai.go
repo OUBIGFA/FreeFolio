@@ -53,8 +53,9 @@ const (
 	// AI3D generates a geometry or textured model attachment.
 	AI3D AIRole = "3d"
 	// AIBob3D runs Bob parametric 3D modeling and path tracing via a provider AI or script.
-	AIBob3D   AIRole = "bob3d"
-	AIThree3D AIRole = "threejs"
+	AIBob3D    AIRole = "bob3d"
+	AIThree3D  AIRole = "threejs"
+	AISculta3D AIRole = "sculta"
 	// AIRetopo converts a connected 3D model into a quad mesh locally.
 	AIRetopo AIRole = "retopo"
 	// AISVG redraws an input image as a standalone vector attachment.
@@ -83,7 +84,7 @@ const (
 )
 
 // AIRoles are the supported roles stored in a scene.
-var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIBob3D, AIThree3D, AIRetopo}
+var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine, AIImage, AIOutpaint, AIReframe, AICrop, AIResize, AIAdjust, AIComposite, AIEnhance, AILayers, AIModel, AILoRA, AIVideo, AIAudio, AIConcat, AINote, AICutout, AIUpscale, AICompare, AISVG, AI3D, AIBob3D, AIThree3D, AISculta3D, AIRetopo}
 
 // MaxAIOutputs bounds non-image history; image references remain available
 // for selection and comparison across runs.
@@ -94,8 +95,9 @@ const MaxAIOutputs = 30
 type AIParams struct {
 	Geometry model3d.Options `json:"geometry,omitzero"`
 	// Bob holds a Bob 3D modeling node's export, render, iteration and script controls.
-	Bob   model3d.BobOptions   `json:"bob,omitzero"`
-	Three model3d.ThreeOptions `json:"three,omitzero"`
+	Bob    model3d.BobOptions    `json:"bob,omitzero"`
+	Three  model3d.ThreeOptions  `json:"three,omitzero"`
+	Sculta model3d.ScultaOptions `json:"sculta,omitzero"`
 	// Remesh holds a quad remeshing node's AutoRemesher controls.
 	Remesh         model3d.RemeshOptions    `json:"remesh,omitzero"`
 	OpenClare      model3d.OpenClareOptions `json:"openclare,omitzero"`
@@ -245,7 +247,7 @@ func (n *AINode) Kind() string {
 		return "image"
 	case AIVideo:
 		return "video"
-	case AI3D, AIBob3D, AIThree3D, AI3DInput, AIRetopo:
+	case AI3D, AIBob3D, AIThree3D, AISculta3D, AI3DInput, AIRetopo:
 		return "3d"
 	case AISVG:
 		return "svg"
@@ -304,10 +306,36 @@ func AINodeOf(e *Element) *AINode {
 	if json.Unmarshal(data[AINamespace], &n) != nil || n.V != 1 || !slices.Contains(AIRoles, n.Role) {
 		return nil
 	}
+	if n.Role == AIThree3D {
+		migrateLegacySculta(data[AINamespace], &n)
+	}
 	if (n.Role == AIImageInput) != (e.Kind == KindImage) {
 		return nil
 	}
 	return &n
+}
+
+// migrateLegacySculta upgrades boards saved while Sculta lived inside the
+// Three.js node (params.three.engine == "sculta") to the dedicated AISculta3D role.
+func migrateLegacySculta(raw json.RawMessage, n *AINode) {
+	var envelope struct {
+		Params struct {
+			Three struct {
+				Engine string `json:"engine"`
+				model3d.ScultaOptions
+			} `json:"three"`
+		} `json:"params"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil || envelope.Params.Three.Engine != "sculta" {
+		return
+	}
+	n.Role = AISculta3D
+	n.Params.Sculta = envelope.Params.Three.ScultaOptions
+	n.Params.Three = model3d.ThreeOptions{}
+	if n.Connection == "local-threejs" {
+		n.Connection = ""
+		n.Model = ""
+	}
 }
 
 // IsAINode reports an element that is a node.
@@ -358,7 +386,7 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 420, 380
 	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
 		return 380, 528
-	case AI3D, AIBob3D, AIThree3D:
+	case AI3D, AIBob3D, AIThree3D, AISculta3D:
 		return 380, 528
 	case AI3DInput:
 		return 360, 380
@@ -826,6 +854,8 @@ func (node *AINode) ModelScript() string {
 		return node.Params.Three.Script
 	case AIBob3D:
 		return node.Params.Bob.Script
+	case AISculta3D:
+		return node.Params.Sculta.Script
 	}
 	return ""
 }
@@ -836,6 +866,8 @@ func (node *AINode) SetModelScript(script string) {
 		node.Params.Three.Script = script
 	case AIBob3D:
 		node.Params.Bob.Script = script
+	case AISculta3D:
+		node.Params.Sculta.Script = script
 	}
 }
 

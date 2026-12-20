@@ -287,3 +287,21 @@ func TestUpscaleGraphTakesOneImageAndProducesImage(t *testing.T) {
 		t.Fatalf("unexpected upscale inputs: %+v", slots)
 	}
 }
+
+func TestLegacyThreeScultaNodeMigratesToDedicatedScultaRole(t *testing.T) {
+	e := NewElement(KindRectangle, 0, 0, 380, 528)
+	e.CustomData = []byte(`{"freefolioAI":{"v":1,"role":"threejs","connection":"local-threejs","model":"threejs","instruction":"gear","params":{"three":{"engine":"sculta","format":"stl","cad":"step","unit":"mm","strict":false}}}}`)
+	node := AINodeOf(e)
+	if node == nil || node.Role != AISculta3D {
+		t.Fatalf("expected AISculta3D after migration, got %+v", node)
+	}
+	if node.Connection != "" || node.Model != "" {
+		t.Fatalf("local-threejs connection must be cleared: %q / %q", node.Connection, node.Model)
+	}
+	if node.Params.Sculta.Format != "stl" || node.Params.Sculta.CAD != "step" || node.Params.Sculta.Unit != "mm" || node.Params.Sculta.StrictEnabled() {
+		t.Fatalf("migrated sculta params lost: %+v", node.Params.Sculta)
+	}
+	if node.Kind() != "3d" || AIOutputType(node.Role) != AIType3D {
+		t.Fatalf("unexpected sculta kind/output: %s / %s", node.Kind(), AIOutputType(node.Role))
+	}
+}

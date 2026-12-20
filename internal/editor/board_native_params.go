@@ -16,7 +16,7 @@ func (b *Board) nativeControls(o BoardOptions, n *whiteboard.AINode) []localreso
 	if n.Role == whiteboard.AIRetopo && n.Model == "openclare" {
 		return openClareControls(n)
 	}
-	if (n.Role == whiteboard.AIText || n.Role == whiteboard.AIPromptRefine || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIBob3D) && o.AI != nil && o.AI.Models != nil {
+	if (n.Role == whiteboard.AIText || n.Role == whiteboard.AIPromptRefine || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AISculta3D || n.Role == whiteboard.AIBob3D) && o.AI != nil && o.AI.Models != nil {
 		var out []localresource.NativeControl
 		for _, m := range o.AI.Models(n.Role) {
 			if m.Model == n.Model && m.Connection == n.Connection {
@@ -225,5 +225,5 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 }
 
 func (b *Board) hasNativeControls(o BoardOptions, n *whiteboard.AINode) bool {
-	return (n.Role == whiteboard.AIRetopo && n.Model == "openclare" || n.Role == whiteboard.AIText || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AIBob3D || strings.HasPrefix(b.Scene.AIInputNode(n).Connection, "comfyui") || n.Connection == "local-ncnn" || n.Connection == "local-moss") && len(b.nativeControls(o, n)) > 0
+	return (n.Role == whiteboard.AIRetopo && n.Model == "openclare" || n.Role == whiteboard.AIText || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AISculta3D || n.Role == whiteboard.AIBob3D || strings.HasPrefix(b.Scene.AIInputNode(n).Connection, "comfyui") || n.Connection == "local-ncnn" || n.Connection == "local-moss") && len(b.nativeControls(o, n)) > 0
 }

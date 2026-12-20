@@ -92,6 +92,17 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				}
 			}
 		}
+		if role == whiteboard.AISculta3D {
+			pack, supported := localresource.ScultaPack()
+			for index := range out {
+				if !supported {
+					out[index].Unavailable = i18n.T("此平台暂不支持 Sculta 建模")
+				} else if !wa.host.optionalResources().installed[pack.ID] {
+					out[index].NeedsDownload = true
+					out[index].Unavailable = i18n.T("请在设置的可选资源中下载 Sculta")
+				}
+			}
+		}
 		if role == whiteboard.AIBob3D {
 			root := wa.host.optionalResources().resourceDirectory()
 			supported, ready := bobEngineInstalled(root, wa.host.optionalResources().installed)
@@ -232,7 +243,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			// A gateway's image and video models may use its media protocol.
 			protocol := c.ProtocolFor(m.ID)
 			switch role {
-			case whiteboard.AIText, whiteboard.AIBob3D, whiteboard.AIThree3D:
+			case whiteboard.AIText, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D:
 				ok = !c.GenerationOnly(m.ID)
 			case whiteboard.AIImage:
 				ok = agent.SupportsMedia(protocol, c.Vendor, m.Capabilities, agent.MediaImage)
@@ -245,7 +256,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				item := editor.BoardAIModel{Connection: c.ID, ConnectionName: c.Name, Model: m.ID, Name: m.Name}
 				// Ollama can also point to a remote host; only a loopback
 				// Ollama connection identifies a model on this computer.
-				if role == whiteboard.AIText || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D {
+				if role == whiteboard.AIText || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D || role == whiteboard.AISculta3D {
 					item.TextControls = agent.NodeParameters(protocol, c.Vendor, m.ID, m.Capabilities, c.Parameters)
 				}
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
@@ -459,9 +470,8 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 		system := boardAISystem
 		if job.Node.Role == whiteboard.AIThree3D {
 			system = threeModelSystem
-			if job.Node.Params.Three.Engine == "sculta" {
-				system = "Generate complete Sculta-Pipe parametric CAD models from the user's modeling request. Follow the official Sculta specification supplied in the request. Return the complete model source for local validation."
-			}
+		} else if job.Node.Role == whiteboard.AISculta3D {
+			system = "Generate complete Sculta-Pipe parametric CAD models from the user's modeling request. Follow the official Sculta specification supplied in the request. Return the complete model source for local validation."
 		}
 		ag := &agent.Agent{Provider: provider, System: system, Retries: 2}
 		added, err := ag.Run(ctx, []agent.Message{msg}, job.OnEvent)
@@ -481,10 +491,10 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 			return wa.generate3D(ctx, d, job, progress, find, comfyMgr, comfyCfg)
 		}
 		if job.Node.Role == whiteboard.AIThree3D {
-			if job.Node.Params.Three.Engine == "sculta" {
-				return wa.runSculta(ctx, d, job, progress, r, resourceDir)
-			}
 			return wa.runThree3D(ctx, d, job, progress, r, resourceDir)
+		}
+		if job.Node.Role == whiteboard.AISculta3D {
+			return wa.runSculta(ctx, d, job, progress, r, resourceDir)
 		}
 		if job.Node.Role == whiteboard.AIBob3D {
 			return wa.runBob3D(ctx, d, job, progress, find, providerFor, resourceDir)

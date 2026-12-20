@@ -32,7 +32,7 @@ func TestBoardAIModelLabelsDistinguishSources(t *testing.T) {
 }
 
 func TestBoardModelingUsesSharedModelLabels(t *testing.T) {
-	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D} {
+	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D} {
 		for _, model := range []BoardAIModel{
 			{Connection: "provider", ConnectionName: "Studio", Model: "model-id", Name: "Model"},
 			{Connection: "ollama", ConnectionName: "Ollama", Model: "local-id", Name: "Local", Local: true},
@@ -45,7 +45,7 @@ func TestBoardModelingUsesSharedModelLabels(t *testing.T) {
 }
 
 func TestBoardReasoningMenuUsesSelectedModel(t *testing.T) {
-	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AIText, whiteboard.AIPromptRefine} {
+	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AIText, whiteboard.AIPromptRefine} {
 		t.Run(string(role), func(t *testing.T) {
 			board := NewBoard(nil)
 			defer board.Close()

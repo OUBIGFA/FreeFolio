@@ -11,11 +11,12 @@ func TestNodeReasoningUsesProviderVariants(t *testing.T) {
 		caps                    Capabilities
 	}{
 		{Gemini, "google", "gemini-4-neon", Capabilities{Reasoning: Supported, Efforts: []string{"low", "medium", "high", "xhigh"}}},
-		{Gemini, "google", "gemini-3-pro-preview", Capabilities{Reasoning: Supported}},
-		{Ollama, "ollama", "gpt-oss", Capabilities{Reasoning: Supported}},
-		{Anthropic, "anthropic", "claude-sonnet-4-6", Capabilities{Reasoning: Supported}},
-		{Chat, "deepseek", "deepseek-v4-pro", Capabilities{Reasoning: Supported}},
+		{Gemini, "google", "gemini-3-pro-preview", Capabilities{Reasoning: Supported, Efforts: []string{"low", "high"}}},
+		{Ollama, "ollama", "gpt-oss", Capabilities{Reasoning: Supported, Efforts: []string{"off", "on"}}},
+		{Anthropic, "anthropic", "claude-sonnet-4-6", Capabilities{Reasoning: Supported, Efforts: []string{"off", "low", "medium", "high"}}},
+		{Chat, "deepseek", "deepseek-v4-pro", Capabilities{Reasoning: Supported, Efforts: []string{"off", "high", "max"}}},
 		{ChatGPT, "chatgpt", "model", Capabilities{Efforts: []string{"medium", "xhigh"}}},
+		{Gemini, "google", "gemini-4-helium", Capabilities{Reasoning: Supported}},
 		{Chat, "custom", "model", Capabilities{}},
 		{Chat, "custom", "model", Capabilities{Reasoning: Unsupported}},
 	} {
@@ -57,7 +58,7 @@ func TestModelSwitchDoesNotReplaceEffortWithOldBudget(t *testing.T) {
 		}
 	}
 	settings.Model = "gemini-2.5-flash"
-	settings.Capabilities.Efforts = nil
+	settings.Capabilities.Efforts = []string{"off", "on"}
 	next, err := settings.WithNodeParameters(map[string]any{"text.reasoning": "on", "text.thinking_budget": 512.0})
 	if err != nil || next.Parameters.ThinkingBudget != 512 || next.Parameters.Reasoning != "on" {
 		t.Fatal("model supporting budgets rejected settings", next.Parameters, err)
@@ -65,7 +66,7 @@ func TestModelSwitchDoesNotReplaceEffortWithOldBudget(t *testing.T) {
 }
 
 func TestNodeParametersPreserveConnectionAndRejectUnsupported(t *testing.T) {
-	s := Settings{Protocol: Responses, Model: "gpt-5", Capabilities: Capabilities{Reasoning: Supported}, Parameters: Parameters{MaxOutput: 100}}
+	s := Settings{Protocol: Responses, Model: "gpt-5", Capabilities: Capabilities{Reasoning: Supported, Efforts: []string{"minimal", "low", "medium", "high"}}, Parameters: Parameters{MaxOutput: 100}}
 	next, err := s.WithNodeParameters(map[string]any{"text.max_output": 200.0, "text.temperature": .4, "text.reasoning": "high"})
 	if err != nil || next.Parameters.MaxOutput != 200 || *next.Parameters.Temperature != .4 || s.Parameters.MaxOutput != 100 || s.Parameters.Temperature != nil {
 		t.Fatalf("override leaked or missing: %+v %v", next, err)

@@ -68,32 +68,85 @@ func TestModelCatalogAddsNanoBanana3UntilModelsDevListsIt(t *testing.T) {
 }
 
 func TestGeminiHeliumCatalogEffortsMatchProviderOptions(t *testing.T) {
-	data := []byte("{\"google\":{\"models\":{\"gemini-helium\":{\"id\":\"gemini-helium\",\"name\":\"Gemini Helium\",\"reasoning\":true,\"reasoning_options\":[{\"type\":\"effort\",\"values\":[\"minimal\",\"low\",\"medium\",\"high\",\"xhigh\"]}]}}}}")
+	data := []byte(`{
+		"google":{"models":{
+			"gemini-helium":{"id":"gemini-helium","name":"Gemini Helium","reasoning":true,"reasoning_options":[{"type":"effort","values":["minimal","low","medium","high","xhigh"]}],"canonical_model_id":"google/gemini-helium"},
+			"gemini-3.1-pro-preview":{"id":"gemini-3.1-pro-preview","name":"Gemini 3.1 Pro Preview","reasoning":true,"reasoning_options":[{"type":"effort","values":["low","medium","high"]}]},
+			"gemini-2.5-flash":{"id":"gemini-2.5-flash","name":"Gemini 2.5 Flash","reasoning":true,"reasoning_options":[{"type":"toggle"},{"type":"budget_tokens","min":0,"max":24576}]}
+		}},
+		"ofox":{"models":{
+			"google/gemini-4-helium":{"id":"google/gemini-4-helium","name":"Gemini Helium","reasoning":true,"reasoning_options":[{"type":"effort","values":["minimal","low","medium","high","xhigh"]}],"canonical_model_id":"google/gemini-helium"}
+		}},
+		"nano-gpt":{"models":{
+			"google/gemini-3.1-pro-preview-high":{"id":"google/gemini-3.1-pro-preview-high","name":"Gemini 3.1 Pro Preview High","reasoning":true,"reasoning_options":[],"canonical_model_id":"google/gemini-3.1-pro-preview"}
+		}}
+	}`)
 	models, err := ParseCatalog(data, "google")
 	if err != nil {
 		t.Fatalf("models.dev catalog: %+v, %v", models, err)
 	}
-	var helium ModelInfo
+	byID := map[string]ModelInfo{}
 	for _, model := range models {
-		if model.ID == "gemini-helium" {
-			helium = model
-		}
-	}
-	if helium.ID == "" {
-		t.Fatalf("Gemini Helium missing: %+v", models)
+		byID[model.ID] = model
 	}
 	want := []string{"", "minimal", "low", "medium", "high", "xhigh"}
-	if got := ReasoningChoices(Gemini, "google", helium.ID, helium.Capabilities); !slices.Equal(got, want) {
-		t.Fatalf("catalog reasoning options: %v", got)
-	}
-	var choices []string
-	for _, parameter := range NodeParameters(Gemini, "google", "gemini-helium", Capabilities{}, Parameters{}) {
-		if parameter.Key == "text.reasoning" {
-			choices = parameter.Choices
+	for _, id := range []string{"gemini-helium", "gemini-4-helium"} {
+		m, ok := byID[id]
+		if !ok {
+			t.Fatalf("%s missing from catalog: %+v", id, models)
+		}
+		if got := ReasoningChoices(Gemini, "google", m.ID, m.Capabilities); !slices.Equal(got, want) {
+			t.Fatalf("%s catalog reasoning options: %v", id, got)
 		}
 	}
-	if !slices.Equal(choices, want) {
-		t.Fatalf("manual model selector: %v", choices)
+	if _, leaked := byID["gemini-3.1-pro-preview-high"]; leaked {
+		t.Fatal("fixed-effort gateway variant with empty reasoning_options must not be aliased")
+	}
+	if got := ReasoningChoices(Gemini, "google", "gemini-2.5-flash", byID["gemini-2.5-flash"].Capabilities); !slices.Equal(got, []string{"", "off", "on"}) {
+		t.Fatalf("toggle reasoning options: %v", got)
+	}
+	// Without declared efforts from provider or catalog, no reasoning selector is fabricated.
+	for _, parameter := range NodeParameters(Gemini, "google", "gemini-4-helium", Capabilities{}, Parameters{}) {
+		if parameter.Key == "text.reasoning" {
+			t.Fatalf("undeclared reasoning options should not appear: %v", parameter.Choices)
+		}
+	}
+}
+
+func TestDiscoverGeminiThinkingBaseModelAndProviderEfforts(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"models":[
+			{"name":"models/gemini-4-helium","baseModelId":"gemini-helium","displayName":"Gemini 4 Helium","inputTokenLimit":1048576,"outputTokenLimit":65536,"thinking":true,"temperature":1.0,"supportedGenerationMethods":["generateContent"]},
+			{"name":"models/custom-thinker","displayName":"Custom Thinker","thinking":true,"supportedThinkingLevels":["LOW","HIGH"],"supportedGenerationMethods":["generateContent"]}
+		]}`))
+	}))
+	defer srv.Close()
+	models, err := (Settings{BaseURL: srv.URL + "/v1beta", Protocol: Gemini, APIKey: "k"}).DiscoverModels(context.Background())
+	if err != nil || len(models) != 2 {
+		t.Fatalf("discover: %+v, %v", models, err)
+	}
+	byID := map[string]ModelInfo{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	helium := byID["gemini-4-helium"]
+	if helium.BaseModelID != "gemini-helium" || helium.Capabilities.Reasoning != Supported || helium.Capabilities.Temperature != Supported {
+		t.Fatalf("gemini metadata lost: %+v", helium)
+	}
+	catalog := map[string]ModelInfo{
+		"gemini-helium": {ID: "gemini-helium", Capabilities: Capabilities{Reasoning: Supported, Efforts: []string{"minimal", "low", "medium", "high", "xhigh"}}, Source: "https://models.dev"},
+	}
+	fallback, ok := MatchCatalogModel(helium, catalog)
+	if !ok {
+		t.Fatal("baseModelId did not match catalog")
+	}
+	merged := MergeModelInfo(helium, fallback)
+	if got := ReasoningChoices(Gemini, "google", merged.ID, merged.Capabilities); !slices.Equal(got, []string{"", "minimal", "low", "medium", "high", "xhigh"}) {
+		t.Fatalf("merged baseModelId efforts: %v", got)
+	}
+	custom := byID["custom-thinker"]
+	if got := ReasoningChoices(Gemini, "google", custom.ID, custom.Capabilities); !slices.Equal(got, []string{"", "low", "high"}) {
+		t.Fatalf("provider-returned supportedThinkingLevels lost: %v", got)
 	}
 }
 

@@ -63,6 +63,7 @@ var aiSlotSpecs = map[AIRole][]aiSlotSpec{
 	AI3D:           {{"prompt", "提示词", AITypeString, false, true}, {"image", "输入图片", AITypeImage, false, false}},
 	AIBob3D:        {{"prompt", "建模说明", AITypeString, false, true}, {"text", "参考文本", AITypeString, true, false}, {"image", "参考图", AITypeImage, true, false}, {"model3d", "参考 3D", AIType3D, false, false}},
 	AIThree3D:      {{"prompt", "建模说明", AITypeString, false, true}, {"text", "参考文本", AITypeString, true, false}, {"image", "参考图", AITypeImage, true, false}, {"model3d", "参考 3D", AIType3D, false, false}},
+	AISculta3D:     {{"prompt", "建模说明", AITypeString, false, true}, {"text", "参考文本", AITypeString, true, false}, {"image", "参考图", AITypeImage, true, false}, {"model3d", "参考 3D", AIType3D, false, false}},
 	AISVG:          {{"image", "输入图片", AITypeImage, false, false}},
 	AIRetopo:       {{"model3d", "3D 模型", AIType3D, false, false}, {"guides", "拓扑约束", AITypeString, false, false}},
 	AILoRA:         {{"model", "模型", AITypeModel, false, false}},
@@ -95,7 +96,7 @@ func (n *AINode) AcceptsPrompt() bool {
 		return n.Connection == "comfyui-rmbg3" || n.Connection == "comfyui-sa2va"
 	case AIReframe:
 		return n.Params.ReframeMode == "" || n.Params.ReframeMode == "ai"
-	case AIPrompt, AIText, AIPromptRefine, AIImage, AIOutpaint, AIEnhance, AILayers, AIVideo, AIAudio, AIBob3D, AIThree3D:
+	case AIPrompt, AIText, AIPromptRefine, AIImage, AIOutpaint, AIEnhance, AILayers, AIVideo, AIAudio, AIBob3D, AIThree3D, AISculta3D:
 		return true
 	}
 	return false
@@ -105,7 +106,7 @@ func (n *AINode) AcceptsPrompt() bool {
 // result is not passed on.
 func AIOutputType(role AIRole) string {
 	switch role {
-	case AI3D, AIBob3D, AIThree3D, AI3DInput, AIRetopo:
+	case AI3D, AIBob3D, AIThree3D, AISculta3D, AI3DInput, AIRetopo:
 		return AIType3D
 	case AIModel, AILoRA:
 		return AITypeModel

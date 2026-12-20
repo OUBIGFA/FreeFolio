@@ -10,6 +10,30 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+func (b *Board) aiScultaContent(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+	_, height := c.Size()
+	short := height < 600
+	s := b.aiState()
+	aiCardHeader(c, o.Theme, "建模要求", nil)
+	linked := b.aiPromptSource(n)
+	value, placeholder := &b.ai.buf.instruction, i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求")
+	if linked != "" {
+		value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
+	}
+	instrH := aiSettingsTextHeight(c, 120)
+	area := b.aiPanelTextArea(c, "sculta-prompt", value, instrH, o.Theme).Radius(8).FontSize(12.5).Placeholder(placeholder).Disabled(disabled || linked != "").Label(i18n.T("建模说明"))
+	if s.focusInstruction && linked == "" && !disabled {
+		area.Focus()
+		s.focusInstruction = false
+	}
+	if area.Changed() {
+		b.setAINodeText(o, id, b.ai.buf.instruction)
+	}
+	if !short {
+		aiHintStrip(c, o.Theme, i18n.T("在隔离工作目录中运行官方 Sculta 建模"))
+	}
+}
+
 func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	width, height := c.Size()
 	short := height < 600
@@ -23,16 +47,14 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 		b.updateAINode(o, id, func(node *whiteboard.AINode) { node.SetModelScript(value) })
 	}
 	var headerActions func()
-	if three && n.Params.Three.Engine != "sculta" && strings.TrimSpace(script) == "" {
+	if three && strings.TrimSpace(script) == "" {
 		headerActions = func() {
 			if aiGhostAction(c, o.Theme, "three-example", "插入示例", iconCode, disabled).Clicked() {
-				if n.Params.Three.Engine != "sculta" {
-					setScript(model3d.ThreeExample)
-				}
+				setScript(model3d.ThreeExample)
 			}
 		}
 	}
-	if !narrow && !(three && n.Params.Three.Engine == "sculta") && strings.TrimSpace(script) != "" {
+	if !narrow && strings.TrimSpace(script) != "" {
 		headerActions = func() {
 			if aiGhostAction(c, o.Theme, "bob-copy-script", "复制脚本", iconCopy, false).Clicked() {
 				b.services.WriteClipboard(script)
@@ -42,12 +64,8 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 			}
 		}
 	}
-	heading := i18n.T("建模与脚本")
-	if three && n.Params.Three.Engine == "sculta" {
-		heading = i18n.T("建模要求")
-	}
-	aiCardHeader(c, o.Theme, heading, headerActions)
-	if !(three && n.Params.Three.Engine == "sculta") && o.AI != nil && o.AI.ImportModelScript != nil && strings.TrimSpace(script) == "" {
+	aiCardHeader(c, o.Theme, i18n.T("建模与脚本"), headerActions)
+	if o.AI != nil && o.AI.ImportModelScript != nil && strings.TrimSpace(script) == "" {
 		if aiGhostAction(c, o.Theme, "model-import", "导入脚本", iconCode, disabled).Clicked() {
 			o.AI.ImportModelScript(n.ModelScriptExt(), func(value string, err error) {
 				if err != nil {
@@ -66,9 +84,7 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 	}
 	if local {
 		if !short {
-			if three && n.Params.Three.Engine == "sculta" {
-				aiHintStrip(c, o.Theme, i18n.T("在隔离工作目录中运行官方 Sculta 建模"))
-			} else if three {
+			if three {
 				aiHintStrip(c, o.Theme, i18n.T("在本机执行脚本，使用 scene 添加物体，使用 input 读取上游模型"))
 			} else {
 				aiHintStrip(c, o.Theme, i18n.T("在本机执行下方 Bob 脚本，不调用对话模型"))
@@ -89,9 +105,6 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 		if area.Changed() {
 			b.setAINodeText(o, id, b.ai.buf.instruction)
 		}
-	}
-	if three && n.Params.Three.Engine == "sculta" {
-		return
 	}
 	scriptH := aiSettingsTextHeight(c, 118)
 	if local {

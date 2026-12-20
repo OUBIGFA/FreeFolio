@@ -87,7 +87,11 @@ func TestGeminiNodeSummaryKeepsModelDefaultBudget(t *testing.T) {
 		effort     string
 		want       bool
 	}{{Supported, "", true}, {Supported, "off", false}, {Unknown, "", false}, {Unsupported, "", false}} {
-		settings := Settings{Protocol: Gemini, Model: "gemini-2.5-flash", Capabilities: Capabilities{Reasoning: test.capability}, Parameters: Parameters{Reasoning: test.effort}}
+		var efforts []string
+		if test.capability == Supported {
+			efforts = []string{"off", "on"}
+		}
+		settings := Settings{Protocol: Gemini, Model: "gemini-2.5-flash", Capabilities: Capabilities{Reasoning: test.capability, Efforts: efforts}, Parameters: Parameters{Reasoning: test.effort}}
 		node, err := settings.WithNodeParameters(nil)
 		if err != nil {
 			t.Fatal(err)

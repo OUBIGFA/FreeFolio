@@ -26,9 +26,27 @@ type ScultaOptions struct {
 	MaxSteps     int     `json:"maxSteps,omitempty"`
 	VisualReview bool    `json:"visualReview,omitempty"`
 	StartFresh   bool    `json:"startFresh,omitempty"`
-	Strict       bool    `json:"strict,omitempty"`
-	Scene        bool    `json:"scene,omitempty"`
+	Strict       *bool   `json:"strict,omitempty"`
+	Scene        *bool   `json:"scene,omitempty"`
 	Critique     *bool   `json:"critique,omitempty"`
+}
+
+func (v ScultaOptions) StrictEnabled() bool {
+	if v.Strict != nil {
+		return *v.Strict
+	}
+	return !v.Relaxed
+}
+
+func (v ScultaOptions) SceneEnabled() bool {
+	if v.Scene != nil {
+		return *v.Scene
+	}
+	return !v.LastOnly
+}
+
+func (v ScultaOptions) CritiqueEnabled() bool {
+	return v.Critique == nil || *v.Critique
 }
 
 var (

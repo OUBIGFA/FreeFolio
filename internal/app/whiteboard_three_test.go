@@ -107,3 +107,41 @@ func TestThreeWhiteboardPipeline(t *testing.T) {
 		savePNG(t, filepath.Join(snapshotDir(t, ""), "three-pipeline.png"), tester)
 	}
 }
+
+func TestScultaNodeUsesDedicatedAvailabilityAndChatModelsWithReasoning(t *testing.T) {
+	app, tester := newTestApp(t)
+	app.prefs.AI.Connections = []prefs.AIConnection{{
+		ID:       "google-conn",
+		Name:     "Google Gemini",
+		Vendor:   "google",
+		Protocol: agent.Gemini,
+		Models: []agent.ModelInfo{{
+			ID:      "gemini-4-helium",
+			Name:    "Gemini 4 Helium",
+			Enabled: true,
+			Capabilities: agent.Capabilities{
+				Reasoning: agent.Supported,
+				Efforts:   []string{"minimal", "low", "medium", "high", "xhigh"},
+			},
+		}},
+	}}
+	app.newWhiteboard("")
+	tester.Frame()
+	options := app.boardOptionsWith(nil, app.doc)
+	models := options.AI.Models(whiteboard.AISculta3D)
+	if len(models) != 1 || models[0].Connection != "google-conn" || models[0].Model != "gemini-4-helium" {
+		t.Fatalf("expected only chat models for Sculta, got %+v", models)
+	}
+	if !models[0].NeedsDownload || !strings.Contains(models[0].Unavailable, "Sculta") {
+		t.Fatalf("Sculta availability should check ScultaPack, got %+v", models[0])
+	}
+	hasReasoning := false
+	for _, field := range models[0].TextControls {
+		if field.Key == "text.reasoning" && len(field.Choices) == 6 {
+			hasReasoning = true
+		}
+	}
+	if !hasReasoning {
+		t.Fatalf("Sculta model missing reasoning controls: %+v", models[0].TextControls)
+	}
+}

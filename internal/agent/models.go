@@ -57,6 +57,7 @@ type Parameters struct {
 
 type ModelInfo struct {
 	ID           string       `json:"id"`
+	BaseModelID  string       `json:"baseModelId,omitempty"`
 	Name         string       `json:"name,omitempty"`
 	Enabled      bool         `json:"enabled,omitempty"`
 	Capabilities Capabilities `json:"capabilities"`
@@ -92,6 +93,138 @@ func texts(v any) []string {
 	return out
 }
 
+func normalizeEffort(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "", "default":
+		return ""
+	case "none", "disabled":
+		return "off"
+	default:
+		return strings.ToLower(strings.TrimSpace(v))
+	}
+}
+
+func appendEffort(out []string, v string) []string {
+	if norm := normalizeEffort(v); norm != "" && !slices.Contains(out, norm) {
+		return append(out, norm)
+	}
+	return out
+}
+
+func parseReasoningOptions(raw any, c *Capabilities) bool {
+	var opts []any
+	switch v := raw.(type) {
+	case []any:
+		opts = v
+	case map[string]any:
+		opts = []any{v}
+	default:
+		return false
+	}
+	var efforts []string
+	hasToggle, hasBudget, budgetZero := false, false, false
+	for _, item := range opts {
+		opt := object(item)
+		switch strings.ToLower(strings.TrimSpace(str(opt["type"]))) {
+		case "effort":
+			for _, value := range texts(opt["values"]) {
+				efforts = appendEffort(efforts, value)
+			}
+		case "toggle":
+			hasToggle = true
+		case "budget_tokens":
+			hasBudget = true
+			if minVal, ok := opt["min"].(float64); ok && minVal == 0 {
+				budgetZero = true
+			}
+		}
+	}
+	if len(efforts) > 0 {
+		if hasToggle && !slices.Contains(efforts, "off") {
+			efforts = append([]string{"off"}, efforts...)
+		}
+		c.Efforts = efforts
+		if c.Reasoning != Unsupported {
+			c.Reasoning = Supported
+		}
+		return true
+	}
+	if hasToggle {
+		c.Efforts = []string{"off", "on"}
+		if c.Reasoning != Unsupported {
+			c.Reasoning = Supported
+		}
+		return true
+	}
+	if hasBudget {
+		if budgetZero {
+			c.Efforts = []string{"off", "on"}
+		} else {
+			c.Efforts = []string{"on"}
+		}
+		if c.Reasoning != Unsupported {
+			c.Reasoning = Supported
+		}
+		return true
+	}
+	return false
+}
+
+func parseEffortList(raw any) []string {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, item := range items {
+		if s := str(item); s != "" {
+			out = appendEffort(out, s)
+			continue
+		}
+		if obj := object(item); obj != nil {
+			if s := str(obj["effort"]); s != "" {
+				out = appendEffort(out, s)
+			} else if s := str(obj["value"]); s != "" {
+				out = appendEffort(out, s)
+			} else if s := str(obj["level"]); s != "" {
+				out = appendEffort(out, s)
+			}
+		}
+	}
+	return out
+}
+
+func parseProviderEfforts(m map[string]any, c *Capabilities) {
+	if parseReasoningOptions(m["reasoning_options"], c) {
+		return
+	}
+	for _, key := range []string{"supported_reasoning_levels", "reasoning_efforts", "supported_reasoning_efforts", "supportedThinkingLevels", "thinkingLevels", "effort_levels"} {
+		if efforts := parseEffortList(m[key]); len(efforts) > 0 {
+			c.Efforts = efforts
+			if c.Reasoning != Unsupported {
+				c.Reasoning = Supported
+			}
+			return
+		}
+	}
+	caps := object(m["capabilities"])
+	for _, capKey := range []string{"effort", "thinking", "reasoning_effort"} {
+		sub := object(caps[capKey])
+		if sub == nil {
+			continue
+		}
+		for _, field := range []string{"values", "levels", "supported_levels", "efforts"} {
+			if efforts := parseEffortList(sub[field]); len(efforts) > 0 {
+				c.Efforts = efforts
+				if c.Reasoning != Unsupported {
+					c.Reasoning = Supported
+				}
+				return
+			}
+		}
+	}
+}
+
 // MergeModelInfo fills only unknown fields. The caller supplies the authority
 // first: user overrides, then service metadata, then the public catalog.
 func MergeModelInfo(primary, fallback ModelInfo) ModelInfo {
@@ -100,6 +233,9 @@ func MergeModelInfo(primary, fallback ModelInfo) ModelInfo {
 	}
 	if primary.UserOverride {
 		return primary
+	}
+	if primary.BaseModelID == "" {
+		primary.BaseModelID = fallback.BaseModelID
 	}
 	if primary.Name == "" {
 		primary.Name = fallback.Name
@@ -136,6 +272,21 @@ func MergeModelInfo(primary, fallback ModelInfo) ModelInfo {
 		primary.Source = strings.Trim(primary.Source+"; "+fallback.Source, "; ")
 	}
 	return primary
+}
+
+// MatchCatalogModel finds a catalog record by exact model ID or the service's
+// declared baseModelId, returning a copy keyed to m.ID for MergeModelInfo.
+func MatchCatalogModel(m ModelInfo, byID map[string]ModelInfo) (ModelInfo, bool) {
+	if fallback, ok := byID[m.ID]; ok {
+		return fallback, true
+	}
+	if base := strings.TrimPrefix(strings.TrimSpace(m.BaseModelID), "models/"); base != "" && base != m.ID {
+		if fallback, ok := byID[base]; ok {
+			fallback.ID = m.ID
+			return fallback, true
+		}
+	}
+	return ModelInfo{}, false
 }
 
 func normalizeModels(models []ModelInfo) []ModelInfo {
@@ -295,6 +446,12 @@ func (s Settings) DiscoverModels(ctx context.Context) ([]ModelInfo, error) {
 				return nil, errors.New("service returned a model without an ID")
 			}
 			info := ModelInfo{ID: id, Name: str(m["display_name"]), Source: base, Updated: time.Now().UTC().Format(time.RFC3339)}
+			if baseID := strings.TrimSpace(str(m["baseModelId"])); baseID != "" {
+				if s.Protocol == Gemini {
+					baseID = strings.TrimPrefix(baseID, "models/")
+				}
+				info.BaseModelID = baseID
+			}
 			if info.Name == "" {
 				info.Name = str(m["displayName"])
 			}
@@ -318,8 +475,12 @@ func (s Settings) DiscoverModels(ctx context.Context) ([]ModelInfo, error) {
 			}
 			caps := object(m["capabilities"])
 			c.Reasoning = support(caps["thinking"])
+			if c.Reasoning == Unknown {
+				c.Reasoning = support(m["thinking"])
+			}
 			c.Tools = support(caps["tool_use"])
 			c.StructuredOutput = support(caps["structured_outputs"])
+			parseProviderEfforts(m, c)
 			arch := object(m["architecture"])
 			c.Input = texts(arch["input_modalities"])
 			c.Output = texts(arch["output_modalities"])
@@ -346,6 +507,9 @@ func (s Settings) DiscoverModels(ctx context.Context) ([]ModelInfo, error) {
 				}
 			}
 			if s.Protocol == Gemini {
+				if c.Temperature == Unknown && (m["temperature"] != nil || m["maxTemperature"] != nil) {
+					c.Temperature = Supported
+				}
 				methods := texts(m["supportedGenerationMethods"])
 				// Imagen answers predict and Veo predictLongRunning: the
 				// method is the service's own statement of what it makes.
@@ -372,6 +536,9 @@ func (s Settings) DiscoverModels(ctx context.Context) ([]ModelInfo, error) {
 						c.Tools = Supported
 					case "thinking":
 						c.Reasoning = Supported
+						if len(c.Efforts) == 0 {
+							c.Efforts = []string{"off", "on"}
+						}
 					case "vision":
 						c.Input = []string{"text", "image"}
 					case "completion":
@@ -417,7 +584,18 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 	if !ok {
 		return nil, fmt.Errorf("no catalog entry for %s", vendor)
 	}
+	parseEntry := func(id string, m map[string]any) (ModelInfo, string, bool) {
+		if typ := str(m["type"]); typ != "" && typ != "chat" && typ != "image" && typ != "video" {
+			return ModelInfo{}, "", false
+		}
+		lim, modal := object(m["limit"]), object(m["modalities"])
+		c := Capabilities{Tools: support(m["tool_call"]), Reasoning: support(m["reasoning"]), Temperature: support(m["temperature"]), StructuredOutput: support(m["structured_output"]), Input: texts(modal["input"]), Output: texts(modal["output"]), Context: number(lim["context"]), MaxOutput: number(lim["output"])}
+		parseReasoningOptions(m["reasoning_options"], &c)
+		return ModelInfo{ID: id, Name: str(m["name"]), Capabilities: c, Source: "https://models.dev", Updated: str(m["last_updated"])}, str(m["canonical_model_id"]), true
+	}
 	var out []ModelInfo
+	byID := map[string]ModelInfo{}
+	canonicals := map[string]string{}
 	for id, raw := range provider.Models {
 		var m map[string]any
 		if err := json.Unmarshal(raw, &m); err != nil {
@@ -425,22 +603,77 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 		}
 		// models.dev distinguishes native image models from chat models.
 		// Keep their declared modalities so OneBot can offer them for generation.
-		if typ := str(m["type"]); typ != "" && typ != "chat" && typ != "image" && typ != "video" {
+		info, canonical, keep := parseEntry(id, m)
+		if !keep {
 			continue
 		}
-		lim, modal := object(m["limit"]), object(m["modalities"])
-		c := Capabilities{Tools: support(m["tool_call"]), Reasoning: support(m["reasoning"]), Temperature: support(m["temperature"]), StructuredOutput: support(m["structured_output"]), Input: texts(modal["input"]), Output: texts(modal["output"]), Context: number(lim["context"]), MaxOutput: number(lim["output"])}
-		if opts, ok := m["reasoning_options"].([]any); ok {
-			for _, opt := range opts {
-				if str(object(opt)["type"]) == "effort" {
-					c.Efforts = texts(object(opt)["values"])
-					if len(c.Efforts) > 0 {
-						c.Reasoning = Supported
-					}
-				}
+		byID[id] = info
+		if canonical != "" {
+			canonicals[id] = canonical
+		}
+	}
+	prefix := vendor + "/"
+	for id, canonical := range canonicals {
+		if targetID, ok := strings.CutPrefix(canonical, prefix); ok && targetID != id {
+			if target, exists := byID[targetID]; exists {
+				target.ID = id
+				byID[id] = MergeModelInfo(byID[id], target)
 			}
 		}
-		out = append(out, ModelInfo{ID: id, Name: str(m["name"]), Capabilities: c, Source: "https://models.dev", Updated: str(m["last_updated"])})
+	}
+	// Resolve declared cross-provider canonical aliases (e.g. google/gemini-4-helium
+	// -> canonical_model_id: google/gemini-helium) when the alias preserves the
+	// target's reasoning options and carries no gateway modifier suffix.
+	aliasCandidates := map[string]ModelInfo{}
+	for otherVendor, other := range catalog {
+		if otherVendor == vendor {
+			continue
+		}
+		for rawID, raw := range other.Models {
+			alias, ok := strings.CutPrefix(rawID, prefix)
+			if !ok || alias == "" || strings.Contains(alias, ":") || strings.Contains(alias, "/") {
+				continue
+			}
+			if _, exists := byID[alias]; exists {
+				continue
+			}
+			var m map[string]any
+			if json.Unmarshal(raw, &m) != nil {
+				continue
+			}
+			targetID, ok := strings.CutPrefix(str(m["canonical_model_id"]), prefix)
+			if !ok || targetID == alias {
+				continue
+			}
+			target, exists := byID[targetID]
+			if !exists {
+				continue
+			}
+			aliasInfo, _, keep := parseEntry(alias, m)
+			if !keep {
+				continue
+			}
+			if target.Capabilities.Reasoning == Supported && aliasInfo.Capabilities.Reasoning == Unsupported {
+				continue
+			}
+			if _, hasOpts := m["reasoning_options"]; hasOpts && !slices.Equal(aliasInfo.Capabilities.Efforts, target.Capabilities.Efforts) {
+				continue
+			}
+			inherited := target
+			inherited.ID = alias
+			inherited.Capabilities.Input = slices.Clone(target.Capabilities.Input)
+			inherited.Capabilities.Output = slices.Clone(target.Capabilities.Output)
+			inherited.Capabilities.Efforts = slices.Clone(target.Capabilities.Efforts)
+			if _, seen := aliasCandidates[alias]; !seen {
+				aliasCandidates[alias] = inherited
+			}
+		}
+	}
+	for _, info := range byID {
+		out = append(out, info)
+	}
+	for _, info := range aliasCandidates {
+		out = append(out, info)
 	}
 	// models.dev has no Nano Banana 3 record yet. Use Google's model page
 	// for that exact ID only; a models.dev record takes over once published.

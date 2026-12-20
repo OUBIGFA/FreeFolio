@@ -20,6 +20,7 @@ var (
 		whiteboard.AI3D:           "rectangle",
 		whiteboard.AIBob3D:        "diamond",
 		whiteboard.AIThree3D:      "diamond",
+		whiteboard.AISculta3D:     "diamond",
 		whiteboard.AI3DInput:      "rectangle",
 		whiteboard.AISVG:          "sloppiness-artist",
 		whiteboard.AIPrompt:       "text",
@@ -60,7 +61,7 @@ func aiRoleTone(role whiteboard.AIRole) string {
 		return "compose"
 	case whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AISVG, whiteboard.AIAdjust, whiteboard.AICompare:
 		return "process"
-	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
+	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AI3DInput, whiteboard.AIRetopo, whiteboard.AIModel, whiteboard.AILoRA:
 		return "model"
 	case whiteboard.AIVideo:
 		return "video"
@@ -438,6 +439,7 @@ func (b *Board) aiCatalogAt(o BoardOptions, at whiteboard.Point) ([]aiBarItem, m
 		{"ai-3d", "3D 生成", "3D", "rectangle", "model", add(whiteboard.AI3D, "")},
 		{"ai-bob3d", "Bob 3D 建模", "3D", "diamond", "model", add(whiteboard.AIBob3D, "")},
 		{"ai-threejs", "Three.js 建模", "3D", "diamond", "model", add(whiteboard.AIThree3D, "")},
+		{"ai-sculta", "Sculta 参数化建模", "3D", "diamond", "model", add(whiteboard.AISculta3D, "")},
 		{"ai-3d-multiview", "多视图 3D", "3D", "rectangle", "model", func() {
 			id := b.AddAINode(whiteboard.AI3D, at, o)
 			if id == "" {
@@ -489,7 +491,7 @@ func (b *Board) aiCatalogAt(o BoardOptions, at whiteboard.Point) ([]aiBarItem, m
 		{"ai-i2v", "图生视频", "视频", "player-play", "video", add(whiteboard.AIVideo, "图生视频")},
 	}
 	if o.AI.Unavailable != nil {
-		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-bob3d": whiteboard.AIBob3D, "ai-threejs": whiteboard.AIThree3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
+		for key, role := range map[string]whiteboard.AIRole{"ai-3d": whiteboard.AI3D, "ai-bob3d": whiteboard.AIBob3D, "ai-threejs": whiteboard.AIThree3D, "ai-sculta": whiteboard.AISculta3D, "ai-3d-multiview": whiteboard.AI3D, "ai-svg": whiteboard.AISVG, "ai-text": whiteboard.AIText, "ai-prompt-refine": whiteboard.AIPromptRefine, "ai-image": whiteboard.AIImage, "ai-edit": whiteboard.AIImage, "ai-outpaint": whiteboard.AIOutpaint, "ai-base": whiteboard.AIModel, "ai-lora": whiteboard.AILoRA, "ai-cutout": whiteboard.AICutout, "ai-upscale": whiteboard.AIUpscale, "ai-enhance": whiteboard.AIEnhance, "ai-layers": whiteboard.AILayers, "ai-video": whiteboard.AIVideo, "ai-i2v": whiteboard.AIVideo, "ai-retopo": whiteboard.AIRetopo} {
 			unavailable[key] = o.AI.Unavailable(role)
 		}
 		for _, template := range aiTemplates {
@@ -837,6 +839,8 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AIBob3D, whiteboard.AIThree3D:
 		b.aiModelScriptContent(c, o, id, n, b.ReadOnly || e.Locked)
+	case whiteboard.AISculta3D:
+		b.aiScultaContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AI3DInput:
 		ui.Text(c, i18n.T("导入外部 GLB、OBJ 或 STL 模型，可预览并连接到四边面重拓扑节点")).FontSize(12).TextColor(o.Theme.TextMuted)
 		if !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
@@ -1062,6 +1066,10 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	}
 	if n.Role == whiteboard.AIThree3D {
 		b.aiThreeFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		return
+	}
+	if n.Role == whiteboard.AISculta3D {
+		b.aiScultaFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false, false)
 		return
 	}
 	if n.Role == whiteboard.AIBob3D {
@@ -1389,7 +1397,7 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 			if o.AI.Save3D != nil && chrome.Button(c.Key("save-3d"), i18n.T("导出 3D 文件")).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
-			if strings.TrimSpace(n.ModelScript()) != "" && !(n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta") && o.AI.SaveModelScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
+			if strings.TrimSpace(n.ModelScript()) != "" && n.Role != whiteboard.AISculta3D && o.AI.SaveModelScript != nil && chrome.Button(c.Key("save-bob-script"), i18n.T("导出脚本")).Clicked() {
 				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
 		}
@@ -1564,7 +1572,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			if o.AI.Save3D != nil && boardFlatButton(c, "board-3d-export", i18n.T("导出 3D 文件"), false, st).Height(26).Clicked() {
 				o.AI.Save3D(out.Path)
 			}
-			if strings.TrimSpace(n.ModelScript()) != "" && !(n.Role == whiteboard.AIThree3D && n.Params.Three.Engine == "sculta") && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
+			if strings.TrimSpace(n.ModelScript()) != "" && n.Role != whiteboard.AISculta3D && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
 				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
 		}

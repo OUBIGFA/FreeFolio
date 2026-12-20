@@ -25,7 +25,11 @@ func TestScultaSettingsUseOfficialDefaultsAndRanges(t *testing.T) {
 	if _, err := (ThreeOptions{Format: "step"}).Values(); err == nil {
 		t.Fatal("Three.js accepted a Sculta-only format")
 	}
-	if got, err := (ThreeOptions{Engine: "sculta", Format: "step"}).Values(); err != nil || got.Engine != "sculta" {
+	if got, err := (ScultaOptions{CAD: "step", Format: "glb"}).Values(); err != nil || got.CAD != "step" || !got.StrictEnabled() || !got.SceneEnabled() {
 		t.Fatalf("Sculta STEP settings: %+v, %v", got, err)
+	}
+	disabled := false
+	if got := (ScultaOptions{Strict: &disabled, Scene: &disabled}); got.StrictEnabled() || got.SceneEnabled() {
+		t.Fatalf("Sculta explicit false switches ignored: %+v", got)
 	}
 }
