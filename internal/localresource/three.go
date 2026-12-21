@@ -47,7 +47,7 @@ func ThreePack() (ResourcePack, bool) {
 	if !supported {
 		return ResourcePack{}, false
 	}
-	library := PackFile{RelPath: "three-0.187.0.tgz", URL: "https://registry.npmjs.org/three/-/three-0.187.0.tgz", Size: 4795351, SHA: "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728"}
+	library := PackFile{RelPath: "three-0.188.0.tgz", URL: "https://registry.npmjs.org/three/-/three-0.188.0.tgz", Size: 4490394, SHA: "6a831e501974e52888e996ef7f02dd6e4d964e469717f3171249a14049d8b8d9"}
 	return ResourcePack{ID: "threejs", Name: "Three.js", Kind: "threejs", License: "MIT", Files: []PackFile{library, runner}}, true
 }
 

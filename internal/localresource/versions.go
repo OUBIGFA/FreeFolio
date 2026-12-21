@@ -34,6 +34,10 @@ var legacyBobVersions = []installedVersion{
 	{Version: "0.1.9", PackFile: PackFile{RelPath: "bob-0.1.9-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.9/bob-linux-x86_64", SHA: "2be37de18483e1bb33d3e5256698207c286d5d75ef07cc548508a49b7e645fb5", Size: 1105392}},
 }
 
+var legacyThreeVersions = []installedVersion{
+	{Version: "0.187.0", PackFile: PackFile{RelPath: "three-0.187.0.tgz", URL: "https://registry.npmjs.org/three/-/three-0.187.0.tgz", SHA: "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728", Size: 4795351}},
+}
+
 func versionsPath(root, config string) string {
 	return filepath.Join(config, "resource-versions", fmt.Sprintf("%x.json", sha256.Sum256([]byte(filepath.Clean(root)))))
 }
@@ -79,6 +83,19 @@ func LoadVersions(root, config string) error {
 				for _, legacy := range legacyBobVersions {
 					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
 						versions[item.packFile().versionKey()] = legacy
+						break
+					}
+				}
+			}
+		}
+	}
+	if pack, ok := ThreePack(); ok && len(pack.Files) > 0 {
+		library := pack.Files[0]
+		if _, found := versions[library.versionKey()]; !found {
+			if _, err := os.Lstat(filepath.Join(root, library.RelPath)); os.IsNotExist(err) {
+				for _, legacy := range legacyThreeVersions {
+					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
+						versions[library.versionKey()] = legacy
 						break
 					}
 				}

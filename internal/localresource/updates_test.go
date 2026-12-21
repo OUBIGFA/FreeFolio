@@ -24,7 +24,7 @@ func (transport resourceTransport) RoundTrip(request *http.Request) (*http.Respo
 func TestThreeNPMUpdate(t *testing.T) {
 	data := "updated"
 	digest := sha512.Sum512([]byte(data))
-	file := PackFile{RelPath: "three-0.186.0.tgz", Size: 3, SHA: shaHex([]byte("old")), URL: threeTarballs + "0.186.0.tgz"}
+	file := PackFile{RelPath: "three-0.187.0.tgz", Size: 3, SHA: shaHex([]byte("old")), URL: threeTarballs + "0.187.0.tgz"}
 	pack := ResourcePack{ID: "threejs", Files: []PackFile{file}}
 	root, config := t.TempDir(), t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, file.RelPath), []byte("old"), 0600); err != nil {
@@ -34,7 +34,7 @@ func TestThreeNPMUpdate(t *testing.T) {
 		response := &http.Response{StatusCode: 200, Header: http.Header{}}
 		content := data
 		if req.URL.Path == "/three/latest" {
-			content = fmt.Sprintf(`{"version":"0.187.0","dist":{"integrity":"sha512-%s","tarball":"%s0.187.0.tgz"}}`, base64.StdEncoding.EncodeToString(digest[:]), threeTarballs)
+			content = fmt.Sprintf(`{"version":"0.188.0","dist":{"integrity":"sha512-%s","tarball":"%s0.188.0.tgz"}}`, base64.StdEncoding.EncodeToString(digest[:]), threeTarballs)
 		} else if req.Header.Get("Range") == "bytes=0-0" {
 			response.StatusCode = 206
 			response.Header.Set("Content-Range", "bytes 0-0/7")
@@ -46,7 +46,7 @@ func TestThreeNPMUpdate(t *testing.T) {
 	})}
 	ctx := context.Background()
 	updates, err := (&updateSource{client: client}).check(ctx, root, nil, []ResourcePack{pack})
-	if err != nil || updates[pack.ID].Version != "0.187.0" {
+	if err != nil || updates[pack.ID].Version != "0.188.0" {
 		t.Fatalf("update %v, %v", updates, err)
 	}
 	if err = updates[pack.ID].install(ctx, root, config, client, nil, func(string) error { return nil }); err != nil {
