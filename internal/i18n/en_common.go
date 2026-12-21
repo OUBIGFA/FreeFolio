@@ -233,4 +233,5 @@ var enCommon = map[string]string{
 	"添加元数据":           "Add Frontmatter",
 	"编辑元数据":           "Edit Frontmatter",
 	"清除搜索":            "Clear search",
+	"模型已有 10 分钟未返回新内容，请检查网络或稍后重试": "The model sent no new output for 10 minutes; check the network or try again later",
 }

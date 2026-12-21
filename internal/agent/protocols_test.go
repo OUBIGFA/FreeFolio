@@ -348,3 +348,147 @@ func TestTruncatedToolUseReportsOutputLimitReached(t *testing.T) {
 		t.Fatalf("expected ErrIncomplete length, got finish=%q err=%v", res.FinishReason, err)
 	}
 }
+
+type delayedStreamTransport struct {
+	chunks []struct {
+		delay time.Duration
+		line  string
+	}
+}
+
+func (tr delayedStreamTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	reader, writer := io.Pipe()
+	go func() {
+		defer writer.Close()
+		for _, ch := range tr.chunks {
+			select {
+			case <-request.Context().Done():
+				return
+			case <-time.After(ch.delay):
+				_, _ = fmt.Fprintln(writer, ch.line)
+				_, _ = fmt.Fprintln(writer)
+			}
+		}
+	}()
+	return &http.Response{StatusCode: http.StatusOK, Body: reader, Request: request}, nil
+}
+
+func TestStreamingProtocolsOutlive120sAndHonorIdleLimit(t *testing.T) {
+	defaultClient := streamingHTTPClient(nil)
+	if defaultClient.Timeout != 0 {
+		t.Fatalf("default streaming HTTP client must not impose wall-clock timeout, got %v", defaultClient.Timeout)
+	}
+	if tr, ok := defaultClient.Transport.(*http.Transport); !ok || tr.ResponseHeaderTimeout != streamIdleLimit {
+		t.Fatalf("default streaming transport must set ResponseHeaderTimeout=%v, got %#v", streamIdleLimit, defaultClient.Transport)
+	}
+	// Even if a caller passes an http.Client with a wall-clock Timeout, streaming
+	// must strip it so active generations are guarded only by context & idle watchdog.
+	if stripped := streamingHTTPClient(&http.Client{Timeout: 30 * time.Second}); stripped.Timeout != 0 {
+		t.Fatalf("streamingHTTPClient kept wall-clock Timeout=%v", stripped.Timeout)
+	}
+
+	protocols := []struct {
+		name     string
+		protocol string
+		chunks   []struct {
+			delay time.Duration
+			line  string
+		}
+		wantText string
+		wantIdle error
+	}{
+		{
+			name:     "openai-responses",
+			protocol: Responses,
+			chunks: []struct {
+				delay time.Duration
+				line  string
+			}{
+				{15 * time.Second, `data: {"type":"response.reasoning_summary_text.delta","delta":"Validating script"}`},
+				{6 * time.Minute, `data: {"type":"response.output_text.delta","delta":"done"}`},
+				{6 * time.Minute, `data: {"type":"response.completed","response":{"status":"completed"}}`},
+			},
+			wantText: "done",
+			wantIdle: ErrStreamIdle,
+		},
+		{
+			name:     "anthropic",
+			protocol: Anthropic,
+			chunks: []struct {
+				delay time.Duration
+				line  string
+			}{
+				{15 * time.Second, `data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`},
+				{6 * time.Minute, `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"done"}}`},
+				{6 * time.Minute, `data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}`},
+				{time.Second, `data: {"type":"message_stop"}`},
+			},
+			wantText: "done",
+			wantIdle: ErrStreamIdle,
+		},
+		{
+			name:     "ollama",
+			protocol: Ollama,
+			chunks: []struct {
+				delay time.Duration
+				line  string
+			}{
+				{6 * time.Minute, `{"message":{"content":"do"},"done":false}`},
+				{6 * time.Minute, `{"message":{"content":"ne"},"done":true,"done_reason":"stop"}`},
+			},
+			wantText: "done",
+			wantIdle: ErrStreamIdle,
+		},
+		{
+			name:     "openai-chat",
+			protocol: Chat,
+			chunks: []struct {
+				delay time.Duration
+				line  string
+			}{
+				{15 * time.Second, `data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}`},
+				{6 * time.Minute, `data: {"choices":[{"delta":{"content":"done"},"finish_reason":"stop"}]}`},
+				{6 * time.Minute, `data: [DONE]`},
+			},
+			wantText: "done",
+			wantIdle: ErrStreamIdle,
+		},
+	}
+
+	for _, tc := range protocols {
+		t.Run(tc.name+"/active-stream-outlives-120s-and-idle-limit", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				settings := Settings{
+					BaseURL:  "https://example.invalid",
+					Protocol: tc.protocol,
+					Model:    "test",
+					Client:   &http.Client{Timeout: 30 * time.Second, Transport: delayedStreamTransport{chunks: tc.chunks}},
+				}
+				res, err := settings.NewProvider().Complete(context.Background(), Request{}, nil)
+				if err != nil || res.Message.Text != tc.wantText {
+					t.Fatalf("%s active stream failed: res=%+v err=%v", tc.name, res, err)
+				}
+			})
+		})
+		t.Run(tc.name+"/silent-service-hits-idle-limit", func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client := &http.Client{Transport: webResponse(func(writer http.ResponseWriter, request *http.Request) {
+					select {
+					case <-request.Context().Done():
+					case <-time.After(streamIdleLimit + time.Minute):
+					}
+				})}
+				settings := Settings{
+					BaseURL:  "https://example.invalid",
+					Protocol: tc.protocol,
+					Model:    "test",
+					Client:   client,
+				}
+				_, err := settings.NewProvider().Complete(context.Background(), Request{}, nil)
+				if !errors.Is(err, tc.wantIdle) || Retryable(err) {
+					t.Fatalf("%s silent stream got err=%v, want %v (non-retryable)", tc.name, err, tc.wantIdle)
+				}
+			})
+		})
+	}
+}

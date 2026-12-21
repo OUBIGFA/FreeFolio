@@ -316,18 +316,18 @@ func (s Settings) httpClient() *http.Client {
 	return &http.Client{Timeout: 120 * time.Second}
 }
 
-func (s Settings) request(ctx context.Context, method, endpoint string, body any) (*http.Response, error) {
+func (s Settings) prepareRequest(ctx context.Context, method, endpoint string, body any) (*http.Request, *http.Client, string, error) {
 	if s.Protocol == ChatGPT {
 		if err := s.CheckService(); err != nil {
-			return nil, err
+			return nil, nil, "", err
 		}
 		base := strings.TrimRight(s.BaseURL, "/")
 		if !(method == http.MethodGet && endpoint == base+"/models" || method == http.MethodPost && endpoint == base+"/responses") {
-			return nil, ErrBadAddress
+			return nil, nil, "", ErrBadAddress
 		}
 		token, err := s.TokenSource.AccessToken(ctx)
 		if err != nil {
-			return nil, err
+			return nil, nil, "", err
 		}
 		s.APIKey = token
 	}
@@ -336,12 +336,12 @@ func (s Settings) request(ctx context.Context, method, endpoint string, body any
 	if body != nil {
 		data, err = json.Marshal(body)
 		if err != nil {
-			return nil, err
+			return nil, nil, "", err
 		}
 	}
 	req, err := http.NewRequestWithContext(ctx, method, endpoint, bytes.NewReader(data))
 	if err != nil {
-		return nil, err
+		return nil, nil, "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if method == http.MethodPost && s.Protocol == Responses {
@@ -364,19 +364,62 @@ func (s Settings) request(ctx context.Context, method, endpoint string, body any
 		// its bearer token to a redirected endpoint, including the same host.
 		client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	}
+	return req, &client, s.APIKey, nil
+}
+
+func (s Settings) checkStatus(res *http.Response, secret string) error {
+	if res.StatusCode >= 200 && res.StatusCode < 300 {
+		return nil
+	}
+	err := apiError(res, secret)
+	if api, ok := err.(*APIError); ok {
+		api.Protocol = s.Protocol
+	}
+	return err
+}
+
+// request executes short non-streaming metadata/JSON requests using the bounded
+// metadata client. Streaming completions must use streamRequest instead.
+func (s Settings) request(ctx context.Context, method, endpoint string, body any) (*http.Response, error) {
+	req, client, secret, err := s.prepareRequest(ctx, method, endpoint, body)
+	if err != nil {
+		return nil, err
+	}
 	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
+	if err := s.checkStatus(res, secret); err != nil {
 		defer res.Body.Close()
-		err := apiError(res, s.APIKey)
-		if api, ok := err.(*APIError); ok {
-			api.Protocol = s.Protocol
-		}
 		return nil, err
 	}
 	return res, nil
+}
+
+// streamRequest executes a streaming model request through the shared
+// streaming transport and idle watchdog without imposing a wall-clock timeout.
+func (s Settings) streamRequest(
+	ctx context.Context,
+	method, endpoint string,
+	body any,
+	read func(ctx context.Context, res *http.Response, body io.Reader) error,
+) error {
+	req, client, secret, err := s.prepareRequest(ctx, method, endpoint, body)
+	if err != nil {
+		return err
+	}
+	// Use the shared streaming transport when no custom client was supplied.
+	if s.Client == nil {
+		streamClient := *defaultStreamClient
+		streamClient.CheckRedirect = client.CheckRedirect
+		client = &streamClient
+	}
+	return doStreamRequest(ctx, client, req, func(streamCtx context.Context, res *http.Response, r io.Reader) error {
+		if err := s.checkStatus(res, secret); err != nil {
+			return err
+		}
+		return read(streamCtx, res, r)
+	})
 }
 
 func (s Settings) readJSON(ctx context.Context, method, endpoint string, body any) (map[string]any, error) {

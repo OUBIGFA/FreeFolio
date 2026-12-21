@@ -13,14 +13,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 var ErrIncomplete = errors.New("the model did not finish the response")
-
-const geminiIdleLimit = 10 * time.Minute
-
-var ErrGeminiIdle = errors.New("Gemini sent no response or stream update for 10 minutes")
 
 func completionError(reason string) error {
 	switch reason {
@@ -139,58 +134,35 @@ func (p *nativeProvider) Complete(ctx context.Context, req Request, onDelta func
 	if err != nil {
 		return Response{}, err
 	}
-	var idle *time.Timer
-	if s.Protocol == Gemini {
-		if s.Client == nil {
-			s.Client = &http.Client{}
-		}
-		var cancel context.CancelCauseFunc
-		ctx, cancel = context.WithCancelCause(ctx)
-		defer cancel(nil)
-		idle = time.AfterFunc(geminiIdleLimit, func() { cancel(ErrGeminiIdle) })
-		defer idle.Stop()
-	}
-	res, err := s.request(ctx, http.MethodPost, endpoint, body)
-	if err != nil {
-		if context.Cause(ctx) == ErrGeminiIdle {
-			return Response{}, ErrGeminiIdle
-		}
-		return Response{}, err
-	}
-	defer res.Body.Close()
 	state := nativeStream{protocol: s.Protocol, emit: onDelta, response: Response{Message: Message{Role: Assistant, Source: s.Signature()}}, calls: map[int]*ToolCall{}, blocks: map[int]map[string]any{}}
-	if s.Protocol == Ollama {
-		err = readJSONLines(res.Body, state.consume)
-	} else {
-		consume := state.consume
-		if idle != nil {
-			idle.Reset(geminiIdleLimit)
-			consume = func(data map[string]any) error {
-				idle.Reset(geminiIdleLimit)
-				return state.consume(data)
-			}
+	err = s.streamRequest(ctx, http.MethodPost, endpoint, body, func(streamCtx context.Context, res *http.Response, streamBody io.Reader) error {
+		var readErr error
+		if s.Protocol == Ollama {
+			readErr = readJSONLines(streamBody, state.consume)
+		} else {
+			readErr = readSSE(streamBody, state.consume)
 		}
-		err = readSSE(res.Body, consume)
-	}
-	if context.Cause(ctx) == ErrGeminiIdle {
-		return state.response, ErrGeminiIdle
-	}
-	if ctx.Err() != nil {
-		return state.response, ctx.Err()
-	}
-	if err != nil {
-		var api *APIError
-		if errors.As(err, &api) {
-			api.RequestID = res.Header.Get("x-request-id")
-			api.Protocol = s.Protocol
-			secret := s.APIKey
-			if res.Request != nil {
-				if bearer := res.Request.Header.Get("Authorization"); strings.HasPrefix(bearer, "Bearer ") {
-					secret = strings.TrimPrefix(bearer, "Bearer ")
+		if streamCtx.Err() != nil {
+			return streamCtx.Err()
+		}
+		if readErr != nil {
+			var api *APIError
+			if errors.As(readErr, &api) {
+				api.RequestID = res.Header.Get("x-request-id")
+				api.Protocol = s.Protocol
+				secret := s.APIKey
+				if res.Request != nil {
+					if bearer := res.Request.Header.Get("Authorization"); strings.HasPrefix(bearer, "Bearer ") {
+						secret = strings.TrimPrefix(bearer, "Bearer ")
+					}
 				}
+				redactAPIError(api, secret)
 			}
-			redactAPIError(api, secret)
+			return readErr
 		}
+		return nil
+	})
+	if err != nil {
 		return state.response, err
 	}
 	if !state.finished {

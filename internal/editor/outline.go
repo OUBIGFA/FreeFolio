@@ -18,6 +18,8 @@ import (
 const (
 	// outlineWidth is the room the open outline takes.
 	outlineWidth = 248
+	// editorOverlayInset keeps corner-anchored overlays clear of the document card border.
+	editorOverlayInset = 12
 	// Leave space for the document's right-margin controls beside a docked outline.
 	outlineMinWidth = 136
 	outlineGutter   = 40
@@ -198,7 +200,7 @@ func (e *Editor) fitOutline(o Options) {
 	}
 	s.buttonTop = pageTop + 12
 	if margin < 96 {
-		s.buttonTop = 12
+		s.buttonTop = editorOverlayInset
 	}
 }
 
@@ -418,7 +420,7 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 	}
 	// As tall as its entries, within floatPanelMax of the view: the list
 	// scrolls past that.
-	panel := ui.Column(c.Key("outline")).Absolute().Right(right).Top(s.buttonTop-6).
+	panel := ui.Column(c.Key("outline")).Absolute().Right(right).Top(max(float32(editorOverlayInset), s.buttonTop-6)).
 		Width(max(80, s.width-right-6)).MaxHeight(max(120, e.viewport*floatPanelMax)).Padding(8, 4, 8, 8).Radius(12).
 		Background(e.page.Popover).Border(1, t.Text.Alpha(.12)).KeepFocus().
 		Role(ui.RoleDialog).Label(i18n.T("目录")).Opacity(shown)
@@ -468,7 +470,8 @@ func (e *Editor) activeOutline() int {
 }
 
 // headingBreadcrumb keeps the current section and its parent reachable when the
-// heading has scrolled off the page. The right-hand outline and scrollbar stay clear.
+// heading has scrolled off the page. It sits inside the editor pane with
+// symmetric corner clearance and stays clear of the outline and scrollbar.
 func (e *Editor) headingBreadcrumb(c *ui.Context) {
 	if len(e.outline) < 2 || e.Scroll.Y < 48 || e.width < 260 {
 		return
@@ -478,13 +481,39 @@ func (e *Editor) headingBreadcrumb(c *ui.Context) {
 		return
 	}
 	current := *e.indexedOutline(i)
-	row := ui.Row(c.Key("heading-path")).Absolute().Left(8).Top(0).MaxWidth(max(120, e.width-e.outlineState.width-64)).Height(24).Radius(8).Background(c.Theme().Surface).Clip()
+	t := c.Theme()
+	barWidth := (ui.ScrollbarStyle{}).Resolve(t).TrackWidth
+	opposite := barWidth + editorOverlayInset
+	if e.outlineState.mode == outlineBeside && e.OutlineOpen() {
+		opposite = max(opposite, barWidth+e.outlineState.width+editorOverlayInset)
+	} else if e.outlineState.mode == outlineFloating {
+		opposite = max(opposite, max(float32(6), barWidth)+railWidth+editorOverlayInset)
+	}
+	anchorInset := float32(editorOverlayInset)
+	if e.outlineState.left {
+		anchorInset = barWidth + editorOverlayInset
+	}
+	maxW := max(120, e.width-anchorInset-opposite)
+	row := ui.Row(c.Key("heading-path")).Absolute().Top(editorOverlayInset).MaxWidth(maxW).
+		Height(28).Padding(2, 3).Radius(8).AlignItems(ui.Center).
+		Background(e.page.Popover).Border(1, e.page.CodeBorder).Clip()
+	if e.outlineState.left {
+		row.Right(anchorInset)
+	} else {
+		row.Left(anchorInset)
+	}
 	row.Children(func() {
 		add := func(item outlineItem) {
-			b := ui.ButtonBase(c.Key(item.id)).PaddingX(8).Height(24).MinWidth(0).Shrink(1).Label(item.text).KeepFocus()
+			b := ui.ButtonBase(c.Key(item.id)).PaddingX(7).Height(22).Radius(6).MinWidth(0).Shrink(1).
+				AlignItems(ui.Center).Cursor(ui.CursorPointer).Label(item.text).KeepFocus()
 			tooltipIfTruncated(b, item.text)
+			ink := t.TextMuted
+			if b.Hovered() {
+				b.Background(e.page.Hover)
+				ink = t.Text
+			}
 			b.Children(func() {
-				ui.Text(c, e.outlineHeadingLabel(item)).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted)
+				ui.Text(c, e.outlineHeadingLabel(item)).FontSize(13).SingleLine().TextColor(ink)
 			})
 			if b.Clicked() {
 				e.jumpTo(c, item.id, item.y)
@@ -493,7 +522,7 @@ func (e *Editor) headingBreadcrumb(c *ui.Context) {
 		for j := i - 1; j >= 0; j-- {
 			if e.outline[j].level < current.level {
 				add(*e.indexedOutline(j))
-				ui.Text(c, "›").TextColor(c.Theme().TextMuted)
+				ui.Text(c, "›").FontSize(12).TextColor(t.TextMuted).NoWrap().Shrink(0)
 				break
 			}
 		}

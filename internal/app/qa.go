@@ -2404,6 +2404,8 @@ func qaErrorText(err error) string {
 		return head
 	case errors.Is(err, agent.ErrStreamCut):
 		return i18n.T("回答中途断开了，可继续生成或重试")
+	case errors.Is(err, agent.ErrStreamIdle):
+		return i18n.T("模型已有 10 分钟未返回新内容，请检查网络或稍后重试")
 	case errors.Is(err, agent.ErrEmptyReply):
 		return i18n.T("模型未返回回答或工具调用")
 	case agent.IsContextOverflow(err):

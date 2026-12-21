@@ -960,8 +960,8 @@ func (b *Board) runAI(ids []string, upstream, force, resume bool, o BoardOptions
 	}
 	pending := len(order)
 	done := func(id string, err error) {
-		if errors.Is(err, agent.ErrGeminiIdle) {
-			err = errors.New(i18n.T("Gemini 已有 10 分钟未返回新内容，请检查网络或稍后重试"))
+		if errors.Is(err, agent.ErrStreamIdle) {
+			err = errors.New(i18n.T("模型已有 10 分钟未返回新内容，请检查网络或稍后重试"))
 		}
 		mu.Lock()
 		res := results[id]

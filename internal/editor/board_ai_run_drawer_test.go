@@ -433,3 +433,103 @@ func TestBoardAIRunHistoryOneMonthRetention(t *testing.T) {
 		t.Fatalf("expected history auto-cleared after 1 month, remaining=%d", len(board.ai.runTraces))
 	}
 }
+
+func TestBoardAIRunDrawerHistorySingleRowAndOverflowMenu(t *testing.T) {
+	board := NewBoard(nil)
+	defer board.Close()
+	now := time.Now()
+	records := make([]BoardAIRunRecord, 0, 8)
+	for run := 1; run <= 8; run++ {
+		title := "图像生成"
+		if run >= 7 {
+			title = "Bob 3D 建模"
+		}
+		records = append(records, BoardAIRunRecord{
+			RunNumber: run,
+			TargetIDs: []string{fmt.Sprintf("node-%d", run)},
+			StartedAt: now.Add(-time.Duration(10-run) * time.Minute),
+			EndedAt:   now.Add(-time.Duration(10-run)*time.Minute + 30*time.Second),
+			Steps: []BoardAIRunStepRecord{{
+				NodeID:   fmt.Sprintf("node-%d", run),
+				Title:    title,
+				Role:     whiteboard.AIText,
+				Status:   "done",
+				Duration: 30 * time.Second,
+				Output:   fmt.Sprintf("run-%d-output", run),
+			}},
+		})
+	}
+	board.LoadRunHistory(records, now)
+	board.ai.runDrawerOpen = true
+	board.ai.runDrawerTab = runDataTab
+	options := (&fakeAI{}).options(t)
+
+	tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 960, 670)
+	tester.Frame()
+	tester.Frame()
+
+	// Check all inline visible chips stay strictly on a single first row (same Y).
+	var inlineRuns []int
+	var rowY float32
+	for run := 8; run >= 1; run-- {
+		rect, ok := tester.Find(fmt.Sprintf(i18n.T("第 %d 次运行"), run))
+		if !ok {
+			continue
+		}
+		// Skip the drawer header title; chips have height 24 while header text is shorter.
+		if rect.H < 20 || rect.H > 26 {
+			continue
+		}
+		if len(inlineRuns) == 0 {
+			rowY = rect.Y
+		} else if d := rect.Y - rowY; d > 1 || d < -1 {
+			t.Fatalf("run chip #%d wrapped to a second row: y=%g vs firstRowY=%g", run, rect.Y, rowY)
+		}
+		inlineRuns = append(inlineRuns, run)
+	}
+	if len(inlineRuns) == 0 || len(inlineRuns) >= len(records) {
+		t.Fatalf("expected partial first-row chips with overflow, got inline=%v of %d", inlineRuns, len(records))
+	}
+	moreRect, ok := tester.Find(i18n.T("更多运行历史"))
+	if !ok {
+		t.Fatalf("missing overflow history dropdown button, texts=%v", tester.Texts())
+	}
+	if d := moreRect.Y - rowY; d > 1 || d < -1 {
+		t.Fatalf("overflow dropdown button not aligned on first row: y=%g vs %g", moreRect.Y, rowY)
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "run-drawer-single-row.png"))
+	}
+
+	// Open the overflow dropdown menu and select the oldest run (#1).
+	if err := tester.Click(i18n.T("更多运行历史")); err != nil {
+		t.Fatalf("open overflow history menu: %v", err)
+	}
+	tester.Frame()
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "run-drawer-overflow-open.png"))
+	}
+	wantOld := "#1 · 图像生成"
+	if !tester.HasText(wantOld) {
+		t.Fatalf("overflow menu missing oldest run %q, texts=%v", wantOld, tester.Texts())
+	}
+	if err := tester.Click(wantOld); err != nil {
+		t.Fatalf("select oldest run from dropdown: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("run-1-output") || board.ai.runSelectedSeq != 1 {
+		t.Fatalf("selecting run #1 from dropdown did not switch drawer: selected=%d texts=%v", board.ai.runSelectedSeq, tester.Texts())
+	}
+
+	// Verify narrow drawer width still keeps first row single-line and dropdown accessible.
+	tester.SetSize(420, 620)
+	tester.SetDark(true)
+	tester.Frame()
+	narrowMore, ok := tester.Find(i18n.T("更多运行历史"))
+	if !ok || narrowMore.X+narrowMore.W > 420-12 {
+		t.Fatalf("narrow drawer overflow button missing or clipped: ok=%v rect=%+v", ok, narrowMore)
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "run-drawer-narrow-dark.png"))
+	}
+}

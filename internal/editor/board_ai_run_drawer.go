@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
@@ -1201,54 +1202,105 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions, winW, winH, bottom fl
 					ordered = append(ordered, all[idx])
 				}
 			}
-			renderRunTabs := func() {
-				ui.Row(c.Key("drawer-runs")).Padding(6, 12).Gap(6).Wrap().Children(func() {
-					for _, item := range ordered {
-						active := item == tr
-						_, itemDot, _ := item.statusSummary(st, o.Theme)
-						chipLabel := fmt.Sprintf("#%d · %s", item.RunNumber, item.shortTitle())
-						tip := chipLabel
-						if stamp := formatRunHistoryTime(item, c.Now()); stamp != "" {
-							tip += " · " + stamp
+			visible, overflow, showRetention := splitRunHistoryRow(ordered, tr, drawerW)
+			ui.Row(c.Key("drawer-runs")).Height(36).Shrink(0).Padding(6, 12).Gap(6).AlignItems(ui.Center).Children(func() {
+				chipTextMaxW := min(float32(180), max(float32(80), drawerW-56))
+				for _, item := range visible {
+					active := item == tr
+					_, itemDot, _ := item.statusSummary(st, o.Theme)
+					chipLabel := fmt.Sprintf("#%d · %s", item.RunNumber, item.shortTitle())
+					tip := chipLabel
+					if stamp := formatRunHistoryTime(item, c.Now()); stamp != "" {
+						tip += " · " + stamp
+					}
+					chip := ui.ButtonBase(c.Key(fmt.Sprintf("run-tab-%d", item.RunNumber))).
+						Height(24).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).
+						Cursor(ui.CursorPointer).Focusable().
+						Label(fmt.Sprintf(i18n.T("第 %d 次运行"), item.RunNumber)).
+						Tooltip(tip)
+					if len(overflow) > 0 && len(visible) == 1 {
+						chip.MinWidth(0).Shrink(1)
+					} else {
+						chip.Shrink(0)
+					}
+					ink := st.text
+					weight := 500
+					if active {
+						chip.Background(st.activeBg)
+						ink = st.activeInk
+						weight = 600
+					} else if chip.Hovered() {
+						chip.Background(st.hover)
+					}
+					chip.Children(func() {
+						if item.Running {
+							ui.Box(c.Key("spin")).Size(12, 12).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+								b.paintCompactRunSpinner(p, r, st.activeInk)
+							})
+						} else {
+							ui.Box(c.Key("dot")).Size(6, 6).Radius(999).Background(itemDot).Shrink(0)
 						}
-						chip := ui.ButtonBase(c.Key(fmt.Sprintf("run-tab-%d", item.RunNumber))).
-							Height(24).Padding(0, 8).Gap(5).Radius(6).AlignItems(ui.Center).
-							Cursor(ui.CursorPointer).Focusable().
-							Label(fmt.Sprintf(i18n.T("第 %d 次运行"), item.RunNumber)).
-							Tooltip(tip)
-						ink := st.text
-						weight := 500
-						if active {
-							chip.Background(st.activeBg)
-							ink = st.activeInk
-							weight = 600
-						} else if chip.Hovered() {
-							chip.Background(st.hover)
-						}
-						chip.Children(func() {
-							if item.Running {
-								ui.Box(c.Key("spin")).Size(12, 12).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
-									b.paintCompactRunSpinner(p, r, st.activeInk)
-								})
-							} else {
-								ui.Box(c.Key("dot")).Size(6, 6).Radius(999).Background(itemDot).Shrink(0)
-							}
-							ui.Text(c, chipLabel).FontSize(11.5).FontWeight(weight).FontFeatures("tnum").TextColor(ink).SingleLine().MaxWidth(min(float32(180), max(float32(80), drawerW-56)))
-						})
-						if chip.Clicked() && !active {
-							s.runSelectedSeq = item.RunNumber
-							s.runDrawerSelected = ""
+						ui.Text(c, chipLabel).FontSize(11.5).FontWeight(weight).FontFeatures("tnum").TextColor(ink).SingleLine().MaxWidth(chipTextMaxW)
+					})
+					if chip.Clicked() && !active {
+						s.runSelectedSeq = item.RunNumber
+						s.runDrawerSelected = ""
+					}
+				}
+				ui.Spacer(c)
+				if len(overflow) > 0 {
+					selectedInOverflow := false
+					for _, item := range overflow {
+						if item == tr {
+							selectedInOverflow = true
+							break
 						}
 					}
-					ui.Spacer(c)
-					ui.Text(c, i18n.T("历史保留 1 个月")).FontSize(11).TextColor(st.muted).AlignSelf(ui.Center).NoWrap()
-				})
-			}
-			if len(all) > 6 {
-				ui.Scroll(c.Key("drawer-runs-scroll")).MaxHeight(68).Shrink(0).Children(renderRunTabs)
-			} else {
-				renderRunTabs()
-			}
+					moreLabel := fmt.Sprintf(i18n.T("更多 %d"), len(overflow))
+					moreBtn := ui.ButtonBase(c.Key("drawer-runs-more")).
+						Height(24).Padding(0, 8).Gap(4).Radius(6).AlignItems(ui.Center).Shrink(0).
+						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
+						Label(i18n.T("更多运行历史")).
+						Tooltip(i18n.T("查看更早的运行记录，历史保留 1 个月"))
+					moreInk := st.muted
+					moreWeight := 500
+					if selectedInOverflow {
+						moreBtn.Background(st.activeBg)
+						moreInk = st.activeInk
+						moreWeight = 600
+					} else if moreBtn.Hovered() {
+						moreBtn.Background(st.hover)
+						moreInk = st.text
+					}
+					moreBtn.Children(func() {
+						ui.Text(c, moreLabel).FontSize(11.5).FontWeight(moreWeight).FontFeatures("tnum").TextColor(moreInk).NoWrap()
+						ui.Icon(c, iconChevron).FontSize(12).TextColor(moreInk).Shrink(0)
+					})
+					chrome.Menu(c, moreBtn, func(m *ui.Menu) {
+						for _, item := range overflow {
+							itemTitle := fmt.Sprintf("#%d · %s", item.RunNumber, item.shortTitle())
+							mi := m.Item(itemTitle).Radio(item == tr)
+							if meta := formatRunOverflowSubtitle(item, c.Now()); meta != "" {
+								mi.Subtitle(meta)
+							}
+							if mi.Chosen() && item != tr {
+								s.runSelectedSeq = item.RunNumber
+								s.runDrawerSelected = ""
+							}
+						}
+						m.Separator()
+						m.Item(i18n.T("历史保留 1 个月")).Disabled(true)
+					}, ui.PopoverMenuButtonOptions{
+						At:   ui.AnchorBottomEnd,
+						Self: ui.AnchorTopEnd,
+						Panel: func(panel ui.Element) {
+							panel.MaxHeight(320)
+						},
+					})
+				} else if showRetention {
+					ui.Text(c, i18n.T("历史保留 1 个月")).FontSize(11).TextColor(st.muted).AlignSelf(ui.Center).NoWrap().Shrink(0)
+				}
+			})
 			ui.Box(c.Key("runs-div-bottom")).Height(1).WidthPercent(100).Background(st.divider)
 		}
 		bodyKey := fmt.Sprintf("drawer-body-%d-%d-%s", tr.RunNumber, s.runDrawerTab, s.runDrawerSelected)
@@ -1452,4 +1504,81 @@ func formatRunHistoryTime(tr *boardAIRunTrace, now time.Time) string {
 		return ""
 	}
 	return localTS.Format("01-02 15:04")
+}
+
+func splitRunHistoryRow(ordered []*boardAIRunTrace, selected *boardAIRunTrace, drawerW float32) (visible, overflow []*boardAIRunTrace, showRetention bool) {
+	if len(ordered) == 0 {
+		return nil, nil, false
+	}
+	const (
+		rowPaddingX = float32(24)
+		chipGap     = float32(6)
+	)
+	innerW := max(float32(0), drawerW-rowPaddingX)
+	chipTextMaxW := min(float32(180), max(float32(80), drawerW-56))
+	widths := make([]float32, len(ordered))
+	totalW := float32(0)
+	for idx, item := range ordered {
+		widths[idx] = measureRunHistoryChipWidth(item, item == selected, chipTextMaxW)
+		if idx > 0 {
+			totalW += chipGap
+		}
+		totalW += widths[idx]
+	}
+	retW, _ := ui.ShapeText(i18n.T("历史保留 1 个月"), ui.Font{Family: "system-ui", Size: 11}, 0).Size()
+	if totalW <= innerW {
+		return ordered, nil, totalW+chipGap+float32(math.Ceil(float64(retW)))+8 <= innerW
+	}
+	moreSample := fmt.Sprintf(i18n.T("更多 %d"), len(ordered)-1)
+	moreTextW, _ := ui.ShapeText(moreSample, ui.Font{Family: "system-ui", Size: 11.5, Weight: 600}, 0).Size()
+	moreW := float32(16) + float32(math.Ceil(float64(moreTextW))) + 4 + 12 + 4
+	usedW := widths[0]
+	keep := 1
+	for idx := 1; idx < len(ordered); idx++ {
+		nextW := usedW + chipGap + widths[idx]
+		if nextW+chipGap+moreW > innerW {
+			break
+		}
+		usedW = nextW
+		keep = idx + 1
+	}
+	return ordered[:keep], ordered[keep:], false
+}
+
+func measureRunHistoryChipWidth(item *boardAIRunTrace, active bool, chipTextMaxW float32) float32 {
+	label := fmt.Sprintf("#%d · %s", item.RunNumber, item.shortTitle())
+	weight := 500
+	if active {
+		weight = 600
+	}
+	tw, _ := ui.ShapeText(label, ui.Font{Family: "system-ui", Size: 11.5, Weight: weight}, 0).Size()
+	iconW := float32(6)
+	if item.Running {
+		iconW = 12
+	}
+	return 16 + iconW + 5 + min(chipTextMaxW, float32(math.Ceil(float64(tw)))+2)
+}
+
+func formatRunOverflowSubtitle(tr *boardAIRunTrace, now time.Time) string {
+	if tr == nil {
+		return ""
+	}
+	finished, failed, stopped := tr.counts()
+	var parts []string
+	switch {
+	case tr.Running:
+		parts = append(parts, i18n.T("运行中"))
+	case failed > 0:
+		parts = append(parts, i18n.T("失败"))
+	case stopped > 0:
+		parts = append(parts, i18n.T("已停止"))
+	}
+	parts = append(parts, fmt.Sprintf("%d/%d", finished, len(tr.Steps)))
+	if dur := formatRunDuration(tr.elapsed(now)); dur != "" {
+		parts = append(parts, dur)
+	}
+	if stamp := formatRunHistoryTime(tr, now); stamp != "" {
+		parts = append(parts, stamp)
+	}
+	return strings.Join(parts, " · ")
 }

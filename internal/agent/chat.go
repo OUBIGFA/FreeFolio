@@ -243,22 +243,29 @@ func (c *ChatCompletions) Complete(ctx context.Context, req Request, onDelta fun
 	if c.APIKey != "" {
 		hr.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
-	client := c.Client
-	if client == nil {
-		client = http.DefaultClient
-	}
-	res, err := sessionHTTPClient(client).Do(hr)
-	if err != nil {
-		if ctx.Err() != nil {
-			return Response{}, ctx.Err()
+	var response Response
+	var gotResponse bool
+	err = doStreamRequest(ctx, c.Client, hr, func(streamCtx context.Context, res *http.Response, streamBody io.Reader) error {
+		gotResponse = true
+		if res.StatusCode != http.StatusOK {
+			return apiError(res, c.APIKey)
 		}
-		return Response{}, fmt.Errorf("cannot reach the model service: %w", err)
+		var readErr error
+		response, readErr = readChatStream(streamCtx, streamBody, onDelta)
+		return readErr
+	})
+	if err != nil {
+		if errors.Is(err, ErrStreamIdle) {
+			return response, ErrStreamIdle
+		}
+		if ctx.Err() != nil {
+			return response, ctx.Err()
+		}
+		if !gotResponse {
+			return Response{}, fmt.Errorf("cannot reach the model service: %w", err)
+		}
+		return response, err
 	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return Response{}, apiError(res, c.APIKey)
-	}
-	response, err := readChatStream(ctx, res.Body, onDelta)
 	if err == nil {
 		err = completionError(response.FinishReason)
 	}

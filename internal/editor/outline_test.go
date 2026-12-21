@@ -2,6 +2,8 @@ package editor
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -298,6 +300,101 @@ func TestOutlineBackingOverCover(t *testing.T) {
 				if d := int(got) - int(want[i]); d < -2 || d > 2 {
 					t.Fatalf("outline row stands on %v, want page color %v", px, want)
 				}
+			}
+		})
+	}
+}
+
+// The scrolled heading breadcrumb must keep symmetric safe clearance from the
+// editor pane edges and avoid overlapping the outline and scrollbar in both
+// right- and left-docked modes.
+func TestHeadingBreadcrumbHasSafeCornerClearance(t *testing.T) {
+	md := "# Title\n\n## Alpha Section\n\n" +
+		strings.Repeat("Alpha paragraph content.\n\n", 18) +
+		"### Beta Detail\n\n" +
+		strings.Repeat("Beta paragraph content.\n\n", 24) +
+		"## Gamma Section\n\n" +
+		strings.Repeat("Gamma paragraph content.\n\n", 18)
+
+	for _, tc := range []struct {
+		name        string
+		width       int
+		outlineLeft bool
+		dark        bool
+	}{
+		{"desktop-right-light", 1280, false, false},
+		{"desktop-right-dark", 1280, false, true},
+		{"narrow-floating", 680, false, false},
+		{"desktop-left-light", 1280, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := New(md)
+			open := true
+			tt := ui.NewTester(func(c *ui.Context) {
+				w, _ := c.Size()
+				View(c, e, Options{
+					Width:       w,
+					Theme:       c.Theme(),
+					Outline:     open,
+					OutlineLeft: tc.outlineLeft,
+					SetOutline:  func(v bool) { open = v },
+				})
+			}, tc.width, 640)
+			tt.SetDark(tc.dark)
+			tt.Frame()
+			var betaY float32
+			for idx := range e.outline {
+				if item := e.indexedOutline(idx); item.text == "Beta Detail" {
+					betaY = item.y
+					break
+				}
+			}
+			if betaY <= 0 {
+				t.Fatalf("missing Beta Detail outline item")
+			}
+			e.Scroll.Y = betaY + 48
+			tt.Frame()
+			tt.Frame()
+
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				saveSnapshot(t, tt, filepath.Join(dir, "breadcrumb-"+tc.name+".png"))
+			}
+			alphaBtn, okAlpha := tt.Find("Alpha Section")
+			betaBtn, okBeta := tt.Find("Beta Detail")
+			if !okAlpha || !okBeta {
+				t.Fatalf("missing breadcrumb buttons: alpha=%v beta=%v texts=%q", okAlpha, okBeta, tt.Texts())
+			}
+			// The breadcrumb container wraps the buttons with 2px vertical / 3px horizontal padding + 1px border.
+			pillTop := min(alphaBtn.Y, betaBtn.Y) - 3
+			pillLeft := min(alphaBtn.X, betaBtn.X) - 4
+			pillRight := max(alphaBtn.X+alphaBtn.W, betaBtn.X+betaBtn.W) + 4
+			if pillTop < float32(editorOverlayInset)-1 {
+				t.Fatalf("breadcrumb top=%g touches pane edge, want >= %d", pillTop, editorOverlayInset)
+			}
+			if !tc.outlineLeft && pillLeft < float32(editorOverlayInset)-1 {
+				t.Fatalf("breadcrumb left=%g touches pane edge, want >= %d", pillLeft, editorOverlayInset)
+			}
+			if tc.outlineLeft {
+				barW := (ui.ScrollbarStyle{}).Resolve(ui.LightTheme()).TrackWidth
+				if float32(tc.width)-pillRight < barW+float32(editorOverlayInset)-1 {
+					t.Fatalf("left-outline breadcrumb right=%g crowds scrollbar/edge (width=%d barW=%g)", pillRight, tc.width, barW)
+				}
+			}
+			if outlineRow, ok := tt.Find("跳到 Alpha Section"); ok {
+				if !tc.outlineLeft && pillRight > outlineRow.X {
+					t.Fatalf("breadcrumb right=%g overlaps right outline left=%g", pillRight, outlineRow.X)
+				}
+				if tc.outlineLeft && pillLeft < outlineRow.X+outlineRow.W {
+					t.Fatalf("breadcrumb left=%g overlaps left outline right=%g", pillLeft, outlineRow.X+outlineRow.W)
+				}
+			}
+			if err := tt.Click("Alpha Section"); err != nil {
+				t.Fatalf("click breadcrumb parent: %v", err)
+			}
+			tt.Advance(jumpDuration + 50*time.Millisecond)
+			tt.Frame()
+			if e.Scroll.Y >= betaY {
+				t.Fatalf("clicking breadcrumb did not scroll back up: scrollY=%g", e.Scroll.Y)
 			}
 		})
 	}
