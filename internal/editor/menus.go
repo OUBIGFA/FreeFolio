@@ -630,10 +630,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 						switch e.menuSub {
 						case "indent":
 							if b.Kind != "code" && b.Kind != "callout" && b.Kind != "rule" && b.Kind != "table" && b.Kind != "columns" {
-								defaultAlign := "left"
-								if b.Kind == "image" || isImageOnlyBlock(b) {
-									defaultAlign = "center"
-								}
+								defaultAlign := e.defaultBlockAlign(b)
 								for _, a := range []struct{ key, label, value string }{{"al-l", i18n.T("左对齐"), "left"}, {"al-c", i18n.T("居中对齐"), "center"}, {"al-r", i18n.T("右对齐"), "right"}} {
 									on := b.Align == a.value || a.value == defaultAlign && b.Align == ""
 									icon := map[string]*ui.SVG{"left": iconAlignLeft, "center": iconAlignCenter, "right": iconAlignRight}[a.value]
@@ -799,10 +796,7 @@ func (e *Editor) selectionBar(c *ui.Context, surface ui.Element, o Options, show
 				}
 			})
 			sep()
-			defaultAlign := "left"
-			if leaf.Block.Kind == "image" || isImageOnlyBlock(leaf.Block) {
-				defaultAlign = "center"
-			}
+			defaultAlign := e.defaultBlockAlign(leaf.Block)
 			curAlign := leaf.Block.Align
 			if curAlign == "" {
 				curAlign = defaultAlign

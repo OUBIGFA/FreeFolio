@@ -510,6 +510,7 @@ func (a *App) chatGPT() *chatGPTState    { return &a.chatgpt }
 func (a *App) activeTree() []*vault.Node { return a.tree }
 func (a *App) docNodes() []*vault.Node   { return a.docs }
 func (a *App) trashBin() *trashbin.Bin   { return &a.bin }
+func (a *App) configDir() string         { return a.cfg.ConfigDir }
 
 // exportWatermark is the watermark exported pictures get.
 func (a *App) exportWatermark() watermark.Settings {

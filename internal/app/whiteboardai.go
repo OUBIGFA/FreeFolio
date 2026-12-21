@@ -34,6 +34,7 @@ type whiteboardAIHost interface {
 	boardChanged(*document)
 	boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	chatGPT() *chatGPTState
+	configDir() string
 	filePicker() func(done func(paths []string))
 	findNamedFrom(id, name string) (*space.Space, string, bool)
 	imageWindows() *boardImageFeature
@@ -53,7 +54,8 @@ type whiteboardAIHost interface {
 
 // whiteboardAIFeature runs whiteboard AI nodes and lists their models.
 type whiteboardAIFeature struct {
-	host whiteboardAIHost
+	host       whiteboardAIHost
+	runHistory *boardAIRunHistoryStore
 }
 
 // The whiteboard's AI nodes run on OneBot's connections: the same
@@ -387,6 +389,8 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 		})
 	}
 	ai.Prepare = func() (*editor.BoardAIRunner, error) { return wa.boardAIRunner(d) }
+	ai.LoadRunHistory = func() []editor.BoardAIRunRecord { return wa.loadBoardAIRunHistory(d) }
+	ai.SaveRunHistory = func(records []editor.BoardAIRunRecord) { wa.saveBoardAIRunHistory(d, records) }
 	ai.OpenFile = func(rel string) {
 		if f, err := full(rel); err == nil {
 			if knownAttachment(d.space, f) && !isImage(f) && !isVideoFile(f) {

@@ -212,7 +212,11 @@ func exportHTML(doc *document.Document, theme *HTMLTheme) string {
 							tag = "th"
 						}
 						cols, rows := document.Span(cell)
-						fmt.Fprintf(&out, "<%s colspan=\"%d\" rowspan=\"%d\">%s</%s>", tag, cols, rows, runs(cell.Runs), tag)
+						alignAttr := ""
+						if a := normCellAlign(cell.Align); a != "" {
+							alignAttr = ` style="text-align:` + a + `"`
+						}
+						fmt.Fprintf(&out, "<%s colspan=\"%d\" rowspan=\"%d\"%s>%s</%s>", tag, cols, rows, alignAttr, runs(cell.Runs), tag)
 					}
 					out.WriteString("</tr>")
 				}

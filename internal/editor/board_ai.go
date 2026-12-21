@@ -92,6 +92,12 @@ type BoardAI struct {
 	// ImportCanvas asks for a JSON Canvas file and hands its bytes back on
 	// the main thread.
 	ImportCanvas func(func([]byte, error))
+	// LoadRunHistory loads persisted non-expired completed run records for this
+	// board from app configuration storage.
+	LoadRunHistory func() []BoardAIRunRecord
+	// SaveRunHistory persists completed run records for this board to app
+	// configuration storage.
+	SaveRunHistory func([]BoardAIRunRecord)
 }
 
 // BoardAIModel is a model of a connection.
@@ -259,6 +265,9 @@ type boardAIState struct {
 	errorPopup            floatingPopupState
 	runSeq                int
 	runTrace              *boardAIRunTrace
+	runTraces             []*boardAIRunTrace
+	runSelectedSeq        int
+	runHistoryLoaded      bool
 	runDrawerOpen         bool
 	runDrawerTab          int
 	runDrawerSelected     string
@@ -423,10 +432,15 @@ func (b *Board) StopAI() {
 // StopAINode cancels the run the node id belongs to.
 func (b *Board) StopAINode(id string) {
 	if seq, ok := b.ai.batchOf[id]; ok {
-		if batch := b.ai.batches[seq]; batch != nil {
-			batch.cancel()
-			batch.trace.finishAll(true)
-		}
+		b.StopAIRun(seq)
+	}
+}
+
+// StopAIRun cancels only the run identified by seq, leaving other concurrent runs active.
+func (b *Board) StopAIRun(seq int) {
+	if batch := b.ai.batches[seq]; batch != nil {
+		batch.cancel()
+		batch.trace.finishAll(true)
 	}
 }
 
@@ -870,12 +884,12 @@ func (b *Board) runAI(ids []string, upstream, force, resume bool, o BoardOptions
 		return
 	}
 	s := b.aiState()
+	b.ensureRunHistoryLoaded(o)
+	s.pruneExpiredRunTraces(time.Now())
 	s.runSeq++
 	seq := s.runSeq
-	trace := newBoardAIRunTrace(b.Scene, seq, order)
-	s.runTrace = trace
-	s.runDrawerSelected = ""
-	s.runPillDismissed = false
+	trace := newBoardAIRunTrace(b.Scene, seq, order, ids, upstream)
+	s.addRunTrace(trace)
 	if s.batchOf == nil {
 		s.batchOf = map[string]int{}
 	}
@@ -959,6 +973,7 @@ func (b *Board) runAI(ids []string, upstream, force, resume bool, o BoardOptions
 				cancel()
 				delete(s.batches, seq)
 				trace.finishAll(false)
+				b.persistRunHistory(o, time.Now())
 			}
 		})
 	}

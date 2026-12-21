@@ -39,6 +39,7 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 	b.ReadOnly = o.ReadOnly
 	b.options = o
 	b.reduceMotion = c.Preferences().ReduceMotion
+	b.ensureRunHistoryLoaded(o)
 	// Visible nodes share one list per role within this view. Discard the
 	// cache next view so connection and download changes appear immediately.
 	if o.AI != nil && o.AI.Models != nil {
@@ -309,7 +310,7 @@ func (b *Board) toolCapacity(o BoardOptions) int {
 		if len(b.Scene.AIStaleNodeIDs()) > 0 {
 			available -= 96
 		}
-		if b.ai.runTrace != nil {
+		if b.hasAIRunTraces() {
 			available -= 80
 		}
 	}
@@ -333,8 +334,8 @@ func (b *Board) boardBottomControls(c *ui.Context, o BoardOptions) {
 	bottom := float32(64)
 	if width < 620 {
 		ui.Column(c.Key("board-bottom")).Absolute().Bottom(12).Left(12).Right(12).AlignItems(ui.End).Gap(8).PassThrough().Children(func() {
-			if b.aiRunStatusPill(c, o, width) {
-				bottom += 46
+			if pillH := b.aiRunStatusPill(c, o, width); pillH > 0 {
+				bottom += pillH + 2
 			}
 			b.footer(c, o)
 		})
@@ -342,7 +343,9 @@ func (b *Board) boardBottomControls(c *ui.Context, o BoardOptions) {
 		ui.Row(c.Key("board-bottom")).Absolute().Bottom(12).Left(12).Right(12).AlignItems(ui.End).Gap(8).PassThrough().Children(func() {
 			b.footer(c, o)
 			ui.Spacer(c).PassThrough()
-			b.aiRunStatusPill(c, o, width)
+			if pillH := b.aiRunStatusPill(c, o, width); pillH > 0 {
+				bottom = max(bottom, pillH+20)
+			}
 		})
 	}
 	b.aiRunDrawer(c, o, width, height, bottom)

@@ -349,7 +349,7 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 			}
 		}
 	}
-	if b.ai.runTrace != nil && boardFlatButton(c, "board-ai-run-log", i18n.T("运行记录"), b.ai.runDrawerOpen, st).Height(28).PaddingX(8).Clicked() {
+	if b.hasAIRunTraces() && boardFlatButton(c, "board-ai-run-log", i18n.T("运行记录"), b.ai.runDrawerOpen, st).Height(28).PaddingX(8).Clicked() {
 		b.ai.runDrawerOpen = !b.ai.runDrawerOpen
 	}
 }

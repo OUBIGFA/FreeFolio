@@ -72,8 +72,10 @@ func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.
 	left := max(8, min(selection.X, width-measured.W-8))
 	barH := max(36, measured.H)
 	bottom := height - 58 - barH
-	if width < 620 && b.ai.runTrace != nil && (b.ai.runTrace.Running || !b.ai.runPillDismissed) {
-		bottom -= 46
+	if width < 620 {
+		if pillH := b.aiRunPillHeight(); pillH > 0 {
+			bottom -= pillH + 10
+		}
 	}
 	top := selection.Y - barH - 8
 	if top < 56 {

@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -214,5 +216,220 @@ func TestBoardAIRunTraceStatusPillAndDrawer(t *testing.T) {
 	b.RunAction("undo", o)
 	if len(b.Scene.Elements) != beforeCount {
 		t.Fatalf("undo did not remove reference node, count=%d", len(b.Scene.Elements))
+	}
+}
+
+func TestBoardAIMultiRunStatusSwitchingAndIndependentStop(t *testing.T) {
+	board := NewBoard(nil)
+	defer board.Close()
+
+	var (
+		mu      sync.Mutex
+		pending []func()
+	)
+	drain := func() {
+		for {
+			mu.Lock()
+			batch := pending
+			pending = nil
+			mu.Unlock()
+			if len(batch) == 0 {
+				return
+			}
+			for _, fn := range batch {
+				fn()
+			}
+		}
+	}
+
+	startedA := make(chan struct{})
+	startedB := make(chan struct{})
+	releaseB := make(chan struct{})
+	doneA := make(chan struct{})
+	doneB := make(chan struct{})
+
+	options := (&fakeAI{}).options(t)
+	options.Dispatch = func(fn func()) {
+		mu.Lock()
+		pending = append(pending, fn)
+		mu.Unlock()
+	}
+	options.AI.Prepare = func() (*BoardAIRunner, error) {
+		return &BoardAIRunner{
+			Text: func(ctx context.Context, job BoardAIJob) (string, error) {
+				if strings.Contains(job.Node.Instruction, "Alpha") {
+					job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "任务一思考：分析 Alpha 构图"})
+					job.OnEvent(agent.Event{Kind: agent.TextDelta, Text: "Alpha 阶段输出"})
+					close(startedA)
+					<-ctx.Done()
+					close(doneA)
+					return "", ctx.Err()
+				}
+				job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "任务二思考：推演 Beta 配色"})
+				job.OnEvent(agent.Event{Kind: agent.TextDelta, Text: "Beta 阶段输出"})
+				close(startedB)
+				select {
+				case <-releaseB:
+					job.OnEvent(agent.Event{Kind: agent.StepDone, Message: agent.Message{
+						Text:      "Beta 完成结果",
+						Reasoning: "任务二思考：推演 Beta 配色",
+					}, Usage: agent.Usage{Input: 320, Output: 88}})
+					close(doneB)
+					return "Beta 完成结果", nil
+				case <-ctx.Done():
+					close(doneB)
+					return "", ctx.Err()
+				}
+			},
+		}, nil
+	}
+
+	nodeA := board.AddAINode(whiteboard.AIText, whiteboard.Point{180, 200}, options)
+	board.updateAINode(options, nodeA, func(n *whiteboard.AINode) {
+		n.Title = "节点 Alpha"
+		n.Instruction = "Alpha"
+	})
+	nodeB := board.AddAINode(whiteboard.AIText, whiteboard.Point{520, 200}, options)
+	board.updateAINode(options, nodeB, func(n *whiteboard.AINode) {
+		n.Title = "节点 Beta"
+		n.Instruction = "Beta"
+	})
+
+	board.RunAI([]string{nodeA}, false, true, options)
+	<-startedA
+	drain()
+	board.ai.runTraces[0].markProgress(nodeA, "35%")
+
+	board.RunAI([]string{nodeB}, false, true, options)
+	<-startedB
+	drain()
+	board.ai.runTraces[1].markProgress(nodeB, "70%")
+
+	tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 960, 670)
+	tester.Frame()
+
+	// Bottom-right status card must show BOTH currently running tasks at once.
+	for _, want := range []string{
+		fmt.Sprintf(i18n.T("正在运行 %d 个任务"), 2),
+		"节点 Alpha · 35%",
+		"节点 Beta · 70%",
+	} {
+		if !tester.HasText(want) {
+			t.Fatalf("bottom-right status missing %q, texts=%v", want, tester.Texts())
+		}
+	}
+
+	// Clicking task #1 opens its own detail (previously impossible because task #2 overwrote runTrace).
+	if err := tester.Click(fmt.Sprintf(i18n.T("查看第 %d 次运行详情"), 1)); err != nil {
+		t.Fatalf("click run #1 details: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("任务一思考：分析 Alpha 构图") || tester.HasText("任务二思考：推演 Beta 配色") {
+		t.Fatalf("drawer did not show run #1 detail: %v", tester.Texts())
+	}
+
+	// Check multi-run layout across desktop and narrow widths in light & dark themes.
+	for _, layout := range []struct {
+		width int
+		dark  bool
+		name  string
+	}{{960, false, "multi-run-light"}, {960, true, "multi-run-dark"}, {619, false, "multi-run-stack"}, {380, true, "multi-run-compact"}} {
+		tester.SetSize(layout.width, 620)
+		tester.SetDark(layout.dark)
+		tester.Advance(time.Second)
+		tester.Frame()
+		status, found := tester.AccessByRole(ui.RoleStatus, "")
+		redo, visible := tester.Find(i18n.T("重做"))
+		if !found || !visible || status.Bounds.Y+status.Bounds.H > redo.Y-4 && status.Bounds.X < redo.X+redo.W+4 {
+			t.Errorf("%d: multi-run status %+v overlaps footer %+v", layout.width, status.Bounds, redo)
+		}
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			saveSnapshot(t, tester, filepath.Join(dir, layout.name+".png"))
+		}
+	}
+
+	// Switch to task #2 inside the drawer.
+	tester.SetSize(960, 670)
+	tester.SetDark(false)
+	tester.Frame()
+	if err := tester.Click(fmt.Sprintf(i18n.T("第 %d 次运行"), 2)); err != nil {
+		t.Fatalf("switch to run #2 in drawer: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("任务二思考：推演 Beta 配色") {
+		t.Fatalf("drawer did not switch to run #2: %v", tester.Texts())
+	}
+
+	// Stop ONLY task #1; task #2 must keep running.
+	if err := tester.Click(fmt.Sprintf(i18n.T("停止第 %d 次运行"), 1)); err != nil {
+		t.Fatalf("stop run #1: %v", err)
+	}
+	<-doneA
+	drain()
+	if board.AIRunInProgress(1) {
+		t.Fatal("run #1 still in progress after individual stop")
+	}
+	if !board.AIRunInProgress(2) {
+		t.Fatal("stopping run #1 also stopped run #2")
+	}
+
+	// Let task #2 finish, then verify both #1 and #2 remain inspectable in history.
+	close(releaseB)
+	<-doneB
+	drain()
+	tester.Frame()
+	if board.AIRunning() {
+		t.Fatal("expected all runs finished")
+	}
+	if err := tester.Click(fmt.Sprintf(i18n.T("第 %d 次运行"), 1)); err != nil {
+		t.Fatalf("reopen run #1 from history: %v", err)
+	}
+	tester.Frame()
+	if !tester.HasText("任务一思考：分析 Alpha 构图") {
+		t.Fatalf("lost run #1 history after run #2 finished: %v", tester.Texts())
+	}
+}
+
+func TestBoardAIRunHistoryOneMonthRetention(t *testing.T) {
+	now := time.Date(2026, 12, 21, 18, 0, 0, 0, time.Local)
+	expired := BoardAIRunRecord{
+		RunNumber: 1,
+		StartedAt: now.AddDate(0, -1, -2),
+		EndedAt:   now.AddDate(0, -1, -2).Add(5 * time.Second),
+		Steps:     []BoardAIRunStepRecord{{NodeID: "n1", Title: "过期任务", Status: "done", Output: "old"}},
+	}
+	recent := BoardAIRunRecord{
+		RunNumber: 2,
+		StartedAt: now.AddDate(0, 0, -10),
+		EndedAt:   now.AddDate(0, 0, -10).Add(3 * time.Second),
+		Steps:     []BoardAIRunStepRecord{{NodeID: "n2", Title: "近十天任务", Status: "done", Output: "recent output"}},
+	}
+
+	board := NewBoard(nil)
+	defer board.Close()
+	board.LoadRunHistory([]BoardAIRunRecord{expired, recent}, now)
+
+	if len(board.ai.runTraces) != 1 || board.ai.runTraces[0].RunNumber != 2 {
+		t.Fatalf("expected only recent record kept, got %+v", board.ai.runTraces)
+	}
+	if board.ai.runSeq != 2 {
+		t.Fatalf("runSeq=%d, want 2", board.ai.runSeq)
+	}
+	// Persisted history must not pop into the bottom-right live status bar on open.
+	if got := board.ai.visiblePillTraces(); len(got) != 0 {
+		t.Fatalf("persisted history should stay out of live pill, got %d", len(got))
+	}
+	// Opening the drawer shows the retained history.
+	board.ai.runDrawerOpen = true
+	board.ai.runDrawerTab = runDataTab
+	options := (&fakeAI{}).options(t)
+	tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 960, 620)
+	tester.Frame()
+	if !tester.HasText("近十天任务") || !tester.HasText("recent output") {
+		t.Fatalf("retained history not visible in drawer: %v", tester.Texts())
+	}
+	// Advancing past 1 month automatically clears the retained history.
+	if !board.ai.pruneExpiredRunTraces(now.AddDate(0, 1, 0)) || len(board.ai.runTraces) != 0 {
+		t.Fatalf("expected history auto-cleared after 1 month, remaining=%d", len(board.ai.runTraces))
 	}
 }

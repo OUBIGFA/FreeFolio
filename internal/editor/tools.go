@@ -169,8 +169,9 @@ func (e *Editor) FormattingMenu(m *ui.Menu) {
 		}
 	})
 	m.Submenu(i18n.T("段落"), func(sub *ui.Menu) {
+		defaultAlign := e.defaultBlockAlign(leaf.Block)
 		for _, a := range []struct{ name, value string }{{i18n.T("左对齐"), "left"}, {i18n.T("居中"), "center"}, {i18n.T("右对齐"), "right"}} {
-			on := leaf.Block.Align == a.value || a.value == "left" && leaf.Block.Align == ""
+			on := leaf.Block.Align == a.value || a.value == defaultAlign && leaf.Block.Align == ""
 			if sub.Item(a.name).Radio(on).Chosen() {
 				e.Engine.Align(a.value)
 				e.RequestFocus = true

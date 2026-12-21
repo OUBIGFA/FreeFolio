@@ -59,6 +59,10 @@ func (ob *qaState) qaAnswerBlock(c *ui.Context, spaceID string, s *qaSession, tu
 						e.TextAlign(ui.Center)
 					case parser.AlignRight:
 						e.TextAlign(ui.End)
+					case parser.AlignNone:
+						if b.header {
+							e.TextAlign(ui.Center)
+						}
 					}
 				})
 			}

@@ -868,11 +868,15 @@ func (e *Editor) shapeBlock(b *document.Block, key shapeStyle, shapeWidth float3
 	font := key.font
 	spans := e.blockSpans(b, font, key.header, theme)
 	align := ui.Start
-	if b.Align == "center" {
+	switch b.Align {
+	case "center":
 		align = ui.Center
-	}
-	if b.Align == "right" {
+	case "right":
 		align = ui.End
+	case "":
+		if key.header {
+			align = ui.Center
+		}
 	}
 	if b.Kind == "math" {
 		align = ui.Center
@@ -897,6 +901,24 @@ func (e *Editor) shapeBlock(b *document.Block, key shapeStyle, shapeWidth float3
 		layout:   e.shapeInline(b, spans, font, ui.TextShape{Width: layoutWidth, Align: align}),
 		lastUsed: e.nextCacheClock(),
 	}
+}
+
+// defaultBlockAlign reports the effective alignment when b.Align is unset.
+// Table headers follow HTML/GFM defaults and center unless aligned explicitly;
+// standalone images also center by default.
+func (e *Editor) defaultBlockAlign(b *document.Block) string {
+	if b == nil {
+		return "left"
+	}
+	if b.Kind == "image" || isImageOnlyBlock(b) {
+		return "center"
+	}
+	if b.Kind == "cell" && e.Doc != nil {
+		if _, row, _, ok := e.Doc.CellAt(b.ID); ok && row == 0 {
+			return "center"
+		}
+	}
+	return "left"
 }
 
 func (e *Editor) recordExactHeight(id string, width, height float32, font ui.Font, runs []document.Run) {
