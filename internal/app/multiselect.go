@@ -588,9 +588,6 @@ func (a *App) moveGroupAcross(fromID string, group []string, toID, dir string) [
 		dst.SetExpanded(dir, true)
 	}
 	a.saveState()
-	if a.doc != nil && a.state.IsFavorite(a.doc.space.ID, a.doc.rel) {
-		follow = false
-	}
 	if session := a.sessions[fromID]; session != nil && session.doc != nil && session.doc.space == dst {
 		session.doc = nil
 	}

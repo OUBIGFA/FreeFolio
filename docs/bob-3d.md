@@ -28,7 +28,7 @@
 
 ## 缩短等待时间
 
-[官方基准](https://github.com/Bndrwe/bob/tree/v0.1.10#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
+[官方基准](https://github.com/Bndrwe/bob/tree/v1.0.1#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
 
 - 只要 3D 文件时，选择「仅模型」并关闭「视觉自检预览」。已有脚本时可选「本地模型 · Bob · 仅运行脚本」
 - 旧节点沿用原来的渲染与自检设置。点击「恢复默认参数」可切换到新默认值，保留脚本和检查摘要
@@ -74,8 +74,8 @@ Bob 官方仅发布静态 64 位 Linux x86-64 二进制（`bob-linux-x86_64`）�
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `bob-0.1.10-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,109,488 字节 | `9eb178a38ede664475ca8f418aff7edff4cf656fd2012c720fd19670e1b212fb` |
+| `bob-1.0.1-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,150,624 字节 | `0fa36bc59cf6885620d5522a4987cd3e95e4d81547514da7076b2edf15b36123` |
 
 Bob 采用 MIT 许可，FreeFolio 不修改、不随安装包分发该二进制，来源与许可见 [third_party/bob](../third_party/bob/README.md)。
 
-初始下载使用 [0.1.10](https://github.com/Bndrwe/bob/releases/tag/v0.1.10)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。
+初始下载使用 [1.0.1](https://github.com/Bndrwe/bob/releases/tag/v1.0.1)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。

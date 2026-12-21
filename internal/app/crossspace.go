@@ -110,8 +110,7 @@ func (a *App) spacesMenu(m *ui.Menu, sp *space.Space, rel string) {
 // moveAcross moves the file or folder at rel of the space fromID into the
 // folder dir of the space toID and returns its path there, "" when it did
 // not move. The open document going along stays open, now of that space,
-// and the window follows it there unless it is a favorite, which shows in
-// every space.
+// and the window follows it there.
 func (a *App) moveAcross(fromID, rel, toID, dir string) string {
 	src, dst := a.state.Get(fromID), a.state.Get(toID)
 	if a.files != nil && fromID == space.ExternalID {
@@ -162,9 +161,6 @@ func (a *App) moveAcross(fromID, rel, toID, dir string) string {
 	a.followOpen(fromID, rel, toID, to)
 	a.followSplitPaths(fromID, rel, toID, to)
 	a.saveState()
-	if a.doc != nil && a.state.IsFavorite(a.doc.space.ID, a.doc.rel) {
-		follow = false
-	}
 	if session := a.sessions[fromID]; session != nil && session.doc != nil && session.doc.space == dst {
 		session.doc = nil
 	}

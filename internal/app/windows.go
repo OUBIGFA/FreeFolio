@@ -161,7 +161,7 @@ func (a *App) backToMain(w *docWindow) {
 	}
 	w.win.Close()
 	sp := d.space
-	if sp != a.state.ActiveSpace() && !a.state.IsFavorite(sp.ID, d.rel) {
+	if sp != a.state.ActiveSpace() {
 		a.switchSpace(sp.ID)
 	}
 	a.openIn(sp, d.rel)

@@ -20,10 +20,9 @@ func TestFavoriteLayout(t *testing.T) {
 	}
 }
 
-// Favorites are every space's: a favorite opens in any space without
-// leaving it. Each space keeps what it shows, a favorite of another space
-// included: switching away from one does not carry it along, and coming
-// back shows it again, as it was.
+// Favorites appear in every space's sidebar, and opening a favorite switches
+// directly to its owning space instead of opening it in place in the current
+// space.
 func TestFavoritesAcrossSpaces(t *testing.T) {
 	a, tt := switchApp(t)
 	personal, work := a.state.Spaces[0], a.state.Spaces[1]
@@ -39,51 +38,49 @@ func TestFavoritesAcrossSpaces(t *testing.T) {
 	if active(a) != "Work" || a.doc == nil || a.doc.rel != "Tasks.md" {
 		t.Fatalf("in %s with %+v", active(a), a.doc)
 	}
-	// Welcome, Personal's favorite, opens from its tile in Work.
+	// Clicking Personal's favorite from Work switches directly to Personal.
 	r, ok := tt.Find("Welcome")
 	if !ok {
 		t.Fatal("Work does not show the favorite")
 	}
 	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	if active(a) != "Work" || a.doc.space != personal || a.doc.rel != "Welcome.md" {
-		t.Fatalf("the tile: in %s with %s", active(a), a.doc.rel)
+	if active(a) != "Personal" || a.doc == nil || a.doc.space != personal || a.doc.rel != "Welcome.md" {
+		t.Fatalf("the tile: in %s with %+v", active(a), a.doc)
 	}
 	if work.LastOpen != "Tasks.md" {
 		t.Errorf("a favorite changed Work's last document to %q", work.LastOpen)
 	}
-	fav := a.doc
-
-	// Personal shows its own document, not the favorite Work had open.
-	tt.Key(ui.Ctrl, ui.Key1)
-	tt.Frame()
-	if active(a) != "Personal" || a.doc == nil || a.doc.rel != "Note.md" {
-		t.Fatalf("back in Personal: %+v", a.doc)
-	}
-	// And Work shows its favorite again, the same editor.
-	tt.Key(ui.Ctrl, ui.Key2)
-	tt.Frame()
-	if active(a) != "Work" || a.doc != fav {
-		t.Fatalf("back in Work: %+v", a.doc)
+	if personal.LastOpen != "Welcome.md" {
+		t.Errorf("Personal's last document = %q, want Welcome.md", personal.LastOpen)
 	}
 
-	// A document of the space replaces it.
-	a.open("Tasks.md")
-	tt.Key(ui.Ctrl, ui.Key3)
+	// Switching back to Work restores Work's own document, not Personal's favorite.
 	tt.Key(ui.Ctrl, ui.Key2)
 	tt.Frame()
-	if a.doc == nil || a.doc.rel != "Tasks.md" {
-		t.Fatalf("Work after its own document: %+v", a.doc)
+	if active(a) != "Work" || a.doc == nil || a.doc.space != work || a.doc.rel != "Tasks.md" {
+		t.Fatalf("back in Work: in %s with %+v", active(a), a.doc)
 	}
-	// A favorite removed while away is not shown again.
-	r, _ = tt.Find("Welcome")
-	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
-	tt.Key(ui.Ctrl, ui.Key1)
-	a.toggleFavorite(personal, "Welcome.md")
-	tt.Key(ui.Ctrl, ui.Key2)
+
+	// Opening a favorite through search/command-palette navigation also switches space.
+	if !a.openAnywhere(personal.ID, "Welcome.md") {
+		t.Fatal("openAnywhere failed for favorite")
+	}
 	tt.Frame()
-	if a.doc == nil || a.doc.rel != "Tasks.md" {
-		t.Fatalf("Work after its favorite went: %+v", a.doc)
+	if active(a) != "Personal" || a.doc == nil || a.doc.space != personal || a.doc.rel != "Welcome.md" {
+		t.Fatalf("openAnywhere favorite: in %s with %+v", active(a), a.doc)
+	}
+
+	// History back/forward to a favorite also switches to its owning space.
+	a.goHistory(-1)
+	tt.Frame()
+	if active(a) != "Work" || a.doc == nil || a.doc.space != work || a.doc.rel != "Tasks.md" {
+		t.Fatalf("goHistory back: in %s with %+v", active(a), a.doc)
+	}
+	a.goHistory(1)
+	tt.Frame()
+	if active(a) != "Personal" || a.doc == nil || a.doc.space != personal || a.doc.rel != "Welcome.md" {
+		t.Fatalf("goHistory forward to favorite: in %s with %+v", active(a), a.doc)
 	}
 }
 

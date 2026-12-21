@@ -28,6 +28,12 @@ type versionTable map[string]installedVersion
 var resourceVersions sync.Map
 var activationLock sync.Mutex
 
+var legacyBobVersions = []installedVersion{
+	{Version: "1.0", PackFile: PackFile{RelPath: "bob-1.0-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0/bob-linux-x86_64", SHA: "a965280424509ab4ab46292edb17ef8ce1f5d0b074f13e9233a7c71bbe4492c7", Size: 1121888}},
+	{Version: "0.1.10", PackFile: PackFile{RelPath: "bob-0.1.10-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.10/bob-linux-x86_64", SHA: "9eb178a38ede664475ca8f418aff7edff4cf656fd2012c720fd19670e1b212fb", Size: 1109488}},
+	{Version: "0.1.9", PackFile: PackFile{RelPath: "bob-0.1.9-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.9/bob-linux-x86_64", SHA: "2be37de18483e1bb33d3e5256698207c286d5d75ef07cc548508a49b7e645fb5", Size: 1105392}},
+}
+
 func versionsPath(root, config string) string {
 	return filepath.Join(config, "resource-versions", fmt.Sprintf("%x.json", sha256.Sum256([]byte(filepath.Clean(root)))))
 }
@@ -69,10 +75,12 @@ func LoadVersions(root, config string) error {
 	}
 	if item, ok := BobRuntime(); ok {
 		if _, found := versions[item.packFile().versionKey()]; !found {
-			legacy := PackFile{RelPath: "bob-0.1.9-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.9/bob-linux-x86_64", SHA: "2be37de18483e1bb33d3e5256698207c286d5d75ef07cc548508a49b7e645fb5", Size: 1105392}
 			if _, err := os.Lstat(filepath.Join(root, item.File)); os.IsNotExist(err) {
-				if _, err := verifyExactFile(root, legacy); err == nil {
-					versions[item.packFile().versionKey()] = installedVersion{PackFile: legacy, Version: "0.1.9"}
+				for _, legacy := range legacyBobVersions {
+					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
+						versions[item.packFile().versionKey()] = legacy
+						break
+					}
 				}
 			}
 		}

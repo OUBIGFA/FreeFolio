@@ -80,11 +80,11 @@ func (source *updateSource) check(ctx context.Context, root string, items []Reso
 			next, err := source.latest(ctx, id, current)
 			if err != nil {
 				failures = append(failures, fmt.Errorf("%s: %w", name, err))
-				if id != "bob" || current.Version != "0.1.9" {
+				if id != "bob" || !newer(BobVersionTag, current.Version) {
 					return
 				}
 			}
-			if id == "bob" && current.Version == "0.1.9" && (err != nil || !newer(next.Version, BobVersionTag)) {
+			if id == "bob" && newer(BobVersionTag, current.Version) && (err != nil || !newer(next.Version, BobVersionTag)) {
 				if next.Version == BobVersionTag && (next.SHA != base.SHA || next.Size != base.Size) {
 					failures = append(failures, errors.New("Bob: release digest mismatch"))
 					return
@@ -186,7 +186,7 @@ func (source *updateSource) three(ctx context.Context, current installedVersion)
 
 func releaseNumbers(version string) []uint64 {
 	parts := strings.Split(version, ".")
-	if len(parts) < 3 || len(parts) > 4 {
+	if len(parts) < 2 || len(parts) > 4 {
 		return nil
 	}
 	numbers := make([]uint64, 4)

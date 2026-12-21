@@ -80,7 +80,7 @@ func TestResourceUpdateSources(t *testing.T) {
 			calls++
 			response = fmt.Sprintf(`{"sha":%q,"siblings":[{"rfilename":"part.onnx","lfs":{"size":4,"sha256":%q}},{"rfilename":"second.onnx","lfs":{"size":4,"sha256":%q}}]}`, revision, digest, digest)
 		case "api.github.com":
-			response = fmt.Sprintf(`{"tag_name":"v0.1.11","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
+			response = fmt.Sprintf(`{"tag_name":"v1.0.2","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
 		case "pypi.org":
 			response = fmt.Sprintf(`{"info":{"version":"1.32.0"},"urls":[{"filename":"onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","url":"https://files.pythonhosted.org/packages/onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","size":4,"digests":{"sha256":%q}}]}`, digest)
 		default:
@@ -106,8 +106,27 @@ func TestResourceUpdateSources(t *testing.T) {
 	if err != nil || wheel.Version != "1.32.0" || wheel.SHA != digest {
 		t.Fatalf("runtime update: %+v %v", wheel, err)
 	}
-	if newer("1.2.3-beta.1", "1.2.2") || newer("1.1.10", "1.2.0") || !newer("1.2.10", "1.2.9") {
+	if newer("1.2.3-beta.1", "1.2.2") || newer("1.1.10", "1.2.0") || !newer("1.2.10", "1.2.9") || !newer("1.0.1", "1.0") || !newer("1.1", "1.0.1") || newer("1.0", "1.0.1") {
 		t.Fatal("version comparison")
+	}
+
+	// A legacy Bob version recorded in versions upgrades to the current pinned baseline even if GitHub is unreachable.
+	legacyRoot := t.TempDir()
+	legacyBytes := []byte("legacy-bob")
+	legacyFile := PackFile{RelPath: "bob-0.1.10-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.10/bob-linux-x86_64", SHA: shaHex(legacyBytes), Size: int64(len(legacyBytes))}
+	if err := os.WriteFile(filepath.Join(legacyRoot, legacyFile.RelPath), legacyBytes, 0600); err != nil {
+		t.Fatal(err)
+	}
+	resourceVersions.Store(filepath.Clean(legacyRoot), versionTable{
+		bob.packFile().versionKey(): {PackFile: legacyFile, Version: "0.1.10"},
+	})
+	defer resourceVersions.Delete(filepath.Clean(legacyRoot))
+	offline := updateSource{client: &http.Client{Transport: resourceTransport(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("offline")
+	})}, models: make(map[string]modelMetadata)}
+	legacyUpdates, _ := offline.check(context.Background(), legacyRoot, []Resource{bob}, nil)
+	if got := legacyUpdates[bob.ID]; got.Version != BobVersionTag || got.Size != bob.Size {
+		t.Fatalf("legacy Bob update = %+v, want version %s size %d", got, BobVersionTag, bob.Size)
 	}
 }
 

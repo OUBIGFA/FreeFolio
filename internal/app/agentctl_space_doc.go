@@ -1492,7 +1492,7 @@ func (a *App) ctlDocOrganize(raw []byte) (any, error) {
 			return nil, fmt.Errorf("%q is a folder, not a document", rel)
 		}
 		if a.isLiveWindow() {
-			if a.state.ActiveSpace() != sp && !a.state.IsFavorite(sp.ID, rel) {
+			if a.state.ActiveSpace() != sp {
 				a.switchSpaceOnly(sp.ID)
 			}
 			a.openIn(sp, rel)

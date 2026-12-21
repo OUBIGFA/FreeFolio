@@ -411,9 +411,8 @@ func (d *document) plainText() string {
 	return d.plain
 }
 
-// openAnywhere opens the document at rel of the space with the ID,
-// entering that space unless the document is a favorite, which opens
-// where the window is. It reports whether the document is now open.
+// openAnywhere opens the document at rel of the space with the ID, entering
+// that space first. It reports whether the document is now open.
 func (a *App) openAnywhere(id, rel string) bool {
 	sp := a.state.Get(id)
 	if sp == nil {
@@ -423,13 +422,15 @@ func (a *App) openAnywhere(id, rel string) bool {
 		a.openIn(sp, rel)
 		return a.doc != nil && a.doc.space == sp && a.doc.rel == rel
 	}
-	if sp != a.state.ActiveSpace() && !a.state.IsFavorite(id, rel) {
+	if w := a.windowOf(sp.ID, rel); w != nil {
+		w.win.Focus()
+		return false
+	}
+	if sp != a.state.ActiveSpace() {
 		a.switchSpaceOnly(id)
 		if sp != a.state.ActiveSpace() {
 			return false
 		}
-	} else if sp != a.state.ActiveSpace() && !a.canEnter(sp.Root) {
-		return false
 	}
 	a.openIn(sp, rel)
 	return a.doc != nil && a.doc.space == sp && a.doc.rel == rel

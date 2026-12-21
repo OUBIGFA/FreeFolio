@@ -923,13 +923,11 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 				t.Fatal(err)
 			}
 			settle(tt)
-			if a.doc == nil || a.doc.space != other || a.doc.rel != "CrossFav.md" {
-				t.Fatalf("clicking cross-space favorite did not open it: %v", a.doc)
+			if a.state.ActiveSpace() != other || a.doc == nil || a.doc.space != other || a.doc.rel != "CrossFav.md" {
+				t.Fatalf("clicking cross-space favorite did not switch to its space: active=%v doc=%v", a.state.ActiveSpace(), a.doc)
 			}
 
-			// Switching space updates pinned files while keeping favorites.
-			a.switchSpace(other.ID)
-			settle(tt)
+			// Switching into the favorite's space updates pinned files while keeping favorites.
 			if _, ok := tt.Find("CrossFav"); !ok {
 				t.Fatal("favorite disappeared after space switch")
 			}

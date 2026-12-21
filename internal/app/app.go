@@ -86,8 +86,7 @@ type place struct{ space, rel string }
 // while the window is open. The Markdown file remains authoritative.
 type spaceSession struct {
 	treeTop float32
-	// doc is the document the space showed when it was left: its own, or
-	// a favorite of another space, which it shows again on coming back.
+	// doc is the document the space showed when it was left.
 	doc           *document
 	tree          ui.ScrollState
 	split         *splitGroup
@@ -1344,12 +1343,14 @@ func (a *App) collectDocs() {
 // history.
 func (a *App) open(rel string) { a.openIn(a.state.ActiveSpace(), rel) }
 
-// openFavorite shows a favorite where it is, without leaving the active
-// space, as Arc opens a favorite in any space.
+// openFavorite switches to the favorite's space and opens it there.
 func (a *App) openFavorite(f space.Favorite) {
 	if sp := a.state.Get(f.Space); sp != nil && a.canEnter(sp.Root) {
+		if a.files != nil && !a.leaveFileMode() {
+			return
+		}
 		a.clearPicks("")
-		a.openIn(sp, f.Path)
+		a.openAnywhere(sp.ID, f.Path)
 	}
 }
 
@@ -1373,8 +1374,8 @@ func (a *App) openIn(sp *space.Space, rel string) {
 // shown before, and reports whether it could.
 func (a *App) show(rel string) bool { return a.showIn(a.state.ActiveSpace(), rel) }
 
-// showIn shows the document at rel of the space sp: the active one, or a
-// favorite's.
+// showIn shows the document at rel of the space sp: the active space, or
+// another space's document inside a split pane.
 func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 	navChanged := false
 	defer func() {
@@ -1476,12 +1477,6 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 	var cached *document
 	if restoring && active {
 		cached = a.session(sp.ID).doc
-	} else if a.doc == nil && !active {
-		// A favorite of another space the active space had open when it
-		// was left, as it was.
-		if d := a.session(a.state.ActiveSpace().ID).doc; d != nil && d.space == sp {
-			cached = d
-		}
 	}
 	if resident := a.residentDocument(sp.ID, rel); resident != nil {
 		if !resident.dirty() && resident.diskText != text {
@@ -1546,7 +1541,7 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 		a.refreshSearch()
 	}
 	if !active {
-		return true // a favorite of another space leaves that space as it was
+		return true // a document opened inside another space's split leaves its space as it was
 	}
 	if !restoring {
 		if a.revealFolders(rel) {
@@ -1623,14 +1618,6 @@ func (a *App) goHistory(step int) {
 			continue
 		}
 		sp := a.state.Get(p.space)
-		if a.state.IsFavorite(p.space, p.rel) {
-			// A favorite opens where the window is, as from its tile.
-			if a.showIn(sp, p.rel) {
-				a.navDir, a.navAt = step, time.Time{}
-				return
-			}
-			continue
-		}
 		if a.split != nil {
 			if a.showIn(sp, p.rel) {
 				a.navDir, a.navAt = step, time.Time{}
@@ -2052,9 +2039,7 @@ func (a *App) switchSpaceOnly(id string) bool {
 }
 
 // switchSpace makes the space with the ID active and opens what it showed
-// when it was left: a favorite of another space it had open, or else its
-// last document. Each space keeps its own, as Arc's spaces keep their
-// tabs, so a favorite opened in one does not follow into the next.
+// when it was left: its split or its last document.
 func (a *App) switchSpace(id string) {
 	if a.files != nil && !a.leaveFileMode() {
 		return
@@ -2065,9 +2050,8 @@ func (a *App) switchSpace(id string) {
 	a.resumeSpace()
 }
 
-// resumeSpace opens what the active space showed when it was left: its
-// split, a favorite of another space it had open, or else its last
-// document.
+// resumeSpace opens what the active space showed when it was left: its split
+// or its last document.
 func (a *App) resumeSpace() {
 	defer func() {
 		if sp := a.state.ActiveSpace(); sp != nil {
@@ -2083,11 +2067,6 @@ func (a *App) resumeSpace() {
 	if session := a.session(id); session.splitShown && session.split != nil {
 		a.restoreSplit(session.split, session.split.active)
 		return
-	}
-	if d := a.session(id).doc; d != nil && d.space != sp && a.state.IsFavorite(d.space.ID, d.rel) {
-		if a.showIn(d.space, d.rel) {
-			return
-		}
 	}
 	if sp.LastOpen != "" {
 		if a.resumeResidentBoard(sp) {
