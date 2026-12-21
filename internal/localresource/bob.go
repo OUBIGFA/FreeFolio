@@ -20,9 +20,9 @@ import (
 )
 
 const (
-	BobVersionTag = "1.0.1"
-	bobBinarySHA  = "0fa36bc59cf6885620d5522a4987cd3e95e4d81547514da7076b2edf15b36123"
-	bobBinarySize = 1150624
+	BobVersionTag = "1.0.2"
+	bobBinarySHA  = "052839be3beac0a58e55f1e5ab971eaac10d49d6c1c9f2dffc4448f7409ce711"
+	bobBinarySize = 1105600
 	bobMaxOutput  = 4 << 20
 )
 

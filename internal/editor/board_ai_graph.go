@@ -2,6 +2,7 @@ package editor
 
 import (
 	"math"
+	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -354,7 +355,13 @@ func (b *Board) aiLinks() []aiLink {
 			if from == nil || from.ID == e.ID {
 				continue
 			}
-			out = append(out, aiLink{aiLinkRef{e.ID, sl.Name}, from, sl.Type, aiSlotLabel(sl), aiSpline(b.aiSourcePoint(from), aiInputPoint(e, l, i))})
+			linkType := sl.Type
+			if strings.Contains(linkType, ",") {
+				if srcType := b.Scene.AISourceType(from); srcType != "" {
+					linkType = srcType
+				}
+			}
+			out = append(out, aiLink{aiLinkRef{e.ID, sl.Name}, from, linkType, aiSlotLabel(sl), aiSpline(b.aiSourcePoint(from), aiInputPoint(e, l, i))})
 		}
 	}
 	s.linkScene, s.linkSignature, s.links = b.Scene, signature, out
@@ -385,6 +392,7 @@ func (b *Board) aiLinkHit(p whiteboard.Point) *aiLink {
 // LiteGraph colors its types. These muted hues are functional, the one place
 // a node shows more than the board's single accent (docs/ui-design.md).
 func aiTypeColor(typ string, dark bool) ui.Color {
+	typ, _, _ = strings.Cut(typ, ",")
 	switch typ {
 	case whiteboard.AIType3D, whiteboard.AITypeModel:
 		return ui.Hex("#9562CD")

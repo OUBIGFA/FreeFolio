@@ -90,6 +90,21 @@ var AIRoles = []AIRole{AIPrompt, AIImageInput, AI3DInput, AIText, AIPromptRefine
 // for selection and comparison across runs.
 const MaxAIOutputs = 30
 
+// AI3DPreviewView persists a 3D node's interactive preview camera and shading
+// mode so posed angles survive reload and feed downstream image generation.
+// It is excluded from the 3D node's own AIHash so orbiting never invalidates
+// the generated mesh.
+type AI3DPreviewView struct {
+	Yaw       float64         `json:"yaw"`
+	Pitch     float64         `json:"pitch"`
+	Distance  float64         `json:"distance"`
+	PanX      float64         `json:"panX,omitempty"`
+	PanY      float64         `json:"panY,omitempty"`
+	Shading   model3d.Shading `json:"shading,omitempty"`
+	Edges     bool            `json:"edges,omitempty"`
+	Wireframe bool            `json:"wireframe,omitempty"`
+}
+
 // AIParams are a node's generation options. Zero values are the service's
 // defaults.
 type AIParams struct {
@@ -99,9 +114,11 @@ type AIParams struct {
 	Three  model3d.ThreeOptions  `json:"three,omitzero"`
 	Sculta model3d.ScultaOptions `json:"sculta,omitzero"`
 	// Remesh holds a quad remeshing node's AutoRemesher controls.
-	Remesh         model3d.RemeshOptions    `json:"remesh,omitzero"`
-	OpenClare      model3d.OpenClareOptions `json:"openclare,omitzero"`
-	ReferenceAudio string                   `json:"referenceAudio,omitempty"`
+	Remesh    model3d.RemeshOptions    `json:"remesh,omitzero"`
+	OpenClare model3d.OpenClareOptions `json:"openclare,omitzero"`
+	// Preview3D stores custom interactive 3D preview camera and shading settings.
+	Preview3D      *AI3DPreviewView `json:"preview3d,omitempty"`
+	ReferenceAudio string           `json:"referenceAudio,omitempty"`
 	// ReferenceVoice names the voice-library voice ReferenceAudio is a copy
 	// of, for display. The recording itself is hashed, so the name is left
 	// out of AIHash.
@@ -262,6 +279,54 @@ func (n *AINode) BatchImages() []int {
 		}
 	}
 	return idx
+}
+
+// Preview3DView returns the 3D rendering view for a 3D node card, merging any
+// persisted interactive camera and shading overrides over ThumbnailView.
+func (n *AINode) Preview3DView(width, height int) model3d.View {
+	w, h := max(1, width), max(1, height)
+	view := model3d.ThumbnailView(max(w, h))
+	view.Width, view.Height = w, h
+	if n == nil || n.Params.Preview3D == nil {
+		return view
+	}
+	p := n.Params.Preview3D
+	if !math.IsNaN(p.Yaw) && !math.IsInf(p.Yaw, 0) {
+		view.Yaw = p.Yaw
+	}
+	if !math.IsNaN(p.Pitch) && !math.IsInf(p.Pitch, 0) {
+		view.Pitch = math.Max(-1.5, math.Min(1.5, p.Pitch))
+	}
+	if !math.IsNaN(p.Distance) && !math.IsInf(p.Distance, 0) && p.Distance >= 1.25 && p.Distance <= 12 {
+		view.Distance = p.Distance
+	}
+	if !math.IsNaN(p.PanX) && !math.IsInf(p.PanX, 0) {
+		view.PanX = math.Max(-4, math.Min(4, p.PanX))
+	}
+	if !math.IsNaN(p.PanY) && !math.IsInf(p.PanY, 0) {
+		view.PanY = math.Max(-4, math.Min(4, p.PanY))
+	}
+	view.Shading = p.Shading
+	view.Edges = p.Edges
+	view.Wireframe = p.Wireframe
+	return view
+}
+
+// AI3DPreviewFromView converts a model3d.View into a persisted override, or
+// returns nil when the view matches the default ThumbnailView parameters.
+func AI3DPreviewFromView(v model3d.View) *AI3DPreviewView {
+	def := model3d.ThumbnailView(1)
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 1e-6 }
+	if near(v.Yaw, def.Yaw) && near(v.Pitch, def.Pitch) && near(v.Distance, def.Distance) &&
+		near(v.PanX, def.PanX) && near(v.PanY, def.PanY) &&
+		v.Shading == def.Shading && v.Edges == def.Edges && v.Wireframe == def.Wireframe {
+		return nil
+	}
+	return &AI3DPreviewView{
+		Yaw: v.Yaw, Pitch: v.Pitch, Distance: v.Distance,
+		PanX: v.PanX, PanY: v.PanY,
+		Shading: v.Shading, Edges: v.Edges, Wireframe: v.Wireframe,
+	}
 }
 
 // Kind is the data a node supplies downstream.
@@ -543,7 +608,7 @@ func (s *Scene) AIHasImageInput(id string) bool {
 		return false
 	}
 	for _, sl := range AISlots(s.AIInputNode(n)) {
-		if sl.Disabled || sl.Type != AITypeImage || sl.Group == "mask" {
+		if sl.Disabled || !AIValidConnection(AITypeImage, sl.Type) || sl.Group == "mask" {
 			continue
 		}
 		if from := s.AILinkSource(n, sl.Name); from != nil && from.ID != id {
@@ -690,6 +755,34 @@ func (s *Scene) MarkAIDownstreamStale(changedIDs []string, includeSelf bool, rea
 		_ = SetAINode(e, &next)
 	}
 	return staleIDs
+}
+
+// MarkAIImageDownstreamStale marks downstream nodes that consume sourceID as
+// an image input (not raw 3D geometry) as stale, along with their descendants.
+func (s *Scene) MarkAIImageDownstreamStale(sourceID, reason string) []string {
+	if sourceID == "" {
+		return nil
+	}
+	var direct []string
+	for _, e := range s.Elements {
+		n := AINodeOf(e)
+		if n == nil || e.ID == sourceID {
+			continue
+		}
+		for _, sl := range AISlots(s.AIInputNode(n)) {
+			if sl.Disabled || sl.Group == "model3d" || !AIValidConnection(AITypeImage, sl.Type) {
+				continue
+			}
+			if from := s.AILinkSource(n, sl.Name); from != nil && from.ID == sourceID {
+				direct = append(direct, e.ID)
+				break
+			}
+		}
+	}
+	if len(direct) == 0 {
+		return nil
+	}
+	return s.MarkAIDownstreamStale(direct, true, reason)
 }
 
 // AIStaleNodeIDs returns the IDs of all AI nodes with stale completed outputs.
@@ -912,6 +1005,7 @@ func AIHash(n *AINode, inputs []string) string {
 	h := sha256.New()
 	params := n.Params
 	params.AutoSpread, params.ReferenceVoice, params.TextHeight = false, "", 0
+	params.Preview3D = nil
 	params.Bob.Report = ""
 	cfg, _ := json.Marshal(struct {
 		Role                           AIRole

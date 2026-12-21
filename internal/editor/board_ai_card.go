@@ -296,6 +296,7 @@ func (b *Board) paintAISlot(p *ui.Painter, x, y float32, c, bg ui.Color, filled,
 }
 
 func aiTypeName(typ string) string {
+	typ, _, _ = strings.Cut(typ, ",")
 	switch typ {
 	case whiteboard.AIType3D:
 		return "3D"
@@ -442,23 +443,23 @@ func ai3DFormatTag(rel string) string {
 // structured topology strip so metadata never collides with the model.
 func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, out *whiteboard.AIOutput, pal aiNodeColors, zoom float32) {
 	s := b.aiState()
-	metrics := parse3DMetrics(out.Text)
-	const fileRowH float32 = 24
-	var metricsH float32
-	if len(metrics) > 0 && r.H >= 148 {
-		metricsH = 48
-	} else if len(metrics) == 0 && strings.TrimSpace(out.Text) != "" && r.H >= 132 {
-		metricsH = 28
-	}
-	footerH := fileRowH
-	if metricsH > 0 {
-		footerH += 8 + metricsH
-	}
-	stageH := max(0, r.H-footerH-8)
-	stage := ui.Rect{X: r.X, Y: r.Y, W: r.W, H: stageH}
+	rects := ai3DPreviewLayout(r, out)
+	stage := rects.stage
+	fileRow := rects.fileRow
+	metrics := rects.parsed
 	if stage.H >= 28 {
 		p.Fill(stage, pal.mediaBg, 8)
 		p.Clip(stage, 8, func() {
+			liveBM, liveErr := b.ai3DStageBitmap(e.ID, out.Path)
+			if liveBM != nil {
+				bw, bh := liveBM.Size()
+				if bw > 0 && bh > 0 {
+					scale := min(stage.W/float32(bw), stage.H/float32(bh))
+					dw, dh := float32(bw)*scale, float32(bh)*scale
+					p.ImageRegion(liveBM, ui.Rect{}, ui.Rect{X: stage.X + (stage.W-dw)/2, Y: stage.Y + (stage.H-dh)/2, W: dw, H: dh}, ui.ImageOptions{})
+					return
+				}
+			}
 			if bm := s.media[out.Path]; bm != nil {
 				pad := float32(8)
 				availW, availH := max(1, stage.W-2*pad), max(1, stage.H-2*pad)
@@ -469,7 +470,7 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 				return
 			}
 			msg := i18n.T("正在生成 3D 预览")
-			if s.mediaErr[out.Path] != nil || !model3d.Previewable(out.Path) {
+			if liveErr != nil || s.mediaErr[out.Path] != nil || !model3d.Previewable(out.Path) {
 				msg = i18n.T("无法预览此 3D 文件，可导出原文件")
 			}
 			ts := boardTextScale(zoom)
@@ -484,10 +485,8 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 		p.Stroke(stage, pal.divider.Alpha(0.75), 8, 1)
 	}
 
-	fileY := stage.Y + stage.H + 8
-	if stage.H < 28 {
-		fileY = r.Y
-	}
+	fileY := fileRow.Y
+	fileRowH := fileRow.H
 	ts := boardTextScale(zoom)
 	badgeText, bw, bh := b.aiCardTextScaled(e.ID+"#3d-fmt", ai3DFormatTag(out.Path), 0, ui.Font{Size: 11, Weight: 600}, ts)
 	badgeW, badgeH := bw+16, float32(20)
@@ -498,8 +497,10 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 	var actionW float32
 	if model3d.Previewable(out.Path) {
 		act, aw, ah := b.aiCardTextScaled(e.ID+"#3d-act", i18n.T("预览 3D"), 0, ui.Font{Size: 12, Weight: 500}, ts)
-		actionW = aw + 8
-		paintScaledTextLayout(p, act, r.X+r.W-aw, fileY+(fileRowH-ah)/2, pal.accent, ts)
+		actionW = max(float32(58), aw+12) + 6
+		if !b.aiInlineActive() || !b.aiPainting || b.options.AI == nil || b.options.AI.Open3D == nil {
+			paintScaledTextLayout(p, act, r.X+r.W-aw-6, fileY+(fileRowH-ah)/2, pal.accent, ts)
+		}
 	}
 	nameX := badgeRect.X + badgeRect.W + 8
 	nameMaxW := max(0, r.X+r.W-actionW-nameX)
@@ -510,10 +511,10 @@ func (b *Board) paintAI3DPreview(p *ui.Painter, e *whiteboard.Element, n *whiteb
 		})
 	}
 
-	if metricsH <= 0 {
+	if rects.metrics.H <= 0 {
 		return
 	}
-	strip := ui.Rect{X: r.X, Y: fileY + fileRowH + 8, W: r.W, H: metricsH}
+	strip := rects.metrics
 	p.Fill(strip, pal.mediaBg, 8)
 	if len(metrics) > 0 {
 		colW := strip.W / float32(len(metrics))
@@ -917,11 +918,8 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 			continue
 		}
-		if (n.Role == whiteboard.AI3D || n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AISculta3D || n.Role == whiteboard.AI3DInput || n.Role == whiteboard.AIRetopo) && n.Output() != nil && n.Output().Kind == "3d" && o.AI.Open3D != nil && model3d.Previewable(n.Output().Path) {
-			r := l.preview
-			if ui.ButtonBase(c.Key("ai-3d-preview-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("预览 3D")).Tooltip(i18n.T("点击预览 3D")).Clicked() {
-				o.AI.Open3D(n.Output().Path)
-			}
+		if isAI3DRole(n.Role) && n.Output() != nil && n.Output().Kind == "3d" && model3d.Previewable(n.Output().Path) {
+			b.ai3DPreviewControls(c, o, e, n, l, x, y, z, fullWidgets)
 		} else if n.Role == whiteboard.AI3DInput && n.Output() == nil && !disabled && o.AI.Replace3D != nil {
 			r := l.preview
 			if ui.ButtonBase(c.Key("ai-3d-import-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).Focusable().Cursor(ui.CursorPointer).Label(i18n.T("选择 3D 模型")).Clicked() {
@@ -1423,21 +1421,75 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 		return
 	}
 	x, y, _, _ := b.canvasRect(pk.at[0], pk.at[1], 0, 0)
-	const menuW = float32(220)
+	roles := aiPickerRoles(pk)
+	const (
+		singleW        = float32(220)
+		doubleW        = float32(424)
+		edgePad        = float32(12)
+		topToolbarSafe = float32(56)
+		rowH           = float32(36)
+		rowGap         = float32(2)
+		chromeH        = float32(94)
+	)
+	listHeight := func(rows int) float32 {
+		if rows <= 0 {
+			return 0
+		}
+		return float32(rows)*rowH + float32(rows-1)*rowGap
+	}
+	cols := 1
+	needScroll := false
+	topMin := topToolbarSafe
+	singleH := chromeH + listHeight(len(roles))
+	twoRows := (len(roles) + 1) / 2
+	doubleH := chromeH + listHeight(twoRows)
+	panelH := singleH
+	var maxPanelH, listMaxH float32
+	if b.lastRect.H > 0 {
+		availBelowBar := b.lastRect.H - topToolbarSafe - edgePad
+		availFull := b.lastRect.H - 2*edgePad
+		canTwoCols := len(roles) > 1 && (b.lastRect.W <= 0 || b.lastRect.W >= doubleW+2*edgePad)
+		switch {
+		case singleH <= availBelowBar:
+			cols, topMin, panelH, maxPanelH = 1, topToolbarSafe, singleH, availBelowBar
+		case canTwoCols && doubleH <= availBelowBar:
+			cols, topMin, panelH, maxPanelH = 2, topToolbarSafe, doubleH, availBelowBar
+		case singleH <= availFull:
+			cols, topMin, panelH, maxPanelH = 1, edgePad, singleH, availFull
+		case canTwoCols && doubleH <= availFull:
+			cols, topMin, panelH, maxPanelH = 2, edgePad, doubleH, availFull
+		default:
+			needScroll = true
+			if canTwoCols {
+				cols = 2
+			}
+			if availBelowBar >= 220 {
+				topMin = topToolbarSafe
+				maxPanelH = availBelowBar
+			} else {
+				topMin = edgePad
+				maxPanelH = max(140, availFull)
+			}
+			panelH = maxPanelH
+			listMaxH = max(72, maxPanelH-chromeH)
+		}
+	}
+	menuW := singleW
+	if cols == 2 {
+		menuW = doubleW
+	}
 	left := x + 8
 	if pk.to != "" {
 		left = x - menuW - 8
 	}
 	if b.lastRect.W > 0 {
-		left = max(8, min(left, b.lastRect.W-menuW-8))
+		left = max(edgePad, min(left, b.lastRect.W-menuW-edgePad))
 	} else {
-		left = max(8, left)
+		left = max(edgePad, left)
 	}
-	roles := aiPickerRoles(pk)
-	estH := float32(48 + min(len(roles), 8)*38 + 40)
 	top := y
 	if b.lastRect.H > 0 {
-		top = max(56, min(y, b.lastRect.H-estH-16))
+		top = max(topMin, min(y, b.lastRect.H-panelH-edgePad))
 	}
 	title := i18n.T("接入新节点")
 	if pk.portClick {
@@ -1452,29 +1504,59 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 	if theme == nil {
 		theme = c.Theme()
 	}
-	chrome.DropdownPanel(ui.Column(c.Key("board-ai-picker")), theme).Radius(8).Absolute().Left(left).Top(top).Width(menuW).MaxHeight(max(180, b.lastRect.H-80)).Padding(12).Gap(4).Role(ui.RoleMenu).Label(i18n.T("接入新节点")).Children(func() {
+	renderRole := func(role whiteboard.AIRole, grow bool) {
+		label := i18n.T(aiRoleNames[role])
+		row := ui.ButtonBase(c.Key("pick-"+string(role))).Padding(6, 10).Gap(10).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
+		if grow {
+			row.Grow(1).MinWidth(0)
+		} else {
+			row.WidthPercent(100)
+		}
+		if row.Hovered() {
+			row.Background(st.hover)
+		}
+		row.Children(func() {
+			aiItemBadge(c, aiRoleIcons[role], aiRoleTone(role), o.Theme.Dark)
+			ui.Text(c, label).FontSize(13).TextColor(st.text).SingleLine().Grow(1).MinWidth(0)
+		})
+		if row.Clicked() {
+			b.pickAINode(role, o)
+		}
+	}
+	renderItems := func() {
+		ui.Column(c).WidthPercent(100).Gap(rowGap).Children(func() {
+			if cols == 2 {
+				for i := 0; i < len(roles); i += 2 {
+					ui.Row(c.Key(fmt.Sprintf("pick-row-%d", i))).WidthPercent(100).Gap(4).Children(func() {
+						renderRole(roles[i], true)
+						if i+1 < len(roles) {
+							renderRole(roles[i+1], true)
+						} else {
+							ui.Box(c).Grow(1).MinWidth(0)
+						}
+					})
+				}
+				return
+			}
+			for _, role := range roles {
+				renderRole(role, false)
+			}
+		})
+	}
+	panel := chrome.DropdownPanel(ui.Column(c.Key("board-ai-picker")), theme).Radius(8).Absolute().Left(left).Top(top).Width(menuW).Padding(12).Gap(4).Role(ui.RoleMenu).Label(i18n.T("接入新节点"))
+	if maxPanelH > 0 {
+		panel.MaxHeight(maxPanelH)
+	}
+	panel.Children(func() {
 		ui.Row(c).WidthPercent(100).Padding(4, 8, 8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
 			ui.Box(c).Size(6, 6).Radius(3).Background(aiTypeColor(pk.typ, o.Theme.Dark)).Shrink(0)
 			boardSectionLabel(c, st, title)
 		})
-		ui.Scroll(c.Key("board-ai-picker-list")).MinHeight(0).MaxHeight(300).PaddingEnd(scrollbarGutter).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
-				for _, role := range roles {
-					label := i18n.T(aiRoleNames[role])
-					row := ui.ButtonBase(c.Key("pick-"+string(role))).WidthPercent(100).Padding(6, 10).Gap(10).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
-					if row.Hovered() {
-						row.Background(st.hover)
-					}
-					row.Children(func() {
-						aiItemBadge(c, aiRoleIcons[role], aiRoleTone(role), o.Theme.Dark)
-						ui.Text(c, label).FontSize(13).TextColor(st.text).SingleLine().Grow(1).MinWidth(0)
-					})
-					if row.Clicked() {
-						b.pickAINode(role, o)
-					}
-				}
-			})
-		})
+		if needScroll {
+			ui.Scroll(c.Key("board-ai-picker-list")).WidthPercent(100).MinHeight(0).MaxHeight(listMaxH).PaddingEnd(scrollbarGutter).Children(renderItems)
+		} else {
+			renderItems()
+		}
 		if boardFlatButton(c, "pick-cancel", i18n.T("取消"), false, st).WidthPercent(100).Height(28).Clicked() {
 			s.picker = nil
 		}

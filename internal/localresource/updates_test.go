@@ -80,7 +80,7 @@ func TestResourceUpdateSources(t *testing.T) {
 			calls++
 			response = fmt.Sprintf(`{"sha":%q,"siblings":[{"rfilename":"part.onnx","lfs":{"size":4,"sha256":%q}},{"rfilename":"second.onnx","lfs":{"size":4,"sha256":%q}}]}`, revision, digest, digest)
 		case "api.github.com":
-			response = fmt.Sprintf(`{"tag_name":"v1.0.2","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
+			response = fmt.Sprintf(`{"tag_name":"v1.0.3","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
 		case "pypi.org":
 			response = fmt.Sprintf(`{"info":{"version":"1.32.0"},"urls":[{"filename":"onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","url":"https://files.pythonhosted.org/packages/onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","size":4,"digests":{"sha256":%q}}]}`, digest)
 		default:

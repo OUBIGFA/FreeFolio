@@ -860,6 +860,7 @@ func (b *Board) Close() {
 	}
 	b.libraryPreviews = nil
 	b.StopAI()
+	b.closeAI3DViews()
 	for _, v := range b.ai.videos {
 		v.Close()
 	}

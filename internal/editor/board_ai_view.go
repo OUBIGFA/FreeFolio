@@ -248,6 +248,8 @@ func (b *Board) aiPrepareMedia(o BoardOptions) {
 			delete(s.mediaErr, rel)
 		}
 	}
+	b.pruneAI3DViews()
+	b.prepareSavedAI3DViews(o)
 	for _, entry := range s.compareDiffs {
 		entry.wanted = false
 	}

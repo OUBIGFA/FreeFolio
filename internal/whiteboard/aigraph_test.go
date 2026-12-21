@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 )
 
 // link connects from into a node's slot, or its first free slot of from's
@@ -209,5 +211,63 @@ func TestAI3DMultiViewSlotsAndSupport(t *testing.T) {
 		if got := AISlots(single); len(got) != 2 {
 			t.Fatalf("%s multi slots = %+v, want 2 single-view slots", single.Model, got)
 		}
+	}
+}
+
+func TestAI3DConnectsToImageGenerationReferenceOnly(t *testing.T) {
+	imgNode := &AINode{Role: AIImage}
+	sl, ok := AIFindInputByType(imgNode, AIType3D)
+	if !ok || sl.Name != "image.0" {
+		t.Fatalf("expected 3D output to match AIImage reference slot image.0, got %+v ok=%v", sl, ok)
+	}
+	maskSlot, ok := AISlotByName(imgNode, "mask")
+	if !ok || AIValidConnection(AIType3D, maskSlot.Type) {
+		t.Fatalf("3D output should not connect to mask slot: %+v", maskSlot)
+	}
+	zimage := &AINode{Role: AIImage, Connection: "comfyui-zimage"}
+	if _, ok := AIFindInputByType(zimage, AIType3D); ok {
+		t.Fatal("text-only comfyui-zimage should reject 3D image reference")
+	}
+
+	s := NewScene()
+	for _, role := range []AIRole{AI3D, AIBob3D, AIThree3D, AISculta3D, AI3DInput, AIRetopo} {
+		src := NewAINode(role, 0, 0)
+		dst := NewAINode(AIImage, 400, 0)
+		s.Elements = append(s.Elements, src, dst)
+		link(t, s, src, dst, "")
+		if !s.AIHasImageInput(dst.ID) {
+			t.Fatalf("role %s connected to AIImage should count as image input", role)
+		}
+		if got := AINodeOf(dst).LinkAt("image.0"); got != src.ID {
+			t.Fatalf("role %s linked to %q, want %q", role, got, src.ID)
+		}
+	}
+
+	// Preview3D camera/shading overrides must not invalidate the 3D node's own
+	// generation hash, and must only mark image-consuming downstream nodes stale.
+	src3D := NewAINode(AI3D, 0, 0)
+	imgDown := NewAINode(AIImage, 400, 0)
+	retopoDown := NewAINode(AIRetopo, 400, 400)
+	s.Elements = append(s.Elements, src3D, imgDown, retopoDown)
+	for _, e := range []*Element{src3D, imgDown, retopoDown} {
+		n := AINodeOf(e)
+		n.AddOutputs([]AIOutput{{Kind: "image", Path: "assets/out.png"}})
+		_ = SetAINode(e, n)
+	}
+	link(t, s, src3D, imgDown, "")
+	link(t, s, src3D, retopoDown, "")
+
+	n3d := AINodeOf(src3D)
+	hashBefore := AIHash(n3d, nil)
+	n3d.Params.Preview3D = &AI3DPreviewView{Yaw: 1.2, Pitch: 0.4, Distance: 3.1, Shading: model3d.Clay, Edges: true}
+	if hashAfter := AIHash(n3d, nil); hashAfter != hashBefore {
+		t.Fatalf("Preview3D changed 3D node AIHash: %s != %s", hashAfter, hashBefore)
+	}
+	stale := s.MarkAIImageDownstreamStale(src3D.ID, "preview updated")
+	if !slices.Equal(stale, []string{imgDown.ID}) {
+		t.Fatalf("MarkAIImageDownstreamStale = %v, want [%s]", stale, imgDown.ID)
+	}
+	if !AINodeOf(imgDown).Stale || AINodeOf(retopoDown).Stale {
+		t.Fatalf("expected only image downstream stale: img=%v retopo=%v", AINodeOf(imgDown).Stale, AINodeOf(retopoDown).Stale)
 	}
 }

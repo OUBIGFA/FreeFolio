@@ -74,7 +74,7 @@ var aiSlotSpecs = map[AIRole][]aiSlotSpec{
 	AICompare:      {{"a", "图片 A", AITypeImage, false, false}, {"b", "图片 B", AITypeImage, false, false}},
 	AIText:         {{"prompt", "指令", AITypeString, false, true}, {"text", "文本", AITypeString, true, false}, {"image", "图片", AITypeImage, true, false}},
 	AIPromptRefine: {{"prompt", "原始想法", AITypeString, false, true}, {"image", "参考图", AITypeImage, false, false}},
-	AIImage:        {{"prompt", "提示词", AITypeString, false, true}, {"image", "参考图", AITypeImage, true, false}, {"mask", "遮罩", AITypeImage, false, false}, {"model", "模型", AITypeModel, false, false}},
+	AIImage:        {{"prompt", "提示词", AITypeString, false, true}, {"image", "参考图", AITypeImage + "," + AIType3D, true, false}, {"mask", "遮罩", AITypeImage, false, false}, {"model", "模型", AITypeModel, false, false}},
 	AIOutpaint:     {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "扩图说明", AITypeString, false, true}, {"model", "模型", AITypeModel, false, false}},
 	AIReframe:      {{"image", "输入图片", AITypeImage, false, false}, {"prompt", "补全说明", AITypeString, false, true}, {"model", "模型", AITypeModel, false, false}},
 	AICrop:         {{"image", "输入图片", AITypeImage, false, false}},
@@ -157,7 +157,7 @@ func AISlots(n *AINode) []AISlot {
 		if sp.typ == AITypeModel && n.Role != AILoRA && n.Connection != "" && n.Connection != "comfyui-zimage" && n.Connection != "comfyui-qwen-image" && n.LinkAt("model") == "" {
 			continue
 		}
-		disabled := n.Role == AIRetopo && sp.group == "guides" && n.Model != "openclare" || n.Role == AI3D && sp.group == "image" && n.Connection != "comfyui-3d" && n.Params.Geometry.Input != "image" || n.Role == AIAudio && sp.group == "reference" && n.Connection != "local-moss" || n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && sp.typ == AITypeImage || n.Connection == "comfyui-ming" && sp.group == "mask")
+		disabled := n.Role == AIRetopo && sp.group == "guides" && n.Model != "openclare" || n.Role == AI3D && sp.group == "image" && n.Connection != "comfyui-3d" && n.Params.Geometry.Input != "image" || n.Role == AIAudio && sp.group == "reference" && n.Connection != "local-moss" || n.Role == AIAudio && sp.group == "lyrics" && n.Model != "ace15-turbo" || sp.widget && !n.AcceptsPrompt() || n.Role == AIImage && (n.Connection == "comfyui-zimage" && AIValidConnection(AITypeImage, sp.typ) || n.Connection == "comfyui-ming" && sp.group == "mask")
 		if !sp.list {
 			out = append(out, AISlot{Name: sp.group, Group: sp.group, Label: sp.label, Type: sp.typ, Widget: sp.widget, Disabled: disabled})
 			continue

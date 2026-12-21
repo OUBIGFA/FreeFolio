@@ -239,6 +239,8 @@ type boardAIState struct {
 	history      map[string]*aiImageHistory
 	compares     map[string]*aiCompareState
 	compareDiffs map[string]*aiCompareDiffCache
+	views3D      map[string]*board3DViewState
+	view3DSeq    uint64
 	videos       map[string]*ui.VideoPlayer
 	texts        map[string]boardAICardText
 	// edit is the node the properties panel edits; before is the scene
@@ -556,6 +558,7 @@ func (b *Board) Replace3DNode(id, rel, mime, summary, title string, o BoardOptio
 		delete(s.media, oldPath)
 		delete(s.mediaErr, oldPath)
 	}
+	b.dropAI3DView(id)
 	return nil
 }
 
@@ -898,6 +901,7 @@ func (b *Board) runAI(ids []string, upstream, force, resume bool, o BoardOptions
 		s.batchOf[id] = seq
 	}
 	snap := b.Scene.Clone()
+	liveViews3D := b.snapshotLive3DViews()
 	// Build the lazy lookup index before parallel workers read the snapshot.
 	snap.ElementByID(order[0])
 	ctx, cancel := context.WithCancel(context.Background())
@@ -924,7 +928,7 @@ func (b *Board) runAI(ids []string, upstream, force, resume bool, o BoardOptions
 		})
 		runOptions := o
 		runOptions.Dispatch = post
-		res, err := b.runAINodeWithResume(ctx, snap, id, force, resume, runner, runOptions, func(id string) *boardAIResult {
+		res, err := b.runAINodeWithResume(ctx, snap, liveViews3D, id, force, resume, runner, runOptions, func(id string) *boardAIResult {
 			mu.Lock()
 			defer mu.Unlock()
 			return results[id]
@@ -1045,10 +1049,10 @@ func sniffImage(data []byte) (string, error) {
 // results, and runs it unless its inputs are unchanged. It runs off the
 // main thread and reads nothing but its arguments.
 func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string, force bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, onEvent func(agent.Event), progress func(string)) (*boardAIResult, error) {
-	return b.runAINodeWithResume(ctx, snap, id, force, false, runner, o, upstream, onEvent, progress)
+	return b.runAINodeWithResume(ctx, snap, b.snapshotLive3DViews(), id, force, false, runner, o, upstream, onEvent, progress)
 }
 
-func (b *Board) runAINodeWithResume(ctx context.Context, snap *whiteboard.Scene, id string, force, resume bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, onEvent func(agent.Event), progress func(string)) (*boardAIResult, error) {
+func (b *Board) runAINodeWithResume(ctx context.Context, snap *whiteboard.Scene, liveViews3D map[string]model3d.View, id string, force, resume bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, onEvent func(agent.Event), progress func(string)) (*boardAIResult, error) {
 	e := snap.ElementByID(id)
 	n := whiteboard.AINodeOf(e)
 	if n == nil {
@@ -1211,10 +1215,27 @@ func (b *Board) runAINodeWithResume(ctx context.Context, snap *whiteboard.Scene,
 				if r.text != "" {
 					addText("", r.text)
 				}
+				handled := false
 				for _, m := range r.media {
 					if group == "reference" && m.Output.Kind == "audio" {
 						audio = m.Data
 						hashes = append(hashes, "a:"+digest(audio))
+						handled = true
+						break
+					}
+					if m.Output.Kind == "3d" {
+						view, ok := liveViews3D[in.From]
+						if !ok {
+							view = whiteboard.AINodeOf(snap.ElementByID(in.From)).Preview3DView(board3DMaxSide, board3DMaxSide)
+						}
+						data, err := renderAI3DReferencePNG(ctx, m.Data, m.Output.Path, view)
+						if err != nil {
+							return nil, err
+						}
+						if err := addImage("", data, in.Mask); err != nil {
+							return nil, err
+						}
+						handled = true
 						break
 					}
 					if strings.HasPrefix(m.Output.MIME, "image/") {
@@ -1223,10 +1244,14 @@ func (b *Board) runAINodeWithResume(ctx context.Context, snap *whiteboard.Scene,
 						}
 						// A new batch displays its first image; a cached result
 						// contains the chosen historical image. Pass that one.
+						handled = true
 						break
 					}
 				}
-				continue
+				up := whiteboard.AINodeOf(snap.ElementByID(in.From))
+				if handled || r.text != "" || up == nil || !isAI3DRole(up.Role) {
+					continue
+				}
 			}
 			up := whiteboard.AINodeOf(snap.ElementByID(in.From))
 			if up != nil && up.Role == whiteboard.AIPrompt {
@@ -1257,6 +1282,25 @@ func (b *Board) runAINodeWithResume(ctx context.Context, snap *whiteboard.Scene,
 					return nil, errors.New(i18n.T("无法读取上游图片"))
 				}
 				data, err := o.AI.ReadFile(out.Path)
+				if err != nil {
+					return nil, err
+				}
+				if err := addImage("", data, in.Mask); err != nil {
+					return nil, err
+				}
+			case "3d":
+				if o.AI == nil || o.AI.ReadFile == nil {
+					return nil, errors.New(i18n.T("无法读取上游 3D 模型"))
+				}
+				raw, err := o.AI.ReadFile(out.Path)
+				if err != nil {
+					return nil, err
+				}
+				view, ok := liveViews3D[in.From]
+				if !ok {
+					view = up.Preview3DView(board3DMaxSide, board3DMaxSide)
+				}
+				data, err := renderAI3DReferencePNG(ctx, raw, out.Path, view)
 				if err != nil {
 					return nil, err
 				}
