@@ -87,7 +87,11 @@ func (ob *qaState) compactOneBotContext(spaceID string) {
 	run := func() {
 		totalEst := agent.EstimateTokens("", nil, msgs)
 		keepRecent := min(agent.DefaultKeepRecentTokens, max(64, totalEst/5))
-		compacted, change, err := agent.CompactHistory(context.Background(), provider, "", nil, msgs, agent.CompactionConfig{KeepRecentTokens: keepRecent}, false)
+		compacted, change, err := agent.CompactHistory(context.Background(), provider, "", nil, msgs, agent.CompactionConfig{
+			KeepRecentTokens: keepRecent,
+			ContextWindow:    settings.Capabilities.Context,
+			MaxOutputTokens:  effectiveMaxOutput(settings),
+		}, false)
 		deliver(func() {
 			s.compacting = false
 			if err != nil {

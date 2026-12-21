@@ -197,19 +197,33 @@ func (p *nativeProvider) Complete(ctx context.Context, req Request, onDelta func
 		return state.response, ErrStreamCut
 	}
 	state.finish()
-	return state.response, completionError(state.response.FinishReason)
+	if err := completionError(state.response.FinishReason); err != nil {
+		return state.response, err
+	}
+	if state.callErr != nil {
+		return state.response, state.callErr
+	}
+	return state.response, nil
+}
+
+func requiredMaxOutput(c Capabilities, p Parameters) int {
+	if p.MaxOutput > 0 {
+		return p.MaxOutput
+	}
+	if c.MaxOutput > 0 {
+		return c.MaxOutput
+	}
+	fallback := 16384
+	if p.ThinkingBudget >= fallback {
+		fallback = p.ThinkingBudget + 4096
+	}
+	return fallback
 }
 
 func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 	s := p.settings
 	base := strings.TrimRight(s.BaseURL, "/")
-	maxOut := s.Parameters.MaxOutput
-	if maxOut == 0 {
-		maxOut = 4096
-		if s.Capabilities.MaxOutput > 0 {
-			maxOut = min(maxOut, s.Capabilities.MaxOutput)
-		}
-	}
+	maxOut := requiredMaxOutput(s.Capabilities, s.Parameters)
 	calls := map[string]string{}
 	for _, m := range req.Messages {
 		for _, call := range m.Calls {
@@ -587,6 +601,7 @@ type nativeStream struct {
 	calls    map[int]*ToolCall
 	blocks   map[int]map[string]any
 	native   []any
+	callErr  error
 }
 
 func (s *nativeStream) text(text string, reasoning bool) {
@@ -721,9 +736,12 @@ func (s *nativeStream) consume(e map[string]any) error {
 				}
 				var input any
 				if err := json.Unmarshal([]byte(c.Args), &input); err != nil {
-					return err
+					if s.callErr == nil {
+						s.callErr = err
+					}
+				} else {
+					s.blocks[i]["input"] = input
 				}
-				s.blocks[i]["input"] = input
 			}
 		case "message_delta":
 			reason := str(object(e["delta"])["stop_reason"])

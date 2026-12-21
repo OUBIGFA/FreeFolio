@@ -35,6 +35,15 @@ func (b *Board) aiErrorDialog(c *ui.Context, o BoardOptions) {
 		}
 		ui.Row(c).Gap(12).Children(func() {
 			if s.errorNodeID != "" && !b.ReadOnly {
+				if e := b.Scene.ElementByID(s.errorNodeID); e != nil {
+					if n := b.aiNode(e); n != nil && n.Checkpoint.HasProgress() {
+						if chrome.PrimaryButton(c.Key("resume-error-node"), i18n.T("继续生成")).Disabled(b.AINodeRunning(s.errorNodeID)).Clicked() {
+							id := s.errorNodeID
+							s.errorOpen = false
+							b.ResumeAI(id, o)
+						}
+					}
+				}
 				if chrome.Button(c.Key("retry-error-node"), i18n.T("重试节点")).Disabled(b.AINodeRunning(s.errorNodeID)).Clicked() {
 					id := s.errorNodeID
 					s.errorOpen = false

@@ -984,4 +984,9 @@ var enWhiteboardAI = map[string]string{
 	"%d 个零件非水密":                                "%d non-watertight",
 	"%d 个零件 · %s · %d 面":                       "%d parts · %s · %d faces",
 	" · %d 条告警":                                " · %d warnings",
+	"继续":                                       "Continue",
+	"上次任务已中断，点击在原基础上继续":                        "Previous run was interrupted; click to continue from saved progress",
+	"放弃进度":                                     "Discard progress",
+	"从上次中断处继续，不重新开始":                           "Continue from the interrupted progress instead of restarting",
+	"已保留上次中断时的中间进度，点击「继续生成」可在原基础上接着完成": "Progress from the interrupted run is saved; click Continue to resume from it",
 }

@@ -285,3 +285,108 @@ func TestExtractBobScript(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestBobModelerRecoversFromToolOutputLimit(t *testing.T) {
+	engine := &fakeBobEngine{}
+	provider := &scriptedProvider{replies: []func(Request) (Response, error){
+		func(req Request) (Response, error) {
+			return Response{
+				Message:      Message{Role: Assistant, Calls: []ToolCall{{ID: "call_1", Name: "bob_eval", Args: `{"script":"part = box(`}}},
+				FinishReason: "length",
+			}, errors.Join(ErrIncomplete, errors.New("output limit reached"))
+		},
+		func(req Request) (Response, error) {
+			return Response{
+				Message:      Message{Role: Assistant, Text: "```pipe\npart = box(1, 1, 1)\n```"},
+				FinishReason: "stop",
+			}, nil
+		},
+	}}
+	falseVal := false
+	vals, _ := (model3d.BobOptions{VisualReview: &falseVal, RenderMode: "none"}).Values()
+	var checkpoints []BobCheckpoint
+	modeler := &BobModeler{
+		Provider:     provider,
+		Engine:       engine,
+		OnCheckpoint: func(cp BobCheckpoint) { checkpoints = append(checkpoints, cp) },
+	}
+	res, err := modeler.Run(context.Background(), BobModelRequest{
+		Instruction:     "Make a box",
+		Options:         vals,
+		SupportsTools:   true,
+		ContextWindow:   200_000,
+		MaxOutputTokens: 32_000,
+		AutoCompact:     true,
+	}, nil)
+	if err != nil || res.Script != "part = box(1, 1, 1)" {
+		t.Fatalf("expected fallback recovery from tool output limit, got res=%+v err=%v", res, err)
+	}
+	if len(checkpoints) == 0 {
+		t.Fatal("expected checkpoint to be emitted")
+	}
+}
+
+func TestBobModelerCheckpointsAndResumesWithoutRestarting(t *testing.T) {
+	engine := &fakeBobEngine{
+		evalFn: func(script string, _ bool, _ bool) (BobEvalOutput, error) {
+			if strings.Contains(script, "broken") {
+				return BobEvalOutput{
+					Report:  model3d.BobEvalReport{OK: false, Error: "line 1: bad radius"},
+					RawJSON: `{"ok":false,"error":"line 1: bad radius"}`,
+				}, nil
+			}
+			return BobEvalOutput{
+				Report:  model3d.BobEvalReport{OK: true, Parts: map[string]model3d.BobPartReport{"vase": {Faces: 48, Watertight: true, Components: 1}}},
+				RawJSON: `{"ok":true,"parts":{"vase":{"faces":48,"watertight":true,"components":1}}}`,
+			}, nil
+		},
+	}
+	// Run 1 fails with a transient error after producing a draft script & diagnostic.
+	run1Provider := &scriptedProvider{replies: []func(Request) (Response, error){
+		func(req Request) (Response, error) {
+			return Response{Message: Message{Role: Assistant, Text: "```pipe\nvase = broken(1)\n```"}, FinishReason: "stop"}, nil
+		},
+		func(req Request) (Response, error) {
+			return Response{}, errors.New("network dropped")
+		},
+	}}
+	falseVal := false
+	vals, _ := (model3d.BobOptions{VisualReview: &falseVal, RenderMode: "none", MaxSteps: 3}).Values()
+	var lastCP BobCheckpoint
+	m1 := &BobModeler{
+		Provider:     run1Provider,
+		Engine:       engine,
+		OnCheckpoint: func(cp BobCheckpoint) { lastCP = cp },
+	}
+	if _, err := m1.Run(context.Background(), BobModelRequest{Instruction: "A vase", Options: vals}, nil); err == nil {
+		t.Fatal("expected run 1 to fail on network drop")
+	}
+	if lastCP.Script != "vase = broken(1)" || !strings.Contains(lastCP.Diagnostic, "bad radius") || len(lastCP.History) == 0 {
+		t.Fatalf("unexpected checkpoint: %+v", lastCP)
+	}
+	// Run 2 resumes from checkpoint without starting over.
+	var sawPriorScript, sawPriorDiag bool
+	run2Provider := &scriptedProvider{replies: []func(Request) (Response, error){
+		func(req Request) (Response, error) {
+			last := req.Messages[len(req.Messages)-1].Text
+			sawPriorScript = strings.Contains(last, "vase = broken(1)")
+			sawPriorDiag = strings.Contains(last, "bad radius")
+			return Response{Message: Message{Role: Assistant, Text: "```pipe\nvase = cyl(0.05, 0.2, z0=0)\n```"}, FinishReason: "stop"}, nil
+		},
+	}}
+	m2 := &BobModeler{Provider: run2Provider, Engine: engine}
+	res, err := m2.Run(context.Background(), BobModelRequest{
+		Instruction:      "A vase",
+		Options:          vals,
+		ExistingScript:   lastCP.Script,
+		ResumeHistory:    lastCP.History,
+		ResumePartial:    lastCP.PartialText,
+		ResumeDiagnostic: lastCP.Diagnostic,
+	}, nil)
+	if err != nil || res.Script != "vase = cyl(0.05, 0.2, z0=0)" {
+		t.Fatalf("resume run failed: res=%+v err=%v", res, err)
+	}
+	if !sawPriorScript || !sawPriorDiag {
+		t.Fatalf("resumed run did not receive prior script/diagnostic: script=%v diag=%v", sawPriorScript, sawPriorDiag)
+	}
+}

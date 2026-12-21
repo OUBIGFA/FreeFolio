@@ -1347,14 +1347,25 @@ func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
 			}
 			return
 		}
+		node := b.aiNode(b.Scene.ElementByID(id))
+		canResume := node != nil && node.Checkpoint.HasProgress()
+		if canResume {
+			if chrome.Button(c.Key("clear-checkpoint"), i18n.T("放弃进度")).Height(aiFieldHeight).Clicked() {
+				b.ClearAICheckpoint(id, o)
+			}
+		}
 		if chrome.Button(c.Key("force"), i18n.T("强制重新运行")).Height(aiFieldHeight).Clicked() {
 			b.RunAI([]string{id}, false, true, o)
 		}
 		if chrome.Button(c.Key("run-up"), i18n.T("连同上游运行")).Height(aiFieldHeight).Clicked() {
 			b.RunAI([]string{id}, true, false, o)
 		}
-		if chrome.PrimaryButton(c.Key("run"), i18n.T("运行节点")).Height(aiFieldHeight).Clicked() {
-			b.RunAI([]string{id}, false, (b.aiNode(b.Scene.ElementByID(id)).ImageHistory() || b.aiNode(b.Scene.ElementByID(id)).Role == whiteboard.AI3D), o)
+		if canResume {
+			if chrome.PrimaryButton(c.Key("resume"), i18n.T("继续生成")).Height(aiFieldHeight).Clicked() {
+				b.ResumeAI(id, o)
+			}
+		} else if chrome.PrimaryButton(c.Key("run"), i18n.T("运行节点")).Height(aiFieldHeight).Clicked() {
+			b.RunAI([]string{id}, false, (node.ImageHistory() || node.Role == whiteboard.AI3D), o)
 		}
 	})
 }
@@ -1532,6 +1543,11 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			s.panel = !s.panel
 		}
 		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AINodeRunning(e.ID) {
+			if n.Checkpoint.HasProgress() && !e.Locked {
+				if boardFlatButton(c, "board-ai-resume", i18n.T("继续生成"), false, st).Height(26).Tooltip(i18n.T("从上次中断处继续，不重新开始")).Clicked() {
+					b.ResumeAI(e.ID, o)
+				}
+			}
 			if _, failed := b.aiStatus(e, n); failed && !e.Locked {
 				if boardFlatButton(c, "board-ai-retry", i18n.T("重试"), false, st).Height(26).Clicked() {
 					b.RunAI([]string{e.ID}, false, true, o)

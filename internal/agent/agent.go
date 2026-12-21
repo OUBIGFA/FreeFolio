@@ -181,6 +181,11 @@ type Agent struct {
 	ContextChars int
 	// ContextWindow is the model's context limit in tokens when known.
 	ContextWindow int
+	// MaxOutputTokens is the model's declared or configured output token limit.
+	MaxOutputTokens int
+	// MaxContinuations automatically continues truncated plain-text replies
+	// (finish_reason == "length") up to this many times when > 0.
+	MaxContinuations int
 	// Compaction configures optional automatic summarization before threshold.
 	// Overflow fallback compaction remains active when SelfHeal is true.
 	Compaction CompactionConfig
@@ -206,6 +211,23 @@ type RunResult struct {
 	Usage             Usage
 	LastContextTokens int
 	Steps             int
+	FinishReason      string
+	Partial           Message
+	CombinedText      string
+}
+
+// FinalText returns the complete assistant reply produced by the run,
+// stitching segments when output-limit auto-continuation occurred.
+func (r RunResult) FinalText() string {
+	if r.CombinedText != "" {
+		return r.CombinedText
+	}
+	for i := len(r.Added) - 1; i >= 0; i-- {
+		if r.Added[i].Role == Assistant && r.Added[i].Text != "" {
+			return r.Added[i].Text
+		}
+	}
+	return r.Partial.Text
 }
 
 // Run continues the conversation (history ends with the user's message)
@@ -277,13 +299,23 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 	reasoningStripped := false
 	imagesStripped := false
 	emptyRetries := 0
+	continuations := 0
+	var stitchedText strings.Builder
+
+	compactionCfg := a.Compaction
+	if compactionCfg.ContextWindow <= 0 {
+		compactionCfg.ContextWindow = a.ContextWindow
+	}
+	if compactionCfg.MaxOutputTokens <= 0 {
+		compactionCfg.MaxOutputTokens = a.MaxOutputTokens
+	}
 
 	for step := 1; ; {
-		if a.Compaction.Enabled && !overflowCompacted {
-			th := CompactionThreshold(a.ContextWindow, a.Compaction)
+		if compactionCfg.Enabled && !overflowCompacted {
+			th := CompactionThreshold(a.ContextWindow, compactionCfg)
 			if th > 0 && lastContextTokens >= th {
 				send(Event{Kind: Compacting, Text: "threshold"})
-				if compacted, change, cerr := CompactHistory(ctx, a.Provider, a.System, specs, active, a.Compaction, false); cerr == nil && change != nil {
+				if compacted, change, cerr := CompactHistory(ctx, a.Provider, a.System, specs, active, compactionCfg, false); cerr == nil && change != nil {
 					active = compacted
 					replaced = true
 					lastContextTokens = change.TokensAfter
@@ -301,7 +333,44 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 
 		resp, err := a.complete(ctx, req, send)
 		if err != nil {
+			if resp.FinishReason != "" {
+				res.FinishReason = resp.FinishReason
+			}
+			if resp.Message.Text != "" || resp.Message.Reasoning != "" || len(resp.Message.Calls) > 0 {
+				partial := resp.Message
+				partial.Role = Assistant
+				if stitchedText.Len() > 0 {
+					partial.Text = stitchedText.String() + partial.Text
+				}
+				res.Partial = partial
+			}
 			if ctx.Err() == nil {
+				if a.MaxContinuations > 0 && continuations < a.MaxContinuations && errors.Is(err, ErrIncomplete) && resp.FinishReason == "length" && len(resp.Message.Calls) == 0 && strings.TrimSpace(resp.Message.Text) != "" {
+					prunedPending = false
+					overflowCompacted = false
+					res.Usage.Input += resp.Usage.Input
+					res.Usage.CachedInput += resp.Usage.CachedInput
+					res.Usage.CacheWrite += resp.Usage.CacheWrite
+					res.Usage.Output += resp.Usage.Output
+					msg := resp.Message
+					msg.Role = Assistant
+					stitchedText.WriteString(msg.Text)
+					res.CombinedText = stitchedText.String()
+					res.Steps++
+					continuations++
+					active = append(active, msg)
+					res.Added = append(res.Added, msg)
+					send(Event{Kind: StepDone, Message: msg, Usage: resp.Usage, FinishReason: resp.FinishReason})
+					contMsg := Message{Role: User, Text: "Your previous response stopped at the output token limit. Continue immediately from the exact point where you stopped without repeating anything already written."}
+					active = append(active, contMsg)
+					res.Added = append(res.Added, contMsg)
+					if resp.Usage.Input > 0 {
+						lastContextTokens = resp.Usage.Input + resp.Usage.Output
+					} else {
+						lastContextTokens = EstimateTokens(a.System, specs, active)
+					}
+					continue
+				}
 				if prunedPending && len(lastGood) > 0 && isBadRequest(err) {
 					if len(active) >= len(lastGood) {
 						copy(active[:len(lastGood)], lastGood)
@@ -316,7 +385,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 				if a.SelfHeal {
 					if !overflowCompacted && IsContextOverflow(err) {
 						send(Event{Kind: Compacting, Text: "overflow"})
-						if compacted, change, cerr := CompactHistory(ctx, a.Provider, a.System, specs, active, a.Compaction, true); cerr == nil && change != nil {
+						if compacted, change, cerr := CompactHistory(ctx, a.Provider, a.System, specs, active, compactionCfg, true); cerr == nil && change != nil {
 							active = compacted
 							replaced = true
 							overflowCompacted = true
@@ -385,6 +454,17 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 
 		emptyRetries = 0
 		res.Steps++
+		res.FinishReason = resp.FinishReason
+		if stitchedText.Len() > 0 && len(msg.Calls) == 0 {
+			if !strings.HasSuffix(stitchedText.String(), "\n") && strings.HasPrefix(msg.Text, "```") {
+				stitchedText.WriteByte('\n')
+			}
+			stitchedText.WriteString(msg.Text)
+			res.CombinedText = stitchedText.String()
+		} else if len(msg.Calls) > 0 {
+			stitchedText.Reset()
+			res.CombinedText = ""
+		}
 		active = append(active, msg)
 		res.Added = append(res.Added, msg)
 		send(Event{Kind: StepDone, Message: msg, Usage: resp.Usage, FinishReason: resp.FinishReason})
@@ -406,7 +486,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 		for i, call := range msg.Calls {
 			run := func() {
 				send(Event{Kind: ToolStart, Call: call})
-				out, err := runTool(ctx, byName, call)
+				out, err := runToolWithLimit(ctx, byName, call, a.toolResultLimit())
 				resMsg := Message{Role: ToolRole, CallID: call.ID, Text: out}
 				if err != nil {
 					resMsg.Text, resMsg.IsError = "Error: "+err.Error(), true
@@ -469,7 +549,20 @@ func formatMeterTokens(n int) string {
 	}
 }
 
+func (a *Agent) toolResultLimit() int {
+	if a.ContextWindow <= 0 {
+		return maxToolResult
+	}
+	// Allow tool outputs up to ~25% of the model's context window (in bytes),
+	// keeping small-context models safe and large-context models unthrottled.
+	return min(240_000, max(8192, a.ContextWindow))
+}
+
 func runTool(ctx context.Context, tools map[string]Tool, call ToolCall) (string, error) {
+	return runToolWithLimit(ctx, tools, call, maxToolResult)
+}
+
+func runToolWithLimit(ctx context.Context, tools map[string]Tool, call ToolCall, limit int) (string, error) {
 	t, ok := tools[call.Name]
 	if !ok {
 		return "", fmt.Errorf("there is no tool named %q", call.Name)
@@ -485,8 +578,11 @@ func runTool(ctx context.Context, tools map[string]Tool, call ToolCall) (string,
 	if err != nil {
 		return "", err
 	}
-	if len(out) > maxToolResult {
-		out = truncateUTF8(out, maxToolResult) + "\n(result cut; ask for less)"
+	if limit <= 0 {
+		limit = maxToolResult
+	}
+	if len(out) > limit {
+		out = truncateUTF8(out, limit) + "\n(result cut; ask for less)"
 	}
 	return out, nil
 }
@@ -509,24 +605,33 @@ func truncateUTF8(s string, maxBytes int) string {
 func (a *Agent) complete(ctx context.Context, req Request, send func(Event)) (Response, error) {
 	for attempt := 0; ; attempt++ {
 		streamed := false
+		var partialText, partialReasoning strings.Builder
 		resp, err := a.Provider.Complete(ctx, req, func(d Delta) {
 			if d.Reasoning != "" {
 				streamed = true
+				partialReasoning.WriteString(d.Reasoning)
 				send(Event{Kind: ReasoningDelta, Text: d.Reasoning})
 			}
 			if d.Text != "" {
 				streamed = true
+				partialText.WriteString(d.Text)
 				send(Event{Kind: TextDelta, Text: d.Text})
 			}
 		})
 		if err == nil {
 			return resp, nil
 		}
+		if resp.Message.Text == "" && partialText.Len() > 0 {
+			resp.Message.Text = partialText.String()
+		}
+		if resp.Message.Reasoning == "" && partialReasoning.Len() > 0 {
+			resp.Message.Reasoning = partialReasoning.String()
+		}
 		if ctx.Err() != nil {
-			return Response{}, ctx.Err()
+			return resp, ctx.Err()
 		}
 		if streamed || attempt >= a.Retries || !Retryable(err) {
-			return Response{}, err
+			return resp, err
 		}
 		send(Event{Kind: Retrying, Text: err.Error()})
 		wait := a.Wait
@@ -552,6 +657,36 @@ func backoff(ctx context.Context, attempt int) error {
 // longer than the budget, keeping the latest turn's results whole as long
 // as it can: the model can read again what it needs.
 func (a *Agent) fit(msgs []Message) []Message {
+	if a.ContextChars <= 0 && a.ContextWindow > 0 {
+		cfg := a.Compaction
+		if cfg.ContextWindow <= 0 {
+			cfg.ContextWindow = a.ContextWindow
+		}
+		if cfg.MaxOutputTokens <= 0 {
+			cfg.MaxOutputTokens = a.MaxOutputTokens
+		}
+		budgetTokens := CompactionThreshold(a.ContextWindow, cfg)
+		if budgetTokens <= 0 {
+			budgetTokens = a.ContextWindow
+		}
+		total := EstimateTokens(a.System, nil, msgs)
+		omittedTokens := EstimateMessageTokens(Message{Role: ToolRole, Text: omitted})
+		for i := range msgs {
+			if total <= budgetTokens {
+				break
+			}
+			if msgs[i].Role != ToolRole || strings.HasPrefix(msgs[i].Text, omitted) {
+				continue
+			}
+			cur := EstimateMessageTokens(msgs[i])
+			if cur <= omittedTokens {
+				continue
+			}
+			total -= cur - omittedTokens
+			msgs[i].Text = omitted
+		}
+		return msgs
+	}
 	budget := a.ContextChars
 	if budget <= 0 {
 		budget = DefaultContextChars

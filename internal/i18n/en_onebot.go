@@ -484,4 +484,5 @@ var enOneBot = map[string]string{
 	"思考中 · %.1f 秒":               "Thinking · %.1fs",
 	"已思考 %.1f 秒":                 "Thought for %.1fs",
 	"视觉":                         "Vision",
+	"0 为默认（当前模型上限 %d）":           "0 for default (model limit %d)",
 }

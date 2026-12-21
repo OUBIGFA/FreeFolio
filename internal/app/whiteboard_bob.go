@@ -234,6 +234,19 @@ func (wa *whiteboardAIFeature) runBob3D(
 			Options:         vals,
 			SupportsTools:   s.Capabilities.Tools != agent.Unsupported,
 			SupportsVision:  len(s.Capabilities.Input) == 0 || s.Capabilities.Accepts("image"),
+			ContextWindow:   s.Capabilities.Context,
+			MaxOutputTokens: effectiveMaxOutput(s),
+			AutoCompact:     wa.host.preferences().AI.AutoCompact,
+		}
+		if job.Resume && job.Node.Checkpoint.HasProgress() {
+			cp := job.Node.Checkpoint
+			if strings.TrimSpace(cp.Script) != "" {
+				req.ExistingScript = cp.Script
+				req.Options.IterativeEdit = true
+			}
+			req.ResumeHistory = agentMessagesFromCheckpoint(cp.History)
+			req.ResumePartial = cp.PartialText
+			req.ResumeDiagnostic = cp.Diagnostic
 		}
 		if job.Model3D != nil && len(job.Model3D.Data) > 0 {
 			req.ReferenceModelName = job.Model3D.Name
@@ -244,7 +257,21 @@ func (wa *whiteboardAIFeature) runBob3D(
 			Provider: provider,
 			Engine:   localBobEngine{root: resourceDir},
 			OnEvent:  job.OnEvent,
-			Retries:  2,
+			OnCheckpoint: func(cp agent.BobCheckpoint) {
+				if job.Checkpoint == nil {
+					return
+				}
+				job.Checkpoint(whiteboard.AICheckpoint{
+					Script:      cp.Script,
+					PartialText: cp.PartialText,
+					Diagnostic:  cp.Diagnostic,
+					History:     checkpointMessagesFromAgent(cp.History),
+					Stage:       cp.Stage,
+					Step:        cp.Step,
+					Reason:      cp.Reason,
+				})
+			},
+			Retries: 2,
 		}
 		modelRes, err := modeler.Run(ctx, req, func(p agent.BobProgress) {
 			report(localizeBobProgress(p))

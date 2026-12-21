@@ -1177,17 +1177,26 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
 		Focusable().Disabled(disabled).
 		Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
+	canResume := n.Checkpoint.HasProgress()
 	stale := n.Stale && len(n.Outputs) > 0
 	ink := pal.secondary
 	btnLabel := i18n.T("运行")
-	if stale {
+	if canResume {
+		btnLabel = i18n.T("继续")
+		btn.Label(i18n.T("继续生成")).Tooltip(i18n.T("上次任务已中断，点击在原基础上继续"))
+		btn.Background(pal.accentSoft)
+		ink = pal.accent
+	} else if stale {
 		btnLabel = i18n.T("重新生成")
 		btn.Tooltip(i18n.T("上游已更新，点击重新生成"))
 		btn.Background(pal.warningSoft)
 		ink = pal.warning
 	}
 	if btn.Hovered() || btn.FocusVisible() {
-		if stale {
+		if canResume {
+			btn.Background(pal.accent.Alpha(0.22))
+			ink = pal.accent
+		} else if stale {
 			btn.Background(pal.warning.Alpha(0.22))
 			ink = pal.warning
 		} else {
@@ -1205,6 +1214,10 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	})
 	if btn.Clicked() {
 		b.selectIDs([]string{id})
+		if canResume {
+			b.ResumeAI(id, o)
+			return
+		}
 		// A deliberate image run requests a new variation, even with the
 		// same prompt. Whole-workflow runs still use the input cache.
 		role := b.aiNode(b.Scene.ElementByID(id)).Role

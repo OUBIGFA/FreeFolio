@@ -13,6 +13,8 @@ import (
 const (
 	// DefaultReserveTokens is left free for the model's reply and summary prompt.
 	DefaultReserveTokens = 16384
+	// maxDefaultReserveTokens caps the automatic reserve buffer (aligned with OpenCode).
+	maxDefaultReserveTokens = 32768
 	// DefaultKeepRecentTokens keeps the most recent conversation native across compaction.
 	DefaultKeepRecentTokens = 20000
 
@@ -45,6 +47,8 @@ type CompactionConfig struct {
 	ThresholdTokens  int  `json:"thresholdTokens,omitempty"`
 	ReserveTokens    int  `json:"reserveTokens,omitempty"`
 	KeepRecentTokens int  `json:"keepRecentTokens,omitempty"`
+	ContextWindow    int  `json:"-"`
+	MaxOutputTokens  int  `json:"-"`
 }
 
 // ContextChange records a compaction or controlled prune event.
@@ -144,10 +148,7 @@ func EstimateTokens(system string, tools []ToolSpec, msgs []Message) int {
 // CompactionThreshold returns the token count that triggers automatic compaction,
 // or 0 if no threshold applies.
 func CompactionThreshold(contextWindow int, cfg CompactionConfig) int {
-	reserve := cfg.ReserveTokens
-	if reserve <= 0 {
-		reserve = DefaultReserveTokens
-	}
+	reserve := EffectiveReserveTokens(contextWindow, cfg)
 	if contextWindow > 0 {
 		limit := max(1, contextWindow-reserve)
 		if cfg.ThresholdTokens > 0 {
@@ -156,6 +157,37 @@ func CompactionThreshold(contextWindow int, cfg CompactionConfig) int {
 		return limit
 	}
 	return max(0, cfg.ThresholdTokens)
+}
+
+// EffectiveReserveTokens scales the output headroom from the model's declared
+// output limit and context window so small-context models retain usable space.
+func EffectiveReserveTokens(contextWindow int, cfg CompactionConfig) int {
+	if cfg.ReserveTokens > 0 {
+		if contextWindow > 0 {
+			return min(cfg.ReserveTokens, max(1, contextWindow/2))
+		}
+		return cfg.ReserveTokens
+	}
+	reserve := DefaultReserveTokens
+	if cfg.MaxOutputTokens > 0 {
+		reserve = min(cfg.MaxOutputTokens, maxDefaultReserveTokens)
+	}
+	if contextWindow > 0 {
+		reserve = min(reserve, max(1, contextWindow/4))
+	}
+	return reserve
+}
+
+// EffectiveKeepRecentTokens returns how many recent tokens to keep verbatim
+// across compaction, adapting to the active model's context window when known.
+func EffectiveKeepRecentTokens(contextWindow int, cfg CompactionConfig) int {
+	if cfg.KeepRecentTokens > 0 {
+		return cfg.KeepRecentTokens
+	}
+	if contextWindow > 0 {
+		return min(DefaultKeepRecentTokens, max(1024, contextWindow/5))
+	}
+	return DefaultKeepRecentTokens
 }
 
 // PrepareCompaction chooses a valid cut point in msgs that preserves recent
@@ -293,7 +325,7 @@ func CompactHistory(ctx context.Context, provider Provider, system string, tools
 	keepRecent := cfg.KeepRecentTokens
 	var plan *CompactionPlan
 	if keepRecent <= 0 {
-		keepRecent = DefaultKeepRecentTokens
+		keepRecent = EffectiveKeepRecentTokens(cfg.ContextWindow, cfg)
 		if fallback {
 			msgsEst := EstimateTokens("", nil, msgs)
 			keepRecent = min(keepRecent, max(64, msgsEst/6))

@@ -188,8 +188,34 @@ type AIOutput struct {
 }
 
 // AINode is a node's stored state.
+// AICheckpointMessage stores one provider-neutral message from an interrupted
+// AI node run so continuation resumes from prior context.
+type AICheckpointMessage struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+}
+
+// AICheckpoint preserves intermediate progress of an interrupted AI node run
+// (latest script, partial text, diagnostic, and neutral history) so the user
+// can continue from where it stopped instead of restarting from scratch.
+type AICheckpoint struct {
+	Hash        string                `json:"hash,omitempty"`
+	Script      string                `json:"script,omitempty"`
+	PartialText string                `json:"partialText,omitempty"`
+	Diagnostic  string                `json:"diagnostic,omitempty"`
+	History     []AICheckpointMessage `json:"history,omitempty"`
+	Stage       string                `json:"stage,omitempty"`
+	Step        int                   `json:"step,omitempty"`
+	Reason      string                `json:"reason,omitempty"`
+}
+
+func (c *AICheckpoint) HasProgress() bool {
+	return c != nil && (strings.TrimSpace(c.Script) != "" || strings.TrimSpace(c.PartialText) != "" || len(c.History) > 0)
+}
+
 type AINode struct {
 	Task3D      *model3d.Task `json:"task3d,omitempty"`
+	Checkpoint  *AICheckpoint `json:"checkpoint,omitempty"`
 	V           int           `json:"v"`
 	Role        AIRole        `json:"role"`
 	Title       string        `json:"title,omitempty"`
@@ -763,6 +789,7 @@ func (s *Scene) AIBranchNode(sourceID, titleSuffix string) *Element {
 	next.Error = ""
 	next.Runs = 0
 	next.Task3D = nil
+	next.Checkpoint = nil
 	if titleSuffix != "" {
 		if next.Title != "" {
 			next.Title = next.Title + " · " + titleSuffix

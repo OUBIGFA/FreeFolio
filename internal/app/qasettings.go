@@ -259,11 +259,21 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 }
 
 func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) {
+	var modelMaxOut int
+	if active := conn.CurrentModel(); active != nil {
+		modelMaxOut = active.Capabilities.MaxOutput
+	}
 	settingsGroup(c, "params-group", func() {
 		if conn.Protocol != agent.ChatGPT {
-			settingRow(c, "parameters", i18n.T("输出上限"), i18n.T("0 为默认"), func() {
+			maxOutputNote := i18n.T("0 为默认")
+			maxOutputCap := float64(1000000)
+			if modelMaxOut > 0 {
+				maxOutputNote = fmt.Sprintf(i18n.T("0 为默认（当前模型上限 %d）"), modelMaxOut)
+				maxOutputCap = float64(max(modelMaxOut, conn.Parameters.MaxOutput))
+			}
+			settingRow(c, "parameters", i18n.T("输出上限"), maxOutputNote, func() {
 				value := float64(conn.Parameters.MaxOutput)
-				if ui.NumberInput(c.Key("tokens"), &value, 0, 1000000, 256).Width(130).Label(i18n.T("输出上限（0 为默认）")).Changed() {
+				if ui.NumberInput(c.Key("tokens"), &value, 0, maxOutputCap, 256).Width(130).Label(i18n.T("输出上限（0 为默认）")).Changed() {
 					conn.Parameters.MaxOutput = int(value)
 					ob.host.savePrefs()
 				}
@@ -317,7 +327,11 @@ func (ob *qaState) settingsAIParamsTab(c *ui.Context, conn *prefs.AIConnection) 
 				return
 			}
 			budget := float64(conn.Parameters.ThinkingBudget)
-			if ui.NumberInput(c.Key("budget"), &budget, 0, 1000000, 1024).Width(116).Label(i18n.T("推理预算（0 为自动）")).Changed() {
+			budgetCap := float64(1000000)
+			if modelMaxOut > 0 {
+				budgetCap = float64(max(modelMaxOut, conn.Parameters.ThinkingBudget))
+			}
+			if ui.NumberInput(c.Key("budget"), &budget, 0, budgetCap, 1024).Width(116).Label(i18n.T("推理预算（0 为自动）")).Changed() {
 				conn.Parameters.ThinkingBudget = int(budget)
 				ob.host.savePrefs()
 			}

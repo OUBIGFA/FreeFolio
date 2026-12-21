@@ -344,3 +344,79 @@ func TestRunSessionPruneCompactionAndSelfHeal(t *testing.T) {
 		}
 	})
 }
+
+func TestAdaptiveCompactionAndFitUseModelWindow(t *testing.T) {
+	// Small 16k model should keep usable headroom instead of collapsing threshold to 1.
+	if th := CompactionThreshold(16384, CompactionConfig{}); th < 12000 || th >= 16384 {
+		t.Fatalf("unexpected threshold for 16k model: %d", th)
+	}
+	// Large 200k model should not prematurely drop 150k chars (~37.5k tokens) of tool results.
+	bigTool := strings.Repeat("a", 150_000)
+	ag := &Agent{ContextWindow: 200_000, MaxOutputTokens: 32_000}
+	msgs := []Message{
+		{Role: User, Text: "inspect"},
+		{Role: ToolRole, CallID: "c1", Text: bigTool},
+	}
+	fitted := ag.fit(cloneMessages(msgs))
+	if fitted[1].Text != bigTool {
+		t.Fatalf("200k model prematurely dropped tool result at 150k chars")
+	}
+	// Small 16k model should drop the 150k char tool result to stay within its window.
+	small := &Agent{ContextWindow: 16_384}
+	fittedSmall := small.fit(cloneMessages(msgs))
+	if fittedSmall[1].Text != omitted {
+		t.Fatalf("16k model did not trim oversized tool result")
+	}
+}
+
+func TestRunSessionAutoContinueOnLengthAndPreservesPartial(t *testing.T) {
+	t.Run("auto-continue-stitches-output", func(t *testing.T) {
+		calls := 0
+		p := &scriptedProvider{replies: []func(Request) (Response, error){
+			func(req Request) (Response, error) {
+				calls++
+				return Response{
+					Message:      Message{Role: Assistant, Text: "```js\nconst g = new THREE.BoxGeometry(1,1,1)\n"},
+					FinishReason: "length",
+					Usage:        Usage{Input: 100, Output: 50},
+				}, fmt.Errorf("%w: output limit reached", ErrIncomplete)
+			},
+			func(req Request) (Response, error) {
+				calls++
+				return Response{
+					Message:      Message{Role: Assistant, Text: "scene.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial()))\n```"},
+					FinishReason: "stop",
+					Usage:        Usage{Input: 160, Output: 40},
+				}, nil
+			},
+		}}
+		ag := &Agent{Provider: p, MaxContinuations: 2}
+		res, err := ag.RunSession(context.Background(), []Message{{Role: User, Text: "make a box"}}, nil)
+		if err != nil {
+			t.Fatalf("auto-continue failed: %v", err)
+		}
+		if calls != 2 {
+			t.Fatalf("expected 2 provider calls, got %d", calls)
+		}
+		got := res.FinalText()
+		if !strings.Contains(got, "BoxGeometry") || !strings.Contains(got, "scene.add") {
+			t.Fatalf("stitched output missing parts: %q", got)
+		}
+	})
+
+	t.Run("preserves-partial-when-disabled", func(t *testing.T) {
+		p := &scriptedProvider{replies: []func(Request) (Response, error){
+			func(req Request) (Response, error) {
+				return Response{
+					Message:      Message{Role: Assistant, Text: "partial script body"},
+					FinishReason: "length",
+				}, fmt.Errorf("%w: output limit reached", ErrIncomplete)
+			},
+		}}
+		ag := &Agent{Provider: p}
+		res, err := ag.RunSession(context.Background(), []Message{{Role: User, Text: "hi"}}, nil)
+		if !errors.Is(err, ErrIncomplete) || res.FinishReason != "length" || res.Partial.Text != "partial script body" {
+			t.Fatalf("expected partial preserved on ErrIncomplete, got res=%+v err=%v", res, err)
+		}
+	})
+}

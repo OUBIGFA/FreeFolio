@@ -301,3 +301,50 @@ func TestChatCompletionsEncodesMultimodalPartsAndAllowsTextWithImageCatalog(t *t
 		t.Fatalf("missing filename in file part: %+v", content[3])
 	}
 }
+
+func TestRequiredMaxOutputRespectsModelCapabilities(t *testing.T) {
+	if got := requiredMaxOutput(Capabilities{MaxOutput: 64000}, Parameters{}); got != 64000 {
+		t.Fatalf("expected provider MaxOutput 64000, got %d", got)
+	}
+	if got := requiredMaxOutput(Capabilities{MaxOutput: 64000}, Parameters{MaxOutput: 12000}); got != 12000 {
+		t.Fatalf("expected explicit override 12000, got %d", got)
+	}
+	if got := requiredMaxOutput(Capabilities{}, Parameters{}); got < 16384 {
+		t.Fatalf("expected safe unknown fallback >= 16384, got %d", got)
+	}
+	if got := requiredMaxOutput(Capabilities{}, Parameters{ThinkingBudget: 20000}); got <= 20000 {
+		t.Fatalf("expected fallback above thinking budget 20000, got %d", got)
+	}
+}
+
+func TestTruncatedToolUseReportsOutputLimitReached(t *testing.T) {
+	stream := strings.Join([]string{
+		`data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"call_1","name":"bob_eval","input":{}}}`,
+		`data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"script\":\"part = box(1,1,1"}}`,
+		`data: {"type":"content_block_stop","index":0}`,
+		`data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"},"usage":{"output_tokens":4096}}`,
+		`data: {"type":"message_stop"}`,
+	}, "\n\n") + "\n\n"
+	var gotMaxTokens int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		gotMaxTokens = number(body["max_tokens"])
+		fmt.Fprint(w, stream)
+	}))
+	defer srv.Close()
+	s := Settings{
+		BaseURL:      srv.URL,
+		Model:        "m",
+		APIKey:       "k",
+		Protocol:     Anthropic,
+		Capabilities: Capabilities{MaxOutput: 32000},
+	}
+	res, err := s.NewProvider().Complete(context.Background(), Request{Messages: []Message{{Role: User, Text: "model"}}}, nil)
+	if gotMaxTokens != 32000 {
+		t.Fatalf("expected max_tokens=32000 from Capabilities, got %d", gotMaxTokens)
+	}
+	if !errors.Is(err, ErrIncomplete) || res.FinishReason != "length" {
+		t.Fatalf("expected ErrIncomplete length, got finish=%q err=%v", res.FinishReason, err)
+	}
+}

@@ -447,6 +447,7 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 		post = wa.host.window().Update
 	}
 	r := &editor.BoardAIRunner{}
+	autoCompact := wa.host.preferences().AI.AutoCompact
 	r.Text = func(ctx context.Context, job editor.BoardAIJob) (string, error) {
 		s, err := find(job.Node)
 		if err != nil {
@@ -467,21 +468,72 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 		for _, img := range job.Images {
 			msg.Parts = append(msg.Parts, agent.ContentPart{Type: "image", MIME: img.MIME, Data: "data:" + img.MIME + ";base64," + base64.StdEncoding.EncodeToString(img.Data), Name: img.Label})
 		}
+		history := []agent.Message{msg}
+		if job.Resume && job.Node.Checkpoint.HasProgress() && job.Node.Role != whiteboard.AIThree3D && job.Node.Role != whiteboard.AISculta3D {
+			if saved := agentMessagesFromCheckpoint(job.Node.Checkpoint.History); len(saved) > 0 {
+				history = saved
+			}
+			if strings.TrimSpace(job.Node.Checkpoint.PartialText) != "" {
+				if len(history) == 0 || history[len(history)-1].Role != agent.Assistant {
+					history = append(history, agent.Message{Role: agent.Assistant, Text: job.Node.Checkpoint.PartialText})
+				}
+			}
+			history = append(history, agent.Message{Role: agent.User, Text: "Continue immediately from where the previous response stopped without repeating text already written."})
+		}
 		system := boardAISystem
 		if job.Node.Role == whiteboard.AIThree3D {
 			system = threeModelSystem
 		} else if job.Node.Role == whiteboard.AISculta3D {
 			system = "Generate complete Sculta-Pipe parametric CAD models from the user's modeling request. Follow the official Sculta specification supplied in the request. Return the complete model source for local validation."
 		}
-		ag := &agent.Agent{Provider: provider, System: system, Retries: 2}
-		added, err := ag.Run(ctx, []agent.Message{msg}, job.OnEvent)
+		maxOut := effectiveMaxOutput(s)
+		ag := &agent.Agent{
+			Provider:         provider,
+			System:           system,
+			Retries:          2,
+			EmptyRetries:     1,
+			SelfHeal:         true,
+			ContextWindow:    s.Capabilities.Context,
+			MaxOutputTokens:  maxOut,
+			MaxContinuations: 3,
+			Compaction:       agent.CompactionConfig{Enabled: autoCompact, ContextWindow: s.Capabilities.Context, MaxOutputTokens: maxOut},
+		}
+		res, err := ag.RunSession(ctx, history, job.OnEvent)
 		if err != nil {
+			partial := strings.TrimSpace(res.Partial.Text)
+			if partial == "" {
+				partial = strings.TrimSpace(res.CombinedText)
+			}
+			if job.Checkpoint != nil && (partial != "" || len(res.History) > 0) {
+				saved := agent.NeutralHistory(res.History)
+				if partial != "" && (len(saved) == 0 || saved[len(saved)-1].Role != agent.Assistant) {
+					saved = append(saved, agent.Message{Role: agent.Assistant, Text: partial})
+				}
+				reason := err.Error()
+				if ctx.Err() != nil {
+					reason = "canceled"
+				}
+				job.Checkpoint(whiteboard.AICheckpoint{
+					PartialText: partial,
+					History:     checkpointMessagesFromAgent(saved),
+					Stage:       "text",
+					Step:        res.Steps,
+					Reason:      reason,
+				})
+			}
 			return "", err
 		}
-		if len(added) == 0 {
+		finalText := res.FinalText()
+		if job.Resume && job.Node.Checkpoint.HasProgress() && job.Node.Role != whiteboard.AIThree3D && job.Node.Role != whiteboard.AISculta3D && strings.TrimSpace(job.Node.Checkpoint.PartialText) != "" {
+			prefix := job.Node.Checkpoint.PartialText
+			if !strings.HasPrefix(finalText, prefix) {
+				finalText = prefix + finalText
+			}
+		}
+		if strings.TrimSpace(finalText) == "" {
 			return "", errors.New(i18n.T("服务没有返回结果"))
 		}
-		return added[len(added)-1].Text, nil
+		return finalText, nil
 	}
 	resourceDir := wa.host.optionalResources().resourceDirectory()
 	comfyMgr := wa.host.optionalResources().comfyManager()
@@ -1046,6 +1098,48 @@ func (wa *whiteboardAIFeature) chatImageTool(d *document) *agent.Tool {
 }
 
 // Keep the saved controls identical across native image and media requests.
+func effectiveMaxOutput(s agent.Settings) int {
+	if s.Parameters.MaxOutput > 0 {
+		return s.Parameters.MaxOutput
+	}
+	return s.Capabilities.MaxOutput
+}
+
+func checkpointMessagesFromAgent(msgs []agent.Message) []whiteboard.AICheckpointMessage {
+	if len(msgs) == 0 {
+		return nil
+	}
+	out := make([]whiteboard.AICheckpointMessage, 0, len(msgs))
+	for _, m := range msgs {
+		if m.Role != agent.User && m.Role != agent.Assistant {
+			continue
+		}
+		if strings.TrimSpace(m.Text) == "" {
+			continue
+		}
+		out = append(out, whiteboard.AICheckpointMessage{Role: string(m.Role), Text: m.Text})
+	}
+	return out
+}
+
+func agentMessagesFromCheckpoint(msgs []whiteboard.AICheckpointMessage) []agent.Message {
+	if len(msgs) == 0 {
+		return nil
+	}
+	out := make([]agent.Message, 0, len(msgs))
+	for _, m := range msgs {
+		role := agent.Role(m.Role)
+		if role != agent.User && role != agent.Assistant {
+			continue
+		}
+		if strings.TrimSpace(m.Text) == "" {
+			continue
+		}
+		out = append(out, agent.Message{Role: role, Text: m.Text})
+	}
+	return out
+}
+
 func boardComfyOptions(p whiteboard.AIParams) localresource.ComfyOptions {
 	return localresource.ComfyOptions{Seed: p.Seed, Steps: p.Steps, Guidance: p.Guidance, NegativePrompt: p.NegativePrompt, ColorCorrection: p.ColorCorrection, MaskThreshold: p.MaskThreshold, Sensitivity: p.Sensitivity, MaskBlur: p.MaskBlur, MaskOffset: p.MaskOffset, Native: p.Native}
 }

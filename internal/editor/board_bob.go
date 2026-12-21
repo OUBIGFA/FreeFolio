@@ -124,6 +124,9 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 	if !three && !short && strings.TrimSpace(n.Params.Bob.Report) != "" {
 		aiHintStrip(c, o.Theme, n.Params.Bob.Report)
 	}
+	if !short && n.Checkpoint.HasProgress() {
+		aiHintStrip(c, o.Theme, i18n.T("已保留上次中断时的中间进度，点击「继续生成」可在原基础上接着完成"))
+	}
 }
 
 func (b *Board) aiBobFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled, details bool) {

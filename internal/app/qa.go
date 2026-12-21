@@ -1174,7 +1174,8 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			EmptyRetries:    2,
 			SelfHeal:        true,
 			ContextWindow:   settings.Capabilities.Context,
-			Compaction:      agent.CompactionConfig{Enabled: ob.host.preferences().AI.AutoCompact},
+			MaxOutputTokens: effectiveMaxOutput(settings),
+			Compaction:      agent.CompactionConfig{Enabled: ob.host.preferences().AI.AutoCompact, ContextWindow: settings.Capabilities.Context, MaxOutputTokens: effectiveMaxOutput(settings)},
 			EnablePruneTool: settings.Capabilities.Tools != agent.Unsupported,
 		}
 		if workspace != nil {
@@ -1380,6 +1381,12 @@ func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message
 		t.duration = max(0, ob.clockNow().Sub(t.startedAt))
 	}
 	t.running, t.thinking, t.retrying, t.compacting = false, false, false, false
+	if res.FinishReason != "" && t.finishReason == "" {
+		t.finishReason = res.FinishReason
+	}
+	if t.answer == "" && res.Partial.Text != "" {
+		t.answer = res.Partial.Text
+	}
 	s.history = append(s.history, res.Added...)
 	agent.RepairToolPairs(&s.history)
 	if res.Replaced {

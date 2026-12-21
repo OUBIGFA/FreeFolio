@@ -160,6 +160,8 @@ type BoardAIRunner struct {
 type BoardAIJob struct {
 	OnEvent      func(agent.Event)
 	Checkpoint3D func(model3d.Task)
+	Checkpoint   func(whiteboard.AICheckpoint)
+	Resume       bool
 	NodeID       string
 	Node         whiteboard.AINode
 	Prompt       string
@@ -816,6 +818,30 @@ func (b *Board) insertAITemplate(key string, at whiteboard.Point, o BoardOptions
 // result unless force is set. Results are written as undoable edits as
 // each node finishes.
 func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
+	b.runAI(ids, upstream, force, false, o)
+}
+
+// ResumeAI continues an interrupted node from its saved AICheckpoint instead
+// of restarting from scratch.
+func (b *Board) ResumeAI(id string, o BoardOptions) {
+	if id == "" {
+		return
+	}
+	b.runAI([]string{id}, false, true, true, o)
+}
+
+// ClearAICheckpoint discards a node's interrupted progress so the next run
+// starts fresh.
+func (b *Board) ClearAICheckpoint(id string, o BoardOptions) {
+	if id == "" || b.ReadOnly || b.AINodeRunning(id) {
+		return
+	}
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		n.Checkpoint = nil
+	})
+}
+
+func (b *Board) runAI(ids []string, upstream, force, resume bool, o BoardOptions) {
 	if s := b.aiState(); !s.settingsPopup.pinned {
 		s.panel = false
 	}
@@ -884,7 +910,7 @@ func (b *Board) RunAI(ids []string, upstream, force bool, o BoardOptions) {
 		})
 		runOptions := o
 		runOptions.Dispatch = post
-		res, err := b.runAINode(ctx, snap, id, force, runner, runOptions, func(id string) *boardAIResult {
+		res, err := b.runAINodeWithResume(ctx, snap, id, force, resume, runner, runOptions, func(id string) *boardAIResult {
 			mu.Lock()
 			defer mu.Unlock()
 			return results[id]
@@ -1004,6 +1030,10 @@ func sniffImage(data []byte) (string, error) {
 // results, and runs it unless its inputs are unchanged. It runs off the
 // main thread and reads nothing but its arguments.
 func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string, force bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, onEvent func(agent.Event), progress func(string)) (*boardAIResult, error) {
+	return b.runAINodeWithResume(ctx, snap, id, force, false, runner, o, upstream, onEvent, progress)
+}
+
+func (b *Board) runAINodeWithResume(ctx context.Context, snap *whiteboard.Scene, id string, force, resume bool, runner *BoardAIRunner, o BoardOptions, upstream func(string) *boardAIResult, onEvent func(agent.Event), progress func(string)) (*boardAIResult, error) {
 	e := snap.ElementByID(id)
 	n := whiteboard.AINodeOf(e)
 	if n == nil {
@@ -1248,6 +1278,10 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 		return res, nil
 	}
 	job := BoardAIJob{OnEvent: onEvent, NodeID: id, Node: *n, Images: images, Views: views, Audio: audio, Model3D: model3D, Mask: mask, ModelFlow: modelFlow}
+	job.Resume = resume && n.Checkpoint.HasProgress()
+	if !job.Resume {
+		job.Node.Checkpoint = nil
+	}
 	if meshGuides != "" {
 		job.Node.Params.OpenClare.Guides = meshGuides
 	}
@@ -1270,6 +1304,29 @@ func (b *Board) runAINode(ctx context.Context, snap *whiteboard.Scene, id string
 			o.Dispatch(runnerCheckpoint)
 		} else {
 			runnerCheckpoint()
+		}
+	}
+	job.Checkpoint = func(cp whiteboard.AICheckpoint) {
+		if !cp.HasProgress() {
+			return
+		}
+		cp.Hash = res.hash
+		save := func() {
+			if e := b.Scene.ElementByID(id); e != nil && !b.ReadOnly && !e.Locked {
+				cur := whiteboard.AINodeOf(e)
+				if cur == nil {
+					return
+				}
+				next := *cur
+				next.Checkpoint = &cp
+				_ = whiteboard.SetAINode(e, &next)
+				b.changed(o)
+			}
+		}
+		if o.Dispatch != nil {
+			o.Dispatch(save)
+		} else {
+			save()
 		}
 	}
 	if job.Node.Task3D != nil && job.Node.Task3D.Hash != res.hash {
@@ -1496,6 +1553,7 @@ func (b *Board) applyAIResult(id string, res *boardAIResult, err error, o BoardO
 	n.InputHash, n.Error = res.hash, ""
 	n.Stale, n.StaleReason = false, ""
 	n.Task3D = nil
+	n.Checkpoint = nil
 	if n.Role == whiteboard.AIBob3D || n.Role == whiteboard.AIThree3D || n.Role == whiteboard.AISculta3D {
 		if modelScript != "" {
 			n.SetModelScript(modelScript)

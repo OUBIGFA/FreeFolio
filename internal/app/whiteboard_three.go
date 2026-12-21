@@ -64,28 +64,89 @@ func (wa *whiteboardAIFeature) runThree3D(ctx context.Context, doc *document, jo
 	}
 	var data []byte
 	var diagnostic localresource.ThreeScriptError
+	var resumePartial string
+	resumed := job.Resume && job.Node.Checkpoint.HasProgress()
+	if resumed {
+		cp := job.Node.Checkpoint
+		if strings.TrimSpace(cp.Script) != "" {
+			request.Script = cp.Script
+		}
+		if strings.TrimSpace(cp.Diagnostic) != "" {
+			diagnostic = localresource.ThreeScriptError(cp.Diagnostic)
+		}
+		resumePartial = strings.TrimSpace(cp.PartialText)
+	}
+	saveCheckpoint := func(stage string, step int, partial, diag, reason string, history []whiteboard.AICheckpointMessage) {
+		if job.Checkpoint == nil {
+			return
+		}
+		script := strings.TrimSpace(request.Script)
+		if script == "" && strings.TrimSpace(partial) != "" {
+			script = threeScript(partial)
+		}
+		if script == "" && strings.TrimSpace(partial) == "" && len(history) == 0 {
+			return
+		}
+		job.Checkpoint(whiteboard.AICheckpoint{
+			Script:      script,
+			PartialText: strings.TrimSpace(partial),
+			Diagnostic:  strings.TrimSpace(diag),
+			History:     history,
+			Stage:       stage,
+			Step:        step,
+			Reason:      reason,
+		})
+	}
 	for attempt := 1; attempt <= options.MaxSteps; attempt++ {
 		if !local {
 			progress(fmt.Sprintf(i18n.T("正在 AI 建模（%d/%d）"), attempt, options.MaxSteps))
-			job.Prompt = prompt
-			if attempt > 1 || !options.StartFresh && request.Script != "" {
-				job.Prompt += "\nCurrent script:\n" + request.Script
+			subJob := job
+			subJob.Prompt = prompt
+			if attempt > 1 || resumed || !options.StartFresh && request.Script != "" {
+				if strings.TrimSpace(request.Script) != "" {
+					subJob.Prompt += "\nCurrent script:\n" + request.Script
+				}
 			}
-			if attempt > 1 {
-				job.Prompt += "\nFix this modeling error: " + string(diagnostic)
+			if attempt == 1 && resumed && resumePartial != "" {
+				subJob.Prompt += "\nPrevious interrupted partial output (continue from this progress instead of starting over):\n" + resumePartial
 			}
-			reply, err := runner.Text(ctx, job)
+			if (attempt > 1 || resumed) && strings.TrimSpace(string(diagnostic)) != "" {
+				subJob.Prompt += "\nFix this modeling error: " + string(diagnostic)
+			}
+			checkpointed := false
+			subJob.Checkpoint = func(cp whiteboard.AICheckpoint) {
+				checkpointed = true
+				saveCheckpoint("model", attempt, cp.PartialText, string(diagnostic), cp.Reason, cp.History)
+			}
+			reply, err := runner.Text(ctx, subJob)
 			if err != nil {
+				if !checkpointed && strings.TrimSpace(request.Script) != "" {
+					reason := err.Error()
+					if ctx.Err() != nil {
+						reason = "canceled"
+					}
+					saveCheckpoint("model", attempt, "", string(diagnostic), reason, nil)
+				}
 				return nil, err
 			}
 			request.Script = threeScript(reply)
+			resumePartial = ""
+			saveCheckpoint("script", attempt, "", "", "", nil)
 		}
 		progress(i18n.T("正在执行 Three.js 脚本"))
 		data, err = localresource.ThreeModel(ctx, root, request)
 		if err == nil {
 			break
 		}
-		if local || !errors.As(err, &diagnostic) || attempt == options.MaxSteps {
+		if local {
+			return nil, err
+		}
+		if !errors.As(err, &diagnostic) {
+			saveCheckpoint("eval", attempt, "", err.Error(), err.Error(), nil)
+			return nil, err
+		}
+		saveCheckpoint("eval", attempt, "", string(diagnostic), string(diagnostic), nil)
+		if attempt == options.MaxSteps {
 			return nil, err
 		}
 	}

@@ -2,6 +2,7 @@ package editor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -213,5 +214,77 @@ func TestBoardBobSettingsFitEveryWindow(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestBoardAICheckpointResumeFlow(t *testing.T) {
+	b := NewBoard(whiteboard.NewScene())
+	var runs int
+	var sawResume bool
+	var sawScript string
+	o := BoardOptions{
+		Theme: ui.LightTheme(),
+		AI: &BoardAI{
+			Models: func(role whiteboard.AIRole) []BoardAIModel {
+				if role == whiteboard.AIBob3D {
+					return []BoardAIModel{{Connection: "conn-1", ConnectionName: "Provider", Model: "model-1", Name: "Model 1"}}
+				}
+				return nil
+			},
+			Default: func(role whiteboard.AIRole) BoardAIModel {
+				return BoardAIModel{Connection: "conn-1", ConnectionName: "Provider", Model: "model-1", Name: "Model 1"}
+			},
+			Prepare: func() (*BoardAIRunner, error) {
+				return &BoardAIRunner{
+					Media: func(ctx context.Context, job BoardAIJob, progress func(string)) ([]BoardAIMedia, error) {
+						runs++
+						if runs == 1 {
+							job.Checkpoint(whiteboard.AICheckpoint{
+								Script:     "mug = cyl(0.04, 0.09, z0=0)",
+								Diagnostic: "output limit reached",
+								Stage:      "model",
+								Step:       1,
+								Reason:     "length",
+							})
+							return nil, errors.New("the model did not finish the response: output limit reached")
+						}
+						sawResume = job.Resume
+						if job.Node.Checkpoint != nil {
+							sawScript = job.Node.Checkpoint.Script
+						}
+						return []BoardAIMedia{{
+							Output:      whiteboard.AIOutput{Kind: "3d", Path: "assets/mug.glb", MIME: "model/gltf-binary", Text: "1 个零件 · 水密通过 · 96 面"},
+							ModelScript: "mug = cyl(0.04, 0.09, z0=0) | shell(0.004)",
+							BobReport:   "1 个零件 · 水密通过 · 96 面",
+						}}, nil
+					},
+				}, nil
+			},
+		},
+	}
+	id := b.AddAINode(whiteboard.AIBob3D, whiteboard.Point{200, 160}, o)
+	b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Instruction = "Make a ceramic mug" })
+
+	b.RunAI([]string{id}, false, true, o)
+	node := b.aiNode(b.Scene.ElementByID(id))
+	if node.Error == "" || !node.Checkpoint.HasProgress() || node.Checkpoint.Script != "mug = cyl(0.04, 0.09, z0=0)" {
+		t.Fatalf("expected checkpoint preserved after interruption: err=%q cp=%+v", node.Error, node.Checkpoint)
+	}
+
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1280, 800)
+	tt.Frame()
+	if _, ok := tt.Find(i18n.T("继续生成")); !ok {
+		t.Fatalf("expected 继续生成 button on interrupted node card")
+	}
+	if err := tt.Click(i18n.T("继续生成")); err != nil {
+		t.Fatalf("click 继续生成: %v", err)
+	}
+	tt.Frame()
+	if !sawResume || sawScript != "mug = cyl(0.04, 0.09, z0=0)" {
+		t.Fatalf("resume did not carry checkpoint: resume=%v script=%q", sawResume, sawScript)
+	}
+	node = b.aiNode(b.Scene.ElementByID(id))
+	if node.Error != "" || node.Checkpoint != nil || node.ModelScript() != "mug = cyl(0.04, 0.09, z0=0) | shell(0.004)" {
+		t.Fatalf("expected completed node with cleared checkpoint: err=%q cp=%+v script=%q", node.Error, node.Checkpoint, node.ModelScript())
 	}
 }

@@ -16,6 +16,25 @@ const (
 	bobMaxToolJSONChars     = 12_000
 )
 
+func bobToolJSONLimit(contextWindow int) int {
+	if contextWindow <= 0 {
+		return bobMaxToolJSONChars
+	}
+	return min(60_000, max(4000, contextWindow/4))
+}
+
+// BobCheckpoint captures intermediate modeling progress so an interrupted run
+// can continue from where it stopped instead of starting over.
+type BobCheckpoint struct {
+	Script      string
+	PartialText string
+	Diagnostic  string
+	History     []Message
+	Stage       string
+	Step        int
+	Reason      string
+}
+
 // BobEvalOutput is one local Bob engine evaluation or preview render result.
 type BobEvalOutput struct {
 	Report      model3d.BobEvalReport
@@ -52,6 +71,12 @@ type BobModelRequest struct {
 	Options              model3d.BobValues
 	SupportsTools        bool
 	SupportsVision       bool
+	ContextWindow        int
+	MaxOutputTokens      int
+	AutoCompact          bool
+	ResumeHistory        []Message
+	ResumePartial        string
+	ResumeDiagnostic     string
 }
 
 // BobModelResult is the verified script and report produced by BobModeler.
@@ -66,19 +91,22 @@ type BobModelResult struct {
 // BobModeler orchestrates a provider LLM and a local Bob engine to write,
 // verify, visually inspect, and refine parametric 3D scenes.
 type BobModeler struct {
-	Provider Provider
-	Engine   BobEngine
-	OnEvent  func(Event)
-	Retries  int
-	Wait     func(ctx context.Context, attempt int) error
+	Provider     Provider
+	Engine       BobEngine
+	OnEvent      func(Event)
+	OnCheckpoint func(BobCheckpoint)
+	Retries      int
+	Wait         func(ctx context.Context, attempt int) error
 }
 
 type bobCandidate struct {
-	script  string
-	report  model3d.BobEvalReport
-	rawJSON string
-	preview []byte
-	score   int
+	script         string
+	report         model3d.BobEvalReport
+	rawJSON        string
+	preview        []byte
+	score          int
+	lastScript     string
+	lastDiagnostic string
 }
 
 func scoreBobReport(report model3d.BobEvalReport) int {
@@ -160,7 +188,15 @@ func (bm *BobModeler) Run(ctx context.Context, req BobModelRequest, onProgress f
 		}
 		summary = toolSummary
 		if best.score == 0 && usedFallback {
-			fbSummary, fbSteps, fbErr := bm.runScriptLoop(ctx, req, coreSpec, refInspect, best, reportProgress)
+			fallbackReq := req
+			if best.lastScript != "" && strings.TrimSpace(fallbackReq.ExistingScript) == "" {
+				fallbackReq.ExistingScript = best.lastScript
+				fallbackReq.Options.IterativeEdit = true
+			}
+			if best.lastDiagnostic != "" && fallbackReq.ResumeDiagnostic == "" {
+				fallbackReq.ResumeDiagnostic = best.lastDiagnostic
+			}
+			fbSummary, fbSteps, fbErr := bm.runScriptLoop(ctx, fallbackReq, coreSpec, refInspect, best, reportProgress)
 			totalSteps += fbSteps
 			if fbErr != nil {
 				return BobModelResult{}, fbErr
@@ -208,6 +244,33 @@ func (bm *BobModeler) runToolLoop(
 ) (fallback bool, summary string, steps int, err error) {
 	maxSteps := max(1, req.Options.MaxSteps)
 	evalCount := 0
+	jsonLimit := bobToolJSONLimit(req.ContextWindow)
+	emitCheckpoint := func(stage string, step int, partial, reason string, history []Message) {
+		if bm.OnCheckpoint == nil {
+			return
+		}
+		script := strings.TrimSpace(best.script)
+		if script == "" {
+			script = strings.TrimSpace(best.lastScript)
+		}
+		if script == "" && strings.TrimSpace(partial) != "" {
+			script = extractBobScript(partial)
+		}
+		if script == "" && strings.TrimSpace(partial) == "" && len(history) == 0 {
+			return
+		}
+		saved := NeutralHistory(history)
+		RepairToolPairs(&saved)
+		bm.OnCheckpoint(BobCheckpoint{
+			Script:      script,
+			PartialText: strings.TrimSpace(partial),
+			Diagnostic:  strings.TrimSpace(best.lastDiagnostic),
+			History:     saved,
+			Stage:       stage,
+			Step:        step,
+			Reason:      reason,
+		})
+	}
 
 	tools := []Tool{
 		{
@@ -260,8 +323,17 @@ func (bm *BobModeler) runToolLoop(
 				if err != nil {
 					return "", err
 				}
+				best.lastScript = script
+				if !out.Report.OK {
+					best.lastDiagnostic = out.Report.Error
+				} else if len(out.Report.Warnings) > 0 {
+					best.lastDiagnostic = strings.Join(out.Report.Warnings, "; ")
+				} else {
+					best.lastDiagnostic = ""
+				}
 				best.consider(script, out)
-				return formatBobToolFeedback(out), nil
+				emitCheckpoint("eval", evalCount, "", "", nil)
+				return formatBobToolFeedback(out, jsonLimit), nil
 			},
 		},
 	}
@@ -289,8 +361,10 @@ func (bm *BobModeler) runToolLoop(
 				if err != nil {
 					return "", err
 				}
+				best.lastScript = script
 				best.consider(script, out)
-				return formatBobToolFeedback(out), nil
+				emitCheckpoint("preview", evalCount, "", "", nil)
+				return formatBobToolFeedback(out, jsonLimit), nil
 			},
 		})
 	}
@@ -315,38 +389,54 @@ func (bm *BobModeler) runToolLoop(
 	}
 
 	system := buildBobSystemPrompt(coreSpec, req.Options, true)
-	userMsg := buildBobUserMessage(req, refInspect)
+	initial := buildBobInitialHistory(req, refInspect, true)
 	ag := &Agent{
 		Provider: bm.Provider,
 		System:   system,
 		Tools:    tools,
-		MaxSteps: maxSteps + 1,
+		MaxSteps: max(maxSteps*3, maxSteps+6),
 		stopAfterTools: func() bool {
 			return evalCount >= maxSteps || req.Options.RenderMode == "none" && best.score == 4
 		},
-		SelfHeal:     true,
-		EmptyRetries: 1,
-		Retries:      max(bm.Retries, 1),
-		Wait:         bm.Wait,
+		ContextWindow:    req.ContextWindow,
+		MaxOutputTokens:  req.MaxOutputTokens,
+		Compaction:       CompactionConfig{Enabled: req.AutoCompact, ContextWindow: req.ContextWindow, MaxOutputTokens: req.MaxOutputTokens},
+		EnablePruneTool:  true,
+		SelfHeal:         true,
+		MaxContinuations: 3,
+		EmptyRetries:     1,
+		Retries:          max(bm.Retries, 1),
+		Wait:             bm.Wait,
 	}
 	reportProgress("model", 1, maxSteps, "")
-	res, runErr := ag.RunSession(ctx, []Message{userMsg}, bm.OnEvent)
+	res, runErr := ag.RunSession(ctx, initial, bm.OnEvent)
 	steps = res.Steps
 	if runErr != nil {
+		if ctx.Err() != nil {
+			emitCheckpoint("model", evalCount, res.Partial.Text, "canceled", res.History)
+			return false, "", steps, ctx.Err()
+		}
 		if best.score > 0 {
 			return false, "", steps, nil
 		}
 		if isToolUnsupportedError(runErr) {
 			return true, "", steps, nil
 		}
+		if errors.Is(runErr, ErrIncomplete) && res.FinishReason == "length" {
+			if res.Partial.Text != "" {
+				best.lastDiagnostic = "previous tool call hit output token limit; return the complete .pipe script concisely in a ```pipe code block"
+			}
+			emitCheckpoint("model", evalCount, res.Partial.Text, "length", res.History)
+			return true, "", steps, nil
+		}
+		emitCheckpoint("model", evalCount, res.Partial.Text, runErr.Error(), res.History)
 		return false, "", steps, runErr
 	}
 	if evalCount >= maxSteps && best.score == 0 {
+		emitCheckpoint("eval", evalCount, res.FinalText(), ErrIncomplete.Error(), res.History)
 		return false, "", steps, ErrIncomplete
 	}
-	if len(res.Added) > 0 && res.Added[len(res.Added)-1].Role == Assistant {
-		summary = res.Added[len(res.Added)-1].Text
-	}
+	summary = res.FinalText()
 	// If the provider answered with a script directly without calling bob_eval,
 	// evaluate it and run repair turns if needed.
 	if best.score == 0 {
@@ -376,16 +466,48 @@ func (bm *BobModeler) runScriptLoop(
 	if maxSteps < 1 {
 		maxSteps = 1
 	}
+	jsonLimit := bobToolJSONLimit(req.ContextWindow)
 	system := buildBobSystemPrompt(coreSpec, req.Options, false)
-	history := []Message{buildBobUserMessage(req, refInspect)}
+	history := buildBobInitialHistory(req, refInspect, false)
 	ag := &Agent{
-		Provider:     bm.Provider,
-		System:       system,
-		MaxSteps:     2,
-		SelfHeal:     true,
-		EmptyRetries: 1,
-		Retries:      max(bm.Retries, 1),
-		Wait:         bm.Wait,
+		Provider:         bm.Provider,
+		System:           system,
+		MaxSteps:         6,
+		ContextWindow:    req.ContextWindow,
+		MaxOutputTokens:  req.MaxOutputTokens,
+		Compaction:       CompactionConfig{Enabled: req.AutoCompact, ContextWindow: req.ContextWindow, MaxOutputTokens: req.MaxOutputTokens},
+		SelfHeal:         true,
+		MaxContinuations: 3,
+		EmptyRetries:     1,
+		Retries:          max(bm.Retries, 1),
+		Wait:             bm.Wait,
+	}
+
+	emitCheckpoint := func(stage string, step int, partial, reason string) {
+		if bm.OnCheckpoint == nil {
+			return
+		}
+		script := strings.TrimSpace(best.script)
+		if script == "" {
+			script = strings.TrimSpace(best.lastScript)
+		}
+		if script == "" && strings.TrimSpace(partial) != "" {
+			script = extractBobScript(partial)
+		}
+		if script == "" && strings.TrimSpace(partial) == "" && len(history) == 0 {
+			return
+		}
+		saved := NeutralHistory(history)
+		RepairToolPairs(&saved)
+		bm.OnCheckpoint(BobCheckpoint{
+			Script:      script,
+			PartialText: strings.TrimSpace(partial),
+			Diagnostic:  strings.TrimSpace(best.lastDiagnostic),
+			History:     saved,
+			Stage:       stage,
+			Step:        step,
+			Reason:      reason,
+		})
 	}
 
 	var lastErr string
@@ -395,47 +517,69 @@ func (bm *BobModeler) runScriptLoop(
 		reportProgress("model", attempt, maxSteps, "")
 		res, err := ag.RunSession(ctx, history, bm.OnEvent)
 		steps += max(res.Steps, 1)
+		if res.Replaced && len(res.History) > 0 {
+			history = res.History
+		}
 		if err != nil {
 			if best.score > 0 && ctx.Err() == nil {
 				return lastReply, steps, nil
 			}
+			if len(res.Added) > 0 && !res.Replaced {
+				history = append(history, res.Added...)
+			}
+			reason := err.Error()
+			if ctx.Err() != nil {
+				reason = "canceled"
+			}
+			emitCheckpoint("model", attempt, res.Partial.Text, reason)
 			return "", steps, err
 		}
-		if len(res.Added) == 0 {
+		if !res.Replaced {
+			history = append(history, res.Added...)
+		}
+		replyText := res.FinalText()
+		if strings.TrimSpace(replyText) == "" {
 			lastErr = "model returned an empty response"
 			continue
 		}
-		reply := res.Added[len(res.Added)-1]
-		history = append(history, reply)
-		lastReply = reply.Text
+		lastReply = replyText
 
-		script := extractBobScript(reply.Text)
+		script := extractBobScript(replyText)
 		if script == "" {
 			lastErr = "no Bob .pipe code block found in response"
+			best.lastDiagnostic = lastErr
 			history = append(history, Message{
 				Role: User,
 				Text: "No valid Bob .pipe script was found. Reply with the complete executable Bob script inside a ```pipe code block.",
 			})
+			emitCheckpoint("model", attempt, replyText, lastErr)
 			continue
 		}
 		reportProgress("eval", attempt, maxSteps, "")
 		out, evalErr := bm.Engine.Eval(ctx, script, req.Options.Scene, false)
 		if evalErr != nil {
+			best.lastScript = script
+			best.lastDiagnostic = evalErr.Error()
+			emitCheckpoint("eval", attempt, "", evalErr.Error())
 			return "", steps, evalErr
 		}
+		best.lastScript = script
 		best.consider(script, out)
 		if out.Report.OK && len(out.Report.Parts) > 0 && out.Report.AllWatertight() && len(out.Report.Warnings) == 0 {
+			best.lastDiagnostic = ""
 			return lastReply, steps, nil
 		}
-		feedback := formatBobToolFeedback(out)
+		feedback := formatBobToolFeedback(out, jsonLimit)
 		lastErr = out.Report.Error
 		if lastErr == "" && len(out.Report.Parts) == 0 {
 			lastErr = "script produced zero named parts"
 		}
+		best.lastDiagnostic = lastErr
 		history = append(history, Message{
 			Role: User,
 			Text: "Bob eval reported issues:\n" + feedback + "\nFix every error, non-watertight part, and warning, and reply with the complete corrected script in a ```pipe code block.",
 		})
+		emitCheckpoint("eval", attempt, "", lastErr)
 	}
 	if best.score > 0 {
 		return lastReply, steps, nil
@@ -471,7 +615,7 @@ func (bm *BobModeler) runVisualReview(
 		"Visual self-check of the rendered preview image for this request:\n%s\n\nCurrent verified Bob script:\n```pipe\n%s\n```\n\nGeometry report:\n%s\n\nInspect the rendered image carefully for proportions, alignment, floating/disconnected parts, clipping, orientation, materials, lighting, and camera framing. If the result accurately fulfills the request, reply with exactly APPROVED. Otherwise reply with a complete improved script inside a ```pipe code block.",
 		strings.TrimSpace(req.Instruction),
 		best.script,
-		clipBobText(best.rawJSON, 4000),
+		clipBobText(best.rawJSON, min(bobToolJSONLimit(req.ContextWindow), 8000)),
 	)
 	userMsg := Message{
 		Role: User,
@@ -481,18 +625,25 @@ func (bm *BobModeler) runVisualReview(
 		},
 	}
 	ag := &Agent{
-		Provider: bm.Provider,
-		System:   buildBobSystemPrompt(coreSpec, req.Options, false),
-		MaxSteps: 2,
-		SelfHeal: false,
-		Retries:  1,
-		Wait:     bm.Wait,
+		Provider:         bm.Provider,
+		System:           buildBobSystemPrompt(coreSpec, req.Options, false),
+		MaxSteps:         4,
+		ContextWindow:    req.ContextWindow,
+		MaxOutputTokens:  req.MaxOutputTokens,
+		Compaction:       CompactionConfig{Enabled: req.AutoCompact, ContextWindow: req.ContextWindow, MaxOutputTokens: req.MaxOutputTokens},
+		SelfHeal:         true,
+		MaxContinuations: 2,
+		Retries:          1,
+		Wait:             bm.Wait,
 	}
 	res, err := ag.RunSession(ctx, []Message{userMsg}, bm.OnEvent)
-	if err != nil || len(res.Added) == 0 {
+	if err != nil {
 		return "", 0
 	}
-	reply := strings.TrimSpace(res.Added[len(res.Added)-1].Text)
+	reply := strings.TrimSpace(res.FinalText())
+	if reply == "" {
+		return "", 0
+	}
 	if strings.HasPrefix(strings.ToUpper(reply), "APPROVED") {
 		return "", max(res.Steps, 1)
 	}
@@ -576,9 +727,59 @@ func buildBobUserMessage(req BobModelRequest, refInspect *model3d.BobInspectRepo
 	return msg
 }
 
-func formatBobToolFeedback(out BobEvalOutput) string {
+func buildBobInitialHistory(req BobModelRequest, refInspect *model3d.BobInspectReport, withTools bool) []Message {
+	if len(req.ResumeHistory) > 0 {
+		history := cloneMessages(req.ResumeHistory)
+		RepairToolPairs(&history)
+		if len(history) > 0 {
+			var sb strings.Builder
+			sb.WriteString("Continue the interrupted Bob 3D modeling task from the existing progress instead of starting over.")
+			if strings.TrimSpace(req.ExistingScript) != "" {
+				sb.WriteString("\n\nLatest Bob script so far:\n```pipe\n")
+				sb.WriteString(strings.TrimSpace(req.ExistingScript))
+				sb.WriteString("\n```")
+			}
+			if strings.TrimSpace(req.ResumePartial) != "" {
+				sb.WriteString("\n\nPartial output before interruption:\n")
+				sb.WriteString(strings.TrimSpace(req.ResumePartial))
+			}
+			if strings.TrimSpace(req.ResumeDiagnostic) != "" {
+				sb.WriteString("\n\nPrevious diagnostic to resolve:\n")
+				sb.WriteString(strings.TrimSpace(req.ResumeDiagnostic))
+			}
+			if withTools {
+				sb.WriteString("\n\nFinish refining the script and validate it with bob_eval.")
+			} else {
+				sb.WriteString("\n\nReturn the complete corrected Bob script inside a single ```pipe code block.")
+			}
+			history = append(history, Message{Role: User, Text: sb.String()})
+			return history
+		}
+	}
+	msg := buildBobUserMessage(req, refInspect)
+	if strings.TrimSpace(req.ResumePartial) != "" || strings.TrimSpace(req.ResumeDiagnostic) != "" {
+		var sb strings.Builder
+		sb.WriteString(msg.Text)
+		sb.WriteString("\nContinue from the previous interrupted attempt instead of starting over.")
+		if strings.TrimSpace(req.ResumePartial) != "" {
+			sb.WriteString("\nPartial output before interruption:\n")
+			sb.WriteString(strings.TrimSpace(req.ResumePartial))
+		}
+		if strings.TrimSpace(req.ResumeDiagnostic) != "" {
+			sb.WriteString("\nPrevious diagnostic to resolve:\n")
+			sb.WriteString(strings.TrimSpace(req.ResumeDiagnostic))
+		}
+		msg.Text = sb.String()
+	}
+	return []Message{msg}
+}
+
+func formatBobToolFeedback(out BobEvalOutput, limit int) string {
+	if limit <= 0 {
+		limit = bobMaxToolJSONChars
+	}
 	if !out.Report.OK {
-		return clipBobText(out.RawJSON, bobMaxToolJSONChars)
+		return clipBobText(out.RawJSON, limit)
 	}
 	var notes []string
 	if len(out.Report.Parts) == 0 {
@@ -590,7 +791,7 @@ func formatBobToolFeedback(out BobEvalOutput) string {
 	if len(out.Report.Warnings) > 0 {
 		notes = append(notes, "WARNINGS TO FIX: "+strings.Join(out.Report.Warnings, "; "))
 	}
-	body := clipBobText(out.RawJSON, bobMaxToolJSONChars)
+	body := clipBobText(out.RawJSON, limit)
 	if len(notes) == 0 {
 		return body
 	}
