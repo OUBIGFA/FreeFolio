@@ -4,11 +4,11 @@
 
 # FreeFolio
 
-**A local-first desktop multi-function workbench.**
+**Organize files, write notes, use whiteboards, and connect AI in one local workspace.**
 
 [简体中文](README.md) · English
 
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C912D6" alt="MIT License"></a>
+[Download FreeFolio](https://github.com/OUBIGFA/FreeFolio/releases/latest) · [MIT License](LICENSE)
 
 </div>
 
@@ -16,91 +16,110 @@
 
 ## Preview
 
-[![FreeFolio main workspace with the note editor on the left, OneBot assistant in the center, and space sidebar on the right](assets/FreeFolio-home.png)](assets/FreeFolio-home.png)
+| Drop a folder to create a space | Read and organize notes in one window |
+| --- | --- |
+| [<img src="assets/FreeFolio-space-create.en.png" width="100%" alt="A Travel Plans folder dropped on the space bar plus button to create a Travel Plans space">](assets/FreeFolio-space-create.en.png) | [<img src="assets/FreeFolio-home.en.png" width="100%" alt="FreeFolio note editor, note list, and space folders">](assets/FreeFolio-home.en.png) |
+| Drop a folder onto **+**. Its files stay in place. | Switch between notes, lists, and folders. |
 
-[![Whiteboard AI nodes: a text node feeds an image generation node, whose result becomes the reference image for the next node](assets/FreeFolio-whiteboard.png)](assets/FreeFolio-whiteboard.png)
+| Connect prompts and image generation on a whiteboard | Organize reading and travel notes in a table |
+| --- | --- |
+| [<img src="assets/FreeFolio-whiteboard.en.png" width="100%" alt="A sticky note, prompt node, and image generation node connected on a FreeFolio whiteboard">](assets/FreeFolio-whiteboard.en.png) | [<img src="assets/FreeFolio-database.en.png" width="100%" alt="Reading and travel records in a FreeFolio database table">](assets/FreeFolio-database.en.png) |
+| Connect ideas to AI nodes as you build on a whiteboard. | View records by their status, tags, and properties. |
 
-<p align="center">
-  <a href="assets/FreeFolio-filemode.png"><img src="assets/FreeFolio-filemode.png" width="48%" alt="File browsing mode with a document tab and floating outline on the right"></a>
-  <a href="assets/FreeFolio-settings.png"><img src="assets/FreeFolio-settings.png" width="48%" alt="Settings page showing the live appearance preview, language, and sidebar position options"></a>
-</p>
+| Annotate a PDF | Browse documents outside your spaces |
+| --- | --- |
+| [<img src="assets/FreeFolio-pdf-review.en.png" width="100%" alt="Highlight and text annotation tools in the FreeFolio PDF reader">](assets/FreeFolio-pdf-review.en.png) | [<img src="assets/FreeFolio-filemode.en.png" width="100%" alt="A document and its outline in a FreeFolio file browsing tab">](assets/FreeFolio-filemode.en.png) |
+| Highlight text and add comments. | Open document tabs and use the outline to navigate. |
 
-[Workspace](assets/FreeFolio-home.png) · [Whiteboard](assets/FreeFolio-whiteboard.png) · [File browsing](assets/FreeFolio-filemode.png) · [Settings](assets/FreeFolio-settings.png)
+| Write and format notes | Choose how FreeFolio looks |
+| --- | --- |
+| [<img src="assets/FreeFolio-writing.en.png" width="100%" alt="A FreeFolio note with headings, lists, and a table">](assets/FreeFolio-writing.en.png) | [<img src="assets/FreeFolio-settings.en.png" width="100%" alt="The FreeFolio appearance preview, theme, language, and sidebar settings">](assets/FreeFolio-settings.en.png) |
+| Write with headings, lists, tables, and formulas. | Preview themes, languages, fonts, and sidebar positions. |
 
 ## About FreeFolio
 
-FreeFolio is a local-first desktop multi-function workbench. It puts office file viewing, note writing, whiteboards, and an AI assistant in one window.
-
-FreeFolio saves your notes, files, and whiteboards in folders on your computer. You can read, write, and draw without an internet connection.
+FreeFolio is a local-first desktop workspace for files, notes, whiteboards, and AI assistance. Keep your materials on your computer and read or write offline.
 
 ## What you can do
 
-### Office files and multiple formats
+### Drag a folder onto **+** to create a space
 
-FreeFolio opens common office files and reference files in one window. You do not need to switch between many apps.
+Start with an existing folder. FreeFolio adds it as a space without moving its files.
 
-- **Open office files directly.** Open Word, Excel, PowerPoint, WPS, OpenDocument, RTF, and OFD files. FreeFolio opens these files in read-only mode and does not change the original file. Select **Save as an Editable Markdown Copy** to create an editable note.
-- **Read and edit PDF pages.** Search text in a PDF, view **Thumbnails and Contents**, and switch between single-page and two-page views. Select **Edit PDF Pages** to rotate, delete, extract, split, merge, encrypt, or decrypt pages.
-- **Open more file types.** Open e-books, emails, mind maps, diagrams, and archives in read-only mode. You can also edit plain-text files directly.
+1. Find **+** in the space bar at the bottom of FreeFolio.
+2. Drag a folder from your computer onto **+**.
+3. FreeFolio creates a space named after the folder and shows its files.
 
-### Key features
+Drop the same folder again to switch to its existing space.
 
-- **Whiteboard AI image generation and creation.** Select **AI** on the **Whiteboard** toolbar to add text, image, and video nodes. After selecting a model and entering a prompt, select **Run** to generate an image. Connect sticky notes, images, or frames to edit images or create videos. Browse past results and select **Place on Whiteboard** to add them to your board.
-- **Write and format notes.** Add note properties, images, tables, task lists, math formulas, and diagrams. Select text to change its color and background. Use full-width pages or focus mode, and export to PDF, Word, HTML, or long images split into sections.
-- **Browse files anywhere.** Select **Open File** to open a supported document. Documents in a registered space open in that space; documents outside all spaces open in separate file browsing tabs. Save editable notes in place or select **Save as**. Select **Return to workspace** to restore your previous workspace, then press **Ctrl+Shift+B** to go back to the same tabs and reading position. Scroll the mouse wheel over the title bar to switch tabs.
-- **Organize spaces and find content fast.** Use separate spaces for work and personal files, or drag a folder onto **+** to add a space. Search across notes and PDFs, and use favorites, pins, bookmarks, **Outline**, and the document map to move quickly.
-- **Draw on whiteboards in split view.** Select **Whiteboard** to add sticky notes, shapes, and arrows. View notes and whiteboards side by side in up to four panes. Drag or pin dialogs, whiteboard panels, and viewer windows.
-- **Generate and process 3D models.** Generate models with TRELLIS.2, Pixal3D, or Hunyuan. Pixal3D and cloud Hunyuan support multiple input views. Import GLB, OBJ, or STL, then create a new OBJ with quad remeshing. The original model stays unchanged.
+### Organize notes, tasks, and reference files
+
+- Write notes and plain-text files. Add images, tables, task lists, math formulas, and diagrams.
+- Add properties such as status, date, and tags. Organize records in database tables, boards, calendars, and timelines.
+- Search notes and PDF content. Find information with favorites, pins, outlines, and bookmarks.
+- Export to PDF, Word, HTML, and long images, or back up a space.
+
+### Open office files and PDFs
+
+- Read Word, Excel, PowerPoint, WPS, OpenDocument, RTF, and OFD files. Office files open as read-only documents.
+- To edit office file content, save an editable Markdown copy.
+- Search a PDF and view its thumbnails and contents. Highlight, underline, mark, draw, or add text, then save your annotations to the PDF.
+- Rotate, move, and remove PDF pages. Split, merge, and extract pages, or add and remove a password.
+- Browse e-books, emails, mind maps, diagrams, and archives in read-only mode.
+
+### Use whiteboards and AI
+
+- Add sticky notes, pictures, and shapes to a whiteboard. Connect them to organize ideas.
+- Add AI text, image, and video nodes. Select an available model or service to generate images, edit pictures, or make videos.
+- Ask OneBot about notes and PDFs in the current space, with references to the source passages.
+- Compare a note with a whiteboard in split view, or read multiple documents side by side.
+
+### Create and inspect 3D models
+
+- Connect prompts, pictures, and existing models on a whiteboard to generate 3D models with available services such as TRELLIS.2, Pixal3D, and Hunyuan.
+- Import GLB, OBJ, and STL files. Rotate a model and inspect it on a whiteboard.
+- Use quad remeshing to create a new OBJ while keeping the input model unchanged.
+- Three.js, Sculta, and some local models are optional. Check their download and hardware requirements in **Settings → Optional resources**.
 
 ## Download and start
 
-### Install FreeFolio
+### Install
 
 1. Open the [latest FreeFolio download page](https://github.com/OUBIGFA/FreeFolio/releases/latest).
-2. On Windows x64, download the installer whose name ends in `-Setup.exe`.
-3. Open the downloaded file.
-4. Follow the instructions on the screen to install FreeFolio.
+2. On Windows x64, download the installer that ends in **-Setup.exe**.
+3. Open the installer and follow the instructions on the screen.
 
 ### Get started
 
-Open FreeFolio.
-
-1. To create a note, select **+** above the file list.
-2. To create a space, select **+** in the space bar, or drag a folder onto **+**.
-3. To open a document in a space, select its name in the file list.
-4. To open a file outside a space, select **Open File**.
-5. Select **Return to workspace** or **Close Document** when you finish.
+1. **Add a folder:** Drag a folder onto **+** in the space bar at the bottom of FreeFolio.
+2. **Create a note:** Select **+** above the file list.
+3. **Open a note in your space:** Select the note in the file list.
+4. **Open a document outside your space:** Select **Open File** to use a file browsing tab.
+5. **Return to your workspace:** Select **Return to workspace**. Press **Ctrl+Shift+B** to reopen your file browsing tabs.
 
 FreeFolio saves notes automatically by default. If you turn off **Settings → Writing → Autosave**, save your changes manually.
 
 ## Options
 
-- **Use OneBot and AI image generation.** Add your AI service (including image or video services) or sign in with your ChatGPT account in **Settings → OneBot**. Ask OneBot questions about notes and PDFs in the current space with cited sources, or generate and edit images and videos directly on the whiteboard.
-- **Sync notes across computers.** Connect GitHub in **Settings → GitHub Sync**, or connect WebDAV and S3 in **Settings → Cloud Sync**. Enable cloud content encryption if needed. One space can use all three services. Sync stays off by default, handles only selected spaces, and does not start when enabled.
-- **Customize appearance and writing.** Change the theme, font, line spacing, page width, sidebar position, typewriter scrolling, and focus mode in **Settings → Appearance** and **Settings → Writing**.
-- **Install whiteboard fonts.** Select **Download and Install** in **Settings → Appearance → Whiteboard fonts**, or open the download panel from whiteboard text properties. Fonts install for your current system user and work in other apps. Apps that are already open may need a restart.
-- **Transcribe audio.** Open **Common actions → Audio transcription** and choose a downloaded local model or a OneBot online model. Review and edit the result before inserting it into a note. Local transcription needs no ComfyUI; online transcription sends audio to the service and may incur charges.
-- **Back up a space.** Open **Common actions → Workspace backup and restore** to create a backup, with an optional password. Restore creates a new folder and leaves the original space unchanged. Backups exclude app settings and attachments referenced from outside the space.
-
-### Quick tips
-
-- **Drag a folder to create a space.** Drag any folder from your computer directly onto **+** in the bottom space bar to create a new space right away.
-- **Select whiteboard items to generate images.** Select sticky notes, images, or frames on the **Whiteboard**, then click **AI Image**, **AI Text**, or **AI Video** above the selection to create and connect a node automatically.
-- **Turn read-only office files into notes.** While viewing a Word, Excel, or PowerPoint file, select **Save as an Editable Markdown Copy** to annotate and edit without changing the original file.
-- **Open a file without adding a space.** Select **Open File** and choose a document outside all spaces to open a separate tab. Select **Return to workspace** when done. Documents in a registered space open directly in that space.
-- **Drop files into OneBot for edits.** Drag a file or image into OneBot to request text edits, and preview the changes before applying them.
+- **Connect an AI service:** Add a service or sign in to ChatGPT in **Settings → OneBot**. Cloud AI needs an internet connection and may cost money. Some local models and whiteboard tools require separate downloads.
+- **Sync a space:** Connect a service in **Settings → GitHub Sync** or **Settings → Cloud Sync**, then select the space. Sync is off by default and does not start when enabled.
+- **Change the appearance:** Set the theme, font, font size, line spacing, page width, and sidebar position in **Settings → Appearance** and **Settings → Writing**.
+- **Install whiteboard fonts:** Download and install fonts in **Settings → Appearance → Whiteboard fonts**. Installed fonts are also available to other apps for your system user.
+- **Transcribe audio:** Open **Common actions → Audio transcription** and select a downloaded local model or OneBot online model. Online transcription sends audio to the service and may cost money.
+- **Back up a space:** Open **Common actions → Workspace backup and restore**. Restore creates a new folder and does not replace the original space.
 
 ## Notes
 
-- **Offline and online use.** FreeFolio stores your notes and files on your computer, so reading, writing, and whiteboards work offline. Cloud AI, cloud sync, update checks, and model or font downloads require an internet connection.
-- **Opt-in sync and read-only files.** Cloud sync stays off until you turn it on for selected spaces. FreeFolio opens office files, e-books, and archives in read-only mode and does not modify the original file.
-- **Recent documents and automatic backups.** **Settings → General → Show recent documents** stays off by default. When enabled, it shows up to six recent files from the current space. Automatic backups also stay off by default and need FreeFolio to remain running.
-- **3D requirements.** Download local models and the remeshing tool as needed. Local 3D generation needs compatible ComfyUI, hardware, and compliance with each model's license. Windows previews use GPU acceleration when available and otherwise use the CPU. Previews support static meshes, without full material effects or animation. Remeshing discards the original UV coordinates, materials, and textures. Cloud generation may incur charges.
-- **Whiteboard font changes.** The installer excludes whiteboard fonts; missing fonts fall back to system fonts. Previously downloaded fonts need a manual install action. FreeFolio does not install old cached fonts automatically. Formula fonts are unchanged.
-- **Updates.** On Windows, open **Settings → Update**. Select **Check for Updates**. When an update is available, select **Download and Install**. If the installer has already downloaded, select **Install and Restart**. On other platforms, builds without a signed update feed link to the download page.
+- You do not need an internet connection to read, write, or use a whiteboard. Cloud AI, sync, update checks, and resource downloads need an internet connection.
+- Office files open in read-only mode. Changes you make to an editable Markdown copy do not change the original office file.
+- Connect a sync service and select a space before syncing. Check which space you selected before enabling sync.
+- The installer does not include whiteboard fonts or some models. Download these from the optional resources page when you need them.
+- Some 3D models need compatible ComfyUI and hardware. Quad remeshing saves a new OBJ and keeps the input model unchanged.
+- Online AI and cloud generation may cost money. Review your service's pricing before you send a request.
+- Space backups include saved files from the selected space. They exclude app settings and attachments stored outside that space.
 
 ## Sources and license
 
-FreeFolio uses ArcMD as its base and follows the MIT License.
+FreeFolio builds on [ArcMD](https://github.com/Ciao1019/ArcMD) and uses the MIT License. See [third-party credits](third_party/README.md).
 
-[ArcMD](https://github.com/Ciao1019/ArcMD) · [MIT License](LICENSE) · [Third-party credits](third_party/README.md)
+[MIT License](LICENSE)

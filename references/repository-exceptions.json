@@ -9,6 +9,54 @@
       "sha256": "a357a388a66eb7b039d888c8f44e3de1fd23c1e82f4ad19d89f48f080340e9b2"
     },
     {
+      "path": "assets/FreeFolio-database.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing reading and travel records in an English database table",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 124438,
+      "sha256": "4a429f58ae57aca7c8da81d9dc579df8bcab79b302ad7c1e8dd120aa89b617bb"
+    },
+    {
+      "path": "assets/FreeFolio-database.png",
+      "reason": "README preview of the current FreeFolio native UI showing reading and travel records in a database table",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 123548,
+      "sha256": "76ac841c1c5ae8140afc9906b6f2008f9473d9f8b6bd3b1abdf58cdcc0dc8fda"
+    },
+    {
+      "path": "assets/FreeFolio-filemode.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing English document in file browsing mode with its outline",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 69690,
+      "sha256": "2f0b79670a173a9c30f61af084983985f4b93d0de6c23acf4a0a4e290af54830"
+    },
+    {
+      "path": "assets/FreeFolio-filemode.png",
+      "reason": "README preview of the current FreeFolio native UI showing file browsing mode with a multi-section document and outline",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 87421,
+      "sha256": "51ae08e2c77707fac67bc7d7ca3bf90a422df5ac6b6ca834b42e500b55314c7f"
+    },
+    {
+      "path": "assets/FreeFolio-home.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing English note editor, note list, and space folders",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 83098,
+      "sha256": "f27978d0be69fe73dbe7204596510df96075e4f812d8535381b35fc08d60591d"
+    },
+    {
+      "path": "assets/FreeFolio-home.png",
+      "reason": "README preview of the current FreeFolio native UI showing main workspace with a note editor, note list, and space folders",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 88443,
+      "sha256": "c0978b6342137eaf6eb14140f3b92077b3316c2862937e7d81098495398946b4"
+    },
+    {
       "path": "assets/FreeFolio-logo.png",
       "reason": "Maintainer-supplied branding logo copied from dist/FreeFolio-logo.png",
       "source": "Maintainer-supplied (OUBIGFA/FreeFolio)",
@@ -17,36 +65,84 @@
       "sha256": "77603f1cf7dc46f74d4fe6f231aa0b3bc6bae45dbfb141c51641814752c85fad"
     },
     {
-      "path": "assets/FreeFolio-home.png",
-      "reason": "README preview of the FreeFolio main workspace with note editor, OneBot assistant, and space sidebar",
+      "path": "assets/FreeFolio-pdf-review.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing English PDF highlight and text annotation controls",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 181651,
-      "sha256": "f3f9349b4817be4e6e704a3d67c4f07a0d544b89eaa0cda0531aae82cd1f0cba"
+      "bytes": 76293,
+      "sha256": "5f5f9b67af1c96aec069c8289aeee7295fda7b12bf535478bc91759b90306184"
     },
     {
-      "path": "assets/FreeFolio-filemode.png",
-      "reason": "README preview of FreeFolio file browsing mode with document tabs and outline",
+      "path": "assets/FreeFolio-pdf-review.png",
+      "reason": "README preview of the current FreeFolio native UI showing PDF text highlight and text annotation controls",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 192847,
-      "sha256": "ba7ebe41eabe00b346c26469ca3a2a31a637a8fb0f6102de1ba19d0921b071e1"
+      "bytes": 74371,
+      "sha256": "e1d42ffd7f8282c76677a7b71c7625807e397d5361bf3413ec330c901fb6c573"
     },
     {
-      "path": "assets/FreeFolio-whiteboard.png",
-      "reason": "README preview of FreeFolio whiteboard AI nodes linking a text node to image generation nodes",
+      "path": "assets/FreeFolio-settings.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing English appearance preview, theme, language, and sidebar settings",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 482903,
-      "sha256": "93f67327b61a2ad11b4e37e66cfdf4b64ce54d12b2248dbf7602ae862d99a435"
+      "bytes": 84888,
+      "sha256": "3612a5201925b4cd4d60fd35cfc5f7fce6b0090eb9c5145222f99f7827214a84"
     },
     {
       "path": "assets/FreeFolio-settings.png",
-      "reason": "README preview of the FreeFolio appearance settings",
-      "source": "FreeFolio native UI with original sample content (OUBIGFA/FreeFolio)",
+      "reason": "README preview of the current FreeFolio native UI showing appearance preview, theme, language, and sidebar settings",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 72449,
-      "sha256": "95f3bd742b05542adddfa85cb661b6f725dd7d5daf1c005307b9e386aaa53c7e"
+      "bytes": 86346,
+      "sha256": "7f5f5958814c07a7e7d14642868ce12a0cc7730450a5b948ea0268e114b121a3"
+    },
+    {
+      "path": "assets/FreeFolio-space-create.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing space created by dropping a folder onto the English space bar plus button",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 73913,
+      "sha256": "354b433f753723f2925a5f418dc75c55daa2c69b3cd3f620c944ad2cecf5037e"
+    },
+    {
+      "path": "assets/FreeFolio-space-create.png",
+      "reason": "README preview of the current FreeFolio native UI showing space created by dropping an existing folder onto the space bar plus button",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 79233,
+      "sha256": "1873632659fd7a9012c3c992c8323ce8e42bb38c72dec8055043ec0150300dd5"
+    },
+    {
+      "path": "assets/FreeFolio-whiteboard.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing whiteboard AI prompt and image generation nodes in English",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 131216,
+      "sha256": "a39dea6305d527dae714792cfdc11c5bbc3e536c958f40a0ceed15dc0860377c"
+    },
+    {
+      "path": "assets/FreeFolio-whiteboard.png",
+      "reason": "README preview of the current FreeFolio native UI showing whiteboard AI prompt and image generation nodes",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 131925,
+      "sha256": "988f96a420d6a13b181700342f9bbb46d2b87b092687ad91a14ce6148f467110"
+    },
+    {
+      "path": "assets/FreeFolio-writing.en.png",
+      "reason": "README preview of the current FreeFolio native UI showing English note with headings, lists, and a table",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 93438,
+      "sha256": "ab14018d4a73b6499cc1a3cf735716bc115446f4e5bfd0a7800e6dcbe666c88b"
+    },
+    {
+      "path": "assets/FreeFolio-writing.png",
+      "reason": "README preview of the current FreeFolio native UI showing note writing with headings, a task list, a table, and a code block",
+      "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
+      "license": "MIT",
+      "bytes": 103126,
+      "sha256": "f8d7974e121b4eddfde3fb24ac38d0a78bea0575b6d0705c74fd8d5f967cbd9c"
     },
     {
       "path": "resources/icon.icns",
