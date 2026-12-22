@@ -400,6 +400,7 @@ func AINodeOf(e *Element) *AINode {
 	if n.Role == AIThree3D {
 		migrateLegacySculta(data[AINamespace], &n)
 	}
+	migrateLegacyLocalModelScript(&n)
 	if (n.Role == AIImageInput) != (e.Kind == KindImage) {
 		return nil
 	}
@@ -426,6 +427,14 @@ func migrateLegacySculta(raw json.RawMessage, n *AINode) {
 	if n.Connection == "local-threejs" {
 		n.Connection = ""
 		n.Model = ""
+	}
+}
+
+// migrateLegacyLocalModelScript clears the removed script-only connections so
+// saved Three.js and Bob nodes keep their scripts and prompt for a provider.
+func migrateLegacyLocalModelScript(n *AINode) {
+	if n.Connection == "local-threejs" || n.Connection == "local-bob" {
+		n.Connection, n.Model = "", ""
 	}
 }
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"image"
 	"os"
 	"path/filepath"
@@ -13,7 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestBoardAIRunHistoryStorePersistsAndAutoPrunesAfterOneMonth(t *testing.T) {
+func TestBoardAIRunHistoryStorePersistsLatestTwenty(t *testing.T) {
 	dir := t.TempDir()
 	storePath := filepath.Join(dir, "board-ai-runs.json")
 	now := time.Date(2026, 12, 21, 18, 0, 0, 0, time.Local)
@@ -21,59 +22,30 @@ func TestBoardAIRunHistoryStorePersistsAndAutoPrunesAfterOneMonth(t *testing.T) 
 	store := newBoardAIRunHistoryStore(storePath)
 	store.now = func() time.Time { return now }
 
-	records := []editor.BoardAIRunRecord{
-		{
-			RunNumber: 1,
-			StartedAt: now.AddDate(0, -1, -1),
-			EndedAt:   now.AddDate(0, -1, -1).Add(2 * time.Second),
-			Steps:     []editor.BoardAIRunStepRecord{{NodeID: "old", Title: "超期任务", Status: "done", Output: "expired"}},
-		},
-		{
-			RunNumber: 2,
-			StartedAt: now.AddDate(0, 0, -20),
-			EndedAt:   now.AddDate(0, 0, -20).Add(4 * time.Second),
-			Steps:     []editor.BoardAIRunStepRecord{{NodeID: "keep", Title: "二十天前任务", Status: "done", Output: "kept"}},
-		},
-		{
-			RunNumber: 3,
-			StartedAt: now.Add(-2 * time.Hour),
-			EndedAt:   now.Add(-2 * time.Hour).Add(3 * time.Second),
-			Steps:     []editor.BoardAIRunStepRecord{{NodeID: "fresh", Title: "两小时前任务", Status: "done", Output: "fresh"}},
-		},
+	records := make([]editor.BoardAIRunRecord, 0, 25)
+	for i := 1; i <= 25; i++ {
+		records = append(records, editor.BoardAIRunRecord{
+			RunNumber: i,
+			StartedAt: now.AddDate(0, -2, i),
+			EndedAt:   now.AddDate(0, -2, i).Add(2 * time.Second),
+			Steps:     []editor.BoardAIRunStepRecord{{NodeID: fmt.Sprintf("n%d", i), Title: fmt.Sprintf("任务 %d", i), Status: "done", Output: fmt.Sprintf("out %d", i)}},
+		})
 	}
 	store.Save("board-a", records)
 
-	// Reloading from disk keeps only entries within 1 month.
+	// Reloading from disk keeps only the latest 20 entries regardless of age.
 	reloaded := newBoardAIRunHistoryStore(storePath)
 	reloaded.now = func() time.Time { return now }
 	got := reloaded.Load("board-a")
-	if len(got) != 2 || got[0].RunNumber != 2 || got[1].RunNumber != 3 {
-		t.Fatalf("unexpected persisted records: %+v", got)
-	}
-
-	// 15 days later: run #2 is now > 1 month old and must be auto-cleared on load
-	// and purged from disk, while run #3 stays.
-	later := now.AddDate(0, 0, 15)
-	reloadedLater := newBoardAIRunHistoryStore(storePath)
-	reloadedLater.now = func() time.Time { return later }
-	gotLater := reloadedLater.Load("board-a")
-	if len(gotLater) != 1 || gotLater[0].RunNumber != 3 {
-		t.Fatalf("expected run #2 pruned after 1 month, got %+v", gotLater)
+	if len(got) != 20 || got[0].RunNumber != 6 || got[19].RunNumber != 25 {
+		t.Fatalf("expected latest 20 records (6..25), got len=%d", len(got))
 	}
 	raw, err := os.ReadFile(storePath)
 	if err != nil {
 		t.Fatalf("read pruned store file: %v", err)
 	}
-	if strings.Contains(string(raw), "二十天前任务") || !strings.Contains(string(raw), "两小时前任务") {
-		t.Fatalf("disk store did not purge expired entry: %s", raw)
-	}
-
-	// Another 25 days later: run #3 is also > 1 month old and cleared completely.
-	muchLater := later.AddDate(0, 0, 25)
-	reloadedEmpty := newBoardAIRunHistoryStore(storePath)
-	reloadedEmpty.now = func() time.Time { return muchLater }
-	if gotEmpty := reloadedEmpty.Load("board-a"); len(gotEmpty) != 0 {
-		t.Fatalf("expected all history cleared after 1 month, got %+v", gotEmpty)
+	if strings.Contains(string(raw), `"任务 1"`) || !strings.Contains(string(raw), `"任务 25"`) {
+		t.Fatalf("disk store did not keep latest 20 entries: %s", raw)
 	}
 }
 

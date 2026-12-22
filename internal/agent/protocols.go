@@ -520,7 +520,10 @@ func readJSONLines(r io.Reader, consume func(map[string]any) error) error {
 			return err
 		}
 	}
-	return sc.Err()
+	if err := sc.Err(); err != nil {
+		return fmt.Errorf("%w: %v", ErrStreamCut, err)
+	}
+	return nil
 }
 
 // readSSE supports multi-line data frames, ignores comments and does not treat
@@ -555,7 +558,7 @@ func readSSE(r io.Reader, consume func(map[string]any) error) error {
 		}
 	}
 	if err := sc.Err(); err != nil {
-		return err
+		return fmt.Errorf("%w: %v", ErrStreamCut, err)
 	}
 	err := flush()
 	var syntax *json.SyntaxError

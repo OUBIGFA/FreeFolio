@@ -68,7 +68,7 @@ const (
 )
 
 const (
-	maxBoardAIRunTraces  = 200
+	maxBoardAIRunTraces  = 20
 	maxVisiblePillTraces = 4
 	runPillSingleHeight  = float32(36)
 	runPillHeaderHeight  = float32(30)
@@ -123,11 +123,6 @@ type BoardAIRunLogRecord struct {
 	Message string    `json:"message"`
 }
 
-// BoardAIRunRetentionCutoff returns the timestamp one calendar month before now.
-func BoardAIRunRetentionCutoff(now time.Time) time.Time {
-	return now.AddDate(0, -1, 0)
-}
-
 func recordTimestamp(startedAt, endedAt time.Time) time.Time {
 	if !endedAt.IsZero() {
 		return endedAt
@@ -135,27 +130,15 @@ func recordTimestamp(startedAt, endedAt time.Time) time.Time {
 	return startedAt
 }
 
-// PruneBoardAIRunRecords drops completed records older than one calendar month.
-func PruneBoardAIRunRecords(records []BoardAIRunRecord, now time.Time) ([]BoardAIRunRecord, bool) {
+// PruneBoardAIRunRecords keeps only the latest maxBoardAIRunTraces (20) completed records.
+func PruneBoardAIRunRecords(records []BoardAIRunRecord, _ time.Time) ([]BoardAIRunRecord, bool) {
 	if len(records) == 0 {
 		return nil, false
 	}
-	cutoff := BoardAIRunRetentionCutoff(now)
-	kept := make([]BoardAIRunRecord, 0, len(records))
-	changed := false
-	for _, rec := range records {
-		ts := recordTimestamp(rec.StartedAt, rec.EndedAt)
-		if !ts.IsZero() && ts.Before(cutoff) {
-			changed = true
-			continue
-		}
-		kept = append(kept, rec)
+	if len(records) > maxBoardAIRunTraces {
+		return slices.Clone(records[len(records)-maxBoardAIRunTraces:]), true
 	}
-	if len(kept) > maxBoardAIRunTraces {
-		kept = kept[len(kept)-maxBoardAIRunTraces:]
-		changed = true
-	}
-	return kept, changed
+	return slices.Clone(records), false
 }
 
 func traceToRecord(tr *boardAIRunTrace) BoardAIRunRecord {
@@ -298,7 +281,7 @@ func (b *Board) LoadRunHistory(records []BoardAIRunRecord, now time.Time) {
 	}
 }
 
-// ExportRunHistory returns all completed, non-expired run records for this board.
+// ExportRunHistory returns the latest completed run records for this board.
 func (b *Board) ExportRunHistory(now time.Time) []BoardAIRunRecord {
 	s := b.aiState()
 	s.pruneExpiredRunTraces(now)
@@ -329,27 +312,11 @@ func (b *Board) persistRunHistory(o BoardOptions, now time.Time) {
 	o.AI.SaveRunHistory(b.ExportRunHistory(now))
 }
 
-func (s *boardAIState) pruneExpiredRunTraces(now time.Time) bool {
-	if len(s.runTraces) == 0 {
+func (s *boardAIState) pruneExpiredRunTraces(_ time.Time) bool {
+	if len(s.runTraces) <= maxBoardAIRunTraces {
 		return false
 	}
-	cutoff := BoardAIRunRetentionCutoff(now)
-	kept := s.runTraces[:0]
-	changed := false
-	for _, item := range s.runTraces {
-		if !item.Running {
-			ts := recordTimestamp(item.StartedAt, item.EndedAt)
-			if !ts.IsZero() && ts.Before(cutoff) {
-				changed = true
-				continue
-			}
-		}
-		kept = append(kept, item)
-	}
-	if !changed {
-		return false
-	}
-	s.runTraces = kept
+	s.runTraces = s.runTraces[len(s.runTraces)-maxBoardAIRunTraces:]
 	if len(s.runTraces) == 0 {
 		s.runTrace = nil
 		s.runSelectedSeq = 0
@@ -1261,7 +1228,7 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions, winW, winH, bottom fl
 						Height(24).Padding(0, 8).Gap(4).Radius(6).AlignItems(ui.Center).Shrink(0).
 						Cursor(ui.CursorPointer).Focusable().Role(ui.RoleMenuButton).
 						Label(i18n.T("更多运行历史")).
-						Tooltip(i18n.T("查看更早的运行记录，历史保留 1 个月"))
+						Tooltip(i18n.T("查看更早的运行记录，历史保留最新 20 个任务"))
 					moreInk := st.muted
 					moreWeight := 500
 					if selectedInOverflow {
@@ -1289,7 +1256,7 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions, winW, winH, bottom fl
 							}
 						}
 						m.Separator()
-						m.Item(i18n.T("历史保留 1 个月")).Disabled(true)
+						m.Item(i18n.T("历史保留最新 20 个任务")).Disabled(true)
 					}, ui.PopoverMenuButtonOptions{
 						At:   ui.AnchorBottomEnd,
 						Self: ui.AnchorTopEnd,
@@ -1298,7 +1265,7 @@ func (b *Board) aiRunDrawer(c *ui.Context, o BoardOptions, winW, winH, bottom fl
 						},
 					})
 				} else if showRetention {
-					ui.Text(c, i18n.T("历史保留 1 个月")).FontSize(11).TextColor(st.muted).AlignSelf(ui.Center).NoWrap().Shrink(0)
+					ui.Text(c, i18n.T("历史保留最新 20 个任务")).FontSize(11).TextColor(st.muted).AlignSelf(ui.Center).NoWrap().Shrink(0)
 				}
 			})
 			ui.Box(c.Key("runs-div-bottom")).Height(1).WidthPercent(100).Background(st.divider)
@@ -1525,7 +1492,7 @@ func splitRunHistoryRow(ordered []*boardAIRunTrace, selected *boardAIRunTrace, d
 		}
 		totalW += widths[idx]
 	}
-	retW, _ := ui.ShapeText(i18n.T("历史保留 1 个月"), ui.Font{Family: "system-ui", Size: 11}, 0).Size()
+	retW, _ := ui.ShapeText(i18n.T("历史保留最新 20 个任务"), ui.Font{Family: "system-ui", Size: 11}, 0).Size()
 	if totalW <= innerW {
 		return ordered, nil, totalW+chipGap+float32(math.Ceil(float64(retW)))+8 <= innerW
 	}

@@ -29,6 +29,7 @@ var resourceVersions sync.Map
 var activationLock sync.Mutex
 
 var legacyBobVersions = []installedVersion{
+	{Version: "1.0.2", PackFile: PackFile{RelPath: "bob-1.0.2-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.2/bob-linux-x86_64", SHA: "052839be3beac0a58e55f1e5ab971eaac10d49d6c1c9f2dffc4448f7409ce711", Size: 1105600}},
 	{Version: "1.0.1", PackFile: PackFile{RelPath: "bob-1.0.1-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.1/bob-linux-x86_64", SHA: "0fa36bc59cf6885620d5522a4987cd3e95e4d81547514da7076b2edf15b36123", Size: 1150624}},
 	{Version: "1.0", PackFile: PackFile{RelPath: "bob-1.0-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0/bob-linux-x86_64", SHA: "a965280424509ab4ab46292edb17ef8ce1f5d0b074f13e9233a7c71bbe4492c7", Size: 1121888}},
 	{Version: "0.1.10", PackFile: PackFile{RelPath: "bob-0.1.10-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.10/bob-linux-x86_64", SHA: "9eb178a38ede664475ca8f418aff7edff4cf656fd2012c720fd19670e1b212fb", Size: 1109488}},
@@ -37,6 +38,13 @@ var legacyBobVersions = []installedVersion{
 
 var legacyThreeVersions = []installedVersion{
 	{Version: "0.187.0", PackFile: PackFile{RelPath: "three-0.187.0.tgz", URL: "https://registry.npmjs.org/three/-/three-0.187.0.tgz", SHA: "ff540832ded0cfe919764d24a3d88f3e2a05f23303f876423e4f893841e90728", Size: 4795351}},
+}
+
+var legacyOpenClareVersions = []installedVersion{
+	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-linux-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-linux-x64.tar.gz", SHA: "c59fa23def688a10f243df4e1cb656add096ddee1b177700f36fe1014dcb9478", Size: 2296260}},
+	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-macos-arm64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-macos-arm64.tar.gz", SHA: "e4bc3ad1cf1f14d103b5b5dcd460463d226afe9695d619b120656aa8b7e21a63", Size: 1750368}},
+	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-macos-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-macos-x64.tar.gz", SHA: "77071cf7f01e5132afcc296e071b9f02e8b40f5fb58867f1bc14bd20b3d94685", Size: 2176035}},
+	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-windows-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-windows-x64.tar.gz", SHA: "7434e007d02300eb8797a810bedffc2eeed324a1517fc820b46a93b1a554ec86", Size: 2313067}},
 }
 
 func versionsPath(root, config string) string {
@@ -95,6 +103,19 @@ func LoadVersions(root, config string) error {
 		if _, found := versions[library.versionKey()]; !found {
 			if _, err := os.Lstat(filepath.Join(root, library.RelPath)); os.IsNotExist(err) {
 				for _, legacy := range legacyThreeVersions {
+					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
+						versions[library.versionKey()] = legacy
+						break
+					}
+				}
+			}
+		}
+	}
+	if pack, ok := OpenClarePack(); ok && len(pack.Files) > 0 {
+		library := pack.Files[0]
+		if _, found := versions[library.versionKey()]; !found {
+			if _, err := os.Lstat(filepath.Join(root, library.RelPath)); os.IsNotExist(err) {
+				for _, legacy := range legacyOpenClareVersions {
 					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
 						versions[library.versionKey()] = legacy
 						break

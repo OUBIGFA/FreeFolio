@@ -390,30 +390,27 @@ func TestBoardAIMultiRunStatusSwitchingAndIndependentStop(t *testing.T) {
 	}
 }
 
-func TestBoardAIRunHistoryOneMonthRetention(t *testing.T) {
+func TestBoardAIRunHistoryLatestTwentyRetention(t *testing.T) {
 	now := time.Date(2026, 12, 21, 18, 0, 0, 0, time.Local)
-	expired := BoardAIRunRecord{
-		RunNumber: 1,
-		StartedAt: now.AddDate(0, -1, -2),
-		EndedAt:   now.AddDate(0, -1, -2).Add(5 * time.Second),
-		Steps:     []BoardAIRunStepRecord{{NodeID: "n1", Title: "过期任务", Status: "done", Output: "old"}},
-	}
-	recent := BoardAIRunRecord{
-		RunNumber: 2,
-		StartedAt: now.AddDate(0, 0, -10),
-		EndedAt:   now.AddDate(0, 0, -10).Add(3 * time.Second),
-		Steps:     []BoardAIRunStepRecord{{NodeID: "n2", Title: "近十天任务", Status: "done", Output: "recent output"}},
+	records := make([]BoardAIRunRecord, 0, 25)
+	for i := 1; i <= 25; i++ {
+		records = append(records, BoardAIRunRecord{
+			RunNumber: i,
+			StartedAt: now.Add(time.Duration(i) * time.Minute),
+			EndedAt:   now.Add(time.Duration(i)*time.Minute + 3*time.Second),
+			Steps:     []BoardAIRunStepRecord{{NodeID: fmt.Sprintf("n%d", i), Title: fmt.Sprintf("任务 %d", i), Status: "done", Output: fmt.Sprintf("output %d", i)}},
+		})
 	}
 
 	board := NewBoard(nil)
 	defer board.Close()
-	board.LoadRunHistory([]BoardAIRunRecord{expired, recent}, now)
+	board.LoadRunHistory(records, now)
 
-	if len(board.ai.runTraces) != 1 || board.ai.runTraces[0].RunNumber != 2 {
-		t.Fatalf("expected only recent record kept, got %+v", board.ai.runTraces)
+	if len(board.ai.runTraces) != 20 || board.ai.runTraces[0].RunNumber != 6 || board.ai.runTraces[19].RunNumber != 25 {
+		t.Fatalf("expected latest 20 records (6..25) kept, got len=%d first=%d", len(board.ai.runTraces), board.ai.runTraces[0].RunNumber)
 	}
-	if board.ai.runSeq != 2 {
-		t.Fatalf("runSeq=%d, want 2", board.ai.runSeq)
+	if board.ai.runSeq != 25 {
+		t.Fatalf("runSeq=%d, want 25", board.ai.runSeq)
 	}
 	// Persisted history must not pop into the bottom-right live status bar on open.
 	if got := board.ai.visiblePillTraces(); len(got) != 0 {
@@ -425,12 +422,12 @@ func TestBoardAIRunHistoryOneMonthRetention(t *testing.T) {
 	options := (&fakeAI{}).options(t)
 	tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 960, 620)
 	tester.Frame()
-	if !tester.HasText("近十天任务") || !tester.HasText("recent output") {
+	if !tester.HasText("任务 25") || !tester.HasText("output 25") {
 		t.Fatalf("retained history not visible in drawer: %v", tester.Texts())
 	}
-	// Advancing past 1 month automatically clears the retained history.
-	if !board.ai.pruneExpiredRunTraces(now.AddDate(0, 1, 0)) || len(board.ai.runTraces) != 0 {
-		t.Fatalf("expected history auto-cleared after 1 month, remaining=%d", len(board.ai.runTraces))
+	// Advancing time does not drop records within the latest 20 limit.
+	if board.ai.pruneExpiredRunTraces(now.AddDate(0, 2, 0)) || len(board.ai.runTraces) != 20 {
+		t.Fatalf("expected latest 20 records retained regardless of age, remaining=%d", len(board.ai.runTraces))
 	}
 }
 

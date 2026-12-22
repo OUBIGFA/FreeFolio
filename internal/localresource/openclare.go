@@ -18,23 +18,25 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 )
 
+const openClareVersion = "0.46.1"
+
 func OpenClarePack() (ResourcePack, bool) {
 	var library PackFile
 	switch runtime.GOOS + "/" + runtime.GOARCH {
 	case "linux/amd64":
-		library = PackFile{RelPath: "openclare-capi-0.44.2-linux-x64.tar.gz", Size: 2296260, SHA: "c59fa23def688a10f243df4e1cb656add096ddee1b177700f36fe1014dcb9478"}
+		library = PackFile{RelPath: "openclare-capi-0.46.1-linux-x64.tar.gz", Size: 2348052, SHA: "973c770e8b0c93f07b67a6e80f9bbbf827ffa539934a1bc554ce48b59b071581"}
 	case "darwin/arm64":
-		library = PackFile{RelPath: "openclare-capi-0.44.2-macos-arm64.tar.gz", Size: 1750368, SHA: "e4bc3ad1cf1f14d103b5b5dcd460463d226afe9695d619b120656aa8b7e21a63"}
+		library = PackFile{RelPath: "openclare-capi-0.46.1-macos-arm64.tar.gz", Size: 1802694, SHA: "cd3111f3d9f1f813dca544834d5b6ffcf9d530bcd02bfcca0a4db4254cd9e38b"}
 	case "darwin/amd64":
-		library = PackFile{RelPath: "openclare-capi-0.44.2-macos-x64.tar.gz", Size: 2176035, SHA: "77071cf7f01e5132afcc296e071b9f02e8b40f5fb58867f1bc14bd20b3d94685"}
+		library = PackFile{RelPath: "openclare-capi-0.46.1-macos-x64.tar.gz", Size: 2227015, SHA: "aed725a1a25d27cd6d9b071754c38702a9476c71b79c874ef1ccb7eb41856520"}
 	case "windows/amd64":
-		library = PackFile{RelPath: "openclare-capi-0.44.2-windows-x64.tar.gz", Size: 2313067, SHA: "7434e007d02300eb8797a810bedffc2eeed324a1517fc820b46a93b1a554ec86"}
+		library = PackFile{RelPath: "openclare-capi-0.46.1-windows-x64.tar.gz", Size: 2376645, SHA: "4206d0f62ae8f2306cadd98cd6ef6c8b5c57a74fd0864bfda64b99a64db7398c"}
 	default:
 		return ResourcePack{}, false
 	}
-	library.URL = "https://github.com/marcgardent/openclare/releases/download/v0.44.2/" + library.RelPath
+	library.URL = "https://github.com/marcgardent/openclare/releases/download/v" + openClareVersion + "/" + library.RelPath
 	runner, _ := denoRuntime()
-	return ResourcePack{ID: "openclare", Name: "openclare", Kind: "openclare", License: "GPL-3.0-or-later", LicenseURL: "https://github.com/marcgardent/openclare/blob/v0.44.2/LICENSE", Files: []PackFile{library, runner}}, true
+	return ResourcePack{ID: "openclare", Name: "openclare " + openClareVersion, Kind: "openclare", License: "GPL-3.0-or-later", LicenseURL: "https://github.com/marcgardent/openclare/blob/v" + openClareVersion + "/LICENSE", Files: []PackFile{library, runner}}, true
 }
 
 func extractOpenClare(root, dir string, library PackFile) (string, error) {

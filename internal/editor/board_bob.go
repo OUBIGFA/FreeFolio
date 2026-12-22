@@ -40,7 +40,6 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 	narrow := width < 760
 	s := b.aiState()
 	three := n.Role == whiteboard.AIThree3D
-	local := localModelScript(n)
 	script := n.ModelScript()
 	setScript := func(value string) {
 		b.ai.buf.modelScript = value
@@ -82,40 +81,24 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 			})
 		}
 	}
-	if local {
-		if !short {
-			if three {
-				aiHintStrip(c, o.Theme, i18n.T("在本机执行脚本，使用 scene 添加物体，使用 input 读取上游模型"))
-			} else {
-				aiHintStrip(c, o.Theme, i18n.T("在本机执行下方 Bob 脚本，不调用对话模型"))
-			}
-		}
-	} else {
-		linked := b.aiPromptSource(n)
-		value, placeholder := &b.ai.buf.instruction, i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求")
-		if linked != "" {
-			value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
-		}
-		instrH := aiSettingsTextHeight(c, 84)
-		area := b.aiPanelTextArea(c, "bob-prompt", value, instrH, o.Theme).Radius(8).FontSize(12.5).Placeholder(placeholder).Disabled(disabled || linked != "").Label(i18n.T("建模说明"))
-		if s.focusInstruction && linked == "" && !disabled {
-			area.Focus()
-			s.focusInstruction = false
-		}
-		if area.Changed() {
-			b.setAINodeText(o, id, b.ai.buf.instruction)
-		}
+	linked := b.aiPromptSource(n)
+	value, placeholder := &b.ai.buf.instruction, i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求")
+	if linked != "" {
+		value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
+	}
+	instrH := aiSettingsTextHeight(c, 84)
+	area := b.aiPanelTextArea(c, "bob-prompt", value, instrH, o.Theme).Radius(8).FontSize(12.5).Placeholder(placeholder).Disabled(disabled || linked != "").Label(i18n.T("建模说明"))
+	if s.focusInstruction && linked == "" && !disabled {
+		area.Focus()
+		s.focusInstruction = false
+	}
+	if area.Changed() {
+		b.setAINodeText(o, id, b.ai.buf.instruction)
 	}
 	scriptH := aiSettingsTextHeight(c, 118)
-	if local {
-		scriptH = aiSettingsTextHeight(c, 180)
-	}
 	placeholder, label := i18n.T("Bob .pipe 脚本：AI 运行后自动写入，也可直接手改并重跑"), i18n.T("Bob 脚本")
 	if three {
 		placeholder, label = i18n.T("输入 JavaScript，或让 AI 根据建模说明生成脚本"), i18n.T("Three.js 脚本")
-		if local {
-			placeholder = i18n.T("输入 JavaScript，或插入示例后运行")
-		}
 	}
 	scriptArea := b.aiPanelTextArea(c, "model-script", &b.ai.buf.modelScript, scriptH, o.Theme).Radius(8).FontSize(12).Placeholder(placeholder).Disabled(disabled).Label(label)
 	if scriptArea.Changed() {
@@ -152,13 +135,13 @@ func (b *Board) aiBobFields(c *ui.Context, o BoardOptions, id string, n *whitebo
 				})
 			}
 		})
-		aiParamNumber(c, "bob-max-steps", "最大迭代轮数", float64(v.MaxSteps), 1, 12, 1, disabled || n.Connection == "local-bob", func(x float64) {
+		aiParamNumber(c, "bob-max-steps", "最大迭代轮数", float64(v.MaxSteps), 1, 12, 1, disabled, func(x float64) {
 			set(func(p *model3d.BobOptions) { p.MaxSteps = int(x) })
 		})
-		if val, changed := aiSwitchRow(c, o.Theme, "bob-visual-review", "视觉自检预览", v.VisualReview, disabled || n.Connection == "local-bob"); changed {
+		if val, changed := aiSwitchRow(c, o.Theme, "bob-visual-review", "视觉自检预览", v.VisualReview, disabled); changed {
 			set(func(p *model3d.BobOptions) { p.VisualReview = &val })
 		}
-		if val, changed := aiSwitchRow(c, o.Theme, "bob-iterative", "基于已有脚本增量修改", v.IterativeEdit, disabled || n.Connection == "local-bob"); changed {
+		if val, changed := aiSwitchRow(c, o.Theme, "bob-iterative", "基于已有脚本增量修改", v.IterativeEdit, disabled); changed {
 			set(func(p *model3d.BobOptions) { p.IterativeEdit = &val })
 		}
 		_, height := c.Size()

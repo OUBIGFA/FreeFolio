@@ -345,7 +345,18 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 				res.Partial = partial
 			}
 			if ctx.Err() == nil {
-				if a.MaxContinuations > 0 && continuations < a.MaxContinuations && errors.Is(err, ErrIncomplete) && resp.FinishReason == "length" && len(resp.Message.Calls) == 0 && strings.TrimSpace(resp.Message.Text) != "" {
+				lengthCut := errors.Is(err, ErrIncomplete) && resp.FinishReason == "length"
+				streamCut := errors.Is(err, ErrStreamCut)
+				if a.MaxContinuations > 0 && continuations < a.MaxContinuations && (lengthCut || streamCut) && len(resp.Message.Calls) == 0 && strings.TrimSpace(resp.Message.Text) != "" {
+					if streamCut {
+						send(Event{Kind: Retrying, Text: err.Error()})
+						if werr := a.waitRetry(ctx, continuations, 500*time.Millisecond); werr != nil {
+							res.History = active
+							res.Replaced = replaced
+							res.LastContextTokens = lastContextTokens
+							return res, werr
+						}
+					}
 					prunedPending = false
 					overflowCompacted = false
 					res.Usage.Input += resp.Usage.Input
@@ -361,7 +372,11 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 					active = append(active, msg)
 					res.Added = append(res.Added, msg)
 					send(Event{Kind: StepDone, Message: msg, Usage: resp.Usage, FinishReason: resp.FinishReason})
-					contMsg := Message{Role: User, Text: "Your previous response stopped at the output token limit. Continue immediately from the exact point where you stopped without repeating anything already written."}
+					contPrompt := "Your previous response stopped at the output token limit. Continue immediately from the exact point where you stopped without repeating anything already written."
+					if streamCut {
+						contPrompt = "Your previous response stream disconnected before completion. Continue immediately from the exact point where you stopped without repeating anything already written."
+					}
+					contMsg := Message{Role: User, Text: contPrompt}
 					active = append(active, contMsg)
 					res.Added = append(res.Added, contMsg)
 					if resp.Usage.Input > 0 {
@@ -605,6 +620,7 @@ func truncateUTF8(s string, maxBytes int) string {
 func (a *Agent) complete(ctx context.Context, req Request, send func(Event)) (Response, error) {
 	for attempt := 0; ; attempt++ {
 		streamed := false
+		streamedText := false
 		var partialText, partialReasoning strings.Builder
 		resp, err := a.Provider.Complete(ctx, req, func(d Delta) {
 			if d.Reasoning != "" {
@@ -614,6 +630,7 @@ func (a *Agent) complete(ctx context.Context, req Request, send func(Event)) (Re
 			}
 			if d.Text != "" {
 				streamed = true
+				streamedText = true
 				partialText.WriteString(d.Text)
 				send(Event{Kind: TextDelta, Text: d.Text})
 			}
@@ -630,7 +647,8 @@ func (a *Agent) complete(ctx context.Context, req Request, send func(Event)) (Re
 		if ctx.Err() != nil {
 			return resp, ctx.Err()
 		}
-		if streamed || attempt >= a.Retries || !Retryable(err) {
+		canRetryStreamCut := errors.Is(err, ErrStreamCut) && !streamedText
+		if (streamed && !canRetryStreamCut) || attempt >= a.Retries || !Retryable(err) {
 			return resp, err
 		}
 		send(Event{Kind: Retrying, Text: err.Error()})

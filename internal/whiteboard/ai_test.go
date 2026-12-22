@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -303,5 +304,47 @@ func TestLegacyThreeScultaNodeMigratesToDedicatedScultaRole(t *testing.T) {
 	}
 	if node.Kind() != "3d" || AIOutputType(node.Role) != AIType3D {
 		t.Fatalf("unexpected sculta kind/output: %s / %s", node.Kind(), AIOutputType(node.Role))
+	}
+}
+
+func TestLegacyLocalModelScriptConnectionsClearWhilePreservingPromptAndScript(t *testing.T) {
+	for _, tc := range []struct {
+		role     AIRole
+		conn     string
+		model    string
+		params   string
+		scriptOf func(*AINode) string
+	}{
+		{
+			role:   AIThree3D,
+			conn:   "local-threejs",
+			model:  "threejs",
+			params: `{"three":{"script":"scene.add(new THREE.Mesh())"}}`,
+			scriptOf: func(n *AINode) string {
+				return n.Params.Three.Script
+			},
+		},
+		{
+			role:   AIBob3D,
+			conn:   "local-bob",
+			model:  "bob-script",
+			params: `{"bob":{"script":"part = box(1, 1, 1)"}}`,
+			scriptOf: func(n *AINode) string {
+				return n.Params.Bob.Script
+			},
+		},
+	} {
+		e := NewElement(KindRectangle, 0, 0, 380, 528)
+		e.CustomData = []byte(fmt.Sprintf(`{"freefolioAI":{"v":1,"role":%q,"connection":%q,"model":%q,"instruction":"keep prompt","params":%s}}`, tc.role, tc.conn, tc.model, tc.params))
+		node := AINodeOf(e)
+		if node == nil || node.Role != tc.role {
+			t.Fatalf("%s: node lost: %+v", tc.role, node)
+		}
+		if node.Connection != "" || node.Model != "" {
+			t.Fatalf("%s: removed connection not cleared: %q / %q", tc.role, node.Connection, node.Model)
+		}
+		if node.Instruction != "keep prompt" || tc.scriptOf(node) == "" {
+			t.Fatalf("%s: prompt or script lost: %+v", tc.role, node)
+		}
 	}
 }

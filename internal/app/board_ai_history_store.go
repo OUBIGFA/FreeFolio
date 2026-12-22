@@ -20,8 +20,8 @@ type boardAIRunHistoryFile struct {
 }
 
 // boardAIRunHistoryStore persists completed whiteboard AI run records in
-// board-ai-runs.json under the application configuration folder and
-// automatically removes entries older than one calendar month.
+// board-ai-runs.json under the application configuration folder and keeps
+// only the latest 20 entries per board.
 type boardAIRunHistoryStore struct {
 	mu     sync.Mutex
 	path   string

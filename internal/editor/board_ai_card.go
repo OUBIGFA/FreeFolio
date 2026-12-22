@@ -1093,7 +1093,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						empty := ""
 						note := i18n.T("当前模式无需提示词")
 						chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
-					} else if src != "" && !localModelScript(n) {
+					} else if src != "" {
 						// Linked: the upstream text is the instruction. The
 						// field shows the source, never the hidden own value.
 						empty := ""
@@ -1101,13 +1101,6 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						chrome.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
 					} else {
 						ph, label := i18n.T("输入指令或要求"), i18n.T("指令")
-						if localModelScript(n) {
-							ph = i18n.T("输入脚本，或打开全部设置")
-							label = i18n.T("Bob 脚本")
-							if n.Role == whiteboard.AIThree3D {
-								label = i18n.T("Three.js 脚本")
-							}
-						}
 						switch n.Role {
 						case whiteboard.AIImage:
 							ph = i18n.T("描述画面或输入提示词")

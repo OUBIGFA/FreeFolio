@@ -131,7 +131,7 @@ type BoardAIPreset struct {
 func (m BoardAIModel) label() string {
 	source := i18n.T("供应商模型")
 	switch m.Connection {
-	case "local", "local-ncnn", "local-moss", "local-remesh", "local-threejs", "local-bob", "comfyui-3d", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
+	case "local", "local-ncnn", "local-moss", "local-remesh", "comfyui-3d", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
 		source = i18n.T("本地模型")
 	}
 	if m.Local {
@@ -1801,10 +1801,6 @@ func (b *Board) aiNodeBuf(e *whiteboard.Element, n *whiteboard.AINode) *boardAIN
 	buf := s.bufs[e.ID]
 	current := n.Instruction
 	switch n.Role {
-	case whiteboard.AIThree3D, whiteboard.AIBob3D:
-		if localModelScript(n) {
-			current = n.ModelScript()
-		}
 	case whiteboard.AINote:
 		current = n.Note
 	case whiteboard.AIConcat:
@@ -1823,13 +1819,6 @@ func (b *Board) aiNodeBuf(e *whiteboard.Element, n *whiteboard.AINode) *boardAIN
 // undoable typing session and keeps both inline and properties buffers synced.
 func (b *Board) setAINodeText(o BoardOptions, id, text string) {
 	b.editAINode(o, id, func(n *whiteboard.AINode) {
-		if localModelScript(n) {
-			n.SetModelScript(text)
-			if b.ai.edit == id {
-				b.ai.buf.modelScript = text
-			}
-			return
-		}
 		switch n.Role {
 		case whiteboard.AINote:
 			n.Note = strings.Trim(strings.TrimSpace(text), "[]")

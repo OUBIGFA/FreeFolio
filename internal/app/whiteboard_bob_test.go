@@ -81,11 +81,8 @@ func TestWhiteboardBobAvailabilityAndRealEndToEnd(t *testing.T) {
 	a.resources.installed = map[string]bool{}
 
 	models := o.AI.Models(whiteboard.AIBob3D)
-	if len(models) != 2 || models[0].Connection != "conn-openai" || models[1].Connection != "local-bob" {
+	if len(models) != 1 || models[0].Connection != "conn-openai" || !models[0].NeedsDownload {
 		t.Fatalf("unexpected Bob models: %+v", models)
-	}
-	if !models[0].NeedsDownload || !models[1].NeedsDownload {
-		t.Fatalf("expected NeedsDownload before installing Bob: %+v", models)
 	}
 
 	// Running before downloading Bob must fail with an actionable message.
@@ -156,43 +153,4 @@ func TestWhiteboardBobAvailabilityAndRealEndToEnd(t *testing.T) {
 		t.Fatalf("invalid saved PNG render: err=%v len=%d", err, len(pngBytes))
 	}
 
-	// 2. Local script-only mode -> STL + animated GIF without calling provider.
-	stepsBefore := prov.step
-	b.Edit(o, func() {
-		e := b.Scene.ElementByID(id)
-		node := whiteboard.AINodeOf(e)
-		node.Connection, node.Model = "local-bob", "bob-script"
-		node.Params.Bob.Format = "stl"
-		node.Params.Bob.RenderMode = "gif"
-		node.Params.Bob.RenderSize = "160x120"
-		node.Params.Bob.SPP = 4
-		node.Params.Bob.Frames = 3
-		node.Params.Bob.FPS = 6
-		node.Params.Bob.Script = `part = box(1, 1, 1) | rot(0, 0, 90 * t) | mat("gold")`
-		_ = whiteboard.SetAINode(e, node)
-	})
-	b.RunAI([]string{id}, false, true, o)
-	if prov.step != stepsBefore {
-		t.Fatal("local-bob script mode must not call provider AI")
-	}
-	n = whiteboard.AINodeOf(b.Scene.ElementByID(id))
-	if n.Error != "" {
-		t.Fatalf("local-bob script run failed: %s", n.Error)
-	}
-	out3D := n.Output()
-	if out3D == nil || out3D.Kind != "3d" || !strings.HasSuffix(out3D.Path, ".stl") {
-		t.Fatalf("expected STL output, got %+v", out3D)
-	}
-	stlBytes, err := o.AI.ReadFile(out3D.Path)
-	if err != nil || model3d.ValidateAsset("stl", stlBytes) != nil {
-		t.Fatalf("invalid saved STL: err=%v", err)
-	}
-	gifOut := n.Outputs[len(n.Outputs)-1]
-	if gifOut.Kind != "image" || !strings.HasSuffix(gifOut.Path, ".gif") {
-		t.Fatalf("expected GIF output, got %+v", gifOut)
-	}
-	gifBytes, err := o.AI.ReadFile(gifOut.Path)
-	if err != nil || !bytes.HasPrefix(gifBytes, []byte("GIF8")) {
-		t.Fatalf("invalid saved GIF: err=%v len=%d", err, len(gifBytes))
-	}
 }

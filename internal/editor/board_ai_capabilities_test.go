@@ -198,3 +198,23 @@ func TestBoardAICutoutDisablesUnsupportedPromptAndRestoresIt(t *testing.T) {
 		t.Fatal("undo did not restore the supported model and its prompt link")
 	}
 }
+
+func TestSwitchingBoardAIModelKeepsNodeInstruction(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	o := (&fakeAI{}).options(t)
+	id := b.AddAINode(whiteboard.AIThree3D, whiteboard.Point{}, o)
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		n.Connection, n.Model, n.Instruction = "provider-a", "model-a", "make a sealed enclosure"
+	})
+	b.chooseAIModel(o, id, b.aiNode(b.Scene.ElementByID(id)), BoardAIModel{
+		Connection: "provider-b", ConnectionName: "Provider B", Model: "model-b", Name: "Model B", Instruction: "default instruction",
+	})
+	n := b.aiNode(b.Scene.ElementByID(id))
+	if n.Connection != "provider-b" || n.Model != "model-b" {
+		t.Fatalf("model not switched: %+v", n)
+	}
+	if n.Instruction != "make a sealed enclosure" {
+		t.Fatalf("switching provider cleared instruction: %q", n.Instruction)
+	}
+}

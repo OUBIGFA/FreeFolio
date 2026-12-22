@@ -21,7 +21,7 @@ func TestBoardThreeSettings(t *testing.T) {
 				i18n.SetLanguage(lang)
 				board := NewBoard(nil)
 				options := (&fakeAI{}).options(t)
-				model := BoardAIModel{Connection: "local-threejs", ConnectionName: "Three.js", Model: "threejs", Name: i18n.T("仅运行脚本"), Local: true}
+				model := BoardAIModel{Connection: "chat", ConnectionName: "Chat", Model: "model", Name: "model"}
 				labels := []string{"模型", "Three.js 脚本", "插入示例", "模型缩放"}
 				if role == whiteboard.AIRetopo {
 					model = BoardAIModel{Connection: "local-remesh", Model: "openclare", Name: "openclare"}

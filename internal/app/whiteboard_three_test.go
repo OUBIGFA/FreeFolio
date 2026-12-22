@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -20,6 +22,9 @@ type threeProvider struct{ calls int }
 func (provider *threeProvider) Complete(_ context.Context, request agent.Request, _ func(agent.Delta)) (agent.Response, error) {
 	provider.calls++
 	prompt := request.Messages[len(request.Messages)-1].Text
+	if strings.Contains(prompt, "Connected input: obj") {
+		return agent.Response{Message: agent.Message{Role: agent.Assistant, Text: "input.scale.x=2; scene.add(input)"}}, nil
+	}
 	reply := "scene.add("
 	if provider.calls == 2 {
 		if !strings.Contains(prompt, "SyntaxError") || !strings.Contains(prompt, reply) || strings.Contains(prompt, "freefolio-three-") {
@@ -38,7 +43,7 @@ func TestThreeWhiteboardPipeline(t *testing.T) {
 	board := app.doc.board
 	options := app.boardOptionsWith(nil, app.doc)
 	models := options.AI.Models(whiteboard.AIThree3D)
-	if len(models) != 2 || !models[0].NeedsDownload || !models[1].NeedsDownload {
+	if len(models) != 1 || !models[0].NeedsDownload {
 		t.Fatalf("missing availability: %+v", models)
 	}
 	root := os.Getenv("FREEFOLIO_THREE_TEST_ROOT")
@@ -49,11 +54,11 @@ func TestThreeWhiteboardPipeline(t *testing.T) {
 	provider := &threeProvider{}
 	app.qa.provider = func(agent.Settings) agent.Provider { return provider }
 	models = options.AI.Models(whiteboard.AIThree3D)
-	if len(models) != 2 || models[0].NeedsDownload || models[1].NeedsDownload {
+	if len(models) != 1 || models[0].NeedsDownload {
 		t.Fatalf("installed: %+v", models)
 	}
 	first := board.AddAINode(whiteboard.AIThree3D, whiteboard.Point{200, 300}, options)
-	if node := whiteboard.AINodeOf(board.Scene.ElementByID(first)); node.Connection != "local-threejs" {
+	if node := whiteboard.AINodeOf(board.Scene.ElementByID(first)); node.Connection != "test-chat" {
 		t.Fatalf("unexpected automatic provider: %q", node.Connection)
 	}
 	second := board.AddAINode(whiteboard.AIThree3D, whiteboard.Point{600, 300}, options)
@@ -71,9 +76,9 @@ func TestThreeWhiteboardPipeline(t *testing.T) {
 			node.Connection, node.Model, node.Instruction = "test-chat", "model", "Create a cube"
 		})
 		change(second, func(node *whiteboard.AINode) {
-			node.Connection, node.Model = "local-threejs", "threejs"
+			node.Connection, node.Model = "test-chat", "model"
 			node.Connect("model3d", first)
-			node.Params.Three = model3d.ThreeOptions{Format: "obj", Script: "input.scale.x=2; scene.add(input)"}
+			node.Params.Three = model3d.ThreeOptions{Format: "obj"}
 		})
 		change(last, func(node *whiteboard.AINode) {
 			node.Connection, node.Model = "local-remesh", "openclare"
@@ -94,11 +99,11 @@ func TestThreeWhiteboardPipeline(t *testing.T) {
 		if _, err = model3d.Parse(data); err != nil {
 			t.Fatal(err)
 		}
-		if index == 0 && !strings.Contains(node.ModelScript(), "BoxGeometry") || index == 2 && !bytes.Contains(data, []byte("vt ")) {
+		if index == 0 && !strings.Contains(node.ModelScript(), "BoxGeometry") || index == 1 && !strings.Contains(node.ModelScript(), "input.scale.x") || index == 2 && !bytes.Contains(data, []byte("vt ")) {
 			t.Fatalf("step %d output invalid", index)
 		}
 	}
-	if provider.calls != 2 {
+	if provider.calls != 3 {
 		t.Fatalf("provider calls: %d", provider.calls)
 	}
 	if os.Getenv("FREEFOLIO_SNAPSHOT") != "" {
@@ -143,5 +148,42 @@ func TestScultaNodeUsesDedicatedAvailabilityAndChatModelsWithReasoning(t *testin
 	}
 	if !hasReasoning {
 		t.Fatalf("Sculta model missing reasoning controls: %+v", models[0].TextControls)
+	}
+}
+
+func TestBoardAIDefaultRemembersLast3DModelAcrossRoles(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.prefs.AI.Connections = []prefs.AIConnection{
+		{ID: "conn-a", Name: "Provider A", Protocol: agent.Chat, Models: []agent.ModelInfo{{ID: "model-a", Enabled: true}}},
+		{ID: "conn-b", Name: "Provider B", Protocol: agent.Chat, Models: []agent.ModelInfo{{ID: "model-b", Enabled: true}}},
+	}
+	a.resources.dir = a.resources.resourceDirectory()
+	a.resources.installed = map[string]bool{}
+	if pack, ok := localresource.ThreePack(); ok {
+		a.resources.installed[pack.ID] = true
+	}
+	if pack, ok := localresource.ScultaPack(); ok {
+		a.resources.installed[pack.ID] = true
+	}
+	if rt, ok := localresource.BobRuntime(); ok {
+		a.resources.installed[rt.ID] = true
+	}
+	models := a.boardAI.boardAIModels(whiteboard.AIBob3D)
+	var saved editor.BoardAIModel
+	for _, m := range models {
+		if m.Connection == "conn-b" && m.Model == "model-b" {
+			saved = m
+		}
+	}
+	if saved.Connection == "" || saved.NeedsDownload || saved.Unavailable != "" {
+		t.Fatalf("expected available provider model for Bob, got %+v", models)
+	}
+	a.prefs.AI.Whiteboard = map[string]prefs.AIModelRef{
+		string(whiteboard.AIBob3D): {Connection: saved.Connection, Model: saved.Model},
+	}
+	for _, role := range []whiteboard.AIRole{whiteboard.AIThree3D, whiteboard.AISculta3D, whiteboard.AIBob3D} {
+		if got := a.boardAI.boardAIDefault(role); got.Connection != "conn-b" || got.Model != "model-b" {
+			t.Fatalf("%s default = %+v, want remembered conn-b/model-b", role, got)
+		}
 	}
 }

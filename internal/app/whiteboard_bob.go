@@ -193,94 +193,83 @@ func (wa *whiteboardAIFeature) runBob3D(
 	}
 
 	var finalScript string
-	if job.Node.Connection == "local-bob" {
-		finalScript = strings.TrimSpace(job.Node.Params.Bob.Script)
-		if finalScript == "" {
-			finalScript = strings.TrimSpace(job.Prompt)
-		}
-		if finalScript == "" {
-			return nil, errors.New(i18n.T("请输入 Bob 脚本或选择对话模型"))
-		}
-		report(i18n.T("正在执行 Bob 脚本"))
-	} else {
-		s, err := settings(job.Node)
-		if err != nil {
-			return nil, err
-		}
-		if s.Protocol == agent.Media {
-			return nil, errors.New(i18n.T("图像/视频供应商不能驱动 Bob 建模，请选择对话模型"))
-		}
-		s, err = s.WithNodeParameters(job.Node.Params.Native)
-		if err != nil {
-			return nil, err
-		}
-		var provider agent.Provider = s.NewProvider()
-		if providerFor != nil {
-			provider = providerFor(s)
-		}
-		var refImages []agent.ContentPart
-		for _, img := range job.Images {
-			refImages = append(refImages, agent.ContentPart{
-				Type: "image",
-				MIME: img.MIME,
-				Data: "data:" + img.MIME + ";base64," + base64.StdEncoding.EncodeToString(img.Data),
-				Name: img.Label,
-			})
-		}
-		req := agent.BobModelRequest{
-			Instruction:     job.Prompt,
-			ReferenceImages: refImages,
-			ExistingScript:  job.Node.Params.Bob.Script,
-			Options:         vals,
-			SupportsTools:   s.Capabilities.Tools != agent.Unsupported,
-			SupportsVision:  len(s.Capabilities.Input) == 0 || s.Capabilities.Accepts("image"),
-			ContextWindow:   s.Capabilities.Context,
-			MaxOutputTokens: effectiveMaxOutput(s),
-			AutoCompact:     wa.host.preferences().AI.AutoCompact,
-		}
-		if job.Resume && job.Node.Checkpoint.HasProgress() {
-			cp := job.Node.Checkpoint
-			if strings.TrimSpace(cp.Script) != "" {
-				req.ExistingScript = cp.Script
-				req.Options.IterativeEdit = true
-			}
-			req.ResumeHistory = agentMessagesFromCheckpoint(cp.History)
-			req.ResumePartial = cp.PartialText
-			req.ResumeDiagnostic = cp.Diagnostic
-		}
-		if job.Model3D != nil && len(job.Model3D.Data) > 0 {
-			req.ReferenceModelName = job.Model3D.Name
-			req.ReferenceModelFormat = model3d.FormatFromPath(job.Model3D.Name)
-			req.ReferenceModelData = job.Model3D.Data
-		}
-		modeler := &agent.BobModeler{
-			Provider: provider,
-			Engine:   localBobEngine{root: resourceDir},
-			OnEvent:  job.OnEvent,
-			OnCheckpoint: func(cp agent.BobCheckpoint) {
-				if job.Checkpoint == nil {
-					return
-				}
-				job.Checkpoint(whiteboard.AICheckpoint{
-					Script:      cp.Script,
-					PartialText: cp.PartialText,
-					Diagnostic:  cp.Diagnostic,
-					History:     checkpointMessagesFromAgent(cp.History),
-					Stage:       cp.Stage,
-					Step:        cp.Step,
-					Reason:      cp.Reason,
-				})
-			},
-			Retries: 2,
-		}
-		modelRes, err := modeler.Run(ctx, req, func(p agent.BobProgress) {
-			report(localizeBobProgress(p))
-		})
-		if err != nil {
-			return nil, err
-		}
-		finalScript = modelRes.Script
+	s, err := settings(job.Node)
+	if err != nil {
+		return nil, err
 	}
+	if s.Protocol == agent.Media {
+		return nil, errors.New(i18n.T("图像/视频供应商不能驱动 Bob 建模，请选择对话模型"))
+	}
+	s, err = s.WithNodeParameters(job.Node.Params.Native)
+	if err != nil {
+		return nil, err
+	}
+	var provider agent.Provider = s.NewProvider()
+	if providerFor != nil {
+		provider = providerFor(s)
+	}
+	var refImages []agent.ContentPart
+	for _, img := range job.Images {
+		refImages = append(refImages, agent.ContentPart{
+			Type: "image",
+			MIME: img.MIME,
+			Data: "data:" + img.MIME + ";base64," + base64.StdEncoding.EncodeToString(img.Data),
+			Name: img.Label,
+		})
+	}
+	req := agent.BobModelRequest{
+		Instruction:     job.Prompt,
+		ReferenceImages: refImages,
+		ExistingScript:  job.Node.Params.Bob.Script,
+		Options:         vals,
+		SupportsTools:   s.Capabilities.Tools != agent.Unsupported,
+		SupportsVision:  len(s.Capabilities.Input) == 0 || s.Capabilities.Accepts("image"),
+		ContextWindow:   s.Capabilities.Context,
+		MaxOutputTokens: effectiveMaxOutput(s),
+		AutoCompact:     wa.host.preferences().AI.AutoCompact,
+	}
+	if job.Resume && job.Node.Checkpoint.HasProgress() {
+		cp := job.Node.Checkpoint
+		if strings.TrimSpace(cp.Script) != "" {
+			req.ExistingScript = cp.Script
+			req.Options.IterativeEdit = true
+		}
+		req.ResumeHistory = agentMessagesFromCheckpoint(cp.History)
+		req.ResumePartial = cp.PartialText
+		req.ResumeDiagnostic = cp.Diagnostic
+	}
+	if job.Model3D != nil && len(job.Model3D.Data) > 0 {
+		req.ReferenceModelName = job.Model3D.Name
+		req.ReferenceModelFormat = model3d.FormatFromPath(job.Model3D.Name)
+		req.ReferenceModelData = job.Model3D.Data
+	}
+	modeler := &agent.BobModeler{
+		Provider: provider,
+		Engine:   localBobEngine{root: resourceDir},
+		OnEvent:  job.OnEvent,
+		OnCheckpoint: func(cp agent.BobCheckpoint) {
+			if job.Checkpoint == nil {
+				return
+			}
+			job.Checkpoint(whiteboard.AICheckpoint{
+				Script:      cp.Script,
+				PartialText: cp.PartialText,
+				Diagnostic:  cp.Diagnostic,
+				History:     checkpointMessagesFromAgent(cp.History),
+				Stage:       cp.Stage,
+				Step:        cp.Step,
+				Reason:      cp.Reason,
+			})
+		},
+		Retries: 2,
+	}
+	modelRes, err := modeler.Run(ctx, req, func(p agent.BobProgress) {
+		report(localizeBobProgress(p))
+	})
+	if err != nil {
+		return nil, err
+	}
+	finalScript = modelRes.Script
 
 	if err := ctx.Err(); err != nil {
 		return nil, err

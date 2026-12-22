@@ -40,10 +40,6 @@ func (wa *whiteboardAIFeature) runThree3D(ctx context.Context, doc *document, jo
 	if !localresource.PackPresent(root, pack) {
 		return nil, errors.New(i18n.T("请在设置的可选资源中下载 Three.js"))
 	}
-	local := job.Node.Connection == "local-threejs"
-	if local && strings.TrimSpace(options.Script) == "" {
-		return nil, errors.New(i18n.T("请先输入 Three.js 脚本或插入示例"))
-	}
 	if progress == nil {
 		progress = func(string) {}
 	}
@@ -54,13 +50,11 @@ func (wa *whiteboardAIFeature) runThree3D(ctx context.Context, doc *document, jo
 	prompt := job.Prompt + "\nOutput: " + strings.ToUpper(request.Format)
 	if ref := job.Model3D; ref != nil {
 		request.InputFormat, request.Reference = model3d.FormatFromPath(ref.Name), ref.Data
-		if !local {
-			stats, err := model3d.Stats(ctx, ref.Data)
-			if err != nil {
-				return nil, err
-			}
-			prompt += fmt.Sprintf("\nConnected input: %s, %d vertices, %d faces", request.InputFormat, stats.Vertices, stats.Faces)
+		stats, err := model3d.Stats(ctx, ref.Data)
+		if err != nil {
+			return nil, err
 		}
+		prompt += fmt.Sprintf("\nConnected input: %s, %d vertices, %d faces", request.InputFormat, stats.Vertices, stats.Faces)
 	}
 	var data []byte
 	var diagnostic localresource.ThreeScriptError
@@ -98,48 +92,43 @@ func (wa *whiteboardAIFeature) runThree3D(ctx context.Context, doc *document, jo
 		})
 	}
 	for attempt := 1; attempt <= options.MaxSteps; attempt++ {
-		if !local {
-			progress(fmt.Sprintf(i18n.T("正在 AI 建模（%d/%d）"), attempt, options.MaxSteps))
-			subJob := job
-			subJob.Prompt = prompt
-			if attempt > 1 || resumed || !options.StartFresh && request.Script != "" {
-				if strings.TrimSpace(request.Script) != "" {
-					subJob.Prompt += "\nCurrent script:\n" + request.Script
-				}
+		progress(fmt.Sprintf(i18n.T("正在 AI 建模（%d/%d）"), attempt, options.MaxSteps))
+		subJob := job
+		subJob.Prompt = prompt
+		if attempt > 1 || resumed || !options.StartFresh && request.Script != "" {
+			if strings.TrimSpace(request.Script) != "" {
+				subJob.Prompt += "\nCurrent script:\n" + request.Script
 			}
-			if attempt == 1 && resumed && resumePartial != "" {
-				subJob.Prompt += "\nPrevious interrupted partial output (continue from this progress instead of starting over):\n" + resumePartial
-			}
-			if (attempt > 1 || resumed) && strings.TrimSpace(string(diagnostic)) != "" {
-				subJob.Prompt += "\nFix this modeling error: " + string(diagnostic)
-			}
-			checkpointed := false
-			subJob.Checkpoint = func(cp whiteboard.AICheckpoint) {
-				checkpointed = true
-				saveCheckpoint("model", attempt, cp.PartialText, string(diagnostic), cp.Reason, cp.History)
-			}
-			reply, err := runner.Text(ctx, subJob)
-			if err != nil {
-				if !checkpointed && strings.TrimSpace(request.Script) != "" {
-					reason := err.Error()
-					if ctx.Err() != nil {
-						reason = "canceled"
-					}
-					saveCheckpoint("model", attempt, "", string(diagnostic), reason, nil)
-				}
-				return nil, err
-			}
-			request.Script = threeScript(reply)
-			resumePartial = ""
-			saveCheckpoint("script", attempt, "", "", "", nil)
 		}
+		if attempt == 1 && resumed && resumePartial != "" {
+			subJob.Prompt += "\nPrevious interrupted partial output (continue from this progress instead of starting over):\n" + resumePartial
+		}
+		if (attempt > 1 || resumed) && strings.TrimSpace(string(diagnostic)) != "" {
+			subJob.Prompt += "\nFix this modeling error: " + string(diagnostic)
+		}
+		checkpointed := false
+		subJob.Checkpoint = func(cp whiteboard.AICheckpoint) {
+			checkpointed = true
+			saveCheckpoint("model", attempt, cp.PartialText, string(diagnostic), cp.Reason, cp.History)
+		}
+		reply, err := runner.Text(ctx, subJob)
+		if err != nil {
+			if !checkpointed && strings.TrimSpace(request.Script) != "" {
+				reason := err.Error()
+				if ctx.Err() != nil {
+					reason = "canceled"
+				}
+				saveCheckpoint("model", attempt, "", string(diagnostic), reason, nil)
+			}
+			return nil, err
+		}
+		request.Script = threeScript(reply)
+		resumePartial = ""
+		saveCheckpoint("script", attempt, "", "", "", nil)
 		progress(i18n.T("正在执行 Three.js 脚本"))
 		data, err = localresource.ThreeModel(ctx, root, request)
 		if err == nil {
 			break
-		}
-		if local {
-			return nil, err
 		}
 		if !errors.As(err, &diagnostic) {
 			saveCheckpoint("eval", attempt, "", err.Error(), err.Error(), nil)

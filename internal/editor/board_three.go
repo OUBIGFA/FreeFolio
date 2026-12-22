@@ -108,12 +108,10 @@ func (b *Board) aiThreeFields(c *ui.Context, o BoardOptions, id string, node *wh
 	aiParamNumber(c, "three-scale", "模型缩放", values.Scale, 0.01, 100, 0.01, disabled, func(value float64) {
 		set(func(options *model3d.ThreeOptions) { options.Scale = value })
 	})
-	if node.Connection != "local-threejs" {
-		aiParamNumber(c, "three-attempts", "最大迭代轮数", float64(values.MaxSteps), 1, 12, 1, disabled, func(value float64) {
-			set(func(options *model3d.ThreeOptions) { options.MaxSteps = int(value) })
-		})
-		if enabled, changed := aiSwitchRow(c, o.Theme, "three-iterative", "基于已有脚本增量修改", !values.StartFresh, disabled); changed {
-			set(func(options *model3d.ThreeOptions) { options.StartFresh = !enabled })
-		}
+	aiParamNumber(c, "three-attempts", "最大迭代轮数", float64(values.MaxSteps), 1, 12, 1, disabled, func(value float64) {
+		set(func(options *model3d.ThreeOptions) { options.MaxSteps = int(value) })
+	})
+	if enabled, changed := aiSwitchRow(c, o.Theme, "three-iterative", "基于已有脚本增量修改", !values.StartFresh, disabled); changed {
+		set(func(options *model3d.ThreeOptions) { options.StartFresh = !enabled })
 	}
 }

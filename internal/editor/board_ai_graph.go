@@ -108,10 +108,6 @@ func aiPromptHeightFor(n *whiteboard.AINode) float32 {
 	return aiPromptHeight
 }
 
-func localModelScript(node *whiteboard.AINode) bool {
-	return node.Role == whiteboard.AIThree3D && node.Connection == "local-threejs" || node.Role == whiteboard.AIBob3D && node.Connection == "local-bob"
-}
-
 // aiInlineShowsPrompt reports whether a default-layout card renders an
 // instruction field or disabled prompt notice. Roles without a prompt slot
 // (such as SVG conversion) omit the field altogether.
@@ -163,7 +159,7 @@ func aiNodeWidgetHeight(n *whiteboard.AINode, linkedPrompt bool) float32 {
 		h += rowH
 	}
 	if aiInlineShowsPrompt(n) {
-		if !n.AcceptsPrompt() || linkedPrompt && !localModelScript(n) {
+		if !n.AcceptsPrompt() || linkedPrompt {
 			addRow(30)
 		} else {
 			addRow(aiPromptHeightFor(n))

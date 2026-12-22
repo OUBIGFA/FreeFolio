@@ -33,7 +33,7 @@ func (m BoardAIModel) sourceColor() ui.Color {
 	if strings.HasPrefix(m.Connection, "comfyui") {
 		return ui.Hex("#9159C7")
 	}
-	if m.Local || m.Connection == "local-bob" || m.Connection == "local-threejs" || m.Connection == "local" || m.Connection == "local-ncnn" || m.Connection == "local-moss" || m.Connection == "local-remesh" {
+	if m.Local || m.Connection == "local" || m.Connection == "local-ncnn" || m.Connection == "local-moss" || m.Connection == "local-remesh" {
 		return ui.Hex("#27965B")
 	}
 	return ui.Hex("#397BC8")

@@ -16,6 +16,8 @@ import (
 const (
 	streamDialTimeout   = 30 * time.Second
 	streamDialKeepAlive = 30 * time.Second
+	streamH2ReadIdle    = 30 * time.Second
+	streamH2PingTimeout = 15 * time.Second
 	streamTLSHandshake  = 15 * time.Second
 	streamIdleLimit     = 10 * time.Minute
 	geminiIdleLimit     = streamIdleLimit
@@ -43,6 +45,10 @@ func newStreamTransport() http.RoundTripper {
 	tr.DialContext = dialer.DialContext
 	tr.TLSHandshakeTimeout = streamTLSHandshake
 	tr.ResponseHeaderTimeout = streamIdleLimit
+	tr.HTTP2 = &http.HTTP2Config{
+		SendPingTimeout: streamH2ReadIdle,
+		PingTimeout:     streamH2PingTimeout,
+	}
 	return tr
 }
 

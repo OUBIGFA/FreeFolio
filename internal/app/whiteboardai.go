@@ -277,33 +277,32 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 			out = append(out, preset.Model)
 		}
 	}
-	if role == whiteboard.AIThree3D {
-		out = append(out, editor.BoardAIModel{Connection: "local-threejs", ConnectionName: "Three.js", Model: "threejs", Name: i18n.T("仅运行脚本"), Local: true})
-	}
-	if role == whiteboard.AIBob3D {
-		out = append(out, editor.BoardAIModel{
-			Connection:     "local-bob",
-			ConnectionName: "Bob",
-			Model:          "bob-script",
-			Name:           i18n.T("仅运行脚本"),
-			Local:          true,
-		})
-	}
 	return out
 }
 
 func (wa *whiteboardAIFeature) boardAIDefault(role whiteboard.AIRole) editor.BoardAIModel {
 	models := wa.boardAIModels(role)
-	if role == whiteboard.AIThree3D || role == whiteboard.AIBob3D {
-		for _, entry := range models {
-			if entry.Connection == "local-threejs" || entry.Connection == "local-bob" {
-				return entry
-			}
+	matchSaved := func(r whiteboard.AIRole) (editor.BoardAIModel, bool) {
+		ref, ok := wa.host.preferences().AI.Whiteboard[string(r)]
+		if !ok {
+			return editor.BoardAIModel{}, false
 		}
-	}
-	if ref, ok := wa.host.preferences().AI.Whiteboard[string(role)]; ok {
 		for _, m := range models {
 			if m.Connection == ref.Connection && m.Model == ref.Model && !m.NeedsDownload && m.Unavailable == "" {
+				return m, true
+			}
+		}
+		return editor.BoardAIModel{}, false
+	}
+	if m, ok := matchSaved(role); ok {
+		return m
+	}
+	if role == whiteboard.AISculta3D || role == whiteboard.AIThree3D || role == whiteboard.AIBob3D {
+		for _, fallbackRole := range []whiteboard.AIRole{whiteboard.AISculta3D, whiteboard.AIThree3D, whiteboard.AIBob3D} {
+			if fallbackRole == role {
+				continue
+			}
+			if m, ok := matchSaved(fallbackRole); ok {
 				return m
 			}
 		}
