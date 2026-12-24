@@ -37,7 +37,7 @@ func TestPinFromMenu(t *testing.T) {
 	a, tt := switchApp(t)
 	a.state.Favorites = nil
 	settle(tt)
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("置顶"); err != nil {
@@ -55,7 +55,7 @@ func TestPinFromMenu(t *testing.T) {
 	if !slices.Equal(st.Spaces[0].Pins, []string{"Journal/Ideas.md"}) {
 		t.Fatalf("saved pins %v", st.Spaces[0].Pins)
 	}
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("取消置顶"); err != nil {
@@ -373,7 +373,7 @@ func TestFoldSlides(t *testing.T) {
 	a.refreshTree()
 	a.togglePin(sp, "Alpha.md")
 	settle(tt)
-	before, _ := tt.Find("Welcome")
+	before, _ := tt.Find("Welcome.md")
 	if err := tt.Click("折叠或展开置顶"); err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +381,7 @@ func TestFoldSlides(t *testing.T) {
 	for range 12 {
 		tt.Advance(16 * time.Millisecond)
 		tt.Frame()
-		w, _ := tt.Find("Welcome")
+		w, _ := tt.Find("Welcome.md")
 		ys = append(ys, w.Y)
 	}
 	var most float32

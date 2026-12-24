@@ -79,7 +79,10 @@ import (
 // sidebar peeking from the window's edge and empty keeps it at the side
 // SidebarLeft chooses, so version 42 migrates unchanged.
 // Version 44 adds optional document reading settings and editor preferences.
-const CurrentVersion = 44
+// Version 45 adds AI.RunningSendMode ("ask" default, "steer", or "queue") for
+// handling messages sent while OneBot is executing a turn; empty keeps "ask",
+// so version 44 migrates unchanged.
+const CurrentVersion = 45
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,

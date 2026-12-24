@@ -119,6 +119,25 @@ func widerSide(a, b int) int {
 // decodeBoardBitmap decodes data no longer on either side than side, or
 // whole for 0. The bitmap keeps neither data nor the full pixels.
 func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
+	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && cfg.Width > 0 && cfg.Height > 0 {
+		if int64(cfg.Width)*int64(cfg.Height) > 100_000_000 {
+			return nil, fmt.Errorf("image dimensions exceed limit")
+		}
+		if side >= max(cfg.Width, cfg.Height) {
+			side = 0
+		}
+		bm, err := ui.DecodeBitmapScaled(data, side)
+		if err != nil {
+			return nil, err
+		}
+		// A JPEG turned by its EXIF orientation shows with its sides swapped,
+		// which the bitmap, shrunk or not, has kept.
+		w, h := cfg.Width, cfg.Height
+		if bw, bh := bm.Size(); (bw > bh) != (w > h) && bw != bh && w != h {
+			w, h = h, w
+		}
+		return &boardBitmap{bm: bm, w: w, h: h, side: side}, nil
+	}
 	if bytes.HasPrefix(data, []byte("glTF")) || model3d.IsOBJ(data) || model3d.IsSTL(data) {
 		model, err := model3d.Parse(data)
 		if err != nil {
@@ -158,27 +177,11 @@ func decodeBoardBitmap(data []byte, side int) (*boardBitmap, error) {
 		image := s.Image(rw, rh, nil)
 		return &boardBitmap{bm: ui.NewBitmap(image), w: max(1, int(w)), h: max(1, int(h)), side: target, maxSide: boardSVGMaxSide, exportSide: boardSVGExportSide}, nil
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	_, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err
 	}
-	if int64(cfg.Width)*int64(cfg.Height) > 100_000_000 {
-		return nil, fmt.Errorf("image dimensions exceed limit")
-	}
-	if side >= max(cfg.Width, cfg.Height) {
-		side = 0
-	}
-	bm, err := ui.DecodeBitmapScaled(data, side)
-	if err != nil {
-		return nil, err
-	}
-	// A JPEG turned by its EXIF orientation shows with its sides swapped,
-	// which the bitmap, shrunk or not, has kept.
-	w, h := cfg.Width, cfg.Height
-	if bw, bh := bm.Size(); (bw > bh) != (w > h) && bw != bh && w != h {
-		w, h = h, w
-	}
-	return &boardBitmap{bm: bm, w: w, h: h, side: side}, nil
+	return nil, fmt.Errorf("invalid image dimensions")
 }
 
 // Share two decode slots between imported pictures and generated previews.

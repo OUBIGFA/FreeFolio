@@ -344,7 +344,20 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 				for _, sidebarWidth := range []float32{220, 480} {
 					a.prefs.SidebarWidth = sidebarWidth
 					settle(tt)
-					title, found := tt.Find("Welcome.md")
+					findToolbarTitle := func() (ui.Rect, bool) {
+						addr, ok := tt.Find("文档路径")
+						if !ok {
+							return ui.Rect{}, false
+						}
+						for _, info := range tt.AccessAll() {
+							b := info.Bounds
+							if info.Name == "Welcome.md" && b.Y < addr.Y+addr.H+2 && b.X >= addr.X-1 {
+								return b, true
+							}
+						}
+						return ui.Rect{}, false
+					}
+					title, found := findToolbarTitle()
 					center := (sidebarWidth + float32(width)) / 2
 					if a.navigation.three {
 						center += a.navigation.width / 2
@@ -360,13 +373,13 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 					}
 					a.doc.ed.ReplaceText(nil, "editing ")
 					tt.Frame()
-					title, found = tt.Find("Welcome.md")
+					title, found = findToolbarTitle()
 					if !a.doc.dirty() || tt.HasText("已修改") || !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: autosave dirty state unexpected or displaced title %+v from %g", sidebarWidth, title, center)
 					}
 					a.prefs.NoAutosave = true
 					tt.Frame()
-					title, found = tt.Find("Welcome.md")
+					title, found = findToolbarTitle()
 					if !tt.HasText("已修改") || !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: save status displaced the title %+v from %g", sidebarWidth, title, center)
 					}

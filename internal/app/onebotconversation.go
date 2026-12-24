@@ -160,6 +160,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 	}
 	ui.Column(c.Key("composer-margin")).Padding(12, 16, 16, 16).Gap(8).Shrink(0).Children(func() {
 		ob.host.chatGPT().chatGPTUsageView(c)
+		ob.oneBotMidRunChoicePanel(c, s)
 		ob.oneBotQueuePanel(c, s)
 		ob.oneBotSlashPanel(c, s)
 		ob.oneBotMentionPanel(c)
@@ -342,9 +343,24 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				in.Focus()
 			}
 			ui.Row(c.Key("composer-toolbar")).Gap(6).AlignItems(ui.Center).Children(func() {
-				sendLabel, queueLabel := i18n.T("发送 (Enter)"), i18n.T("加入发送队列 (Enter)")
+				sendLabel := i18n.T("发送 (Enter)")
+				busySendLabel := i18n.T("选择插入或排队 (Enter)")
+				switch ob.host.preferences().AI.EffectiveRunningSendMode() {
+				case prefs.OneBotSendSteer:
+					busySendLabel = i18n.T("插入当前对话 (Enter)")
+				case prefs.OneBotSendQueue:
+					busySendLabel = i18n.T("加入发送队列 (Enter)")
+				}
 				if ob.host.preferences().SendWithCtrl {
-					sendLabel, queueLabel = i18n.T("发送 (Ctrl+Enter)"), i18n.T("加入发送队列 (Ctrl+Enter)")
+					sendLabel = i18n.T("发送 (Ctrl+Enter)")
+					switch ob.host.preferences().AI.EffectiveRunningSendMode() {
+					case prefs.OneBotSendSteer:
+						busySendLabel = i18n.T("插入当前对话 (Ctrl+Enter)")
+					case prefs.OneBotSendQueue:
+						busySendLabel = i18n.T("加入发送队列 (Ctrl+Enter)")
+					default:
+						busySendLabel = i18n.T("选择插入或排队 (Ctrl+Enter)")
+					}
 				}
 				busy := s.running()
 				if task := ob.editTask; task != nil && (task.Running || task.Applying) {
@@ -429,7 +445,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 						}
 					}
 				} else if busy && hasDraft && !ob.editMode {
-					if qaRoundButton(c, "qa-queue-send", iconArrowUp, queueLabel, false).Clicked() {
+					if qaRoundButton(c, "qa-queue-send", iconArrowUp, busySendLabel, false).Clicked() {
 						send()
 					}
 				} else if qaRoundButton(c, "qa-send", iconArrowUp, sendLabel, !hasDraft).Clicked() {

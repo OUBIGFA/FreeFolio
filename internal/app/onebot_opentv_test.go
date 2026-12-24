@@ -114,20 +114,31 @@ func TestOneBotQueuedFollowUpLongPromptCollapseAndHistoryPin(t *testing.T) {
 		t.Fatalf("long prompt did not expand")
 	}
 
-	// Sending a message while running adds it to the follow-up queue instead of dropping it.
+	// Sending a message while running prompts the user by default (ask mode),
+	// allowing them to choose between inserting into the active chat or queueing.
 	a.qa.input = "顺便检查结论是否一致"
 	a.qa.askQA()
 	tt.Frame()
+	if !a.qa.pendingMidRunOpen || !tt.HasText(i18n.T("插入当前对话")) || !tt.HasText(i18n.T("加入队列")) {
+		t.Fatalf("mid-run choice prompt missing in default ask mode: open=%v texts=%q", a.qa.pendingMidRunOpen, tt.Texts())
+	}
+	if err := tt.Click(i18n.T("加入队列")); err != nil {
+		t.Fatalf("choose queue in mid-run prompt: %v", err)
+	}
+	tt.Frame()
 	if len(s.queued) != 1 || s.queued[0].text != "顺便检查结论是否一致" {
-		t.Fatalf("follow-up was not queued while running: %+v", s.queued)
+		t.Fatalf("follow-up was not queued after choosing queue: %+v", s.queued)
 	}
 	if !tt.HasText("待发送队列 (1)") {
 		t.Fatalf("queued messages drawer missing: %q", tt.Texts())
 	}
+	// Switching default preference to queue skips the prompt.
+	a.prefs.AI.RunningSendMode = "queue"
 	a.qa.agentMode = "plan"
 	a.qa.input = "请再核对标题"
 	a.qa.askQA()
 	a.qa.agentMode = ""
+	a.prefs.AI.RunningSendMode = ""
 	tt.Frame()
 	if err := tt.Click(i18n.T("移除")); err != nil {
 		t.Fatal(err)
@@ -228,6 +239,72 @@ func TestOneBotBoardStepLocateNodeButton(t *testing.T) {
 	tt.Frame()
 	if !b.Selected[nodeID] {
 		t.Fatalf("locate button did not reveal and select node %s", nodeID)
+	}
+}
+
+func TestOneBotMidRunSteerPromptAndSettingsPreference(t *testing.T) {
+	model := &scripted{steps: []func(agent.Request) agent.Message{
+		reply("完成。"),
+	}}
+	a, tt := qaApp(t, model)
+	tt.SetSize(1280, 820)
+	a.qa.toggleQA()
+	tt.Frame()
+	tt.Advance(slide)
+
+	sp := a.state.ActiveSpace().ID
+	s := a.qa.qaSession(sp)
+	s.turns = []*qaTurn{{question: "分析这份报告", startedAt: time.Now(), running: true}}
+	s.cancel = func() {}
+	tt.Frame()
+
+	// Default mode ("ask"): prompts user to pick insert (steer) or queue.
+	if got := a.prefs.AI.EffectiveRunningSendMode(); got != "ask" {
+		t.Fatalf("default RunningSendMode = %q, want ask", got)
+	}
+	a.qa.input = "顺便补充风险点"
+	a.qa.askQA()
+	tt.Frame()
+	if !a.qa.pendingMidRunOpen || !tt.HasText(i18n.T("插入当前对话")) {
+		t.Fatalf("expected mid-run insert/queue prompt, texts=%q", tt.Texts())
+	}
+	if err := tt.Click(i18n.T("插入当前对话")); err != nil {
+		t.Fatalf("click insert into chat: %v", err)
+	}
+	tt.Frame()
+	if a.qa.pendingMidRunOpen {
+		t.Fatal("mid-run prompt stayed open after choosing insert")
+	}
+	steered := s.snapshotSteering()
+	if len(steered) != 1 || steered[0].text != "顺便补充风险点" {
+		t.Fatalf("steering message not recorded: %+v", steered)
+	}
+	if !tt.HasText(i18n.T("即将插入")) {
+		t.Fatalf("pending steer badge missing: %q", tt.Texts())
+	}
+
+	// Default preference set to "steer": injects directly without prompting.
+	a.prefs.AI.RunningSendMode = "steer"
+	a.qa.input = "输出控制在 3 条以内"
+	a.qa.askQA()
+	tt.Frame()
+	if a.qa.pendingMidRunOpen {
+		t.Fatal("steer default mode should not show choice prompt")
+	}
+	if steered := s.snapshotSteering(); len(steered) != 2 || steered[1].text != "输出控制在 3 条以内" {
+		t.Fatalf("direct steer failed: %+v", steered)
+	}
+
+	// Verify setting is visible and persists in OneBot settings.
+	a.openSettings(tabAI)
+	tt.Frame()
+	if !tt.HasText(i18n.T("执行中发送行为")) {
+		t.Fatalf("OneBot settings missing RunningSendMode control: %q", tt.Texts())
+	}
+	a.savePrefs()
+	loaded, err := a.prefStore.Load()
+	if err != nil || loaded.AI.RunningSendMode != "steer" {
+		t.Fatalf("persisted RunningSendMode = %q err=%v", loaded.AI.RunningSendMode, err)
 	}
 }
 

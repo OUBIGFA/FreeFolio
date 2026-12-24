@@ -65,8 +65,14 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		return
 	}
 	if a.barMenu != "" && a.doc != a.barDoc {
-		// Opening a document from a list closes it.
-		a.closeBarMenu(a.barMenu)
+		// Opening a document from a list closes it. A background whiteboard
+		// decode replacing the placeholder for the same file keeps the menu open.
+		sameFile := a.doc != nil && a.barDoc != nil && a.doc.space == a.barDoc.space && a.doc.rel == a.barDoc.rel
+		if sameFile {
+			a.barDoc = a.doc
+		} else {
+			a.closeBarMenu(a.barMenu)
+		}
 	}
 	if a.palette.open || a.settingsOpen {
 		a.closeBarMenu("")
@@ -444,7 +450,7 @@ func (a *App) barFileItems(sp *space.Space, drafting bool) []barFileItem {
 		items = append(items, barFileItem{
 			space:    fsp,
 			rel:      f.Path,
-			title:    vault.Title(f.Path),
+			title:    sidebarFileTitle(f.Path, vault.Title(f.Path), false),
 			favorite: true,
 			active:   a.doc != nil && a.doc.space == fsp && a.doc.rel == f.Path,
 		})
@@ -465,7 +471,7 @@ func (a *App) barFileItems(sp *space.Space, drafting bool) []barFileItem {
 			items = append(items, barFileItem{
 				space:  sp,
 				rel:    n.Path,
-				title:  n.Title(),
+				title:  sidebarFileTitle(n.Path, n.Title(), false),
 				active: a.doc != nil && a.doc.space == sp && a.doc.rel == n.Path,
 			})
 		}
@@ -483,7 +489,7 @@ func (a *App) barFileItems(sp *space.Space, drafting bool) []barFileItem {
 		items = append(items, barFileItem{
 			space:  sp,
 			rel:    rel,
-			title:  vault.Title(rel),
+			title:  sidebarFileTitle(rel, vault.Title(rel), false),
 			active: a.doc != nil && a.doc.space == sp && a.doc.rel == rel,
 		})
 	}
@@ -652,7 +658,7 @@ func (a *App) barFileArea(c *ui.Context, activeSpace *space.Space, items []barFi
 				ui.Icon(c, glyph).FontSize(barFileIconSize).TextColor(iconInk).Shrink(0)
 				ui.Text(c, item.title).FontSize(12.5).FontWeight(weight).TextColor(ink).SingleLine().Grow(1).MinWidth(0)
 			})
-			btn.ContextMenu(func(m *ui.Menu) {
+			chrome.ContextMenu(c, btn, func(m *ui.Menu) {
 				if m.Item(i18n.T("在分屏中打开")).Disabled(item.space == nil || a.doc == nil && a.split == nil).Chosen() {
 					a.openSplit(item.space, item.rel, false, false)
 				}

@@ -29,7 +29,7 @@ func TestSidebarCopyPasteDocumentAndUndo(t *testing.T) {
 	settle(tt)
 
 	// Before copying anything, Paste is shown in the context menu but disabled.
-	if err := tt.RightClick("会议纪要模板"); err != nil {
+	if err := tt.RightClick("会议纪要模板.md"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(tt.Menu(), "复制") || !slices.Contains(tt.Menu(), "创建副本") || !slices.Contains(tt.Menu(), "粘贴") {
@@ -45,7 +45,7 @@ func TestSidebarCopyPasteDocumentAndUndo(t *testing.T) {
 
 	// Paste via document row context menu places the copy beside it in the same
 	// folder while keeping the currently open document (Welcome.md) unchanged.
-	if err := tt.RightClick("会议纪要模板"); err != nil {
+	if err := tt.RightClick("会议纪要模板.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("粘贴"); err != nil {
@@ -126,7 +126,7 @@ func TestSidebarDuplicateDocumentRenameAndOpen(t *testing.T) {
 	settle(tt)
 
 	// Right-click -> 创建副本 creates a numbered copy and immediately focuses inline rename.
-	if err := tt.RightClick("会议纪要模板"); err != nil {
+	if err := tt.RightClick("会议纪要模板.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("创建副本"); err != nil {
@@ -186,7 +186,7 @@ func TestSidebarDuplicateDocumentRenameAndOpen(t *testing.T) {
 	a.open("Welcome.md")
 	tt.Advance(undoTimeout + time.Second)
 	settle(tt)
-	if err := tt.RightClick("会议纪要模板"); err != nil {
+	if err := tt.RightClick("会议纪要模板.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("创建副本"); err != nil {
@@ -209,7 +209,7 @@ func TestSidebarDuplicateDocumentRenameAndOpen(t *testing.T) {
 	}
 
 	// Duplicate again and press Enter without changing the name: opens the numbered copy.
-	if err := tt.RightClick("会议纪要模板"); err != nil {
+	if err := tt.RightClick("会议纪要模板.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("创建副本"); err != nil {
@@ -319,12 +319,12 @@ func TestSidebarMultiSelectCopyPasteAndUndo(t *testing.T) {
 
 	// Pick Alpha.md, Journal, and Journal/Ideas.md (child of Journal) along with Welcome.md.
 	// Copy should deduplicate Journal/Ideas.md so 3 top-level items are copied.
-	for _, label := range []string{"Alpha", "Journal", "Ideas"} {
+	for _, label := range []string{"Alpha.md", "Journal", "Ideas.md"} {
 		if err := tt.ClickWith(ui.Cmd, label); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := tt.RightClick("Alpha"); err != nil {
+	if err := tt.RightClick("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("复制"); err != nil {
@@ -512,7 +512,7 @@ func TestSidebarCopyPasteShortcutsAndFocusIsolation(t *testing.T) {
 
 	// Clicking a sidebar row focuses it; leaving the pointer resting on it past
 	// previewOpenDelay must not open a preview or break Cmd+C / Cmd+V.
-	if err := tt.Click("Note"); err != nil {
+	if err := tt.Click("Note.md"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(previewOpenDelay + 200*time.Millisecond)
@@ -600,7 +600,7 @@ func TestSidebarFavoriteCopyAndCommandPalette(t *testing.T) {
 	settle(tt)
 
 	// Right-click favorite tile -> Copy, switch to Work, paste via command palette.
-	if err := tt.RightClick("Welcome"); err != nil {
+	if err := tt.RightClick("Welcome.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("复制"); err != nil {

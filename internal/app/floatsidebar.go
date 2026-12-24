@@ -360,7 +360,7 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 		height:     panelH,
 		noteOnLeft: noteOnLeft,
 		beforeChildren: func(panel ui.Element) bool {
-			if panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside() {
+			if panel.OverlayShortcut(0, ui.KeyEscape) || (!a.sidebarMenuOpenPrev && panel.PressedOutside()) {
 				panel.Hidden(true)
 				a.closeBarMenu("sidebar")
 				dismissed = true
@@ -421,7 +421,7 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 	if dismissed || a.sidebarPinned() || a.barMenuPinned {
 		return
 	}
-	keep := a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
+	keep := a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
 	if !keep {
 		if px, py, inside := c.Root().PointerPosition(); inside {
 			pb := panel.Bounds()

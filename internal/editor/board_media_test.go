@@ -329,6 +329,13 @@ func TestDecodeBoardBitmapC2PAPNGNotMisclassifiedAsSVG(t *testing.T) {
 	if bb.w != 16 || bb.h != 8 {
 		t.Fatalf("decoded size %dx%d, want 16x8", bb.w, bb.h)
 	}
+	// A PNG/JPEG whose compressed payload or metadata contains "\nv " and "\nf "
+	// must decode as a bitmap rather than failing as an invalid Wavefront OBJ.
+	objLikePNG := injectPNGTextChunkAfterIHDR(boardMediaPNG(t), "Comment", "meta\nv 1 2 3\nf 1 2 3\n")
+	bb2, err := decodeBoardBitmap(objLikePNG, 256)
+	if err != nil || bb2.w != 16 || bb2.h != 8 {
+		t.Fatalf("PNG containing \\nv and \\nf sequences failed to decode: %+v %v", bb2, err)
+	}
 	svg, err := decodeBoardBitmap([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#123456"/></svg>`), 256)
 	if err != nil || svg.w != 40 || svg.h != 20 {
 		t.Fatalf("valid SVG failed to decode: %+v %v", svg, err)

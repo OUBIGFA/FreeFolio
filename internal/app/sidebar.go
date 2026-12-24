@@ -426,7 +426,10 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 				over := a.listDrag(c, tree, prev)
 				a.slot, restingPins = a.computeSlot(sp, pins, over)
 				highlight = a.dropSection(a.listDrop)
-				tree.ContextMenu(func(m *ui.Menu) { a.listMenu(m, sp) })
+				chrome.ContextMenu(c, tree, func(m *ui.Menu) {
+					a.sidebarMenuOpen = true
+					a.listMenu(m, sp)
+				})
 				if !sp.IsExternal() {
 					if tree.FileDragOver() {
 						a.setFileDropOver(fileDropSidebar, sp.Name)
@@ -813,7 +816,10 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 		a.navigation.selectFolder(".")
 		a.navigation.tagsMode = false
 	}
-	h.ContextMenu(func(m *ui.Menu) { a.listMenu(m, sp) })
+	chrome.ContextMenu(c, h, func(m *ui.Menu) {
+		a.sidebarMenuOpen = true
+		a.listMenu(m, sp)
+	})
 	if f := &a.spaceForm; f.open && f.id == sp.ID && f.edit == "theme" {
 		a.themeCard(c, f, h)
 	}
@@ -1013,6 +1019,23 @@ func (a *App) folderDocCount(n *vault.Node) int {
 	return docCount(n)
 }
 
+// sidebarFileTitle returns the display label for a sidebar file or folder:
+// folders keep their name, while files include their format extension so
+// Markdown, whiteboard, database and other formats are immediately distinct.
+func sidebarFileTitle(rel, title string, dir bool) string {
+	if dir {
+		return title
+	}
+	ext := vault.FileExt(rel)
+	if ext == "" {
+		return title
+	}
+	if strings.HasSuffix(strings.ToLower(title), strings.ToLower(ext)) {
+		return title
+	}
+	return title + ext
+}
+
 // nodeRow is a folder's or a document's row: a click opens it, its context
 // menu offers renaming, and dragging lifts it onto a floating card while a
 // dashed slot holds where it will land in the list, into a folder, across
@@ -1027,6 +1050,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			}
 		}
 	}
+	rowTitle = sidebarFileTitle(n.Path, rowTitle, n.Dir)
 	rh, rad, insetY := a.sidebarRowHeight(), a.sidebarRowRadius(), a.sidebarRowInsetY()
 	_ = rad
 	fontSize, iconSize := a.sidebarRowFontSize(), a.sidebarRowIconSize()
@@ -1424,7 +1448,8 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 	if !live {
 		return
 	}
-	row.ContextMenu(func(m *ui.Menu) {
+	chrome.ContextMenu(c, row, func(m *ui.Menu) {
+		a.sidebarMenuOpen = true
 		if raw := a.rawGroupFor(sp.ID, n.Path); len(raw) > 1 {
 			a.pickedMenu(m, sp, raw)
 			return
@@ -1899,7 +1924,8 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 					}
 					b.Children(func() { a.spaceBarGlyph(c, s.Icon, s.Symbol, s.Image, s.Name, on, b.Hovered()) })
 
-					b.ContextMenu(func(m *ui.Menu) {
+					chrome.ContextMenu(c, b, func(m *ui.Menu) {
+						a.sidebarMenuOpen = true
 						a.spaceEditMenu(m, s)
 						m.Separator()
 						if s.IsExternal() {
@@ -2039,7 +2065,8 @@ func (a *App) spaceRailBar(c *ui.Context) {
 						b.Background(t.Accent.Alpha(0.12))
 					}
 					b.Children(func() { a.spaceBarGlyph(c, s.Icon, s.Symbol, s.Image, s.Name, on, b.Hovered()) })
-					b.ContextMenu(func(m *ui.Menu) {
+					chrome.ContextMenu(c, b, func(m *ui.Menu) {
+						a.sidebarMenuOpen = true
 						a.spaceEditMenu(m, s)
 						m.Separator()
 						if s.IsExternal() {

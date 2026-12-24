@@ -18,6 +18,16 @@ func TestOBJPreviewKeepsQuadEdges(t *testing.T) {
 	if !IsOBJ([]byte(quadOBJ)) || IsOBJ(triangleGLB()) || IsOBJ([]byte("v 1 2 3\n")) {
 		t.Fatal("OBJ detection is wrong")
 	}
+	// Large binary images (JPEG/PNG) frequently contain random "\nv " and "\nf "
+	// byte sequences inside compressed scan data; they must never match OBJ/STL.
+	fakeJPEG := append([]byte{0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x10}, []byte("Exif\x00\x00\nv 1 2 3\nf 1 2 3\n")...)
+	if IsOBJ(fakeJPEG) || IsSTL(fakeJPEG) {
+		t.Fatal("compressed JPEG containing \\nv and \\nf bytes was misclassified as 3D model")
+	}
+	fakeBinary := []byte("header\x00\nv 1 2 3\nf 1 2 3\n")
+	if IsOBJ(fakeBinary) {
+		t.Fatal("NUL-containing binary data was misclassified as OBJ")
+	}
 	m, err := Parse([]byte(quadOBJ))
 	if err != nil {
 		t.Fatal(err)

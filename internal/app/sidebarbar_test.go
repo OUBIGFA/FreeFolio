@@ -253,7 +253,7 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			if a.barMenu != "sidebar" || !a.barMenuPinned || !tt.HasText("Journal") {
 				t.Fatalf("click did not pin sidebar dropdown: menu=%q pinned=%v", a.barMenu, a.barMenuPinned)
 			}
-			if err := tt.Click("Ideas"); err != nil {
+			if err := tt.Click("Ideas.md"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
@@ -545,7 +545,7 @@ func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
 			}
 
 			// Opening a note from the newly switched space closes the dropdown as usual.
-			if err := tt.Click("OtherNote"); err != nil {
+			if err := tt.Click("OtherNote.md"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
@@ -636,7 +636,7 @@ func TestSidebarAcrossWindowFloatingPin(t *testing.T) {
 			if !tt.HasText("Journal") || !tt.HasText("搜索当前列表") {
 				t.Fatalf("pinned floating sidebar did not stay open with note list: %v", tt.Texts())
 			}
-			if err := tt.Click("Ideas"); err != nil {
+			if err := tt.Click("Ideas.md"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
@@ -895,16 +895,16 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 			if diff := math.Abs(float64(spaceRect.X + spaceRect.W/2 - 700)); diff > 2 {
 				t.Fatalf("space bar lost center with file area: %+v", spaceRect)
 			}
-			if _, ok := tt.Find("CrossFav"); !ok {
+			if _, ok := tt.Find("CrossFav.md"); !ok {
 				t.Fatal("cross-space favorite missing in file area")
 			}
-			if _, ok := tt.Find("PinOne"); !ok {
+			if _, ok := tt.Find("PinOne.md"); !ok {
 				t.Fatal("current space pinned file missing in file area")
 			}
 			if _, ok := tt.Find("PinnedDir"); ok {
 				t.Fatal("pinned folder should not appear in file area")
 			}
-			if _, ok := tt.Find("OtherPin"); ok {
+			if _, ok := tt.Find("OtherPin.md"); ok {
 				t.Fatal("other space pinned file should not appear in file area")
 			}
 			if _, ok := tt.Find("全部文件"); ok {
@@ -912,14 +912,14 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 			}
 
 			// Clicking a file in the file area opens it.
-			if err := tt.Click("PinOne"); err != nil {
+			if err := tt.Click("PinOne.md"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
 			if a.doc == nil || a.doc.rel != "PinOne.md" {
 				t.Fatalf("clicking pinned file in file area did not open it: %v", a.doc)
 			}
-			if err := tt.Click("CrossFav"); err != nil {
+			if err := tt.Click("CrossFav.md"); err != nil {
 				t.Fatal(err)
 			}
 			settle(tt)
@@ -928,13 +928,13 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 			}
 
 			// Switching into the favorite's space updates pinned files while keeping favorites.
-			if _, ok := tt.Find("CrossFav"); !ok {
+			if _, ok := tt.Find("CrossFav.md"); !ok {
 				t.Fatal("favorite disappeared after space switch")
 			}
-			if _, ok := tt.Find("OtherPin"); !ok {
+			if _, ok := tt.Find("OtherPin.md"); !ok {
 				t.Fatal("new active space pinned file missing after space switch")
 			}
-			if _, ok := tt.Find("PinOne"); ok {
+			if _, ok := tt.Find("PinOne.md"); ok {
 				t.Fatal("previous space pinned file lingered after space switch")
 			}
 			a.switchSpace(sp.ID)
@@ -948,7 +948,7 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 			a.refreshTree()
 			sp.Pin(longTitle+".md", 1)
 			settle(tt)
-			longRect, ok := tt.Find(longTitle)
+			longRect, ok := tt.Find(longTitle + ".md")
 			if !ok {
 				t.Fatal("long pinned file should still be visible in Tier 2")
 			}
@@ -958,7 +958,7 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 			// Compare width against its full width on an ultrawide window.
 			tt.SetSize(2200, 850)
 			settle(tt)
-			fullLongRect, ok := tt.Find(longTitle)
+			fullLongRect, ok := tt.Find(longTitle + ".md")
 			if !ok {
 				t.Fatal("long pinned file missing on ultrawide window")
 			}
@@ -984,7 +984,7 @@ func TestSidebarAcrossWindowFileArea(t *testing.T) {
 				t.Fatal(err)
 			}
 			settle(tt)
-			if err := tt.ChooseMenuItem("ExtraPinnedNote7"); err != nil {
+			if err := tt.ChooseMenuItem("ExtraPinnedNote7.md"); err != nil {
 				t.Fatalf("failed to open overflowed file from dropdown: %v", err)
 			}
 			settle(tt)

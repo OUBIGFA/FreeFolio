@@ -134,7 +134,7 @@ func TestCloseLastOpen(t *testing.T) {
 
 	a.open(ideasRel)
 	settle(tt)
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("关闭并保持置顶"); err != nil {

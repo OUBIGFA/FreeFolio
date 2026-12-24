@@ -140,6 +140,9 @@ const (
 	ContextPruned
 	// Recovered reports automatic repair of dangling tool pairs, reasoning, images, or failed pruning.
 	Recovered
+	// SteeringInjected reports that queued mid-run user steering messages were
+	// injected into the active conversation at a safe step boundary.
+	SteeringInjected
 )
 
 // Event is something the user may be shown while the agent works.
@@ -201,6 +204,10 @@ type Agent struct {
 	Retries int
 	// Wait waits before a retry; tests replace it so they never sleep.
 	Wait func(ctx context.Context, attempt int) error
+	// DrainSteering, when set, is polled at safe execution boundaries (after
+	// tool calls or before ending a turn) to inject mid-run user steering
+	// messages directly into the active conversation without discarding work.
+	DrainSteering func() []Message
 }
 
 // RunResult returns the incremental messages and final session state of RunSession.
@@ -484,6 +491,21 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 		res.Added = append(res.Added, msg)
 		send(Event{Kind: StepDone, Message: msg, Usage: resp.Usage, FinishReason: resp.FinishReason})
 		if len(msg.Calls) == 0 {
+			if a.DrainSteering != nil && step < maxSteps {
+				if steered := a.DrainSteering(); len(steered) > 0 {
+					for _, sm := range steered {
+						sm.Role = User
+						active = append(active, sm)
+						res.Added = append(res.Added, sm)
+						send(Event{Kind: SteeringInjected, Text: sm.Text, Message: sm})
+					}
+					stitchedText.Reset()
+					res.CombinedText = ""
+					lastContextTokens = EstimateTokens(a.System, specs, active)
+					step++
+					continue
+				}
+			}
 			res.History = active
 			res.Replaced = replaced
 			res.LastContextTokens = lastContextTokens
@@ -526,6 +548,17 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 		wg.Wait()
 		active = append(active, results...)
 		res.Added = append(res.Added, results...)
+		if a.DrainSteering != nil && ctx.Err() == nil {
+			if steered := a.DrainSteering(); len(steered) > 0 {
+				for _, sm := range steered {
+					sm.Role = User
+					active = append(active, sm)
+					res.Added = append(res.Added, sm)
+					send(Event{Kind: SteeringInjected, Text: sm.Text, Message: sm})
+				}
+				lastContextTokens = EstimateTokens(a.System, specs, active)
+			}
+		}
 		if err := ctx.Err(); err != nil || a.stopAfterTools != nil && a.stopAfterTools() {
 			res.History = active
 			res.Replaced = replaced

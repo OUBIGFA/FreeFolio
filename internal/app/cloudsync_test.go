@@ -800,7 +800,7 @@ func TestMultiSelectSupportsEitherSidebarSide(t *testing.T) {
 		a.prefs.SidebarLeft = left
 		a.state.Favorites = nil
 		settle(tt)
-		if err := tt.ClickWith(ui.Cmd, "Ideas"); err != nil {
+		if err := tt.ClickWith(ui.Cmd, "Ideas.md"); err != nil {
 			t.Fatal(err)
 		}
 		if len(a.picks) < 2 {

@@ -42,6 +42,28 @@ type AI struct {
 	// conversation and each launch start with; nil keeps the model last
 	// chosen.
 	DefaultModel *AIModelRef `json:"defaultModel,omitempty"`
+	// RunningSendMode controls what happens when the user sends a message while
+	// OneBot is actively executing a turn: ""/"ask" prompts the user to choose
+	// between inserting (steering) and queueing, "steer" inserts directly into
+	// the running conversation, and "queue" appends to the follow-up queue.
+	RunningSendMode string `json:"runningSendMode,omitempty"`
+}
+
+// OneBot mid-run delivery modes.
+const (
+	OneBotSendAsk   = "ask"
+	OneBotSendSteer = "steer"
+	OneBotSendQueue = "queue"
+)
+
+// EffectiveRunningSendMode returns the normalized mid-run delivery mode.
+func (a AI) EffectiveRunningSendMode() string {
+	switch a.RunningSendMode {
+	case OneBotSendSteer, OneBotSendQueue:
+		return a.RunningSendMode
+	default:
+		return OneBotSendAsk
+	}
 }
 
 // Assistant is a reusable local role. The connection and document permissions

@@ -35,7 +35,7 @@ func TestDocumentInItsOwnWindow(t *testing.T) {
 	a.doc.ed.SetSelection(0, 0)
 	a.doc.ed.ReplaceText(nil, "窗口里")
 	moved := a.doc
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("在新窗口中打开"); err != nil {

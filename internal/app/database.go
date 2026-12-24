@@ -49,6 +49,7 @@ type databaseHost interface {
 	navigateInPane(d *document, fn func())
 	newDatabaseNamed(dir, title string)
 	notify(format string, args ...any)
+	noteSidebarMenuOpen()
 	openIn(sp *space.Space, rel string)
 	openSplit(sp *space.Space, rel string, leading bool, vertical bool)
 	paperIsDark() bool
@@ -1758,7 +1759,8 @@ func (df *databaseFeature) databaseViewTree(c *ui.Context, sp *space.Space, n *v
 				df.openDatabaseView(sp, n.Path, vw.ID)
 			}
 			if live && !sp.IsExternal() {
-				row.ContextMenu(func(m *ui.Menu) {
+				chrome.ContextMenu(c, row, func(m *ui.Menu) {
+					df.host.noteSidebarMenuOpen()
 					if m.Item(i18n.T("重命名视图…")).Chosen() {
 						df.dbViewRename = sidebarDBViewRename{
 							spaceID: sp.ID,

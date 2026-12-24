@@ -39,7 +39,7 @@ func TestFavoritesAcrossSpaces(t *testing.T) {
 		t.Fatalf("in %s with %+v", active(a), a.doc)
 	}
 	// Clicking Personal's favorite from Work switches directly to Personal.
-	r, ok := tt.Find("Welcome")
+	r, ok := tt.Find("Welcome.md")
 	if !ok {
 		t.Fatal("Work does not show the favorite")
 	}
@@ -92,7 +92,7 @@ func TestPinFromTree(t *testing.T) {
 	if !tt.HasText("拖动以添加收藏") {
 		t.Fatalf("no empty card: %q", tt.Texts())
 	}
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("添加到收藏"); err != nil {
@@ -103,7 +103,7 @@ func TestPinFromTree(t *testing.T) {
 		t.Fatalf("favorites %v", a.state.Favorites)
 	}
 	// Dragging a row onto the tile opens a slot before it and pins it there.
-	drag(tt, "Welcome", "收藏", 8, func() {
+	drag(tt, "Welcome.md", "收藏", 8, func() {
 		if a.favDrop == nil || a.favDrop.slot != 0 {
 			t.Errorf("no slot held open: %+v", a.favDrop)
 		}
@@ -115,7 +115,7 @@ func TestPinFromTree(t *testing.T) {
 		t.Fatal("the slot stayed open")
 	}
 	// And the tile's menu unpins.
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("从收藏中移除"); err != nil {
@@ -222,7 +222,7 @@ func TestFavoriteDraggedToList(t *testing.T) {
 	a, tt := newTestApp(t)
 	sp := a.state.ActiveSpace()
 	tt.Frame()
-	tile, _ := tt.Find("Welcome")
+	tile, _ := tt.Find("Welcome.md")
 	var ideas ui.Rect
 	for _, r := range a.rows {
 		if r.rel == "Journal/Ideas.md" {
@@ -275,7 +275,7 @@ func TestFavoritesSlotSlidesList(t *testing.T) {
 		}
 		return 0
 	}
-	tile, ok := tt.Find("A")
+	tile, ok := tt.Find("A.md")
 	if !ok {
 		t.Fatal("favorite tile missing")
 	}
@@ -323,7 +323,7 @@ func TestRenameFavorite(t *testing.T) {
 	}
 	a.openIn(home, "Welcome.md") // from its tile, in Work
 	tt.Advance(time.Second)
-	if err := tt.RightClick("Welcome"); err != nil {
+	if err := tt.RightClick("Welcome.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("重命名"); err != nil {
@@ -393,7 +393,7 @@ func TestFavoriteTileKeepsSidebarInset(t *testing.T) {
 	tt.Advance(time.Second)
 	tt.Frame()
 	grid, ok := tt.Find("收藏")
-	tile, tileOK := tt.Find("Welcome")
+	tile, tileOK := tt.Find("Welcome.md")
 	if !ok || !tileOK {
 		t.Fatalf("favorites not shown: grid=%v tile=%v", ok, tileOK)
 	}

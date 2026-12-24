@@ -90,6 +90,41 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 			}
 		})
 		settingsSeparator(c)
+		settingRow(c, "running-send-mode", i18n.T("执行中发送行为"), i18n.T("任务执行期间发送新内容时的默认处理方式"), func() {
+			modes := []struct {
+				value string
+				label string
+			}{
+				{prefs.OneBotSendAsk, i18n.T("每次询问")},
+				{prefs.OneBotSendSteer, i18n.T("直接插入对话")},
+				{prefs.OneBotSendQueue, i18n.T("加入队列")},
+			}
+			labels := make([]string, len(modes))
+			curMode := ob.host.preferences().AI.EffectiveRunningSendMode()
+			current := modes[0].label
+			for i, m := range modes {
+				labels[i] = m.label
+				if m.value == curMode {
+					current = m.label
+				}
+			}
+			prev := current
+			chrome.Select(c.Key("field"), &current, labels).Width(144).Label(i18n.T("执行中发送行为"))
+			if current != prev {
+				for _, m := range modes {
+					if m.label == current {
+						if m.value == prefs.OneBotSendAsk {
+							ob.host.preferences().AI.RunningSendMode = ""
+						} else {
+							ob.host.preferences().AI.RunningSendMode = m.value
+						}
+						ob.host.savePrefs()
+						break
+					}
+				}
+			}
+		})
+		settingsSeparator(c)
 		ob.oneBotDefaultModelPicker(c)
 		settingsSeparator(c)
 		ob.oneBotRenameModelPicker(c)

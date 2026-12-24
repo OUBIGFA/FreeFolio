@@ -3,6 +3,7 @@ package app
 import (
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -218,7 +219,7 @@ func (a *App) favoritesDrag(c *ui.Context, box ui.Element, resting []int) {
 func (a *App) favoriteTile(c *ui.Context, i int, f space.Favorite, g favoriteGrid, slot int, hidden bool) bool {
 	t := c.Theme()
 	sp := a.state.Get(f.Space)
-	title := vault.Title(f.Path)
+	title := sidebarFileTitle(f.Path, vault.Title(f.Path), false)
 	tip := title
 	if sp != nil && sp != a.state.ActiveSpace() {
 		tip = title + " · " + sp.Name
@@ -258,7 +259,8 @@ func (a *App) favoriteTile(c *ui.Context, i int, f space.Favorite, g favoriteGri
 	if sp != nil && a.renameSpace == sp.ID && a.renaming == f.Path {
 		a.renameUnder(c, tile)
 	}
-	tile.ContextMenu(func(m *ui.Menu) {
+	chrome.ContextMenu(c, tile, func(m *ui.Menu) {
+		a.sidebarMenuOpen = true
 		if m.Item(i18n.T("在分屏中打开")).Disabled(sp == nil || a.doc == nil && a.split == nil).Chosen() {
 			a.openSplit(sp, f.Path, false, false)
 		}

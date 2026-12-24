@@ -262,6 +262,7 @@ func (a *App) navigationMenu(m *ui.Menu, rel string) {
 		}
 	}
 }
+func (a *App) noteSidebarMenuOpen() { a.sidebarMenuOpen = true }
 func (a *App) navigationNewDoc(dir string) {
 	if dir == "." {
 		dir = ""

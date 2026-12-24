@@ -49,7 +49,7 @@ func TestMoveToSpaceMenu(t *testing.T) {
 	work := a.state.Add("Work", t.TempDir())
 	tt.Frame()
 	tt.Advance(time.Second)
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("移到空间", work.Icon+" Work"); err != nil {

@@ -111,7 +111,7 @@ func TestFoldersRenameAndMove(t *testing.T) {
 	tt.Advance(time.Second) // not a double click
 	tt.Click("Journal")
 	tt.Advance(time.Second)
-	if err := tt.Click("Ideas"); err != nil {
+	if err := tt.Click("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if a.doc.rel != "Journal/Ideas.md" {

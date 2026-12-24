@@ -16,10 +16,14 @@ import (
 	"github.com/qmuntal/gltf"
 )
 
-// IsOBJ reports text that declares OBJ vertices and faces. GLB and ZIP
-// containers are never OBJ.
+// IsOBJ reports text that declares OBJ vertices and faces. Binary formats
+// (including GLB, ZIP and compressed images containing arbitrary bytes) are
+// rejected before scanning for text directives.
 func IsOBJ(data []byte) bool {
 	if len(data) == 0 || len(data) > MaxBytes || bytes.HasPrefix(data, []byte("glTF")) || bytes.HasPrefix(data, []byte("PK")) {
+		return false
+	}
+	if hasBinaryImageMagic(data) || bytes.IndexByte(data, 0) >= 0 {
 		return false
 	}
 	return (bytes.HasPrefix(data, []byte("v ")) || bytes.Contains(data, []byte("\nv "))) &&
@@ -29,6 +33,9 @@ func IsOBJ(data []byte) bool {
 // IsSTL reports whether data is a binary or ASCII STL mesh.
 func IsSTL(data []byte) bool {
 	if len(data) == 0 || len(data) > MaxBytes || bytes.HasPrefix(data, []byte("glTF")) || bytes.HasPrefix(data, []byte("PK")) {
+		return false
+	}
+	if hasBinaryImageMagic(data) {
 		return false
 	}
 	if len(data) >= 84 {
@@ -42,6 +49,24 @@ func IsSTL(data []byte) bool {
 		head = head[:4096]
 	}
 	return bytes.HasPrefix(bytes.TrimSpace(head), []byte("solid")) && bytes.Contains(data, []byte("facet normal"))
+}
+
+// hasBinaryImageMagic rejects common raster image headers so compressed image
+// streams are never misclassified as Wavefront OBJ or STL meshes.
+func hasBinaryImageMagic(data []byte) bool {
+	switch {
+	case len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF:
+		return true // JPEG
+	case len(data) >= 8 && bytes.HasPrefix(data, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'}):
+		return true // PNG
+	case len(data) >= 6 && (bytes.HasPrefix(data, []byte("GIF87a")) || bytes.HasPrefix(data, []byte("GIF89a"))):
+		return true // GIF
+	case len(data) >= 12 && bytes.HasPrefix(data, []byte("RIFF")) && bytes.Equal(data[8:12], []byte("WEBP")):
+		return true // WebP
+	case len(data) >= 2 && data[0] == 'B' && data[1] == 'M':
+		return true // BMP
+	}
+	return false
 }
 
 // polyMesh keeps polygons flat: sizes[i] corners of face i follow the

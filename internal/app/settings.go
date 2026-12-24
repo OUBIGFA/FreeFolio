@@ -962,7 +962,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 					Background(t.Surface).Border(1, t.Border).AlignItems(ui.Center).Shrink(0).Children(func() {
 					ui.Row(c).Height(16).Padding(0, 5).Gap(4).Radius(4).Background(t.Accent.Alpha(0.12)).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconFile).FontSize(9).TextColor(t.Accent)
-						ui.Text(c, title).FontSize(10).TextColor(t.Accent).SingleLine()
+						ui.Text(c, title+".md").FontSize(10).TextColor(t.Accent).SingleLine()
 					})
 				})
 				ui.Spacer(c)
@@ -1048,7 +1048,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 				})
 			})
 			ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
-				for i, name := range []string{title, i18n.T("读书笔记"), i18n.T("旅行计划")} {
+				for i, name := range []string{title + ".md", i18n.T("读书笔记"), i18n.T("旅行计划") + ".excalidraw"} {
 					row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(6).Gap(6).AlignItems(ui.Center)
 					ink := t.Text
 					if i == 0 {
@@ -1076,7 +1076,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 				ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 				})
-				for i, name := range []string{title, i18n.T("读书笔记"), i18n.T("旅行计划")} {
+				for i, name := range []string{title + ".md", i18n.T("读书笔记") + ".md", i18n.T("旅行计划") + ".excalidraw"} {
 					if i > 1 {
 						ui.Box(c).Height(1).Margin(0, 6).Background(listDivider(t))
 					}

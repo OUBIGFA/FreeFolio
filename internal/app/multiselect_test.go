@@ -27,7 +27,7 @@ func TestSidebarMultiSelectClickAndRange(t *testing.T) {
 	if a.doc == nil || a.doc.rel != "Welcome.md" {
 		t.Fatalf("expected Welcome.md open, got %+v", a.doc)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Alpha"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if a.doc.rel != "Welcome.md" {
@@ -47,7 +47,7 @@ func TestSidebarMultiSelectClickAndRange(t *testing.T) {
 	}
 
 	// Cmd-clicking Alpha again unpicks only Alpha.
-	if err := tt.ClickWith(ui.Cmd, "Alpha"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if a.picks["Alpha.md"] || len(a.picks) != 2 {
@@ -61,13 +61,13 @@ func TestSidebarMultiSelectClickAndRange(t *testing.T) {
 	}
 
 	// Shift-click from Alpha to Gamma selects Alpha, Beta and Gamma (plus open Welcome).
-	if err := tt.Click("Alpha"); err != nil {
+	if err := tt.Click("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if a.doc.rel != "Alpha.md" || len(a.picks) != 0 {
 		t.Fatalf("plain click did not open Alpha cleanly: doc=%v picks=%v", a.doc.rel, a.picks)
 	}
-	if err := tt.ClickWith(ui.Shift, "Gamma"); err != nil {
+	if err := tt.ClickWith(ui.Shift, "Gamma.md"); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"Alpha.md", "Beta.md", "Gamma.md"} {
@@ -108,13 +108,13 @@ func TestSidebarMultiSelectDragIntoFolderAndUndo(t *testing.T) {
 
 	// Pick Alpha.md, Notes (expanded) and its child Notes/Sub.md, plus Welcome.md.
 	// Moving them into Archive must move Alpha.md, Notes (keeping Sub.md inside Notes), and Welcome.md.
-	if err := tt.ClickWith(ui.Cmd, "Alpha"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ClickWith(ui.Cmd, "Notes"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Sub"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Sub.md"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,7 +163,7 @@ func TestSidebarMultiSelectReorderAndPin(t *testing.T) {
 
 	// Root starts as: Journal, Alpha.md, Beta.md, Gamma.md, Welcome.md.
 	// Pick Beta.md and Welcome.md (non-contiguous) and drag Welcome before Alpha.
-	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Beta.md"); err != nil {
 		t.Fatal(err)
 	}
 	dragTo(a, tt, "Welcome.md", "Alpha.md", 0.2, nil)
@@ -221,10 +221,10 @@ func TestSidebarMultiSelectNewFolderWithItems(t *testing.T) {
 	if err := tt.ClickWith(ui.Cmd, "Journal"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Alpha"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.RightClick("Alpha"); err != nil {
+	if err := tt.RightClick("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("新建包含这 3 项的文件夹"); err != nil {
@@ -265,7 +265,7 @@ func TestSidebarMultiSelectCrossSpaceSplitAndTrash(t *testing.T) {
 	settle(tt)
 
 	// 5 picked documents: "在分屏中打开" stays visible but disabled (> splitLimit=4).
-	for _, name := range []string{"Alpha", "Beta", "Gamma", "Delta"} {
+	for _, name := range []string{"Alpha.md", "Beta.md", "Gamma.md", "Delta.md"} {
 		if err := tt.ClickWith(ui.Cmd, name); err != nil {
 			t.Fatal(err)
 		}
@@ -273,7 +273,7 @@ func TestSidebarMultiSelectCrossSpaceSplitAndTrash(t *testing.T) {
 	if len(a.picks) != 5 {
 		t.Fatalf("expected 5 picks, got %v", a.picks)
 	}
-	if err := tt.RightClick("Alpha"); err != nil {
+	if err := tt.RightClick("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(tt.Menu(), "在分屏中打开") {
@@ -282,13 +282,13 @@ func TestSidebarMultiSelectCrossSpaceSplitAndTrash(t *testing.T) {
 	tt.CloseMenu()
 
 	// Unpick Welcome and Delta so 3 docs remain (Alpha, Beta, Gamma) -> Open in Split View works!
-	if err := tt.ClickWith(ui.Cmd, "Welcome"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Welcome.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Delta"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Delta.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.RightClick("Alpha"); err != nil {
+	if err := tt.RightClick("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("在分屏中打开"); err != nil {
@@ -300,13 +300,13 @@ func TestSidebarMultiSelectCrossSpaceSplitAndTrash(t *testing.T) {
 	}
 
 	// Pick Delta and Epsilon and move them to Work space via context menu.
-	if err := tt.Click("Delta"); err != nil {
+	if err := tt.Click("Delta.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Epsilon"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Epsilon.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.RightClick("Epsilon"); err != nil {
+	if err := tt.RightClick("Epsilon.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ChooseMenuItem("移到空间", work.Icon+" "+work.Name); err != nil {
@@ -324,7 +324,7 @@ func TestSidebarMultiSelectCrossSpaceSplitAndTrash(t *testing.T) {
 	a.switchSpace(sp.ID)
 	tt.Advance(undoTimeout + 2*time.Second)
 	settle(tt)
-	if err := tt.Click("Welcome"); err != nil {
+	if err := tt.Click("Welcome.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.ClickWith(ui.Cmd, "Journal"); err != nil {
@@ -367,13 +367,13 @@ func TestSidebarMultiSelectCrossSpaceDragPaletteAndKeyboardTrash(t *testing.T) {
 
 	// Pick Alpha and Beta (with open Welcome -> 3 picks), unpick Welcome, then
 	// check Command Bar exposes multi-selection commands.
-	if err := tt.ClickWith(ui.Cmd, "Alpha"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Beta.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Welcome"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Welcome.md"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Key(ui.Cmd, ui.KeyK)
@@ -427,7 +427,7 @@ func TestSidebarMultiSelectCrossSpaceDragPaletteAndKeyboardTrash(t *testing.T) {
 	// the multi-selection.
 	a.switchSpace(sp.ID)
 	settle(tt)
-	if err := tt.ClickWith(ui.Cmd, "Gamma"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Gamma.md"); err != nil {
 		t.Fatal(err)
 	}
 	if len(a.picks) != 2 { // Welcome.md + Gamma.md
@@ -475,10 +475,10 @@ func TestMultiSelectSnapshot(t *testing.T) {
 			if err := tt.ClickWith(ui.Cmd, "Journal"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.ClickWith(ui.Cmd, "项目规划"); err != nil {
+			if err := tt.ClickWith(ui.Cmd, "项目规划.md"); err != nil {
 				t.Fatal(err)
 			}
-			if err := tt.ClickWith(ui.Cmd, "架构设计"); err != nil {
+			if err := tt.ClickWith(ui.Cmd, "架构设计.md"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Move(600, 30)
@@ -489,10 +489,10 @@ func TestMultiSelectSnapshot(t *testing.T) {
 
 	t.Run("multiselect-drag-stack", func(t *testing.T) {
 		a, tt := setup(t, false)
-		if err := tt.ClickWith(ui.Cmd, "项目规划"); err != nil {
+		if err := tt.ClickWith(ui.Cmd, "项目规划.md"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ClickWith(ui.Cmd, "架构设计"); err != nil {
+		if err := tt.ClickWith(ui.Cmd, "架构设计.md"); err != nil {
 			t.Fatal(err)
 		}
 		settle(tt)
@@ -529,7 +529,7 @@ func TestMultiSelectSnapshot(t *testing.T) {
 		if err := tt.ClickWith(ui.Cmd, "Journal"); err != nil {
 			t.Fatal(err)
 		}
-		if err := tt.ClickWith(ui.Cmd, "项目规划"); err != nil {
+		if err := tt.ClickWith(ui.Cmd, "项目规划.md"); err != nil {
 			t.Fatal(err)
 		}
 		settle(tt)

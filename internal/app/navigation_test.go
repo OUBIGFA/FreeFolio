@@ -126,10 +126,10 @@ func TestNavigationListSearchAndOpen(t *testing.T) {
 	if len(a.navigation.items) != 1 || a.navigation.items[0].Path != "Journal/Ideas.md" {
 		t.Fatalf("results %+v", a.navigation.items)
 	}
-	if _, ok := tt.Find("打开笔记 Ideas"); !ok {
+	if _, ok := tt.Find("打开笔记 Ideas.md"); !ok {
 		t.Fatal("missing list row")
 	}
-	tt.Click("打开笔记 Ideas")
+	tt.Click("打开笔记 Ideas.md")
 	tt.Frame()
 	if a.doc == nil || a.doc.rel != "Journal/Ideas.md" {
 		t.Fatal("list did not open selected note")
@@ -143,7 +143,7 @@ func TestNavigationKeyboardKeepsListFocus(t *testing.T) {
 	a.refreshSearch()
 	settle(tt)
 	first := a.navigation.items[0]
-	title := vault.Title(first.Path)
+	title := sidebarFileTitle(first.Path, vault.Title(first.Path), false)
 	if err := tt.Click("打开笔记 " + title); err != nil {
 		t.Fatal(err)
 	}
@@ -165,12 +165,12 @@ func TestNavigationListSelectionKeepsRowGap(t *testing.T) {
 				tt.SetDark(dark)
 				a.prefs.NoteListCompact = compact
 				settle(tt)
-				if err := tt.ClickWith(ui.Ctrl, "打开笔记 Ideas"); err != nil {
+				if err := tt.ClickWith(ui.Ctrl, "打开笔记 Ideas.md"); err != nil {
 					t.Fatal(err)
 				}
 				settle(tt)
-				first, firstOK := tt.Find("打开笔记 Ideas")
-				second, secondOK := tt.Find("打开笔记 Welcome")
+				first, firstOK := tt.Find("打开笔记 Ideas.md")
+				second, secondOK := tt.Find("打开笔记 Welcome.md")
 				if !firstOK || !secondOK || !a.navigation.picked["Journal/Ideas.md"] || !a.navigation.picked["Welcome.md"] {
 					t.Fatal("both adjacent rows must be selected")
 				}
@@ -361,7 +361,7 @@ func TestNavigationListRefreshesQuietlyWhileTyping(t *testing.T) {
 	tt.SetSize(1600, 850)
 	a.refreshSearch()
 	settle(tt)
-	row, ok := tt.Find("打开笔记 Ideas")
+	row, ok := tt.Find("打开笔记 Ideas.md")
 	if !ok {
 		t.Fatal("missing list row")
 	}
@@ -388,7 +388,7 @@ func TestNavigationListRefreshesQuietlyWhileTyping(t *testing.T) {
 	// While a refresh runs on its goroutine, the rows stay put.
 	a.navigation.busy = true
 	tt.Frame()
-	if now, ok := tt.Find("打开笔记 Ideas"); !ok || now != row {
+	if now, ok := tt.Find("打开笔记 Ideas.md"); !ok || now != row {
 		t.Fatalf("a running refresh moved the rows: %v → %v", row, now)
 	}
 	a.navigation.busy = false
@@ -466,7 +466,7 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					}
 					loading("first-frame")
 					if cached {
-						if err := tt.Click("打开笔记 Startup"); err != nil {
+						if err := tt.Click("打开笔记 Startup.md"); err != nil {
 							t.Fatal(err)
 						}
 						tt.Frame()
@@ -505,7 +505,7 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					if cached && cachedRows != &a.navigation.items[0] {
 						t.Fatal("startup verification rebuilt an unchanged cached list")
 					}
-					row, ok := tt.Find("打开笔记 Startup")
+					row, ok := tt.Find("打开笔记 Startup.md")
 					i := slices.IndexFunc(a.navigation.items, func(s search.Summary) bool { return s.Path == "Startup.md" })
 					if !ok || i < 0 || !strings.Contains(a.navigation.items[i].Snippet, "Startup summary") || !slices.Contains(a.navigation.items[i].Tags, "work") {
 						t.Fatalf("first displayed list is missing note metadata: %+v", a.navigation.items)
@@ -514,7 +514,7 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					a.refreshSearch()
 					apply := await(indexes)
 					settle(tt)
-					if current, ok := tt.Find("打开笔记 Startup"); !ok || current != row || !a.navigation.loaded {
+					if current, ok := tt.Find("打开笔记 Startup.md"); !ok || current != row || !a.navigation.loaded {
 						t.Fatal("background refresh replaced or moved the existing row")
 					}
 					apply()
@@ -523,7 +523,7 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					if cached && cachedRows != &a.navigation.items[0] {
 						t.Fatal("unchanged refresh discarded cached list data")
 					}
-					if current, ok := tt.Find("打开笔记 Startup"); !ok || current != row {
+					if current, ok := tt.Find("打开笔记 Startup.md"); !ok || current != row {
 						t.Fatal("completed refresh moved the existing row")
 					}
 				})
@@ -577,7 +577,7 @@ func TestNavigationCachedListVerifiesChangesWithoutBlanking(t *testing.T) {
 	if !a.navigation.loaded || !a.treeLoading || !tt.HasText("Cached body #before") {
 		t.Fatalf("first frame did not use the existing cache: %+v", a.navigation.items)
 	}
-	if _, ok := tt.Find("打开笔记 Ideas"); !ok {
+	if _, ok := tt.Find("打开笔记 Ideas.md"); !ok {
 		t.Fatal("cache was replaced before file verification")
 	}
 	rows := &a.navigation.items[0]
@@ -599,10 +599,10 @@ func TestNavigationCachedListVerifiesChangesWithoutBlanking(t *testing.T) {
 	a.launch.deferTree = false
 	a.syncTree()
 	settle(tt)
-	if _, ok := tt.Find("打开笔记 Ideas"); ok {
+	if _, ok := tt.Find("打开笔记 Ideas.md"); ok {
 		t.Fatal("deleted note remained after verification")
 	}
-	if _, ok := tt.Find("打开笔记 Added"); !ok {
+	if _, ok := tt.Find("打开笔记 Added.md"); !ok {
 		t.Fatal("new note was not added after verification")
 	}
 	i := slices.IndexFunc(a.navigation.items, func(s search.Summary) bool { return s.Path == "Cached.md" })
@@ -631,7 +631,7 @@ func TestNavigationListLocatesSearchResult(t *testing.T) {
 	a.navigation.sort = "name"
 	a.navigation.selectFolder("Bulk")
 	settle(tt)
-	if _, ok := tt.Find("打开笔记 Target"); ok {
+	if _, ok := tt.Find("打开笔记 Target.md"); ok {
 		t.Fatal("the folder filter should hide the target")
 	}
 	typeQuery(a, tt, "needle")
@@ -647,7 +647,7 @@ func TestNavigationListLocatesSearchResult(t *testing.T) {
 	if a.doc == nil || a.doc.rel != "Deep/Target.md" || a.navigation.folder != "" || a.navigation.reveal != "" {
 		t.Fatalf("not located: doc %v, folder %q, reveal %q", a.doc != nil && a.doc.rel == "Deep/Target.md", a.navigation.folder, a.navigation.reveal)
 	}
-	r, ok := tt.Find("打开笔记 Target")
+	r, ok := tt.Find("打开笔记 Target.md")
 	if !ok || r.H == 0 {
 		t.Fatal("the located note is not in view")
 	}
@@ -907,18 +907,17 @@ func TestNavigationNoteListNoRowTooltip(t *testing.T) {
 	if !a.navigation.three {
 		t.Fatal("expected three-column note list")
 	}
-	r, ok := tt.Find("打开笔记 Ideas")
+	r, ok := tt.Find("打开笔记 Ideas.md")
 	if !ok {
-		t.Fatal("Ideas note list row not found")
+		t.Fatal("Ideas.md note list row not found")
 	}
+	beforeTexts := slices.Clone(tt.Texts())
 	tt.Move(r.X+24, r.Y+r.H/2)
 	tt.Frame()
 	tt.Advance(2 * time.Second)
 	tt.Frame()
-	for _, text := range tt.Texts() {
-		if text == "Ideas.md" {
-			t.Fatalf("unexpected row tooltip shown for note list item: %q", tt.Texts())
-		}
+	if !slices.Equal(tt.Texts(), beforeTexts) {
+		t.Fatalf("unexpected row tooltip shown for note list item: before=%q after=%q", beforeTexts, tt.Texts())
 	}
 }
 
@@ -949,13 +948,13 @@ func TestNavigationNoteListScrollbarClearsRowsAndFills(t *testing.T) {
 			if !ok {
 				t.Fatal("note list search input not found")
 			}
-			pin1, ok := tt.Find("打开笔记 Note01")
+			pin1, ok := tt.Find("打开笔记 Note01.md")
 			if !ok {
-				t.Fatal("pinned note row Note01 not found")
+				t.Fatal("pinned note row Note01.md not found")
 			}
-			pin2, ok := tt.Find("打开笔记 Note02")
+			pin2, ok := tt.Find("打开笔记 Note02.md")
 			if !ok {
-				t.Fatal("pinned note row Note02 not found")
+				t.Fatal("pinned note row Note02.md not found")
 			}
 			// Row width must match the header/search input horizontally.
 			if pin1.X != searchRect.X || pin1.W != searchRect.W {
@@ -1054,16 +1053,16 @@ func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {
 					a.open("NormalC.md")
 					settle(tt)
 
-					pinA, okA := tt.Find("打开笔记 PinA")
+					pinA, okA := tt.Find("打开笔记 PinA.md")
 					if !okA {
-						t.Fatal("PinA row not found")
+						t.Fatal("PinA.md row not found")
 					}
 					var pinB ui.Rect
 					if pinCount == 2 {
 						var okB bool
-						pinB, okB = tt.Find("打开笔记 PinB")
+						pinB, okB = tt.Find("打开笔记 PinB.md")
 						if !okB {
-							t.Fatal("PinB row not found")
+							t.Fatal("PinB.md row not found")
 						}
 					}
 

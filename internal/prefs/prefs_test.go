@@ -386,3 +386,28 @@ func TestVersion39SeedsOneBotImageModelFromWhiteboard(t *testing.T) {
 		t.Fatalf("version 40 seeded again: %+v, %v", q.AI.ImageModel, err)
 	}
 }
+
+func TestVersion44MigratesOneBotRunningSendModeAndRoundTrip(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(store.Path, []byte(`{"version":44,"ai":{"autoRename":true}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Load()
+	if err != nil || p.Version != CurrentVersion || p.AI.EffectiveRunningSendMode() != OneBotSendAsk {
+		t.Fatalf("version 44 migrated: version=%d mode=%q err=%v", p.Version, p.AI.EffectiveRunningSendMode(), err)
+	}
+	for _, mode := range []string{OneBotSendSteer, OneBotSendQueue, OneBotSendAsk} {
+		p.AI.RunningSendMode = mode
+		if err := store.Save(p); err != nil {
+			t.Fatal(err)
+		}
+		q, err := store.Load()
+		if err != nil || q.AI.EffectiveRunningSendMode() != mode {
+			t.Fatalf("round-trip mode %q: got %q err=%v", mode, q.AI.EffectiveRunningSendMode(), err)
+		}
+	}
+	p.AI.RunningSendMode = "unknown"
+	if got := p.AI.EffectiveRunningSendMode(); got != OneBotSendAsk {
+		t.Fatalf("unknown mode fell back to %q, want %q", got, OneBotSendAsk)
+	}
+}

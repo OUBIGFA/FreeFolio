@@ -156,7 +156,15 @@ func TestAppearancePreviewTitleCentersOverPage(t *testing.T) {
 	a.prefs.SidebarEdge = ""
 	a.navigation.three = false
 	tt := ui.NewTester(a.appearancePreview, 680, 350)
-	title, found := tt.Find("留一点空白.md")
+	var title ui.Rect
+	found := false
+	for _, info := range tt.AccessAll() {
+		if info.Name == "留一点空白.md" && info.Bounds.X > 140 {
+			title = info.Bounds
+			found = true
+			break
+		}
+	}
 	// 1-DIP border, 136-DIP sidebar, 8-DIP breathing gutter on left and
 	// 9-DIP trailing inset (8 padding + 1 border).
 	center := float32((145 + 671) / 2)

@@ -294,9 +294,9 @@ func TestOneBotSidebarDragFolderMultiSelectAndFavoriteDrop(t *testing.T) {
 	dstX, dstY := qaBox.X+20, qaBox.Y+20
 
 	// Drag a favorite tile into OneBot.
-	favRect, ok := tt.Find("Welcome")
+	favRect, ok := tt.Find("Welcome.md")
 	if !ok {
-		t.Fatal("favorite Welcome not found")
+		t.Fatal("favorite Welcome.md not found")
 	}
 	tt.Press(favRect.X+favRect.W/2, favRect.Y+favRect.H/2)
 	tt.Move(favRect.X+favRect.W/2+8, favRect.Y+favRect.H/2)
@@ -337,16 +337,16 @@ func TestOneBotSidebarDragFolderMultiSelectAndFavoriteDrop(t *testing.T) {
 
 	// Multi-select Alpha.md + Beta.md and drag into OneBot.
 	a.qa.attachments = nil
-	if err := tt.Click("Alpha"); err != nil {
+	if err := tt.Click("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Beta.md"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	alphaRect, ok := tt.Find("Alpha")
+	alphaRect, ok := tt.Find("Alpha.md")
 	if !ok {
-		t.Fatal("Alpha row not found")
+		t.Fatal("Alpha.md row not found")
 	}
 	tt.Press(alphaRect.X+alphaRect.W/2, alphaRect.Y+alphaRect.H/2)
 	tt.Move(alphaRect.X+alphaRect.W/2+8, alphaRect.Y+alphaRect.H/2)
@@ -459,9 +459,9 @@ func TestOneBotNoteListDragSingleMultiAndFolderMove(t *testing.T) {
 	dstX, dstY := qaBox.X+20, qaBox.Y+20
 
 	// Drag a single note from the note list directly into OneBot input.
-	alphaRect, ok := tt.Find("Alpha")
+	alphaRect, ok := tt.Find("Alpha.md")
 	if !ok {
-		t.Fatalf("Alpha note list row not found; texts=%q", tt.Texts())
+		t.Fatalf("Alpha.md note list row not found; texts=%q", tt.Texts())
 	}
 	tt.Press(alphaRect.X+alphaRect.W/2, alphaRect.Y+alphaRect.H/2)
 	tt.Move(alphaRect.X+alphaRect.W/2+10, alphaRect.Y+alphaRect.H/2)
@@ -479,16 +479,16 @@ func TestOneBotNoteListDragSingleMultiAndFolderMove(t *testing.T) {
 
 	// Multi-select Alpha + Beta in note list and drag both into OneBot input.
 	a.qa.attachments = nil
-	if err := tt.Click("Alpha"); err != nil {
+	if err := tt.Click("Alpha.md"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tt.ClickWith(ui.Cmd, "Beta"); err != nil {
+	if err := tt.ClickWith(ui.Cmd, "Beta.md"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	alphaRect, ok = tt.Find("Alpha")
+	alphaRect, ok = tt.Find("Alpha.md")
 	if !ok {
-		t.Fatal("Alpha row not found for multi-drag")
+		t.Fatal("Alpha.md row not found for multi-drag")
 	}
 	tt.Press(alphaRect.X+alphaRect.W/2, alphaRect.Y+alphaRect.H/2)
 	tt.Move(alphaRect.X+alphaRect.W/2+10, alphaRect.Y+alphaRect.H/2)
@@ -506,9 +506,9 @@ func TestOneBotNoteListDragSingleMultiAndFolderMove(t *testing.T) {
 	}
 
 	// Drag Gamma from the note list onto the sidebar Journal folder to move it.
-	gammaRect, ok := tt.Find("Gamma")
+	gammaRect, ok := tt.Find("Gamma.md")
 	if !ok {
-		t.Fatal("Gamma note list row not found")
+		t.Fatal("Gamma.md note list row not found")
 	}
 	folderRect, ok := tt.Find("Journal")
 	if !ok {

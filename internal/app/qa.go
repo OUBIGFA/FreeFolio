@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
@@ -147,6 +148,8 @@ type qaState struct {
 	queueOpen         bool
 	editingQueueID    string
 	editingQueueTxt   string
+	pendingMidRun     *oneBotQueuedMessage
+	pendingMidRunOpen bool
 	renameJobs        map[string]*oneBotRenameJob
 	renameEpoch       uint64
 	renameEditID      string
@@ -255,6 +258,8 @@ type qaSession struct {
 	compacting    bool
 	turns         []*qaTurn
 	queued        []oneBotQueuedMessage
+	steerMu       sync.Mutex
+	steering      []oneBotQueuedMessage
 	cancel        context.CancelFunc
 	list          ui.ListState
 	rows          []qaRow
@@ -303,6 +308,7 @@ type qaTurn struct {
 	prevActiveHistory []agent.Message
 	compacting        bool
 	contextNotice     string
+	steeredNotes      []string
 	steps             []*qaStep
 	answer            string
 	continueBase      int
@@ -777,7 +783,6 @@ func (ob *qaState) askQA() {
 	}
 	sess := ob.qaSession(sp.ID)
 	if sess.cancel != nil || sess.compacting {
-		// While running, queue the follow-up message (OpenTV queued follow-up pattern).
 		if text == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0) {
 			return
 		}
@@ -790,7 +795,7 @@ func (ob *qaState) askQA() {
 		items := ob.attachments
 		ob.attachments = nil
 		parts, badges, writableRels := splitOneBotAttachmentItems(items)
-		sess.queued = append(sess.queued, oneBotQueuedMessage{
+		msg := oneBotQueuedMessage{
 			id:           model.NewID(),
 			planOnly:     ob.agentMode == "plan",
 			review:       !ob.host.preferences().AI.Direct,
@@ -799,10 +804,10 @@ func (ob *qaState) askQA() {
 			parts:        parts,
 			badges:       badges,
 			writableRels: writableRels,
-		})
-		ob.queueOpen = true
+		}
 		ob.slashOpen = false
 		ob.mentionOpen = false
+		ob.dispatchMidRunMessage(sess, msg)
 		return
 	}
 	if n := len(sess.turns); n > 0 && sess.turns[n-1].revealing {
@@ -956,6 +961,91 @@ func (ob *qaState) askWithAttachments(spaceID, question string, quotes []oneBotQ
 	ob.sendQuestion(spaceID, oneBotQueuedMessage{text: question, quotes: quotes, parts: parts, badges: badges, writableRels: writableRels})
 }
 
+func formatOneBotUserMessage(q oneBotQueuedMessage) agent.Message {
+	text := q.text
+	if text == "" && len(q.parts) > 0 {
+		text = "请结合附件内容回答"
+	}
+	if len(q.quotes) > 0 {
+		text = oneBotQuotePrompt(q.quotes) + "\n" + text
+	}
+	return agent.Message{Role: agent.User, Text: text, Parts: q.parts}
+}
+
+func (ob *qaState) dispatchMidRunMessage(sess *qaSession, msg oneBotQueuedMessage) {
+	if sess == nil {
+		return
+	}
+	switch ob.host.preferences().AI.EffectiveRunningSendMode() {
+	case prefs.OneBotSendSteer:
+		ob.steerMidRunMessage(sess, msg)
+	case prefs.OneBotSendQueue:
+		ob.queueMidRunMessage(sess, msg)
+	default:
+		// If a previous choice is still open, keep it in the queue so nothing is lost.
+		if ob.pendingMidRunOpen && ob.pendingMidRun != nil {
+			ob.queueMidRunMessage(sess, *ob.pendingMidRun)
+		}
+		copyMsg := msg
+		ob.pendingMidRun = &copyMsg
+		ob.pendingMidRunOpen = true
+	}
+}
+
+func (ob *qaState) queueMidRunMessage(sess *qaSession, msg oneBotQueuedMessage) {
+	if sess == nil {
+		return
+	}
+	sess.queued = append(sess.queued, msg)
+	ob.queueOpen = true
+}
+
+func (ob *qaState) steerMidRunMessage(sess *qaSession, msg oneBotQueuedMessage) {
+	if sess == nil {
+		return
+	}
+	if sess.cancel == nil && !sess.compacting {
+		ob.sendQuestion(sess.spaceID, msg)
+		return
+	}
+	sess.steerMu.Lock()
+	sess.steering = append(sess.steering, msg)
+	sess.steerMu.Unlock()
+	ob.queueOpen = true
+}
+
+func (s *qaSession) drainSteering() []oneBotQueuedMessage {
+	s.steerMu.Lock()
+	defer s.steerMu.Unlock()
+	if len(s.steering) == 0 {
+		return nil
+	}
+	out := s.steering
+	s.steering = nil
+	return out
+}
+
+func (s *qaSession) snapshotSteering() []oneBotQueuedMessage {
+	s.steerMu.Lock()
+	defer s.steerMu.Unlock()
+	if len(s.steering) == 0 {
+		return nil
+	}
+	return slices.Clone(s.steering)
+}
+
+func (s *qaSession) removeSteering(id string) (oneBotQueuedMessage, bool) {
+	s.steerMu.Lock()
+	defer s.steerMu.Unlock()
+	for i, item := range s.steering {
+		if item.id == id {
+			s.steering = append(s.steering[:i:i], s.steering[i+1:]...)
+			return item, true
+		}
+	}
+	return oneBotQueuedMessage{}, false
+}
+
 func (ob *qaState) sendQuestion(spaceID string, q oneBotQueuedMessage) {
 	ob.ensureDefaultModelFallback()
 	s := ob.qaSession(spaceID)
@@ -988,14 +1078,7 @@ func (ob *qaState) sendQuestion(spaceID string, q oneBotQueuedMessage) {
 		ob.saveOneBotConversation(spaceID, s)
 		return
 	}
-	text := q.text
-	if text == "" && len(q.parts) > 0 {
-		text = "请结合附件内容回答"
-	}
-	if len(q.quotes) > 0 {
-		text = oneBotQuotePrompt(q.quotes) + "\n" + text
-	}
-	userMsg := agent.Message{Role: agent.User, Text: text, Parts: q.parts}
+	userMsg := formatOneBotUserMessage(q)
 	s.history = append(s.history, userMsg)
 	ob.runQATurn(spaceID, s, turn, settings, q.text, q.badges, q.writableRels, userMsg)
 }
@@ -1177,6 +1260,17 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			MaxOutputTokens: effectiveMaxOutput(settings),
 			Compaction:      agent.CompactionConfig{Enabled: ob.host.preferences().AI.AutoCompact, ContextWindow: settings.Capabilities.Context, MaxOutputTokens: effectiveMaxOutput(settings)},
 			EnablePruneTool: settings.Capabilities.Tools != agent.Unsupported,
+			DrainSteering: func() []agent.Message {
+				pending := s.drainSteering()
+				if len(pending) == 0 {
+					return nil
+				}
+				msgs := make([]agent.Message, 0, len(pending))
+				for _, item := range pending {
+					msgs = append(msgs, formatOneBotUserMessage(item))
+				}
+				return msgs
+			},
 		}
 		if workspace != nil {
 			ag.MaxSteps = agent.EditMaxSteps
@@ -1255,8 +1349,12 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			if err == nil && !turn.stopped && strings.TrimSpace(turn.answer) != "" {
 				ob.maybeAutoRenameConversation(spaceID, s, settings)
 			}
-			// Drain next queued follow-up message once this turn finishes cleanly.
+			// Drain any steering messages that arrived after the last agent step
+			// so nothing submitted by the user is dropped when a turn finishes.
 			if err == nil && !turn.stopped {
+				if left := s.drainSteering(); len(left) > 0 {
+					s.queued = append(left, s.queued...)
+				}
 				ob.sendNextQueued(s)
 			}
 		})
@@ -1338,6 +1436,17 @@ func (t *qaTurn) apply(e agent.Event) {
 			t.revealing = false
 			t.epoch++
 			t.stream = qaStream{}
+		}
+	case agent.SteeringInjected:
+		if txt := strings.TrimSpace(e.Text); txt != "" {
+			t.steeredNotes = append(t.steeredNotes, txt)
+			// Keep already-streamed answer visible above a separator if the
+			// model continues after a mid-turn injection.
+			if strings.TrimSpace(t.answer) != "" && !strings.HasSuffix(t.answer, "\n\n") {
+				t.answer += "\n\n"
+			}
+			t.continueBase = len(t.answer)
+			t.contextNotice = fmt.Sprintf(i18n.T("已中途插入 %d 条补充指令"), len(t.steeredNotes))
 		}
 	case agent.ToolStart:
 		t.retrying = false
@@ -1434,6 +1543,9 @@ func (ob *qaState) stopQA() {
 		return
 	}
 	s := ob.qaSession(sp.ID)
+	s.drainSteering()
+	ob.pendingMidRun = nil
+	ob.pendingMidRunOpen = false
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
@@ -1863,6 +1975,9 @@ func (ob *qaState) clearQA() {
 		return
 	}
 	s := ob.qaSession(sp.ID)
+	s.drainSteering()
+	ob.pendingMidRun = nil
+	ob.pendingMidRunOpen = false
 	if s.cancel != nil {
 		s.cancel()
 	}

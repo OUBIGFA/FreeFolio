@@ -52,6 +52,7 @@ type navigationHost interface {
 	navigationCurrent() string
 	navigationAction(string)
 	navigationMenu(*ui.Menu, string)
+	noteSidebarMenuOpen()
 	navigationBatch(*ui.Menu, []string)
 	navigationNewDoc(string)
 	navigationFocusDocument()
@@ -785,7 +786,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 		filledRow := -1
 		list.Rows(func(row ui.ListRow) {
 			item := p.items[row.Index]
-			title := strings.TrimSuffix(path.Base(item.Path), path.Ext(item.Path))
+			title := sidebarFileTitle(item.Path, vault.Title(item.Path), false)
 			selected := p.host.navigationCurrent() == item.Path || p.picked[item.Path]
 			sp := p.host.navigationSpace()
 			pinned := sp != nil && sp.IsPinned(item.Path)
@@ -890,7 +891,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 					filled = true
 				}
 				button.Children(renderContent)
-				button.ContextMenu(func(m *ui.Menu) { p.host.navigationMenu(m, item.Path) })
+				chrome.ContextMenu(c, button, func(m *ui.Menu) {
+					p.host.noteSidebarMenuOpen()
+					p.host.navigationMenu(m, item.Path)
+				})
 				if button.Clicked() {
 					p.focusIndex = row.Index
 					mods := button.ClickModifiers()

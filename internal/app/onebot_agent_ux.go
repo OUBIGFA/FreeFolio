@@ -45,15 +45,77 @@ func oneBotBoardElementLabel(scene *whiteboard.Scene, e *whiteboard.Element) str
 	return e.ID
 }
 
-// oneBotQueuePanel renders queued follow-up messages waiting for the current
-// turn to finish, with inline editing, immediate send (interrupt + send), and
-// removal.
+// oneBotMidRunChoicePanel prompts the user to choose whether a message sent
+// while OneBot is running should be inserted (steered) into the active turn
+// or queued for after the current turn finishes.
+func (ob *qaState) oneBotMidRunChoicePanel(c *ui.Context, s *qaSession) {
+	if !ob.pendingMidRunOpen || ob.pendingMidRun == nil {
+		return
+	}
+	if s == nil || (!s.running() && !s.compacting) {
+		// The active turn already finished before the user picked: send now.
+		msg := *ob.pendingMidRun
+		ob.pendingMidRun = nil
+		ob.pendingMidRunOpen = false
+		if s != nil {
+			ob.sendQuestion(s.spaceID, msg)
+		}
+		return
+	}
+	t := c.Theme()
+	msg := *ob.pendingMidRun
+	preview := strings.TrimSpace(msg.text)
+	if preview == "" && len(msg.badges) > 0 {
+		preview = msg.badges[0].Name
+	}
+	ui.Column(c.Key("qa-midrun-choice")).Radius(controlRadius).Background(t.Surface).Border(1, t.Accent.Alpha(0.45)).Padding(10, 12).Gap(8).Children(func() {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, i18n.T("当前任务正在执行，如何发送这条内容")).FontSize(12).FontWeight(600).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+			if qaQuietIconAction(c, "midrun-cancel", iconX, i18n.T("取消"), i18n.T("放回输入框"), false, false).Clicked() {
+				ob.pendingMidRun = nil
+				ob.pendingMidRunOpen = false
+				if ob.input == "" {
+					ob.input = msg.text
+				} else if msg.text != "" {
+					ob.input = msg.text + "\n" + ob.input
+				}
+				ob.quotes = append(msg.quotes, ob.quotes...)
+				ob.focusInput = true
+			}
+		})
+		if preview != "" {
+			ui.Text(c, preview).FontSize(12).TextColor(t.TextMuted).MaxLines(2)
+		}
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+			if chrome.PrimaryButton(c.Key("midrun-steer"), i18n.T("插入当前对话")).FontSize(12).Tooltip(i18n.T("在下一步直接插入执行中的对话，不中断当前进度")).Clicked() {
+				ob.pendingMidRun = nil
+				ob.pendingMidRunOpen = false
+				ob.steerMidRunMessage(s, msg)
+			}
+			if chrome.Button(c.Key("midrun-queue"), i18n.T("加入队列")).FontSize(12).Tooltip(i18n.T("等当前任务完成后自动发送")).Clicked() {
+				ob.pendingMidRun = nil
+				ob.pendingMidRunOpen = false
+				ob.queueMidRunMessage(s, msg)
+			}
+		})
+	})
+}
+
+// oneBotQueuePanel renders steering (pending mid-turn insert) and queued
+// follow-up messages waiting for the current turn, with inline editing,
+// insert/immediate send, and removal.
 func (ob *qaState) oneBotQueuePanel(c *ui.Context, s *qaSession) {
-	if s == nil || len(s.queued) == 0 {
+	if s == nil {
+		ob.editingQueueID = ""
+		return
+	}
+	steered := s.snapshotSteering()
+	if len(s.queued) == 0 && len(steered) == 0 {
 		ob.editingQueueID = ""
 		return
 	}
 	t := c.Theme()
+	total := len(steered) + len(s.queued)
 	ui.Column(c.Key("qa-queue-panel")).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).Padding(8, 12).Gap(6).Children(func() {
 		head := ui.Row(c.Key("queue-head")).Gap(6).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 			Focusable().Role(ui.RoleButton).Label(i18n.T("待发送队列"))
@@ -66,14 +128,35 @@ func (ob *qaState) oneBotQueuePanel(c *ui.Context, s *qaSession) {
 				AnimatePose(ui.Pose{Rotate: rot}, chrome.DisclosureMotion).Children(func() {
 				ui.Icon(c, iconChevronRight).FontSize(11).TextColor(t.TextMuted)
 			})
-			ui.Text(c, fmt.Sprintf(i18n.T("待发送队列 (%d)"), len(s.queued))).FontSize(12).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
-			ui.Text(c, i18n.T("依次执行")).FontSize(11).TextColor(t.TextMuted).NoWrap()
+			ui.Text(c, fmt.Sprintf(i18n.T("待发送队列 (%d)"), total)).FontSize(12).FontWeight(500).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
+			badge := i18n.T("依次执行")
+			if len(steered) > 0 && len(s.queued) == 0 {
+				badge = i18n.T("即将插入")
+			} else if len(steered) > 0 {
+				badge = fmt.Sprintf(i18n.T("插入 %d · 排队 %d"), len(steered), len(s.queued))
+			}
+			ui.Text(c, badge).FontSize(11).TextColor(t.TextMuted).NoWrap()
 		})
 		if head.Clicked() {
 			ob.queueOpen = !ob.queueOpen
 		}
 		if !ob.queueOpen {
 			return
+		}
+		for _, q := range steered {
+			label := strings.TrimSpace(q.text)
+			if label == "" && len(q.badges) > 0 {
+				label = q.badges[0].Name
+			}
+			ui.Row(c.Key("s-item-"+q.id)).Gap(6).Padding(4, 4).Radius(6).AlignItems(ui.Center).Children(func() {
+				ui.Box(c).Padding(2, 6).Radius(4).Background(t.Accent.Alpha(0.12)).Shrink(0).Children(func() {
+					ui.Text(c, i18n.T("插入")).FontSize(10.5).FontWeight(600).TextColor(t.Accent).NoWrap()
+				})
+				ui.Text(c, label).FontSize(12).TextColor(t.Text.Alpha(0.88)).SingleLine().Grow(1).MinWidth(0)
+				if qaQuietIconAction(c, "s-del", iconTrash, i18n.T("移除"), i18n.T("取消插入"), false, false).Clicked() {
+					s.removeSteering(q.id)
+				}
+			})
 		}
 		for idx, q := range s.queued {
 			removed := false
@@ -112,6 +195,12 @@ func (ob *qaState) oneBotQueuePanel(c *ui.Context, s *qaSession) {
 				if textBtn.Clicked() {
 					ob.editingQueueID = q.id
 					ob.editingQueueTxt = q.text
+				}
+				if s.cancel != nil && qaQuietIconAction(c, "q-steer", iconArrowUpRight, i18n.T("插入当前对话"), i18n.T("插入正在执行的对话"), false, false).Clicked() {
+					s.queued = append(s.queued[:idx:idx], s.queued[idx+1:]...)
+					removed = true
+					ob.steerMidRunMessage(s, q)
+					return
 				}
 				if qaQuietIconAction(c, "q-now", iconForward, i18n.T("立即发送"), i18n.T("停止当前回复并立即发送"), false, false).Clicked() {
 					s.queued = append(s.queued[:idx:idx], s.queued[idx+1:]...)

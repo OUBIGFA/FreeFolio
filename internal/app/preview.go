@@ -152,8 +152,11 @@ func (a *App) previewView(c *ui.Context) {
 	p.hover = nil
 	pointer := p.pointer
 	p.pointer = place{}
-	if a.listDragging || a.carrying != nil || a.dragSettle.active || a.listDrop != nil || a.favDrop != nil || a.renaming != "" || a.spaceForm.open {
+	if a.listDragging || a.carrying != nil || a.dragSettle.active || a.listDrop != nil || a.favDrop != nil || a.renaming != "" || a.spaceForm.open || a.sidebarMenuOpen || a.sidebarMenuOpenPrev {
 		hover = nil
+		if a.sidebarMenuOpen {
+			a.dismissPreview()
+		}
 	}
 	if p.suppress != (place{}) {
 		if pointer != p.suppress {

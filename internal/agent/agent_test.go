@@ -441,3 +441,71 @@ func TestChatStreamOmitsIndexContextCancelAndUTF8Truncation(t *testing.T) {
 		t.Fatalf("Settings.Check rejected uppercase LOCALHOST: %v", err)
 	}
 }
+
+type steerTestProvider func(ctx context.Context, req Request, onDelta func(Delta)) (Response, error)
+
+func (f steerTestProvider) Complete(ctx context.Context, req Request, onDelta func(Delta)) (Response, error) {
+	return f(ctx, req, onDelta)
+}
+
+func TestAgentDrainSteeringInjectsMidTurn(t *testing.T) {
+	var seen [][]Message
+	var steeredDelivered bool
+	var injectedEvents []string
+
+	step := 0
+	prov := steerTestProvider(func(_ context.Context, req Request, _ func(Delta)) (Response, error) {
+		seen = append(seen, cloneMessages(req.Messages))
+		step++
+		switch step {
+		case 1:
+			return Response{Message: Message{
+				Role:  Assistant,
+				Calls: []ToolCall{{ID: "c1", Name: "echo", Args: `{"text":"hi"}`}},
+			}}, nil
+		case 2:
+			return Response{Message: Message{Role: Assistant, Text: "按新约束完成。"}}, nil
+		default:
+			return Response{Message: Message{Role: Assistant, Text: "unexpected"}}, nil
+		}
+	})
+
+	ag := &Agent{
+		Provider: prov,
+		Tools: []Tool{{
+			Spec: ToolSpec{Name: "echo", Description: "echo", Parameters: json.RawMessage(`{"type":"object"}`)},
+			Run: func(context.Context, json.RawMessage) (string, error) {
+				return "ok", nil
+			},
+		}},
+		DrainSteering: func() []Message {
+			if steeredDelivered {
+				return nil
+			}
+			steeredDelivered = true
+			return []Message{{Role: User, Text: "请改成三点列表输出"}}
+		},
+	}
+
+	res, err := ag.RunSession(context.Background(), []Message{{Role: User, Text: "帮我整理笔记"}}, func(e Event) {
+		if e.Kind == SteeringInjected {
+			injectedEvents = append(injectedEvents, e.Text)
+		}
+	})
+	if err != nil {
+		t.Fatalf("RunSession failed: %v", err)
+	}
+	if len(seen) != 2 {
+		t.Fatalf("expected 2 model steps, got %d", len(seen))
+	}
+	second := seen[1]
+	if len(second) == 0 || second[len(second)-1].Role != User || second[len(second)-1].Text != "请改成三点列表输出" {
+		t.Fatalf("steering message was not injected before next step: %+v", second)
+	}
+	if len(injectedEvents) != 1 || injectedEvents[0] != "请改成三点列表输出" {
+		t.Fatalf("unexpected SteeringInjected events: %+v", injectedEvents)
+	}
+	if got := res.FinalText(); got != "按新约束完成。" {
+		t.Fatalf("final text = %q", got)
+	}
+}

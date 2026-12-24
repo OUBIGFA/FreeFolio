@@ -65,6 +65,7 @@ func (a *App) View(c *ui.Context) {
 	c.Root().Font(a.fonts.interfaceFont()).FontWeight(a.fonts.interfaceRenderWeight())
 	defer a.recovery.view(c)
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
+	a.sidebarMenuOpenPrev, a.sidebarMenuOpen = a.sidebarMenuOpen, false
 	a.databases.applyPendingDatabasePeekMode()
 	a.frame++
 	a.rowFocus, a.rowFocusNow = a.rowFocusNow, rowFocus{}
@@ -633,7 +634,7 @@ func (a *App) peekSidebar(c *ui.Context, reserved float32) {
 	case a.palette.open || a.settingsOpen:
 		a.peek = false
 		a.peekLeave = time.Time{}
-	case over || a.renaming != "" || a.sidebarResizing || a.navigation.dragging || a.carrying != nil || a.listDragging || a.spaceForm.open || a.doc != nil && a.doc.ed.EditingGoal():
+	case over || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.renaming != "" || a.sidebarResizing || a.navigation.dragging || a.carrying != nil || a.listDragging || a.spaceForm.open || a.doc != nil && a.doc.ed.EditingGoal():
 		a.peek = true
 		a.peekLeave = time.Time{}
 	case a.peek:

@@ -240,8 +240,13 @@ type App struct {
 	barSpaceScroll     ui.ScrollState
 	barSpaceBarFor     string
 	barSpacePickerOpen bool
-	floatShown         prefs.FloatingSidebar
-	floatWin           [3]float32
+	// sidebarMenuOpen tracks whether a context menu opened inside the floating
+	// or hover-dropdown sidebar is currently showing (so hover-leave timers do
+	// not tear down the sidebar panel while the user is clicking a menu item).
+	sidebarMenuOpen     bool
+	sidebarMenuOpenPrev bool
+	floatShown          prefs.FloatingSidebar
+	floatWin            [3]float32
 	// renaming is the path of the file or folder whose name is being
 	// edited in the sidebar, and newName the name typed.
 	renaming      string

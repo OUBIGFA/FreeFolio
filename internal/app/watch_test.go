@@ -156,7 +156,7 @@ func TestWatchFollowsFiles(t *testing.T) {
 		t.Fatalf("new file not listed: %q", tt.Texts())
 	}
 
-	if err := tt.Click("Fresh"); err != nil {
+	if err := tt.Click("Fresh.md"); err != nil {
 		t.Fatal(err)
 	}
 	a.doc.ed.SetSelection(0, 0)

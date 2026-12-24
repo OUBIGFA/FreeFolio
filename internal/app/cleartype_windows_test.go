@@ -100,15 +100,25 @@ func TestClearTypeAcrossWorkspaceSurfaces(t *testing.T) {
 			}
 			check("sidebar-folder", folderRow)
 
-			noteBtn, ok := tt.Find("打开笔记 BetaNote")
+			noteBtn, ok := tt.Find("打开笔记 BetaNote.md")
 			if !ok {
-				t.Fatal("note list row BetaNote not found")
+				t.Fatal("note list row BetaNote.md not found")
 			}
 			check("note-list-idle", noteBtn)
 
-			toolbarTitle, ok := tt.Find("AlphaNote")
+			var toolbarTitle ui.Rect
+			ok = false
+			if addr, addrOK := tt.Find("文档路径"); addrOK {
+				for _, info := range tt.AccessAll() {
+					if info.Name == "AlphaNote.md" && info.Bounds.Y < addr.Y+addr.H+2 && info.Bounds.X >= addr.X-1 {
+						toolbarTitle = info.Bounds
+						ok = true
+						break
+					}
+				}
+			}
 			if !ok {
-				t.Fatal("toolbar centered title AlphaNote not found")
+				t.Fatal("toolbar centered title AlphaNote.md not found")
 			}
 			check("toolbar-centered-title", toolbarTitle)
 
@@ -119,9 +129,9 @@ func TestClearTypeAcrossWorkspaceSurfaces(t *testing.T) {
 			tt.Advance(300 * time.Millisecond)
 			tt.Frame()
 			img = tt.Image()
-			docRow, ok := tt.Find("BetaNote")
+			docRow, ok := tt.Find("BetaNote.md")
 			if !ok {
-				t.Fatal("2-col sidebar doc row BetaNote not found")
+				t.Fatal("2-col sidebar doc row BetaNote.md not found")
 			}
 			check("sidebar-doc-idle", docRow)
 

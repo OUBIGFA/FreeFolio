@@ -207,7 +207,7 @@ func TestSplitSessionAndConflict(t *testing.T) {
 	if a.split != nil {
 		t.Fatal("ordinary sidebar navigation leaves group")
 	}
-	if err := tt.Click("Left"); err != nil {
+	if err := tt.Click("Left.arcmd"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt)

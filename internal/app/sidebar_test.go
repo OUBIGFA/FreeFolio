@@ -65,14 +65,14 @@ func TestSidebarHierarchyAlignsFilesAndFolders(t *testing.T) {
 		}
 		return bounds.X
 	}
-	parent, child, grandchild := labelX("项目"), labelX("本周计划"), labelX("访谈记录")
-	if rootFile, subfolder := labelX("总览"), labelX("参考资料"); rootFile != parent || subfolder != child {
+	parent, child, grandchild := labelX("项目"), labelX("本周计划.md"), labelX("访谈记录.md")
+	if rootFile, subfolder := labelX("总览.md"), labelX("参考资料"); rootFile != parent || subfolder != child {
 		t.Errorf("siblings use different name columns: root file/folder %.0f/%.0f, nested file/folder %.0f/%.0f", rootFile, parent, child, subfolder)
 	}
 	if child-parent < 12 || grandchild-child != child-parent {
 		t.Errorf("inconsistent indentation: parent %.0f, child %.0f, grandchild %.0f", parent, child, grandchild)
 	}
-	for name, level := range map[string]int{"📁 项目": 1, "📝 本周计划": 2, "📁 参考资料": 2, "📝 访谈记录": 3} {
+	for name, level := range map[string]int{"📁 项目": 1, "📝 本周计划.md": 2, "📁 参考资料": 2, "📝 访谈记录.md": 3} {
 		if item, found := tester.AccessByRole(ui.RoleTreeItem, name); !found || item.Level != level {
 			t.Errorf("%q has accessible level %d, want %d", name, item.Level, level)
 		}
@@ -86,7 +86,7 @@ func TestSidebarCurrentDocumentHasNoAccentRail(t *testing.T) {
 	app, tester := newTestApp(t)
 	app.open("Journal/Ideas.md")
 	settle(tester)
-	item, found := tester.AccessByRole(ui.RoleTreeItem, "Ideas")
+	item, found := tester.AccessByRole(ui.RoleTreeItem, "Ideas.md")
 	if !found || !item.Selected {
 		t.Fatal("the open document must remain selected")
 	}
@@ -99,7 +99,7 @@ func TestSidebarCurrentDocumentHasNoAccentRail(t *testing.T) {
 }
 
 func TestSidebarDoubleClickDoesNotRename(t *testing.T) {
-	for _, name := range []string{"Journal", "Ideas"} {
+	for _, name := range []string{"Journal", "Ideas.md"} {
 		t.Run(name, func(t *testing.T) {
 			a, tt := newTestApp(t)
 			sp := a.state.ActiveSpace()
@@ -181,7 +181,7 @@ func TestSidebarPeekRenameAndModal(t *testing.T) {
 	if !a.peek || !tt.HasText("Journal") {
 		t.Fatal("reduced-motion peek did not open immediately")
 	}
-	if err := tt.RightClick("Ideas"); err != nil {
+	if err := tt.RightClick("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Move(450, 400)
@@ -407,7 +407,7 @@ func TestSpaceKeepsCollapsedFolders(t *testing.T) {
 	a, tt := newTestApp(t)
 	first := a.state.ActiveSpace()
 	a.state.Add("Work", t.TempDir())
-	if err := tt.Click("Ideas"); err != nil {
+	if err := tt.Click("Ideas.md"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("Journal"); err != nil {
@@ -545,7 +545,7 @@ func TestSidebarRenameFieldKeepsReadableText(t *testing.T) {
 	a.startRename("Journal/Ideas.md")
 	tt.Frame()
 	tt.Advance(time.Second)
-	row, ok := tt.Find("Ideas")
+	row, ok := tt.Find("Ideas.md")
 	if !ok || !tt.Focused("名称") || a.newName != "Ideas" {
 		t.Fatalf("rename field not shown: row %v, %v", row, ok)
 	}
@@ -756,5 +756,94 @@ func TestFloatingSidebarNoteListSidePrecomputed(t *testing.T) {
 	tt.Frame()
 	if a.floatShown.X != beforeX || !a.floatNoteLeft {
 		t.Fatalf("expanding note list shifted anchored sidebar or flipped side: X %v -> %v, noteLeft=%v", beforeX, a.floatShown.X, a.floatNoteLeft)
+	}
+}
+
+func TestSidebarDisplaysFileExtensionsAndKeepsFoldersPlain(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.state.Favorites = nil
+	sp := a.state.ActiveSpace()
+	if err := vault.Write(sp.Root, "Notes/Doc.md", "# Doc\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(sp.Root, "Notes/Board.excalidraw", `{"type":"excalidraw","version":2,"elements":[]}`); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(sp.Root, "Notes/Tasks.db.md", "---\nfreefolio-db: 1\n---\n"); err != nil {
+		t.Fatal(err)
+	}
+	sp.SetExpanded("Notes", true)
+	a.refreshTree()
+	settle(tt)
+
+	for _, want := range []string{"Notes", "Doc.md", "Board.excalidraw", "Tasks.db.md"} {
+		if _, ok := tt.Find(want); !ok {
+			t.Fatalf("expected sidebar label %q in %q", want, tt.Texts())
+		}
+	}
+}
+
+func TestHorizontalHoverSidebarContextMenuTrashWorksOnFirstClick(t *testing.T) {
+	for _, edge := range []string{"top", "bottom"} {
+		t.Run(edge, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetSize(1400, 850)
+			a.prefs.SidebarEdge = edge
+			a.prefs.NoteListHidden = true
+			a.state.Favorites = nil
+			sp := a.state.ActiveSpace()
+			var trashed []string
+			a.trashFile = func(p string) error {
+				trashed = append(trashed, p)
+				return os.RemoveAll(p)
+			}
+			a.newWhiteboard("")
+			settle(tt)
+			if a.doc == nil || !vault.IsWhiteboard(a.doc.rel) {
+				t.Fatalf("expected newly created whiteboard open, got %+v", a.doc)
+			}
+			boardRel := a.doc.rel
+			boardLabel := sidebarFileTitle(boardRel, vault.Title(boardRel), false)
+
+			// Open sidebar dropdown purely by hover (unpinned) like bottom/top bar users do.
+			sideBtn, ok := tt.Find("侧边栏")
+			if !ok {
+				t.Fatal("missing horizontal sidebar trigger")
+			}
+			tt.Move(sideBtn.X+sideBtn.W/2, sideBtn.Y+sideBtn.H/2)
+			settle(tt)
+			if a.barMenu != "sidebar" || a.barMenuPinned {
+				t.Fatalf("expected unpinned hover sidebar dropdown, menu=%q pinned=%v", a.barMenu, a.barMenuPinned)
+			}
+
+			// Right-click the newly created whiteboard row inside the sidebar dropdown,
+			// move away for longer than barHoverLeaveDelay while the context menu stays open,
+			// and click "移到废纸篓" once.
+			row, ok := tt.AccessByRole(ui.RoleTreeItem, boardLabel)
+			if !ok {
+				t.Fatalf("sidebar tree item %q not found", boardLabel)
+			}
+			tt.RightClickAt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+			if len(tt.Menu()) == 0 {
+				t.Fatalf("context menu did not open for %q (barMenu=%q texts=%v)", boardLabel, a.barMenu, tt.Texts())
+			}
+			tt.Move(20, 400)
+			tt.Advance(barHoverLeaveDelay + 250*time.Millisecond)
+			tt.Frame()
+			if a.barMenu != "sidebar" {
+				t.Fatalf("hover sidebar dropdown closed while context menu was open: menu=%q", a.barMenu)
+			}
+			if err := tt.ChooseMenuItem("移到废纸篓"); err != nil {
+				t.Fatalf("first click on 移到废纸篓 failed: %v; menu=%q", err, tt.Menu())
+			}
+			settle(tt)
+			if len(trashed) != 1 {
+				t.Fatalf("expected whiteboard trashed on first click, trashed=%v", trashed)
+			}
+			if _, err := os.Stat(filepath.Join(sp.Root, filepath.FromSlash(boardRel))); !os.IsNotExist(err) {
+				t.Fatalf("whiteboard still exists on disk after first trash click: %v", err)
+			}
+		})
 	}
 }
