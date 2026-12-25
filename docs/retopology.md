@@ -32,7 +32,7 @@
 - 可按目标面数或边长范围设置密度。边长使用模型单位，最小值必须大于 0 且不超过最大值。对称轴可选 X、Y 或 Z，模型应在该轴上对称。
 - 「UV 展开」可生成 Atlas 或 Grid 坐标。选择「UV 棋盘格」检查新网格。原模型的 UV 和材质不会直接复制。
 - 「模型参数」提供硬边角度、曲率对齐、体积拟合、奇点控制和边环等选项。参数随面型和目标变化，与「拓扑高级参数」共用同一份设置。
-- 「拓扑高级参数」接收[官方设置](https://github.com/marcgardent/openclare/blob/v0.46.1/USAGE.md)，每行写一个 `key = value`。例如 `adaptivity = 0.5`、`edge_angle = 60`、`quads_around = 6`、`alignment = 0.05`、`singularity_reach = 2`、`volume_fit = 1`。已在界面指定的输出、面数、边长和对称轴不重复填写。
+- 「拓扑高级参数」接收[官方设置](https://github.com/marcgardent/openclare/blob/v0.46.2/USAGE.md)，每行写一个 `key = value`。例如 `adaptivity = 0.5`、`edge_angle = 60`、`quads_around = 6`、`alignment = 0.05`、`singularity_reach = 2`、`volume_fit = 1`。已在界面指定的输出、面数、边长和对称轴不重复填写。
 - 可连接文字节点到「拓扑约束」。传入 JSON 对象，字段可省略。索引从 0 开始，基于焊接后的三角网格。
 
 | 字段 | 内容 |

@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	ScultaVersion = "0.4.7"
+	ScultaVersion = "0.5.1"
 )
 
 // ScultaPack describes the official, unmodified GPL-3.0-or-later native release.
@@ -30,15 +30,15 @@ func ScultaPack() (ResourcePack, bool) {
 	var size int64
 	switch runtime.GOOS + "/" + runtime.GOARCH {
 	case "windows/amd64":
-		file, digest, size = "sculta-windows-x86_64.zip", "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea", 4034554
+		file, digest, size = "sculta-windows-x86_64.zip", "34cb428eb7bfc8f0e9391e2efd12511395beeaa3183711d9cf2ead05947faf47", 7083116
 	case "linux/amd64":
-		file, digest, size = "sculta-linux-x86_64-musl.tar.gz", "6372c368ff2fd2c5525d400ef1746ea8765617c0c0f701809933027d6d107f29", 3865786
+		file, digest, size = "sculta-linux-x86_64-musl.tar.gz", "21dab1a66b001a521b266c1b82877d50501f5e684f0ff15185d5ae989104d10d", 6748125
 	case "linux/arm64":
-		file, digest, size = "sculta-linux-aarch64-musl.tar.gz", "214a9b47ebfdcca1d7e2f16b012c8f73300663c81f85b783384d12f1ae4e532d", 3349907
+		file, digest, size = "sculta-linux-aarch64-musl.tar.gz", "0e2cc8826fbde80d574904ae45d0b5c75a0caa07cf60f386275ad9edf77e4a6f", 5829950
 	case "darwin/amd64":
-		file, digest, size = "sculta-macos-x86_64.tar.gz", "df10df3d161469af1540b35d14dcd3450871097845d17a4dda5904c4a93af9cc", 3597185
+		file, digest, size = "sculta-macos-x86_64.tar.gz", "d4dc8c96ecd2ee7f537faac6452457b242644ac4697608940a7555526304956e", 6315092
 	case "darwin/arm64":
-		file, digest, size = "sculta-macos-aarch64.tar.gz", "5dad2c36edd2341759995ee164d1462e0f54d67aeedbf73d1cc2a4467e7ae554", 3163296
+		file, digest, size = "sculta-macos-aarch64.tar.gz", "2b716db7aa8a5c8d9ea62dedef3061edc72f3fa901c6db7712acef8a886c61db", 5618962
 	default:
 		return ResourcePack{}, false
 	}

@@ -18,19 +18,19 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 )
 
-const openClareVersion = "0.46.1"
+const openClareVersion = "0.46.2"
 
 func OpenClarePack() (ResourcePack, bool) {
 	var library PackFile
 	switch runtime.GOOS + "/" + runtime.GOARCH {
 	case "linux/amd64":
-		library = PackFile{RelPath: "openclare-capi-0.46.1-linux-x64.tar.gz", Size: 2348052, SHA: "973c770e8b0c93f07b67a6e80f9bbbf827ffa539934a1bc554ce48b59b071581"}
+		library = PackFile{RelPath: "openclare-capi-0.46.2-linux-x64.tar.gz", Size: 2343894, SHA: "6de753c547cb3ad4810934298e04d17b196240dfd5378d04367794fd044be8e8"}
 	case "darwin/arm64":
-		library = PackFile{RelPath: "openclare-capi-0.46.1-macos-arm64.tar.gz", Size: 1802694, SHA: "cd3111f3d9f1f813dca544834d5b6ffcf9d530bcd02bfcca0a4db4254cd9e38b"}
+		library = PackFile{RelPath: "openclare-capi-0.46.2-macos-arm64.tar.gz", Size: 1804822, SHA: "1cd0d05ca5ba47ffbb3cfcb653472fd625e619d171fc8ec4e5eea4c7ff5b29aa"}
 	case "darwin/amd64":
-		library = PackFile{RelPath: "openclare-capi-0.46.1-macos-x64.tar.gz", Size: 2227015, SHA: "aed725a1a25d27cd6d9b071754c38702a9476c71b79c874ef1ccb7eb41856520"}
+		library = PackFile{RelPath: "openclare-capi-0.46.2-macos-x64.tar.gz", Size: 2227288, SHA: "3d1bcc5779c50f80b629ca79dd9c156dfee36941fc51b33bf701a54ea3db04ba"}
 	case "windows/amd64":
-		library = PackFile{RelPath: "openclare-capi-0.46.1-windows-x64.tar.gz", Size: 2376645, SHA: "4206d0f62ae8f2306cadd98cd6ef6c8b5c57a74fd0864bfda64b99a64db7398c"}
+		library = PackFile{RelPath: "openclare-capi-0.46.2-windows-x64.tar.gz", Size: 2376111, SHA: "229c34951611d724eb0af6914c1434004f437664d1fb28c5f07f047c27cc15b7"}
 	default:
 		return ResourcePack{}, false
 	}

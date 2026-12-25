@@ -80,7 +80,7 @@ func TestResourceUpdateSources(t *testing.T) {
 			calls++
 			response = fmt.Sprintf(`{"sha":%q,"siblings":[{"rfilename":"part.onnx","lfs":{"size":4,"sha256":%q}},{"rfilename":"second.onnx","lfs":{"size":4,"sha256":%q}}]}`, revision, digest, digest)
 		case "api.github.com":
-			response = fmt.Sprintf(`{"tag_name":"v1.0.4","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
+			response = fmt.Sprintf(`{"tag_name":"v1.4.0","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
 		case "pypi.org":
 			response = fmt.Sprintf(`{"info":{"version":"1.32.0"},"urls":[{"filename":"onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","url":"https://files.pythonhosted.org/packages/onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","size":4,"digests":{"sha256":%q}}]}`, digest)
 		default:
@@ -127,6 +127,39 @@ func TestResourceUpdateSources(t *testing.T) {
 	legacyUpdates, _ := offline.check(context.Background(), legacyRoot, []Resource{bob}, nil)
 	if got := legacyUpdates[bob.ID]; got.Version != BobVersionTag || got.Size != bob.Size {
 		t.Fatalf("legacy Bob update = %+v, want version %s size %d", got, BobVersionTag, bob.Size)
+	}
+}
+
+func TestLoadVersionsRecognizesLegacyScultaAtSamePath(t *testing.T) {
+	pack, ok := ScultaPack()
+	if !ok {
+		t.Skip("Sculta is unavailable on this build target")
+	}
+	data := []byte("legacy-sculta")
+	legacy := installedVersion{
+		Version: "0.4.7",
+		PackFile: PackFile{
+			RelPath: pack.Files[0].RelPath,
+			URL:     "https://example.invalid/sculta-0.4.7",
+			Size:    int64(len(data)),
+			SHA:     shaHex(data),
+		},
+	}
+	root, config := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, legacy.RelPath), data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	original := legacyScultaVersions
+	legacyScultaVersions = []installedVersion{legacy}
+	defer func() { legacyScultaVersions = original }()
+	resourceVersions.Delete(filepath.Clean(root))
+	defer resourceVersions.Delete(filepath.Clean(root))
+
+	if err := LoadVersions(root, config); err != nil {
+		t.Fatal(err)
+	}
+	if got := activeVersion(root, pack.Files[0]); got.Version != legacy.Version || got.SHA != legacy.SHA {
+		t.Fatalf("legacy Sculta was not recognized: %+v", got)
 	}
 }
 

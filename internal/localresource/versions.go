@@ -29,6 +29,7 @@ var resourceVersions sync.Map
 var activationLock sync.Mutex
 
 var legacyBobVersions = []installedVersion{
+	{Version: "1.0.3", PackFile: PackFile{RelPath: "bob-1.0.3-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.3/bob-linux-x86_64", SHA: "ebcb7e79f46af209b80297e2a1a88e5ee8f0501f206c194c0f1b3a894f70bc2a", Size: 1105600}},
 	{Version: "1.0.2", PackFile: PackFile{RelPath: "bob-1.0.2-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.2/bob-linux-x86_64", SHA: "052839be3beac0a58e55f1e5ab971eaac10d49d6c1c9f2dffc4448f7409ce711", Size: 1105600}},
 	{Version: "1.0.1", PackFile: PackFile{RelPath: "bob-1.0.1-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.1/bob-linux-x86_64", SHA: "0fa36bc59cf6885620d5522a4987cd3e95e4d81547514da7076b2edf15b36123", Size: 1150624}},
 	{Version: "1.0", PackFile: PackFile{RelPath: "bob-1.0-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0/bob-linux-x86_64", SHA: "a965280424509ab4ab46292edb17ef8ce1f5d0b074f13e9233a7c71bbe4492c7", Size: 1121888}},
@@ -41,10 +42,22 @@ var legacyThreeVersions = []installedVersion{
 }
 
 var legacyOpenClareVersions = []installedVersion{
+	{Version: "0.46.1", PackFile: PackFile{RelPath: "openclare-capi-0.46.1-linux-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.46.1/openclare-capi-0.46.1-linux-x64.tar.gz", SHA: "973c770e8b0c93f07b67a6e80f9bbbf827ffa539934a1bc554ce48b59b071581", Size: 2348052}},
+	{Version: "0.46.1", PackFile: PackFile{RelPath: "openclare-capi-0.46.1-macos-arm64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.46.1/openclare-capi-0.46.1-macos-arm64.tar.gz", SHA: "cd3111f3d9f1f813dca544834d5b6ffcf9d530bcd02bfcca0a4db4254cd9e38b", Size: 1802694}},
+	{Version: "0.46.1", PackFile: PackFile{RelPath: "openclare-capi-0.46.1-macos-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.46.1/openclare-capi-0.46.1-macos-x64.tar.gz", SHA: "aed725a1a25d27cd6d9b071754c38702a9476c71b79c874ef1ccb7eb41856520", Size: 2227015}},
+	{Version: "0.46.1", PackFile: PackFile{RelPath: "openclare-capi-0.46.1-windows-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.46.1/openclare-capi-0.46.1-windows-x64.tar.gz", SHA: "4206d0f62ae8f2306cadd98cd6ef6c8b5c57a74fd0864bfda64b99a64db7398c", Size: 2376645}},
 	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-linux-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-linux-x64.tar.gz", SHA: "c59fa23def688a10f243df4e1cb656add096ddee1b177700f36fe1014dcb9478", Size: 2296260}},
 	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-macos-arm64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-macos-arm64.tar.gz", SHA: "e4bc3ad1cf1f14d103b5b5dcd460463d226afe9695d619b120656aa8b7e21a63", Size: 1750368}},
 	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-macos-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-macos-x64.tar.gz", SHA: "77071cf7f01e5132afcc296e071b9f02e8b40f5fb58867f1bc14bd20b3d94685", Size: 2176035}},
 	{Version: "0.44.2", PackFile: PackFile{RelPath: "openclare-capi-0.44.2-windows-x64.tar.gz", URL: "https://github.com/marcgardent/openclare/releases/download/v0.44.2/openclare-capi-0.44.2-windows-x64.tar.gz", SHA: "7434e007d02300eb8797a810bedffc2eeed324a1517fc820b46a93b1a554ec86", Size: 2313067}},
+}
+
+var legacyScultaVersions = []installedVersion{
+	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-windows-x86_64.zip", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-windows-x86_64.zip", SHA: "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea", Size: 4034554}},
+	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-linux-x86_64-musl.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-x86_64-musl.tar.gz", SHA: "6372c368ff2fd2c5525d400ef1746ea8765617c0c0f701809933027d6d107f29", Size: 3865786}},
+	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-linux-aarch64-musl.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-aarch64-musl.tar.gz", SHA: "214a9b47ebfdcca1d7e2f16b012c8f73300663c81f85b783384d12f1ae4e532d", Size: 3349907}},
+	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-macos-x86_64.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-macos-x86_64.tar.gz", SHA: "df10df3d161469af1540b35d14dcd3450871097845d17a4dda5904c4a93af9cc", Size: 3597185}},
+	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-macos-aarch64.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-macos-aarch64.tar.gz", SHA: "5dad2c36edd2341759995ee164d1462e0f54d67aeedbf73d1cc2a4467e7ae554", Size: 3163296}},
 }
 
 func versionsPath(root, config string) string {
@@ -116,6 +129,22 @@ func LoadVersions(root, config string) error {
 		if _, found := versions[library.versionKey()]; !found {
 			if _, err := os.Lstat(filepath.Join(root, library.RelPath)); os.IsNotExist(err) {
 				for _, legacy := range legacyOpenClareVersions {
+					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
+						versions[library.versionKey()] = legacy
+						break
+					}
+				}
+			}
+		}
+	}
+	if pack, ok := ScultaPack(); ok && len(pack.Files) > 0 {
+		library := pack.Files[0]
+		if _, found := versions[library.versionKey()]; !found {
+			if _, err := verifyExactFile(root, library); err != nil {
+				for _, legacy := range legacyScultaVersions {
+					if legacy.RelPath != library.RelPath {
+						continue
+					}
 					if _, err := verifyExactFile(root, legacy.PackFile); err == nil {
 						versions[library.versionKey()] = legacy
 						break
