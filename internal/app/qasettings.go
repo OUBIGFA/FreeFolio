@@ -74,6 +74,17 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 		}
 	})
 	settingsGroup(c, "onebot-context-group", func() {
+		settingRow(c, "onebot-position", i18n.T("OneBot 位置"), "", func() {
+			side := 1
+			if ob.host.preferences().OneBotLeft {
+				side = 0
+			}
+			if segmentedChoice(c.Key("choice"), &side, i18n.T("左侧"), i18n.T("右侧")).Label(i18n.T("OneBot 位置")).Changed() {
+				ob.host.preferences().OneBotLeft = side == 0
+				ob.host.savePrefs()
+			}
+		})
+		settingsSeparator(c)
 		autoDoc := ob.host.preferences().AI.AutoAttachOpenDoc()
 		settingRow(c, "auto-attach-open-doc", i18n.T("默认关联当前文档"), i18n.T("已打开文档时打开 OneBot 仅关联该文档，在首页打开时关联整个空间"), func() {
 			if ui.Switch(c.Key("switch"), &autoDoc).Label(i18n.T("默认关联当前文档")).Changed() {

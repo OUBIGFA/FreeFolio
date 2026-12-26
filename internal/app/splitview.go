@@ -32,11 +32,13 @@ func (a *App) splitView(c *ui.Context) {
 		// The file browser or full-width top sidebar already owns the title bar
 		// above its split panes.
 	} else if a.folded() {
-		right := bar.Right
-		if !a.sidebarBarVisible(false) {
+		left, right := bar.Left, bar.Right
+		if a.prefs.OneBotLeft {
+			left = max(0, left-a.qa.shown)
+		} else {
 			right = max(0, right-a.qa.shown)
 		}
-		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, right, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
+		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, right, 0, left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			if a.sidebarHorizontal() {
 				ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 				label := i18n.T("展开侧边栏")

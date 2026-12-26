@@ -7,8 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestDocumentSyncStatusPlacementAndModal(t *testing.T) {
@@ -85,6 +87,84 @@ func TestDocumentSyncStatusPlacementAndModal(t *testing.T) {
 	}
 }
 
+func TestDocumentSyncStatusShowsActiveSync(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.docSync.open, a.docSync.forDoc, a.docSync.forRel = true, a.doc, a.doc.rel
+	a.docSync.next = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+	a.docSync.rows = []syncStatusRow{{service: "WebDAV", state: i18n.T("等待同步")}, {service: "S3", state: i18n.T("尚未核实")}}
+	settle(tt)
+	before := refreshDialogBounds(t, tt)
+	a.cloud.busy, a.cloud.activeSpace, a.cloud.activeService = true, a.state.Active, "WebDAV"
+	tt.Frame()
+	if !tt.HasText("正在同步") || tt.HasText("等待同步") || !tt.HasText("WebDAV") || !tt.HasText("S3") || !tt.HasText("尚未核实") ||
+		a.documentSyncService("other") != "" || a.documentSyncService(a.state.Active) != "WebDAV" {
+		t.Fatalf("incorrect active service: %v", tt.Texts())
+	}
+	action, ok := tt.AccessByRole(ui.RoleMenuButton, "正在同步")
+	if !ok {
+		t.Fatal("the action did not show progress")
+	}
+	b := action.Bounds
+	tt.ClickAt(b.X+b.W/2, b.Y+b.H/2)
+	tt.Frame()
+	if !tt.HasText("取消同步") {
+		t.Fatalf("no cancel action during sync: menu=%v", tt.Menu())
+	}
+	tt.CloseMenu()
+	a.cloud.busy, a.cloud.activeSpace, a.cloud.activeService = false, "", ""
+	a.docSync.rows[0].checked = time.Now()
+	tt.Frame()
+	if tt.HasText("正在同步") || !tt.HasText("等待同步") || !tt.HasText("尚未核实") || refreshDialogBounds(t, tt) != before {
+		t.Fatalf("final receipts not displayed immediately: %v", tt.Texts())
+	}
+}
+
+func refreshDialogBounds(t *testing.T, tt *ui.Tester) ui.Rect {
+	t.Helper()
+	for _, node := range tt.AccessAll() {
+		if node.Role == ui.RoleDialog {
+			return node.Bounds
+		}
+	}
+	t.Fatal("missing dialog")
+	return ui.Rect{}
+}
+
+// Hold the result until the test has rendered the intervening frame.
+type delayedScanHost struct {
+	*App
+	apply func()
+}
+
+func (h *delayedScanHost) backgroundResult(work func() func()) { h.apply = work() }
+
+func TestDocumentSyncStatusRefreshKeepsLayout(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		a, tt := newTestApp(t)
+		a.cloud.config.Enabled = enabled
+		a.cloud.config.Spaces[a.state.Active] = "Notes"
+		a.cloud.config.Providers = []string{"webdav", "s3"}
+		if err := cloudsync.SaveConfig(a.cfg.ConfigDir, a.cloud.config); err != nil {
+			t.Fatal(err)
+		}
+		a.docSync.show(a.doc)
+		settle(tt)
+		before := refreshDialogBounds(t, tt)
+		host := &delayedScanHost{App: a}
+		a.docSync.host = host
+		tt.Advance(5 * time.Second)
+		if !a.docSync.busy || tt.HasText("正在核实同步状态") || tt.HasText("WebDAV") != enabled ||
+			tt.HasText("此空间未启用同步") == enabled || refreshDialogBounds(t, tt) != before {
+			t.Fatalf("refresh changed content or dialog bounds: enabled=%t %v", enabled, tt.Texts())
+		}
+		host.apply()
+		tt.Frame()
+		if refreshDialogBounds(t, tt) != before {
+			t.Fatal("refresh moved the dialog")
+		}
+	}
+}
+
 func TestMinimapAndSyncStatusSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect minimap and sync status UI")
 	section := "# Overview\n\nA calm paragraph with enough words to illustrate a real document layout on screen.\n\n## Architecture\n\n- First item in the list\n- Second item with details\n\n### Details\n\n> Important note quoted from the spec.\n\n---\n\n```go\nfunc render() string { return \"ok\" }\n```\n\n"
@@ -116,6 +196,7 @@ func TestMinimapAndSyncStatusSnapshot(t *testing.T) {
 		{"wide-light", 1200, 760, false, false},
 		{"wide-dark", 1200, 760, true, false},
 		{"narrow-light", 800, 640, false, false},
+		{"syncing-dark", 800, 640, true, false},
 		{"empty-light", 1200, 760, false, true},
 	} {
 		t.Run("sync-modal-"+tc.name, func(t *testing.T) {
@@ -124,7 +205,11 @@ func TestMinimapAndSyncStatusSnapshot(t *testing.T) {
 			tt.SetDark(tc.dark)
 			a.docSync.open = true
 			a.docSync.forDoc = a.doc
+			a.docSync.forRel = a.doc.rel
 			a.docSync.next = time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
+			if tc.name == "syncing-dark" {
+				a.cloud.busy, a.cloud.activeSpace, a.cloud.activeService = true, a.state.Active, "WebDAV"
+			}
 			if !tc.empty {
 				a.docSync.rows = []syncStatusRow{
 					{

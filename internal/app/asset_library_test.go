@@ -8,10 +8,10 @@ import (
 )
 
 func TestNoteSpecificAssetFolderAndLibrary(t *testing.T) {
-	a, _ := newTestApp(t)
+	a, tt := newTestApp(t)
 	d := a.doc
 	d.space.PerDocAssets = true
-	ref, err := a.writeAssetFor(d, "", "photo.png", []byte("image"))
+	ref, err := a.writeAssetFor(d, "", "photo.png", encodeTestPNG(t, 16, 16))
 	if err != nil || ref != "Welcome.assets/photo.png" {
 		t.Fatalf("%s %v", ref, err)
 	}
@@ -21,6 +21,24 @@ func TestNoteSpecificAssetFolderAndLibrary(t *testing.T) {
 	a.assetBrowser.show()
 	if a.assetBrowser.err != "" || len(a.assetBrowser.items) != 1 {
 		t.Fatalf("%+v", a.assetBrowser.items)
+	}
+	settle(tt)
+	thumbnail := a.assetBrowser.thumbnail(a.assetBrowser.items[0])
+	if thumbnail == nil {
+		t.Fatal("initial thumbnail did not load")
+	}
+	before := refreshDialogBounds(t, tt)
+	host := &delayedScanHost{App: a}
+	a.assetBrowser.host = host
+	a.assetBrowser.show()
+	tt.Frame()
+	if !a.assetBrowser.busy || !tt.HasText("photo.png") || refreshDialogBounds(t, tt) != before {
+		t.Fatalf("attachment grid moved during refresh: %v", tt.Texts())
+	}
+	host.apply()
+	tt.Frame()
+	if refreshDialogBounds(t, tt) != before || a.assetBrowser.thumbnail(a.assetBrowser.items[0]) != thumbnail {
+		t.Fatal("attachment grid or unchanged thumbnail replaced after refresh")
 	}
 }
 

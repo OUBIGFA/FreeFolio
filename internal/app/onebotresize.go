@@ -138,8 +138,12 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 	if ob.host.sidebarBarVisible(true) {
 		bottom = 0
 	}
-	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(bottom).Right(ob.shown).Width(8).
+	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(bottom).Width(8).
 		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整 OneBot 宽度")).Description(hint)
+	direction := float32(-1)
+	if ob.host.preferences().OneBotLeft {
+		direction = 1
+	}
 	set := func(w float32) {
 		ob.host.preferences().OneBotWidth = w
 		ob.host.preferences().OneBotWidth = ob.oneBotWidth(docked)
@@ -155,7 +159,7 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 			ob.dragging = true
 			ob.dragWidth = ob.oneBotWidth(docked)
 		}
-		ob.dragWidth -= dx
+		ob.dragWidth += direction * dx
 		set(ob.dragWidth)
 	} else if ob.dragging {
 		ob.dragging = false
@@ -167,13 +171,17 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 		ob.dragWidth = ob.oneBotWidth(docked)
 		ob.host.savePrefs()
 	case h.Shortcut(0, ui.KeyLeft):
-		set(ob.oneBotWidth(docked) + 10)
+		set(ob.oneBotWidth(docked) - direction*10)
 		ob.host.savePrefs()
 	case h.Shortcut(0, ui.KeyRight):
-		set(ob.oneBotWidth(docked) - 10)
+		set(ob.oneBotWidth(docked) + direction*10)
 		ob.host.savePrefs()
 	}
-	h.Right(ob.oneBotWidth(docked))
+	if ob.host.preferences().OneBotLeft {
+		h.Left(ob.oneBotWidth(docked))
+	} else {
+		h.Right(ob.oneBotWidth(docked))
+	}
 	resizeGrip(c, h, false, ui.Center, false)
 	ob.host.resizerTip(c, h, hint)
 }

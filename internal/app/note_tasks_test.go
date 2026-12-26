@@ -9,6 +9,26 @@ import (
 	"testing"
 )
 
+func TestEmptyTaskRefreshKeepsLayout(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.state.ActiveSpace().Root = t.TempDir()
+	a.tasks.show(false)
+	settle(tt)
+	before := refreshDialogBounds(t, tt)
+	host := &delayedScanHost{App: a}
+	a.tasks.host = host
+	a.tasks.scan()
+	tt.Frame()
+	if !a.tasks.busy || !tt.HasText("没有符合条件的任务") || refreshDialogBounds(t, tt) != before {
+		t.Fatalf("empty list moved during refresh: %v", tt.Texts())
+	}
+	host.apply()
+	tt.Frame()
+	if refreshDialogBounds(t, tt) != before {
+		t.Fatal("task dialog moved after refresh")
+	}
+}
+
 func TestTaskOverviewWritesSourceAndRespectsReadOnly(t *testing.T) {
 	a, _ := newTestApp(t)
 	sp := a.state.ActiveSpace()

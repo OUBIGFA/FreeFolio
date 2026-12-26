@@ -931,6 +931,44 @@ func (a *App) appearancePreview(c *ui.Context) {
 			icon(iconEllipsis)
 		})
 	}
+	previewMain := func(bottom float32) {
+		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(8)
+		if a.prefs.OneBotLeft {
+			body.Reverse()
+		}
+		body.Children(func() {
+			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).Clip().Children(func() {
+				if !horizontal || bottomBar {
+					previewToolbar(bottomBar || !a.prefs.SidebarLeft)
+				}
+				previewSheet()
+			})
+			if !a.qa.open {
+				return
+			}
+			ui.Column(c.Key("preview-onebot")).WidthPercent(30).MinWidth(0).Clip().Children(func() {
+				header := func() {
+					ui.Row(c).Height(34).PaddingX(8).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, i18n.T("OneBot")).FontSize(11).FontWeight(600).SingleLine().MinWidth(0).Grow(1)
+						icon(iconX)
+					})
+				}
+				underBar := horizontal && !bottomBar
+				if !underBar {
+					header()
+				}
+				chat := ui.Column(c).Grow(1).Radius(panelRadius).Background(pick(t, white, t.Surface)).Clip()
+				strokeEditorCardBorder(chat, t, panelRadius)
+				chat.Children(func() {
+					if underBar {
+						header()
+					}
+					ui.Spacer(c)
+					ui.Box(c).Height(30).Margin(8).Radius(controlRadius).Background(t.Background)
+				})
+			})
+		})
+	}
 	previewSpaceDots := func(compact bool) {
 		h := float32(22)
 		if compact {
@@ -984,19 +1022,17 @@ func (a *App) appearancePreview(c *ui.Context) {
 			})
 		}
 		frame.Children(func() {
-			ui.Column(c.Key("preview-top-toolbar")).Padding(0, 8).Shrink(0).Children(func() {
-				previewToolbar(true)
-			})
 			if !bottomBar {
+				ui.Column(c.Key("preview-top-toolbar")).Padding(0, 8).Shrink(0).Children(func() {
+					previewToolbar(true)
+				})
 				previewHorizBar(false)
 			}
 			bodyBottom := float32(12)
 			if bottomBar {
 				bodyBottom = 0
 			}
-			ui.Column(c.Key("preview-main")).Grow(1).MinHeight(0).Padding(0, 8, bodyBottom, 8).Children(func() {
-				previewSheet()
-			})
+			previewMain(bodyBottom)
 			if bottomBar {
 				previewHorizBar(true)
 			}
@@ -1103,10 +1139,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 				}
 			})
 		}
-		ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).Padding(0, 8, 12, 8).Children(func() {
-			previewToolbar(!a.prefs.SidebarLeft)
-			previewSheet()
-		})
+		previewMain(12)
 	})
 }
 

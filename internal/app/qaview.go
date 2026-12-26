@@ -68,7 +68,7 @@ func (ob *qaState) oneBotHeadHeight(c *ui.Context) float32 {
 	return max(ob.host.titleBar(c).Height, mainBarHeight)
 }
 
-// qaPanel is the question panel right of the document: its header level
+// qaPanel is the question panel beside the document: its header level
 // with the toolbar, a card with the conversation and the question field.
 // It slides open as the sidebar does.
 func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
@@ -81,7 +81,10 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			return
 		}
 		bar := ob.host.titleBar(c)
-		if !ob.host.preferences().SidebarLeft {
+		left := ob.host.preferences().OneBotLeft
+		if ob.host.preferences().SidebarLeft {
+			bar.Left = max(0, bar.Left-docked)
+		} else {
 			bar.Right = max(0, bar.Right-docked)
 		}
 		flat := ob.host.fileLocations() != nil
@@ -90,13 +93,22 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 		fill := pick(t, white, t.Surface)
 		qaCol := ui.Column(c.Key("qa")).Width(ob.oneBotWidth(docked)).Grow(1).MinHeight(0)
 		if flat {
-			qaCol.Background(fill).BorderWidth(0, 0, 0, 1).BorderColor(t.Border)
+			qaCol.Background(fill).BorderColor(t.Border)
+			if left {
+				qaCol.BorderWidth(0, 1, 0, 0)
+			} else {
+				qaCol.BorderWidth(0, 0, 0, 1)
+			}
 		} else {
 			bottomPad := float32(12)
 			if aboveBar {
 				bottomPad = 0
 			}
-			qaCol.Padding(0, 12, bottomPad, 0)
+			if left {
+				qaCol.Padding(0, 0, bottomPad, 12)
+			} else {
+				qaCol.Padding(0, 12, bottomPad, 0)
+			}
 		}
 		qaCol.Children(func() {
 			s := ob.qaSession(sp.ID)
@@ -105,9 +117,16 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				head := ui.Row(c.Key("qa-head")).Height(ob.oneBotHeadHeight(c)).Gap(8).AlignItems(ui.Center)
 				switch {
 				case flat:
-					head.Padding(0, 12, 0, 20).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
+					if left {
+						head.Padding(0, 20, 0, 12)
+					} else {
+						head.Padding(0, 12, 0, 20)
+					}
+					head.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
 				case underBar:
 					head.Padding(0, 12, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
+				case left:
+					head.Padding(0, 12, 0, bar.Left).DragWindow()
 				default:
 					head.Padding(0, bar.Right, 0, 12).DragWindow()
 				}

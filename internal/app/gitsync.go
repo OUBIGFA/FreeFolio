@@ -28,6 +28,7 @@ type gitSyncHost interface {
 	chatGPTTokenSource(id string) *chatgpt.TokenSource
 	clock() time.Time
 	cloudBusy() bool
+	syncReceiptsChanged()
 	flushForTask() bool
 	openSettings(tab string)
 	preferences() *prefs.Prefs
@@ -55,6 +56,7 @@ type gitUIState struct {
 	signingIn                                 bool
 	signIn                                    func(context.Context, func(gitsync.RuntimeProgress)) (gitsync.Account, []gitsync.Account, error)
 	applyingSpace                             string
+	syncSpace                                 string
 	saved                                     map[string]gitsync.SpaceConfig
 	messageFingerprint                        string
 	messagePaths                              []string
@@ -594,6 +596,10 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 	}
 	client := s.client
 	started := gs.host.clock()
+	updatesReceipt := action == "push" || action == "pull" || action == "sync" || action == "finish" || action == "restart-merge"
+	if updatesReceipt {
+		s.syncSpace = id
+	}
 	gs.gitWork("正在处理 Git 仓库", func(ctx context.Context) func() {
 		g, e := gs.gitEngine(ctx, id, root)
 		var repo gitsync.Repository
@@ -766,7 +772,7 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 				e = inspectErr
 			}
 		}
-		if action == "push" || action == "pull" || action == "sync" || action == "finish" || action == "restart-merge" {
+		if updatesReceipt {
 			var confirmed map[string]string
 			if e == nil && g != nil && (action != "finish" || pushed) {
 				confirmed, e = g.ConfirmedFiles(ctx, root, cfg.Binding)
@@ -776,6 +782,10 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 			}
 		}
 		return func() {
+			if updatesReceipt {
+				s.syncSpace = ""
+				gs.host.syncReceiptsChanged()
+			}
 			s.messageSpace = id
 			if archive != "" {
 				s.archive[id] = archive

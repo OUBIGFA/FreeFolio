@@ -65,6 +65,14 @@ func TestCleanupViewSelectAllToggle(t *testing.T) {
 	if !tt.HasText("全选（已选 2 / 2 项）") {
 		t.Fatalf("expected select-all summary, got %q", tt.Texts())
 	}
+	before := refreshDialogBounds(t, tt)
+	a.cleanup.busy = true
+	tt.Frame()
+	if !tt.HasText("one.png") || !tt.HasText("two.png") || refreshDialogBounds(t, tt) != before {
+		t.Fatalf("cleanup list moved during refresh: %v", tt.Texts())
+	}
+	a.cleanup.busy = false
+	tt.Frame()
 	if err := tt.Click("全选（已选 2 / 2 项）"); err != nil {
 		t.Fatal(err)
 	}

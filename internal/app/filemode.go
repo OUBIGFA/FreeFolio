@@ -550,6 +550,9 @@ func (a *App) fileView(c *ui.Context) {
 		// The bar keeps the whole width; OneBot slides in flat beside the
 		// page, parted from it by a line, as the page lies flat under the bar.
 		body := ui.Row(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+		if a.prefs.OneBotLeft {
+			body.Reverse()
+		}
 		body.Children(func() {
 			a.qa.oneBotResizer(c, 0)
 			target := float32(0)

@@ -648,6 +648,19 @@ func (a *App) sidebarGitSyncItem(m *ui.Menu) bool { return a.gitSync.sidebarGitS
 
 func (a *App) sidebarSyncMenu(m *ui.Menu) { a.cloud.sidebarSyncMenu(m) }
 
+// Connection tests and local Git work do not synchronize documents.
+func (a *App) documentSyncService(spaceID string) string {
+	if a.gitSync.busy && a.gitSync.syncSpace == spaceID {
+		return "GitHub"
+	}
+	if a.cloud.busy && a.cloud.activeSpace == spaceID {
+		return a.cloud.activeService
+	}
+	return ""
+}
+
+func (a *App) syncReceiptsChanged() { a.docSync.next = time.Time{} }
+
 // trashBinDir is where deleted files keep their recovery copies.
 func (a *App) trashBinDir() string { return a.bin.Dir }
 

@@ -71,7 +71,7 @@ func (p *noteTasksPanel) scan() {
 	if p.busy {
 		return
 	}
-	p.busy, p.err = true, ""
+	p.busy = true
 	var spaces []*space.Space
 	for _, sp := range p.host.spaces().Spaces {
 		if !sp.IsExternal() {
@@ -89,7 +89,8 @@ func (p *noteTasksPanel) scan() {
 	cfg := p.host.appConfig()
 	reminded := maps.Clone(p.reminded)
 	p.host.backgroundResult(func() func() {
-		var tasks []taskEntry
+		// A non-nil empty result is still a completed scan.
+		tasks := []taskEntry{}
 		var days []dailyEntry
 		var scanErr error
 		if reminded == nil {
@@ -139,7 +140,7 @@ func (p *noteTasksPanel) scan() {
 			}
 		}
 		return func() {
-			p.busy = false
+			p.busy, p.err = false, ""
 			p.items, p.days = tasks, days
 			p.reminded = reminded
 			if scanErr != nil {
@@ -303,7 +304,11 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 	styledFloatingModal(c, "note-tasks", &p.open, &p.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(min(760, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "tasks-head", iconCheck, i18n.T("全部任务"), drag, pin, func() {
-				if iconButton(c, "tasks-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), p.busy).Size(28, 28).Clicked() {
+				if p.busy && p.items != nil {
+					ui.Box(c).Size(28, 28).Center().Children(func() {
+						ui.Spinner(c).Size(16, 16).TextColor(t.Accent).Label(i18n.T("正在扫描任务"))
+					})
+				} else if iconButton(c, "tasks-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), p.busy).Size(28, 28).Clicked() {
 					p.scan()
 				}
 			}, func() { p.open = false })
@@ -318,7 +323,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 			if p.err != "" {
 				modalBanner(c, "tasks-err", p.err, "danger", nil)
 			}
-			if p.busy && len(p.items) == 0 {
+			if p.busy && p.items == nil {
 				modalBanner(c, "tasks-busy", i18n.T("正在扫描任务"), "accent", nil)
 			}
 			ui.Scroll(c.Key("tasks-body")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(12).Children(func() {
@@ -416,7 +421,7 @@ func (p *noteTasksPanel) view(c *ui.Context) {
 							})
 						})
 					}
-					if shown == 0 && !p.busy {
+					if shown == 0 && (!p.busy || p.items != nil) {
 						ui.Column(c).Padding(20, 12).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("没有符合条件的任务")).FontSize(13).TextColor(t.TextMuted).TextAlign(ui.Center)
 							if len(p.items) > 0 && (p.todayOnly || !p.showDone) {

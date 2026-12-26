@@ -21,6 +21,7 @@ type documentSyncHost interface {
 	appConfig() Config
 	activeDocument() *document
 	backgroundResult(func() func())
+	documentSyncService(spaceID string) string
 	openSettings(string)
 	sidebarSyncMenu(*ui.Menu)
 }
@@ -29,6 +30,7 @@ type documentSyncPanel struct {
 	open, busy bool
 	popup      appFloatingState
 	forDoc     *document
+	forRel     string
 	rows       []syncStatusRow
 	err        string
 	next       time.Time
@@ -61,15 +63,18 @@ func (s *documentSyncPanel) refresh(d *document) {
 	if s.busy || d == nil {
 		return
 	}
-	s.busy, s.forDoc = true, d
-	s.rows = nil
+	s.busy = true
+	// Keep even an empty result mounted while rechecking the same file.
+	if s.forDoc != d || s.forRel != d.rel {
+		s.forDoc, s.forRel, s.rows, s.err = d, d.rel, nil, ""
+	}
 	cfg := s.host.appConfig()
 	sp := *d.space
 	rel := d.rel
 	h := sha256.Sum256([]byte(d.diskText))
 	hash := hex.EncodeToString(h[:])
 	s.host.backgroundResult(func() func() {
-		var rows []syncStatusRow
+		rows := make([]syncStatusRow, 0, 3)
 		var problems []error
 		cloud, err := cloudsync.LoadConfig(cfg.ConfigDir)
 		if err != nil {
@@ -109,7 +114,7 @@ func (s *documentSyncPanel) refresh(d *document) {
 		}
 		return func() {
 			s.busy = false
-			if s.forDoc != d {
+			if s.forDoc != d || d.rel != rel {
 				return
 			}
 			s.rows = rows
@@ -127,7 +132,6 @@ func (s *documentSyncPanel) show(d *document) {
 	}
 	s.open = true
 	s.next = time.Time{}
-	s.refresh(d)
 }
 
 func (s *documentSyncPanel) button(c *ui.Context, d *document) {
@@ -168,6 +172,8 @@ func syncStatusColor(t *ui.Theme, state string) ui.Color {
 		return t.Success
 	case i18n.T("同步失败"), i18n.T("存在冲突"):
 		return t.Danger
+	case i18n.T("正在同步"):
+		return t.Accent
 	case i18n.T("等待同步"), i18n.T("本次已跳过"):
 		return t.Warning
 	default:
@@ -180,15 +186,18 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 		return
 	}
 	d := s.host.activeDocument()
-	if d == nil {
+	if d == nil || d.space.IsExternal() {
 		s.open = false
 		return
 	}
-	if !s.busy && (!c.Now().Before(s.next) || s.forDoc != d) {
+	if !s.busy && (!c.Now().Before(s.next) || s.forDoc != d || s.forRel != d.rel) {
 		s.next = c.Now().Add(5 * time.Second)
 		s.refresh(d)
 	}
-	c.After(5 * time.Second)
+	if !s.busy {
+		c.After(s.next.Sub(c.Now()))
+	}
+	active := s.host.documentSyncService(d.space.ID)
 	t := c.Theme()
 	w, h := c.Size()
 	styledFloatingModal(c, "document-sync-status", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
@@ -231,13 +240,13 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 			})
 			hSum := sha256.Sum256([]byte(d.diskText))
 			hash := hex.EncodeToString(hSum[:])
-			rows := s.rows
-			if s.forDoc != d {
-				rows = nil
+			rows, problem := s.rows, s.err
+			if s.forDoc != d || s.forRel != d.rel {
+				rows, problem = nil, ""
 			}
 			ui.Column(c.Key("document-sync-services")).Background(t.Surface).Radius(12).Clip().Children(func() {
 				switch {
-				case s.busy && len(rows) == 0:
+				case s.busy && rows == nil:
 					ui.Row(c.Key("document-sync-loading")).Padding(16, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Spinner(c).TextColor(t.Accent)
 						ui.Text(c, i18n.T("正在核实同步状态")).FontSize(13).TextColor(t.TextMuted)
@@ -248,14 +257,16 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 							ui.Box(c).PaddingX(16).Children(func() { settingsSeparator(c) })
 						}
 						state := row.state
-						if row.state == i18n.T("当前版本已获远端确认") && (d.dirty() || row.hash != "" && row.hash != hash) {
+						if row.service == active && state != i18n.T("已排除同步") {
+							state = i18n.T("正在同步")
+						} else if state == i18n.T("当前版本已获远端确认") && (d.dirty() || row.hash != "" && row.hash != hash) {
 							state = i18n.T("等待同步")
 						}
 						ui.Row(c.Key("service-"+row.service)).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
 								ui.Icon(c, syncServiceIcon(row.service)).FontSize(16).TextColor(t.TextMuted)
 							})
-							ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
+							ui.Column(c).Grow(1).MinWidth(0).MinHeight(42).Justify(ui.Center).Gap(4).Children(func() {
 								ui.Text(c, row.service).FontSize(14).FontWeight(500).SingleLine()
 								if !row.checked.IsZero() {
 									ui.Text(c, row.checked.Local().Format("2006-01-02 15:04:05")).FontSize(12).TextColor(t.TextMuted).SingleLine()
@@ -273,8 +284,8 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 					})
 				}
 			})
-			if s.err != "" {
-				modalBanner(c, "document-sync-error", s.err, "danger", nil)
+			if problem != "" {
+				modalBanner(c, "document-sync-error", problem, "danger", nil)
 			}
 			ui.Row(c.Key("document-sync-note")).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconInfo).FontSize(14).TextColor(t.TextMuted).Shrink(0)
@@ -290,8 +301,12 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 					s.host.openSettings(tabGit)
 				}
 				ui.Spacer(c)
-				syncNow := chrome.PrimaryButton(c.Key("document-sync-now"), "").Label(i18n.T("立即同步")).Role(ui.RoleMenuButton).Children(func() {
-					ui.Text(c, i18n.T("立即同步")).SingleLine()
+				label := i18n.T("立即同步")
+				if active != "" {
+					label = i18n.T("正在同步")
+				}
+				syncNow := chrome.PrimaryButton(c.Key("document-sync-now"), "").Label(label).Role(ui.RoleMenuButton).MinWidth(104).Children(func() {
+					ui.Text(c, label).SingleLine()
 					ui.Icon(c, iconChevronDown).FontSize(13)
 				})
 				chrome.Menu(c, syncNow, s.host.sidebarSyncMenu)

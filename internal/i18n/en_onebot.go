@@ -50,6 +50,7 @@ var enOneBot = map[string]string{
 	"取消插入":           "Cancel insert",
 	"插入正在执行的对话":      "Insert into running conversation",
 	"已中途插入 %d 条补充指令": "Inserted %d mid-run instruction(s)",
+	"OneBot 位置":      "OneBot position",
 	"执行中发送行为":        "Send behavior while running",
 	"任务执行期间发送新内容时的默认处理方式": "Default action when sending a message while a task is running",
 	"每次询问":          "Ask every time",

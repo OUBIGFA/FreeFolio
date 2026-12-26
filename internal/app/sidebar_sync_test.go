@@ -138,7 +138,14 @@ func TestSidebarSyncGitDiscoversChangesAndProtectsStaging(t *testing.T) {
 	if err := tt.ChooseMenuItem("GitHub"); err != nil {
 		t.Fatal(err)
 	}
+	if a.documentSyncService(a.state.Active) != "GitHub" || a.documentSyncService("other") != "" {
+		t.Fatal("GitHub did not report the selected space")
+	}
+	a.docSync.next = time.Now().Add(time.Hour)
 	finishGitCreationWork(t, gs)
+	if a.documentSyncService(a.state.Active) != "" || !a.docSync.next.IsZero() {
+		t.Fatal("GitHub completion did not request a receipt check")
+	}
 	if gs.failed || run(remote, "show", "main:new.md") != "new note" || cfg.Automatic || a.cloud.busy || gs.commitMessage != "Draft for manual review" {
 		t.Fatal("shortcut did not sync the configured Git space", gs.message)
 	}
@@ -300,6 +307,10 @@ func TestSidebarSyncRunsOnlyChosenCloudServiceAndSpace(t *testing.T) {
 		t.Fatal("choosing WebDAV did not start synchronization")
 	}
 	defer s.cancelCloudSync()
+	if a.documentSyncService(id) != "WebDAV" || a.documentSyncService(other) != "" {
+		t.Fatal("WebDAV did not report the selected space")
+	}
+	a.docSync.next = time.Now().Add(time.Hour)
 	select {
 	case out := <-s.done:
 		if out.err != nil || out.onlySpace != id || out.onlyTarget != webdavTarget {
@@ -310,6 +321,9 @@ func TestSidebarSyncRunsOnlyChosenCloudServiceAndSpace(t *testing.T) {
 		t.Fatal("sync did not finish")
 	}
 	tt.Frame()
+	if a.documentSyncService(id) != "" || !a.docSync.next.IsZero() {
+		t.Fatal("WebDAV completion did not request a receipt check")
+	}
 	if _, err := os.Stat(filepath.Join(remote, "FreeFolio", "Notes", "Welcome.md")); err != nil {
 		t.Fatal("chosen space was not uploaded", err)
 	}

@@ -1,12 +1,14 @@
 package app
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/egoist/mygo/ui"
 )
 
 func TestOneBotReviewUIKeepsSelectionAfterFocusAndApplies(t *testing.T) {
@@ -58,7 +60,7 @@ func TestOneBotReviewUIKeepsSelectionAfterFocusAndApplies(t *testing.T) {
 
 func TestOneBotSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect OneBot")
-	for _, mode := range []string{"review", "settings", "review-dark", "review-narrow", "review-diff", "alternatives", "review-wide"} {
+	for _, mode := range []string{"review", "settings", "review-dark", "review-narrow", "review-diff", "alternatives", "review-wide", "review-left"} {
 		t.Run(mode, func(t *testing.T) {
 			a, tt := newTestApp(t)
 			setupOneBot(a, "key")
@@ -79,6 +81,7 @@ func TestOneBotSnapshot(t *testing.T) {
 				a.qa.editTask = task
 				a.qa.editMode = true
 				a.qa.open = true
+				a.prefs.OneBotLeft = mode == "review-left"
 				task.Instruction = "保持原意，让表达更简洁。"
 				c, err := a.qa.prepareOneBotFileCandidate(task, selectionFileDraft(task, "团队将于下周根据最新反馈重新评估并调整计划。"))
 				if err != nil {
@@ -164,6 +167,71 @@ func TestOneBotCardMatchesEditorCardHeight(t *testing.T) {
 			}
 			if img.At(editorX, topY-2) != img.At(oneBotX, topY-2) {
 				t.Fatalf("chrome above card mismatch at y=%d: editor=%v onebot=%v", topY-2, img.At(editorX, topY-2), img.At(oneBotX, topY-2))
+			}
+		})
+	}
+}
+
+func TestOneBotPositionCanBeLeftOrRight(t *testing.T) {
+	for _, left := range []bool{false, true} {
+		t.Run(map[bool]string{false: "right", true: "left"}[left], func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			a.qa.open = true
+			a.prefs.OneBotLeft = left
+			tt.SetSize(1280, 820)
+			settle(tt)
+			divider, ok := tt.Find("调整 OneBot 宽度")
+			if !ok {
+				t.Fatal("missing OneBot divider")
+			}
+			closeBtn, found := tt.Find("关闭 OneBot")
+			if !found || left && closeBtn.X+closeBtn.W > divider.X || !left && closeBtn.X < divider.X+divider.W {
+				t.Fatalf("OneBot header on wrong side: left=%v close=%+v divider=%+v", left, closeBtn, divider)
+			}
+			if divider.W < 8 || divider.H < 700 {
+				t.Fatalf("OneBot divider lost its hit area: %+v", divider)
+			}
+			x, y := divider.X+divider.W/2, divider.Y+divider.H/2
+			tt.Press(x, y)
+			tt.Move(x+48, y)
+			tt.Frame()
+			tt.Release(x+48, y)
+			settle(tt)
+			moved, _ := tt.Find("调整 OneBot 宽度")
+			if moved.X != divider.X+48 || left && a.qa.shown != qaWidth+48 || !left && a.qa.shown != qaWidth-48 {
+				t.Fatalf("divider did not follow drag: left=%v before=%v after=%v width=%v", left, divider, moved, a.qa.shown)
+			}
+			tt.Key(0, ui.KeyLeft)
+			settle(tt)
+			adjusted, _ := tt.Find("调整 OneBot 宽度")
+			if adjusted.X != moved.X-10 {
+				t.Fatalf("left arrow moved divider from %v to %v", moved, adjusted)
+			}
+		})
+	}
+}
+
+func TestOneBotPositionInFileBrowser(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "outside.md")
+	if err := os.WriteFile(file, []byte("# Outside\n\nText"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, left := range []bool{false, true} {
+		t.Run(map[bool]string{false: "right", true: "left"}[left], func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			if !a.openSystemFile(file) {
+				t.Fatal("opening file browser document failed")
+			}
+			a.prefs.OneBotLeft, a.qa.open = left, true
+			tt.SetSize(1280, 820)
+			settle(tt)
+			divider, ok := tt.Find("调整 OneBot 宽度")
+			closeBtn, found := tt.Find("关闭 OneBot")
+			if !ok || !found || left && (divider.X != a.qa.shown || closeBtn.X+closeBtn.W > divider.X) ||
+				!left && (divider.X+divider.W != 1280-a.qa.shown || closeBtn.X < divider.X+divider.W) {
+				t.Fatalf("file browser OneBot placement: left=%v divider=%+v close=%+v", left, divider, closeBtn)
 			}
 		})
 	}

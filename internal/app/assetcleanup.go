@@ -92,18 +92,22 @@ func (a *App) scanUnusedAssets() {
 		a.cleanup = cleanupState{open: true, err: err.Error()}
 		return
 	}
-	a.cleanup = cleanupState{open: true, busy: true, spaceID: sp.ID, selected: map[string]bool{}}
+	s := &a.cleanup
+	if !s.open || s.spaceID != sp.ID {
+		*s = cleanupState{open: true, spaceID: sp.ID}
+	}
+	s.busy, s.confirmed = true, false
 	a.backgroundResult(func() func() {
 		items, e := a.scanCleanupRequest(req)
 		return func() {
-			a.cleanup.busy = false
-			a.cleanup.items = items
+			s.busy, s.err, s.message = false, "", ""
+			s.items, s.selected = items, map[string]bool{}
 			if e != nil {
-				a.cleanup.err = e.Error()
+				s.err = e.Error()
 				return
 			}
 			for _, it := range items {
-				a.cleanup.selected[it.Path] = true
+				s.selected[it.Path] = true
 			}
 		}
 	})
@@ -245,7 +249,7 @@ func (a *App) cleanupView(c *ui.Context) {
 				}
 			}
 			ui.Column(c.Key("cleanup-card")).Background(t.Surface).Radius(panelRadius).Clip().Children(func() {
-				if s.busy {
+				if s.busy && s.selected == nil {
 					ui.Column(c.Key("cleanup-busy")).Padding(56, 32).Gap(16).AlignItems(ui.Center).Children(func() {
 						ui.Spinner(c.Key("cleanup-spinner")).TextColor(t.Accent).Label(i18n.T("正在检查附件"))
 						ui.Text(c, i18n.T("正在检查附件")).FontSize(13).TextColor(t.TextMuted)
@@ -266,7 +270,7 @@ func (a *App) cleanupView(c *ui.Context) {
 				allChecked := selected == len(s.items)
 				beforeAll := allChecked
 				ui.Row(c.Key("cleanup-toolbar")).Padding(12, 20).Gap(12).AlignItems(ui.Center).Background(t.Background.Alpha(0.55)).Children(func() {
-					ui.Checkbox(c.Key("cleanup-select-all"), &allChecked, fmt.Sprintf(i18n.T("全选（已选 %d / %d 项）"), selected, len(s.items))).Grow(1)
+					ui.Checkbox(c.Key("cleanup-select-all"), &allChecked, fmt.Sprintf(i18n.T("全选（已选 %d / %d 项）"), selected, len(s.items))).Grow(1).Disabled(s.busy)
 					ui.Text(c, byteSize(size)).FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 				})
 				if allChecked != beforeAll {
@@ -309,6 +313,9 @@ func (a *App) cleanupView(c *ui.Context) {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				if chrome.Button(c.Key("cleanup-refresh"), i18n.T("重新检查")).Disabled(s.busy).Clicked() {
 					a.scanUnusedAssets()
+				}
+				if s.busy && s.selected != nil {
+					ui.Spinner(c).Size(16, 16).TextColor(t.Accent).Label(i18n.T("正在检查附件"))
 				}
 				ui.Spacer(c)
 				if chrome.Button(c.Key("cleanup-close"), i18n.T("关闭")).Disabled(s.busy).Clicked() {

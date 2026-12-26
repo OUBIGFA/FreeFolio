@@ -74,6 +74,7 @@ type assetLibrary struct {
 	open, busy         bool
 	popup              appFloatingState
 	query, kind, err   string
+	spaceID            string
 	recent, duplicates bool
 	items              []assetlibrary.Item
 	thumbs             map[string]*ui.Bitmap
@@ -84,13 +85,16 @@ type assetLibrary struct {
 }
 
 func (a *assetLibrary) show() {
-	a.open = true
-	if a.busy {
-		return
-	}
 	sp := a.host.spaces().ActiveSpace()
 	if sp == nil || sp.IsExternal() {
 		return
+	}
+	a.open = true
+	if a.busy && a.spaceID == sp.ID {
+		return
+	}
+	if a.cancel != nil {
+		a.cancel()
 	}
 	req := assetlibrary.Request{Root: sp.Root, Shared: slices.Clone(sp.AttachmentReadRoots), Files: slices.Clone(sp.OriginalFiles), Live: map[string]string{}}
 	if sp.SharedAttachments != "" && !slices.Contains(req.Shared, sp.SharedAttachments) {
@@ -108,7 +112,12 @@ func (a *assetLibrary) show() {
 			}
 		}
 	}
-	a.busy, a.err = true, ""
+	if a.spaceID != sp.ID {
+		a.items, a.err, a.spaceID = nil, "", sp.ID
+		a.thumbs = nil
+		a.scroll = ui.ScrollState{}
+	}
+	a.busy = true
 	a.generation++
 	generation := a.generation
 	ctx, cancel := context.WithCancel(context.Background())
@@ -120,9 +129,16 @@ func (a *assetLibrary) show() {
 			if generation != a.generation {
 				return
 			}
-			a.busy = false
+			a.busy, a.err, a.cancel = false, "", nil
+			// Reuse decoded images only while the scanned content is unchanged.
+			thumbs := make(map[string]*ui.Bitmap, len(a.thumbs))
+			for _, item := range items {
+				if bmp := a.thumbs[item.Hash]; bmp != nil {
+					thumbs[item.Hash] = bmp
+				}
+			}
 			a.items = items
-			a.thumbs = map[string]*ui.Bitmap{}
+			a.thumbs = thumbs
 			a.pending = map[string]bool{}
 			if err != nil {
 				a.err = err.Error()
@@ -135,10 +151,10 @@ func (a *assetLibrary) thumbnail(item assetlibrary.Item) *ui.Bitmap {
 	if item.Kind != "image" {
 		return nil
 	}
-	if bmp, ok := a.thumbs[item.Path]; ok {
+	if bmp, ok := a.thumbs[item.Hash]; ok {
 		return bmp
 	}
-	if a.pending[item.Path] {
+	if a.busy || a.pending[item.Path] {
 		return nil
 	}
 	if a.pending == nil {
@@ -174,7 +190,7 @@ func (a *assetLibrary) thumbnail(item assetlibrary.Item) *ui.Bitmap {
 				if a.thumbs == nil {
 					a.thumbs = map[string]*ui.Bitmap{}
 				}
-				a.thumbs[item.Path] = bmp
+				a.thumbs[item.Hash] = bmp
 				delete(a.pending, item.Path)
 			}
 		}
@@ -187,6 +203,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 		return
 	}
 	w, h := c.Size()
+	loading := a.busy && a.items == nil && a.err == ""
 	t := c.Theme()
 	modalW := min(900, max(240, w-88))
 	kindLabel := i18n.T("全部")
@@ -200,7 +217,11 @@ func (a *assetLibrary) view(c *ui.Context) {
 	styledFloatingModal(c, "asset-library", &a.open, &a.popup, func(drag func(string, func()), pin func(string)) {
 		ui.Column(c).Width(modalW).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
 			modalHeader(c, "asset-head", iconImage, i18n.T("附件素材库"), drag, pin, func() {
-				if iconButton(c, "asset-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), a.busy).Size(28, 28).Clicked() {
+				if a.busy && !loading {
+					ui.Box(c).Size(28, 28).Center().Children(func() {
+						ui.Spinner(c).Size(16, 16).TextColor(t.Accent).Label(i18n.T("正在扫描附件"))
+					})
+				} else if iconButton(c, "asset-refresh", iconReload, i18n.T("刷新"), i18n.T("刷新"), a.busy).Size(28, 28).Clicked() {
 					a.show()
 				}
 			}, func() { a.open = false })
@@ -231,7 +252,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 				}
 				filtered = append(filtered, item)
 			}
-			if a.busy {
+			if loading {
 				modalCard(c, "asset-loading").Children(func() {
 					ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 						ui.Spinner(c).TextColor(t.Accent)
@@ -288,12 +309,12 @@ func (a *assetLibrary) view(c *ui.Context) {
 										}
 									})
 									ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-										if chrome.Button(c, i18n.T("插入")).Height(28).Disabled(!libraryCanInsert(a.host.activeDocument())).Clicked() {
+										if chrome.Button(c, i18n.T("插入")).Height(28).Disabled(a.busy || !libraryCanInsert(a.host.activeDocument())).Clicked() {
 											a.host.insertLibraryAsset(a.host.activeDocument(), item.Path)
 											a.open = false
 										}
 										ui.Spacer(c)
-										chrome.Menu(c, iconButton(c, "refs", iconEllipsis, i18n.T("引用位置"), i18n.T("引用位置"), false).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
+										chrome.Menu(c, iconButton(c, "refs", iconEllipsis, i18n.T("引用位置"), i18n.T("引用位置"), a.busy).Size(28, 28).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
 											if len(item.References) == 0 {
 												m.Item(i18n.T("没有引用")).Disabled(true)
 											}
@@ -330,5 +351,7 @@ func (a *assetLibrary) view(c *ui.Context) {
 	})
 	if !a.open && a.cancel != nil {
 		a.cancel()
+		a.generation++
+		a.cancel, a.busy = nil, false
 	}
 }

@@ -693,6 +693,9 @@ func (a *App) main(c *ui.Context, docked float32) {
 		}
 
 		main := ui.Row(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+		if a.prefs.OneBotLeft {
+			main.Reverse()
+		}
 		main.Children(func() {
 			a.qa.oneBotResizer(c, docked)
 			target := float32(0)
@@ -866,12 +869,18 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	}
 	if a.prefs.SidebarLeft {
 		left = max(0, left-docked)
+	} else {
+		right = max(0, right-docked)
+	}
+	if a.prefs.OneBotLeft {
+		left = max(0, left-qaReserve)
+	} else if a.prefs.SidebarLeft {
 		// Continuously trade caption-button reserve against the sliding OneBot
 		// width so toolbar icons stop cleanly at the caption buttons instead of
 		// overshooting right and snapping back when OneBot finishes closing.
 		right = max(min(8, qaReserve), right-qaReserve)
 	} else {
-		right = max(0, right-docked-qaReserve)
+		right = max(0, right-qaReserve)
 	}
 	besideQA := qaReserve > 0.5
 	// Icon buttons sit edge to edge: each is 30 DIP around a 16 DIP glyph,

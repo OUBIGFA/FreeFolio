@@ -86,7 +86,8 @@ import (
 // pinned notes and no global shortcut.
 // Version 47 adds the OneBot model list size. Older preferences leave both
 // dimensions at zero for automatic sizing.
-const CurrentVersion = 47
+// Version 48 adds OneBotLeft. Older preferences keep OneBot on the right.
+const CurrentVersion = 48
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -200,6 +201,7 @@ type Prefs struct {
 	BackupKeep          int              `json:"backupKeep,omitempty"`
 	BackupEncrypted     bool             `json:"backupEncrypted,omitempty"`
 	BackupNext          string           `json:"backupNext,omitempty"`
+	OneBotLeft          bool             `json:"oneBotLeft,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size
 	// limits are applied by the view without overwriting this preference.
 	OneBotWidth           float32 `json:"oneBotWidth,omitempty"`

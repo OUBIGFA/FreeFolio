@@ -122,6 +122,38 @@ func TestSidebarPositionAndSettingsExit(t *testing.T) {
 	}
 }
 
+func TestOneBotPositionSettingPersists(t *testing.T) {
+	a, tt := newTestApp(t)
+	setupOneBot(a, "key")
+	a.qa.open, a.qa.input = true, "unsent draft"
+	a.prefs.OneBotWidth = 420
+	if a.prefs.OneBotLeft {
+		t.Fatal("OneBot should start on the right")
+	}
+	a.openSettings(tabAI)
+	settle(tt)
+	if !tt.HasText("OneBot 位置") || !tt.HasText("左侧") || !tt.HasText("右侧") {
+		t.Fatalf("OneBot position setting is missing: %v", tt.Texts())
+	}
+	if err := tt.Click("左侧"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.prefs.OneBotLeft {
+		t.Fatal("left position was not applied")
+	}
+	a.waitPrefsSave()
+	reloaded, err := a.prefStore.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reloaded.OneBotLeft || reloaded.OneBotWidth != 420 || a.qa.input != "unsent draft" {
+		t.Fatal("changing position lost the saved width, side or draft")
+	}
+	if err := tt.Click("右侧"); err != nil || a.prefs.OneBotLeft {
+		t.Fatalf("could not switch back to the right: %v", err)
+	}
+}
+
 // The miniature window must keep its brand at the leading edge when the
 // selected sidebar position changes, just like the application window.
 func TestAppearancePreviewBrandStaysAtWindowStart(t *testing.T) {
@@ -146,6 +178,33 @@ func TestAppearancePreviewBrandStaysAtWindowStart(t *testing.T) {
 		}
 		if count != 1 {
 			t.Errorf("left=%v: got %d preview brands, want one", left, count)
+		}
+	}
+}
+
+func TestAppearancePreviewFollowsOpenOneBot(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.prefs.SidebarLeft = true
+	tt := ui.NewTester(a.appearancePreview, 680, 350)
+	if tt.HasText("OneBot") {
+		t.Fatal("closed OneBot took space in the preview")
+	}
+	a.qa.open = true
+	for _, edge := range []string{"", "top", "bottom"} {
+		a.prefs.SidebarEdge = edge
+		for _, left := range []bool{false, true} {
+			a.prefs.OneBotLeft = left
+			settle(tt)
+			chat, ok := tt.Find("OneBot")
+			frame, found := tt.Find("外观预览")
+			pageStart := frame.X
+			if edge == "" {
+				pageStart += 136 // The miniature sidebar stays on the left.
+			}
+			center := (pageStart + frame.X + frame.W) / 2
+			if !ok || !found || chat.X < pageStart || left && chat.X+chat.W > center || !left && chat.X < center {
+				t.Fatalf("edge=%q left=%v: OneBot %+v frame %+v", edge, left, chat, frame)
+			}
 		}
 	}
 }

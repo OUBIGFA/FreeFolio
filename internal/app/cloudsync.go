@@ -48,8 +48,8 @@ type cloudConflict struct {
 	detail      cloudsync.Conflict
 }
 type cloudProgress struct {
-	space  string
-	detail cloudsync.Progress
+	spaceID, service, space string
+	detail                  cloudsync.Progress
 }
 
 // cloudHost is what cloud sync needs from the window.
@@ -59,6 +59,7 @@ type cloudHost interface {
 	clock() time.Time
 	flushForTask() bool
 	gitBusy() bool
+	syncReceiptsChanged()
 	sidebarGitSyncItem(m *ui.Menu) bool
 	invalidateResolvedImages()
 	openSettings(tab string)
@@ -77,25 +78,26 @@ type cloudState struct {
 	host cloudHost
 	// scheduleMore and safetyMore show the less used rows of the schedule
 	// and safety cards (settingsDisclosure).
-	scheduleMore, safetyMore bool
-	config                   cloudsync.Config
-	broken                   bool
-	message                  string
-	failed, busy             bool
-	cancel                   context.CancelFunc
-	done                     chan cloudOutcome
-	guards                   chan cloudGuard
-	next, due, last          time.Time
-	day                      string
-	count, retries           int
-	started                  bool
-	conflicts                []cloudConflict
-	resolve                  map[string]map[string]cloudsync.Resolution
-	resolveTarget            string
-	progress                 *atomic.Pointer[cloudProgress]
-	lastError                error
-	recheck                  bool
-	recoveryFocus            string
+	scheduleMore, safetyMore   bool
+	config                     cloudsync.Config
+	broken                     bool
+	message                    string
+	failed, busy               bool
+	cancel                     context.CancelFunc
+	done                       chan cloudOutcome
+	guards                     chan cloudGuard
+	next, due, last            time.Time
+	day                        string
+	count, retries             int
+	started                    bool
+	conflicts                  []cloudConflict
+	resolve                    map[string]map[string]cloudsync.Resolution
+	resolveTarget              string
+	progress                   *atomic.Pointer[cloudProgress]
+	activeSpace, activeService string
+	lastError                  error
+	recheck                    bool
+	recoveryFocus              string
 
 	recovery                    *cloudRecoveryTarget
 	reconcile, confirmReconcile string
@@ -253,6 +255,9 @@ func (cs *cloudState) startCloudSyncFor(probe, manual bool, provider, spaceID st
 	s.done = make(chan cloudOutcome, 1)
 	s.guards = make(chan cloudGuard)
 	s.progress = &atomic.Pointer[cloudProgress]{}
+	if !probe {
+		s.activeSpace, s.activeService = spaces[0].ID, cloudProviderName(targets[0].Provider)
+	}
 	done, guards := s.done, s.guards
 	progress := s.progress
 	stateDir := filepath.Join(cs.host.appConfig().ConfigDir, "sync-state")
@@ -282,13 +287,18 @@ func (cs *cloudState) startCloudSyncFor(probe, manual bool, provider, spaceID st
 				break
 			}
 			for _, sp := range spaces {
-				name := cloudProviderName(c.Provider) + " · " + sp.Name
+				service := cloudProviderName(c.Provider)
+				name := service + " · " + sp.Name
+				report := func(p cloudsync.Progress) {
+					progress.Store(&cloudProgress{sp.ID, service, name, p})
+				}
+				report(cloudsync.Progress{})
 				hooks := cloudsync.Hooks{
 					Reconcile: reconcile,
 					Recheck:   recheck || len(resolutions[sp.ID]) > 0,
 					Merge:     editor.MergeFiles,
 					// Keep the latest progress without making the worker wait for a frame.
-					Progress: func(p cloudsync.Progress) { progress.Store(&cloudProgress{name, p}) },
+					Progress: report,
 					Resolve:  resolutions[sp.ID],
 					BeforeApply: func(rel string) error {
 						reply := make(chan error, 1)
@@ -367,6 +377,7 @@ func (cs *cloudState) cloudTick(c *ui.Context) {
 	if s.busy {
 		if s.progress != nil {
 			if p := s.progress.Swap(nil); p != nil {
+				s.activeSpace, s.activeService = p.spaceID, p.service
 				phase := i18n.T("正在检查文件")
 				switch p.detail.Phase {
 				case "local":
@@ -414,6 +425,10 @@ func (cs *cloudState) cloudTick(c *ui.Context) {
 				}
 			}
 			s.busy = false
+			s.activeSpace, s.activeService = "", ""
+			if !out.probe {
+				cs.host.syncReceiptsChanged()
+			}
 			s.cancel = nil
 			s.progress = nil
 			if !out.probe && out.err == nil {

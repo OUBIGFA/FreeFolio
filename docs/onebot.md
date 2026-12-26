@@ -1,5 +1,7 @@
 # OneBot
 
+OneBot 默认显示在文档右侧。打开“设置 → OneBot → OneBot 位置”可以选择左侧或右侧。切换后立即生效，并保留面板宽度和当前对话。
+
 OneBot 在原问答侧栏中提供对话、文档修改和方案审阅。文件工具原生移植自 MIT 的 [OpenCode](../third_party/opencode/README.md)，没有额外运行时。
 
 在对话或文档编辑指令中贴入公开网址，例如“读取这篇文章，列出作者的主要论点，并附上来源”。所选模型需要支持工具调用。OneBot 在本机提取普通网页的正文，返回可继续打开的链接，长文可分段读取。[Readeck Readability v2.1.3](https://codeberg.org/readeck/go-readability/src/tag/v2.1.3)
