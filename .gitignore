@@ -5,6 +5,7 @@
 /arcmd
 /freefolio
 *.exe
+/cmd/freefolio/mygo_windows_*.syso
 
 # MyGo dev bundles and Python caches
 .mygo/
