@@ -29,6 +29,7 @@ var resourceVersions sync.Map
 var activationLock sync.Mutex
 
 var legacyBobVersions = []installedVersion{
+	{Version: "1.3", PackFile: PackFile{RelPath: "bob-1.3-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.3/bob-linux-x86_64", SHA: "fa9dfb012445d6ab010b5dea0eb769cd670c84f156440b87eafbb2426641693a", Size: 1253449}},
 	{Version: "1.0.3", PackFile: PackFile{RelPath: "bob-1.0.3-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.3/bob-linux-x86_64", SHA: "ebcb7e79f46af209b80297e2a1a88e5ee8f0501f206c194c0f1b3a894f70bc2a", Size: 1105600}},
 	{Version: "1.0.2", PackFile: PackFile{RelPath: "bob-1.0.2-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.2/bob-linux-x86_64", SHA: "052839be3beac0a58e55f1e5ab971eaac10d49d6c1c9f2dffc4448f7409ce711", Size: 1105600}},
 	{Version: "1.0.1", PackFile: PackFile{RelPath: "bob-1.0.1-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.0.1/bob-linux-x86_64", SHA: "0fa36bc59cf6885620d5522a4987cd3e95e4d81547514da7076b2edf15b36123", Size: 1150624}},

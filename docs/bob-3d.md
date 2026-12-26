@@ -11,7 +11,7 @@
 
 ## 使用步骤
 
-1. 打开「设置 → 可选资源 → 本地模型」，下载 **Bob**（约 1.1 MB）。已有旧版时，点击「检查更新」，再点击 Bob 旁的「更新到」按钮
+1. 打开「设置 → 可选资源 → 本地模型」，下载 **Bob**（约 1.3 MB）。已有旧版时，点击「检查更新」，再点击 Bob 旁的「更新到」按钮
 2. 在白板 AI 侧栏的「3D」分组添加「Bob 3D 建模」，或使用模板「Bob 建模并重拓扑」
 3. 在「模型」中选择本地或供应商的对话模型。新节点默认沿用上次 3D 建模使用的供应商模型
 4. 输入建模说明，或连接上游文字、笔记、参考图与参考 3D 模型。已有 `.pipe` 脚本可在「全部设置」中查看、编辑或导入
@@ -28,13 +28,15 @@
 
 ## 缩短等待时间
 
-[官方基准](https://github.com/Bndrwe/bob/tree/v1.3#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
+[官方基准](https://github.com/Bndrwe/bob/tree/v1.3.1#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
 
 - 只要 3D 文件时，选择「仅模型」并关闭「视觉自检预览」
 - 旧节点沿用原来的渲染与自检设置。点击「恢复默认参数」可切换到新默认值，保留脚本和检查摘要
 - 视觉自检使用官方 `--preview`。快览和静态 PNG 只渲染一帧。GIF 按设置渲染全部帧
 
 ## 输入与输出
+
+从 Bob 1.3.1 起，GLB 统一使用米。如果旧脚本使用 `units("mm")` 并手动把尺寸缩小到千分之一，请移除这一步缩放。
 
 | 项目 | 说明 |
 | --- | --- |
@@ -63,7 +65,7 @@
 
 ## 运行环境与平台限制
 
-Bob 官方仅发布静态 64 位 Linux x86-64 二进制（`bob-linux-x86_64`），每次运行前校验大小与 SHA-256，并在隔离临时目录执行：
+FreeFolio 使用 Bob 官方的静态 Linux x86-64 程序（`bob-linux-x86_64`）。每次运行前校验大小与 SHA-256，在隔离临时目录执行。
 
 - **Linux x64**：原生直接运行
 - **Windows x64**：优先通过 WSL 运行（自动将已校验二进制缓存至 WSL `/tmp` 以便下次复用，不经 `cmd.exe`），若未安装 WSL 则回退 Docker；均未安装时报错并提示安装 `wsl --install -d Ubuntu` 或 Docker Desktop
@@ -74,8 +76,8 @@ Bob 官方仅发布静态 64 位 Linux x86-64 二进制（`bob-linux-x86_64`）�
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `bob-1.3-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,253,449 字节 | `fa9dfb012445d6ab010b5dea0eb769cd670c84f156440b87eafbb2426641693a` |
+| `bob-1.3.1-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,273,785 字节 | `194acbf78ad2765b30da6ff67eefb4c1f3aa0c3e109a03acf673591685595896` |
 
 Bob 采用 MIT 许可，FreeFolio 不修改、不随安装包分发该二进制，来源与许可见 [third_party/bob](../third_party/bob/README.md)。
 
-初始下载使用 [1.3](https://github.com/Bndrwe/bob/releases/tag/v1.3)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。
+初始下载使用 [1.3.1](https://github.com/Bndrwe/bob/releases/tag/v1.3.1)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。
