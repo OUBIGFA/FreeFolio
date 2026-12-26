@@ -421,7 +421,10 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 			names = append(names, item.Name)
 		}
 		return names
-	}, PickImage: func(at whiteboard.Point) { a.pickBoardImages(d, at) }, DropFiles: func(paths []string) { a.insertBoardFiles(d, paths) }, UserLibrary: a.userBoardLibrary, SaveLibrary: a.saveBoardLibrary, ImportLibrary: a.importBoardLibrary, ExportLibrary: a.exportBoardLibrary}
+	}, PickImage: func(at whiteboard.Point) { a.pickBoardImages(d, at) }, UserLibrary: a.userBoardLibrary, SaveLibrary: a.saveBoardLibrary, ImportLibrary: a.importBoardLibrary, ExportLibrary: a.exportBoardLibrary}
+	insertFiles := func(paths []string) { a.insertBoardFiles(d, paths) }
+	o.PasteFiles = insertFiles
+	o.DropFiles = func(paths []string) { a.dropAttachments(paths, insertFiles) }
 	if a.runAsync != nil {
 		o.Dispatch = a.runAsync
 	} else if a.win != nil {

@@ -60,6 +60,7 @@ type BoardOptions struct {
 	LinkedMentions    func() []string
 	PickImage         func(whiteboard.Point)
 	DropFiles         func([]string)
+	PasteFiles        func([]string)
 	Export            func(string)
 	History           func()
 	OpenFonts         func()

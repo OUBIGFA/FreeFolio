@@ -1,11 +1,7 @@
 package app
 
-// Importing documents dragged in from the system's file manager, ported
-// from ArcMD fcb7cd3 and adapted to FreeFolio: files dropped on a space's
-// window, sidebar or folder row are copied into it, never moved, and an
-// undo moves the copies to the trash the way deleting does (trashbin
-// backup, then the system trash). The file browser opens dropped files
-// in place instead (filemode.go).
+// File manager drops, adapted from ArcMD fcb7cd3. Documents already in a
+// registered space open in place. Only outside documents can be imported.
 
 import (
 	"fmt"
@@ -13,6 +9,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -49,41 +46,42 @@ func (a *App) setFileDropOver(kind fileDropKind, name string) {
 	a.fileDrop.kind, a.fileDrop.name = kind, name
 }
 
-// existingSpaceRel reports the path of src in sp when it already is in
-// the folder dir, so dropping a file on its own folder opens it instead of
-// copying it beside itself.
-func existingSpaceRel(sp *space.Space, dir, src string) (string, bool) {
-	dst := sp.Root
-	if dir != "" {
-		full, err := vault.Resolve(sp.Root, dir)
-		if err != nil {
-			return "", false
+// splitSpaceDrop keeps all owned documents out of the copy paths. Open the
+// first one after processing the rest, while the drop target is still active.
+func (a *App) splitSpaceDrop(paths []string) (owner *space.Space, rel string, rest []string) {
+	for _, src := range paths {
+		if !vault.IsDocument(src) {
+			rest = append(rest, src)
+			continue
 		}
-		dst = full
+		full, err := resolveSystemPath(src)
+		if err != nil {
+			a.notify("无法打开文件；%v", err)
+			continue
+		}
+		if info, err := os.Stat(full); err != nil || !info.Mode().IsRegular() || !vault.IsDocument(full) {
+			a.notify("不支持打开此文件类型：%s", filepath.Base(src))
+			continue
+		}
+		if sp, name := a.owningSpace(full); sp == nil {
+			rest = append(rest, src)
+		} else if owner == nil {
+			owner, rel = sp, name
+		}
 	}
-	srcInfo, err1 := os.Stat(filepath.Dir(src))
-	dstInfo, err2 := os.Stat(dst)
-	if err1 != nil || err2 != nil || !os.SameFile(srcInfo, dstInfo) {
-		return "", false
-	}
-	return path.Join(dir, filepath.Base(src)), true
+	return owner, rel, rest
 }
 
-// importDroppedFiles copies the documents among paths into the folder dir
-// of sp, telling which files it skipped, and opens the first.
+// importDroppedFiles imports outside documents into the destination folder.
 func (a *App) importDroppedFiles(sp *space.Space, dir string, paths []string) {
 	if sp == nil || sp.IsExternal() || len(paths) == 0 || !a.flushForTask() {
 		return
 	}
-	var created, existing, skipped []string
-	for _, src := range paths {
-		info, err := os.Stat(src)
-		if err != nil || !info.Mode().IsRegular() || !vault.IsDocument(src) {
+	owner, original, outside := a.splitSpaceDrop(paths)
+	var created, skipped []string
+	for _, src := range outside {
+		if !vault.IsDocument(src) {
 			skipped = append(skipped, filepath.Base(src))
-			continue
-		}
-		if rel, ok := existingSpaceRel(sp, dir, src); ok {
-			existing = append(existing, rel)
 			continue
 		}
 		rel, err := vault.ImportFile(src, sp.Root, dir)
@@ -94,14 +92,12 @@ func (a *App) importDroppedFiles(sp *space.Space, dir string, paths []string) {
 		created = append(created, rel)
 	}
 	if len(skipped) > 0 {
-		a.notify("只能导入 FreeFolio、Markdown、MDZip 或 PDF 文档：%s 未导入", strings.Join(skipped, "、"))
+		a.notify("未导入不支持的文件：%s", strings.Join(skipped, "、"))
 	}
-	if dir != "" && len(created)+len(existing) > 0 {
+	if len(created) > 0 {
 		for cur := dir; cur != "." && cur != ""; cur = path.Dir(cur) {
 			sp.SetExpanded(cur, true)
 		}
-	}
-	if len(created) > 0 {
 		a.saveState()
 		a.refreshTree()
 		a.refreshSearch()
@@ -115,41 +111,52 @@ func (a *App) importDroppedFiles(sp *space.Space, dir string, paths []string) {
 				a.trashGroup(created)
 			}
 		})
-		a.openIn(sp, created[0])
-		return
 	}
-	if len(existing) > 0 {
-		a.openIn(sp, existing[0])
+	if owner != nil {
+		a.openSpaceFile(owner, original)
+	} else if len(created) > 0 {
+		a.openIn(sp, created[0])
 	}
 }
 
-// editorFileDrop routes files dropped on a document: pictures go into it
-// where they were dropped, and documents without pictures are imported
-// into the document's folder.
+// A mixed drop must not turn a space document into a copied attachment.
+func (a *App) dropAttachments(paths []string, insert func([]string)) {
+	owner, rel, rest := a.splitSpaceDrop(paths)
+	if len(rest) > 0 {
+		insert(rest)
+	}
+	if owner != nil && a.flushForTask() {
+		a.openSpaceFile(owner, rel)
+	}
+}
+
+// Space documents open in place even when other dropped files become links.
 func (a *App) editorFileDrop(d *document, paths []string, at int) {
-	if a.prefs.Files.LinkOnDrop && acceptsAttachments(d) {
-		a.attachments.insertOriginalFiles(d, paths, at)
-		return
-	}
-	docs := false
-	for _, p := range paths {
-		if isImage(p) || !vault.IsDocument(p) {
-			a.insertImages(paths, at)
-			return
-		}
-		docs = docs || vault.IsDocument(p)
-	}
-	if docs && a.files != nil {
-		// Opening a dropped document follows its registered space ownership.
-		for _, p := range paths {
-			if vault.IsDocument(p) {
-				a.openSystemFile(p)
+	link := a.prefs.Files.LinkOnDrop && acceptsAttachments(d)
+	if link || slices.ContainsFunc(paths, func(p string) bool { return isImage(p) || !vault.IsDocument(p) }) {
+		insert := func(files []string) {
+			if link {
+				a.attachments.insertOriginalFiles(d, files, at)
+			} else {
+				a.insertImages(files, at)
 			}
 		}
+		if at < 0 { // Pasting attachments at the caret must not navigate.
+			insert(paths)
+		} else {
+			a.dropAttachments(paths, insert)
+		}
 		return
 	}
-	if !docs || d == nil || d.space == nil || d.space.IsExternal() {
-		a.insertImages(paths, at)
+	if a.files != nil {
+		// Opening a dropped document follows its registered space ownership.
+		for _, p := range paths {
+			a.openSystemFile(p)
+		}
+		return
+	}
+	if d == nil || d.space == nil || d.space.IsExternal() {
+		a.dropAttachments(paths, func(files []string) { a.insertImages(files, at) })
 		return
 	}
 	dir := ""
@@ -221,8 +228,8 @@ func (a *App) fileDropOverlay(c *ui.Context) {
 				})
 				card.Children(func() {
 					ui.Icon(c, iconFileImport).FontSize(36).TextColor(t.Accent.Alpha(v))
-					ui.Text(c, fmt.Sprintf(i18n.T("松手导入到「%s」"), name)).FontSize(15).FontWeight(600).TextColor(cols.title).SingleLine()
-					ui.Text(c, i18n.T("支持 FreeFolio、Markdown 与 PDF 文档")).FontSize(12).TextColor(cols.muted).SingleLine()
+					ui.Text(c, i18n.T("在所属空间打开原文档")).FontSize(15).FontWeight(600).TextColor(cols.title).SingleLine()
+					ui.Text(c, fmt.Sprintf(i18n.T("空间外的文档导入到「%s」"), name)).FontSize(12).TextColor(cols.muted).SingleLine()
 				})
 			})
 			return
@@ -241,8 +248,8 @@ func (a *App) fileDropOverlay(c *ui.Context) {
 			pill.Children(func() {
 				ui.Icon(c, iconFileImport).FontSize(20).TextColor(t.Accent.Alpha(v))
 				ui.Column(c.Key("file-drop-pill-text")).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, fmt.Sprintf(i18n.T("导入到「%s」"), name)).FontSize(12.5).FontWeight(600).TextColor(cols.title).SingleLine()
-					ui.Text(c, i18n.T("支持 FreeFolio、Markdown 与 PDF 文档")).FontSize(11).TextColor(cols.muted).SingleLine()
+					ui.Text(c, i18n.T("在所属空间打开原文档")).FontSize(12.5).FontWeight(600).TextColor(cols.title).SingleLine()
+					ui.Text(c, fmt.Sprintf(i18n.T("空间外的文档导入到「%s」"), name)).FontSize(11).TextColor(cols.muted).SingleLine()
 				})
 			})
 		})

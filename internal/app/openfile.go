@@ -12,14 +12,19 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
+func resolveSystemPath(file string) (string, error) {
+	full, err := filepath.Abs(file)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(full)
+}
+
 // openSystemFile handles file associations and command-line documents. The
 // deepest existing folder space wins. Loose files stay in memory for this session;
 // opening a file never converts it or copies the user's document.
 func (a *App) openSystemFile(file string) bool {
-	full, err := filepath.Abs(file)
-	if err == nil {
-		full, err = filepath.EvalSymlinks(full)
-	}
+	full, err := resolveSystemPath(file)
 	if err != nil {
 		a.notify("无法打开文件；%v", err)
 		return false
@@ -40,8 +45,12 @@ func (a *App) openSystemFile(file string) bool {
 	if target == nil {
 		return a.openLooseFile(full)
 	}
-	// A system open follows folder ownership even from file mode or for a
-	// favorite. Restore suspended workspace panes before changing spaces.
+	return a.openSpaceFile(target, rel)
+}
+
+// System opens and drops follow folder ownership even for favorites.
+// Restore suspended workspace panes before changing spaces.
+func (a *App) openSpaceFile(target *space.Space, rel string) bool {
 	if !a.canEnter(target.Root) || !a.leaveFileMode() {
 		return false
 	}
@@ -90,10 +99,7 @@ func (a *App) owningSpace(full string) (*space.Space, string) {
 func (a *App) looseLaunchFiles(args []string, dir string) []string {
 	files := documentArguments(args, dir)
 	for i, file := range files {
-		full, err := filepath.Abs(file)
-		if err == nil {
-			full, err = filepath.EvalSymlinks(full)
-		}
+		full, err := resolveSystemPath(file)
 		if err != nil {
 			return nil
 		}

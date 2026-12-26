@@ -96,8 +96,8 @@ func (b *Board) pasteScene(s *whiteboard.Scene, o BoardOptions) bool {
 }
 func (b *Board) pasteBoard(o BoardOptions) {
 	data := b.services.ReadClipboardData(boardClipFormat, boardSVGFormat, transfer.PNG, transfer.FileList, transfer.HTML, transfer.Text)
-	if files, err := data.Files(); err == nil && len(files) > 0 && o.DropFiles != nil {
-		o.DropFiles(files)
+	if files, err := data.Files(); err == nil && len(files) > 0 && o.PasteFiles != nil {
+		o.PasteFiles(files)
 		return
 	}
 	if raw, err := data.Read(transfer.PNG); err == nil && len(raw) > 0 {

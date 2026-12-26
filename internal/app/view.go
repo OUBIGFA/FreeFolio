@@ -184,8 +184,7 @@ func (a *App) View(c *ui.Context) {
 	bg := a.look.opaqueTop()
 	c.Root().Background(bg)
 	frame.Background(bg)
-	// Files dragged in from the system land in the active space's root,
-	// or the sidebar folder under them (filedrop.go).
+	// Only outside documents are imported at the drop target (filedrop.go).
 	a.fileDrop.kind = fileDropNone
 	if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() {
 		if frame.FileDragOver() {

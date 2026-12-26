@@ -531,7 +531,16 @@ func (a *App) fileView(c *ui.Context) {
 	a.winW = w
 	a.qa.resizing = false
 	c.Root().Background(t.Background)
-	ui.Column(c.Key("file-mode")).Fill().Background(t.Background).Children(func() {
+	// Read-only previews have no editor drop target. The window also covers
+	// the tab bar and any area not handled by a more specific target.
+	frame := ui.Column(c.Key("file-mode")).Fill().Background(t.Background)
+	for _, file := range frame.DroppedFiles() {
+		a.openSystemFile(file)
+	}
+	if a.files != f {
+		return
+	}
+	frame.Children(func() {
 		if f.closing && len(f.order) == 0 {
 			return
 		}
@@ -589,9 +598,6 @@ func (a *App) fileBar(c *ui.Context, f *fileSession) {
 	bar := a.titleBar(c)
 	row := ui.Row(c.Key("file-toolbar")).Height(max(bar.Height, fileBarHeight)).Shrink(0).Gap(8).AlignItems(ui.Center).DragWindow().
 		HandleInput(func(ev ui.InputEvent) bool { return a.files == f && a.wheelFileTab(f, ev) })
-	for _, file := range row.DroppedFiles() {
-		a.openSystemFile(file)
-	}
 	row.Children(func() {
 		start := ui.Row(c.Key("file-toolbar-start")).Shrink(0).Gap(8).AlignItems(ui.Center).PaddingStart(bar.Left + 10).Children(func() {
 			logo := ui.Image(c, brandLogo()).Size(18, 18).Shrink(0)
