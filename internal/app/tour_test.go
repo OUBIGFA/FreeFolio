@@ -329,7 +329,7 @@ func TestTourArtUsesNeutralSurfacesAcrossModes(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyRight)
 		settleTour(tt)
-		if !tt.HasText("用空间分开不同的事") {
+		if !tt.HasText("用空间分开不同的事") || !tt.HasText("搜索框右侧的便签图标") {
 			t.Fatalf("edge=%q: spaces step missing", edge)
 		}
 	}

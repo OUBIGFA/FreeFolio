@@ -6,6 +6,8 @@ package editor
 // can hold without a menu. Typing anything puts it away.
 
 import (
+	"fmt"
+
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo/ui"
@@ -13,6 +15,11 @@ import (
 
 // starterKinds are the starter's blocks, by kind, in order.
 var starterKinds = []string{"task", "bullet", "table", "callout", "code", "image", "columns"}
+
+const (
+	compactStarterGap    = 8
+	compactStarterHeight = 24
+)
 
 // Blank reports whether nothing is written but the title: the document is
 // an optional level 1 heading and at most one empty paragraph.
@@ -67,6 +74,25 @@ func (e *Editor) starter(c *ui.Context) {
 	if !e.Blank() || e.mark != nil || e.slashOpen {
 		return
 	}
+	if e.laidPage.compactMargins {
+		ui.Row(c.Key("starter")).Absolute().Left(e.padding).Top(e.contentEnd + compactStarterGap).
+			Height(compactStarterHeight).Gap(6).Children(func() {
+			for _, it := range e.starterItems() {
+				b := ui.ButtonBase(c.Key("starter:"+it.kind)).Size(28, compactStarterHeight).Center().Radius(6).
+					Label(fmt.Sprintf(i18n.T("插入%s"), it.label())).Tooltip(it.label()).Cursor(ui.CursorPointer)
+				ink := e.page.Caption
+				if b.Hovered() || b.FocusVisible() {
+					b.Background(e.page.Hover)
+					ink = e.tint(it.tint)
+				}
+				b.Children(func() { ui.Icon(c, it.icon).FontSize(14).TextColor(ink) })
+				if b.Clicked() {
+					e.start(it)
+				}
+			}
+		})
+		return
+	}
 	t := c.Theme()
 	top := e.contentEnd + 16
 	ui.Column(c.Key("starter")).Absolute().Left(e.padding).Top(top).Width(e.bodyWidth()).Gap(20).Children(func() {
@@ -74,7 +100,7 @@ func (e *Editor) starter(c *ui.Context) {
 		ui.Row(c).Gap(12).Wrap().Children(func() {
 			for _, it := range e.starterItems() {
 				chip := ui.ButtonBase(c.Key("starter:"+it.kind)).Height(34).PaddingX(20).Gap(12).Radius(8).
-					Border(1, e.page.TableLine).AlignItems(ui.Center).Label(i18n.T("插入") + it.label()).Cursor(ui.CursorPointer)
+					Border(1, e.page.TableLine).AlignItems(ui.Center).Label(fmt.Sprintf(i18n.T("插入%s"), it.label())).Cursor(ui.CursorPointer)
 				if chip.Hovered() {
 					chip.Background(e.page.Hover)
 				}

@@ -61,7 +61,7 @@ var tourSteps = []tourStep{
 		keys: func(*App) []string { return []string{i18n.T("→ 下一步"), i18n.T("Esc 跳过")} }},
 	{id: "spaces", label: "空间", title: "用空间分开不同的事",
 		body: func(*App) string {
-			return i18n.T("每个空间都有自己的文档、便签和配色，点这里右侧的「+」新建空间，在「快速新建」里选择「新建便签」")
+			return i18n.T("点击空间栏的「+」新建空间，点击侧边栏搜索框右侧的便签图标，在当前空间新建便签")
 		},
 		keys: func(a *App) []string { return []string{a.tourKey("palette") + i18n.T(" 新建空间")} }},
 	{id: "theme", label: "主题配色", title: "给每个空间一身颜色",

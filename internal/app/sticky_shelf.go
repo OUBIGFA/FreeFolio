@@ -41,7 +41,8 @@ func (s *stickyFeature) showFor(sp *space.Space) {
 	}
 	r := &stickyShelf{spaceID: sp.ID, pinned: true}
 	s.shelf = r
-	opts := mygo.WindowOptions{Title: i18n.T("空间便签"), Width: 920, Height: 228, Frameless: true, AlwaysOnTop: true, DisableResize: true, SkipTaskbar: true}
+	opts := stickyWindowOptions(i18n.T("空间便签"), 920, 228)
+	opts.DisableResize = true
 	if s.host.window() != nil {
 		bounds := stickyShelfBounds(mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea, false)
 		opts.Width, opts.Height = bounds.Width, bounds.Height

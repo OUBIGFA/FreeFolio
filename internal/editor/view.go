@@ -1461,8 +1461,10 @@ func (e *Editor) layout(o Options) {
 		if foldable[b.ID] {
 			// The fold triangle sits just left of the block, 20
 			// left of the text; the handle further out.
-			fx := e.padding - 22
-			tri := float32(16)
+			fx, tri := e.padding-22, float32(16)
+			if o.CompactMargins {
+				fx, tri = 4, 12
+			}
 			if isList(b.Kind) {
 				fx += float32(b.Indent) * 24 * z
 			}
@@ -1570,10 +1572,14 @@ func (e *Editor) layout(o Options) {
 		e.resizeScroll = e.Scroll.Y
 	}
 	e.contentEnd = y
-	e.height = y + pageBottom
 	e.laidBlank = e.Blank()
+	bottom, starter := float32(pageBottom), float32(starterRoom)
+	if o.CompactMargins {
+		bottom, starter = 32, compactStarterGap+compactStarterHeight
+	}
+	e.height = y + bottom
 	if e.laidBlank {
-		e.height += starterRoom
+		e.height += starter
 	}
 }
 
@@ -2400,7 +2406,7 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 		if h.id != e.hoverID && h.id != e.dragID && !(e.menuOpen && e.menuID == h.id) && !(len(e.blocks.ids) > 0 && e.blocks.ids[0] == h.id) {
 			continue
 		}
-		if h.rect.Y < e.Scroll.Y || h.rect.Y > e.Scroll.Y+e.viewport {
+		if h.rect.X < 0 || h.rect.Y < e.Scroll.Y || h.rect.Y > e.Scroll.Y+e.viewport {
 			continue
 		}
 		hdy := e.ownerVisualDY(h.id)
@@ -2410,7 +2416,7 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 			p.Fill(hr, t.Text.Alpha(.06), 6)
 		}
 		p.Icon(iconGrip, ui.Rect{X: hr.X + 4, Y: hr.Y + 4, W: 16, H: 16}, t.TextMuted.Alpha(.7))
-		if e.dragID == "" {
+		if e.dragID == "" && h.plus().X >= 0 {
 			pr := offset(h.plus())
 			pr.Y += hdy
 			p.Icon(iconPlus, ui.Rect{X: pr.X + 4, Y: pr.Y + 4, W: 16, H: 16}, t.TextMuted.Alpha(.7))
@@ -2679,7 +2685,10 @@ func (e *Editor) paintHint(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) {
 	if b.Kind == "heading" {
 		span.Weight = 500
 	}
-	_, h := p.MeasureText(0, span)
+	w, h := p.MeasureText(0, span)
+	if e.laidPage.compactMargins && w > e.width-e.rightPadding-r.x {
+		return
+	}
 	dx, dy := e.visualOffset(r)
 	p.RichText(bounds.X+r.x+dx, bounds.Y+r.y+dy+line.Y+(max(line.H, h)-h)/2, 0, span)
 }
@@ -2916,10 +2925,10 @@ func (e *Editor) blockControlAt(x, y float32) (*blockHandle, bool) {
 	for i := first; i < end; i++ {
 		h := e.indexedHandle(i)
 		localY := y - e.ownerVisualDY(h.id)
-		if h.rect.Contains(x, localY) {
+		if h.rect.X >= 0 && h.rect.Contains(x, localY) {
 			return h, false
 		}
-		if h.plus().Contains(x, localY) {
+		if plus := h.plus(); plus.X >= 0 && plus.Contains(x, localY) {
 			return h, true
 		}
 	}

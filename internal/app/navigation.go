@@ -484,11 +484,24 @@ func (p *navigationPanel) tools(c *ui.Context) {
 	})
 }
 
+func (p *navigationPanel) newStickyButton(c *ui.Context, size float32) {
+	if sp := p.host.navigationSpace(); sp == nil || sp.IsExternal() {
+		return
+	}
+	label := i18n.T("新建便签")
+	if iconButton(c, "new-sticky", iconStickyPlus, label, p.host.withKey(label, "new-sticky"), false).
+		Size(size, size).Shrink(0).Clicked() {
+		p.host.navigationAction("new-sticky")
+	}
+}
+
 func (p *navigationPanel) rail(c *ui.Context) {
 	bar := p.host.navigationTitleBar(c)
 	_, height := c.Size()
 	button, gap := float32(32), float32(4)
-	if height < 500 {
+	if height < 460 {
+		button, gap = 24, 0
+	} else if height < 560 {
 		// Leave room for a space and the add button in a short window.
 		button, gap = 28, 0
 	}
@@ -521,6 +534,9 @@ func (p *navigationPanel) rail(c *ui.Context) {
 			}
 			if item.id == "expand" {
 				p.host.sidebarPositionButton(c)
+			}
+			if item.id == "new" {
+				p.newStickyButton(c, button)
 			}
 		}
 		ui.Spacer(c).MinHeight(4)

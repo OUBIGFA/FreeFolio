@@ -260,7 +260,7 @@ func (e *Editor) blockPointer(ev ui.InputEvent) bool {
 		}
 		if ev.Mods == ui.Shift {
 			for _, h := range e.handles {
-				if ev.X >= h.rect.X && ev.X <= h.rect.X+h.rect.W && ev.Y >= h.rect.Y && ev.Y <= h.rect.Y+h.rect.H {
+				if h.rect.X >= 0 && h.rect.Contains(ev.X, ev.Y) {
 					from := e.blocks.anchor
 					if from == "" {
 						from = e.Engine.LeafAt(e.Caret).Owner

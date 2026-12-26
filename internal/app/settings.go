@@ -874,6 +874,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 	}
 
 	icon := func(svg *ui.SVG) { ui.Icon(c, svg).FontSize(11).TextColor(t.TextMuted) }
+	previewSticky := func() {
+		if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() {
+			ui.Icon(c, iconStickyPlus).FontSize(11).TextColor(t.TextMuted).Label(i18n.T("新建便签")).Shrink(0)
+		}
+	}
 	previewBrand := func() {
 		ui.Row(c.Key("preview-brand")).Gap(6).Shrink(0).AlignItems(ui.Center).Children(func() {
 			ui.Image(c, brandLogo()).Size(14, 14)
@@ -974,6 +979,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
 					ui.Text(c, i18n.T("搜索")).FontSize(10).TextColor(t.TextMuted).SingleLine()
 				})
+				previewSticky()
 				icon(a.sidebarIcon(false))
 			})
 		}
@@ -1047,6 +1053,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
 					ui.Text(c, i18n.T("搜索")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 				})
+				previewSticky()
 			})
 			ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
 				for i, name := range []string{title + ".md", i18n.T("读书笔记"), i18n.T("旅行计划") + ".excalidraw"} {

@@ -32,6 +32,7 @@ var (
 	iconFolderOpen = solar.Must("folder-open")
 	iconFile       = solar.Must("file-text")
 	iconSticky     = lucide(`<path d="M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 21v-5a2 2 0 0 1 2-2h5M8 8h8M8 12h3"/>`)
+	iconStickyPlus = lucide(`<path d="M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M14 21v-5a2 2 0 0 1 2-2h5M7 10.5h7M10.5 7v7"/>`)
 	iconFileSimple = solar.Must("file")
 	iconEye        = solar.Must("eye")
 	iconEyeOff     = solar.Must("eye-closed")

@@ -214,12 +214,15 @@ func (d *tourDraw) welcome() {
 			d.dot(side.X+side.W/2+float32(i-1)*14, side.Y+side.H/2, 3+0.8*k, c.Mix(tl.accent, k))
 		}
 		d.p.Fill(ui.Rect{X: side.X + 6, Y: side.Y + 4, W: 44, H: 10}, lit(glow(1), 0.14), 4)
-		d.p.Fill(ui.Rect{X: side.X + side.W - 46, Y: side.Y + 4, W: 40, H: 10}, tl.ink.Alpha(0.1), 4)
+		d.p.Fill(ui.Rect{X: side.X + side.W - 46, Y: side.Y + 4, W: 26, H: 10}, tl.ink.Alpha(0.1), 4)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + 4, W: 10, H: 10}, tl.ink)
 	} else {
 		inX, inW := side.X+8, side.W-16
 		// Top search bar.
-		d.p.Fill(ui.Rect{X: inX, Y: side.Y + 12, W: inW, H: 10}, tl.surface, 4)
-		d.p.Stroke(ui.Rect{X: inX, Y: side.Y + 12, W: inW, H: 10}, tl.border, 4, 1)
+		search := ui.Rect{X: inX, Y: side.Y + 12, W: inW - 14, H: 10}
+		d.p.Fill(search, tl.surface, 4)
+		d.p.Stroke(search, tl.border, 4, 1)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: inX + inW - 10, Y: search.Y, W: 10, H: 10}, tl.ink)
 		// The favorites' tiles.
 		k := glow(1)
 		tileW := (inW - 4) / 2
@@ -264,7 +267,8 @@ func (d *tourDraw) spaces() {
 	side, page := d.miniWindow(win, 50, false)
 	if d.layout.sidebarEdge == "" {
 		d.dot(side.X+13, side.Y+14, 4, tint)
-		d.p.Fill(ui.Rect{X: side.X + 21, Y: side.Y + 12, W: 20, H: 4}, tl.ink.Alpha(0.32), 2)
+		d.p.Fill(ui.Rect{X: side.X + 21, Y: side.Y + 12, W: 10, H: 4}, tl.ink.Alpha(0.32), 2)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + 35, Y: side.Y + 9, W: 10, H: 10}, tl.ink)
 		for i := range 3 {
 			row := ui.Rect{X: side.X + 6, Y: side.Y + 25 + float32(i)*13, W: side.W - 12, H: 9}
 			if i == 0 {
@@ -276,6 +280,7 @@ func (d *tourDraw) spaces() {
 		}
 	} else {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, tint)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + 4, W: 10, H: 10}, tl.ink)
 	}
 	d.sheet(page, 6, 3)
 

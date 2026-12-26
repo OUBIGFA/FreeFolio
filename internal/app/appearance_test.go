@@ -199,6 +199,12 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 			if !ok {
 				t.Fatal("missing appearance preview")
 			}
+			search, searchOK := tt.Find("搜索")
+			sticky, stickyOK := tt.Find("新建便签")
+			if !searchOK || !stickyOK || sticky.W < 10 || sticky.X < search.X+search.W+4 || sticky.X+sticky.W > frame.X+frame.W-8 ||
+				math.Abs(float64(sticky.Y+sticky.H/2-search.Y-search.H/2)) > 2 {
+				t.Fatalf("preview sticky icon %+v should follow search %+v inside %+v", sticky, search, frame)
+			}
 			logo, ok := tt.Find("FreeFolio")
 			if !ok || logo.X < frame.X || logo.X > frame.X+40 || logo.Y < frame.Y || logo.Y+logo.H > frame.Y+34 {
 				t.Fatalf("brand %+v not at preview start of %+v", logo, frame)

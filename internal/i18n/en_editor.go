@@ -144,6 +144,7 @@ var enEditor = map[string]string{
 	"应用链接":         "Apply link",
 	"当前为只读 · 点击右上角的锁恢复编辑": "Read-only · click the lock at the top right to edit",
 	"快速开始": "Quick start",
+	"插入%s": "Insert %s",
 	"或直接开始输入，输入「/」插入更多内容": "Or just start typing; type “/” for more",
 	"手绘下划线":     "Hand-drawn underline",
 	"手绘删除线":     "Hand-drawn strike",

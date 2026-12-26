@@ -1550,6 +1550,25 @@ func TestPointerShowsIBeamOnlyOverText(t *testing.T) {
 	}
 }
 
+func TestCompactWritingMargins(t *testing.T) {
+	e := New("# Plan\n\nFirst line")
+	tt := ui.NewTester(func(c *ui.Context) {
+		View(c, e, Options{Width: 288, Theme: c.Theme(), CompactMargins: true, Zoom: 2})
+	}, 288, 190)
+	tt.Frame()
+	if len(e.foldButtons) != 1 {
+		t.Fatal("missing heading disclosure")
+	}
+	if r := e.foldButtons[0].rect; r.X < 4 || r.X+r.W > e.padding-4 {
+		t.Fatalf("fold button %+v outside the %g DIP margin", r, e.padding)
+	}
+	for _, h := range e.handles {
+		if hit, _ := e.blockControlAt(6, h.rect.Y+12); hit != nil {
+			t.Fatalf("clipped block handle still accepts clicks: %+v", hit.rect)
+		}
+	}
+}
+
 func TestLeftPlusHandleNeverClipped(t *testing.T) {
 	md := "# Foldable Heading\n\nParagraph text\n\n- Parent item\n  - Nested child item\n\n" +
 		"| Column One Extended Header | Column Two Extended Header | Column Three Extended Header | Column Four Extended Header |\n" +

@@ -835,7 +835,7 @@ var enApp = map[string]string{
 	"正文字体":                    "Body font",
 	"正文字号":                    "Body size",
 	"此空间暂无文档":                 "This space has no documents",
-	"每个空间都有自己的文档、便签和配色，点这里右侧的「+」新建空间，在「快速新建」里选择「新建便签」": "Each space has its own documents, sticky notes and colors, click + to create a space, then choose New sticky note in Quick Create",
+	"点击空间栏的「+」新建空间，点击侧边栏搜索框右侧的便签图标，在当前空间新建便签": "Click + on the space bar to create a space, or click the sticky note icon to the right of Search to add a note to the current space",
 	"没有匹配的书签":    "No matching bookmarks",
 	"没有匹配的结果":    "No matching results",
 	"没有可替换的文档%s": "No documents to replace in%s",

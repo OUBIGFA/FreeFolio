@@ -1,8 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,159 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
+
+func TestStickyCompactEditor(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			a.prefs.Language = lang
+			a.applyLanguage()
+			tt.SetDark(lang == "en")
+			sp := a.state.ActiveSpace()
+			sp.Name = strings.Repeat("Work 笔记 ", 10)
+			var win *fakeWindow
+			a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
+				win = &fakeWindow{title: title, view: view, close: close}
+				return win
+			}
+			settle(tt)
+			a.stickies.add()
+			w := a.windows[0]
+			opts := a.stickies.noteOptions(w, 0)
+			if !opts.SkipTaskbar || runtime.GOOS == "windows" && !opts.Panel || documentWindowOptions("Page").SkipTaskbar {
+				t.Error("only stickies should be tool windows outside the taskbar")
+			}
+			note := ui.NewTester(win.view, opts.MinWidth, opts.MinHeight)
+			note.SetLocale(lang)
+			settle(note)
+			note.Move(60, 62)
+			settle(note)
+			checkFirstLine := func() {
+				t.Helper()
+				for _, name := range []string{"添加图标", "添加封面", "添加元数据", "添加书签"} {
+					if b, ok := note.Find(i18n.T(name)); ok {
+						t.Errorf("%s covers the writing area at %+v", name, b)
+					}
+				}
+			}
+			checkFirstLine()
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, "sticky-empty-"+lang+".png"), note)
+			}
+			if !note.Focused(i18n.T("文档")) || note.HasText(i18n.T("快速开始")) {
+				t.Error("new sticky is not ready for typing")
+			}
+			note.Wheel(90, 100, 0, 80)
+			settle(note)
+			if w.doc.ed.Scroll.Y != 0 {
+				t.Errorf("blank sticky scrolled to %v", w.doc.ed.Scroll.Y)
+			}
+			insert := func(name string) string { return fmt.Sprintf(i18n.T("插入%s"), i18n.T(name)) }
+			last, top := float32(8), float32(0)
+			for _, name := range []string{"任务", "无序列表", "表格", "高亮块", "代码块", "图片", "分栏"} {
+				b, ok := note.Find(insert(name))
+				if !ok || b.X < last+4 || b.X+b.W > float32(opts.MinWidth)-12 || b.W < 24 || b.W > 30 || b.H != 24 ||
+					top != 0 && b.Y != top || b.Y+b.H > float32(opts.MinHeight)-8 {
+					t.Errorf("%s outside compact starter row: %+v", name, b)
+				}
+				last, top = b.X+b.W, b.Y
+			}
+			if err := note.Click(insert("任务")); err != nil {
+				t.Fatal(err)
+			}
+			settle(note)
+			if w.doc.ed.Doc.Blocks[0].Kind != "task" {
+				t.Fatal("insert task")
+			}
+			note.Key(ui.Cmd, ui.KeyZ)
+			settle(note)
+			note.Type("明天上午核对日程")
+			note.Move(60, 62)
+			settle(note)
+			checkFirstLine()
+			if !strings.Contains(w.doc.ed.Text(), "明天上午核对日程") || note.HasText(insert("任务")) {
+				t.Fatal("the first line must accept typing and dismiss the starter")
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, "sticky-writing-"+lang+".png"), note)
+				note.SetSize(opts.Width, opts.Height)
+				settle(note)
+				savePNG(t, filepath.Join(dir, "sticky-default-"+lang+".png"), note)
+			}
+		})
+	}
+}
+
+func TestStickySidebarCreation(t *testing.T) {
+	for _, mode := range []string{"left", "right", "folded", "top", "bottom"} {
+		t.Run(mode, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetTitleBar(windowsTitleBar)
+			a.prefs.SidebarLeft = mode == "left"
+			switch mode {
+			case "folded":
+				a.sidebarHidden = true
+				tt.SetSize(960, 420)
+			case "top", "bottom":
+				a.prefs.SidebarEdge = mode
+				tt.SetSize(640, 420)
+			}
+			a.newWindow = func(title string, view func(*ui.Context), close func() bool) windowHandle {
+				return &fakeWindow{title: title, view: view, close: close}
+			}
+			settle(tt)
+			sp, doc := a.state.ActiveSpace(), a.doc
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, "sticky-sidebar-"+mode+".png"), tt)
+			}
+			if err := tt.Click("新建便签"); err != nil {
+				t.Fatal(err)
+			}
+			settle(tt)
+			if len(a.windows) != 1 || !a.windows[0].sticky || a.windows[0].doc.space != sp ||
+				a.doc != doc || a.newModal.open || a.folded() != (mode == "folded") {
+				t.Fatal("one click must open a sticky in this space without changing the workspace")
+			}
+			external := a.state.EnsureExternal("Files", t.TempDir())
+			a.switchSpace(external.ID)
+			settle(tt)
+			if _, ok := tt.Find("新建便签"); ok {
+				t.Fatal("outside files have no sticky folder")
+			}
+		})
+	}
+}
+
+func TestStickyHorizontalBarKeepsTrailingActions(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	a, tt := newTestApp(t)
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	a.prefs.SidebarWidth = sidebarMax
+	tt.SetTitleBar(windowsTitleBar)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for _, edge := range []string{"top", "bottom"} {
+		a.prefs.SidebarEdge = edge
+		for _, width := range []int{640, 676, 976, 1136, 1296} {
+			tt.SetSize(width, 470)
+			settle(tt)
+			bar, ok := tt.Find(i18n.T("侧边栏工具栏"))
+			if !ok {
+				t.Fatal("missing horizontal bar")
+			}
+			last := bar.X
+			for _, name := range []string{"侧边栏", "搜索或打开文档", "新建便签", "打开文件", "最近删除", "设置"} {
+				b, ok := tt.Find(i18n.T(name))
+				if !ok || b.W < 28 || b.X < last || b.X+b.W > bar.X+bar.W {
+					t.Fatalf("%s width %d: %s clipped or overlapping: %+v", edge, width, name, b)
+				}
+				last = b.X + b.W
+			}
+		}
+	}
+}
 
 func TestStickySpacesWindowsAndShelf(t *testing.T) {
 	a, tt := newTestApp(t)

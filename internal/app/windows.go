@@ -313,6 +313,7 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 		if w.sticky {
 			o.CompactMargins, o.Column, o.Footer = true, editor.FullColumn, nil
 			o.Minimap, o.Outline, o.SetOutline, o.Typewriter = false, false, nil, false
+			o.ToggleBookmark = nil // No bookmark gutter beside the sticky's scrollbar.
 		}
 		editor.View(c.Key(d.viewKey()), d.ed, o)
 	})

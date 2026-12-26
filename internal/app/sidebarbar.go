@@ -133,6 +133,9 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		rightW = searchW + 100
 		if hasSideDrop {
 			rightW += 70
+			if !sp.IsExternal() {
+				rightW += 28 + groupGap
+			}
 		}
 		if hasSideDrop && (width == 0 || width >= 660) {
 			rightW += 70
@@ -232,8 +235,21 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 				a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
 			}
 			a.searchButton(c, searchW).Width(searchW).Shrink(0)
+			if hasSideDrop {
+				a.navigation.newStickyButton(c, 28)
+			}
 			if hasSideDrop && (width == 0 || width >= 660) {
-				a.newDocRow(c, a.sidebarW())
+				sideW := a.sidebarW()
+				// A wide dropdown can outlive a resize of the horizontal bar.
+				// Keep room for the trailing controls before expanding New.
+				switch {
+				case width < 1120:
+					sideW = min(sideW, sidebarWidth)
+				case width < 1280:
+					sideW = min(sideW, 300)
+				}
+				_, showNames := sidebarActionWidths(c, sideW, sp, true)
+				a.newDocRow(c, sideW, showNames)
 				a.sortButton(c, sp)
 			}
 			a.cloud.sidebarCloudActions(c)

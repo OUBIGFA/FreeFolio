@@ -145,8 +145,18 @@ func (s *stickyFeature) create(sp *space.Space, title string) {
 	})
 }
 
+// On Windows Panel creates an owned tool window before the first show.
+// SkipTaskbar alone waits for Explorer to create a taskbar button first.
+func stickyWindowOptions(title string, width, height int) mygo.WindowOptions {
+	return mygo.WindowOptions{
+		Title: title, Width: width, Height: height, Frameless: true,
+		Panel: runtime.GOOS == "windows", SkipTaskbar: true, AlwaysOnTop: true,
+	}
+}
+
 func (s *stickyFeature) noteOptions(w *docWindow, n int) mygo.WindowOptions {
-	opts := mygo.WindowOptions{Title: docName(w.doc.title()), Frameless: true, AlwaysOnTop: w.pinned, Width: 364, Height: 302, MinWidth: 288, MinHeight: 190}
+	opts := stickyWindowOptions(docName(w.doc.title()), 364, 302)
+	opts.MinWidth, opts.MinHeight, opts.AlwaysOnTop = 288, 190, w.pinned
 	if s.host.window() != nil {
 		area := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea
 		offset := 26 * (n % 7)
@@ -163,7 +173,7 @@ func (s *stickyFeature) noteBar(c *ui.Context, w *docWindow) {
 	d := w.doc
 	t := c.Theme()
 	accent := spaceAccent(d.space.Color, t.Dark)
-	ui.Row(c.Key("sticky-bar")).Height(44).Shrink(0).PaddingX(10).Gap(4).Background(t.Background.Mix(accent, 0.09)).AlignItems(ui.Center).DragWindow().Children(func() {
+	ui.Row(c.Key("sticky-bar")).Height(38).Shrink(0).PaddingX(10).Gap(4).Background(t.Background.Mix(accent, 0.09)).AlignItems(ui.Center).DragWindow().Children(func() {
 		if stickyButton(c, "add", iconPlus, i18n.T("新建便签")) {
 			s.create(d.space, "")
 		}

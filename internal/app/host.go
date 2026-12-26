@@ -242,6 +242,8 @@ func (a *App) navigationAction(id string) {
 		a.newSpaceForm()
 	case "new":
 		a.newDoc("")
+	case "new-sticky":
+		a.stickies.add()
 	case "templates":
 		a.openTemplatesFolder()
 	case "trash":

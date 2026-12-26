@@ -242,6 +242,10 @@ func (e *Editor) headerControls(c *ui.Context) {
 			}
 		})
 	}
+	// The compact page starts at the first line, without a header action row.
+	if e.laidPage.compactMargins {
+		return
+	}
 	hasFM := strings.TrimSpace(e.Doc.Frontmatter) != "" || h.fmEditing
 	canAddFM := !e.hideFrontmatter && !hasFM
 	if e.Doc.Icon != "" && e.Doc.Cover != "" && !canAddFM && e.hideFrontmatter {
