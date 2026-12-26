@@ -29,6 +29,26 @@ func TestRoundTrip(t *testing.T) {
 	}
 }
 
+func TestStickyPreferencesMigrateAndRoundTrip(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(store.Path, []byte(`{"version":45,"quickNoteShortcut":"Ctrl+Shift+Space"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Load()
+	if err != nil || p.Version != CurrentVersion || p.StickyShortcutEnabled || p.StickyStrip || len(p.StickyUnpinned) != 0 {
+		t.Fatalf("unexpected sticky defaults: %v, %v", p, err)
+	}
+	p.StickyShortcutEnabled, p.StickyStrip = true, true
+	p.StickyUnpinned = map[string]bool{"work/Sticky Notes/ideas.md": true}
+	if err = store.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	q, err := store.Load()
+	if err != nil || !q.StickyShortcutEnabled || !q.StickyStrip || !q.StickyUnpinned["work/Sticky Notes/ideas.md"] || q.QuickNoteShortcut != "Ctrl+Shift+Space" {
+		t.Fatalf("sticky preferences did not round-trip: %v, %v", q, err)
+	}
+}
+
 func TestNavigationFontsAndBackupsMigrateWithoutEnablingJobs(t *testing.T) {
 	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
 	os.WriteFile(store.Path, []byte(`{"version":30,"bodyFont":"OPPOSans","sidebarWidth":470,"outlineLeft":true}`), 0600)

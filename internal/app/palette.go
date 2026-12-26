@@ -369,6 +369,8 @@ func (a *App) actions() []action {
 	if !active.IsExternal() {
 		cmd(i18n.T("新建文档"), a.keyLabel("new-doc"), func() { a.newDoc(dir) })
 		cmd(i18n.T("新建白板"), a.keyLabel("new-board"), func() { a.newWhiteboard(dir) })
+		cmd(i18n.T("新建便签"), a.keyLabel("new-sticky"), a.stickies.add)
+		cmd(i18n.T("空间便签"), a.keyLabel("sticky-shelf"), a.stickies.show)
 		cmd(i18n.T("新建数据库"), a.keyLabel("new-database"), func() { a.databases.newDatabase(dir) })
 		cmd(i18n.T("从 CSV 导入数据库…"), "", func() { a.databases.pickAndImportCSV(nil) })
 		cmd(i18n.T("从 Notion 导出导入 (ZIP)…"), "", a.databases.pickAndImportNotionZIP)

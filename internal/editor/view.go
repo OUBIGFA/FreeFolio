@@ -30,6 +30,7 @@ type layoutPageKey struct {
 	noWideTables                 bool
 	zoom                         float32
 	fullWidth                    bool
+	compactMargins               bool
 }
 
 func sameLayoutPageKey(a, b layoutPageKey) bool {
@@ -41,6 +42,7 @@ func sameLayoutPageKey(a, b layoutPageKey) bool {
 		a.column == b.column &&
 		a.zoom == b.zoom &&
 		a.fullWidth == b.fullWidth &&
+		a.compactMargins == b.compactMargins &&
 		a.noteKey == b.noteKey &&
 		a.codeNoWrap == b.codeNoWrap &&
 		a.noWideTables == b.noWideTables &&
@@ -1287,18 +1289,19 @@ func (e *Editor) layout(o Options) {
 	z := e.zoomFactor()
 	defer func() { e.laidInline = e.inlineEditing }()
 	pageKey := layoutPageKey{
-		has:          true,
-		zoom:         z,
-		fullWidth:    o.FullWidth,
-		page:         e.page,
-		fontSize:     o.FontSize,
-		lineHeight:   o.LineHeight,
-		fontFamily:   o.FontFamily,
-		fontWeight:   o.FontWeight,
-		column:       o.Column,
-		noteKey:      e.noteKey(),
-		codeNoWrap:   e.codeNoWrap,
-		noWideTables: e.noWideTables,
+		has:            true,
+		zoom:           z,
+		fullWidth:      o.FullWidth,
+		compactMargins: o.CompactMargins,
+		page:           e.page,
+		fontSize:       o.FontSize,
+		lineHeight:     o.LineHeight,
+		fontFamily:     o.FontFamily,
+		fontWeight:     o.FontWeight,
+		column:         o.Column,
+		noteKey:        e.noteKey(),
+		codeNoWrap:     e.codeNoWrap,
+		noWideTables:   e.noWideTables,
 	}
 	e.openFoldAtCaret()
 	finishResize := e.resizePending && (!o.Resizing || e.resizeBatch)
@@ -1364,6 +1367,9 @@ func (e *Editor) layout(o Options) {
 	// spans the page with only its margins (FullColumn).
 	e.column = pageColumn(o.Width, zoomedColumn(o, z))
 	e.padding, e.rightPadding = pagePadding(o.Width, e.column, e.printing)
+	if o.CompactMargins && !e.printing {
+		e.padding, e.rightPadding = TextMargins(o)
+	}
 	width := e.bodyWidth()
 	clear(e.rows)
 	clear(e.decorations)
@@ -3293,6 +3299,9 @@ func zoomedColumn(o Options, z float32) float32 {
 // page View lays out with o, o.Width wide. Markdown source mode sets its
 // text in the same column, so switching modes keeps the text in place.
 func TextMargins(o Options) (left, right float32) {
+	if o.CompactMargins {
+		return 20, 24
+	}
 	return pagePadding(o.Width, pageColumn(o.Width, zoomedColumn(o, clampPageZoom(o.Zoom))), false)
 }
 

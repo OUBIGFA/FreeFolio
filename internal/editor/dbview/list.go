@@ -31,7 +31,7 @@ func listView(
 		st.ListScroll.KeepOffset = true
 		st.ListScroll.MoveAnimation = &dbSpringList
 		list := ui.List(c.Key("list-rows"), &st.ListScroll, len(items)).
-			Grow(1).MinHeight(0).Padding(12, 32, 20, 32).ItemKey(func(i int) any { return items[i].key })
+			Grow(1).MinHeight(0).Padding(8, opts.inset()+10, 16, opts.inset()).ItemKey(func(i int) any { return items[i].key })
 		list.Rows(func(row ui.ListRow) {
 			rc := row.Context
 			it := items[row.Index]
@@ -170,7 +170,7 @@ func renderListRecordRow(
 	if rec == nil {
 		return
 	}
-	row := ui.Row(c.Key("lrec:"+groupKey+":"+rec.ID)).Height(40).Padding(0, 16).Radius(8).Gap(16).
+	row := ui.Row(c.Key("lrec:"+groupKey+":"+rec.ID)).MinHeight(42).Padding(6, 12).Radius(8).Gap(10).
 		AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.5)).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleListItem).Label(rec.Title)
 
@@ -255,11 +255,18 @@ func renderListRecordRow(
 			}
 		}
 
-		ui.Row(c.Key("lleft")).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
-			consumedTitle = renderCardTitleRow(c, st, db, rec, true, false, opts, pal)
+		var content ui.Element
+		if opts.Width < 680 || float32(len(props))*120 > opts.Width*0.65 {
+			content = ui.Column(c.Key("list-content")).Grow(1).MinWidth(0).Gap(4).AlignItems(ui.Stretch)
+		} else {
+			content = ui.Row(c.Key("list-content")).Grow(1).MinWidth(0).Gap(12).AlignItems(ui.Center)
+		}
+		content.Children(func() {
+			ui.Row(c.Key("lleft")).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
+				consumedTitle = renderCardTitleRow(c, st, db, rec, true, false, opts, pal)
+			})
+			consumedProps = renderCardProperties(c, st, rec, props, true, opts, pal)
 		})
-
-		consumedProps = renderCardProperties(c, st, rec, props, true, opts, pal)
 	})
 
 	if row.Clicked() && !consumedTitle && !consumedProps && opts.OnOpenRecord != nil {

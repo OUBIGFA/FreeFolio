@@ -66,6 +66,10 @@ func tableView(
 
 	freezeFirst := view.Table == nil || view.Table.FreezeFirst
 	frozenCol := cols[0]
+	// Keep data columns reachable when the stored title width exceeds the pane.
+	if freezeFirst && len(cols) > 1 && tableGutterW+frozenCol.width > opts.Width*0.6 {
+		freezeFirst = false
+	}
 	var rightCols []tableCol
 	if freezeFirst {
 		rightCols = cols[1:]
@@ -170,7 +174,7 @@ func tableView(
 		if opts.Embedded {
 			wrap.Padding(8, 0, 12, 0).Gap(8)
 		} else {
-			wrap.Padding(12, 32, 24, 32).Gap(8)
+			wrap.Padding(12, opts.inset(), 16, opts.inset()).Gap(8)
 		}
 
 		wrap.Children(func() {
@@ -182,7 +186,7 @@ func tableView(
 
 			// Single flat hairline table container (no in-place drop shadow).
 			card := ui.Column(c.Key("table-card")).Grow(1).MinWidth(0).MinHeight(0).
-				Radius(12).Background(be.cardBg).Border(1, be.border).Clip()
+				Radius(8).Background(be.cardBg).Border(1, be.border).Clip()
 
 			card.Children(func() {
 				scroller := ui.ScrollHorizontal(c.Key("table-x")).TrackScroll(&st.TableScrollX).

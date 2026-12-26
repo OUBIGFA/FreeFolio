@@ -11,6 +11,24 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// Use the pane width for both full-page and embedded workspaces.
+func (o Options) inset() float32 {
+	if o.Width < 520 || o.Embedded {
+		return 12
+	}
+	if o.Width < 780 {
+		return 18
+	}
+	return 24
+}
+
+func (o Options) tool(c *ui.Context, key string, icon *ui.SVG, label string, active bool, pal Palette) ui.Element {
+	if o.Width < 620 {
+		return toolbarIconBtn(c, key, icon, label, false, active, pal)
+	}
+	return toolbarPillBtn(c, key, icon, label, active, pal)
+}
+
 // View renders the complete database workspace (header, view tabs, toolbar,
 // bulk bar, and active view body) inside c.
 func View(c *ui.Context, st *State, opts Options) {
@@ -36,6 +54,12 @@ func View(c *ui.Context, st *State, opts Options) {
 
 	root := ui.Column(c.Key("db-root")).Grow(1).MinWidth(0).MinHeight(0).
 		Background(pal.Paper).Focusable().Role(ui.RoleMain).Label(db.Title).Bind(&st.RootHandle)
+	if opts.Width <= 0 {
+		opts.Width = root.LayoutBounds().W
+		if opts.Width <= 0 {
+			opts.Width, _ = c.Size()
+		}
+	}
 	if st.RequestFocus {
 		st.RequestFocus = false
 		root.Focus()
@@ -76,12 +100,12 @@ func View(c *ui.Context, st *State, opts Options) {
 	})
 
 	root.Children(func() {
-		// 1. Unified Database Header (title, count pill, search & primary create).
+		// Keep document actions separate from view configuration.
 		if !opts.Embedded {
 			renderDatabaseHeader(c, st, db, *view, res, opts, pal)
 		}
 
-		// 2. Sleek Utility Ribbon (embedded view tabs + filter/sort/group/props/layout).
+		// Embedded panes include their own view tabs.
 		renderViewToolbar(c, st, db, *view, opts, pal)
 
 		// 3. Animated Bulk Selection Action Bar.
@@ -112,19 +136,20 @@ func View(c *ui.Context, st *State, opts Options) {
 }
 
 func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view database.ViewConfig, res *database.QueryResult, opts Options, pal Palette) {
-	ui.Row(c.Key("db-header")).Padding(20, 32, 8, 32).Gap(16).AlignItems(ui.Center).Children(func() {
-		if db.Icon != "" {
-			ui.Text(c, db.Icon).FontSize(22).NoWrap()
-		} else {
-			ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
-				ui.Icon(c, ViewIcon(view.Type)).FontSize(18).TextColor(pal.Accent)
-			})
+	ui.Row(c.Key("db-header")).Padding(14, opts.inset(), 6, opts.inset()).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+		if opts.Width >= 420 || !st.SearchOpen {
+			if db.Icon != "" {
+				ui.Text(c, db.Icon).FontSize(22).NoWrap()
+			} else {
+				ui.Box(c).Size(20, 24).Center().Shrink(0).Children(func() {
+					ui.Icon(c, ViewIcon(view.Type)).FontSize(18).TextColor(pal.Accent)
+				})
+			}
 		}
-
 		if st.EditingTitle && !opts.ReadOnly {
 			in := chrome.TextInput(c.Key("db-title-in"), &st.TitleDraft).
 				FontSize(19).FontWeight(600).TextColor(pal.Text).
-				Grow(1).MinWidth(120).Height(34).Padding(4, 12).Radius(8).
+				Grow(1).MinWidth(0).Height(32).Padding(4, 12).Radius(8).
 				Background(pal.Surface).Border(1, pal.Accent).AutoFocus().Label(i18n.T("数据库名称"))
 			if st.TitleFocusPending {
 				in.Focus()
@@ -147,7 +172,7 @@ func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view 
 				titleEl.Background(pal.RowHover)
 			}
 			titleEl.Children(func() {
-				ui.Text(c, db.Title).FontSize(19).FontWeight(600).TextColor(pal.Text).SingleLine()
+				ui.Text(c, db.Title).FontSize(19).FontWeight(600).TextColor(pal.Text).SingleLine().MinWidth(0).Tooltip(db.Title)
 			})
 			if titleEl.Clicked() && !opts.ReadOnly {
 				st.EditingTitle = true
@@ -156,8 +181,9 @@ func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view 
 			}
 		}
 
-		// The record count shows in the window's title bar and the table's
-		// footer, so the title carries no count badge of its own.
+		if opts.HideViewTabs && opts.Width >= 600 && !st.EditingTitle && view.Name != db.Title {
+			ui.Text(c, view.Name).FontSize(12.5).TextColor(pal.TextMuted).SingleLine().MaxWidth(opts.Width * 0.25).Tooltip(view.Name)
+		}
 		ui.Spacer(c)
 
 		renderHeaderRightActions(c, st, db, view, opts, pal)
@@ -177,7 +203,7 @@ func renderHeaderRightActions(c *ui.Context, st *State, db *database.Database, v
 				})
 			wrap.Children(func() {
 				sf := ui.SearchField(c.Key("db-search"), &st.SearchQuery).
-					Placeholder(i18n.T("搜索记录…")).Label(i18n.T("搜索记录")).Width(172).Height(28)
+					Placeholder(i18n.T("搜索记录…")).Label(i18n.T("搜索记录")).Width(min(172, max(90, opts.Width-260))).Height(28)
 				if st.searchFocusPending {
 					sf.Focus()
 					st.searchFocusPending = false
@@ -254,7 +280,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 	if opts.Embedded {
 		padTop = 6
 	}
-	ui.Row(c.Key("db-toolbar")).Wrap().Padding(padTop, 32, 12, 32).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("db-toolbar")).Wrap().Padding(padTop, opts.inset(), 8, opts.inset()).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
 		// Left: View Tabs (hidden in full-page workspace where views live in the left sidebar tree).
 		if !opts.HideViewTabs {
 			tabsScroll := ui.ScrollHorizontal(c.Key("view-tabs")).TrackScroll(&st.TabScroll).Grow(1).MinWidth(120).AlignItems(ui.Center)
@@ -381,7 +407,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 		}
 
 		// Toolbar Actions: Undo/Redo, Filter, Sort, Group, Properties, Layout, Search, New Record.
-		actionsRow := ui.Row(c.Key("tb-actions")).Wrap().Gap(8).AlignItems(ui.Center).MinWidth(0)
+		actionsRow := ui.Row(c.Key("tb-actions")).Wrap().Gap(4).AlignItems(ui.Center).MinWidth(0)
 		if opts.HideViewTabs {
 			actionsRow.Grow(1)
 		}
@@ -399,7 +425,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 						opts.OnChanged(paths)
 					}
 				}
-				ui.Box(c).Width(1).Height(14).Margin(0, 8).Background(pal.Border).Shrink(0)
+				ui.Box(c).Width(1).Height(14).Margin(0, 4).Background(pal.Border).Shrink(0)
 			}
 
 			filterCount := 0
@@ -410,7 +436,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 			if filterCount > 0 {
 				fLabel = fmt.Sprintf("%s (%d)", fLabel, filterCount)
 			}
-			fBtn := toolbarPillBtn(c, "tb-filter", iconFilter, fLabel, filterCount > 0 || st.FilterOpen, pal)
+			fBtn := opts.tool(c, "tb-filter", iconFilter, fLabel, filterCount > 0 || st.FilterOpen, pal)
 			if fBtn.Clicked() {
 				open := !st.FilterOpen
 				st.CloseToolbarPopovers()
@@ -424,7 +450,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 			if len(view.Sorts) > 0 {
 				sLabel = fmt.Sprintf("%s (%d)", sLabel, len(view.Sorts))
 			}
-			sBtn := toolbarPillBtn(c, "tb-sort", iconSort, sLabel, len(view.Sorts) > 0 || st.SortOpen, pal)
+			sBtn := opts.tool(c, "tb-sort", iconSort, sLabel, len(view.Sorts) > 0 || st.SortOpen, pal)
 			if sBtn.Clicked() {
 				open := !st.SortOpen
 				st.CloseToolbarPopovers()
@@ -441,7 +467,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 					gLabel = gp.Name
 				}
 			}
-			gBtn := toolbarPillBtn(c, "tb-group", iconGroup, gLabel, hasGroup || st.GroupOpen, pal)
+			gBtn := opts.tool(c, "tb-group", iconGroup, gLabel, hasGroup || st.GroupOpen, pal)
 			if gBtn.Clicked() {
 				open := !st.GroupOpen
 				st.CloseToolbarPopovers()
@@ -451,7 +477,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 				groupPopover(c, gBtn, st, view, db, opts, pal)
 			}
 
-			pBtn := toolbarPillBtn(c, "tb-props", iconSliders, i18n.T("属性"), st.PropsOpen || st.EditPropOpen, pal)
+			pBtn := opts.tool(c, "tb-props", iconSliders, i18n.T("属性"), st.PropsOpen || st.EditPropOpen, pal)
 			if pBtn.Clicked() {
 				open := !st.PropsOpen
 				st.CloseToolbarPopovers()
@@ -479,7 +505,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 				colorRulesPopover(c, cBtn, st, view, db, opts, pal)
 			}
 
-			lBtn := toolbarPillBtn(c, "tb-layout", iconLayout, i18n.T("布局"), st.LayoutOpen, pal)
+			lBtn := opts.tool(c, "tb-layout", iconLayout, i18n.T("布局"), st.LayoutOpen, pal)
 			if lBtn.Clicked() {
 				open := !st.LayoutOpen
 				st.CloseToolbarPopovers()
@@ -587,7 +613,7 @@ func renderPlannedViewPlaceholder(c *ui.Context, st *State, view database.ViewCo
 }
 
 func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, active bool, pal Palette) ui.Element {
-	btn := ui.Row(c.Key(key)).Height(27).Padding(0, 10).Radius(8).Gap(6).Shrink(0).
+	btn := ui.Row(c.Key(key)).Height(28).Padding(0, 8).Radius(7).Gap(6).Shrink(0).MaxWidth(166).Tooltip(label).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 		Role(ui.RoleButton).Label(label).
 		Border(1, ui.Transparent).
@@ -606,13 +632,13 @@ func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, activ
 	}
 	btn.Children(func() {
 		ui.Icon(c, icon).FontSize(13).TextColor(ink)
-		ui.Text(c, label).FontSize(12.5).TextColor(ink).NoWrap()
+		ui.Text(c, label).FontSize(12.5).TextColor(ink).SingleLine().MinWidth(0)
 	})
 	return btn
 }
 
 func toolbarIconBtn(c *ui.Context, key string, icon *ui.SVG, label string, disabled, active bool, pal Palette) ui.Element {
-	btn := ui.Box(c.Key(key)).Size(27, 27).Radius(8).Center().Shrink(0).
+	btn := ui.Box(c.Key(key)).Size(28, 28).Radius(7).Center().Shrink(0).
 		Focusable().Role(ui.RoleButton).Label(label).Tooltip(label).Disabled(disabled).
 		Border(1, ui.Transparent).
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})

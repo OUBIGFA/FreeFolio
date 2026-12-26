@@ -33,13 +33,14 @@ func galleryView(
 	minCardW, coverH := galleryCardDimensions(gcfg.CardSize)
 
 	scroller := ui.Scroll(c.Key("gallery-scroll")).TrackScroll(&st.GalleryScroll).Grow(1).MinWidth(0).MinHeight(0)
-	padX := float32(22)
-	gap := float32(14)
+	padX := opts.inset()
+	gap := float32(12)
 	measuredW := scroller.LayoutBounds().W
-	availW := measuredW - 2*padX
-	if availW <= 120 {
-		availW = 860
+	if measuredW <= 0 {
+		measuredW = opts.Width
 	}
+	const gutter = 10
+	availW := max(1, measuredW-2*padX-gutter)
 	cols := max(1, int((availW+gap)/(minCardW+gap)))
 	cardW := (availW - float32(cols-1)*gap) / float32(cols)
 	props := visibleNonTitleProps(db, &view)
@@ -49,7 +50,7 @@ func galleryView(
 	st.galleryWidth = measuredW
 
 	scroller.Children(func() {
-		ui.Column(c.Key("gallery-body")).Padding(20, padX, 36, padX).Gap(24).Children(func() {
+		ui.Column(c.Key("gallery-body")).Padding(16, padX+gutter, 24, padX).Gap(20).Children(func() {
 			if len(res.Groups) == 0 {
 				renderGalleryGrid(c, st, &view, db, res, res.Rows, cols, cardW, coverH, gap, animatePos, gcfg, props, "", database.EmptyValue(), opts, pal)
 				return
@@ -251,7 +252,7 @@ func renderGalleryCard(
 	var consumedTitle, consumedProps bool
 	card.Children(func() {
 		renderCardPreview(c, db, rec, gcfg.CoverSource, gcfg.FitImage, coverH, true, opts, pal)
-		ui.Column(c.Key("gcard-body")).Padding(16, 20).Gap(8).MinWidth(0).Children(func() {
+		ui.Column(c.Key("gcard-body")).Padding(12, 14).Gap(8).MinWidth(0).Children(func() {
 			consumedTitle = renderCardTitleRow(c, st, db, rec, gcfg.ShowIcon, true, opts, pal)
 			consumedProps = renderCardProperties(c, st, rec, props, false, opts, pal)
 		})

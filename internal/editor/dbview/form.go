@@ -28,10 +28,10 @@ func formView(
 	fields := resolvedFormFields(db, fcfg)
 
 	ui.Scroll(c.Key("form-scroll")).TrackScroll(&st.FormScroll).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
-		ui.Column(c.Key("form-center")).FillWidth().AlignItems(ui.Center).Padding(32, 32, 48, 32).Children(func() {
-			ui.Column(c.Key("form-shell")).Width(640).MaxWidthPercent(100).Gap(20).Children(func() {
+		ui.Column(c.Key("form-center")).FillWidth().AlignItems(ui.Center).Padding(16, opts.inset()+10, 32, opts.inset()).Children(func() {
+			ui.Column(c.Key("form-shell")).Width(640).MaxWidthPercent(100).Gap(12).Children(func() {
 				if !opts.ReadOnly {
-					ui.Row(c.Key("form-mode-bar")).Justify(ui.End).Children(func() {
+					ui.Row(c.Key("form-mode-bar")).Justify(ui.Start).Children(func() {
 						ui.Row(c).Gap(4).Padding(4).Radius(8).Background(pal.Surface).Children(func() {
 							for _, m := range []struct {
 								edit  bool
@@ -218,8 +218,7 @@ func renderFormFillCard(
 		submitText = i18n.T("提交")
 	}
 
-	ui.Column(c.Key("form-card")).Padding(36, 44).Radius(16).Background(pal.Paper).
-		Border(1, pal.Border).Gap(24).Children(func() {
+	ui.Column(c.Key("form-card")).Padding(12, 0).Gap(20).Children(func() {
 		// Form Title + Description.
 		ui.Column(c.Key("form-hdr")).Gap(8).Children(func() {
 			ui.Text(c, title).FontSize(20).FontWeight(600).TextColor(pal.Text).Wrap()
@@ -231,7 +230,7 @@ func renderFormFillCard(
 		// Submission Confirmation Banner.
 		if st.FormSubmittedTitle != "" {
 			okBg, okFg := TagColors(pal.Dark, "green")
-			ui.Row(c.Key("form-done-banner")).Padding(16, 20).Radius(8).Background(okBg).
+			ui.Row(c.Key("form-done-banner")).Wrap().Padding(16, 20).Radius(8).Background(okBg).
 				Gap(12).AlignItems(ui.Center).
 				Transition(ui.ElementTransition{
 					Animation:    &dbSpringSnappy,
@@ -279,7 +278,7 @@ func renderFormFillCard(
 		})
 
 		if !opts.ReadOnly {
-			ui.Row(c.Key("form-actions")).Gap(12).Justify(ui.End).Padding(8, 0, 0, 0).Children(func() {
+			ui.Row(c.Key("form-actions")).Wrap().Gap(12).Justify(ui.End).Padding(8, 0, 0, 0).Children(func() {
 				if chrome.Button(c.Key("form-reset"), i18n.T("清空")).Height(28).Padding(0, 20).Clicked() {
 					resetFormInputs(st, &fcfg, db)
 					st.FormSubmittedTitle = ""
@@ -639,8 +638,7 @@ func renderFormBuilderCard(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Column(c.Key("form-builder")).Padding(32, 40).Radius(12).Background(pal.Paper).
-		Border(1, pal.Border).Gap(20).Children(func() {
+	ui.Column(c.Key("form-builder")).Padding(12, 0).Gap(20).Children(func() {
 		ui.Text(c, i18n.T("编辑表单配置")).FontSize(17).FontWeight(600).TextColor(pal.Text)
 
 		saveMeta := func(mutate func(*database.FormViewConfig)) {

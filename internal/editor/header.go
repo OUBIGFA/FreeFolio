@@ -66,6 +66,9 @@ func (e *Editor) layoutHeader(o Options) float32 {
 	h := &e.header
 	h.iconRect, h.coverRect, h.coverImage = ui.Rect{}, ui.Rect{}, nil
 	y := float32(pageTop)
+	if o.CompactMargins {
+		y = 14
+	}
 	if cover := e.Doc.Cover; cover != "" {
 		h.coverRect = ui.Rect{X: 0, Y: 0, W: o.Width, H: coverHeight}
 		if !strings.HasPrefix(cover, "gradient:") {

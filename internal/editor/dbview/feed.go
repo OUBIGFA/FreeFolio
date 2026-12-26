@@ -39,8 +39,8 @@ func feedView(
 
 	scroller := ui.Scroll(c.Key("feed-scroll")).TrackScroll(&st.FeedScroll).Grow(1).MinWidth(0).MinHeight(0)
 	scroller.Children(func() {
-		ui.Column(c.Key("feed-center")).FillWidth().AlignItems(ui.Center).Padding(24, 32, 44, 32).Children(func() {
-			ui.Column(c.Key("feed-stream")).Width(720).MaxWidthPercent(100).Gap(20).Children(func() {
+		ui.Column(c.Key("feed-center")).FillWidth().AlignItems(ui.Center).Padding(16, opts.inset()+10, 32, opts.inset()).Children(func() {
+			ui.Column(c.Key("feed-stream")).Width(760).MaxWidthPercent(100).Gap(8).Children(func() {
 				if !opts.ReadOnly {
 					renderFeedQuickCompose(c, st, db, opts, pal)
 				}
@@ -111,18 +111,17 @@ func renderFeedQuickCompose(
 		}
 	}
 
-	ui.Row(c.Key("feed-compose")).Padding(16, 20).Radius(12).
-		Background(pal.Paper).Border(1, pal.Border).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("feed-compose")).Padding(0, 0, 12, 0).Gap(8).AlignItems(ui.Center).Children(func() {
 		in := chrome.TextInput(c.Key("feed-quick-in"), &st.FeedQuickDraft).
 			Placeholder(i18n.T("快速发布一条动态，回车创建…")).Label(i18n.T("快速发布")).
-			Grow(1).MinWidth(0).Height(32).Padding(8, 16).Radius(8).
+			Grow(1).MinWidth(0).Height(30).Padding(4, 12).Radius(7).
 			Background(pal.Surface).TextColor(pal.Text)
 		if in.Submitted() {
 			post()
 			return
 		}
 		canPost := strings.TrimSpace(st.FeedQuickDraft) != ""
-		btn := chrome.PrimaryButton(c.Key("feed-quick-btn"), i18n.T("发布")).Height(28).Padding(0, 20).Disabled(!canPost)
+		btn := chrome.PrimaryButton(c.Key("feed-quick-btn"), i18n.T("发布")).Height(30).Padding(0, 16).Disabled(!canPost)
 		if btn.Clicked() && canPost {
 			post()
 		}
@@ -158,8 +157,8 @@ func renderFeedCard(
 	if tinted {
 		cardBg = tintBg
 	}
-	card := ui.Column(c.Key("fcard:"+rec.ID)).Radius(12).Background(cardBg).
-		Border(1, pal.Border).
+	card := ui.Column(c.Key("fcard:"+rec.ID)).Radius(8).Background(cardBg).
+		BorderWidth(0, 0, 1, 0).BorderColor(pal.Border).
 		Padding(padY, padX).Gap(gap).Cursor(ui.CursorPointer).Clip().
 		Focusable().Role(ui.RoleArticle).Label(rec.Title).
 		Transition(ui.ElementTransition{
@@ -183,7 +182,7 @@ func renderFeedCard(
 	}
 	hovered := card.Hovered()
 	if hovered {
-		card.Border(1, pal.BorderStrong)
+		card.Background(cardBg.Mix(pal.Text, 0.04)).BorderColor(pal.BorderStrong)
 	}
 	attachRecordContextMenu(card, st, rec, opts)
 
@@ -212,7 +211,7 @@ func renderFeedCard(
 		}
 
 		if dateStr != "" || hasStatus {
-			ui.Row(c.Key("fmeta")).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			ui.Row(c.Key("fmeta")).Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 				if dateStr != "" {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						ui.Icon(c, iconViewCalendar).FontSize(12).TextColor(pal.TextMuted)

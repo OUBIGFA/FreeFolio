@@ -91,7 +91,7 @@ func renderBoardSubToolbar(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Row(c.Key("board-subtb")).MinHeight(36).Wrap().Padding(6, 24).Gap(8).AlignItems(ui.Center).
+	ui.Row(c.Key("board-subtb")).MinHeight(36).Wrap().Padding(8, opts.inset()).Gap(8).AlignItems(ui.Center).
 		BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.5)).Children(func() {
 		groupLabel := groupProp.Name
 		if groupProp.ID == "" {
@@ -108,7 +108,7 @@ func renderBoardSubToolbar(
 		}
 		grpBtn.Children(func() {
 			ui.Text(c, i18n.T("分组方式")).FontSize(12).TextColor(pal.TextMuted).NoWrap()
-			ui.Text(c, groupLabel).FontSize(12.5).FontWeight(500).TextColor(pal.Text).NoWrap()
+			ui.Text(c, groupLabel).FontSize(12.5).FontWeight(500).TextColor(pal.Text).SingleLine().MaxWidth(140).Tooltip(groupLabel)
 			ui.Icon(c, iconChevronDown).FontSize(12).TextColor(pal.TextMuted)
 		})
 		chrome.Menu(c, grpBtn, func(m *ui.Menu) {

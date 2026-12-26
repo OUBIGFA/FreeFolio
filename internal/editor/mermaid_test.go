@@ -1,16 +1,62 @@
 package editor
 
 import (
-	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo/ui"
 )
 
 const flowMermaidMD = "```mermaid\nflowchart LR\n    A[Begin] --> B[End]\n```"
 const seqMermaidMD = "```mermaid\nsequenceDiagram\n    Alice->>Bob: Ping\n    Bob-->>Alice: Pong\n```"
+
+func TestMermaidGanttHoverControlsFitNarrowPage(t *testing.T) {
+	const md = "```mermaid\ngantt\n title 交付计划\n section 准备\n 确认最终交付范围 :2026-12-01, 1d\n 准备验收 :2026-12-02, 8d\n```"
+	for _, width := range []int{288, 900} {
+		e, tt := newTester(md)
+		tt.SetSize(width, 400)
+		tt.Frame()
+		r := e.rows[0]
+		if !r.mermaidHidden || r.mermaid == nil {
+			t.Fatal(r.mermaidErr)
+		}
+		var dec decoration
+		for _, d := range e.decorations {
+			if d.kind == "mermaid" {
+				dec = d
+				break
+			}
+		}
+		prev := dec.rect.X
+		zoom := mermaidZoomButton(dec, false)
+		for _, b := range []ui.Rect{zoom, mermaidEditButton(dec), mermaidCopyButton(dec)} {
+			if b.W < 24 || b.X < prev+6 || b.X+b.W > dec.rect.X+dec.rect.W-8 || b.Y+b.H > r.rect.Y+r.mermaidTop-8 {
+				t.Fatalf("button %+v does not fit above diagram at %v, previous edge %v", b, dec.rect, prev)
+			}
+			prev = b.X + b.W
+		}
+		bounds, _ := tt.Find("文档")
+		x, y := bounds.X+zoom.X+zoom.W/2, bounds.Y+zoom.Y+zoom.H/2
+		tt.Move(x, y)
+		tt.Frame()
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			name := "gantt-hover.png"
+			if width == 288 {
+				name = "gantt-hover-compact.png"
+			}
+			saveSnapshot(t, tt, filepath.Join(dir, name))
+		}
+		tt.ClickAt(x, y)
+		tt.Frame()
+		if !e.mermaidViewer.open || e.mermaidViewer.diag.Kind != "gantt" {
+			t.Fatal("zoom did not open the Gantt diagram")
+		}
+	}
+}
 
 func TestMermaidReadingAndEditing(t *testing.T) {
 	e, tt := newTester("Before\n\n" + flowMermaidMD + "\n\nAfter")

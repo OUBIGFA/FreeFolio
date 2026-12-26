@@ -479,13 +479,13 @@ func renderDayTimeGridView(
 	days := []time.Time{cursor}
 	ui.Row(c.Key("cal-day-split")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 		dayLeft := ui.Column(c.Key("cal-day-main")).Grow(1).MinWidth(0).MinHeight(0)
-		mainW := dayLeft.LayoutBounds().W
+		// Decide from the whole pane, not the width left after adding this panel.
 		dayLeft.Children(func() {
 			renderDayOrWeekTimeGrid(c, st, view, db, dateProp, visibleEvents, days, true, now, today, readOnlyDate, openMode, opts, pal, df, loc)
 		})
 
 		// DayView right-hand companion panel (Mini Calendar + Day Event List) per DayFlow DayView.png.
-		if !opts.Embedded && (mainW == 0 || mainW >= 460) {
+		if !opts.Embedded && opts.Width >= 718 {
 			renderDayRightPanel(c, st, db, dateProp, visibleEvents, eventsByDay, cursor, today, ccfg, openMode, opts, pal, df, loc)
 		}
 	})

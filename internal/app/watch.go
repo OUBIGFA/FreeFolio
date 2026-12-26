@@ -416,10 +416,25 @@ func (a *App) conflictBarFor(c *ui.Context, d *document) {
 		msg = "「" + d.title() + i18n.T("」的文件已被移动或删除，这里还有未保存的修改")
 		mine, theirs = i18n.T("重新保存到原位置"), i18n.T("放弃修改并关闭")
 	}
-	ui.Row(c.Key("conflict")).Padding(16, 24).Gap(16).AlignItems(ui.Center).
-		Background(t.Warning.Alpha(0.14)).Role(ui.RoleStatus).Children(func() {
+	row := ui.Row(c.Key("conflict")).Padding(16, 24).Gap(16).AlignItems(ui.Center).
+		Background(t.Warning.Alpha(0.14)).Role(ui.RoleStatus)
+	width, _ := c.Size()
+	if width < 520 {
+		row.Wrap().Padding(10, 12).Gap(8)
+	}
+	row.Children(func() {
 		ui.Icon(c, iconAlert).FontSize(15).TextColor(t.Warning)
-		ui.Text(c, msg).Grow(1).MinWidth(0)
+		label := msg
+		if width < 520 {
+			label = i18n.T("文件已在其他地方修改")
+			if d.missing {
+				label = i18n.T("文件已被移动或删除")
+			}
+		}
+		text := ui.Text(c, label).Grow(1).MinWidth(0)
+		if width < 520 {
+			text.MaxLines(2).Tooltip(msg)
+		}
 		if chrome.Button(c.Key("theirs"), theirs).Clicked() {
 			a.activateDocument(d)
 			a.useDisk()

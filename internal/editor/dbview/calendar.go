@@ -182,7 +182,7 @@ func calendarView(
 	df.catProp = catProp
 	readOnlyDate := opts.ReadOnly || dateProp.Type != database.PropDate
 	openMode := resolveCardOpenMode(view)
-	showSidebar := ccfg.ShowSidebar != nil && *ccfg.ShowSidebar && !opts.Embedded
+	showSidebar := ccfg.ShowSidebar != nil && *ccfg.ShowSidebar && !opts.Embedded && opts.Width >= 820
 
 	// If the calendar has a writable date property and every record is unscheduled,
 	// open the Unscheduled drawer automatically once per view so data stays visible.
@@ -205,7 +205,22 @@ func calendarView(
 			renderCalendarHeader(c, st, view, db, dateProp, cursor, today, ccfg, len(unscheduled), readOnlyDate, opts, pal, df, loc)
 			renderCalendarBindingBar(c, st, view, db, ccfg, dateProp, catProp, usingBuiltinDate, explicitBuiltin, opts, pal)
 
+			if opts.Width < 820 && !opts.Embedded && st.compactCategories {
+				renderCalendarSidebar(c, st, view, db, cursor, today, ccfg, catProp, categories, eventsByDay, opts, pal, df, loc)
+				return
+			}
+			if showSidebar {
+				opts.Width -= 220
+			}
+			fullOpts := opts
 			ui.Row(c.Key("cal-body")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+				if st.CalendarUnscheduledOpen {
+					if opts.Width < 640 {
+						renderCalendarUnscheduledDrawer(c, st, db, dateProp, catProp, unscheduled, today, readOnlyDate, openMode, opts, pal, loc)
+						return
+					}
+					opts.Width -= 242
+				}
 				switch ccfg.Mode {
 				case "day":
 					renderDayTimeGridView(c, st, &view, db, res, dateProp, visibleEvents, eventsByDay, now.In(loc), cursor, today, ccfg, readOnlyDate, openMode, opts, pal, df, loc)
@@ -220,7 +235,7 @@ func calendarView(
 				}
 
 				if st.CalendarUnscheduledOpen {
-					renderCalendarUnscheduledDrawer(c, st, db, dateProp, catProp, unscheduled, today, readOnlyDate, openMode, opts, pal, loc)
+					renderCalendarUnscheduledDrawer(c, st, db, dateProp, catProp, unscheduled, today, readOnlyDate, openMode, fullOpts, pal, loc)
 				}
 
 				if st.CalendarDetailOpen && !st.calDetailMatchedAnchor && st.calDetailFallbackKey != "" {
@@ -260,7 +275,7 @@ func renderCalendarBindingBar(
 		barBg = pal.AccentSoft.Alpha(0.45)
 	}
 
-	ui.Row(c.Key("cal-bind-bar")).Height(34).Padding(0, 24).Gap(12).AlignItems(ui.Center).
+	ui.Row(c.Key("cal-bind-bar")).Wrap().MinHeight(36).Padding(5, opts.inset()).Gap(6).Shrink(0).AlignItems(ui.Center).
 		Background(barBg).BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.55)).Children(func() {
 		dateBtn := renderFieldBindingPill(c, "cal-bind-date", i18n.T("日期字段"), dateProp.Name, usingBuiltinDate && !explicitBuiltin, pal)
 		chrome.Menu(c, dateBtn, func(m *ui.Menu) {
@@ -365,9 +380,15 @@ func renderCalendarSidebar(
 ) {
 	_ = view
 	_ = db
-	_ = opts
-
-	ui.Column(c.Key("cal-sidebar")).Width(220).Shrink(0).
+	sidebarWidth := float32(220)
+	if opts.Width < 820 {
+		sidebarWidth = opts.Width
+	}
+	sidebar := ui.Column(c.Key("cal-sidebar")).Width(sidebarWidth).MinHeight(0).Shrink(0)
+	if opts.Width < 820 {
+		sidebar.Grow(1)
+	}
+	sidebar.
 		Background(df.sidebarBg).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border).Children(func() {
 		// Top section: DayFlow color-coded calendar categories.
 		ui.Row(c.Key("cal-sb-head")).Height(38).Padding(0, 20).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
@@ -438,6 +459,9 @@ func renderCalendarSidebar(
 			})
 		})
 
+		if opts.Width < 820 {
+			return
+		}
 		// Bottom section: DayFlow MiniCalendar with event dots.
 		ui.Box(c.Key("cal-sb-mini")).Padding(16, 20, 20, 20).
 			BorderWidth(1, 0, 0, 0).BorderColor(pal.Border).Children(func() {
@@ -635,9 +659,11 @@ func renderCalendarHeader(
 	}
 
 	showSidebar := cfg.ShowSidebar != nil && *cfg.ShowSidebar
+	if opts.Width < 820 {
+		showSidebar = st.compactCategories
+	}
 
-	ui.Row(c.Key("cal-hdr")).MinHeight(44).Wrap().Justify(ui.SpaceBetween).Padding(6, 20).Gap(8).AlignItems(ui.Center).
-		BorderWidth(0, 0, 1, 0).BorderColor(pal.Border.Alpha(0.65)).Children(func() {
+	ui.Row(c.Key("cal-hdr")).MinHeight(44).Wrap().Justify(ui.SpaceBetween).Padding(8, opts.inset()).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 		ui.Row(c.Key("cal-hdr-left")).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			// Sidebar toggle & quick create button matching DayFlow header.
 			if !opts.Embedded {
@@ -656,7 +682,9 @@ func renderCalendarHeader(
 					}
 					ui.Icon(c, iconPanelLeft).FontSize(14).TextColor(ink)
 				})
-				if sbBtn.Clicked() {
+				if clicked := sbBtn.Clicked(); clicked && opts.Width < 820 {
+					st.compactCategories = !st.compactCategories
+				} else if clicked {
 					vc := view.Clone()
 					next := !showSidebar
 					ensureCalendarConfig(&vc, db).ShowSidebar = &next
@@ -700,7 +728,7 @@ func renderCalendarHeader(
 
 		ui.Row(c.Key("cal-hdr-right")).Wrap().Gap(8).AlignItems(ui.Center).MinWidth(0).Children(func() {
 			// DayFlow Segmented View Switcher: Day | Week | Month | Year | Agenda
-			ui.Row(c.Key("cal-mode-seg")).Gap(4).Padding(3).Radius(10).Background(df.segTrackBg).Shrink(0).Children(func() {
+			ui.Row(c.Key("cal-mode-seg")).Wrap().Gap(3).Padding(3).Radius(10).Background(df.segTrackBg).Shrink(0).Children(func() {
 				for _, m := range []struct{ id, label string }{
 					{"day", i18n.T("日")},
 					{"week", i18n.T("周")},
@@ -710,7 +738,7 @@ func renderCalendarHeader(
 				} {
 					cand := m
 					active := cfg.Mode == cand.id
-					btn := ui.ButtonBase(c.Key("cm:"+cand.id)).Height(24).Padding(0, 12).Radius(7).Shrink(0).
+					btn := ui.ButtonBase(c.Key("cm:"+cand.id)).Height(24).Padding(0, 9).Radius(6).Shrink(0).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleTab).Selected(active).Label(cand.label).
 						Background(ui.Transparent).TextColor(pal.Text)
 					if active {
@@ -812,6 +840,7 @@ func renderCalendarHeader(
 			unschedLbl := fmt.Sprintf("%s (%d)", i18n.T("未排期"), unscheduledCount)
 			unschedBtn := toolbarPillBtn(c, "cal-unsched-btn", iconViewList, unschedLbl, st.CalendarUnscheduledOpen, pal)
 			if unschedBtn.Clicked() {
+				st.compactCategories = false
 				st.CalendarUnscheduledOpen = !st.CalendarUnscheduledOpen
 			}
 		})
@@ -885,7 +914,7 @@ func renderMonthView(
 		gridW := scroll.LayoutBounds().W
 		st.requestCalMeasureOnce(c, view.ID+":month", gridW)
 		if gridW <= 0 {
-			gridW = 880
+			gridW = opts.Width
 		}
 
 		scroll.Children(func() {
@@ -924,9 +953,7 @@ func renderMonthWeekRow(
 	}
 	numCols := len(days)
 	dayW := (gridW - float32(numCols-1)) / float32(numCols)
-	if dayW < 40 {
-		dayW = 110
-	}
+	dayW = max(1, dayW)
 
 	// Partition multi-day spanning events (or active drag-resizing events) into top horizontal tracks.
 	var multiEvents []calEvent
@@ -1430,7 +1457,11 @@ func renderCalendarUnscheduledDrawer(
 	pal Palette,
 	loc *time.Location,
 ) {
-	drawer := ui.Column(c.Key("cal-unsched-drawer")).Width(242).Shrink(0).
+	drawerW := float32(242)
+	if opts.Width < 640 {
+		drawerW = opts.Width
+	}
+	drawer := ui.Column(c.Key("cal-unsched-drawer")).Width(drawerW).Shrink(0).
 		Background(pal.HeaderBg).BorderWidth(0, 0, 0, 1).BorderColor(pal.Border)
 
 	if !readOnlyDate {

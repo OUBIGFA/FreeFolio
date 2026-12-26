@@ -84,6 +84,7 @@ func (a *App) finishLaunch() {
 			}
 			a.syncTray()
 			a.configureQuickShortcut()
+			a.stickies.configureShortcut()
 		}
 	}
 	a.runDeferredStartup()

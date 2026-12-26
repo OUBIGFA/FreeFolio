@@ -109,9 +109,8 @@ func TestMermaidPieAndEChartsCharts(t *testing.T) {
 	}
 }
 
-// A task name too wide for its bar shrinks to fit inside the bar rather than
-// spilling beside it.
-func TestGanttNamesShrinkIntoTheirBars(t *testing.T) {
+// Even the shortest task has a full-size label in the task column.
+func TestGanttNamesAlignBesideTheirBars(t *testing.T) {
 	src := `gantt
   title 项目开发流程
   section 项目确定
@@ -149,12 +148,21 @@ func TestGanttNamesShrinkIntoTheirBars(t *testing.T) {
 	}
 	for i, b := range bars {
 		lb := names[i]
-		if lb.X < b.X-0.01 || lb.X+lb.W > b.X+b.W+0.01 || lb.Y < b.Y-0.01 || lb.Y+lb.H > b.Y+b.H+0.01 {
-			t.Fatalf("name %q (%+v) spills out of its bar %+v", lb.Text, lb, b)
+		if lb.Size != 12 || lb.X != names[0].X || lb.X+lb.W > bars[0].X-12 || abs32(lb.Y+lb.H/2-b.Y-b.H/2) > 0.5 {
+			t.Fatalf("name %q (%+v) misaligned with its task %+v", lb.Text, lb, b)
 		}
 	}
-	if names[0].Size >= 12 || names[9].Size >= names[0].Size || names[4].Size != 12 {
-		t.Fatalf("only names that do not fit should shrink: %v, %v, %v", names[0].Size, names[9].Size, names[4].Size)
+	right := float32(0)
+	for _, lb := range d.Labels {
+		if lb.Role == RoleSubgraph && !lb.Bold {
+			if lb.X < right || lb.Y+lb.H >= bars[0].Y {
+				t.Fatalf("overlapping date ticks: %+v", lb)
+			}
+			right = lb.X + lb.W + 10
+		}
+	}
+	if right == 0 {
+		t.Fatal("missing time axis")
 	}
 }
 

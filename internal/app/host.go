@@ -33,6 +33,7 @@ import (
 // wirePanels gives every feature panel its host. Every App constructor
 // calls it, so a panel never runs without one.
 func (a *App) wirePanels() {
+	a.stickies.host = a
 	a.navigation.host = a
 	a.merging.host = a
 	a.backups.host = a

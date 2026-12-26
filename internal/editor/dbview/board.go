@@ -61,6 +61,7 @@ func boardView(
 		bcfg = *view.Board
 	}
 	colW, covH := boardDimensions(bcfg.CardSize)
+	colW = min(colW, max(198, opts.Width-2*opts.inset()-12))
 
 	var subProp *database.Property
 	if hasGroup && bcfg.SubGroup != nil && bcfg.SubGroup.PropertyID != "" {
@@ -172,7 +173,7 @@ func renderBoardColumns(
 	scroller := ui.ScrollHorizontal(c.Key("board-x")).TrackScroll(&st.BoardScrollX).
 		Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 	scroller.Children(func() {
-		ui.Row(c.Key("board-row")).Padding(20, 28, 28, 28).Gap(20).AlignItems(ui.Stretch).MinHeightPercent(100).Children(func() {
+		ui.Row(c.Key("board-row")).Padding(14, opts.inset(), 22, opts.inset()).Gap(14).AlignItems(ui.Stretch).MinHeightPercent(100).Children(func() {
 			for i := range res.Groups {
 				g := res.Groups[i]
 				filteredRows := filterRowsByAssignee(g.Rows, personProp, st.BoardAssigneeFilter)
@@ -264,7 +265,7 @@ func renderExpandedBoardColumn(
 	colAccent := columnAccentColor(g.Color, pal)
 	colDragging := st.Motion.isDragging(dragKindGroup, g.Key)
 
-	col := ui.Column(c.Key("bcol:"+g.Key)).Width(colW).Shrink(0).Radius(16).
+	col := ui.Column(c.Key("bcol:"+g.Key)).Width(colW).Shrink(0).Radius(10).
 		Background(bg).Border(1, pal.Border.Alpha(0.65)).Clip().
 		Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Width: true, Colors: true})
 	if colDragging {
@@ -313,19 +314,14 @@ func renderExpandedBoardColumn(
 			renderBoardColumnRenameBox(c, st, db, res, groupProp, g, opts, pal)
 		} else {
 			// Column Header: pill badge + soft count + smoothly fading hover actions (+, ..., fold).
-			hdr := ui.Row(c.Key("bhdr:"+g.Key)).Height(42).Padding(8, 12, 4, 16).Gap(8).AlignItems(ui.Center)
+			hdr := ui.Row(c.Key("bhdr:"+g.Key)).Height(40).Padding(6, 10, 4, 12).Gap(6).AlignItems(ui.Center)
 			if view.Group != nil && !opts.ReadOnly {
 				hdr.Cursor(ui.CursorGrab).Drag(boardColDrag{key: g.Key})
 				st.Motion.trackDrag(c, hdr, dragKindGroup, g.Key, g.Label, formatRecordDragSubtitle(len(rows)), colAccent, true)
 			}
 			hdr.Children(func() {
-				if g.Color != "" && g.Color != "default" {
-					renderTagPill(c, g.Label, g.Color, groupProp.Type == database.PropStatus, pal)
-				} else {
-					ui.Box(c).Height(24).Padding(0, 12).Radius(8).Background(pal.Surface).Center().Children(func() {
-						ui.Text(c, g.Label).FontSize(13).FontWeight(500).TextColor(pal.Text).SingleLine()
-					})
-				}
+				ui.Box(c).Size(8, 8).Radius(4).Background(colAccent).Shrink(0)
+				ui.Text(c, g.Label).FontSize(13).FontWeight(600).TextColor(pal.Text).SingleLine().MinWidth(0).Tooltip(g.Label)
 				if bcfg.ShowCount {
 					ui.Text(c, fmt.Sprintf("%d", len(rows))).FontSize(12).FontWeight(500).TextColor(colAccent.Alpha(0.78)).SingleLine()
 				}
@@ -413,7 +409,7 @@ func renderExpandedBoardColumn(
 
 		// Cards Scroll Body.
 		ui.Scroll(c.Key("bcol-sc:" + g.Key)).Grow(1).MinHeight(0).Children(func() {
-			ui.Column(c.Key("bcards:"+g.Key)).Padding(4, 12, 16, 12).Gap(12).Children(func() {
+			ui.Column(c.Key("bcards:"+g.Key)).Padding(4, 10, 16, 10).Gap(8).Children(func() {
 				slot := st.BoardDrag.slot
 				slotHere := !opts.ReadOnly && slot.active && !slot.collapsed && slot.groupKey == g.Key && slot.subKey == ""
 				restIdx := 0
@@ -651,7 +647,7 @@ func renderBoardCardContent(
 	pal Palette,
 ) (consumedTitle, consumedProps, consumedDF bool) {
 	renderCardPreview(c, db, rec, bcfg.CoverSource, bcfg.FitImage, covH, false, opts, pal)
-	ui.Column(c.Key("bcard-body")).Padding(16, 16).Gap(8).MinWidth(0).Children(func() {
+	ui.Column(c.Key("bcard-body")).Padding(12, 12).Gap(8).MinWidth(0).Children(func() {
 		priProp, dateProp, personProp, extraProps := splitDayflowBoardProps(db, bcfg, cardProps)
 
 		// Title + DayFlow 3-bar Priority Signal Indicator in Head Row.
@@ -700,9 +696,9 @@ func renderBoardSwimlanes(
 	scrollerX := ui.ScrollHorizontal(c.Key("board-swim-x")).TrackScroll(&st.BoardScrollX).
 		Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 	scrollerX.Children(func() {
-		ui.Column(c.Key("board-swim-root")).Padding(20, 28, 28, 28).Gap(12).Grow(1).MinHeight(0).Children(func() {
+		ui.Column(c.Key("board-swim-root")).Padding(14, opts.inset(), 22, opts.inset()).Gap(12).Grow(1).MinHeight(0).Children(func() {
 			// Column Header Row aligned with cells below.
-			ui.Row(c.Key("bswim-colhdrs")).Gap(20).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("bswim-colhdrs")).Gap(14).AlignItems(ui.Center).Children(func() {
 				for _, g := range res.Groups {
 					if g.Collapsed {
 						hdr := ui.Box(c.Key("bsw-ch:" + g.Key)).Width(42).Height(34).Radius(8).
@@ -784,7 +780,7 @@ func renderBoardSwimlanes(
 							}
 
 							// Swimlane Cells Row.
-							ui.Row(c.Key("bsw-row:" + ln.key)).Gap(20).AlignItems(ui.Stretch).Children(func() {
+							ui.Row(c.Key("bsw-row:" + ln.key)).Gap(14).AlignItems(ui.Stretch).Children(func() {
 								for _, g := range res.Groups {
 									bg := columnFillColor(g.Color, bcfg.ColorColumn, pal)
 									colAccent := columnAccentColor(g.Color, pal)

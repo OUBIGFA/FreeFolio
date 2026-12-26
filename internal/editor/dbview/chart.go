@@ -106,13 +106,12 @@ func chartView(
 		renderChartSubToolbar(c, st, &view, db, *cfg, opts, pal)
 		ui.Box(c).Height(1).Background(pal.Border)
 
-		ui.Column(c.Key("chart-wrap")).Grow(1).MinWidth(0).MinHeight(0).Padding(20, 32, 32, 32).Children(func() {
-			card := ui.Column(c.Key("chart-card")).Grow(1).MinWidth(0).MinHeight(300).
-				Radius(16).Background(pal.Paper).Border(1, pal.Border).Padding(28, 32).Gap(20)
+		ui.Scroll(c.Key("chart-wrap")).Grow(1).MinWidth(0).MinHeight(0).Padding(16, opts.inset()+10, 20, opts.inset()).Children(func() {
+			card := ui.Column(c.Key("chart-card")).Grow(1).MinWidth(0).MinHeight(300).Gap(16)
 
 			card.Children(func() {
 				// Header summary + Total badge.
-				ui.Row(c.Key("chart-hdr")).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				ui.Row(c.Key("chart-hdr")).Wrap().Gap(8).AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 					subTitle := i18n.T("记录数")
 					if cfg.YMode == "prop" && data.YLabel != "" {
 						aggName := aggregationLabel(cfg.YAgg)
@@ -176,13 +175,13 @@ func renderChartSubToolbar(
 	opts Options,
 	pal Palette,
 ) {
-	ui.Row(c.Key("chart-bar")).MinHeight(40).Wrap().Justify(ui.SpaceBetween).Padding(6, 24).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("chart-bar")).MinHeight(40).Wrap().Justify(ui.SpaceBetween).Padding(8, opts.inset()).Gap(8).AlignItems(ui.Center).Children(func() {
 		// 4-kind segmented switcher.
-		ui.Row(c.Key("chart-kinds")).Gap(4).Padding(3).Radius(10).Background(pal.Surface).Shrink(0).Children(func() {
+		ui.Row(c.Key("chart-kinds")).Wrap().Gap(4).Padding(3).Radius(10).Background(pal.Surface).Shrink(0).Children(func() {
 			for _, k := range chartKindsList() {
 				cand := k
 				active := cfg.Kind == cand.id
-				btn := ui.ButtonBase(c.Key("ck:"+cand.id)).Height(24).Padding(0, 12).Radius(7).Shrink(0).
+				btn := ui.ButtonBase(c.Key("ck:"+cand.id)).Height(24).Padding(0, 8).Radius(6).Shrink(0).
 					AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 					Role(ui.RoleTab).Selected(active).Label(cand.label).
 					Background(ui.Transparent).TextColor(pal.Text)
@@ -271,7 +270,7 @@ func renderChartSubToolbar(
 }
 
 func renderChartLegend(c *ui.Context, data database.ChartData, cfg database.ChartViewConfig, pal Palette) {
-	ui.Row(c.Key("chart-legend")).Wrap().Gap(20).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("chart-legend")).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 		if len(data.Series) > 1 && cfg.Kind != "donut" {
 			for si, s := range data.Series {
 				col := chartSeriesColor(pal.Dark, s.Color, si)

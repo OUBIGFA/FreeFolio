@@ -226,7 +226,7 @@ func renderCardTitleRow(
 		if wrapTitle {
 			lbl.Wrap()
 		} else {
-			lbl.SingleLine()
+			lbl.SingleLine().Tooltip(title)
 		}
 	})
 	return false
@@ -246,7 +246,7 @@ func renderCardProperties(
 	}
 
 	if compactInline {
-		ui.Row(c.Key("cprops:" + rec.ID)).Gap(12).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Row(c.Key("cprops:" + rec.ID)).Wrap().Gap(6).AlignItems(ui.Center).MinWidth(0).Children(func() {
 			for _, prop := range props {
 				p := prop
 				val := rec.ValueFor(p)

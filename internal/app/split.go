@@ -692,6 +692,12 @@ func (a *App) followSplitPaths(fromID, from, toID, to string) {
 // A suspended group's conflict must be reachable even when it prevents
 // navigation. Reveal it directly, without re-entering the save guard.
 func (a *App) showSaveFailure(d *document) {
+	// Sticky windows have their own conflict actions. Leave the main page
+	// alone even when a save was requested by navigation or app shutdown.
+	if w := a.windowOf(d.space.ID, d.rel); w != nil && w.sticky {
+		w.win.Focus()
+		return
+	}
 	if a.activateDocument(d) {
 		d.ed.RequestFocus = true
 		return

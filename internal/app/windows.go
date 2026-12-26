@@ -31,6 +31,7 @@ type docWindow struct {
 	win    windowHandle
 	doc    *document
 	pinned bool
+	sticky bool
 	undos  []ui.Toast
 }
 
@@ -54,7 +55,7 @@ func (a *App) openInWindow(sp *space.Space, rel string) {
 		w.win.Focus()
 		return
 	}
-	if !a.flushForTask() {
+	if a.gitSync.applyingSpace != "" || !isStickyPath(rel) && !a.flushForTask() {
 		return
 	}
 	d := a.residentDocument(sp.ID, rel)
@@ -87,18 +88,28 @@ func (a *App) openInWindow(sp *space.Space, rel string) {
 		}
 		d = openDocument(sp, rel, text, false)
 	}
-	w := &docWindow{doc: d}
-	w.win = a.makeWindow(docName(d.title()), func(c *ui.Context) { a.windowView(c, w) }, func() bool { return a.closeWindow(w) })
+	w := &docWindow{doc: d, sticky: isStickyPath(rel)}
+	opts := documentWindowOptions(docName(d.title()))
+	if w.sticky {
+		w.pinned = a.stickies.pinned(sp, rel)
+		opts = a.stickies.noteOptions(w, len(a.windows))
+		d.ed.RequestFocus = true
+	}
+	w.win = a.makeWindowWith(opts, func(c *ui.Context) { a.windowView(c, w) }, func() bool { return a.closeWindow(w) })
+	if w.sticky {
+		w.win.SetAlwaysOnTop(w.pinned)
+	}
 	a.windows = append(a.windows, w)
 }
 
 // makeWindow opens a system window titled title that shows view; closing
 // it asks close, which may keep it open.
 func (a *App) makeWindow(title string, view func(*ui.Context), close func() bool) windowHandle {
-	if a.newWindow != nil {
-		return a.newWindow(title, view, close)
-	}
-	win := newAppWindow(mygo.WindowOptions{
+	return a.makeWindowWith(documentWindowOptions(title), view, close)
+}
+
+func documentWindowOptions(title string) mygo.WindowOptions {
+	return mygo.WindowOptions{
 		Title:                title,
 		Width:                900,
 		Height:               760,
@@ -106,7 +117,14 @@ func (a *App) makeWindow(title string, view func(*ui.Context), close func() bool
 		MinHeight:            360,
 		TitleBarStyle:        mygo.TitleBarHidden,
 		TrafficLightPosition: &mygo.Point{X: 18, Y: 18},
-	}, view)
+	}
+}
+
+func (a *App) makeWindowWith(opts mygo.WindowOptions, view func(*ui.Context), close func() bool) windowHandle {
+	if a.newWindow != nil {
+		return a.newWindow(opts.Title, view, close)
+	}
+	win := newAppWindow(opts, view)
 	if err := win.SetIcon(windowIcon()); err != nil {
 		a.notify("无法设置窗口图标；%v", err)
 	}
@@ -180,8 +198,31 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 	}
 	w.undos = nil
 	if d == nil {
+		if w.sticky && w.win != nil {
+			w.win.Close()
+			return
+		}
 		ui.Text(c, i18n.T("文档已关闭")).TextColor(t.TextMuted).Padding(120, 36)
 		return
+	}
+	if w.sticky {
+		c.Root().Font(a.fonts.interfaceFont()).FontWeight(a.fonts.interfaceRenderWeight())
+		if a.autosaveEnabled() {
+			d.autosaveWith(c, a.asyncPost())
+		}
+		a.withDocument(d, func() {
+			if a.pressed(c, "save") {
+				a.flushCurrent()
+			}
+			a.documentSaved(d)
+		})
+		if a.pressed(c, "new-sticky") || c.Shortcut(ui.Cmd, ui.KeyN) {
+			a.stickies.create(d.space, "")
+		}
+		if c.Shortcut(ui.Cmd, ui.KeyW) && w.win != nil {
+			w.win.Close()
+			return
+		}
 	}
 	if a.zoom.canZoomPage(d) {
 		switch {
@@ -198,36 +239,49 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 	}
 	bar := c.TitleBar()
 	ui.Column(c.Key("window-doc")).Fill().Children(func() {
-		top := ui.Row(c.Key("window-bar")).Height(max(44, bar.Height)).PaddingX(20).Gap(12).AlignItems(ui.Center).DragWindow()
-		top.Children(func() {
-			ui.Box(c).Width(bar.Left)
-			docIcon(c, a.links.iconTitle(d.space.ID, d.rel), 16)
-			ui.Text(c, docName(d.title())).FontSize(13).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
-			ui.Text(c, d.space.Name).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
-			ui.Box(c).Grow(1)
-			if d.isPDF() {
-				a.pdfCorner(c, d)
-			} else if (d.srcFile != nil || d.converted) && d.loadErr == nil {
-				a.formatCorner(c, d)
-				d.ed.Corner(c)
-			} else if d.loadErr == nil {
-				a.documentCorner(c, d)
-				d.ed.WordButton(c)
-			}
-			if viewerPinButton(c, "window-pin", w.pinned).Clicked() {
-				w.pinned = !w.pinned
-				if w.win != nil {
-					w.win.SetAlwaysOnTop(w.pinned)
+		if w.sticky {
+			a.stickies.noteBar(c, w)
+			if d.conflict || d.missing {
+				a.withDocument(d, func() { a.conflictBarFor(c, d) })
+				if w.doc != d {
+					return
 				}
 			}
-			if iconButton(c, "window-main", iconWindowBack, i18n.T("在主窗口中打开"), i18n.T("在主窗口中打开"), false).Clicked() {
-				a.backToMain(w)
+			if d.saveErr != nil && !d.conflict && !d.missing {
+				ui.Text(c, d.saveErr.Error()).TextColor(t.Danger).Padding(8, 16)
 			}
-			ui.Box(c).Width(bar.Right)
-			if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {
-				windowButtons(c, win)
-			}
-		})
+		} else {
+			top := ui.Row(c.Key("window-bar")).Height(max(44, bar.Height)).PaddingX(20).Gap(12).AlignItems(ui.Center).DragWindow()
+			top.Children(func() {
+				ui.Box(c).Width(bar.Left)
+				docIcon(c, a.links.iconTitle(d.space.ID, d.rel), 16)
+				ui.Text(c, docName(d.title())).FontSize(13).FontWeight(600).SingleLine().Shrink(1).MinWidth(0)
+				ui.Text(c, d.space.Name).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+				ui.Box(c).Grow(1)
+				if d.isPDF() {
+					a.pdfCorner(c, d)
+				} else if (d.srcFile != nil || d.converted) && d.loadErr == nil {
+					a.formatCorner(c, d)
+					d.ed.Corner(c)
+				} else if d.loadErr == nil {
+					a.documentCorner(c, d)
+					d.ed.WordButton(c)
+				}
+				if viewerPinButton(c, "window-pin", w.pinned).Clicked() {
+					w.pinned = !w.pinned
+					if w.win != nil {
+						w.win.SetAlwaysOnTop(w.pinned)
+					}
+				}
+				if iconButton(c, "window-main", iconWindowBack, i18n.T("在主窗口中打开"), i18n.T("在主窗口中打开"), false).Clicked() {
+					a.backToMain(w)
+				}
+				ui.Box(c).Width(bar.Right)
+				if win, ok := w.win.(*mygo.Window); ok && hasAppWindowControls() {
+					windowButtons(c, win)
+				}
+			})
+		}
 		if d.loadErr != nil {
 			ui.Text(c, i18n.T("文档无法打开")+" "+d.loadErr.Error()).TextColor(t.Danger).Padding(36)
 			return
@@ -255,7 +309,12 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 			return
 		}
 		width, _ := c.Size()
-		editor.View(c.Key(d.viewKey()), d.ed, a.editorOptionsFor(c, width, false, d))
+		o := a.editorOptionsFor(c, width, false, d)
+		if w.sticky {
+			o.CompactMargins, o.Column, o.Footer = true, editor.FullColumn, nil
+			o.Minimap, o.Outline, o.SetOutline, o.Typewriter = false, false, nil, false
+		}
+		editor.View(c.Key(d.viewKey()), d.ed, o)
 	})
 	// The window's own document asks here, where the user closed it.
 	if d.isPDF() && a.pdfPages.doc == d {

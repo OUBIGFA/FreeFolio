@@ -349,8 +349,8 @@ func addDefaultStatusProperty(st *State, db *database.Database, view database.Vi
 }
 
 func renderFieldBindingPill(c *ui.Context, key, slotLabel, valueLabel string, muted bool, pal Palette) ui.Element {
-	btn := ui.Row(c.Key(key)).Height(26).Padding(0, 12).Radius(8).Gap(8).
-		Background(pal.Paper).Border(1, pal.Border).AlignItems(ui.Center).
+	btn := ui.Row(c.Key(key)).Height(26).Padding(0, 8).Radius(7).Gap(6).MaxWidth(190).
+		Background(pal.Surface).AlignItems(ui.Center).Focusable().Tooltip(slotLabel + ": " + valueLabel).
 		Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).
 		Label(slotLabel + ": " + valueLabel)
 	if btn.Hovered() {
@@ -362,7 +362,7 @@ func renderFieldBindingPill(c *ui.Context, key, slotLabel, valueLabel string, mu
 	}
 	btn.Children(func() {
 		ui.Text(c, slotLabel+":").FontSize(11.5).TextColor(pal.TextMuted).NoWrap()
-		ui.Text(c, valueLabel).FontSize(12).FontWeight(500).TextColor(valCol).SingleLine()
+		ui.Text(c, valueLabel).FontSize(12).FontWeight(500).TextColor(valCol).SingleLine().MinWidth(0)
 		ui.Icon(c, iconChevronDown).FontSize(11).TextColor(pal.TextMuted)
 	})
 	return btn

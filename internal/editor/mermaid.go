@@ -253,8 +253,12 @@ func (e *Editor) mermaidRow(r *row, textH, gap float32) (total float32, wellOff 
 
 	if r.mermaidHidden {
 		r.mermaidPanel = 0
-		r.y = r.rect.Y + mermaidMargin
-		return 2*mermaidMargin + previewH + gap, 0
+		// Leave the hover controls above the drawing, even at a small scale.
+		if !e.printing {
+			r.mermaidTop = mermaidActionInset*2 + mermaidActionSize
+		}
+		r.y = r.rect.Y + r.mermaidTop
+		return r.mermaidTop + previewH + mermaidMargin + gap, 0
 	}
 
 	r.mermaidTop = mermaidMargin + mermaidPreviewY
@@ -272,29 +276,48 @@ func mermaidLanguageButton(d decoration) ui.Rect {
 	return ui.Rect{X: d.rect.X + 18, Y: d.rect.Y + d.mermaidWellOff + 6, W: 104, H: 22}
 }
 
-func mermaidCopyButton(d decoration) ui.Rect {
-	if d.mermaidHidden {
-		return ui.Rect{X: d.rect.X + d.rect.W - 70, Y: d.rect.Y + 6, W: 64, H: 22}
+const (
+	mermaidActionSize  = 24
+	mermaidActionInset = 8
+)
+
+// Number buttons from the right. Drawing and hit testing share the same
+// compact layout, including in the source header beside the language menu.
+func mermaidAction(d decoration, slot int) ui.Rect {
+	inset, top := float32(mermaidActionInset), float32(mermaidActionInset)
+	left := inset
+	if !d.mermaidHidden {
+		inset, top = 18, d.mermaidWellOff+5
+		left = 18 + mermaidLanguageButton(d).W + 6
 	}
-	return ui.Rect{X: d.rect.X + d.rect.W - 82, Y: d.rect.Y + d.mermaidWellOff + 6, W: 64, H: 22}
+	w := float32(76)
+	if d.rect.W < 256 {
+		w = mermaidActionSize
+	}
+	x := d.rect.W - inset - w - float32(slot)*(w+6)
+	if x < left {
+		return ui.Rect{}
+	}
+	return ui.Rect{X: d.rect.X + x, Y: d.rect.Y + top, W: w, H: mermaidActionSize}
 }
+
+func mermaidCopyButton(d decoration) ui.Rect { return mermaidAction(d, 0) }
 
 func mermaidEditButton(d decoration) ui.Rect {
 	if !d.mermaidHidden {
 		return ui.Rect{}
 	}
-	return ui.Rect{X: d.rect.X + d.rect.W - 138, Y: d.rect.Y + 6, W: 62, H: 22}
+	return mermaidAction(d, 1)
 }
 
 func mermaidZoomButton(d decoration, readOnly bool) ui.Rect {
 	if !d.mermaidHidden {
 		return ui.Rect{}
 	}
-	x := d.rect.X + d.rect.W - 206
 	if readOnly {
-		x = d.rect.X + d.rect.W - 138
+		return mermaidAction(d, 1)
 	}
-	return ui.Rect{X: x, Y: d.rect.Y + 6, W: 62, H: 22}
+	return mermaidAction(d, 2)
 }
 
 func (e *Editor) openMermaidPreview(id string) bool {
@@ -362,10 +385,10 @@ func (e *Editor) paintMermaidDecoration(p *ui.Painter, bounds ui.Rect, d decorat
 		lb.Y += bounds.Y + ddy
 		e.paintLanguage(p, lb, d, t)
 
-		if !e.printing && well.W >= 240 {
+		if !e.printing && well.W >= 270 {
 			hint := ui.ShapeText("↵↵ · ⇥", ui.Font{Family: "system-ui", Size: 11, Weight: 500}, 0)
 			hw, hh := hint.Size()
-			pill := ui.Rect{X: well.X + well.W - hw - 92, Y: well.Y + 6, W: hw + 10, H: max(18, hh+4)}
+			pill := ui.Rect{X: well.X + well.W - hw - 102, Y: well.Y + 6, W: hw + 10, H: max(18, hh+4)}
 			p.Fill(pill, t.Accent.Alpha(0.10), 4)
 			p.TextLayout(hint, pill.X+5, pill.Y+(pill.H-hh)/2, t.Accent.Alpha(0.85))
 		}
@@ -392,52 +415,31 @@ func (e *Editor) paintMermaidHover(p *ui.Painter, bounds ui.Rect, d decoration, 
 		return
 	}
 
-	if d.mermaidHidden && hoveredCard && d.rect.W >= 220 {
-		zrDoc := mermaidZoomButton(d, e.ReadOnly)
-		if zrDoc.W > 0 {
-			zr := offset(zrDoc)
-			if e.hovered(zrDoc, 0) {
-				p.Fill(zr, e.page.Hover, 4)
-			}
-			fg := e.page.Caption
-			p.Icon(iconMaximize, ui.Rect{X: zr.X + 4, Y: zr.Y + 4, W: 14, H: 14}, fg)
-			span := ui.Span{Text: i18n.T("放大"), Size: 13, Color: fg}
+	draw := func(doc ui.Rect, icon *ui.SVG, label string, fg ui.Color) {
+		if doc.W == 0 {
+			return
+		}
+		r := offset(doc)
+		if e.hovered(doc, 0) {
+			p.Fill(r, e.page.Hover, 4)
+		}
+		p.Icon(icon, ui.Rect{X: r.X + 5, Y: r.Y + 5, W: 14, H: 14}, fg)
+		if r.W > mermaidActionSize {
+			span := ui.Span{Text: label, Size: 13, Color: fg}
 			_, th := p.MeasureText(0, span)
-			p.RichText(zr.X+22, zr.Y+(zr.H-th)/2, 0, span)
+			p.RichText(r.X+23, r.Y+(r.H-th)/2, 0, span)
 		}
 	}
-
-	if d.mermaidHidden && hoveredCard && !e.ReadOnly {
-		erDoc := mermaidEditButton(d)
-		if erDoc.W > 0 {
-			er := offset(erDoc)
-			if e.hovered(erDoc, 0) {
-				p.Fill(er, e.page.Hover, 4)
-			}
-			fg := e.page.Caption
-			p.Icon(iconPencil, ui.Rect{X: er.X + 4, Y: er.Y + 4, W: 14, H: 14}, fg)
-			span := ui.Span{Text: i18n.T("编辑"), Size: 13, Color: fg}
-			_, th := p.MeasureText(0, span)
-			p.RichText(er.X+22, er.Y+(er.H-th)/2, 0, span)
+	if d.mermaidHidden && hoveredCard {
+		draw(mermaidZoomButton(d, e.ReadOnly), iconMaximize, i18n.T("放大"), e.page.Caption)
+		if !e.ReadOnly {
+			draw(mermaidEditButton(d), iconPencil, i18n.T("编辑"), e.page.Caption)
 		}
 	}
-
-	crDoc := mermaidCopyButton(d)
-	if d.rect.W >= 180 && (copied || hoveredCard) {
-		cr := offset(crDoc)
-		if e.hovered(crDoc, 0) {
-			p.Fill(cr, e.page.Hover, 4)
-		}
-		icon, label := iconCopy, i18n.T("复制")
-		fg := e.page.Caption
-		if copied {
-			icon, label = iconCheck, i18n.T("已复制")
-			fg = t.Accent
-		}
-		p.Icon(icon, ui.Rect{X: cr.X + 4, Y: cr.Y + 4, W: 14, H: 14}, fg)
-		span := ui.Span{Text: label, Size: 13, Color: fg}
-		_, th := p.MeasureText(0, span)
-		p.RichText(cr.X+22, cr.Y+(cr.H-th)/2, 0, span)
+	if copied {
+		draw(mermaidCopyButton(d), iconCheck, i18n.T("已复制"), t.Accent)
+	} else {
+		draw(mermaidCopyButton(d), iconCopy, i18n.T("复制"), e.page.Caption)
 	}
 }
 
@@ -607,15 +609,15 @@ func mermaidShapeColors(s mermaid.ShapeOp, t *ui.Theme, pg Page, blue, yellow Ca
 	case mermaid.RoleTask:
 		switch s.Tone {
 		case mermaid.ToneDone:
-			return pg.Caption.Alpha(0.22), pg.Caption.Alpha(0.55), 1
+			return t.Background.Mix(pg.Caption, 0.22), pg.Caption.Alpha(0.55), 1
 		case mermaid.ToneActive:
-			return t.Accent.Alpha(0.45), t.Accent, 1
+			return t.Background.Mix(t.Accent, 0.45), t.Accent, 1
 		case mermaid.ToneCrit:
-			return t.Danger.Alpha(0.28), t.Danger, 1
+			return t.Background.Mix(t.Danger, 0.28), t.Danger, 1
 		case mermaid.ToneMilestone:
 			return t.Text.Alpha(0.75), t.Text.Alpha(0.75), 1
 		}
-		return t.Accent.Alpha(0.22), t.Accent.Alpha(0.8), 1
+		return t.Background.Mix(t.Accent, 0.22), t.Accent.Alpha(0.8), 1
 	case mermaid.RoleSubgraph, mermaid.RoleFragment:
 		if s.Kind == mermaid.ShapePentagon {
 			return pg.CodeHover.Alpha(0.28), pg.CodeBorder, 1

@@ -1135,6 +1135,10 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 
 	peekSpring := ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 
+	opts.Width = cardWidth
+	if peekOpen {
+		opts.Width = max(1, cardWidth-sideW-6)
+	}
 	ui.Row(c.Key(d.viewKey() + ":ws")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Clip().Children(func() {
 		ui.Column(c.Key(d.viewKey() + ":main")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 			dbview.View(c.Key(d.viewKey()), d.dbView, opts)

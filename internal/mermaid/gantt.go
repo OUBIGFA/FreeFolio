@@ -350,8 +350,8 @@ func ganttStrftime(format string, t time.Time) string {
 func drawGantt(title string, tasks []*ganttTask, lo, hi time.Time, axisFormat string, measure MeasureFunc) Diagram {
 	const (
 		pad      float32 = 16
-		rowH     float32 = 28
-		barH     float32 = 20
+		rowH     float32 = 36
+		barH     float32 = 18
 		labelPx  float32 = 12
 		titlePx  float32 = 15
 		axisPx   float32 = 11
@@ -365,9 +365,11 @@ func drawGantt(title string, tasks []*ganttTask, lo, hi time.Time, axisFormat st
 		d.Labels = append(d.Labels, LabelOp{Text: title, W: tw, H: th, Size: titlePx, Bold: true})
 		top += th + 12
 	}
-	// The section names take a column of their own left of the bars.
-	secW := float32(0)
+	// Name columns stay legible even when one task spans only a few pixels.
+	secW, taskW := float32(0), float32(0)
 	for _, t := range tasks {
+		w, _ := measure(t.name, labelPx, false)
+		taskW = max(taskW, w)
 		if t.section != "" {
 			w, _ := measure(t.section, labelPx, true)
 			secW = max(secW, w)
@@ -377,6 +379,9 @@ func drawGantt(title string, tasks []*ganttTask, lo, hi time.Time, axisFormat st
 	if secW > 0 {
 		left += secW + 18
 	}
+	nameX := left
+	left += taskW + 24
+	top += axisPx + 16
 	span := float32(hi.Sub(lo).Seconds())
 	xOf := func(t time.Time) float32 { return left + timeline*float32(t.Sub(lo).Seconds())/span }
 	width := left + timeline + pad
@@ -419,13 +424,18 @@ func drawGantt(title string, tasks []*ganttTask, lo, hi time.Time, axisFormat st
 	if days < 2 {
 		tick = lo
 	}
+	lastLabelEnd := left - 12
 	for !tick.After(hi) {
 		if !tick.Before(lo) {
 			x := xOf(tick)
-			d.Paths = append(d.Paths, PathOp{Points: [][2]float32{{x, top}, {x, chartBottom}}, Role: RoleGrid})
 			text := ganttStrftime(axisFormat, tick)
 			w, h := measure(text, axisPx, false)
-			d.Labels = append(d.Labels, LabelOp{Text: text, X: x - w/2, Y: chartBottom + 6, W: w, H: h, Size: axisPx, Role: RoleSubgraph})
+			lx := max(left, min(x-w/2, left+timeline-w))
+			if lx >= lastLabelEnd+10 {
+				d.Paths = append(d.Paths, PathOp{Points: [][2]float32{{x, top}, {x, chartBottom}}, Role: RoleGrid})
+				d.Labels = append(d.Labels, LabelOp{Text: text, X: lx, Y: top - h - 8, W: w, H: h, Size: axisPx, Role: RoleSubgraph})
+				lastLabelEnd = lx + w
+			}
 		}
 		if days < 2 {
 			tick = tick.Add(time.Duration(max(1, int(days*24/8))) * time.Hour)
@@ -438,36 +448,21 @@ func drawGantt(title string, tasks []*ganttTask, lo, hi time.Time, axisFormat st
 		y := top + float32(i)*rowH + (rowH-barH)/2
 		x0, x1 := xOf(t.start), xOf(t.end)
 		lw, lh := measure(t.name, labelPx, false)
+		d.Labels = append(d.Labels, LabelOp{Text: t.name, X: nameX, Y: y + (barH-lh)/2, W: lw, H: lh, Size: labelPx, Align: -1})
 		if t.milestone {
 			s := barH * 0.8
 			d.Shapes = append(d.Shapes, ShapeOp{Kind: ShapeDiamond, Role: RoleTask, X: x0 - s/2, Y: y + (barH-s)/2, W: s, H: s, Tone: ToneMilestone})
-			d.Labels = append(d.Labels, LabelOp{Text: t.name, X: x0 + s/2 + 6, Y: y + (barH-lh)/2, W: lw, H: lh, Size: labelPx, Align: -1})
 			continue
 		}
 		w := max(2, x1-x0)
 		d.Shapes = append(d.Shapes, ShapeOp{Kind: ShapeRect, Role: RoleTask, X: x0, Y: y, W: w, H: barH, Radius: 4, Tone: t.tone})
-		// The name always stays inside its bar: a name too wide for the bar
-		// shrinks until it fits, keeping a small inset when the bar has room
-		// for one. Measuring is not exactly linear in size, so step down
-		// until the measured width fits.
-		size := labelPx
-		inset := min(float32(6), w*0.1)
-		if avail := w - 2*inset; lw > avail {
-			size = labelPx * avail / lw
-			lw, lh = measure(t.name, size, false)
-			for lw > avail && size > 0.01 {
-				size *= 0.95
-				lw, lh = measure(t.name, size, false)
-			}
-		}
-		d.Labels = append(d.Labels, LabelOp{Text: t.name, X: x0 + (w-lw)/2, Y: y + (barH-lh)/2, W: lw, H: lh, Size: size, Align: -1})
 	}
-	// Center the title over the timeline, and size the drawing.
+	// Align the title with the section and task columns.
 	if title != "" {
-		d.Labels[0].X = left + (timeline-d.Labels[0].W)/2
+		d.Labels[0].X = pad
 		d.Labels[0].Y = pad
 	}
-	d.W, d.H = width, chartBottom+axisPx+24
+	d.W, d.H = width, chartBottom+pad
 	for _, lb := range d.Labels {
 		if lb.X < 0 {
 			shift := -lb.X + pad

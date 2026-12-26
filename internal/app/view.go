@@ -527,6 +527,10 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.newDoc(a.currentDir())
 	case a.pressed(c, "new-board"):
 		a.newWhiteboard(a.currentDir())
+	case a.pressed(c, "new-sticky"):
+		a.stickies.add()
+	case a.pressed(c, "sticky-shelf"):
+		a.stickies.show()
 	case a.pressed(c, "new-database"):
 		a.databases.newDatabase(a.currentDir())
 	case a.pressed(c, "new-folder"):

@@ -1,6 +1,7 @@
 package dbview_test
 
 import (
+	"fmt"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -73,6 +74,11 @@ func TestDayflowSnapshots(t *testing.T) {
 	calView := dbview.NewViewConfig(database.ViewCalendar, "日历", db)
 	boardView := dbview.NewViewConfig(database.ViewBoard, "看板", db)
 	db.Views = append(db.Views, calView, boardView)
+	for _, spec := range dbview.EnabledViewSpecs() {
+		if spec.Type != database.ViewTable && spec.Type != database.ViewCalendar && spec.Type != database.ViewBoard {
+			db.Views = append(db.Views, dbview.NewViewConfig(spec.Type, spec.Label(), db))
+		}
+	}
 
 	rawDB, err := database.EncodeDatabaseMarkdown(db, nil)
 	if err != nil {
@@ -105,6 +111,24 @@ func TestDayflowSnapshots(t *testing.T) {
 	state := dbview.NewState(st)
 	state.SetActiveView(calView.ID)
 	now := time.Date(2026, 11, 24, 15, 36, 0, 0, time.UTC)
+
+	for _, v := range db.Views {
+		for _, width := range []int{960, 400} {
+			s := dbview.NewState(st)
+			s.SetActiveView(v.ID)
+			screen := ui.NewTester(func(c *ui.Context) {
+				if width == 400 {
+					c.SetTheme(ui.DarkTheme())
+				}
+				dbview.View(c, s, dbview.Options{Now: now, HideViewTabs: true})
+			}, width, 580)
+			screen.Frame()
+			screen.Advance(250 * time.Millisecond)
+			screen.Frame()
+			saveDBViewSnapshot(t, filepath.Join(dir, fmt.Sprintf("planner-%s-%d.png", v.Type, width)), screen)
+		}
+	}
+	state.SetActiveView(calView.ID)
 
 	dark := false
 	tt := ui.NewTester(func(c *ui.Context) {

@@ -1682,6 +1682,12 @@ func (a *App) listMenu(m *ui.Menu, sp *space.Space) {
 	if a.menuKey(m.Item(i18n.T("新建数据库")), "new-database").Chosen() {
 		a.databases.newDatabase("")
 	}
+	if a.menuKey(m.Item(i18n.T("新建便签")), "new-sticky").Chosen() {
+		a.stickies.add()
+	}
+	if a.menuKey(m.Item(i18n.T("空间便签")), "sticky-shelf").Chosen() {
+		a.stickies.show()
+	}
 	a.templateMenu(m, "")
 	a.sortMenu(m, sp)
 	if m.Item(i18n.T("今日笔记")).Shortcut(ui.Cmd|ui.Alt, ui.KeyT).Chosen() {

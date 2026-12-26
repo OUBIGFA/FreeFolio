@@ -108,6 +108,7 @@ type App struct {
 
 	imports      noteImportState
 	quick        quickNoteState
+	stickies     stickyFeature
 	cleanup      cleanupState
 	fonts        fontState
 	boardLibrary *boardLibraryState
@@ -954,6 +955,8 @@ func (a *App) syncTray() {
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
 			{Label: i18n.T("打开 FreeFolio"), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 			{Label: i18n.T("快速笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.openQuickNote) }},
+			{Label: i18n.T("新建便签"), Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.stickies.add) }},
+			{Label: i18n.T("空间便签"), Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.stickies.show) }},
 			mygo.Separator(),
 			{Label: i18n.T("退出 FreeFolio"), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		}),
@@ -1993,6 +1996,7 @@ func (a *App) moved(sp *space.Space, from, to string) {
 	}
 	_ = history.Move(sp.Root, from, to)
 	a.state.Renamed(sp.ID, from, to)
+	a.stickies.moved(sp.ID, from, to)
 	if a.dragGrab.active && a.dragGrab.space == sp.ID && a.dragGrab.rel == from {
 		a.dragGrab.rel = to
 	}

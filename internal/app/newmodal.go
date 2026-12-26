@@ -209,6 +209,13 @@ func (a *App) newModalItems(dir, rawQuery string) []newModalItem {
 				run:       func() { a.newWhiteboardNamed(dir, named) },
 			},
 			{
+				id: "sticky", icon: iconSticky,
+				title:     labelFor(i18n.T("新建便签")),
+				visitHint: a.keyLabel("new-sticky"),
+				keywords:  "sticky bianqian 便签",
+				run:       func() { a.stickies.create(a.state.ActiveSpace(), named) },
+			},
+			{
 				id:        "folder",
 				icon:      iconFolderPlus,
 				title:     labelFor(i18n.T("新建文件夹")),
@@ -220,6 +227,7 @@ func (a *App) newModalItems(dir, rawQuery string) []newModalItem {
 	}
 
 	all := buildCore("")
+	all = append(all, newModalItem{id: "sticky-shelf", icon: iconPlugins, title: i18n.T("空间便签"), keywords: "sticky notes bianqian 便签", visitHint: a.keyLabel("sticky-shelf"), run: a.stickies.show})
 	for _, tpl := range a.spaceTemplates(a.state.ActiveSpace()) {
 		t := tpl
 		all = append(all, newModalItem{

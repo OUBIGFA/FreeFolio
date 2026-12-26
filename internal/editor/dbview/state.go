@@ -22,6 +22,7 @@ type Options struct {
 	ReadOnly             bool
 	Embedded             bool
 	HideViewTabs         bool
+	Width                float32 // Width of this pane, independent of the host window.
 	Now                  time.Time
 	LoadImage            func(recPath, imgURL string) *ui.Bitmap
 	OnChanged            func(affectedPaths []string)
@@ -120,6 +121,7 @@ type State struct {
 	CalendarAutoUnschedViewID string
 	calZeroWidthRetriedKey    string
 	CalendarUnscheduledOpen   bool
+	compactCategories         bool
 	CalendarOverflowDay       string
 	CalendarOverflowOpen      bool
 	CalendarScroll            ui.ScrollState
@@ -291,6 +293,7 @@ func (s *State) SetActiveView(viewID string) {
 	s.FocusRow, s.FocusCol = -1, -1
 	s.FormSubmittedTitle = ""
 	s.calZeroWidthRetriedKey = ""
+	s.compactCategories = false
 	s.Motion.drag = dbDragPreview{}
 	s.Motion.settle = dbDragSettle{}
 	s.Motion.suppressOverlay = false

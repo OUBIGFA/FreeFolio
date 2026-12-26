@@ -82,7 +82,9 @@ import (
 // Version 45 adds AI.RunningSendMode ("ask" default, "steer", or "queue") for
 // handling messages sent while OneBot is executing a turn; empty keeps "ask",
 // so version 44 migrates unchanged.
-const CurrentVersion = 45
+// Version 46 adds sticky notes. Older preferences default to a fan layout,
+// pinned notes and no global shortcut.
+const CurrentVersion = 46
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -164,6 +166,9 @@ type Prefs struct {
 	QuickNoteShortcut        string                       `json:"quickNoteShortcut,omitempty"`
 	QuickNoteSpace           string                       `json:"quickNoteSpace,omitempty"`
 	QuickNoteFolder          string                       `json:"quickNoteFolder,omitempty"`
+	StickyShortcutEnabled    bool                         `json:"stickyShortcutEnabled,omitempty"`
+	StickyStrip              bool                         `json:"stickyStrip,omitempty"`
+	StickyUnpinned           map[string]bool              `json:"stickyUnpinned,omitempty"`
 	MindMapOpen              bool                         `json:"mindMapOpen,omitempty"`
 	MindMapBothSides         bool                         `json:"mindMapBothSides,omitempty"`
 	// SidebarLeft opts out of the default right-hand workspace sidebar.
