@@ -84,7 +84,9 @@ import (
 // so version 44 migrates unchanged.
 // Version 46 adds sticky notes. Older preferences default to a fan layout,
 // pinned notes and no global shortcut.
-const CurrentVersion = 46
+// Version 47 adds the OneBot model list size. Older preferences leave both
+// dimensions at zero for automatic sizing.
+const CurrentVersion = 47
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -200,7 +202,9 @@ type Prefs struct {
 	BackupNext          string           `json:"backupNext,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size
 	// limits are applied by the view without overwriting this preference.
-	OneBotWidth float32 `json:"oneBotWidth,omitempty"`
+	OneBotWidth           float32 `json:"oneBotWidth,omitempty"`
+	OneBotModelListWidth  float32 `json:"oneBotModelListWidth,omitempty"`
+	OneBotModelListHeight float32 `json:"oneBotModelListHeight,omitempty"`
 	// KeepRunningOff quits FreeFolio when its window closes instead of
 	// hiding it in the notification area, which the zero value keeps.
 	KeepRunningOff bool `json:"keepRunningOff,omitempty"`

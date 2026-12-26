@@ -1,13 +1,163 @@
 package app
 
 import (
+	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestOneBotModelListResize(t *testing.T) {
+	a, tt := newTestApp(t)
+	setupOneBot(a, "")
+	conn := a.prefs.AI.Current()
+	for n := range 40 {
+		conn.Models = append(conn.Models, agent.ModelInfo{ID: fmt.Sprintf("model-%02d", n)})
+	}
+	a.openSettings(tabAI)
+	settle(tt)
+	tt.Scroll(250, 400, 0, 2000)
+	settle(tt)
+	shot := func(name string) {
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			savePNG(t, filepath.Join(dir, name+".png"), tt)
+		}
+	}
+	shot("model-list")
+	find := func(label string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		return r
+	}
+	before := find("模型列表")
+	corner := find("调整模型列表大小")
+	if before.H < 10*36 || corner.Y < before.Y+before.H || corner.X+corner.W > before.X+before.W || corner.Y+corner.H > find("手动添加模型").Y {
+		t.Fatalf("list %+v, handle %+v", before, corner)
+	}
+	x, y := corner.X+corner.W/2, corner.Y+corner.H/2
+	tt.Press(x, y)
+	tt.Move(x-56, y+24)
+	tt.Frame()
+	tt.Move(x-112, y+48)
+	tt.Frame()
+	during := find("模型列表")
+	tt.Release(x-112, y+48)
+	settle(tt)
+	after := find("模型列表")
+	if after.W != before.W-112 || abs32(after.H-before.H-48) > 0.01 || during != after {
+		t.Fatalf("before %+v, dragging %+v, after %+v", before, during, after)
+	}
+	shot("model-list-resized")
+	saved, err := a.prefStore.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.OneBotModelListWidth != after.W || abs32(saved.OneBotModelListHeight-after.H) > 0.01 {
+		t.Fatalf("saved %v x %v, visible %+v", saved.OneBotModelListWidth, saved.OneBotModelListHeight, after)
+	}
+	if selected := saved.AI.Current(); selected == nil || selected.Model != "test-model" || !saved.AI.CurrentModelValid() {
+		t.Fatal("resizing changed the selected model")
+	}
+	a.prefs = saved
+	tt.SetSize(720, 480)
+	settle(tt)
+	tt.Scroll(190, 360, 0, 2000)
+	settle(tt)
+	shot("model-list-clamped")
+	narrow, grip := find("模型列表"), find("调整模型列表大小")
+	if narrow.H >= after.H || narrow.W >= after.W || grip.W < 20 || grip.X+grip.W != narrow.X+narrow.W || grip.Y < narrow.Y+narrow.H-0.01 {
+		t.Fatalf("narrow list %+v, handle %+v", narrow, grip)
+	}
+	tt.SetSize(1200, 760)
+	settle(tt)
+	tt.Scroll(250, 400, 0, 2000)
+	settle(tt)
+	if r := find("模型列表"); r.W != after.W || abs32(r.H-after.H) > 0.01 {
+		t.Fatalf("resizing the window overwrote the preference: %+v", r)
+	}
+	if err := tt.Click("调整模型列表大小"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyUp)
+	settle(tt)
+	if r := find("模型列表"); r.H >= after.H || r.W != after.W {
+		t.Fatalf("keyboard resize %+v", r)
+	}
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if r := find("模型列表"); r.W != before.W || abs32(r.H-before.H) > 0.01 {
+		t.Fatalf("reset %+v", r)
+	}
+	corner = find("调整模型列表大小")
+	x, y = before.X+before.W/2, corner.Y+corner.H/2
+	tt.Press(x, y)
+	tt.Move(x+30, y-72)
+	tt.Frame()
+	tt.Release(x+30, y-72)
+	settle(tt)
+	if r := find("模型列表"); abs32(r.H-before.H+72) > 0.01 || r.W != before.W {
+		t.Fatalf("bottom edge should resize only the height: %+v", r)
+	}
+	corner = find("调整模型列表大小")
+	x, y = corner.X+corner.W/2, corner.Y+corner.H/2
+	for range 2 {
+		tt.Press(x, y)
+		tt.Frame()
+		tt.Release(x, y)
+		tt.Frame()
+	}
+	settle(tt)
+	saved, err = a.prefStore.Load()
+	if err != nil || saved.OneBotModelListWidth != 0 || saved.OneBotModelListHeight != 0 {
+		t.Fatalf("double-click did not save automatic sizing: %v", err)
+	}
+	tt.Scroll(before.X+100, before.Y+80, 0, 2000)
+	settle(tt)
+	last, grip := find("模型能力：model-39"), find("调整模型列表大小")
+	if last.H <= 0 || last.Y+last.H > grip.Y || last.X+last.W > before.X+before.W-scrollbarGutter {
+		t.Fatalf("last row action %+v, resize corner %+v", last, grip)
+	}
+	shot("model-list-end")
+	a.qa.modelSearch = "model-01"
+	settle(tt)
+	if r := find("模型列表"); r.H > 64 || r.H < 36 {
+		t.Fatalf("single result %+v", r)
+	}
+	a.qa.modelSearch = "no matches"
+	settle(tt)
+	if _, ok := tt.Find("调整模型列表大小"); ok || !tt.HasText("没有匹配的模型") {
+		t.Fatal("empty results should show only the empty state")
+	}
+}
+
+func TestOneBotModelListNarrowSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render OneBot models")
+	defer i18n.SetLanguage("zh-Hans")
+	a, tt := newTestApp(t)
+	setupOneBot(a, "")
+	conn := a.prefs.AI.Current()
+	for n := range 32 {
+		conn.Models = append(conn.Models, agent.ModelInfo{ID: fmt.Sprintf("example/long-model-name-for-a-narrow-settings-page-%02d", n)})
+	}
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	tt.SetSize(640, 520)
+	tt.SetDark(true)
+	a.openSettings(tabAI)
+	settle(tt)
+	tt.Scroll(16, 350, 0, 2000)
+	settle(tt)
+	savePNG(t, filepath.Join(dir, "model-list-en-dark.png"), tt)
+}
 
 func TestOneBotOpensBesideWhiteboardWithoutResizeAnimation(t *testing.T) {
 	for _, files := range []bool{false, true} {

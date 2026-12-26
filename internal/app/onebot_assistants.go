@@ -91,46 +91,22 @@ func (ob *qaState) assistantPromptField(c *ui.Context, p *prefs.Assistant) {
 	}
 	field.Height(h).Children(func() {
 		ui.TextArea(c.Key("role"), &p.Prompt).Fill().Label(i18n.T("助手提示词")).Placeholder(i18n.T("助手提示词"))
-		label := i18n.T("调整提示词输入框大小")
-		handle := ui.Box(c.Key("resize-prompt")).Absolute().Right(2).Bottom(2).Size(20, 20).Focusable().Role(ui.RoleSplitter).
-			Label(label).Tooltip(label).Cursor(ui.CursorResizeNWSE)
-		dx, dy, held := handle.Dragged()
-		switch {
-		case handle.DoubleClicked() || handle.Shortcut(0, ui.KeyEnter):
+		handle := ui.Box(c.Key("resize-prompt")).Absolute().Right(2).Bottom(2)
+		dx, dy, held, reset := oneBotResizeCorner(c, handle, i18n.T("调整提示词输入框大小"))
+		if reset {
 			ob.promptSize = ui.Point{}
 			c.After(0)
-		default:
-			switch {
-			case handle.Shortcut(0, ui.KeyLeft):
-				dx = -12
-			case handle.Shortcut(0, ui.KeyRight):
-				dx = 12
-			case handle.Shortcut(0, ui.KeyUp):
-				dy = -12
-			case handle.Shortcut(0, ui.KeyDown):
-				dy = 12
+		} else if dx != 0 || dy != 0 {
+			w := field.Bounds().W
+			if held && ob.promptDragging && ob.promptSize.X > 0 {
+				w = ob.promptSize.X
+				h = ob.promptSize.Y
 			}
-			if dx != 0 || dy != 0 {
-				w := field.Bounds().W
-				if held && ob.promptDragging && ob.promptSize.X > 0 {
-					w = ob.promptSize.X
-					h = ob.promptSize.Y
-				}
-				windowW, windowH := c.Size()
-				ob.promptSize = ui.Point{X: max(144, min(windowW, w+dx)), Y: max(96, min(max(defaultHeight, windowH), h+dy))}
-				c.After(0)
-			}
+			windowW, windowH := c.Size()
+			ob.promptSize = ui.Point{X: max(144, min(windowW, w+dx)), Y: max(96, min(max(defaultHeight, windowH), h+dy))}
+			c.After(0)
 		}
 		ob.promptDragging = held
-		ink := c.Theme().TextMuted
-		if held || handle.FocusVisible() || handle.Hovered() {
-			ink = c.Theme().Accent
-		}
-		handle.Draw(func(p *ui.Painter, r ui.Rect) {
-			x, y := r.X+r.W-4, r.Y+r.H-4
-			p.Line(x-9, y, x, y-9, 1.5, ink)
-			p.Line(x-4, y, x, y-4, 1.5, ink)
-		})
 	})
 }
 

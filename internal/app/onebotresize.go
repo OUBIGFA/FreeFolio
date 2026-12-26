@@ -7,6 +7,90 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+const (
+	oneBotCornerSize   = 20
+	modelListRowHeight = 36
+	modelListInset     = 8
+	modelListMinWidth  = 240
+)
+
+func oneBotResizeCorner(c *ui.Context, handle ui.Element, label string) (dx, dy float32, held, reset bool) {
+	hint := i18n.T("拖动调整大小，双击恢复默认，方向键微调")
+	handle.Size(oneBotCornerSize, oneBotCornerSize).Shrink(0).Focusable().Role(ui.RoleSplitter).
+		Label(label).Description(hint).Tooltip(hint).Cursor(ui.CursorResizeNWSE)
+	dx, dy, held = handle.Dragged()
+	switch {
+	case handle.DoubleClicked() || handle.Shortcut(0, ui.KeyEnter):
+		reset = true
+	case handle.Shortcut(0, ui.KeyLeft):
+		dx = -12
+	case handle.Shortcut(0, ui.KeyRight):
+		dx = 12
+	case handle.Shortcut(0, ui.KeyUp):
+		dy = -12
+	case handle.Shortcut(0, ui.KeyDown):
+		dy = 12
+	}
+	ink := c.Theme().TextMuted
+	if held || handle.FocusVisible() || handle.Hovered() {
+		ink = c.Theme().Accent
+	}
+	handle.Draw(func(p *ui.Painter, r ui.Rect) {
+		x, y := r.X+r.W-4, r.Y+r.H-4
+		p.Line(x-9, y, x, y-9, 1.5, ink)
+		p.Line(x-4, y, x, y-4, 1.5, ink)
+	})
+	return
+}
+
+// Keep the resize targets below the scroll track and the last model's controls.
+// Each axis follows the available space until the user changes that axis.
+func (ob *qaState) sizeModelList(c *ui.Context, list ui.Element, count int) {
+	p := ob.host.preferences()
+	_, windowH := c.Size()
+	const minH = modelListRowHeight + 2*modelListInset
+	maxH := max(minH, windowH-64)
+	bar := ui.Row(c.Key("model-list-resizer")).Height(oneBotCornerSize).Shrink(0)
+	bar.Children(func() {
+		edge := ui.Box(c.Key("bottom")).Grow(1).MinWidth(0).FillHeight().Cursor(ui.CursorResizeNS)
+		_, delta, dragging := edge.Dragged()
+		resizeGrip(c, edge, true, ui.Center, false)
+		corner := ui.Box(c.Key("corner"))
+		dx, dy, held, reset := oneBotResizeCorner(c, corner, i18n.T("调整模型列表大小"))
+		_, _, edgeDone := edge.DragEnded()
+		_, _, cornerDone := corner.DragEnded()
+		reset = reset || edge.DoubleClicked()
+		dy += delta
+		if reset {
+			p.OneBotModelListWidth, p.OneBotModelListHeight = 0, 0
+		} else {
+			if dx != 0 {
+				p.OneBotModelListWidth = max(modelListMinWidth, list.LayoutBounds().W+dx)
+				if p.OneBotModelListWidth >= bar.LayoutBounds().W {
+					p.OneBotModelListWidth = 0
+				}
+			}
+			if dy != 0 {
+				p.OneBotModelListHeight = min(maxH, max(minH, list.LayoutBounds().H+dy))
+			}
+		}
+		if reset || edgeDone || cornerDone || (!held && !dragging && (dx != 0 || dy != 0)) {
+			ob.host.savePrefs()
+		}
+		if w := p.OneBotModelListWidth; w > 0 {
+			w = max(modelListMinWidth, w)
+			list.WidthPercent(100).MaxWidth(w).AlignSelf(ui.Start)
+			edge.MaxWidth(w - oneBotCornerSize)
+		}
+	})
+	h := p.OneBotModelListHeight
+	if h <= 0 {
+		rows := min(count, max(9, int(windowH*0.6)/modelListRowHeight))
+		h = float32(rows*modelListRowHeight + 2*modelListInset)
+	}
+	list.Height(min(maxH, max(minH, h))).Shrink(0)
+}
+
 // Repeatedly squeezing a media-heavy canvas forces expensive GPU presentation
 // during every sidebar animation frame. Keep its viewport and switch once.
 func (ob *qaState) oneBotMotion() time.Duration {
