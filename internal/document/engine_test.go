@@ -355,6 +355,27 @@ func TestBackspaceUnstylesThenJoins(t *testing.T) {
 	}
 }
 
+func TestBackspaceAtHeadingRespectsStructuralBoundaries(t *testing.T) {
+	title := NewBlock("heading", "Title")
+	title.Level = 2
+	for _, prev := range []*Block{Table(1, 1), NewBlock("code", ""), NewBlock("code", "x")} {
+		e := blocks(prev, title)
+		e.FocusBlock(title.ID)
+		end := e.Caret - 1
+		if !e.Join(true) || e.Caret != end || e.CanUndo() {
+			t.Fatalf("backspace crossed into %s: %v at %d", prev.Kind, kinds(e), e.Caret)
+		}
+	}
+
+	fold := NewBlock("heading", "Fold")
+	fold.Level, fold.Folded = 2, true
+	e := blocks(fold, NewBlock("paragraph", ""), title)
+	e.FocusBlock(title.ID)
+	if !e.Join(true) || e.Caret != Len("Fold") || e.CanUndo() || len(e.Doc.Blocks) != 3 {
+		t.Fatalf("backspace entered or changed folded content: %v at %d", kinds(e), e.Caret)
+	}
+}
+
 func TestSelectionDeleteRemovesCoveredStructures(t *testing.T) {
 	e := blocks(NewBlock("paragraph", "Intro"), Table(2, 2), Columns(), NewBlock("paragraph", "After"))
 	end := Len(e.Doc.PlainText())

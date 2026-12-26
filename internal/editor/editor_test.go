@@ -702,6 +702,76 @@ func TestCalloutIconPicksColor(t *testing.T) {
 	}
 }
 
+func TestBackspaceBeforeHeadingKeepsVisibleTitle(t *testing.T) {
+	const src = "引言\n\n\n\n### **示例**\n"
+	e, tt := newTester(src)
+	focus(e, tt)
+	id := e.Doc.Blocks[len(e.Doc.Blocks)-1].ID
+	e.FocusBlock(id)
+	tt.Frame()
+	for _, want := range []string{"引言\n\n\n### **示例**\n", "引言\n\n### **示例**\n"} {
+		tt.Key(0, ui.KeyBackspace)
+		if got := ExportMarkdown(e.Doc); got != want {
+			t.Fatalf("after backspace: got %q, want %q", got, want)
+		}
+		leaf := e.LeafAt(e.Caret)
+		if leaf.Block.ID != id || leaf.Block.Level != 3 || e.Anchor != leaf.Start || e.Caret != leaf.Start {
+			t.Fatalf("heading or caret changed: %+v at %d:%d", leaf.Block, e.Anchor, e.Caret)
+		}
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if got := ExportMarkdown(e.Doc); got != src {
+		t.Fatalf("undo did not restore both blank lines: %q", got)
+	}
+}
+
+func TestBackspaceAtHeadingJoinsPreviousTextInOneStep(t *testing.T) {
+	for _, prefix := range []string{"", "## ", "- "} {
+		src := prefix + "上文😀\n\n### **示例**\n"
+		e, tt := newTester(src)
+		focus(e, tt)
+		prev := e.Doc.Blocks[0]
+		e.FocusBlock(e.Doc.Blocks[1].ID)
+		tt.Frame()
+		tt.Key(0, ui.KeyBackspace)
+		if got, want := ExportMarkdown(e.Doc), prefix+"上文😀**示例**\n"; got != want {
+			t.Fatalf("after joining: got %q, want %q", got, want)
+		}
+		at := document.Len("上文😀")
+		if e.Doc.Blocks[0].ID != prev.ID || e.Caret != at || e.Anchor != at {
+			t.Fatalf("previous block or join position changed: %s at %d:%d", e.Doc.Blocks[0].ID, e.Anchor, e.Caret)
+		}
+		tt.Key(ui.Cmd, ui.KeyZ)
+		if got := ExportMarkdown(e.Doc); got != src || e.Caret != at+1 {
+			t.Fatalf("undo did not restore title and caret: %q at %d", got, e.Caret)
+		}
+	}
+}
+
+func TestBackspaceAtFirstHeadingAfterEnter(t *testing.T) {
+	e, tt := newTester("# 示例\n")
+	focus(e, tt)
+	id := e.Doc.Blocks[0].ID
+	e.SetSelection(0, 0)
+	tt.Key(0, ui.KeyEnter)
+	if e.Text() != "\n示例" {
+		t.Fatalf("enter did not insert a blank line: %q", e.Text())
+	}
+	e.FocusBlock(id)
+	tt.Frame()
+	tt.Key(0, ui.KeyBackspace)
+	version := e.Version()
+	tt.Key(0, ui.KeyBackspace)
+	if e.Version() != version || e.Caret != 0 || e.Doc.Blocks[0].ID != id || ExportMarkdown(e.Doc) != "# 示例\n" {
+		t.Fatalf("backspace at document start changed title: %q at %d", ExportMarkdown(e.Doc), e.Caret)
+	}
+	tt.Key(ui.Cmd, ui.KeyZ)
+	if e.Text() != "\n示例" || e.Caret != 1 {
+		t.Fatalf("undo did not restore blank line and caret: %q at %d", e.Text(), e.Caret)
+	}
+}
+
 func TestBackspaceRemovesEmptiedTable(t *testing.T) {
 	e, tt := newTester("Intro\n\n| A | B |\n| --- | --- |\n| C | D |\n\nAfter")
 	focus(e, tt)

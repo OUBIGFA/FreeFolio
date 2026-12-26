@@ -144,6 +144,19 @@ func (e *Engine) Join(backward bool) bool {
 	if !backward && index+1 < len(leaves) {
 		there = &leaves[index+1]
 	}
+	headingStart := backward && here.Block.Kind == "heading"
+	if headingStart {
+		// The heading marker is not a caret stop. Never join into folded text.
+		if there == nil || e.ReadOnly {
+			return true
+		}
+		if by := e.HiddenBlocks()[there.Block.ID]; by != "" {
+			if visible, ok := e.LeafByID(by); ok {
+				e.step(&visible, true)
+			}
+			return true
+		}
+	}
 	owner := e.Doc.Blocks[max(0, e.topIndex(here.Owner))]
 	handled := true
 	e.Edit(func() {
@@ -153,7 +166,7 @@ func (e *Engine) Join(backward bool) bool {
 			e.removeTop(e.topIndex(owner.ID), backward)
 		case isRule(here.Block) || isMedia(here.Block) && here.Block.Text() == "":
 			e.removeLeaf(here, backward)
-		case backward && here.Block.Kind != "paragraph" && here.Block.Kind != "cell" && !isMedia(here.Block) && !(isVerbatim(here.Block) && here.Block.Text() != ""):
+		case backward && !headingStart && here.Block.Kind != "paragraph" && here.Block.Kind != "cell" && !isMedia(here.Block) && !(isVerbatim(here.Block) && here.Block.Text() != ""):
 			// Backspace at the start of a styled block outdents nested lists first
 			// and then drops the style to a paragraph, so the next Backspace joins
 			// it to the block above.
@@ -180,12 +193,20 @@ func (e *Engine) Join(backward bool) bool {
 			if !backward {
 				e.Anchor, e.Caret = here.End, here.End
 			}
-		case isMedia(there.Block) || isVerbatim(there.Block) && there.Block.Text() != "":
+		case isMedia(there.Block) || isVerbatim(there.Block) && (headingStart || there.Block.Text() != ""):
 			if here.Block.Text() == "" {
 				e.removeLeaf(here, backward)
 				return
 			}
 			e.step(there, backward)
+		case headingStart:
+			// Removing a blank line keeps the heading itself. Otherwise
+			// delete the separator and inherit the preceding block's format.
+			if there.Block.Kind == "paragraph" && there.Start == there.End {
+				e.removeLeaf(*there, false)
+			} else {
+				e.replace(there.End, here.Start, "")
+			}
 		default:
 			handled = false
 		}
