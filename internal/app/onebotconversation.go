@@ -38,6 +38,14 @@ func (ob *qaState) oneBotHeaderMenu(c *ui.Context) {
 				}
 			}
 		})
+		m.Submenu(i18n.T("OneBot 位置"), func(sub *ui.Menu) {
+			if sub.Item(i18n.T("左侧")).Radio(p.OneBotLeft).Chosen() {
+				ob.setOneBotLeft(true)
+			}
+			if sub.Item(i18n.T("右侧")).Radio(!p.OneBotLeft).Chosen() {
+				ob.setOneBotLeft(false)
+			}
+		})
 		if m.Item(i18n.T("自动跟随回答滚动")).Checked(!p.NoFollowAnswer).Chosen() {
 			p.NoFollowAnswer = !p.NoFollowAnswer
 			ob.host.savePrefs()

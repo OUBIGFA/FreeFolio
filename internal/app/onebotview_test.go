@@ -172,6 +172,53 @@ func TestOneBotCardMatchesEditorCardHeight(t *testing.T) {
 	}
 }
 
+func TestOneBotPositionFromHeader(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.prefs.OneBotWidth = 420
+	a.qa.open, a.qa.input = true, "unsent draft"
+	s := a.qa.qaSession(a.state.ActiveSpace().ID)
+	s.turns = []*qaTurn{{question: "Where?", answer: "Here"}}
+	settle(tt)
+	current := "右侧"
+	for _, next := range []string{"左侧", "右侧"} {
+		if err := tt.Click("OneBot 菜单"); err != nil {
+			t.Fatal(err)
+		}
+		row, ok := tt.Find("OneBot 位置")
+		if !ok {
+			t.Fatalf("missing position submenu: %v", tt.Menu())
+		}
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		settle(tt)
+		for _, label := range []string{"左侧", "右侧"} {
+			if item, ok := tt.AccessByRole(ui.RoleMenuItemRadio, label); !ok || item.Checked != (label == current) {
+				t.Fatalf("before switching to %s: %s = %+v", next, label, item)
+			}
+		}
+		if err := tt.Click(next); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		left := next == "左侧"
+		divider, ok := tt.Find("调整 OneBot 宽度")
+		menu, found := tt.Find("OneBot 菜单")
+		if !ok || !found || (menu.X < divider.X) != left || tt.Menu() != nil {
+			t.Fatalf("switch to %s: menu=%+v divider=%+v", next, menu, divider)
+		}
+		if a.qa.input != "unsent draft" || !tt.HasText("Here") || a.qa.shown != 420 {
+			t.Fatalf("switch to %s lost the draft, conversation or panel width", next)
+		}
+		saved, err := a.prefStore.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.OneBotLeft != left {
+			t.Fatalf("position %s was not saved", next)
+		}
+		current = next
+	}
+}
+
 func TestOneBotPositionCanBeLeftOrRight(t *testing.T) {
 	for _, left := range []bool{false, true} {
 		t.Run(map[bool]string{false: "right", true: "left"}[left], func(t *testing.T) {
