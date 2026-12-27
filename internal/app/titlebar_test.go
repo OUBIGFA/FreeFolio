@@ -237,11 +237,11 @@ func TestSidebarActionRowFitsAtEveryWidth(t *testing.T) {
 				a.prefs.Language = language
 				a.applyLanguage()
 				settle(tt)
-				start := float32(1240) - width
-				if left {
-					start = 0
+				bar, ok := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
+				if !ok {
+					t.Fatalf("width=%g left=%v: missing bottom utility bar", width, left)
 				}
-				last, center := start, float32(0)
+				last, center := bar.Bounds.X, float32(0)
 				// A narrow sidebar merges New Document and New Whiteboard
 				// into one "新建" menu button.
 				labels := []string{"后退", "前进", "重新载入", "搜索或打开文档", "新建便签", "新建文档", "新建白板", "排序方式"}
@@ -250,8 +250,9 @@ func TestSidebarActionRowFitsAtEveryWidth(t *testing.T) {
 				}
 				for _, label := range labels {
 					r, ok := tt.Find(i18n.T(label))
-					if !ok || r.W < 28 || r.H < 28 || r.X < last || r.X+r.W > start+width {
-						t.Fatalf("width=%g left=%v: %s is clipped or overlaps: %+v (previous right=%g)", width, left, label, r, last)
+					if !ok || r.W < 28 || r.H < 28 || r.X < last || r.X+r.W > bar.Bounds.X+bar.Bounds.W+0.5 ||
+						r.Y < bar.Bounds.Y || r.Y+r.H > bar.Bounds.Y+bar.Bounds.H+0.5 {
+						t.Fatalf("width=%g left=%v: %s is clipped or overlaps: %+v (previous right=%g bar=%+v)", width, left, label, r, last, bar.Bounds)
 					}
 					if center != 0 && math.Abs(float64(r.Y+r.H/2-center)) > 1 {
 						t.Fatalf("width=%g left=%v: %s is on another row: %+v", width, left, label, r)

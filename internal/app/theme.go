@@ -85,10 +85,20 @@ func editorCardBorder(t *ui.Theme) ui.Color {
 // strokeEditorCardBorder paints a crisp 1px inside-aligned hairline around a
 // document or OneBot card without insetting its inner layout coordinates.
 func strokeEditorCardBorder(el ui.Element, t *ui.Theme, radius float32) {
+	strokeEditorCardBorderFlush(el, t, radius, false)
+}
+
+// strokeEditorCardBorderFlush optionally pushes the bottom stroke 1px past the
+// clipped card edge so a card resting flush on the bottom bar shares that
+// bar's single 1px top divider instead of drawing a 2px double seam.
+func strokeEditorCardBorderFlush(el ui.Element, t *ui.Theme, radius float32, flushBottom bool) {
 	col := editorCardBorder(t)
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 1 || r.H <= 1 {
 			return
+		}
+		if flushBottom {
+			r.H++
 		}
 		// Painter.Stroke draws width DIPs inside r's snapped edge; pass r directly.
 		p.Stroke(r, col, radius, 1)

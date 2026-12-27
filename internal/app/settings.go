@@ -896,7 +896,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 	previewSheet := func() {
 		sheet := ui.Themed(c.Key("preview-paper"), paper).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Background(paper.Background).
 			Clip().Disabled(true).DimDisabled(false)
-		strokeEditorCardBorder(sheet, t, workspaceCardRadius)
+		previewFlushEditor := (bottomBar || !horizontal) && !(a.qa.open && a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotBottom)
+		strokeEditorCardBorderFlush(sheet, t, workspaceCardRadius, previewFlushEditor)
 		w := sheet.LayoutBounds().W
 		if w <= 0 {
 			w = 460
@@ -964,7 +965,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 					header()
 				}
 				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(pick(t, white, t.Surface)).Clip()
-				strokeOneBotCardBorder(chat, t, a.qa.oneBotPosition(), horizontal && !bottomBar)
+				previewFlushOneBot := (bottomBar || !horizontal) && (!a.qa.oneBotHorizontal() || a.qa.oneBotPosition() == oneBotBottom)
+				strokeOneBotCardBorder(chat, t, a.qa.oneBotPosition(), horizontal && !bottomBar, previewFlushOneBot)
 				chat.Children(func() {
 					if headInCard {
 						header()
@@ -1035,7 +1037,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		previewHorizBar := func(foot bool) {
 			strip := ui.Row(c.Key("preview-sidebar-bar")).Height(26).Shrink(0).Gap(6).AlignItems(ui.Center)
 			if foot {
-				strip.Margin(6, 8, 8, 8)
+				strip.Height(30).Padding(4, 8, 4, 8).BorderWidth(1, 0, 0, 0).BorderColor(paneDivider(t))
 			} else {
 				strip.Margin(0, 8, 6, 8)
 			}
@@ -1122,16 +1124,6 @@ func (a *App) appearancePreview(c *ui.Context) {
 						ui.Spacer(c)
 					}
 				})
-				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-					icon(iconBack)
-					icon(iconForward)
-					icon(iconReload)
-					ui.Row(c).Grow(1).MinWidth(0).Height(20).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).PaddingX(6).Gap(4).AlignItems(ui.Center).Children(func() {
-						ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
-						ui.Text(c, i18n.T("搜索")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-					})
-					previewSticky()
-				})
 				ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
 					for i, name := range []string{title + ".md", i18n.T("读书笔记"), i18n.T("旅行计划") + ".excalidraw"} {
 						row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(6).Gap(6).AlignItems(ui.Center)
@@ -1179,10 +1171,21 @@ func (a *App) appearancePreview(c *ui.Context) {
 			}
 			previewMain(0)
 		})
-		ui.Row(c.Key("preview-utility-bar")).Height(26).Shrink(0).Margin(6, 8, 8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Spacer(c)
+		ui.Row(c.Key("preview-utility-bar")).Height(30).Shrink(0).Padding(4, 8, 4, 8).Gap(6).AlignItems(ui.Center).
+			BorderWidth(1, 0, 0, 0).BorderColor(paneDivider(t)).Children(func() {
+			ui.Row(c.Key("preview-utility-left")).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
+				icon(iconBack)
+				icon(iconForward)
+				icon(iconReload)
+			})
 			previewSpaceDots(true)
 			ui.Row(c.Key("preview-utility-icons")).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() {
+				ui.Row(c).Width(64).Height(20).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).
+					PaddingX(6).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
+					ui.Text(c, i18n.T("搜索")).FontSize(10).TextColor(t.TextMuted).SingleLine()
+				})
+				previewSticky()
 				icon(iconCloudSync)
 				icon(settingsIcons["cloud"])
 				icon(iconFolderOpen)

@@ -276,25 +276,29 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		})
 		// Keep navigation, search and document actions on one row. Compact
 		// labels give the search room without moving either edge's controls.
-		newDocHere := sp != nil && !(a.spaceForm.open && a.spaceForm.id == "")
-		actions := ui.Row(c.Key("workspace-actions")).PaddingX(12).Gap(4).AlignItems(ui.Center)
-		tight := newDocHere && !sp.IsExternal() && sideW < 248
-		if tight {
-			// At 220 DIP the seven controls fit with 8 DIP on either side.
-			actions.PaddingX(8).Gap(0)
+		// Docked left and right sidebars move this row into the shared bottom
+		// bar (sidebarUtilityBar); floating sidebars keep it here.
+		if floating {
+			newDocHere := sp != nil && !(a.spaceForm.open && a.spaceForm.id == "")
+			actions := ui.Row(c.Key("workspace-actions")).PaddingX(12).Gap(4).AlignItems(ui.Center)
+			tight := newDocHere && !sp.IsExternal() && sideW < 248
+			if tight {
+				// At 220 DIP the seven controls fit with 8 DIP on either side.
+				actions.PaddingX(8).Gap(0)
+			}
+			actions.Children(func() {
+				if newDocHere {
+					ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
+				}
+				searchWidth, showNames := sidebarActionWidths(c, sideW, sp, newDocHere)
+				a.searchButton(c, searchWidth).Grow(1)
+				if newDocHere {
+					a.navigation.newStickyButton(c, 28)
+					a.newDocRow(c, sideW, showNames)
+					a.sortButton(c, sp)
+				}
+			})
 		}
-		actions.Children(func() {
-			if newDocHere {
-				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
-			}
-			searchWidth, showNames := sidebarActionWidths(c, sideW, sp, newDocHere)
-			a.searchButton(c, searchWidth).Grow(1)
-			if newDocHere {
-				a.navigation.newStickyButton(c, 28)
-				a.newDocRow(c, sideW, showNames)
-				a.sortButton(c, sp)
-			}
-		})
 		if sp == nil {
 			return
 		}

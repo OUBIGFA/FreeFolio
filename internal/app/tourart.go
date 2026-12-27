@@ -144,53 +144,64 @@ func (d *tourDraw) pointer(x, y, alpha float32) {
 // miniWindow paints a miniature FreeFolio workspace using the real neutral
 // stepped surfaces (sidebarSurface -> paneDivider -> optional noteListSurface
 // -> 5px breathing gap -> paper card) and returns the sidebar and page rects.
-func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (side, page ui.Rect) {
+func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (side, page, bar ui.Rect) {
 	tl := d.tl
 	d.p.Fill(win, tl.chrome, 10)
 	d.p.Clip(win, 10, func() {
 		if d.layout.sidebarEdge != "" {
 			barH := float32(18)
 			if d.layout.sidebarEdge == "bottom" {
-				page = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: win.H - barH - 24}
-				side = ui.Rect{X: win.X + 6, Y: win.Y + win.H - barH - 5, W: win.W - 12, H: barH}
+				bar = ui.Rect{X: win.X, Y: win.Y + win.H - barH, W: win.W, H: barH}
+				page = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: win.H - barH - 14}
+				side = ui.Rect{X: win.X + 6, Y: bar.Y + 2, W: win.W - 12, H: barH - 4}
+				d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: 1}, tl.divider, 0)
+				return
 			} else {
 				side = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: barH}
 				page = ui.Rect{X: win.X + 6, Y: side.Y + side.H + 5, W: win.W - 12, H: win.H - (side.Y + side.H - win.Y) - 11}
+				bar = side
 			}
 			d.p.Fill(side, tl.surface, 5)
 			d.p.Stroke(side, tl.border, 5, 1)
 			return
 		}
+		barH := float32(16)
+		if win.H < 100 {
+			barH = 14
+		}
+		bodyH := win.H - barH
 		noteW := float32(0)
 		if showNoteList {
 			noteW = 36
 		}
 		const gap = float32(6)
 		if d.layout.sidebarLeft {
-			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: win.H}
+			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
-			d.p.Fill(ui.Rect{X: side.X + side.W - 1, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+			d.p.Fill(ui.Rect{X: side.X + side.W - 1, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
 			if noteW > 0 {
-				note := ui.Rect{X: side.X + side.W, Y: win.Y, W: noteW, H: win.H}
+				note := ui.Rect{X: side.X + side.W, Y: win.Y, W: noteW, H: bodyH}
 				d.p.Fill(note, tl.noteList, 0)
-				d.p.Fill(ui.Rect{X: note.X + note.W - 1, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: note.X + note.W - 1, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
 			}
 			px := win.X + sideW + noteW + gap
-			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - gap, H: win.H - 20}
+			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - gap, H: bodyH - 14}
 		} else {
-			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: win.H}
+			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
-			d.p.Fill(ui.Rect{X: side.X, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+			d.p.Fill(ui.Rect{X: side.X, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
 			if noteW > 0 {
-				note := ui.Rect{X: side.X - noteW, Y: win.Y, W: noteW, H: win.H}
+				note := ui.Rect{X: side.X - noteW, Y: win.Y, W: noteW, H: bodyH}
 				d.p.Fill(note, tl.noteList, 0)
-				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: 1, H: win.H}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
 			}
-			page = ui.Rect{X: win.X + gap, Y: win.Y + 14, W: win.W - sideW - noteW - 2*gap, H: win.H - 20}
+			page = ui.Rect{X: win.X + gap, Y: win.Y + 14, W: win.W - sideW - noteW - 2*gap, H: bodyH - 14}
 		}
+		bar = ui.Rect{X: win.X, Y: win.Y + bodyH, W: win.W, H: barH}
+		d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: 1}, tl.divider, 0)
 	})
 	d.p.Stroke(win, tl.border, 10, 1)
-	return side, page
+	return side, page, bar
 }
 
 // welcome is the whole window, its parts lighting up in the order the
@@ -203,7 +214,7 @@ func (d *tourDraw) welcome() {
 		return thereAndBack(d.t, at, at+0.35, at+0.9, at+1.2)
 	}
 	lit := func(k float32, base float32) ui.Color { return tl.ink.Alpha(base).Mix(tl.accent, k) }
-	side, page := d.miniWindow(win, 76, d.layout.threeCol)
+	side, page, bar := d.miniWindow(win, 76, d.layout.threeCol)
 	if d.layout.sidebarEdge != "" {
 		k := glow(0)
 		for i := range 3 {
@@ -213,43 +224,47 @@ func (d *tourDraw) welcome() {
 			}
 			d.dot(side.X+side.W/2+float32(i-1)*14, side.Y+side.H/2, 3+0.8*k, c.Mix(tl.accent, k))
 		}
-		d.p.Fill(ui.Rect{X: side.X + 6, Y: side.Y + 4, W: 44, H: 10}, lit(glow(1), 0.14), 4)
-		d.p.Fill(ui.Rect{X: side.X + side.W - 46, Y: side.Y + 4, W: 26, H: 10}, tl.ink.Alpha(0.1), 4)
-		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + 4, W: 10, H: 10}, tl.ink)
+		d.p.Fill(ui.Rect{X: side.X + 6, Y: side.Y + (side.H-8)/2, W: 44, H: 8}, lit(glow(1), 0.14), 4)
+		d.p.Fill(ui.Rect{X: side.X + side.W - 46, Y: side.Y + (side.H-8)/2, W: 26, H: 8}, tl.ink.Alpha(0.1), 4)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + (side.H-10)/2, W: 10, H: 10}, tl.ink)
 	} else {
 		inX, inW := side.X+8, side.W-16
-		// Top search bar.
-		search := ui.Rect{X: inX, Y: side.Y + 12, W: inW - 14, H: 10}
-		d.p.Fill(search, tl.surface, 4)
-		d.p.Stroke(search, tl.border, 4, 1)
-		d.p.Icon(iconStickyPlus, ui.Rect{X: inX + inW - 10, Y: search.Y, W: 10, H: 10}, tl.ink)
 		// The favorites' tiles.
 		k := glow(1)
 		tileW := (inW - 4) / 2
 		for i := range 2 {
-			d.p.Fill(ui.Rect{X: inX + float32(i)*(tileW+4), Y: side.Y + 28, W: tileW, H: 15}, lit(k, 0.12), 4)
+			d.p.Fill(ui.Rect{X: inX + float32(i)*(tileW+4), Y: side.Y + 14, W: tileW, H: 16}, lit(k, 0.12), 4)
 		}
 		// The pinned rows, the line, the rest.
 		k = glow(2)
 		for i := range 2 {
-			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 49 + float32(i)*10, W: inW, H: 7}, lit(k, 0.14), 3)
+			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 37 + float32(i)*11, W: inW, H: 7}, lit(k, 0.14), 3)
 		}
-		d.p.Fill(ui.Rect{X: inX + 2, Y: side.Y + 72, W: inW - 4, H: 1}, tl.divider, 0)
+		d.p.Fill(ui.Rect{X: inX + 2, Y: side.Y + 62, W: inW - 4, H: 1}, tl.divider, 0)
 		for i := range 2 {
-			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 78 + float32(i)*10, W: inW * 0.78, H: 7}, tl.ink.Alpha(0.1), 3)
+			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 69 + float32(i)*11, W: inW * 0.78, H: 7}, tl.ink.Alpha(0.1), 3)
 		}
-		// The bordered space bar capsule at the foot.
+		// Shared bottom utility bar: left history dots, centered space capsule,
+		// right search field + sticky note icon.
+		for i := range 3 {
+			d.dot(bar.X+10+float32(i)*7, bar.Y+bar.H/2, 1.5, tl.ink.Alpha(0.28))
+		}
 		k = glow(0)
-		bar := ui.Rect{X: inX, Y: side.Y + side.H - 22, W: inW, H: 15}
-		d.p.Fill(bar, tl.surface, 5)
-		d.p.Stroke(bar, tl.border, 5, 1)
+		capsuleW := float32(52)
+		capsule := ui.Rect{X: bar.X + (bar.W-capsuleW)/2, Y: bar.Y + 2.5, W: capsuleW, H: bar.H - 4.5}
+		d.p.Fill(capsule, tl.surface, 4)
+		d.p.Stroke(capsule, tl.border, 4, 1)
 		for i := range 3 {
 			c := tl.ink.Alpha(0.24)
 			if i == 0 {
 				c = tl.accent
 			}
-			d.dot(bar.X+14+float32(i)*12, bar.Y+bar.H/2, 2.8+0.7*k, c.Mix(tl.accent, k))
+			d.dot(capsule.X+14+float32(i)*12, capsule.Y+capsule.H/2, 2.5+0.6*k, c.Mix(tl.accent, k))
 		}
+		search := ui.Rect{X: bar.X + bar.W - 56, Y: bar.Y + 3, W: 30, H: bar.H - 6}
+		d.p.Fill(search, tl.surface, 3.5)
+		d.p.Stroke(search, tl.border, 3.5, 1)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: bar.X + bar.W - 22, Y: bar.Y + (bar.H-9)/2, W: 9, H: 9}, tl.ink)
 	}
 	d.sheet(page, 6, 5)
 	// A bookmark/highlight accent in the page's writing.
@@ -264,13 +279,12 @@ func (d *tourDraw) spaces() {
 	k := thereAndBack(t, 1.25, 1.75, 3.7, 4.2)
 	tint := tl.accent.Mix(tl.alt, k)
 	win := d.centered(164, 82, -24)
-	side, page := d.miniWindow(win, 50, false)
+	side, page, barRect := d.miniWindow(win, 50, false)
 	if d.layout.sidebarEdge == "" {
 		d.dot(side.X+13, side.Y+14, 4, tint)
-		d.p.Fill(ui.Rect{X: side.X + 21, Y: side.Y + 12, W: 10, H: 4}, tl.ink.Alpha(0.32), 2)
-		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + 35, Y: side.Y + 9, W: 10, H: 10}, tl.ink)
+		d.p.Fill(ui.Rect{X: side.X + 21, Y: side.Y + 12, W: 18, H: 4}, tl.ink.Alpha(0.32), 2)
 		for i := range 3 {
-			row := ui.Rect{X: side.X + 6, Y: side.Y + 25 + float32(i)*13, W: side.W - 12, H: 9}
+			row := ui.Rect{X: side.X + 6, Y: side.Y + 24 + float32(i)*12, W: side.W - 12, H: 8}
 			if i == 0 {
 				d.p.Fill(row, tint.Alpha(0.16), 3)
 				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 2.5, W: row.W * 0.65, H: 4}, tint, 2)
@@ -278,9 +292,11 @@ func (d *tourDraw) spaces() {
 				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 2.5, W: row.W * 0.58, H: 4}, tl.ink.Alpha(0.22), 2)
 			}
 		}
+		d.dot(barRect.X+barRect.W/2, barRect.Y+barRect.H/2, 3.2, tint)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: barRect.X + barRect.W - 16, Y: barRect.Y + (barRect.H-9)/2, W: 9, H: 9}, tl.ink)
 	} else {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, tint)
-		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + 4, W: 10, H: 10}, tl.ink)
+		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + (side.H-10)/2, W: 10, H: 10}, tl.ink)
 	}
 	d.sheet(page, 6, 3)
 
@@ -365,12 +381,12 @@ func (d *tourDraw) theme() {
 	}
 
 	win := ui.Rect{X: pad.X + pad.W + 20, Y: pad.Y, W: 142, H: 112}
-	side, page := d.miniWindow(win, 46, false)
+	side, page, barRect := d.miniWindow(win, 46, false)
 	if d.layout.sidebarEdge == "" {
-		d.dot(side.X+12, side.Y+16, 4.5, col)
-		d.p.Fill(ui.Rect{X: side.X + 20, Y: side.Y + 14, W: 18, H: 4}, tl.ink.Alpha(0.35), 2)
+		d.dot(side.X+12, side.Y+14, 4.5, col)
+		d.p.Fill(ui.Rect{X: side.X + 20, Y: side.Y + 12, W: 18, H: 4}, tl.ink.Alpha(0.35), 2)
 		for i := range 4 {
-			row := ui.Rect{X: side.X + 6, Y: side.Y + 28 + float32(i)*14, W: side.W - 12, H: 10}
+			row := ui.Rect{X: side.X + 6, Y: side.Y + 24 + float32(i)*14, W: side.W - 12, H: 10}
 			if i == 0 {
 				d.p.Fill(row, col.Alpha(0.16), 3.5)
 				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 3, W: row.W - 10, H: 4}, col, 2)
@@ -378,7 +394,7 @@ func (d *tourDraw) theme() {
 				d.p.Fill(ui.Rect{X: row.X + 4, Y: row.Y + 3, W: (row.W - 10) * (0.85 - float32(i%2)*0.2), H: 4}, tl.ink.Alpha(0.22), 2)
 			}
 		}
-		d.dot(side.X+side.W/2, side.Y+side.H-12, 3.5, col)
+		d.dot(barRect.X+barRect.W/2, barRect.Y+barRect.H/2, 3.5, col)
 	} else {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, col)
 	}

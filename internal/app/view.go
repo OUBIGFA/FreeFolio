@@ -752,7 +752,8 @@ func (a *App) main(c *ui.Context, docked float32) {
 					a.toolbar(c, docked)
 				}
 				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Clip()
-				strokeEditorCardBorder(card, c.Theme(), workspaceCardRadius)
+				flushBottom := (bottomBar || utilityBar) && !(a.qa.shown > 0.5 && a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotBottom)
+				strokeEditorCardBorderFlush(card, c.Theme(), workspaceCardRadius, flushBottom)
 				w, _ := c.Size()
 				a.splitDropTarget(c, card)
 				a.tourMark("bookmarks", card)

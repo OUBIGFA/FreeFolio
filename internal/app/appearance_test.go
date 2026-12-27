@@ -87,10 +87,13 @@ func TestSidebarPositionAndSettingsExit(t *testing.T) {
 			t.Fatalf("exit failed: %v", err)
 		}
 		settle(tt)
-		search, ok := tt.Find("搜索或打开文档")
+		collapse, ok := tt.Find("收起侧边栏")
 		wantLeft := side == "左侧"
-		if !ok || (search.X < 600) != wantLeft {
-			t.Fatalf("sidebar on %s: search at %+v", side, search)
+		if !ok || (collapse.X < 600) != wantLeft {
+			t.Fatalf("sidebar on %s: collapse at %+v", side, collapse)
+		}
+		if search, ok := tt.Find("搜索或打开文档"); !ok || search.Y < 680 {
+			t.Fatalf("sidebar on %s: search not in bottom bar: %+v", side, search)
 		}
 		next, err := New(a.cfg)
 		if err != nil || next.prefs.SidebarLeft != wantLeft {

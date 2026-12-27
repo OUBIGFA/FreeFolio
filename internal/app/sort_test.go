@@ -152,12 +152,13 @@ func TestSidebarSortButtonSortsRoot(t *testing.T) {
 		t.Fatal("sidebar parts missing")
 	}
 	// All actions share a row above the tree, with navigation at the left.
+	// All actions share the bottom bar row, with navigation at the left.
 	if newDoc.X < search.X+search.W || newDoc.Y+newDoc.H <= search.Y || newDoc.Y >= search.Y+search.H {
 		t.Fatal("New Document sits right of the search", search, newDoc)
 	}
 	back, ok := tt.Find("后退")
-	if !ok || back.X+back.W > search.X || back.Y+back.H <= search.Y || back.Y >= search.Y+search.H || back.Y+back.H > tree.Y {
-		t.Fatal("back must sit left of the search, above the tree", back, search, tree)
+	if !ok || back.X+back.W > search.X || back.Y+back.H <= search.Y || back.Y >= search.Y+search.H || back.Y < tree.Y+tree.H {
+		t.Fatal("back must sit left of the search in the bottom bar", back, search, tree)
 	}
 	if err := tt.Click("排序方式"); err != nil {
 		t.Fatal(err)

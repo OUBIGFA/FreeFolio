@@ -123,7 +123,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 		} else {
 			if horizontal {
 				bottomPad := float32(12)
-				if top && ob.shown > 0.5 {
+				if (top && ob.shown > 0.5) || (!top && aboveBar) {
 					bottomPad = 0
 				}
 				qaCol.Padding(0, 12, bottomPad, 12)
@@ -215,7 +215,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(workspaceCardRadius).Background(fill)
-				strokeOneBotCardBorder(card, t, position, ob.host.sidebarBarVisible(false))
+				strokeOneBotCardBorder(card, t, position, ob.host.sidebarBarVisible(false), aboveBar && (!horizontal || !top))
 			}
 			if !ob.historyOpen {
 				fileOver := card.FileDragOver()

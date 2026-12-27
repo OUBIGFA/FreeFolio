@@ -331,10 +331,19 @@ func TestVerticalSidebarUtilityBar(t *testing.T) {
 					t.Fatalf("%q is duplicated or missing outside the shared bottom bar: count=%d", label, got)
 				}
 			}
+			for _, label := range []string{"后退", "前进", "重新载入", "搜索或打开文档", "新建便签", "排序方式"} {
+				if got := visibleCount(label); got != 1 {
+					t.Fatalf("%q is duplicated or missing outside the shared bottom bar: count=%d", label, got)
+				}
+				r, found := tt.Find(label)
+				if !found || r.Y < bar.Bounds.Y || r.Y+r.H > bar.Bounds.Y+bar.Bounds.H+0.5 {
+					t.Fatalf("%q did not move into the bottom bar: rect=%+v bar=%+v", label, r, bar.Bounds)
+				}
+			}
 			barCenterY := bar.Bounds.Y + bar.Bounds.H/2
 			prevRight := spaces.Bounds.X + spaces.Bounds.W
 			var settings ui.Rect
-			for _, label := range []string{"立即同步", "云端同步", "打开文件", "最近删除", "设置"} {
+			for _, label := range []string{"搜索或打开文档", "新建便签", "排序方式", "立即同步", "云端同步", "打开文件", "最近删除", "设置"} {
 				r, found := tt.Find(label)
 				if !found || r.X < prevRight || r.X+r.W > bar.Bounds.X+bar.Bounds.W+0.5 ||
 					r.Y < bar.Bounds.Y || r.Y+r.H > bar.Bounds.Y+bar.Bounds.H+0.5 {
@@ -348,8 +357,18 @@ func TestVerticalSidebarUtilityBar(t *testing.T) {
 					settings = r
 				}
 			}
-			if math.Abs(float64((bar.Bounds.X+bar.Bounds.W)-(settings.X+settings.W))) > 2 {
+			if math.Abs(float64((bar.Bounds.X+bar.Bounds.W-sidebarBarMargin)-(settings.X+settings.W))) > 2 {
 				t.Fatalf("settings icon is not pinned to the right edge of the bottom bar: settings=%+v bar=%+v", settings, bar.Bounds)
+			}
+			// The bottom bar must paint a visible 1px hairline border along its top edge.
+			img := tt.Image()
+			borderY := int(bar.Bounds.Y)
+			if img.RGBAAt(700, borderY) == img.RGBAAt(700, borderY+4) {
+				t.Fatalf("bottom bar top border missing at y=%d: border=%v fill=%v", borderY, img.RGBAAt(700, borderY), img.RGBAAt(700, borderY+4))
+			}
+			// The editor card must meet the bottom bar's 1px divider with zero gap and no double seam.
+			if got, paper := img.RGBAAt(700, borderY-1), img.RGBAAt(700, borderY-20); got != paper {
+				t.Fatalf("editor card does not sit flush on the bottom bar border at y=%d: above=%v paper=%v border=%v", borderY, got, paper, img.RGBAAt(700, borderY))
 			}
 			// Opening the new-space form must not reintroduce a duplicate space bar inside the sidebar.
 			a.newSpaceForm()
