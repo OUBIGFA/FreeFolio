@@ -292,6 +292,9 @@ func TestVerticalSidebarUtilityBar(t *testing.T) {
 	for _, left := range []bool{true, false} {
 		t.Run(map[bool]string{true: "left", false: "right"}[left], func(t *testing.T) {
 			a, tt := newTestApp(t)
+			for i := 2; i <= 5; i++ {
+				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+			}
 			a.prefs.SidebarLeft = left
 			tt.SetSize(1400, 850)
 			settle(tt)
@@ -299,13 +302,20 @@ func TestVerticalSidebarUtilityBar(t *testing.T) {
 			if !ok || bar.Bounds.Y < 780 {
 				t.Fatalf("utility bar is not at the window foot: %+v", bar.Bounds)
 			}
+			spaces, ok := tt.AccessByRole(ui.RoleGroup, "空间栏")
+			if !ok {
+				t.Fatal("missing centered bottom space bar")
+			}
+			if math.Abs(float64(spaces.Bounds.X+spaces.Bounds.W/2-700)) > 2 {
+				t.Fatalf("bottom space bar is not centered on the window: %+v", spaces.Bounds)
+			}
 			newSpace, ok := tt.Find("新建空间")
 			if !ok {
 				t.Fatal("missing bottom new-space action")
 			}
-			settings, ok := tt.Find("设置")
-			if !ok {
-				t.Fatal("missing bottom settings action")
+			if newSpace.X < spaces.Bounds.X || newSpace.X+newSpace.W > spaces.Bounds.X+spaces.Bounds.W ||
+				newSpace.Y < spaces.Bounds.Y || newSpace.Y+newSpace.H > spaces.Bounds.Y+spaces.Bounds.H {
+				t.Fatalf("new-space button %+v is not inside the bottom space bar %+v", newSpace, spaces.Bounds)
 			}
 			visibleCount := func(name string) int {
 				count := 0
@@ -316,25 +326,37 @@ func TestVerticalSidebarUtilityBar(t *testing.T) {
 				}
 				return count
 			}
-			if got := visibleCount("新建空间"); got != 1 {
-				t.Fatalf("new-space action is duplicated outside the shared bottom bar: count=%d", got)
+			for _, label := range []string{"空间栏", "新建空间", "立即同步", "云端同步", "打开文件", "最近删除", "设置"} {
+				if got := visibleCount(label); got != 1 {
+					t.Fatalf("%q is duplicated or missing outside the shared bottom bar: count=%d", label, got)
+				}
 			}
-			if got := visibleCount("设置"); got != 1 {
-				t.Fatalf("settings action is duplicated outside the shared bottom bar: count=%d", got)
+			barCenterY := bar.Bounds.Y + bar.Bounds.H/2
+			prevRight := spaces.Bounds.X + spaces.Bounds.W
+			var settings ui.Rect
+			for _, label := range []string{"立即同步", "云端同步", "打开文件", "最近删除", "设置"} {
+				r, found := tt.Find(label)
+				if !found || r.X < prevRight || r.X+r.W > bar.Bounds.X+bar.Bounds.W+0.5 ||
+					r.Y < bar.Bounds.Y || r.Y+r.H > bar.Bounds.Y+bar.Bounds.H+0.5 {
+					t.Fatalf("%q escaped right utility group: %+v (bar=%+v prevRight=%g)", label, r, bar.Bounds, prevRight)
+				}
+				if math.Abs(float64(r.Y+r.H/2-barCenterY)) > 1.5 {
+					t.Fatalf("%q is not vertically centered in the bottom bar: %+v bar=%+v", label, r, bar.Bounds)
+				}
+				prevRight = r.X + r.W
+				if label == "设置" {
+					settings = r
+				}
 			}
-			if math.Abs(float64(newSpace.Y+newSpace.H/2-settings.Y-settings.H/2)) > 1 {
-				t.Fatalf("bottom actions are not on one row: new=%+v settings=%+v", newSpace, settings)
+			if math.Abs(float64((bar.Bounds.X+bar.Bounds.W)-(settings.X+settings.W))) > 2 {
+				t.Fatalf("settings icon is not pinned to the right edge of the bottom bar: settings=%+v bar=%+v", settings, bar.Bounds)
 			}
-			groupLeft := min(newSpace.X, settings.X)
-			groupRight := max(newSpace.X+newSpace.W, settings.X+settings.W)
-			center := (groupLeft + groupRight) / 2
-			if math.Abs(float64(center-700)) > 2 {
-				t.Fatalf("bottom actions are not centered: new=%+v settings=%+v center=%g", newSpace, settings, center)
+			// Opening the new-space form must not reintroduce a duplicate space bar inside the sidebar.
+			a.newSpaceForm()
+			settle(tt)
+			if got := visibleCount("空间栏"); got != 1 {
+				t.Fatalf("drafting a space duplicated the space bar: count=%d", got)
 			}
-			if newSpace.X < bar.Bounds.X || settings.X+settings.W > bar.Bounds.X+bar.Bounds.W {
-				t.Fatalf("bottom actions escape the shared bar: bar=%+v new=%+v settings=%+v", bar.Bounds, newSpace, settings)
-			}
-			_ = a
 		})
 	}
 }

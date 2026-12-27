@@ -96,7 +96,9 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			bar.Right = max(0, bar.Right-docked)
 		}
 		flat := ob.host.fileLocations() != nil
+		brandHere := ob.host.brandInLeftOneBot()
 		underBar := !horizontal && !flat && ob.host.sidebarBarVisible(false)
+		headInCard := underBar || brandHere
 		aboveBar := !flat && (ob.host.sidebarBarVisible(true) || ob.host.sidebarUtilityBarVisible())
 		fill := pick(t, white, t.Surface)
 		qaCol := ui.Column(c.Key("qa")).MinWidth(0).MinHeight(0)
@@ -149,7 +151,11 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			s := ob.qaSession(sp.ID)
 			name := ob.oneBotSpaceName(sp)
 			drawHead := func() {
-				head := ui.Row(c.Key("qa-head")).Height(ob.oneBotHeadHeight(c)).Gap(8).AlignItems(ui.Center)
+				headH := ob.oneBotHeadHeight(c)
+				if headInCard {
+					headH = fileQAHeadHeight
+				}
+				head := ui.Row(c.Key("qa-head")).Height(headH).Gap(8).AlignItems(ui.Center)
 				switch {
 				case flat:
 					if horizontal {
@@ -160,7 +166,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 						head.Padding(0, 12, 0, 20)
 					}
 					head.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
-				case underBar:
+				case headInCard:
 					head.Padding(0, 12, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
 				case horizontal:
 					head.Padding(0, 12, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
@@ -198,7 +204,12 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 					}
 				})
 			}
-			if !underBar {
+			if brandHere {
+				ui.Row(c.Key("qa-windowbar")).Height(ob.oneBotHeadHeight(c)).Padding(0, 12, 0, bar.Left+12).
+					AlignItems(ui.Center).DragWindow().Children(func() {
+					brand(c, "", true)
+				})
+			} else if !headInCard {
 				drawHead()
 			}
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
@@ -233,7 +244,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				ob.dropHover = false
 			}
 			card.Children(func() {
-				if underBar {
+				if headInCard {
 					drawHead()
 				}
 				if ob.historyOpen {

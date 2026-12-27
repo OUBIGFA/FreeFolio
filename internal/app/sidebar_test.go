@@ -136,7 +136,11 @@ func TestSidebarWidthAndPinning(t *testing.T) {
 	a, tt := newTestApp(t)
 	back, ok := tt.Find("新建空间")
 	settings, settingsOK := tt.Find("设置")
-	if !ok || !settingsOK || back.Y < 700 || settings.Y != back.Y || a.sidebarHidden {
+	deltaY := (back.Y + back.H/2) - (settings.Y + settings.H/2)
+	if deltaY < 0 {
+		deltaY = -deltaY
+	}
+	if !ok || !settingsOK || back.Y < 700 || deltaY > 1.5 || a.sidebarHidden {
 		t.Fatalf("default bottom actions: new=%+v settings=%+v hidden=%v", back, settings, a.sidebarHidden)
 	}
 	tt.Click("收起侧边栏")
@@ -248,8 +252,8 @@ func TestSpaceBarOverflowAndKeyboard(t *testing.T) {
 		t.Fatalf("新建空间 left the window-foot bar: %+v", newSpace)
 	}
 	trash, ok := tt.Find("最近删除")
-	if !ok || trash.X < 640-sidebarWidth || trash.X+trash.W > 640 {
-		t.Fatalf("最近删除 overflowed the sidebar: %+v", trash)
+	if !ok || trash.Y < 360 || trash.X < 0 || trash.X+trash.W > 640 {
+		t.Fatalf("最近删除 left the window-foot bar: %+v", trash)
 	}
 	if err := tt.Click("切换到 Personal"); err != nil {
 		t.Fatal(err)
@@ -278,7 +282,7 @@ func TestSpaceBarAllSpacesMenuOnOverflow(t *testing.T) {
 	a.narrowShown = true
 	settle(tt)
 	r, ok := tt.Find("全部空间")
-	if !ok || r.X < 640-sidebarWidth || r.X+r.W > 640 {
+	if !ok || r.Y < 360 || r.X < 0 || r.X+r.W > 640 {
 		t.Fatalf("all-spaces picker missing or overflowed: found=%v rect=%+v", ok, r)
 	}
 	if err := tt.Click("全部空间"); err != nil {
@@ -308,28 +312,29 @@ func TestSpaceBarNormalModeHidesPickerWhenAllSpacesFit(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.SetSize(1600, 850)
-	for i := 2; i <= 8; i++ {
+	for i := 2; i <= 12; i++ {
 		a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
 	}
-	// Default 260px sidebar cannot fit 8 spaces, so the overflow menu appears.
-	settle(tt)
-	if _, ok := tt.Find("全部空间"); !ok {
-		t.Fatal("expected overflow menu when 8 spaces do not fit in default sidebar")
-	}
-	// Widening the sidebar enough for all 8 spaces removes the overflow menu.
-	a.prefs.SidebarWidth = 420
+	// At 1600px the bottom space bar fits all 12 spaces without an overflow menu.
 	settle(tt)
 	if _, ok := tt.Find("全部空间"); ok {
-		t.Fatal("overflow menu should hide when widened sidebar fits all 8 spaces")
+		t.Fatal("overflow menu should hide when bottom space bar fits all 12 spaces")
 	}
-	if _, ok := tt.Find("切换到 Space 8"); !ok {
-		t.Fatal("Space 8 icon should be directly visible when sidebar is wide enough")
+	if _, ok := tt.Find("切换到 Space 12"); !ok {
+		t.Fatal("Space 12 icon should be directly visible when window is wide enough")
 	}
-	// Narrowing back restores the overflow menu.
-	a.prefs.SidebarWidth = 260
+	// Narrowing the window forces the bottom space bar into overflow.
+	tt.SetSize(640, 850)
+	a.narrowShown = true
 	settle(tt)
 	if _, ok := tt.Find("全部空间"); !ok {
-		t.Fatal("overflow menu did not return when sidebar narrowed")
+		t.Fatal("expected overflow menu when 12 spaces do not fit in narrow bottom bar")
+	}
+	// Widening back hides the overflow menu again.
+	tt.SetSize(1600, 850)
+	settle(tt)
+	if _, ok := tt.Find("全部空间"); ok {
+		t.Fatal("overflow menu did not hide when window widened again")
 	}
 }
 

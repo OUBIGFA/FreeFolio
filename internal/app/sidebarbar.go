@@ -47,17 +47,26 @@ type barFileLayout struct {
 // lists drop down from it.
 func (a *App) sidebarHorizontal() bool { return a.prefs.SidebarEdge != "" }
 
-// sidebarUtilityBarVisible keeps the two global sidebar actions available at
-// the window foot when the main sidebar is docked on the left or right.
+// sidebarUtilityBarVisible keeps the space switcher and global utility icons
+// pinned at the window foot when the main sidebar is docked on the left or
+// right.
 func (a *App) sidebarUtilityBarVisible() bool {
 	return !a.sidebarHorizontal() && !a.folded() && !a.trashView.open && !a.focus
 }
 
-// brandOnRightSidebar moves the brand to the outer edge only when a left
-// OneBot panel would otherwise push it into the editor toolbar.
-func (a *App) brandOnRightSidebar() bool {
-	return !a.sidebarHorizontal() && !a.prefs.SidebarLeft && !a.trashView.open &&
-		a.qa.shown > 0.5 && a.qa.oneBotPosition() == oneBotLeft
+// brandInLeftOneBot reports whether a left-docked OneBot panel occupies the
+// window's top-left corner and therefore owns the top-left brand row.
+func (a *App) brandInLeftOneBot() bool {
+	if a.files != nil || a.focus || a.sidebarBarVisible(false) {
+		return false
+	}
+	if a.spaceForm.open && a.spaceForm.id == "" {
+		return false
+	}
+	if a.qa.shown <= 0.5 || a.qa.oneBotHorizontal() || a.qa.oneBotPosition() != oneBotLeft {
+		return false
+	}
+	return !(!a.sidebarHorizontal() && a.prefs.SidebarLeft && !a.folded())
 }
 
 // sidebarBarFrame is the shared shell for the top, bottom, and reduced footer
@@ -74,32 +83,130 @@ func (a *App) sidebarBarFrame(c *ui.Context, bottom bool, key string) ui.Element
 	return bar
 }
 
-// sidebarUtilityBar is the reduced bottom variant used by left and right
-// sidebars. It intentionally keeps only the two requested global actions.
+// barSpaceBarWidth returns the width of barSpaceBar for spaceCount spaces,
+// clamped to spaceMaxW when spaceMaxW is positive.
+func barSpaceBarWidth(spaceCount int, spaceMaxW float32) float32 {
+	// Matches spaceBarView(inBar=true): padL(5)+padR(5)+border(2)+gap(6)+add(30)=48.
+	const barSpaceBaseW = float32(48)
+	spacesW := max(30, float32(spaceCount)*30+float32(max(0, spaceCount-1))*6) + barSpaceBaseW
+	if spaceMaxW > 0 && spacesW > spaceMaxW {
+		spacesW = spaceMaxW
+	}
+	return spacesW
+}
+
+// sidebarBarUtilityIcons renders the five shared trailing actions used by
+// both the horizontal sidebar bar and the vertical-mode bottom bar.
+func (a *App) sidebarBarUtilityIcons(c *ui.Context) {
+	a.cloud.sidebarCloudActions(c)
+	if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
+		a.chooseExternalFiles()
+	}
+	if a.trashView.footButton(c).Size(28, 28).Shrink(0).Clicked() {
+		a.trashView.toggle()
+	}
+	if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28).Shrink(0).Clicked() {
+		a.openSettings(tabGeneral)
+	}
+}
+
+func trackBarGroupWidth(c *ui.Context, el ui.Element, dst *float32) {
+	el.Draw(func(_ *ui.Painter, now ui.Rect) {
+		if now.W > 0 && math.Abs(float64(now.W-*dst)) > 0.5 {
+			*dst = now.W
+			c.AnimationFrame()
+		}
+	})
+}
+
+// sidebarUtilityBar is the bottom window bar used by left and right sidebars:
+// optional word count at the left, the full space switcher (with +) centered
+// across the window, and the five global utility icons pinned to the right.
 func (a *App) sidebarUtilityBar(c *ui.Context) {
 	if !a.sidebarUtilityBarVisible() {
 		return
 	}
 	bar := a.sidebarBarFrame(c, true, "sidebar-utility-bar")
+	width := bar.Bounds().W
+	if width <= 0 {
+		winW, _ := c.Size()
+		width = max(0, winW-2*sidebarBarMargin)
+	}
+	drafting := a.spaceForm.open && a.spaceForm.id == ""
+	rightW := a.utilityRightW
+	if rightW <= 0 {
+		rightW = 5*28 + 4*4
+	}
+	showWord := hasWordCount(a.doc)
+	wordMaxW := float32(0)
+	if showWord && width > 0 {
+		wordMaxW = min(220, max(0, width-rightW-120))
+		if wordMaxW < 52 {
+			showWord = false
+		}
+	}
+	leftW := float32(0)
+	if showWord {
+		leftW = a.utilityLeftW
+		if leftW <= 0 {
+			leftW = min(wordMaxW, 88)
+		}
+	} else {
+		a.utilityLeftW = 0
+	}
+	const barOverhead = float32(24)
+	spaceMaxW := float32(0)
+	if width > 0 {
+		spaceMaxW = max(84, width-leftW-rightW-barOverhead)
+	}
+	spaceCount := len(a.state.Spaces)
+	if drafting {
+		spaceCount++
+	}
+	spacesW := barSpaceBarWidth(spaceCount, spaceMaxW)
+	spaceMarginLeft := float32(0)
+	if width > 0 {
+		minLeft := float32(0)
+		if showWord {
+			minLeft = leftW + 8
+		}
+		maxLeft := max(minLeft, width-rightW-8-spacesW)
+		desiredLeft := max(minLeft, min(maxLeft, width/2-spacesW/2))
+		if showWord {
+			// bar.Gap(4) already sits between leftGroup and spaces.
+			spaceMarginLeft = max(0, desiredLeft-leftW-4)
+		} else {
+			spaceMarginLeft = max(0, desiredLeft)
+		}
+	}
+
+	var leftGroup, rightGroup ui.Element
 	bar.Children(func() {
-		actions := ui.Row(c.Key("sidebar-utility-actions")).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(4)
-		actions.Children(func() {
-			newSpace := shellAction(c, "new-space", iconPlus, i18n.T("新建空间")).
-				Tooltip(i18n.T("新建空间；也可把文件夹拖到这里"))
-			if newSpace.FileDragOver() {
-				newSpace.Background(c.Theme().Accent.Alpha(0.16)).TextColor(c.Theme().Accent)
-			}
-			if dirs := newSpace.DroppedFiles(); len(dirs) > 0 {
-				a.spacesFromFolders(dirs)
-			} else if newSpace.Clicked() {
-				a.newSpaceForm()
-			}
-			settings := shellAction(c, "utility-settings", settingsIcons["settings"], i18n.T("设置")).
-				Tooltip(a.withKey(i18n.T("设置"), "settings"))
-			if settings.Clicked() {
-				a.openSettings(tabGeneral)
-			}
+		if showWord {
+			leftGroup = ui.Row(c.Key("utility-left-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+			leftGroup.Children(func() {
+				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
+			})
+		}
+		spaces := a.barSpaceBar(c, spaceMaxW, true)
+		if spaceMarginLeft > 0 {
+			spaces.Margin(0, 0, 0, spaceMarginLeft)
+		}
+		ui.Spacer(c).MinWidth(8)
+		rightGroup = ui.Row(c.Key("utility-right-group")).Gap(4).AlignItems(ui.Center).Shrink(0)
+		rightGroup.Children(func() {
+			a.sidebarBarUtilityIcons(c)
 		})
+	})
+	if showWord {
+		trackBarGroupWidth(c, leftGroup, &a.utilityLeftW)
+	}
+	trackBarGroupWidth(c, rightGroup, &a.utilityRightW)
+	beforeBarW := bar.Bounds().W
+	bar.Draw(func(_ *ui.Painter, now ui.Rect) {
+		if now.W > 0 && math.Abs(float64(now.W-beforeBarW)) > 0.5 {
+			c.AnimationFrame()
+		}
 	})
 }
 
@@ -220,12 +327,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	if drafting {
 		spaceCount++
 	}
-	// Matches spaceBarView(inBar=true): padL(5)+padR(5)+border(2)+gap(6)+add(30)=48.
-	const barSpaceBaseW = float32(48)
-	spacesW := max(30, float32(spaceCount)*30+float32(max(0, spaceCount-1))*6) + barSpaceBaseW
-	if spaceMaxW > 0 && spacesW > spaceMaxW {
-		spacesW = spaceMaxW
-	}
+	spacesW := barSpaceBarWidth(spaceCount, spaceMaxW)
 	leftSlot := float32(0)
 	fileMaxW := float32(0)
 	if width > 0 {
@@ -304,28 +406,11 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 				a.newDocRow(c, sideW, showNames)
 				a.sortButton(c, sp)
 			}
-			a.cloud.sidebarCloudActions(c)
-			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
-				a.chooseExternalFiles()
-			}
-			if a.trashView.footButton(c).Size(28, 28).Shrink(0).Clicked() {
-				a.trashView.toggle()
-			}
-			if iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28).Shrink(0).Clicked() {
-				a.openSettings(tabGeneral)
-			}
+			a.sidebarBarUtilityIcons(c)
 		})
 	})
-	trackWidth := func(el ui.Element, dst *float32) {
-		el.Draw(func(_ *ui.Painter, now ui.Rect) {
-			if now.W > 0 && math.Abs(float64(now.W-*dst)) > 0.5 {
-				*dst = now.W
-				c.AnimationFrame()
-			}
-		})
-	}
-	trackWidth(leftGroup, &a.barLeftW)
-	trackWidth(rightGroup, &a.barRightW)
+	trackBarGroupWidth(c, leftGroup, &a.barLeftW)
+	trackBarGroupWidth(c, rightGroup, &a.barRightW)
 	beforeBarW := bar.Bounds().W
 	bar.Draw(func(_ *ui.Painter, now ui.Rect) {
 		if now.W > 0 && math.Abs(float64(now.W-beforeBarW)) > 0.5 {

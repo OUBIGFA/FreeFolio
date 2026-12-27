@@ -975,7 +975,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		toolbar.Clip()
 	}
 	leading := func() {
-		if ((!a.prefs.SidebarLeft && !a.brandOnRightSidebar()) || a.sidebarHorizontal() || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
+		if (!a.prefs.SidebarLeft || a.sidebarHorizontal() || a.folded()) && !a.brandInLeftOneBot() && !(a.folded() && toolbar.LayoutBounds().W < 680) {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		}
 		// Folded away, the bar across the window comes back from here.

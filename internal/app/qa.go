@@ -77,6 +77,7 @@ type oneBotHost interface {
 	fileLocations() *space.Space
 	sidebarBarVisible(foot bool) bool
 	sidebarUtilityBarVisible() bool
+	brandInLeftOneBot() bool
 	filePicker() func(done func(paths []string))
 	isDocOf(d dragged) bool
 	notify(format string, args ...any)

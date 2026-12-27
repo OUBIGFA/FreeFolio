@@ -40,7 +40,9 @@ func (a *App) splitView(c *ui.Context) {
 		}
 		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, right, 0, left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			if a.sidebarHorizontal() {
-				ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
+				if !a.brandInLeftOneBot() {
+					ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
+				}
 				label := i18n.T("展开侧边栏")
 				if iconButton(c, "expand-sidebar", a.sidebarIcon(true), label, a.withKey(label, "sidebar"), false).Shrink(0).Clicked() {
 					a.toggleSidebar()
@@ -49,6 +51,10 @@ func (a *App) splitView(c *ui.Context) {
 			}
 			ui.Spacer(c)
 			a.moreMenu(c)
+		})
+	} else if (!a.prefs.SidebarLeft || a.sidebarHorizontal()) && !a.brandInLeftOneBot() {
+		ui.Row(c.Key("split-window-bar")).Height(max(mainBarHeight, bar.Height)).Padding(0, 0, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
+			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		})
 	} else {
 		// Left controls sit above the sidebar. Right controls need a full

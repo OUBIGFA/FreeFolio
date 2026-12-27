@@ -412,7 +412,7 @@ func TestSidebarBrandSnapshot(t *testing.T) {
 	}
 }
 
-func TestBrandStaysAtOuterEdgeWithLeftOneBot(t *testing.T) {
+func TestBrandStaysAtTopLeftWithLeftOneBot(t *testing.T) {
 	dir := os.Getenv("FREEFOLIO_SNAPSHOT")
 	if dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -439,19 +439,15 @@ func TestBrandStaysAtOuterEdgeWithLeftOneBot(t *testing.T) {
 						settle(tt)
 						logo, ok := tt.Find("FreeFolio")
 						if !ok {
-							t.Fatal("missing brand beside the right sidebar")
+							t.Fatal("missing brand at window top-left")
 						}
-						rightMargin := float32(1400) - (logo.X + logo.W)
-						inCaptionBand := profile.bar.Right > 0 && logo.Y < profile.bar.Height
-						if logo.X < 1400-width || logo.X+logo.W > 1400 ||
-							inCaptionBand && (rightMargin < profile.bar.Right || rightMargin > profile.bar.Right+12.5) ||
-							!inCaptionBand && rightMargin > 12.5 {
-							t.Fatalf("brand %+v is not at the right window edge (margin %g)", logo, rightMargin)
+						if logo.X < profile.bar.Left || logo.X > profile.bar.Left+64 || logo.Y < 0 || logo.Y+logo.H > mainBarHeight {
+							t.Fatalf("brand %+v is not at the window top-left (bar=%+v)", logo, profile.bar)
 						}
-						if inCaptionBand && logo.X+logo.W > 1400-profile.bar.Right {
-							t.Fatalf("brand %+v overlaps the right caption buttons in %+v", logo, profile.bar)
+						if logo.X+logo.W > 1400-width {
+							t.Fatalf("brand %+v moved into the right sidebar (sidebar starts at %g)", logo, 1400-width)
 						}
-						for _, label := range []string{"收起侧边栏", "侧边栏位置"} {
+						for _, label := range []string{"收起侧边栏", "侧边栏位置", "OneBot 菜单", "关闭 OneBot"} {
 							control, found := tt.Find(label)
 							if found && logo.X < control.X+control.W && control.X < logo.X+logo.W &&
 								logo.Y < control.Y+control.H && control.Y < logo.Y+logo.H {
@@ -475,6 +471,14 @@ func TestBrandStaysAtOuterEdgeWithLeftOneBot(t *testing.T) {
 			})
 		}
 	}
+	// Right sidebar in split mode without OneBot also keeps a single brand at window top-left.
+	a, tt := titleBarTestApp(t, "split", 1400, windowsTitleBar)
+	a.prefs.SidebarLeft = false
+	settle(tt)
+	logo, ok := tt.Find("FreeFolio")
+	if !ok || logo.X < 0 || logo.X > 64 || logo.Y < 0 || logo.Y+logo.H > mainBarHeight {
+		t.Fatalf("split right-sidebar brand %+v is not at window top-left", logo)
+	}
 }
 
 // Keep a three-digit count for the narrow footer without depending on the welcome note.
@@ -495,60 +499,44 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 				a.doc.ed.SetGoal(500)
 				a.doc.ed.SetSelection(0, 7)
 				settle(tt)
-				start := float32(1240) - width
-				if left {
-					start = 0
-				}
 				wordLabel := fmt.Sprintf(i18n.T("已选 %d / %d 字"), 1, 148)
-				compact := width < 300
 				utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
-				var wordRect ui.Rect
+				spaces, spacesOK := tt.AccessByRole(ui.RoleGroup, i18n.T("空间栏"))
+				if !utilityOK || !spacesOK {
+					t.Fatalf("width=%g left=%v lang=%s: missing bottom bar (%v) or space bar (%v)", width, left, language, utilityOK, spacesOK)
+				}
 				wordRect, wordFound := tt.Find(wordLabel)
-				if !compact && !wordFound {
+				if !wordFound {
 					t.Fatalf("width=%g left=%v lang=%s: missing word button %q", width, left, language, wordLabel)
 				}
-				if wordFound {
-					if !utilityOK || wordRect.Y+wordRect.H > utility.Bounds.Y || wordRect.X < start || wordRect.X+wordRect.W > start+width {
-						t.Fatalf("width=%g left=%v lang=%s: word button %+v utility=%+v outside sidebar footer [%g..%g]", width, left, language, wordRect, utility.Bounds, start, start+width)
-					}
+				if wordRect.Y < utility.Bounds.Y || wordRect.Y+wordRect.H > utility.Bounds.Y+utility.Bounds.H+0.5 ||
+					wordRect.X < utility.Bounds.X || wordRect.X+wordRect.W > spaces.Bounds.X {
+					t.Fatalf("width=%g left=%v lang=%s: word button %+v outside bottom bar left [%+v] before spaces %+v", width, left, language, wordRect, utility.Bounds, spaces.Bounds)
 				}
-				labels := []string{"立即同步", "云端同步", "最近删除", "设置"}
-				if !compact {
-					labels = []string{"立即同步", "云端同步", "打开文件", "最近删除"}
-				} else {
-					labels = []string{"立即同步", "云端同步", "最近删除"}
-				}
-				last := start
-				if wordFound {
-					last = wordRect.X + wordRect.W
-				}
-				var center float32
-				for _, label := range labels {
+				last := spaces.Bounds.X + spaces.Bounds.W
+				center := wordRect.Y + wordRect.H/2
+				for _, label := range []string{"立即同步", "云端同步", "打开文件", "最近删除", "设置"} {
 					r, found := tt.Find(i18n.T(label))
-					if !found || r.W < 26 || r.H < 26 || r.X < last || r.X+r.W > start+width {
-						t.Fatalf("width=%g left=%v lang=%s: %s out of bounds: %+v (prevRight=%g)", width, left, language, label, r, last)
-					}
-					if wordFound && wordRect.X+wordRect.W > r.X {
-						t.Fatalf("width=%g left=%v lang=%s: word button %+v overlaps %s %+v", width, left, language, wordRect, label, r)
+					if !found || r.W < 26 || r.H < 26 || r.X < last || r.X+r.W > utility.Bounds.X+utility.Bounds.W+0.5 {
+						t.Fatalf("width=%g left=%v lang=%s: %s out of bounds: %+v (prevRight=%g bar=%+v)", width, left, language, label, r, last, utility.Bounds)
 					}
 					last = r.X + r.W
-					if center != 0 && math.Abs(float64(r.Y+r.H/2-center)) > 2 {
+					if math.Abs(float64(r.Y+r.H/2-center)) > 2 {
 						t.Fatalf("width=%g left=%v lang=%s: %s misaligned vertically: %+v", width, left, language, label, r)
 					}
-					center = r.Y + r.H/2
 				}
 			}
 		}
 	}
 
-	// Custom word goal popover opens above the sidebar footer button inside the window.
+	// Custom word goal popover opens above the bottom bar word button inside the window.
 	a, tt := titleBarTestApp(t, "normal", 1240, windowsTitleBar)
 	setWordCountFixture(a)
 	settle(tt)
 	wordBefore, ok := tt.Find("148 字")
 	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
-	if !ok || !utilityOK || wordBefore.Y+wordBefore.H > utility.Bounds.Y {
-		t.Fatalf("expected sidebar word count, got %+v ok=%v", wordBefore, ok)
+	if !ok || !utilityOK || wordBefore.Y < utility.Bounds.Y || wordBefore.Y+wordBefore.H > utility.Bounds.Y+utility.Bounds.H+0.5 {
+		t.Fatalf("expected bottom bar word count, got %+v ok=%v bar=%+v", wordBefore, ok, utility.Bounds)
 	}
 	if err := tt.Click("148 字"); err != nil {
 		t.Fatal(err)

@@ -186,7 +186,7 @@ func TestSettingsSnapshot(t *testing.T) {
 }
 
 // The format menu sits in the toolbar beside the address, while the word count
-// sits in the sidebar settings footer, and both leave in Markdown source mode.
+// sits at the left end of the bottom utility bar, and both leave in Markdown source mode.
 func TestToolbarCorner(t *testing.T) {
 	a, tt := newTestApp(t)
 	setWordCountFixture(a)
@@ -200,8 +200,8 @@ func TestToolbarCorner(t *testing.T) {
 	}
 	word, ok := tt.Find("148 字")
 	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, "侧边栏工具栏")
-	if !ok || !utilityOK || word.Y+word.H > utility.Bounds.Y || word.X < 1200-sidebarWidth {
-		t.Fatalf("word count is not in the sidebar settings row: %+v found=%v", word, ok)
+	if !ok || !utilityOK || word.Y < utility.Bounds.Y || word.Y+word.H > utility.Bounds.Y+utility.Bounds.H+0.5 || word.X < utility.Bounds.X || word.X > 120 {
+		t.Fatalf("word count is not at the left of the bottom utility bar: %+v found=%v bar=%+v", word, ok, utility.Bounds)
 	}
 	if err := tt.Click("更多格式"); err != nil {
 		t.Fatal(err)

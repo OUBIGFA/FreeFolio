@@ -414,8 +414,8 @@ func TestSidebarMultiSelectCrossSpaceDragPaletteAndKeyboardTrash(t *testing.T) {
 	tt.Advance(time.Second) // let the pager settle so Work's list becomes live
 	tt.Frame()
 	// Move into Work's list area and release.
-	glide(tt, bx, by, bx, 260)
-	tt.Release(bx, 260)
+	glide(tt, bx, by, x0, 260)
+	tt.Release(x0, 260)
 	settle(tt)
 	for _, name := range []string{"Alpha.md", "Beta.md"} {
 		if _, err := os.Stat(filepath.Join(work.Root, name)); err != nil {

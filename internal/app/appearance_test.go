@@ -199,6 +199,16 @@ func TestAppearancePreviewBrandStaysAtWindowStart(t *testing.T) {
 			t.Errorf("left=%v: got %d preview brands, want one", left, count)
 		}
 	}
+	// Right sidebar with left OneBot also keeps a single brand at preview top-left.
+	a.prefs.SidebarLeft = false
+	a.prefs.OneBotLeft = true
+	a.qa.open = true
+	settle(tt)
+	frame, ok := tt.Find("外观预览")
+	logo, logoOK := tt.Find("FreeFolio")
+	if !ok || !logoOK || logo.X < frame.X || logo.X > frame.X+40 || logo.Y < frame.Y || logo.Y+logo.H > frame.Y+34 {
+		t.Fatalf("right sidebar + left OneBot: preview brand %+v is not at top-left of %+v", logo, frame)
+	}
 }
 
 func TestAppearancePreviewFollowsOpenOneBot(t *testing.T) {

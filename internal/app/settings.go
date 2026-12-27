@@ -932,10 +932,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	previewMain := func(bottom float32) {
+		brandInLeftOneBot := a.qa.open && !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotLeft && (bottomBar || (!horizontal && !a.prefs.SidebarLeft))
 		previewPage := func() {
 			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 				if !horizontal || bottomBar {
-					previewToolbar(bottomBar || !a.prefs.SidebarLeft)
+					previewToolbar((bottomBar || !a.prefs.SidebarLeft) && !brandInLeftOneBot)
 				}
 				previewSheet()
 			})
@@ -954,14 +955,18 @@ func (a *App) appearancePreview(c *ui.Context) {
 						icon(iconX)
 					})
 				}
-				underBar := horizontal && !bottomBar && !horizontalPanel
-				if !underBar {
+				headInCard := (horizontal && !bottomBar && !horizontalPanel) || (!horizontalPanel && brandInLeftOneBot)
+				if !horizontalPanel && brandInLeftOneBot {
+					ui.Row(c.Key("preview-qa-windowbar")).Height(34).PaddingX(8).AlignItems(ui.Center).Children(func() {
+						previewBrand()
+					})
+				} else if !headInCard {
 					header()
 				}
 				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(pick(t, white, t.Surface)).Clip()
 				strokeEditorCardBorder(chat, t, workspaceCardRadius)
 				chat.Children(func() {
-					if underBar {
+					if headInCard {
 						header()
 					}
 					ui.Spacer(c)
@@ -1077,11 +1082,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 	// sidebarSurface -> paneDivider -> optional noteListSurface -> paper card.
 	// The note list meets the editor card directly; only a two-pane layout
 	// keeps the 8px breathing gutter beside the sidebar.
-	frame := ui.Row(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
+	frame := ui.Column(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
 		Background(t.Background).Clip().Label(i18n.T("外观预览")).AlignItems(ui.Stretch)
-	if !a.prefs.SidebarLeft {
-		frame.Reverse()
-	}
 	divCol := paneDivider(t)
 	onLeft := a.prefs.SidebarLeft
 	drawInnerDivider := func(el ui.Element) {
@@ -1097,82 +1099,97 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	frame.Children(func() {
-		side := ui.Column(c.Key("preview-side")).Width(136).Shrink(0).Background(sidebarSurface(t)).
-			Padding(0, 8, 8, 8).Gap(6)
-		drawInnerDivider(side)
-		side.Children(func() {
-			height := float32(28)
-			if a.prefs.SidebarLeft {
-				height = 34
-			}
-			ui.Row(c).Height(height).AlignItems(ui.Center).Children(func() {
+		body := ui.Row(c.Key("preview-body")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+		if !a.prefs.SidebarLeft {
+			body.Reverse()
+		}
+		body.Children(func() {
+			side := ui.Column(c.Key("preview-side")).Width(136).Shrink(0).Background(sidebarSurface(t)).
+				Padding(0, 8, 8, 8).Gap(6)
+			drawInnerDivider(side)
+			side.Children(func() {
+				height := float32(28)
 				if a.prefs.SidebarLeft {
-					previewBrand()
-					ui.Spacer(c)
+					height = 34
 				}
-				icon(a.sidebarIcon(false))
-				if !a.prefs.SidebarLeft {
-					ui.Spacer(c)
-				}
-			})
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-				icon(iconBack)
-				icon(iconForward)
-				icon(iconReload)
-				ui.Row(c).Grow(1).MinWidth(0).Height(20).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).PaddingX(6).Gap(4).AlignItems(ui.Center).Children(func() {
-					ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
-					ui.Text(c, i18n.T("搜索")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
-				})
-				previewSticky()
-			})
-			ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
-				for i, name := range []string{title + ".md", i18n.T("读书笔记"), i18n.T("旅行计划") + ".excalidraw"} {
-					row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(6).Gap(6).AlignItems(ui.Center)
-					ink := t.Text
-					if i == 0 {
-						row.Background(t.Accent.Alpha(0.12))
-						ink = t.Accent
+				ui.Row(c).Height(height).AlignItems(ui.Center).Children(func() {
+					if a.prefs.SidebarLeft {
+						previewBrand()
+						ui.Spacer(c)
 					}
-					row.Children(func() {
-						if i == 1 {
-							ui.Icon(c, iconFolder).FontSize(11).TextColor(a.sidebarFolderIconColor(t))
-						} else {
-							ui.Icon(c, iconFile).FontSize(11).TextColor(ink)
-						}
-						ui.Text(c, name).FontSize(11).TextColor(ink).SingleLine()
+					icon(a.sidebarIcon(false))
+					if !a.prefs.SidebarLeft {
+						ui.Spacer(c)
+					}
+				})
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
+					icon(iconBack)
+					icon(iconForward)
+					icon(iconReload)
+					ui.Row(c).Grow(1).MinWidth(0).Height(20).Radius(controlRadius).Background(t.Surface).Border(1, t.Border).PaddingX(6).Gap(4).AlignItems(ui.Center).Children(func() {
+						ui.Icon(c, iconSearch).FontSize(10).TextColor(t.TextMuted)
+						ui.Text(c, i18n.T("搜索")).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
 					})
-				}
-			})
-			ui.Spacer(c)
-			previewSpaceDots(false)
-		})
-		if threeCol {
-			noteCol := ui.Column(c.Key("preview-note-list")).Width(96).Shrink(0).Background(noteListSurface(t)).
-				Padding(8, 6).Gap(4)
-			noteCol.Children(func() {
-				ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+					previewSticky()
 				})
-				for i, name := range []string{title + ".md", i18n.T("读书笔记") + ".md", i18n.T("旅行计划") + ".excalidraw"} {
-					if i > 1 {
-						ui.Box(c).Height(1).Margin(0, 6).Background(listDivider(t))
-					}
-					item := ui.Column(c.Key(fmt.Sprintf("preview-note-%d", i))).Padding(5, 6).Radius(controlRadius).Gap(3)
-					if i == 0 {
-						item.Background(t.Accent.Alpha(0.10))
-					}
-					item.Children(func() {
+				ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
+					for i, name := range []string{title + ".md", i18n.T("读书笔记"), i18n.T("旅行计划") + ".excalidraw"} {
+						row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(6).Gap(6).AlignItems(ui.Center)
 						ink := t.Text
 						if i == 0 {
+							row.Background(t.Accent.Alpha(0.12))
 							ink = t.Accent
 						}
-						ui.Text(c, name).FontSize(10.5).FontWeight(500).TextColor(ink).SingleLine()
-						ui.Box(c).Height(3).WidthPercent(72).Radius(1.5).Background(t.TextMuted.Alpha(0.22))
-					})
-				}
+						row.Children(func() {
+							if i == 1 {
+								ui.Icon(c, iconFolder).FontSize(11).TextColor(a.sidebarFolderIconColor(t))
+							} else {
+								ui.Icon(c, iconFile).FontSize(11).TextColor(ink)
+							}
+							ui.Text(c, name).FontSize(11).TextColor(ink).SingleLine()
+						})
+					}
+				})
 			})
-		}
-		previewMain(12)
+			if threeCol {
+				noteCol := ui.Column(c.Key("preview-note-list")).Width(96).Shrink(0).Background(noteListSurface(t)).
+					Padding(8, 6).Gap(4)
+				noteCol.Children(func() {
+					ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+					})
+					for i, name := range []string{title + ".md", i18n.T("读书笔记") + ".md", i18n.T("旅行计划") + ".excalidraw"} {
+						if i > 1 {
+							ui.Box(c).Height(1).Margin(0, 6).Background(listDivider(t))
+						}
+						item := ui.Column(c.Key(fmt.Sprintf("preview-note-%d", i))).Padding(5, 6).Radius(controlRadius).Gap(3)
+						if i == 0 {
+							item.Background(t.Accent.Alpha(0.10))
+						}
+						item.Children(func() {
+							ink := t.Text
+							if i == 0 {
+								ink = t.Accent
+							}
+							ui.Text(c, name).FontSize(10.5).FontWeight(500).TextColor(ink).SingleLine()
+							ui.Box(c).Height(3).WidthPercent(72).Radius(1.5).Background(t.TextMuted.Alpha(0.22))
+						})
+					}
+				})
+			}
+			previewMain(0)
+		})
+		ui.Row(c.Key("preview-utility-bar")).Height(26).Shrink(0).Margin(6, 8, 8, 8).Gap(6).AlignItems(ui.Center).Children(func() {
+			ui.Spacer(c)
+			previewSpaceDots(true)
+			ui.Row(c.Key("preview-utility-icons")).Grow(1).Justify(ui.End).AlignItems(ui.Center).Gap(6).Children(func() {
+				icon(iconCloudSync)
+				icon(settingsIcons["cloud"])
+				icon(iconFolderOpen)
+				icon(iconTrash)
+				icon(settingsIcons["settings"])
+			})
+		})
 	})
 }
 
