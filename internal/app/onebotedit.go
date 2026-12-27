@@ -332,7 +332,7 @@ func (ob *qaState) beginOneBotEdit(scope string) bool {
 	}
 	ob.editTask = t
 	ob.editScope = scope
-	ob.open = true
+	ob.setOneBotOpen(true)
 	ob.historyOpen = false
 	ob.focusInput = true
 	ob.editMode = true

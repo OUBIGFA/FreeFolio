@@ -878,7 +878,7 @@ func (ob *qaState) appendOneBotAttachments(items []oneBotAttachmentItem, failure
 	if len(failures) > 0 {
 		ob.host.notify("%s", strings.Join(failures, "\n"))
 	}
-	ob.open = true
+	ob.setOneBotOpen(true)
 	ob.historyOpen = false
 	ob.focusInput = true
 }
@@ -910,7 +910,7 @@ func (ob *qaState) addOneBotFiles(paths []string) {
 		unique = append(unique, p)
 	}
 	if len(unique) == 0 {
-		ob.open = true
+		ob.setOneBotOpen(true)
 		ob.historyOpen = false
 		ob.focusInput = true
 		return
@@ -978,7 +978,7 @@ func (ob *qaState) addOneBotClipboardImage(pngData []byte) {
 		item.Thumb = thumb
 	}
 	ob.attachments = append(ob.attachments, item)
-	ob.open = true
+	ob.setOneBotOpen(true)
 	ob.historyOpen = false
 	ob.focusInput = true
 }
@@ -1087,7 +1087,7 @@ func (ob *qaState) addOneBotSpaceRefs(spaceID string, rels []string) {
 		if truncated {
 			ob.host.notify("%s", fmt.Sprintf(i18n.T("一次最多添加 %d 个附件"), oneBotMaxAttachments))
 		}
-		ob.open = true
+		ob.setOneBotOpen(true)
 		ob.historyOpen = false
 		ob.focusInput = true
 		return

@@ -155,7 +155,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 						ob.clearQA()
 					}
 					if iconButton(c, "qa-close", iconX, i18n.T("关闭 OneBot"), ob.host.withKey(i18n.T("关闭 OneBot"), "ask"), false).Clicked() {
-						ob.open = false
+						ob.setOneBotOpen(false)
 					}
 				})
 			}

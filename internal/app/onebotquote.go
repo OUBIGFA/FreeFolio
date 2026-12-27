@@ -52,12 +52,14 @@ func (ob *qaState) addSelectionToOneBot(d *document) {
 	}
 	for _, old := range ob.quotes {
 		if old == q {
-			ob.open, ob.historyOpen, ob.focusInput = true, false, true
+			ob.setOneBotOpen(true)
+			ob.historyOpen, ob.focusInput = false, true
 			return
 		}
 	}
 	ob.quotes = append(ob.quotes, q)
-	ob.open, ob.historyOpen, ob.focusInput = true, false, true
+	ob.setOneBotOpen(true)
+	ob.historyOpen, ob.focusInput = false, true
 }
 
 // oneBotQuotePrompt renders the quotes before the question, in

@@ -513,7 +513,7 @@ func (a *App) actions() []action {
 		ask = i18n.T("关闭 OneBot")
 	}
 	cmd(ask, a.keyLabel("ask"), a.qa.toggleQA)
-	cmd(i18n.T("OneBot：新对话"), "", func() { a.qa.open = true; a.qa.clearQA() })
+	cmd(i18n.T("OneBot：新对话"), "", func() { a.qa.setOneBotOpen(true); a.qa.clearQA() })
 	cmd(i18n.T("OneBot 设置"), "", func() { a.openSettings(tabAI) })
 	cmd(i18n.T("OneBot：修改选区"), "", func() { a.qa.beginOneBotEdit("selection") })
 	cmd(i18n.T("OneBot：修改当前章节"), "", func() { a.qa.beginOneBotEdit("section") })

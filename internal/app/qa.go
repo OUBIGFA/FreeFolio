@@ -99,6 +99,7 @@ type oneBotHost interface {
 	resizerTip(c *ui.Context, h ui.Element, hint string)
 	restoreDeleted(it trashbin.Item)
 	savePrefs()
+	savePrefsAsync()
 	saveState()
 	spaces() *space.State
 	titleBar(c *ui.Context) ui.TitleBar
@@ -764,9 +765,23 @@ func (ob *qaState) qaScopedSpace(spaceID, docRel string, extraRels []string) *sp
 	return fs
 }
 
+// setOneBotOpen updates the shared panel state and persists it for the next
+// launch. The state is global, while conversations remain keyed by space ID.
+func (ob *qaState) setOneBotOpen(open bool) {
+	ob.open = open
+	if ob.host == nil {
+		return
+	}
+	p := ob.host.preferences()
+	if p != nil && p.OneBotOpen != open {
+		p.OneBotOpen = open
+		ob.host.savePrefsAsync()
+	}
+}
+
 // toggleQA opens or closes the panel; opening puts the caret in it.
 func (ob *qaState) toggleQA() {
-	ob.open = !ob.open
+	ob.setOneBotOpen(!ob.open)
 	ob.focusInput = ob.open
 	if ob.open {
 		ob.ensureDefaultModelFallback()

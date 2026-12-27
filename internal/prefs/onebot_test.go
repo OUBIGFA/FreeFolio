@@ -169,3 +169,30 @@ func TestUseDefaultModel(t *testing.T) {
 		t.Fatal("missing default changed the model")
 	}
 }
+
+func TestOneBotOpenMigratesAndPersists(t *testing.T) {
+	s := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(s.Path, []byte(`{"version":48,"oneBotLeft":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Load()
+	if err != nil || p.Version != CurrentVersion || p.OneBotOpen || !p.OneBotLeft {
+		t.Fatalf("v48 migration: %+v err=%v", p, err)
+	}
+	p.OneBotOpen = true
+	if err := s.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || !got.OneBotOpen {
+		t.Fatalf("oneBotOpen true round trip: %+v err=%v", got, err)
+	}
+	got.OneBotOpen = false
+	if err := s.Save(got); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.Load()
+	if err != nil || got.OneBotOpen {
+		t.Fatalf("oneBotOpen false round trip: %+v err=%v", got, err)
+	}
+}

@@ -208,8 +208,10 @@ func TestOneBotHistorySurvivesRestartAndIsolatesSpaces(t *testing.T) {
 	if idA2 != idA || idB2 != idB {
 		t.Fatalf("space IDs drifted across restart")
 	}
+	if !a2.qa.open {
+		t.Fatal("OneBot open state was not restored")
+	}
 	a2.switchSpace(idA2)
-	a2.qa.toggleQA()
 	tt2.Frame()
 	tt2.Advance(slide)
 

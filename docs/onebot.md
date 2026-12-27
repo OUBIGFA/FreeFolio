@@ -1,6 +1,6 @@
 # OneBot
 
-OneBot 默认显示在文档右侧。在 OneBot 顶部打开「… → OneBot 位置」，选择「左侧」或「右侧」。位置立即生效并自动保存，面板宽度、当前对话和草稿保持不变。也可以在「设置 → OneBot → OneBot 位置」中切换。
+OneBot 默认显示在文档右侧。在 OneBot 顶部打开「… → OneBot 位置」，选择「左侧」或「右侧」。位置立即生效并自动保存，面板宽度、当前对话和草稿保持不变。也可以在「设置 → OneBot → OneBot 位置」中切换。OneBot 的展开或关闭状态在所有空间共用，并在重启后保留，对话和历史记录仍按当前空间分别保存。
 
 OneBot 在原问答侧栏中提供对话、文档修改和方案审阅。文件工具原生移植自 MIT 的 [OpenCode](../third_party/opencode/README.md)，没有额外运行时。
 
