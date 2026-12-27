@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image"
 	"image/color"
 	"math"
 	"testing"
@@ -273,24 +274,16 @@ func TestAppearancePreviewFollowsTopAndBottomOneBot(t *testing.T) {
 
 func TestAppearancePreviewTitleCentersOverPage(t *testing.T) {
 	a, _ := newTestApp(t)
-	a.prefs.SidebarLeft = true
-	a.prefs.SidebarEdge = ""
 	a.navigation.three = false
 	tt := ui.NewTester(a.appearancePreview, 680, 350)
-	var title ui.Rect
-	found := false
-	for _, info := range tt.AccessAll() {
-		if info.Name == "留一点空白.md" && info.Bounds.X > 140 {
-			title = info.Bounds
-			found = true
-			break
+	for _, edge := range []string{"", "top", "bottom"} {
+		a.prefs.SidebarEdge = edge
+		for _, left := range []bool{false, true} {
+			a.prefs.SidebarLeft, a.prefs.OneBotLeft = left, left
+			a.qa.open = edge != ""
+			settle(tt)
+			checkEditorTitle(t, tt, "留一点空白.md", 34)
 		}
-	}
-	// 1-DIP border, 136-DIP sidebar, 8-DIP breathing gutter on left and
-	// 9-DIP trailing inset (8 padding + 1 border).
-	center := float32((145 + 671) / 2)
-	if !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
-		t.Fatalf("preview title %+v is not centered over the page at %g", title, center)
 	}
 }
 
@@ -338,46 +331,28 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 			if tc.edge == "" {
 				img := tt.Image()
 				y := int(frame.Y + 150)
-				var sideCol, noteCol, borderCol, paperCol color.RGBA
-				if tc.left {
-					sideX := int(frame.X) + 1 + 136
-					if tc.three {
-						sideX += 96
-					}
-					sideCol = img.RGBAAt(int(frame.X)+20, y)
-					if tc.three {
-						noteCol = img.RGBAAt(sideX-1, y)
-						borderCol = img.RGBAAt(sideX, y)
-						paperCol = img.RGBAAt(sideX+1, y)
-					} else {
-						noteCol = img.RGBAAt(sideX+4, y)
-						borderCol = img.RGBAAt(sideX+8, y)
-						paperCol = img.RGBAAt(sideX+16, y)
-					}
-				} else {
-					sideStart := int(frame.X+frame.W) - 1 - 136
-					if tc.three {
-						sideStart -= 96
-					}
-					sideCol = img.RGBAAt(int(frame.X+frame.W)-20, y)
-					if tc.three {
-						noteCol = img.RGBAAt(sideStart, y)
-						borderCol = img.RGBAAt(sideStart-1, y)
-						paperCol = img.RGBAAt(sideStart-2, y)
-					} else {
-						noteCol = img.RGBAAt(sideStart-4, y)
-						borderCol = img.RGBAAt(sideStart-9, y)
-						paperCol = img.RGBAAt(sideStart-16, y)
-					}
+				dock := 1 + 136
+				if tc.three {
+					dock += 96
 				}
-				if borderCol == noteCol || borderCol == paperCol {
-					t.Fatalf("preview editor border does not separate note list %v and paper %v: border=%v", noteCol, paperCol, borderCol)
+				x, step := int(frame.X)+dock-1, 1
+				if !tc.left {
+					x, step = int(frame.X+frame.W)-dock, -1
 				}
-				if sideCol == noteCol {
-					t.Fatalf("preview sidebar surface did not step from the adjacent pane: side=%v adjacent=%v", sideCol, noteCol)
+				checkPaneSeam(t, img, x, y, step)
+				if tc.three && img.RGBAAt(x-step, y) == img.RGBAAt(x-step*100, y) {
+					t.Fatal("preview note column lost its distinct background")
 				}
 			}
 		})
+	}
+}
+
+func checkPaneSeam(t *testing.T, img *image.RGBA, x, y, step int) {
+	t.Helper()
+	side, line, paper := img.RGBAAt(x-step, y), img.RGBAAt(x, y), img.RGBAAt(x+step, y)
+	if line == side || line == paper || paper != img.RGBAAt(x+step*12, y) {
+		t.Fatalf("expected a single divider at x=%d: side=%v line=%v paper=%v interior=%v", x, side, line, paper, img.RGBAAt(x+step*12, y))
 	}
 }
 
@@ -419,57 +394,11 @@ func TestPaneSeamsAcrossWindowModes(t *testing.T) {
 				} else if tc.three && a.navigation.three {
 					dockW += int(a.navigation.width)
 				}
-				if tc.three {
-					if tc.left {
-						noteCol := img.RGBAAt(dockW-1, y)
-						border := img.RGBAAt(dockW, y)
-						paper := img.RGBAAt(dockW+1, y)
-						if border == noteCol || border == paper {
-							t.Fatalf("left note list does not meet the editor border at x=%d: note=%v border=%v paper=%v", dockW, noteCol, border, paper)
-						}
-					} else {
-						sideStart := 1400 - dockW
-						paper := img.RGBAAt(sideStart-2, y)
-						border := img.RGBAAt(sideStart-1, y)
-						noteCol := img.RGBAAt(sideStart, y)
-						if border == noteCol || border == paper {
-							t.Fatalf("right note list does not meet the editor border at x=%d: paper=%v border=%v note=%v", sideStart, paper, border, noteCol)
-						}
-					}
-				} else if tc.left {
-					divider := img.RGBAAt(dockW-1, y)
-					gutter := img.RGBAAt(dockW+4, y)
-					cardBorder := img.RGBAAt(dockW+8, y)
-					paper := img.RGBAAt(dockW+16, y)
-					if divider == gutter {
-						t.Fatalf("missing paneDivider at x=%d: divider=%v gutter=%v", dockW-1, divider, gutter)
-					}
-					for x := dockW; x < dockW+8; x++ {
-						if got := img.RGBAAt(x, y); got != gutter {
-							t.Fatalf("breathing gutter broken at x=%d: got=%v want=%v (dockW=%d)", x, got, gutter, dockW)
-						}
-					}
-					if cardBorder == gutter || cardBorder == paper {
-						t.Fatalf("editor card border not distinct after 8px gutter: gutter=%v border=%v paper=%v", gutter, cardBorder, paper)
-					}
-				} else {
-					sideStart := 1400 - dockW
-					divider := img.RGBAAt(sideStart, y)
-					gutter := img.RGBAAt(sideStart-4, y)
-					cardBorder := img.RGBAAt(sideStart-9, y)
-					paper := img.RGBAAt(sideStart-16, y)
-					if divider == gutter {
-						t.Fatalf("missing right paneDivider at x=%d: divider=%v gutter=%v", sideStart, divider, gutter)
-					}
-					for x := sideStart - 8; x < sideStart; x++ {
-						if got := img.RGBAAt(x, y); got != gutter {
-							t.Fatalf("right breathing gutter broken at x=%d: got=%v want=%v (sideStart=%d)", x, got, gutter, sideStart)
-						}
-					}
-					if cardBorder == gutter || cardBorder == paper {
-						t.Fatalf("right editor card border not distinct before 8px gutter: gutter=%v border=%v paper=%v", gutter, cardBorder, paper)
-					}
+				x, step := dockW-1, 1
+				if !tc.left {
+					x, step = 1400-dockW, -1
 				}
+				checkPaneSeam(t, img, x, y, step)
 			})
 		}
 	}
@@ -606,7 +535,7 @@ func TestEditorCardHasSubtleBorder(t *testing.T) {
 			settle(tt)
 
 			// With sidebar folded on the left, the editor card sits inside the
-			// main pane with an 8px right margin and 12px bottom margin.
+			// main pane with an 8px right window inset.
 			img := tt.Image()
 			y := 400
 			outer := img.RGBAAt(1197, y)

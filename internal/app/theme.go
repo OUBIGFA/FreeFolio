@@ -82,26 +82,53 @@ func editorCardBorder(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.08), white.Alpha(0.08))
 }
 
-// strokeEditorCardBorder paints a crisp 1px inside-aligned hairline around a
-// document or OneBot card without insetting its inner layout coordinates.
-func strokeEditorCardBorder(el ui.Element, t *ui.Theme, radius float32) {
-	strokeEditorCardBorderFlush(el, t, radius, false)
+// The sidebar, note list and footer each paint their own shared edge.
+func drawPaneDivider(pane ui.Element, t *ui.Theme, onLeft bool) {
+	ink := paneDivider(t)
+	pane.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if onLeft {
+			r.X += r.W - 1
+		}
+		r.W = 1
+		p.Fill(r, ink, 0)
+	})
 }
 
-// strokeEditorCardBorderFlush optionally pushes the bottom stroke 1px past the
-// clipped card edge so a card resting flush on the bottom bar shares that
-// bar's single 1px top divider instead of drawing a 2px double seam.
-func strokeEditorCardBorderFlush(el ui.Element, t *ui.Theme, radius float32, flushBottom bool) {
-	col := editorCardBorder(t)
+type sharedEdges struct{ left, right, bottom bool }
+
+func workspaceSides(docked, onLeft bool) sharedEdges {
+	return sharedEdges{left: docked && onLeft, right: docked && !onLeft}
+}
+
+// Keep the outer window inset, with no gutter between neighboring panels.
+func (e sharedEdges) insets() (left, right float32) {
+	if !e.left {
+		left = 8
+	}
+	if !e.right {
+		right = 8
+	}
+	return
+}
+
+// Extend shared strokes past the card clip so each seam has just one line.
+func strokeWorkspaceBorder(el ui.Element, t *ui.Theme, shared sharedEdges) {
+	ink := editorCardBorder(t)
 	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 1 || r.H <= 1 {
 			return
 		}
-		if flushBottom {
+		if shared.left {
+			r.X--
+			r.W++
+		}
+		if shared.right {
+			r.W++
+		}
+		if shared.bottom {
 			r.H++
 		}
-		// Painter.Stroke draws width DIPs inside r's snapped edge; pass r directly.
-		p.Stroke(r, col, radius, 1)
+		p.Stroke(r, ink, workspaceCardRadius, 1)
 	})
 }
 
@@ -854,6 +881,24 @@ func resizeGripOpacity(handle ui.Element, snapped bool) float32 {
 		opacity = handle.Jump("resize", strength)
 	}
 	return opacity
+}
+
+// A divider paints one line. Its wider hit target overlays the two panes.
+func paneDividerGrip(c *ui.Context, handle ui.Element, horizontal, snapped bool) {
+	ink := paneDivider(c.Theme())
+	if opacity := resizeGripOpacity(handle, snapped); opacity > 0 {
+		ink = c.Theme().Accent.Alpha(opacity).Over(ink)
+	}
+	handle.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if horizontal {
+			r.Y += r.H / 2
+			r.H = 1
+		} else {
+			r.X += r.W / 2
+			r.W = 1
+		}
+		p.Fill(r, ink, 0)
+	})
 }
 
 func resizeGrip(c *ui.Context, handle ui.Element, horizontal bool, align ui.Align, snapped bool) {

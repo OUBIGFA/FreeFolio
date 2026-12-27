@@ -142,8 +142,7 @@ func (d *tourDraw) pointer(x, y, alpha float32) {
 }
 
 // miniWindow paints a miniature FreeFolio workspace using the real neutral
-// stepped surfaces (sidebarSurface -> paneDivider -> optional noteListSurface
-// -> 5px breathing gap -> paper card) and returns the sidebar and page rects.
+// stepped surfaces and shared dividers. It returns the sidebar and page rects.
 func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (side, page, bar ui.Rect) {
 	tl := d.tl
 	d.p.Fill(win, tl.chrome, 10)
@@ -174,7 +173,7 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 		if showNoteList {
 			noteW = 36
 		}
-		const gap = float32(6)
+		const outer = float32(6)
 		if d.layout.sidebarLeft {
 			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
@@ -184,8 +183,8 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 				d.p.Fill(note, tl.noteList, 0)
 				d.p.Fill(ui.Rect{X: note.X + note.W - 1, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
 			}
-			px := win.X + sideW + noteW + gap
-			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - gap, H: bodyH - 14}
+			px := win.X + sideW + noteW
+			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - outer, H: bodyH - 14}
 		} else {
 			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
@@ -195,7 +194,7 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 				d.p.Fill(note, tl.noteList, 0)
 				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
 			}
-			page = ui.Rect{X: win.X + gap, Y: win.Y + 14, W: win.W - sideW - noteW - 2*gap, H: bodyH - 14}
+			page = ui.Rect{X: win.X + outer, Y: win.Y + 14, W: win.W - sideW - noteW - outer, H: bodyH - 14}
 		}
 		bar = ui.Rect{X: win.X, Y: win.Y + bodyH, W: win.W, H: barH}
 		d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: 1}, tl.divider, 0)
@@ -266,7 +265,7 @@ func (d *tourDraw) welcome() {
 		d.p.Stroke(search, tl.border, 3.5, 1)
 		d.p.Icon(iconStickyPlus, ui.Rect{X: bar.X + bar.W - 22, Y: bar.Y + (bar.H-9)/2, W: 9, H: 9}, tl.ink)
 	}
-	d.sheet(page, 6, 5)
+	d.sheet(page, workspaceCardRadius, 5)
 	// A bookmark/highlight accent in the page's writing.
 	k := glow(3)
 	d.p.Fill(ui.Rect{X: page.X + 14, Y: page.Y + page.H - 22, W: 34, H: 9}, tl.accent.Alpha(0.16+0.5*k), 3)
@@ -298,7 +297,7 @@ func (d *tourDraw) spaces() {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, tint)
 		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + (side.H-10)/2, W: 10, H: 10}, tl.ink)
 	}
-	d.sheet(page, 6, 3)
+	d.sheet(page, workspaceCardRadius, 3)
 
 	bar := d.centered(228, 38, 50)
 	d.panel(bar, 10)
@@ -398,7 +397,7 @@ func (d *tourDraw) theme() {
 	} else {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, col)
 	}
-	d.sheet(page, 6, 4)
+	d.sheet(page, workspaceCardRadius, 4)
 }
 
 // swipe is the sidebar's list paging to the next space under two

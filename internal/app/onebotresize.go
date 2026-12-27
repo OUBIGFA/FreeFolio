@@ -157,33 +157,17 @@ func editorOwnsOneBotEdge(position int, topBar bool) bool {
 	return position != oneBotTop || topBar
 }
 
-func strokeOneBotCardBorder(card ui.Element, t *ui.Theme, position int, topBar, flushBottom bool) {
-	if !editorOwnsOneBotEdge(position, topBar) || position == oneBotBottom {
-		// At the bottom the OneBot header sits above the conversation card.
-		strokeEditorCardBorderFlush(card, t, workspaceCardRadius, flushBottom)
-		return
+func strokeOneBotCardBorder(card ui.Element, t *ui.Theme, position int, topBar, flushBottom bool, sides sharedEdges) {
+	sides.bottom = flushBottom
+	switch position {
+	case oneBotLeft:
+		sides.right = true
+	case oneBotRight:
+		sides.left = true
+	case oneBotTop:
+		sides.bottom = editorOwnsOneBotEdge(position, topBar)
 	}
-	ink := editorCardBorder(t)
-	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 1 || r.H <= 1 {
-			return
-		}
-		if flushBottom {
-			r.H++
-		}
-		// Both the dock and the appearance preview clip to the panel. Extend
-		// just the shared stroke past that clip without moving the content.
-		switch position {
-		case oneBotLeft:
-			r.W++
-		case oneBotRight:
-			r.X--
-			r.W++
-		case oneBotTop:
-			r.H++
-		}
-		p.Stroke(r, ink, workspaceCardRadius, 1)
-	})
+	strokeWorkspaceBorder(card, t, sides)
 }
 
 // Resolve input before sizing either pane, then anchor the handle to the

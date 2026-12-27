@@ -1137,7 +1137,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 
 	opts.Width = cardWidth
 	if peekOpen {
-		opts.Width = max(1, cardWidth-sideW-6)
+		opts.Width = max(1, cardWidth-sideW)
 	}
 	ui.Row(c.Key(d.viewKey() + ":ws")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Clip().Children(func() {
 		ui.Column(c.Key(d.viewKey() + ":main")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
@@ -1149,8 +1149,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 			return
 		}
 
-		t := c.Theme()
-		div := ui.Box(c.Key("db-peek-divider")).Width(6).HeightPercent(100).Center().Focusable().Role(ui.RoleSplitter).
+		div := ui.Box(c.Key("db-peek-divider")).Absolute().Right(sideW - 4).Width(8).Top(0).Bottom(0).Focusable().Role(ui.RoleSplitter).
 			Label(i18n.T("调整预览面板宽度")).Tooltip(i18n.T("调整预览面板宽度")).Cursor(ui.CursorResizeEW)
 		dx, _, held := div.Dragged()
 		df.dbPeek.resizing = held
@@ -1158,8 +1157,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 			df.dbPeek.panelWidth = min(maxSide, max(minSide, sideW-dx))
 			c.After(0)
 		}
-		div.Children(func() { ui.Box(c).Width(1).HeightPercent(100).Background(t.Border) })
-		resizeGrip(c, div, false, ui.Center, false)
+		paneDividerGrip(c, div, false, false)
 
 		dt := documentTheme(df.host.paperIsDark())
 		drawer := ui.Themed(c.Key("db-side-peek"), dt).Width(sideW).Shrink(0).MinHeight(0).Clip()

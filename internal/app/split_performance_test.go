@@ -46,7 +46,7 @@ func TestSplitResizePerformance(t *testing.T) {
 				defer func() { pprof.StopCPUProfile(); f.Close() }()
 			}
 			s := a.split
-			x := s.panes[0].bounds.X + s.panes[0].bounds.W + splitGap/2
+			x := s.panes[0].bounds.X + s.panes[0].bounds.W
 			y := s.panes[0].bounds.Y + 160
 			tt.PerfPointer("press", x, y)
 			var timings []float64

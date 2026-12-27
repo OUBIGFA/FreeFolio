@@ -14,7 +14,7 @@ import (
 
 // Split geometry follows Cra's SplitPaneLayout (MIT, Victor Kildahl):
 // ten-point gaps, 200-point minimums, six-point equal-share snapping.
-const splitGap, splitMinimum, splitSnap = float32(10), float32(200), float32(6)
+const splitMinimum, splitSnap = float32(200), float32(6)
 const splitLimit = 4
 
 type splitPane struct {
@@ -506,7 +506,7 @@ func splitVisualLengths(panes []*splitPane, total float32) []float32 {
 }
 
 func splitLengthsBy(panes []*splitPane, total float32, share func(*splitPane) float32) []float32 {
-	available := max(0, total-splitGap*float32(len(panes)-1))
+	available := max(0, total)
 	minimum := min(splitMinimum, available/float32(len(panes)))
 	lengths := make([]float32, len(panes))
 	sum := float32(0)

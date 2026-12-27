@@ -165,6 +165,61 @@ func TestSplitPickerAndControls(t *testing.T) {
 	}
 }
 
+func TestSplitTitlesStayCentered(t *testing.T) {
+	a, tt := titleBarTestApp(t, "split", 1440, windowsTitleBar)
+	a.prefs.SidebarLeft = false
+	for _, vertical := range []bool{false, true} {
+		a.split.vertical = vertical
+		for _, chat := range []bool{false, true} {
+			a.qa.open = chat
+			settle(tt)
+			for i, name := range []string{"Welcome", "Ideas"} {
+				pane := a.split.panes[i].bounds
+				title, found := tt.Find(name)
+				if !found || title.W <= 0 || math.Abs(float64(title.X+title.W/2-pane.X-pane.W/2)) > 1 {
+					t.Fatalf("%q %+v not centered in pane %+v", name, title, pane)
+				}
+			}
+		}
+	}
+}
+
+func TestSplitPanesMeetOneBot(t *testing.T) {
+	for _, mode := range []string{"space", "folded", "top", "bottom", "files"} {
+		t.Run(mode, func(t *testing.T) {
+			a, tt := titleBarTestApp(t, "normal", 1540, windowsTitleBar)
+			if mode == "files" && !a.openSystemFile(externalFile(t, "Outside.md", "# Outside")) {
+				t.Fatal("open file")
+			}
+			if mode == "top" || mode == "bottom" {
+				a.prefs.SidebarEdge = mode
+			}
+			a.sidebarHidden = mode == "folded"
+			a.addSplitPane()
+			a.qa.open = true
+			for _, left := range []bool{true, false} {
+				a.prefs.SidebarLeft, a.prefs.OneBotLeft = left, left
+				for _, vertical := range []bool{false, true} {
+					a.split.vertical = vertical
+					settle(tt)
+					first, last := a.split.panes[0].bounds, a.split.panes[1].bounds
+					divider, ok := tt.Find("调整 OneBot 宽度")
+					if !ok || first.Y != divider.Y || last.Y+last.H != divider.Y+divider.H {
+						t.Fatalf("split group and OneBot differ in height: first=%v last=%v divider=%v", first, last, divider)
+					}
+					if vertical && first.Y+first.H != last.Y || !vertical && first.X+first.W != last.X {
+						t.Fatalf("split panes are not flush: %v %v", first, last)
+					}
+					edge := divider.X + divider.W/2
+					if left && first.X != edge || !left && last.X+last.W != edge {
+						t.Fatalf("split and OneBot are not flush: first=%v last=%v divider=%v", first, last, divider)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestSplitDivider(t *testing.T) {
 	a, tt := splitTestApp(t)
 	r, ok := tt.Find("调整分屏 1 大小")
@@ -189,10 +244,10 @@ func TestSplitDivider(t *testing.T) {
 	}
 	for _, total := range []float32{300, 640, 1200} {
 		lengths := splitLengths([]*splitPane{{factor: .01}, {factor: .99}}, total)
-		if lengths[0] < min(splitMinimum, (total-splitGap)/2)-.01 {
+		if lengths[0] < min(splitMinimum, total/2)-.01 {
 			t.Fatalf("minimum: %v", lengths)
 		}
-		if math.Abs(float64(lengths[0]+lengths[1]+splitGap-total)) > .01 {
+		if math.Abs(float64(lengths[0]+lengths[1]-total)) > .01 {
 			t.Fatal("layout overflow")
 		}
 	}

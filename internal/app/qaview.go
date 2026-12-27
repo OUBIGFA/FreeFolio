@@ -99,6 +99,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 		brandHere := ob.host.brandInLeftOneBot()
 		underBar := !horizontal && !flat && ob.host.sidebarBarVisible(false)
 		headInCard := underBar || brandHere
+		sides := workspaceSides(docked > 0.5, ob.host.preferences().SidebarLeft)
 		aboveBar := !flat && (ob.host.sidebarBarVisible(true) || ob.host.sidebarUtilityBarVisible())
 		fill := pick(t, white, t.Surface)
 		qaCol := ui.Column(c.Key("qa")).MinWidth(0).MinHeight(0)
@@ -126,25 +127,14 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				if (top && ob.shown > 0.5) || (!top && aboveBar) {
 					bottomPad = 0
 				}
-				qaCol.Padding(0, 12, bottomPad, 12)
+				leftPad, rightPad := sides.insets()
+				qaCol.Padding(0, rightPad, bottomPad, leftPad)
 			} else {
 				bottomPad := float32(12)
 				if aboveBar {
 					bottomPad = 0
 				}
-				if left {
-					leftPad := float32(12)
-					if ob.shown > 0.5 {
-						leftPad = 0
-					}
-					qaCol.Padding(0, 0, bottomPad, leftPad)
-				} else {
-					rightPad := float32(12)
-					if ob.shown > 0.5 {
-						rightPad = 0
-					}
-					qaCol.Padding(0, rightPad, bottomPad, 0)
-				}
+				qaCol.PaddingBottom(bottomPad)
 			}
 		}
 		qaCol.Children(func() {
@@ -215,7 +205,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(workspaceCardRadius).Background(fill)
-				strokeOneBotCardBorder(card, t, position, ob.host.sidebarBarVisible(false), aboveBar && (!horizontal || !top))
+				strokeOneBotCardBorder(card, t, position, ob.host.sidebarBarVisible(false), aboveBar && (!horizontal || !top), sides)
 			}
 			if !ob.historyOpen {
 				fileOver := card.FileDragOver()

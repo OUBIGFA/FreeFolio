@@ -325,12 +325,42 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 	}
 }
 
+func checkEditorTitle(t *testing.T, tt *ui.Tester, name string, height float32) {
+	t.Helper()
+	page, ok := tt.Find("文档")
+	if !ok {
+		t.Fatal("missing editor")
+	}
+	for _, item := range tt.AccessAll() {
+		r := item.Bounds
+		if item.Name == name && r.Y < height {
+			// The text surface excludes the card's two border pixels.
+			if r.W <= 0 || math.Abs(float64(r.X+r.W/2-(page.X+page.W/2+1))) > 1 {
+				t.Fatalf("title %+v not centered over editor %+v", r, page)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing title %q", name)
+}
+
+func TestDocumentTitleTracksEditor(t *testing.T) {
+	a, tt := titleBarTestApp(t, "normal", 1440, windowsTitleBar)
+	for _, edge := range []string{"", "top", "bottom"} {
+		for _, left := range []bool{false, true} {
+			a.prefs.SidebarEdge, a.prefs.SidebarLeft = edge, left
+			a.prefs.OneBotLeft = left
+			a.qa.open = edge != ""
+			settle(tt)
+			checkEditorTitle(t, tt, "Welcome.md", mainBarHeight)
+		}
+	}
+}
+
 // The title follows the page's center, independently of the width taken
 // by caption buttons and document actions; those actions hug the right.
 func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
-	// Windows' caption buttons take room on the right: a page narrower
-	// than about 780 DIP brings the actions past its center, where the
-	// title takes the gap left (centeredTitle), so its widths start wider.
+	// Exercise both tool placements as the sidebar takes more room.
 	for _, profile := range []struct {
 		name   string
 		bar    ui.TitleBar
@@ -360,11 +390,11 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 						return ui.Rect{}, false
 					}
 					title, found := findToolbarTitle()
-					center := (sidebarWidth + float32(width)) / 2
-					if a.navigation.three {
-						center += a.navigation.width / 2
-						center -= 4
+					page, ok := tt.Find("文档")
+					if !ok {
+						t.Fatal("missing editor")
 					}
+					center := page.X + page.W/2 + 1
 					if !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: title %+v is not centered over the page at %g", sidebarWidth, title, center)
 					}

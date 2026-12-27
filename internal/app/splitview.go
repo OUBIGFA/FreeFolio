@@ -24,10 +24,11 @@ func (a *App) addSplitButton(c *ui.Context, add func()) ui.Element {
 	return b
 }
 
-func (a *App) splitView(c *ui.Context) {
+func (a *App) splitView(c *ui.Context) ui.Element {
 	a.syncSplit()
 	s := a.split
 	bar := a.titleBar(c)
+	height := max(mainBarHeight, bar.Height)
 	if a.files != nil || a.sidebarBarVisible(false) {
 		// The file browser or full-width top sidebar already owns the title bar
 		// above its split panes.
@@ -38,7 +39,7 @@ func (a *App) splitView(c *ui.Context) {
 		} else if !a.qa.oneBotHorizontal() {
 			right = max(0, right-a.qa.shown)
 		}
-		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, right, 0, left+4).AlignItems(ui.Center).DragWindow().Children(func() {
+		ui.Row(c.Key("split-window-bar")).Height(height).Padding(0, right, 0, left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			if a.sidebarHorizontal() {
 				if !a.brandInLeftOneBot() {
 					ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
@@ -53,23 +54,18 @@ func (a *App) splitView(c *ui.Context) {
 			a.moreMenu(c)
 		})
 	} else if (!a.prefs.SidebarLeft || a.sidebarHorizontal()) && !a.brandInLeftOneBot() {
-		ui.Row(c.Key("split-window-bar")).Height(max(mainBarHeight, bar.Height)).Padding(0, 0, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
+		ui.Row(c.Key("split-window-bar")).Height(height).Padding(0, 0, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		})
 	} else {
-		// Left controls sit above the sidebar. Right controls need a full
-		// title-bar band so they cannot cover the top pane's toolbar.
-		height := float32(8)
-		if bar.Right > 0 || bar.Left > 0 && !a.prefs.SidebarLeft {
-			height = max(height, bar.Height)
-		}
+		// The split group and the neighboring OneBot card share the same header.
 		ui.Box(c).Height(height).DragWindow()
 	}
 	area := ui.Column(c.Key("split-area"))
 	if !s.vertical {
 		area.Row()
 	}
-	area.Grow(1).MinWidth(0).MinHeight(0).Gap(splitGap).AlignItems(ui.Stretch)
+	area.Grow(1).MinWidth(0).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Clip()
 	b := area.LayoutBounds()
 	total := b.W
 	if s.vertical {
@@ -85,14 +81,8 @@ func (a *App) splitView(c *ui.Context) {
 	area.Children(func() {
 		// Resolve divider input before laying out either neighboring pane;
 		// both cards and their editors use the same frame's geometry.
-		cursor := float32(0)
 		for i := 0; i < len(panes)-1; i++ {
-			cursor += lengths[i]
-			a.splitDivider(c, s, i, cursor, b, lengths)
-			cursor = splitGap * float32(i+1)
-			for _, n := range lengths[:i+1] {
-				cursor += n
-			}
+			a.splitDivider(c, s, i, b, lengths)
 		}
 		if s.dragPane != nil && !a.splitResizing && !animating {
 			s.dragPane = nil
@@ -128,6 +118,7 @@ func (a *App) splitView(c *ui.Context) {
 			}
 		}
 	})
+	return area
 }
 
 func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index int, width float32) {
@@ -152,13 +143,6 @@ func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index
 			a.documentContent(c, d, width-2)
 		}
 	})
-	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if a.split == s && s.active == index {
-			p.Stroke(r, splitFocus(t), workspaceCardRadius, 2)
-		} else if r.W > 1 && r.H > 1 {
-			p.Stroke(r, editorCardBorder(t), workspaceCardRadius, 1)
-		}
-	})
 }
 
 func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index int, width float32) {
@@ -172,6 +156,12 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 	t := c.Theme()
 	bar := ui.Row(c.Key("pane-toolbar")).Height(36).PaddingX(8).Gap(4).MinWidth(0).AlignItems(ui.Center)
 	full := s.active == index || bar.Hovered()
+	// Mark the active pane without outlining both sides of a shared divider.
+	if s.active == index {
+		bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H - 2, W: r.W, H: 2}, splitFocus(t), 0)
+		})
+	}
 	bar.Children(func() {
 		if a.files == nil && d != nil && width >= 260 {
 			if iconButton(c, "back", iconBack, fmt.Sprintf(i18n.T("分屏 %d 后退"), index+1), i18n.T("后退"), pane.at <= 0).Size(26, 26).Clicked() {
@@ -180,6 +170,11 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 			if iconButton(c, "forward", iconForward, fmt.Sprintf(i18n.T("分屏 %d 前进"), index+1), i18n.T("前进"), pane.at+1 >= len(pane.history)).Size(26, 26).Clicked() {
 				run(func() { a.goHistory(1) })
 			}
+		}
+		// Keep split creation with the navigation controls, leaving the
+		// center free when the active pane also shows its editing tools.
+		if a.files == nil && s.active == index {
+			a.addSplitButton(c, func() { run(a.addSplitPane) }).Size(26, 26)
 		}
 		address := ui.Row(c.Key("pane-address")).Grow(1).MinWidth(0).Height(28).PaddingX(8).Gap(8).Radius(8).AlignItems(ui.Center).
 			Focusable().Role(ui.RoleButton).Label(fmt.Sprintf(i18n.T("分屏 %d 文档路径"), index+1)).Cursor(ui.CursorPointer)
@@ -194,7 +189,9 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 					docIcon(c, a.links.iconTitle(d.space.ID, d.rel), 14)
 				}
 			}
-			ui.Text(c, name).FontSize(12).SingleLine().Grow(1).MinWidth(0).TextColor(t.TextMuted)
+			centeredTitle(c, titleSlot(c), bar, func() {
+				ui.Text(c, name).FontSize(12).SingleLine().Shrink(1).MinWidth(0).TextColor(t.TextMuted)
+			})
 			if d != nil {
 				label, color := "", t.Danger
 				switch {
@@ -213,13 +210,8 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 		if address.Clicked() {
 			run(func() { a.openPalette(); a.palette.pane = pane })
 		}
-		// Keep the active pane's action reachable even when it is narrow or empty.
-		// The file browser supplies this action in its shared title bar instead.
-		if a.files == nil && s.active == index {
-			a.addSplitButton(c, func() { run(a.addSplitPane) }).Size(26, 26)
-		}
 		if d != nil && full && width >= 480 && d.loadErr == nil {
-			a.documentCorner(c, d)
+			ui.Row(c.Key("pane-tools")).Gap(0).AlignItems(ui.Center).Children(func() { a.documentCorner(c, d) })
 		}
 		if full {
 			options := iconButton(c, "options", iconEllipsis, fmt.Sprintf(i18n.T("分屏 %d 选项"), index+1), i18n.T("分屏选项"), false).Size(26, 26)
@@ -288,14 +280,14 @@ func (a *App) movePane(from, to int) {
 	}
 }
 
-func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, offset float32, b ui.Rect, lengths []float32) {
+func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, lengths []float32) {
 	t := c.Theme()
 	handle := ui.Box(c.Key(fmt.Sprintf("divider-%d", index))).Absolute().Focusable().Role(ui.RoleSplitter).
 		Label(fmt.Sprintf(i18n.T("调整分屏 %d 大小"), index+1)).Tooltip(i18n.T("拖动调整大小；双击均分；方向键微调"))
 	if s.vertical {
-		handle.Left(0).Top(offset-4).Size(b.W, splitGap+8).Cursor(ui.CursorResizeNS)
+		handle.Left(0).Size(b.W, 8).Cursor(ui.CursorResizeNS)
 	} else {
-		handle.Left(offset-4).Top(0).Size(splitGap+8, b.H).Cursor(ui.CursorResizeEW)
+		handle.Top(0).Size(8, b.H).Cursor(ui.CursorResizeEW)
 	}
 	move := func(position float32, immediate bool) (snapped bool) {
 		sum := lengths[index] + lengths[index+1]
@@ -354,7 +346,7 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, offset float
 		move((lengths[index+1]+lengths[index])/2, false)
 		c.After(0)
 	}
-	offset = splitGap * float32(index)
+	offset := float32(0)
 	for _, n := range lengths[:index+1] {
 		offset += n
 	}
@@ -363,7 +355,7 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, offset float
 	} else {
 		handle.Left(offset - 4)
 	}
-	resizeGrip(c, handle, s.vertical, ui.Center, held && s.dragSnapped)
+	paneDividerGrip(c, handle, s.vertical, held && s.dragSnapped)
 	if held {
 		pairSum := max(1, lengths[index]+lengths[index+1])
 		pct0 := int(math.Round(float64(lengths[index] * 100 / pairSum)))

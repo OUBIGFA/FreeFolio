@@ -885,6 +885,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 			ui.Text(c, "FreeFolio").FontSize(11).FontWeight(600)
 		})
 	}
+	sides := workspaceSides(!horizontal, a.prefs.SidebarLeft)
+	var caption ui.Element
 	previewCaption := func() {
 		ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title+".md").FontSize(11).FontWeight(600).SingleLine()
@@ -897,7 +899,17 @@ func (a *App) appearancePreview(c *ui.Context) {
 		sheet := ui.Themed(c.Key("preview-paper"), paper).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Background(paper.Background).
 			Clip().Disabled(true).DimDisabled(false)
 		previewFlushEditor := (bottomBar || !horizontal) && !(a.qa.open && a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotBottom)
-		strokeEditorCardBorderFlush(sheet, t, workspaceCardRadius, previewFlushEditor)
+		edges := sides
+		if a.qa.open && !a.qa.oneBotHorizontal() {
+			if a.qa.oneBotPosition() == oneBotLeft {
+				edges.left = false
+			} else {
+				edges.right = false
+			}
+		}
+		edges.bottom = previewFlushEditor
+		strokeWorkspaceBorder(sheet, t, edges)
+		centeredTitle(c, caption, sheet, previewCaption)
 		w := sheet.LayoutBounds().W
 		if w <= 0 {
 			w = 460
@@ -917,17 +929,10 @@ func (a *App) appearancePreview(c *ui.Context) {
 	previewToolbar := func(showBrand bool) {
 		bar := ui.Row(c.Key("preview-bar")).Height(34).Shrink(0).Gap(8).AlignItems(ui.Center)
 		bar.Children(func() {
-			if !showBrand {
-				start := ui.Row(c.Key("preview-start")).Width(0).Shrink(0)
-				end := ui.Row(c.Key("preview-end")).Gap(8).Shrink(0).AlignItems(ui.Center).MarginStart(ui.Auto).Children(func() {
-					icon(iconAsk)
-					icon(iconEllipsis)
-				})
-				centeredTitle(c, bar, start, end, previewCaption)
-				return
+			if showBrand {
+				previewBrand()
 			}
-			previewBrand()
-			previewCaption()
+			caption = titleSlot(c)
 			icon(iconAsk)
 			icon(iconEllipsis)
 		})
@@ -966,7 +971,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 				}
 				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(pick(t, white, t.Surface)).Clip()
 				previewFlushOneBot := (bottomBar || !horizontal) && (!a.qa.oneBotHorizontal() || a.qa.oneBotPosition() == oneBotBottom)
-				strokeOneBotCardBorder(chat, t, a.qa.oneBotPosition(), horizontal && !bottomBar, previewFlushOneBot)
+				strokeOneBotCardBorder(chat, t, a.qa.oneBotPosition(), horizontal && !bottomBar, previewFlushOneBot, sides)
 				chat.Children(func() {
 					if headInCard {
 						header()
@@ -976,8 +981,9 @@ func (a *App) appearancePreview(c *ui.Context) {
 				})
 			})
 		}
+		left, right := sides.insets()
 		if a.qa.oneBotHorizontal() {
-			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(0)
+			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, right, bottom, left).Gap(0)
 			body.Children(func() {
 				if a.qa.oneBotPosition() == oneBotTop && a.qa.open {
 					previewOneBot(true)
@@ -988,14 +994,6 @@ func (a *App) appearancePreview(c *ui.Context) {
 				}
 			})
 			return
-		}
-		left, right := float32(8), float32(8)
-		if threeCol {
-			if a.prefs.SidebarLeft {
-				left = 0
-			} else {
-				right = 0
-			}
 		}
 		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, right, bottom, left).Gap(0)
 		if a.qa.oneBotPosition() == oneBotLeft {
@@ -1080,26 +1078,9 @@ func (a *App) appearancePreview(c *ui.Context) {
 		return
 	}
 
-	// Vertical left/right modes mirror the real 2-pane or 3-pane chrome:
-	// sidebarSurface -> paneDivider -> optional noteListSurface -> paper card.
-	// The note list meets the editor card directly; only a two-pane layout
-	// keeps the 8px breathing gutter beside the sidebar.
+	// Vertical modes share a single divider between adjacent panes.
 	frame := ui.Column(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
 		Background(t.Background).Clip().Label(i18n.T("外观预览")).AlignItems(ui.Stretch)
-	divCol := paneDivider(t)
-	onLeft := a.prefs.SidebarLeft
-	drawInnerDivider := func(el ui.Element) {
-		el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			if r.W <= 1 || r.H <= 0 {
-				return
-			}
-			x := r.X
-			if onLeft {
-				x = r.X + r.W - 1
-			}
-			p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
-		})
-	}
 	frame.Children(func() {
 		body := ui.Row(c.Key("preview-body")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 		if !a.prefs.SidebarLeft {
@@ -1108,7 +1089,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		body.Children(func() {
 			side := ui.Column(c.Key("preview-side")).Width(136).Shrink(0).Background(sidebarSurface(t)).
 				Padding(0, 8, 8, 8).Gap(6)
-			drawInnerDivider(side)
+			drawPaneDivider(side, t, a.prefs.SidebarLeft)
 			side.Children(func() {
 				height := float32(28)
 				if a.prefs.SidebarLeft {
@@ -1146,6 +1127,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 			if threeCol {
 				noteCol := ui.Column(c.Key("preview-note-list")).Width(96).Shrink(0).Background(noteListSurface(t)).
 					Padding(8, 6).Gap(4)
+				drawPaneDivider(noteCol, t, a.prefs.SidebarLeft)
 				noteCol.Children(func() {
 					ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()

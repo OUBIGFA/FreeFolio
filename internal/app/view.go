@@ -268,22 +268,12 @@ func (a *App) View(c *ui.Context) {
 				a.sidebarResizer(c, docked)
 			})
 			if docked >= 0.5 {
-				divCol := paneDivider(t)
-				onLeft := a.prefs.SidebarLeft
-				dock.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if r.W <= 1 || r.H <= 0 {
-						return
-					}
-					x := r.X
-					if onLeft {
-						x = r.X + r.W - 1
-					}
-					p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
-				})
+				drawPaneDivider(dock, t, a.prefs.SidebarLeft)
 			}
 			if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
 				noteCol := ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).
 					Background(noteListSurface(t))
+				drawPaneDivider(noteCol, t, a.prefs.SidebarLeft)
 				noteCol.Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
 				a.splitResizing = a.splitResizing || a.navigation.dragging
 				docked += a.navigation.width
@@ -691,7 +681,8 @@ func (a *App) main(c *ui.Context, docked float32) {
 	topBar := a.sidebarBarVisible(false)
 	bottomBar := a.sidebarBarVisible(true)
 	utilityBar := a.sidebarUtilityBarVisible()
-	noteListDocked := a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal()
+	sides := workspaceSides(docked > 0.5, a.prefs.SidebarLeft)
+	var alignTitle func(ui.Element)
 	if a.sidebarHorizontal() && !topBar && !bottomBar {
 		a.closeBarMenu("")
 	}
@@ -710,50 +701,41 @@ func (a *App) main(c *ui.Context, docked float32) {
 				ui.Box(c.Key("split-top-band")).Height(height).Shrink(0).DragWindow()
 			} else {
 				ui.Column(c.Key("top-toolbar-wrap")).Padding(0, 8, 0, 8).Shrink(0).DragWindow().Children(func() {
-					a.toolbar(c, docked)
+					alignTitle = a.toolbar(c, docked)
 				})
 			}
 			a.sidebarBar(c, false)
 		}
 
 		drawDocument := func(panel float32) {
-			left := float32(8)
-			right := float32(8)
+			left, right := sides.insets()
 			bottomPad := float32(12)
 			if bottomBar || utilityBar {
 				bottomPad = 0
 			}
-			if noteListDocked {
-				if a.prefs.SidebarLeft {
-					left = 0
-				} else {
-					right = 0
-				}
-			}
-			// The editor and OneBot share a straight pane edge. Remove only
-			// the padding on their shared side while keeping the outer window
-			// breathing room.
+			edges := sides
 			if a.qa.shown > 0.5 {
-				switch {
-				case !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotLeft:
-					left = 0
-				case !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotRight:
-					right = 0
-				case a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotBottom:
+				switch a.qa.oneBotPosition() {
+				case oneBotLeft:
+					left, edges.left = 0, false
+				case oneBotRight:
+					right, edges.right = 0, false
+				case oneBotBottom:
 					bottomPad = 0
 				}
 			}
+			edges.bottom = (bottomBar || utilityBar) && !(a.qa.shown > 0.5 && a.qa.oneBotPosition() == oneBotBottom)
 			ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, bottomPad, left).Children(func() {
 				if split {
-					a.splitView(c)
+					strokeWorkspaceBorder(a.splitView(c), c.Theme(), edges)
 					return
 				}
 				if !topBar {
-					a.toolbar(c, docked)
+					alignTitle = a.toolbar(c, docked)
 				}
 				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Clip()
-				flushBottom := (bottomBar || utilityBar) && !(a.qa.shown > 0.5 && a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotBottom)
-				strokeEditorCardBorderFlush(card, c.Theme(), workspaceCardRadius, flushBottom)
+				strokeWorkspaceBorder(card, c.Theme(), edges)
+				alignTitle(card)
 				w, _ := c.Size()
 				a.splitDropTarget(c, card)
 				a.tourMark("bookmarks", card)
@@ -907,10 +889,9 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32) {
 	})
 }
 
-// toolbar is the row above the card: the history's arrows, the address
-// of the document, as Arc's, the editor's word count and format menu,
-// and the more menu. It drags the window.
-func (a *App) toolbar(c *ui.Context, docked float32) {
+// toolbar builds the window controls and returns the title layout to bind
+// once the document card exists, even when a top sidebar separates them.
+func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 	bar := a.titleBar(c)
 	// The sidebar reserves the left controls; Windows and Linux can keep
 	// their window buttons on the right, over this toolbar instead.
@@ -943,9 +924,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	}
 	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, toolbarPadRight, 0, left).Gap(0).AlignItems(ui.Center).DragWindow()
 	if a.prefs.SidebarLeft {
-		// Center the title over the entire page; the groups below own the
-		// caption reserves so those reserves cannot shift the title.
-		toolbar.Padding(0)
+		toolbar.Padding(0, right, 0, left)
 	}
 	if besideQA {
 		// A narrow document's controls must not paint or receive clicks over
@@ -973,14 +952,17 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 			a.historyButtons(c)
 		}
 	}
-	// The address pads itself, so the groups need no spacers beside it.
-	actions := func() {
+	showCorner := a.doc != nil && a.doc.loadErr == nil && !a.trashView.open && toolbar.LayoutBounds().W >= 560
+	documentTools := func() {
 		if a.doc != nil && a.doc.loadErr == nil {
 			a.addSplitButton(c, a.addSplitPane)
 		}
-		// A narrow pane, as beside recently deleted, keeps its room for the path.
-		if a.doc != nil && a.doc.loadErr == nil && !a.trashView.open && toolbar.LayoutBounds().W >= 560 {
+		if showCorner {
 			a.documentCorner(c, a.doc)
+		}
+	}
+	actions := func() {
+		if showCorner {
 			if toolbar.LayoutBounds().W >= 900 || a.navigation.three && toolbar.LayoutBounds().W >= 720 {
 				a.docSync.button(c, a.doc)
 			}
@@ -1017,39 +999,53 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 			}
 		}
 	}
+	var middle, title, tools ui.Element
 	toolbar.Children(func() {
-		if a.prefs.SidebarLeft {
-			start := ui.Row(c.Key("toolbar-start")).Shrink(0).Gap(0).AlignItems(ui.Center).PaddingStart(left).Children(leading)
-			end := ui.Row(c.Key("toolbar-end")).Shrink(0).Gap(0).AlignItems(ui.Center).PaddingEnd(right).MarginStart(ui.Auto).Children(actions)
-			centeredTitle(c, toolbar, start, end, func() { a.address(c) })
-			return
-		}
 		leading()
-		a.address(c)
+		middle = ui.Row(c.Key("toolbar-middle")).MinWidth(0).Grow(1).AlignSelf(ui.Stretch).AlignItems(ui.Center)
+		middle.Children(func() {
+			title = titleSlot(c)
+			tools = ui.Row(c.Key("document-tools")).Shrink(0).AlignItems(ui.Center).Children(documentTools)
+		})
 		actions()
 	})
+	return func(page ui.Element) {
+		// If the window controls crowd the center, use the free space on
+		// the left for the document tools. Keep their order and shortcuts.
+		m, p := middle.LayoutBounds(), page.LayoutBounds()
+		center := p.X + p.W/2
+		before, after := center-m.X, m.X+m.W-center
+		const titleHalfWidth = 56 // Room for a short file name and its padding.
+		if w := tools.LayoutBounds().W; after-w < titleHalfWidth && before-w >= titleHalfWidth {
+			middle.Reverse()
+		}
+		centeredTitle(c, title, page, func() { a.address(c) })
+	}
 }
 
-// centeredTitle aligns a caption with the full page, using symmetric space
-// clear of both control groups. In a narrow window whose controls cross the
-// center, the caption uses the remaining gap instead of covering buttons.
-func centeredTitle(c *ui.Context, bar, start, end ui.Element, content func()) {
-	b, l, r := bar.LayoutBounds(), start.LayoutBounds(), end.LayoutBounds()
-	from, to := l.X+l.W-b.X, r.X-b.X
-	clearance := min(b.W/2-from, to-b.W/2)
-	title := ui.Row(c.Key("centered-title")).Absolute().Top(0).Bottom(0).AlignItems(ui.Center).Clip()
-	if clearance >= 12 {
-		title.Left(b.W/2 - clearance).Width(2 * clearance)
-	} else {
-		title.Left(from).Width(max(0, to-from))
-	}
-	title.Children(content)
-	// Bounds come from the previous frame. Relayout once when a group or
-	// the page changes size, including a sidebar-width change.
-	for _, element := range []ui.Element{bar, start, end} {
+func titleSlot(c *ui.Context) ui.Element {
+	return ui.Row(c.Key("title-slot")).Grow(1).Basis(0).MinWidth(0).AlignSelf(ui.Stretch).AlignItems(ui.Center).Clip()
+}
+
+// Center the caption on the actual editor, including when the top toolbar
+// also spans OneBot. The slot stays in flow so buttons always keep their space.
+func centeredTitle(c *ui.Context, slot, editor ui.Element, content func()) {
+	s, page := slot.LayoutBounds(), editor.LayoutBounds()
+	center := page.X + page.W/2
+	clearance := min(center-s.X, s.X+s.W-center)
+	slot.Children(func() {
+		row := ui.Row(c.Key("centered-title")).Grow(1).MinWidth(0).Center().Clip()
+		if clearance >= 24 {
+			row.Margin(0, max(0, s.X+s.W-center-clearance), 0, max(0, center-clearance-s.X))
+		}
+		row.Children(content)
+	})
+	// LayoutBounds reflects the previous frame. Refresh when either the
+	// editor or the space between the buttons moves.
+	for _, element := range []ui.Element{slot, editor} {
 		before := element.LayoutBounds()
 		element.Draw(func(_ *ui.Painter, now ui.Rect) {
-			if now != before {
+			if now.X != before.X || now.W != before.W {
 				c.AnimationFrame()
 			}
 		})
@@ -1076,13 +1072,12 @@ func (a *App) address(c *ui.Context) {
 	t := c.Theme()
 	f := ui.Row(c.Key("address")).Grow(1).MinWidth(0).Height(42).PaddingX(12).Gap(8).
 		AlignItems(ui.Center).Justify(ui.Center).Label(i18n.T("文档路径"))
-	// Too narrow for a readable name (as beside OneBot in a small window):
-	// show nothing rather than ellipses colliding with the buttons. The row
-	// keeps growing, so last frame's width stays a stable measure.
-	// centeredTitle already sizes the caption to the gap in the left-sidebar
-	// layout, where its tests expect the name to stay visible.
-	if w := f.LayoutBounds().W; !a.prefs.SidebarLeft && w > 0 && w < 96 {
-		return
+	// Suppress unreadable fragments when even the full gap is too narrow.
+	if w := f.LayoutBounds().W; w > 0 && w < 96 {
+		f.PaddingX(4)
+		if w < 48 {
+			return
+		}
 	}
 	f.Children(func() {
 		if a.spaceForm.open && a.spaceForm.id == "" {
@@ -1132,20 +1127,12 @@ func (a *App) address(c *ui.Context) {
 			if dir := path.Dir(a.doc.rel); dir != "." {
 				breadcrumb += " / " + strings.ReplaceAll(vault.DisplayName(dir), "/", " / ")
 			}
-			if a.prefs.SidebarLeft {
-				// Save status shares the breadcrumb line so it cannot shift
-				// the document name away from the page's center.
-				ui.Row(c).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Text(c, breadcrumb).FontSize(11.5).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
-					saveStatus()
-				})
-			} else {
+			// Saving must never push the document name sideways.
+			ui.Row(c).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, breadcrumb).FontSize(11.5).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1)
-			}
+				saveStatus()
+			})
 		})
-		if !a.prefs.SidebarLeft {
-			saveStatus()
-		}
 	})
 }
 

@@ -403,10 +403,9 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 					renderPreview(max(1, cardWidth))
 				}
 			})
-			divider := ui.Box(c.Key("source-split-divider-v")).Height(7).WidthPercent(100).Center().Focusable().Role(ui.RoleSplitter).
+			divider := ui.Box(c.Key("source-split-divider-v")).Absolute().TopPercent(d.sourceSplitVFrac*100).Translate(0, -4).Height(8).Left(0).Right(0).Focusable().Role(ui.RoleSplitter).
 				Label(i18n.T("调整分栏大小")).Tooltip(i18n.T("拖动调整大小；双击均分；方向键微调")).Cursor(ui.CursorResizeNS)
-			divider.Children(func() { ui.Box(c).Height(1).WidthPercent(100).Background(c.Theme().Border) })
-			resizeGrip(c, divider, true, ui.Center, false)
+			paneDividerGrip(c, divider, true, false)
 			adjustV := func(dy float32) {
 				denom := max(float32(200), wsH)
 				next := min(float32(.75), max(float32(.25), d.sourceSplitVFrac+dy/denom))
@@ -438,7 +437,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 		return
 	}
 
-	avail := max(float32(200), cardWidth-7)
+	avail := max(float32(200), cardWidth)
 	minLeft := min(avail/2, max(float32(220), avail*0.25))
 	maxLeft := max(minLeft, avail-minLeft)
 	leftW := min(maxLeft, max(minLeft, avail*d.sourceSplitFrac))
@@ -452,10 +451,9 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 				renderPreview(leftW)
 			}
 		})
-		divider := ui.Box(c.Key("source-split-divider-h")).Width(7).HeightPercent(100).Center().Focusable().Role(ui.RoleSplitter).
+		divider := ui.Box(c.Key("source-split-divider-h")).Absolute().Left(leftW - 4).Width(8).Top(0).Bottom(0).Focusable().Role(ui.RoleSplitter).
 			Label(i18n.T("调整分栏大小")).Tooltip(i18n.T("拖动调整大小；双击均分；方向键微调")).Cursor(ui.CursorResizeEW)
-		divider.Children(func() { ui.Box(c).Width(1).HeightPercent(100).Background(c.Theme().Border) })
-		resizeGrip(c, divider, false, ui.Center, false)
+		paneDividerGrip(c, divider, false, false)
 		adjustH := func(dx float32) {
 			next := min(float32(.75), max(float32(.25), d.sourceSplitFrac+dx/avail))
 			d.sourceSplitFrac = snapSourceSplitFraction(next, avail)

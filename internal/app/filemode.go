@@ -550,10 +550,14 @@ func (a *App) fileView(c *ui.Context) {
 		// The bar keeps the whole width; OneBot slides in flat beside the
 		// page, parted from it by a line, as the page lies flat under the bar.
 		drawFileContent := func(panel float32) {
-			if a.split != nil {
-				ui.Column(c.Key("file-split")).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 8, 8).Children(func() { a.splitView(c) })
-			} else if d := a.doc; d != nil {
-				paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
+			if d := a.doc; a.split != nil || d != nil {
+				var paper ui.Element
+				if a.split != nil {
+					paper = a.splitView(c)
+				} else {
+					paper = ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
+					paper.Children(func() { a.documentContent(c, d, w-panel) })
+				}
 				// A top-docked OneBot already draws the edge above the paper.
 				if a.qa.shown < 0.5 || a.qa.oneBotPosition() != oneBotTop {
 					borderCol := editorCardBorder(t)
@@ -563,7 +567,6 @@ func (a *App) fileView(c *ui.Context) {
 						}
 					})
 				}
-				paper.Children(func() { a.documentContent(c, d, w-panel) })
 			} else {
 				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).Children(func() { a.fileEmpty(c) })
 			}
