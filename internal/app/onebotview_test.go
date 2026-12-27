@@ -219,6 +219,49 @@ func TestOneBotPositionFromHeader(t *testing.T) {
 	}
 }
 
+func TestOneBotTopAndBottomFromHeader(t *testing.T) {
+	a, tt := newTestApp(t)
+	setupOneBot(a, "key")
+	a.qa.open = true
+	settle(tt)
+	current := oneBotRight
+	for _, choice := range []struct {
+		label string
+		value int
+	}{
+		{label: "上", value: oneBotTop},
+		{label: "下", value: oneBotBottom},
+	} {
+		if err := tt.Click("OneBot 菜单"); err != nil {
+			t.Fatal(err)
+		}
+		row, ok := tt.Find("OneBot 位置")
+		if !ok {
+			t.Fatal("missing position submenu")
+		}
+		tt.Move(row.X+row.W/2, row.Y+row.H/2)
+		settle(tt)
+		for i, label := range oneBotPositionLabels() {
+			item, found := tt.AccessByRole(ui.RoleMenuItemRadio, label)
+			if !found || item.Checked != (i == current) {
+				t.Fatalf("before switching to %s: %s = %+v", choice.label, label, item)
+			}
+		}
+		if err := tt.Click(choice.label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+		divider, found := tt.Find("调整 OneBot 高度")
+		if !found || a.qa.oneBotPosition() != choice.value || tt.Menu() != nil {
+			t.Fatalf("switch to %s failed: position=%d divider=%+v", choice.label, a.qa.oneBotPosition(), divider)
+		}
+		if a.qa.input != "" {
+			t.Fatal("switching position changed the draft")
+		}
+		current = choice.value
+	}
+}
+
 func TestOneBotPositionCanBeLeftOrRight(t *testing.T) {
 	for _, left := range []bool{false, true} {
 		t.Run(map[bool]string{false: "right", true: "left"}[left], func(t *testing.T) {
@@ -259,6 +302,50 @@ func TestOneBotPositionCanBeLeftOrRight(t *testing.T) {
 	}
 }
 
+func TestOneBotPositionCanBeTopOrBottom(t *testing.T) {
+	for _, position := range []struct {
+		value int
+		name  string
+	}{
+		{value: oneBotTop, name: "top"},
+		{value: oneBotBottom, name: "bottom"},
+	} {
+		t.Run(position.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			a.prefs.OneBotPosition = []string{"left", "right", "top", "bottom"}[position.value]
+			a.qa.open = true
+			tt.SetSize(1280, 820)
+			settle(tt)
+			divider, ok := tt.Find("调整 OneBot 高度")
+			if !ok {
+				t.Fatal("missing OneBot height divider")
+			}
+			if divider.W <= 0 || divider.H != 8 {
+				t.Fatalf("unexpected height divider %+v", divider)
+			}
+			closeButton, ok := tt.Find("关闭 OneBot")
+			if !ok {
+				t.Fatal("missing OneBot close button")
+			}
+			if position.value == oneBotTop && closeButton.Y+closeButton.H > divider.Y ||
+				position.value == oneBotBottom && closeButton.Y < divider.Y+divider.H {
+				t.Fatalf("OneBot is on the wrong edge: position=%s close=%+v divider=%+v", position.name, closeButton, divider)
+			}
+			before := a.qa.shown
+			if err := tt.Click("调整 OneBot 高度"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Key(0, ui.KeyUp)
+			settle(tt)
+			if position.value == oneBotTop && a.qa.shown != before-10 ||
+				position.value == oneBotBottom && a.qa.shown != before+10 {
+				t.Fatalf("keyboard resize changed the wrong dimension: position=%s before=%v after=%v", position.name, before, a.qa.shown)
+			}
+		})
+	}
+}
+
 func TestOneBotPositionInFileBrowser(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "outside.md")
 	if err := os.WriteFile(file, []byte("# Outside\n\nText"), 0o600); err != nil {
@@ -279,6 +366,39 @@ func TestOneBotPositionInFileBrowser(t *testing.T) {
 			if !ok || !found || left && (divider.X != a.qa.shown || closeBtn.X+closeBtn.W > divider.X) ||
 				!left && (divider.X+divider.W != 1280-a.qa.shown || closeBtn.X < divider.X+divider.W) {
 				t.Fatalf("file browser OneBot placement: left=%v divider=%+v close=%+v", left, divider, closeBtn)
+			}
+		})
+	}
+}
+
+func TestOneBotTopAndBottomInFileBrowser(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "outside.md")
+	if err := os.WriteFile(file, []byte("# Outside\n\nText"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, position := range []struct {
+		value int
+		name  string
+	}{
+		{value: oneBotTop, name: "top"},
+		{value: oneBotBottom, name: "bottom"},
+	} {
+		t.Run(position.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			if !a.openSystemFile(file) {
+				t.Fatal("opening file browser document failed")
+			}
+			a.prefs.OneBotPosition = []string{"left", "right", "top", "bottom"}[position.value]
+			a.qa.open = true
+			tt.SetSize(1280, 820)
+			settle(tt)
+			divider, ok := tt.Find("调整 OneBot 高度")
+			if !ok {
+				t.Fatal("missing OneBot height divider")
+			}
+			if position.value == oneBotTop && divider.Y < 40 || position.value == oneBotBottom && divider.Y < 40 {
+				t.Fatalf("height divider overlaps file chrome: %+v", divider)
 			}
 		})
 	}

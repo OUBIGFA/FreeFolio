@@ -132,7 +132,7 @@ func TestOneBotPositionSettingPersists(t *testing.T) {
 	}
 	a.openSettings(tabAI)
 	settle(tt)
-	if !tt.HasText("OneBot 位置") || !tt.HasText("左侧") || !tt.HasText("右侧") {
+	if !tt.HasText("OneBot 位置") || !tt.HasText("左侧") || !tt.HasText("右侧") || !tt.HasText("上") || !tt.HasText("下") {
 		t.Fatalf("OneBot position setting is missing: %v", tt.Texts())
 	}
 	if err := tt.Click("左侧"); err != nil {
@@ -151,6 +151,25 @@ func TestOneBotPositionSettingPersists(t *testing.T) {
 	}
 	if err := tt.Click("右侧"); err != nil || a.prefs.OneBotLeft {
 		t.Fatalf("could not switch back to the right: %v", err)
+	}
+	for _, choice := range []struct {
+		label string
+		value string
+	}{
+		{label: "上", value: "top"},
+		{label: "下", value: "bottom"},
+	} {
+		if err := tt.Click(choice.label); err != nil {
+			t.Fatal(err)
+		}
+		if a.prefs.OneBotPosition != choice.value || a.qa.oneBotPosition() != map[string]int{"top": oneBotTop, "bottom": oneBotBottom}[choice.value] {
+			t.Fatalf("could not switch to %s: position=%q", choice.label, a.prefs.OneBotPosition)
+		}
+		a.waitPrefsSave()
+		saved, err := a.prefStore.Load()
+		if err != nil || saved.OneBotPosition != choice.value {
+			t.Fatalf("position %s was not saved: %q, %v", choice.label, saved.OneBotPosition, err)
+		}
 	}
 }
 
@@ -204,6 +223,36 @@ func TestAppearancePreviewFollowsOpenOneBot(t *testing.T) {
 			center := (pageStart + frame.X + frame.W) / 2
 			if !ok || !found || chat.X < pageStart || left && chat.X+chat.W > center || !left && chat.X < center {
 				t.Fatalf("edge=%q left=%v: OneBot %+v frame %+v", edge, left, chat, frame)
+			}
+		}
+	}
+}
+
+func TestAppearancePreviewFollowsTopAndBottomOneBot(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.prefs.SidebarLeft = true
+	a.prefs.SidebarEdge = ""
+	a.qa.open = true
+	tt := ui.NewTester(a.appearancePreview, 680, 350)
+	for _, edge := range []string{"", "top", "bottom"} {
+		a.prefs.SidebarEdge = edge
+		for _, position := range []struct {
+			value int
+			label string
+		}{
+			{value: oneBotTop, label: "top"},
+			{value: oneBotBottom, label: "bottom"},
+		} {
+			a.prefs.OneBotPosition = []string{"left", "right", "top", "bottom"}[position.value]
+			settle(tt)
+			frame, frameOK := tt.Find("外观预览")
+			chat, chatOK := tt.Find("OneBot")
+			if !frameOK || !chatOK {
+				t.Fatalf("edge=%q %s: preview is missing frame or OneBot", edge, position.label)
+			}
+			center := frame.Y + frame.H/2
+			if position.value == oneBotTop && chat.Y+chat.H > center || position.value == oneBotBottom && chat.Y < center {
+				t.Fatalf("edge=%q %s: OneBot is on the wrong edge: chat=%+v frame=%+v", edge, position.label, chat, frame)
 			}
 		}
 	}

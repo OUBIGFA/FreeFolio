@@ -267,9 +267,9 @@ func (lk *linkFeature) wikiSuggestFor(d *document, typed string) []editor.WikiIt
 		seen[key] = true
 		hint := sp.Name
 		if dir := path.Dir(n.Path); dir != "." {
-			hint += " / " + dir
+			hint += " / " + vault.DisplayName(dir)
 		}
-		out = append(out, scored{editor.WikiItem{Name: title, Hint: hint}, s})
+		out = append(out, scored{editor.WikiItem{Name: title, Hint: hint, Target: vault.FileStem(n.Path)}, s})
 		return true
 	})
 	slices.SortStableFunc(out, func(x, y scored) int { return y.score - x.score })

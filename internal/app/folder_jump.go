@@ -7,6 +7,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/fuzzy"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 // Snapshot the visible space's in-memory tree once when opening the picker.
@@ -27,10 +28,11 @@ func (a *App) folderJumpResults(q string) []action {
 	}
 	var out []action
 	for _, folder := range a.palette.folderPaths {
-		if _, ok := fuzzy.Score(q, folder); strings.TrimSpace(q) != "" && !ok {
+		title := vault.DisplayName(folder)
+		if _, ok := fuzzy.Score(q, title); strings.TrimSpace(q) != "" && !ok {
 			continue
 		}
-		out = append(out, action{kind: i18n.T("文件夹"), title: folder, run: func() { a.jumpFolder(sp, folder, a.palette.collapseOthers) }})
+		out = append(out, action{kind: i18n.T("文件夹"), title: title, run: func() { a.jumpFolder(sp, folder, a.palette.collapseOthers) }})
 	}
 	return out
 }

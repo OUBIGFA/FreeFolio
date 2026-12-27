@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 // Link is a [[target]] in a text. Start and End are the byte offsets of
@@ -103,7 +105,11 @@ func Links(text string) []Link {
 func Parse(inner string) (target, label string) {
 	target, alias, hasAlias := strings.Cut(inner, "|")
 	target, _, _ = strings.Cut(target, "#")
+	// Bare targets identify a title. Qualified paths keep their disk spelling.
 	target = strings.TrimSpace(target)
+	if !strings.Contains(target, "/") {
+		target = vault.DisplayName(target)
+	}
 	label = target
 	if hasAlias && strings.TrimSpace(alias) != "" {
 		label = strings.TrimSpace(alias)
@@ -134,6 +140,7 @@ func LinksTo(text, name string) bool {
 // to, keeping their aliases and headings, and reports whether any changed.
 func Rename(text, from, to string) (string, bool) {
 	links := Links(text)
+	to = vault.EncodePipes(to)
 	var b strings.Builder
 	last, changed := 0, false
 	for _, l := range links {

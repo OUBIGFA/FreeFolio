@@ -197,7 +197,7 @@ func (a *App) View(c *ui.Context) {
 	defer a.fileDropOverlay(c)
 	var docked float32
 	reserved := float32(0)
-	if a.qa.open {
+	if a.qa.open && !a.qa.oneBotHorizontal() {
 		reserved = a.qa.oneBotWidth(a.sidebarW())
 	}
 	if a.split != nil {
@@ -692,32 +692,13 @@ func (a *App) main(c *ui.Context, docked float32) {
 			a.sidebarBar(c, false)
 		}
 
-		main := ui.Row(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
-		if a.prefs.OneBotLeft {
-			main.Reverse()
-		}
-		main.Children(func() {
-			a.qa.oneBotResizer(c, docked)
-			target := float32(0)
-			if a.qa.open && a.state.ActiveSpace() != nil && !drafting {
-				target = a.qa.oneBotWidth(docked)
-			}
-			// Resolve resize input before both panels; only opening/closing animates.
-			motion := a.qa.oneBotMotion()
-			if motion == 0 {
-				a.qa.shown = main.Jump("qa-width", target)
-			} else {
-				a.qa.shown = main.Animate("qa-width", target, motion)
-			}
-			a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+		drawDocument := func(panel float32) {
 			left := float32(8)
-			panel := a.qa.shown
 			right := float32(8)
 			bottomPad := float32(12)
 			if bottomBar {
 				bottomPad = 0
 			}
-
 			ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, bottomPad, left).Children(func() {
 				if split {
 					a.splitView(c)
@@ -733,10 +714,60 @@ func (a *App) main(c *ui.Context, docked float32) {
 				a.tourMark("bookmarks", card)
 				card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel) })
 			})
-			if !drafting {
-				a.qa.qaPanel(c, docked)
+		}
+
+		if a.qa.oneBotHorizontal() {
+			main := ui.Column(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+			main.Children(func() {
+				target := float32(0)
+				if a.qa.open && a.state.ActiveSpace() != nil && !drafting {
+					target = a.qa.oneBotExtent(c, docked)
+				}
+				motion := a.qa.oneBotMotion()
+				if motion == 0 {
+					a.qa.shown = main.Jump("qa-width", target)
+				} else {
+					a.qa.shown = main.Animate("qa-width", target, motion)
+				}
+				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+				a.qa.oneBotResizer(c, docked)
+				if a.qa.oneBotPosition() == oneBotTop {
+					if !drafting {
+						a.qa.qaPanel(c, docked)
+					}
+					drawDocument(0)
+				} else {
+					drawDocument(0)
+					if !drafting {
+						a.qa.qaPanel(c, docked)
+					}
+				}
+			})
+		} else {
+			main := ui.Row(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+			if a.qa.oneBotPosition() == oneBotLeft {
+				main.Reverse()
 			}
-		})
+			main.Children(func() {
+				a.qa.oneBotResizer(c, docked)
+				target := float32(0)
+				if a.qa.open && a.state.ActiveSpace() != nil && !drafting {
+					target = a.qa.oneBotExtent(c, docked)
+				}
+				// Resolve resize input before both panels; only opening/closing animates.
+				motion := a.qa.oneBotMotion()
+				if motion == 0 {
+					a.qa.shown = main.Jump("qa-width", target)
+				} else {
+					a.qa.shown = main.Animate("qa-width", target, motion)
+				}
+				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+				drawDocument(a.qa.shown)
+				if !drafting {
+					a.qa.qaPanel(c, docked)
+				}
+			})
+		}
 
 		if bottomBar {
 			a.sidebarBar(c, true)
@@ -864,7 +895,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	// their window buttons on the right, over this toolbar instead.
 	left, right := bar.Left, bar.Right
 	qaReserve := float32(0)
-	if !a.sidebarBarVisible(false) {
+	if !a.qa.oneBotHorizontal() && !a.sidebarBarVisible(false) {
 		qaReserve = a.qa.shown
 	}
 	if a.prefs.SidebarLeft {
@@ -872,7 +903,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 	} else {
 		right = max(0, right-docked)
 	}
-	if a.prefs.OneBotLeft {
+	if a.qa.oneBotPosition() == oneBotLeft {
 		left = max(0, left-qaReserve)
 	} else if a.prefs.SidebarLeft {
 		// Continuously trade caption-button reserve against the sliding OneBot
@@ -1075,10 +1106,10 @@ func (a *App) address(c *ui.Context) {
 			}
 		}
 		ui.Column(c).MinWidth(0).Shrink(1).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, path.Base(a.doc.rel)).FontSize(13).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
+			ui.Text(c, vault.DisplayName(path.Base(a.doc.rel))).FontSize(13).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
 			breadcrumb := a.doc.space.Name
 			if dir := path.Dir(a.doc.rel); dir != "." {
-				breadcrumb += " / " + strings.ReplaceAll(dir, "/", " / ")
+				breadcrumb += " / " + strings.ReplaceAll(vault.DisplayName(dir), "/", " / ")
 			}
 			if a.prefs.SidebarLeft {
 				// Save status shares the breadcrumb line so it cannot shift

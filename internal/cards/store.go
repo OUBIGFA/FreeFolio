@@ -337,7 +337,7 @@ func Save(spaceRoot string, c Card) (saved Card, oldRel string, err error) {
 		}
 		// A numbered filename may be the result of a title collision. Editing
 		// the body must keep links to that filename valid.
-		if strings.EqualFold(desiredStem, SafeFileName(original.Title)) || strings.EqualFold(desiredStem, vault.Title(oldRel)) {
+		if strings.EqualFold(desiredStem, SafeFileName(original.Title)) || strings.EqualFold(desiredStem, vault.FileStem(oldRel)) {
 			if err := vault.Write(spaceRoot, oldRel, content); err != nil {
 				return Card{}, "", err
 			}
@@ -347,7 +347,7 @@ func Save(spaceRoot string, c Card) (saved Card, oldRel string, err error) {
 		}
 	}
 	if c.RelPath == "" {
-		c.RelPath, err = vault.CreateFile(spaceRoot, DirName, desiredStem, ".md", content)
+		c.RelPath, err = vault.CreateFile(spaceRoot, DirName, vault.DisplayName(desiredStem), ".md", content)
 		if err != nil {
 			return Card{}, "", err
 		}

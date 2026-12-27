@@ -93,8 +93,13 @@ func (d Doc) Dir() string {
 // Title returns the document's name without its extension.
 func (d Doc) Title() string { return Title(d.Path) }
 
-// Title returns the name of the file at rel without its extension.
+// Title returns the display name without the document extension.
 func Title(rel string) string {
+	return DisplayName(FileStem(rel))
+}
+
+// FileStem keeps the on-disk spelling when deriving sibling paths.
+func FileStem(rel string) string {
 	base := path.Base(rel)
 	if strings.HasSuffix(strings.ToLower(base), ".excalidraw.svg") {
 		return base[:len(base)-len(".excalidraw.svg")]
@@ -358,7 +363,7 @@ func Create(root, dir, title string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		_, err = fmt.Fprintf(f, "# %s\n\n", name)
+		_, err = fmt.Fprintf(f, "# %s\n\n", DisplayName(name))
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
@@ -441,12 +446,36 @@ func IsMDZ(name string) bool {
 	return len(base) > len(ext) && ext == ExtMDZ
 }
 
+// rclone's EncodePipe mapping (lib/encoder/encoder.go, MIT) keeps names
+// portable. Quote literal fullwidth bars and the quote itself in one pass.
+var (
+	encodePipes = strings.NewReplacer("|", "｜", "｜", "‛｜", "‛", "‛‛")
+	decodePipes = strings.NewReplacer("‛｜", "｜", "‛‛", "‛", "｜", "|")
+)
+
+// EncodePipes spells a title for filenames and wiki targets, where a raw
+// pipe is reserved. Paths already read from disk must not be encoded again.
+func EncodePipes(title string) string {
+	if !strings.ContainsAny(title, "|｜‛") {
+		return title
+	}
+	return encodePipes.Replace(title)
+}
+
+// DisplayName restores a disk name for display, editing and title lookup.
+func DisplayName(name string) string {
+	if !strings.Contains(name, "｜") && !strings.Contains(name, "‛") {
+		return name
+	}
+	return decodePipes.Replace(name)
+}
+
 func SanitizeName(title string) string {
 	title = strings.Map(func(r rune) rune {
 		switch {
 		case r < 0x20:
 			return -1
-		case strings.ContainsRune(`/\:*?"<>|`, r):
+		case strings.ContainsRune(`/\:*?"<>`, r):
 			return '-'
 		}
 		return r
@@ -457,6 +486,7 @@ func SanitizeName(title string) string {
 	if title == "" {
 		return ""
 	}
+	title = EncodePipes(title)
 	stem := title
 	if dot := strings.IndexByte(title, '.'); dot >= 0 {
 		stem = title[:dot]

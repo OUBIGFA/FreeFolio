@@ -13,6 +13,19 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
+func TestPipeInDatabaseAndRelationNames(t *testing.T) {
+	db := NewDefault("A | B", SourceConfig{Type: SourceFolder})
+	store := NewStore(t.TempDir(), "Projects/A ｜ B.db.md", db)
+	if dir := store.ResolveSourceDir(); dir != "Projects/A ｜ B" {
+		t.Fatalf("expected the on-disk folder name, got %q", dir)
+	}
+	for _, target := range []string{"A | B", "Projects/A ｜ B/Note"} {
+		if got := unwrapWikiTarget(wrapWikiTarget(target)); got != target {
+			t.Errorf("relation target %q became %q", target, got)
+		}
+	}
+}
+
 func TestStoreFolderSpaceLiveAndMtimeCache(t *testing.T) {
 	root := t.TempDir()
 

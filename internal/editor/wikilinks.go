@@ -14,6 +14,14 @@ import (
 // where it is.
 type WikiItem struct {
 	Name, Hint string
+	Target     string // Optional file stem when the displayed title differs.
+}
+
+func (it WikiItem) target() string {
+	if it.Target != "" {
+		return it.Target
+	}
+	return it.Name
 }
 
 // wikiState is the completion list of a [[link]] being typed: start is the
@@ -203,7 +211,7 @@ func (e *Editor) completeWiki(it WikiItem) {
 	text := e.Engine.LeafAt(e.Caret).Block.Text()
 	leaf := e.Engine.LeafAt(e.Caret)
 	after := text[document.ByteOffset(text, e.Caret-leaf.Start):]
-	end, insert := e.Caret, it.Name+"]]"
+	end, insert := e.Caret, it.target()+"]]"
 	if strings.HasPrefix(after, "]]") {
 		end += 2
 	}

@@ -227,12 +227,55 @@ func TestSanitizeName(t *testing.T) {
 		{" . . ", ""},
 		{"hello\x00\n\tworld", "helloworld"},
 		{"Idea: one/two", "Idea- one-two"},
+		{"网络工具合集 | 持续更新", "网络工具合集 ｜ 持续更新"},
+		{"A||B｜C‛", "A｜｜B‛｜C‛‛"},
 		{"Connect.md", "Connect.md"},
 	}
 	for _, tc := range cases {
 		if got := SanitizeName(tc.in); got != tc.want {
 			t.Errorf("SanitizeName(%q) = %q, want %q", tc.in, got, tc.want)
 		}
+	}
+}
+
+func TestPipeNamesSurviveRenameAndTreeReload(t *testing.T) {
+	root := t.TempDir()
+	dir, err := Mkdir(root, "", "A | B")
+	if err != nil || dir != "A ｜ B" {
+		t.Fatalf("folder = %q, %v", dir, err)
+	}
+	const title = "网络工具合集 | 持续更新"
+	for _, ext := range []string{".md", ExtDatabase, ExtWhiteboard} {
+		rel, err := CreateFile(root, dir, "Original", ext, "unchanged")
+		if err != nil {
+			t.Fatal(err)
+		}
+		to, err := Rename(root, rel, title)
+		if err != nil || to != dir+"/网络工具合集 ｜ 持续更新"+ext {
+			t.Fatalf("rename = %q, %v", to, err)
+		}
+		tree, err := Tree(root)
+		if err != nil || len(tree) != 1 || tree[0].Title() != "A | B" {
+			t.Fatalf("reloaded folder = %v, %v", tree, err)
+		}
+		if n := Find(tree, to); n == nil || n.Title() != title {
+			t.Fatalf("reloaded document = %+v", n)
+		}
+		if got, err := Read(root, to); err != nil || got != "unchanged" {
+			t.Fatalf("body = %q, %v", got, err)
+		}
+	}
+	for _, title := range []string{"A|B", "A｜B", "A-B", "A||B｜C‛", "A‛｜B|C"} {
+		rel, err := CreateFile(root, "", title, ".md", title)
+		if err != nil || Title(rel) != title {
+			t.Fatalf("%q saved as %q, displays as %q, %v", title, rel, Title(rel), err)
+		}
+		if again, err := Rename(root, rel, Title(rel)); err != nil || again != rel {
+			t.Fatalf("unchanged rename %q -> %q, %v", rel, again, err)
+		}
+	}
+	if _, err := Rename(root, "A-B.md", "A|B"); !errors.Is(err, ErrExists) {
+		t.Fatalf("rename onto existing pipe name = %v", err)
 	}
 }
 

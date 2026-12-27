@@ -117,6 +117,30 @@ func (ob *qaState) oneBotWidth(docked float32) float32 {
 	return max(minimum, min(maximum, w))
 }
 
+// oneBotHeight uses the existing size preference for the top or bottom panel.
+// The window bounds are temporary constraints and do not change the saved
+// preference while the window is being resized.
+func (ob *qaState) oneBotHeight(c *ui.Context) float32 {
+	_, windowH := c.Size()
+	if windowH <= 0 {
+		windowH = 850
+	}
+	w := ob.host.preferences().OneBotWidth
+	if w <= 0 {
+		w = qaWidth
+	}
+	minimum := min(float32(220), max(float32(1), windowH/2))
+	maximum := max(minimum, windowH-240)
+	return max(minimum, min(maximum, w))
+}
+
+func (ob *qaState) oneBotExtent(c *ui.Context, docked float32) float32 {
+	if ob.oneBotHorizontal() {
+		return ob.oneBotHeight(c)
+	}
+	return ob.oneBotWidth(docked)
+}
+
 // oneBotResizerTop is where the divider starts: under the header in the
 // spaces, the panel's full height under the file bar.
 func (ob *qaState) oneBotResizerTop(c *ui.Context) float32 {
@@ -133,6 +157,56 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 		ob.dragging = false
 		return
 	}
+	if ob.oneBotHorizontal() {
+		hint := i18n.T("拖动调整高度；双击恢复默认；方向键微调")
+		h := ui.Box(c.Key("onebot-resizer")).Absolute().Left(0).Right(0).Height(8).
+			Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整 OneBot 高度")).Description(hint)
+		direction := float32(1)
+		if ob.oneBotPosition() == oneBotBottom {
+			direction = -1
+		}
+		set := func(height float32) {
+			ob.host.preferences().OneBotWidth = height
+			ob.host.preferences().OneBotWidth = ob.oneBotHeight(c)
+			if ob.host.preferences().OneBotWidth == qaWidth {
+				ob.host.preferences().OneBotWidth = 0
+			}
+			ob.resizing = true
+			c.After(0)
+		}
+		_, dy, held := h.Dragged()
+		if held {
+			if !ob.dragging {
+				ob.dragging = true
+				ob.dragWidth = ob.oneBotHeight(c)
+			}
+			ob.dragWidth += direction * dy
+			set(ob.dragWidth)
+		} else if ob.dragging {
+			ob.dragging = false
+			ob.host.savePrefs()
+		}
+		switch {
+		case h.DoubleClicked() || h.Shortcut(0, ui.KeyEnter):
+			set(qaWidth)
+			ob.dragWidth = ob.oneBotHeight(c)
+			ob.host.savePrefs()
+		case h.Shortcut(0, ui.KeyUp):
+			set(ob.oneBotHeight(c) - direction*10)
+			ob.host.savePrefs()
+		case h.Shortcut(0, ui.KeyDown):
+			set(ob.oneBotHeight(c) + direction*10)
+			ob.host.savePrefs()
+		}
+		if ob.oneBotPosition() == oneBotTop {
+			h.Top(ob.shown)
+		} else {
+			h.Bottom(ob.shown)
+		}
+		resizeGrip(c, h, true, ui.Center, false)
+		ob.host.resizerTip(c, h, hint)
+		return
+	}
 	hint := i18n.T("拖动调整宽度；双击恢复默认；方向键微调")
 	bottom := float32(8)
 	if ob.host.sidebarBarVisible(true) {
@@ -141,7 +215,7 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(bottom).Width(8).
 		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整 OneBot 宽度")).Description(hint)
 	direction := float32(-1)
-	if ob.host.preferences().OneBotLeft {
+	if ob.oneBotPosition() == oneBotLeft {
 		direction = 1
 	}
 	set := func(w float32) {
@@ -177,7 +251,7 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 		set(ob.oneBotWidth(docked) + direction*10)
 		ob.host.savePrefs()
 	}
-	if ob.host.preferences().OneBotLeft {
+	if ob.oneBotPosition() == oneBotLeft {
 		h.Left(ob.oneBotWidth(docked))
 	} else {
 		h.Right(ob.oneBotWidth(docked))

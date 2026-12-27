@@ -55,6 +55,22 @@ func TestRename(t *testing.T) {
 	}
 }
 
+func TestRenamePipeInTargetKeepsAliasAndHeading(t *testing.T) {
+	const original = "[[Old]] ![[Old#Heading|alias]] [[Old|label]]"
+	const name = "A|B｜C"
+	got, ok := Rename(original, "Old", name)
+	if !ok || got != "[[A｜B‛｜C]] ![[A｜B‛｜C#Heading|alias]] [[A｜B‛｜C|label]]" {
+		t.Fatalf("rename = %q", got)
+	}
+	links := Links(got)
+	if len(links) != 3 || links[0].Label != name || links[1].Label != "alias" || links[2].Label != "label" || LinksTo(got, "A") {
+		t.Fatalf("links = %+v", links)
+	}
+	if back, ok := Rename(got, name, "Old"); !ok || back != original {
+		t.Fatalf("restored links = %q", back)
+	}
+}
+
 func TestTags(t *testing.T) {
 	text := "#idea at start, (#草稿) and #work/2026 but not C# a#b #1 http://x/#frag #end-。#旅行"
 	var got []string

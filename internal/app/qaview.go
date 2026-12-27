@@ -75,39 +75,62 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 	t := c.Theme()
 	sp := ob.qaActiveSpace()
 	col := ui.Column(c.Key("qa-dock")).Shrink(0).Clip()
+	horizontal := ob.oneBotHorizontal()
 	w := ob.shown
-	col.Width(w).Hidden(w < 0.5).Children(func() {
+	if horizontal {
+		col.WidthPercent(100).Height(w)
+	} else {
+		col.Width(w)
+	}
+	col.Hidden(w < 0.5).Children(func() {
 		if w < 0.5 || sp == nil {
 			return
 		}
 		bar := ob.host.titleBar(c)
-		left := ob.host.preferences().OneBotLeft
+		position := ob.oneBotPosition()
+		left := position == oneBotLeft
+		top := position == oneBotTop
 		if ob.host.preferences().SidebarLeft {
 			bar.Left = max(0, bar.Left-docked)
 		} else {
 			bar.Right = max(0, bar.Right-docked)
 		}
 		flat := ob.host.fileLocations() != nil
-		underBar := !flat && ob.host.sidebarBarVisible(false)
+		underBar := !horizontal && !flat && ob.host.sidebarBarVisible(false)
 		aboveBar := !flat && ob.host.sidebarBarVisible(true)
 		fill := pick(t, white, t.Surface)
-		qaCol := ui.Column(c.Key("qa")).Width(ob.oneBotWidth(docked)).Grow(1).MinHeight(0)
+		qaCol := ui.Column(c.Key("qa")).MinWidth(0).MinHeight(0)
+		if horizontal {
+			qaCol.WidthPercent(100).Height(w).Shrink(0)
+		} else {
+			qaCol.Width(ob.oneBotWidth(docked)).Grow(1)
+		}
 		if flat {
 			qaCol.Background(fill).BorderColor(t.Border)
-			if left {
+			if horizontal {
+				if top {
+					qaCol.BorderWidth(0, 0, 1, 0)
+				} else {
+					qaCol.BorderWidth(1, 0, 0, 0)
+				}
+			} else if left {
 				qaCol.BorderWidth(0, 1, 0, 0)
 			} else {
 				qaCol.BorderWidth(0, 0, 0, 1)
 			}
 		} else {
-			bottomPad := float32(12)
-			if aboveBar {
-				bottomPad = 0
-			}
-			if left {
-				qaCol.Padding(0, 0, bottomPad, 12)
+			if horizontal {
+				qaCol.Padding(0, 12, 12, 12)
 			} else {
-				qaCol.Padding(0, 12, bottomPad, 0)
+				bottomPad := float32(12)
+				if aboveBar {
+					bottomPad = 0
+				}
+				if left {
+					qaCol.Padding(0, 0, bottomPad, 12)
+				} else {
+					qaCol.Padding(0, 12, bottomPad, 0)
+				}
 			}
 		}
 		qaCol.Children(func() {
@@ -117,7 +140,9 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				head := ui.Row(c.Key("qa-head")).Height(ob.oneBotHeadHeight(c)).Gap(8).AlignItems(ui.Center)
 				switch {
 				case flat:
-					if left {
+					if horizontal {
+						head.Padding(0, 12, 0, 12)
+					} else if left {
 						head.Padding(0, 20, 0, 12)
 					} else {
 						head.Padding(0, 12, 0, 20)
@@ -125,6 +150,8 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 					head.BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
 				case underBar:
 					head.Padding(0, 12, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
+				case horizontal:
+					head.Padding(0, 12, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
 				case left:
 					head.Padding(0, 12, 0, bar.Left).DragWindow()
 				default:

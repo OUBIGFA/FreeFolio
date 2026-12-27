@@ -549,23 +549,7 @@ func (a *App) fileView(c *ui.Context) {
 		}
 		// The bar keeps the whole width; OneBot slides in flat beside the
 		// page, parted from it by a line, as the page lies flat under the bar.
-		body := ui.Row(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
-		if a.prefs.OneBotLeft {
-			body.Reverse()
-		}
-		body.Children(func() {
-			a.qa.oneBotResizer(c, 0)
-			target := float32(0)
-			if a.qa.open {
-				target = a.qa.oneBotWidth(0)
-			}
-			motion := a.qa.oneBotMotion()
-			if motion == 0 {
-				a.qa.shown = body.Jump("qa-width", target)
-			} else {
-				a.qa.shown = body.Animate("qa-width", target, motion)
-			}
-			a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+		drawFileContent := func(panel float32) {
 			if a.split != nil {
 				ui.Column(c.Key("file-split")).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 8, 8).Children(func() { a.splitView(c) })
 			} else if d := a.doc; d != nil {
@@ -576,12 +560,56 @@ func (a *App) fileView(c *ui.Context) {
 						p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, borderCol, 0)
 					}
 				})
-				paper.Children(func() { a.documentContent(c, d, w-a.qa.shown) })
+				paper.Children(func() { a.documentContent(c, d, w-panel) })
 			} else {
 				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).Children(func() { a.fileEmpty(c) })
 			}
-			a.qa.qaPanel(c, 0)
-		})
+		}
+		if a.qa.oneBotHorizontal() {
+			body := ui.Column(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+			body.Children(func() {
+				target := float32(0)
+				if a.qa.open {
+					target = a.qa.oneBotExtent(c, 0)
+				}
+				motion := a.qa.oneBotMotion()
+				if motion == 0 {
+					a.qa.shown = body.Jump("qa-width", target)
+				} else {
+					a.qa.shown = body.Animate("qa-width", target, motion)
+				}
+				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+				a.qa.oneBotResizer(c, 0)
+				if a.qa.oneBotPosition() == oneBotTop {
+					a.qa.qaPanel(c, 0)
+					drawFileContent(0)
+				} else {
+					drawFileContent(0)
+					a.qa.qaPanel(c, 0)
+				}
+			})
+		} else {
+			body := ui.Row(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+			if a.qa.oneBotPosition() == oneBotLeft {
+				body.Reverse()
+			}
+			body.Children(func() {
+				a.qa.oneBotResizer(c, 0)
+				target := float32(0)
+				if a.qa.open {
+					target = a.qa.oneBotExtent(c, 0)
+				}
+				motion := a.qa.oneBotMotion()
+				if motion == 0 {
+					a.qa.shown = body.Jump("qa-width", target)
+				} else {
+					a.qa.shown = body.Animate("qa-width", target, motion)
+				}
+				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+				drawFileContent(a.qa.shown)
+				a.qa.qaPanel(c, 0)
+			})
+		}
 	})
 	a.paletteView(c)
 	a.unsavedPromptView(c)
@@ -701,10 +729,10 @@ func fileTabLabel(f *fileSession, rel string) string {
 	for _, other := range f.order {
 		if other != rel && filepath.Base(f.locations.ExternalFiles[other]) == name {
 			// The folder tells two files of one name apart without a path.
-			return name + " · " + filepath.Base(filepath.Dir(full))
+			return vault.DisplayName(name + " · " + filepath.Base(filepath.Dir(full)))
 		}
 	}
-	return name
+	return vault.DisplayName(name)
 }
 
 // Tab widths: the least a tab takes, and the most each takes when the

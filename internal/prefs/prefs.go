@@ -88,7 +88,8 @@ import (
 // dimensions at zero for automatic sizing.
 // Version 48 adds OneBotLeft. Older preferences keep OneBot on the right.
 // Version 49 adds OneBotOpen. Older preferences keep OneBot closed at startup.
-const CurrentVersion = 49
+// Version 50 adds OneBotPosition. Older preferences keep using OneBotLeft.
+const CurrentVersion = 50
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -203,6 +204,9 @@ type Prefs struct {
 	BackupEncrypted     bool             `json:"backupEncrypted,omitempty"`
 	BackupNext          string           `json:"backupNext,omitempty"`
 	OneBotLeft          bool             `json:"oneBotLeft,omitempty"`
+	// OneBotPosition is "left", "right", "top" or "bottom". An empty value
+	// keeps the legacy OneBotLeft preference for older files.
+	OneBotPosition string `json:"oneBotPosition,omitempty"`
 	// OneBotOpen remembers the shared panel state across spaces and launches.
 	OneBotOpen bool `json:"oneBotOpen,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size

@@ -4,6 +4,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 // Summary is detached list metadata. Cached previews let a list reuse the
@@ -91,7 +93,7 @@ func (ix *Index) Browse(spaceID, query string) []Summary {
 			return
 		}
 		if len(terms) > 0 {
-			combined := strings.ToLower(path + " " + text)
+			combined := strings.ToLower(vault.DisplayName(path) + " " + text)
 			for _, term := range terms {
 				if !strings.Contains(combined, term) {
 					return

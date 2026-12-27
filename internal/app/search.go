@@ -530,7 +530,7 @@ func (a *App) docHint(id, rel string) string {
 		}
 	}
 	if dir := path.Dir(rel); dir != "." {
-		parts = append(parts, dir)
+		parts = append(parts, vault.DisplayName(dir))
 	}
 	return strings.Join(parts, " / ")
 }

@@ -33,9 +33,9 @@ func (a *App) splitView(c *ui.Context) {
 		// above its split panes.
 	} else if a.folded() {
 		left, right := bar.Left, bar.Right
-		if a.prefs.OneBotLeft {
+		if !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotLeft {
 			left = max(0, left-a.qa.shown)
-		} else {
+		} else if !a.qa.oneBotHorizontal() {
 			right = max(0, right-a.qa.shown)
 		}
 		ui.Row(c.Key("split-window-bar")).Height(max(36, bar.Height)).Padding(0, right, 0, left+4).AlignItems(ui.Center).DragWindow().Children(func() {

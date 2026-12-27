@@ -932,28 +932,29 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	previewMain := func(bottom float32) {
-		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(8)
-		if a.prefs.OneBotLeft {
-			body.Reverse()
-		}
-		body.Children(func() {
-			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).Clip().Children(func() {
+		previewPage := func() {
+			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 				if !horizontal || bottomBar {
 					previewToolbar(bottomBar || !a.prefs.SidebarLeft)
 				}
 				previewSheet()
 			})
-			if !a.qa.open {
-				return
+		}
+		previewOneBot := func(horizontalPanel bool) {
+			oneBot := ui.Column(c.Key("preview-onebot")).MinWidth(0).MinHeight(0).Clip()
+			if horizontalPanel {
+				oneBot.HeightPercent(30)
+			} else {
+				oneBot.WidthPercent(30)
 			}
-			ui.Column(c.Key("preview-onebot")).WidthPercent(30).MinWidth(0).Clip().Children(func() {
+			oneBot.Children(func() {
 				header := func() {
 					ui.Row(c).Height(34).PaddingX(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("OneBot")).FontSize(11).FontWeight(600).SingleLine().MinWidth(0).Grow(1)
 						icon(iconX)
 					})
 				}
-				underBar := horizontal && !bottomBar
+				underBar := horizontal && !bottomBar && !horizontalPanel
 				if !underBar {
 					header()
 				}
@@ -967,6 +968,30 @@ func (a *App) appearancePreview(c *ui.Context) {
 					ui.Box(c).Height(30).Margin(8).Radius(controlRadius).Background(t.Background)
 				})
 			})
+		}
+		if a.qa.oneBotHorizontal() {
+			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(8)
+			body.Children(func() {
+				if a.qa.oneBotPosition() == oneBotTop && a.qa.open {
+					previewOneBot(true)
+				}
+				previewPage()
+				if a.qa.oneBotPosition() == oneBotBottom && a.qa.open {
+					previewOneBot(true)
+				}
+			})
+			return
+		}
+		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(8)
+		if a.qa.oneBotPosition() == oneBotLeft {
+			body.Reverse()
+		}
+		body.Children(func() {
+			previewPage()
+			if !a.qa.open {
+				return
+			}
+			previewOneBot(false)
 		})
 	}
 	previewSpaceDots := func(compact bool) {

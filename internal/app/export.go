@@ -181,7 +181,7 @@ func (a *App) exportHTMLDocument(d *document, doc *model.Document) {
 		dir = ""
 	}
 	for i := 1; i < 1000; i++ {
-		name := d.title()
+		name := vault.FileStem(d.rel)
 		if i > 1 {
 			name = fmt.Sprintf("%s %d", name, i)
 		}

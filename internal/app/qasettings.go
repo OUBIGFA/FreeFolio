@@ -21,14 +21,6 @@ const (
 	oneBotAssistantsTab = 3
 )
 
-func (ob *qaState) setOneBotLeft(left bool) {
-	p := ob.host.preferences()
-	if p.OneBotLeft != left {
-		p.OneBotLeft = left
-		ob.host.savePrefs()
-	}
-}
-
 // settingsAI owns native provider configuration and persistent model choices.
 func (ob *qaState) settingsAI(c *ui.Context) {
 	t := c.Theme()
@@ -83,12 +75,11 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 	})
 	settingsGroup(c, "onebot-context-group", func() {
 		settingRow(c, "onebot-position", i18n.T("OneBot 位置"), "", func() {
-			side := 1
-			if ob.host.preferences().OneBotLeft {
-				side = 0
-			}
-			if segmentedChoice(c.Key("choice"), &side, i18n.T("左侧"), i18n.T("右侧")).Label(i18n.T("OneBot 位置")).Changed() {
-				ob.setOneBotLeft(side == 0)
+			position := ob.oneBotPosition()
+			before := position
+			changed := segmentedChoice(c.Key("choice"), &position, oneBotPositionLabels()...).Label(i18n.T("OneBot 位置")).Changed()
+			if changed || position != before {
+				ob.setOneBotPosition(position)
 			}
 		})
 		settingsSeparator(c)

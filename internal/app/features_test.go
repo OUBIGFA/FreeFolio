@@ -11,6 +11,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
+	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
@@ -100,6 +101,113 @@ func TestRenameFollowsLinks(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("指向「Thoughts」的链接") {
 		t.Errorf("no notice: %q", tt.Texts())
+	}
+}
+
+func TestRenameWithPipeSurvivesRestartAndSearch(t *testing.T) {
+	a, tt := newTestApp(t)
+	const title = "网络工具合集 | 持续更新"
+	const rel = "Journal/网络工具合集 ｜ 持续更新.md"
+	const ref = "[[网络工具合集 ｜ 持续更新#Today|my notes]]"
+	writeElsewhere(t, a, "Plan.md", "Read [[Ideas#Today|my notes]]")
+	a.refreshTree()
+	a.open("Journal/Ideas.md")
+	a.startRename(a.doc.rel)
+	settle(tt)
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type(title)
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.doc.rel != rel || a.doc.title() != title || !tt.HasText(title+".md") {
+		t.Fatalf("after rename: %q, %q, %q", a.doc.rel, a.doc.title(), tt.Texts())
+	}
+	if text, err := vault.Read(root(a), "Plan.md"); err != nil || !strings.Contains(text, ref) {
+		t.Fatalf("updated wiki link = %q, %v", text, err)
+	}
+	a.saveState()
+	reopened, err := New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reopened.waitNavigationSave)
+	t.Cleanup(reopened.waitPrefsSave)
+	if d := reopened.doc; d == nil || d.rel != rel || d.title() != title || d.loadErr != nil {
+		t.Fatalf("failed to reopen %q", rel)
+	}
+	reopened.refreshSearch()
+	sp := reopened.state.ActiveSpace()
+	if hits := reopened.liveIndex().Browse(sp.ID, title); !slices.ContainsFunc(hits, func(h search.Summary) bool { return h.Path == rel }) {
+		t.Fatalf("note list did not find %q", title)
+	}
+	reopened.palette.query = title
+	if !slices.ContainsFunc(reopened.computeResults(), func(r action) bool { return r.title == title && r.doc.rel == rel }) {
+		t.Fatalf("search did not find %q", title)
+	}
+	reopened.startRename(rel)
+	if reopened.newName != title {
+		t.Fatalf("rename field = %q", reopened.newName)
+	}
+	reopened.newName = "Updated"
+	reopened.commitRename()
+	if text, err := vault.Read(root(a), "Plan.md"); err != nil || !strings.Contains(text, "[[Updated#Today|my notes]]") {
+		t.Fatalf("second rename lost link target or alias: %q, %v", text, err)
+	}
+}
+
+func TestPipeTitleCreationAndLinkCompletion(t *testing.T) {
+	a, tt := newTestApp(t)
+	const title = "工具 | 更新"
+	a.newDocWithTitle("", title)
+	if a.doc.rel != "工具 ｜ 更新.md" || a.doc.ed.Doc.Blocks[0].Text() != title {
+		t.Fatalf("created %q, text %q", a.doc.rel, a.doc.ed.Text())
+	}
+	a.open("Welcome.md")
+	caretAtEnd(a, tt)
+	tt.Key(0, ui.KeyEnter)
+	for _, prefix := range []string{"[[", " @"} {
+		tt.Type(prefix + "工具")
+		tt.Frame()
+		if !tt.HasText(title) {
+			t.Fatalf("no %q suggestion for %q", title, prefix)
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+	}
+	if !strings.HasSuffix(a.doc.ed.Text(), "[[工具 ｜ 更新]] [[工具 ｜ 更新]]") {
+		t.Fatalf("wrong wiki target: %q", a.doc.ed.Text())
+	}
+	saveSettle(tt)
+	a.refreshSearch()
+	a.links.openWiki(title)
+	settle(tt)
+	if a.doc.rel != "工具 ｜ 更新.md" || !tt.HasText("反向链接 · 1") {
+		t.Fatalf("link opened %q, missing backlink or wrong target", a.doc.rel)
+	}
+	// Export last so the HTML file does not share the note's wiki target.
+	a.exportHTML()
+	if page, err := vault.Read(root(a), "工具 ｜ 更新.html"); err != nil || !strings.Contains(page, "<title>"+title+"</title>") {
+		t.Fatalf("expected the original title in HTML, err = %v", err)
+	}
+}
+
+func TestPipeTitleFollowsHeadingAndExternalRename(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.Key(ui.Cmd, ui.KeyN)
+	tt.Frame()
+	tt.Type("A|B")
+	settle(tt)
+	if a.doc.rel != "A｜B.md" || a.doc.title() != "A|B" {
+		t.Fatalf("heading named document %q", a.doc.rel)
+	}
+	file := externalFile(t, "External.md", "# Original")
+	if !a.openSystemFile(file) {
+		t.Fatal("open external file")
+	}
+	a.renameIn(a.doc.space, a.doc.rel)
+	a.newName = "A | B"
+	a.commitRename()
+	if a.doc.fullPath() != filepath.Join(filepath.Dir(file), "A ｜ B.md") || fileTabLabel(a.files, a.doc.rel) != "A | B.md" {
+		t.Fatalf("external rename %q, tab %q", a.doc.fullPath(), fileTabLabel(a.files, a.doc.rel))
 	}
 }
 

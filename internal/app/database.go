@@ -570,7 +570,7 @@ func (df *databaseFeature) followDatabaseRecordMove(sp *space.Space, from, to st
 							var movedDir string
 							var mvErr error
 							if parentDir(oldDir) == parentDir(newDir) {
-								movedDir, mvErr = vault.Rename(sp.Root, oldDir, path.Base(newDir))
+								movedDir, mvErr = vault.Rename(sp.Root, oldDir, vault.DisplayName(path.Base(newDir)))
 							} else {
 								movedDir, mvErr = vault.Move(sp.Root, oldDir, parentDir(newDir))
 							}

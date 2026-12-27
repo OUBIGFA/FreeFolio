@@ -23,7 +23,7 @@
     },
     {
       "name": "rclone",
-      "purpose": "Connection idle timeout, bounded WebDAV directory walking and recursive S3 listing adapted for FreeFolio; incremental sync behavior references",
+      "purpose": "Reversible pipe encoding for file names and wiki links, connection idle timeout, bounded WebDAV directory walking and recursive S3 listing adapted for FreeFolio; incremental sync behavior references",
       "sourceUrl": "https://github.com/rclone/rclone",
       "tag": "v1.76.0",
       "revision": "e982ff36668f5130d94b4f70409babb3d964df42",
@@ -37,6 +37,11 @@
         }
       ],
       "adaptedFiles": [
+        {
+          "path": "lib/encoder/encoder.go",
+          "sha256": "3232baf431108e40c5e98466997159ccc28fa1b04a5ed4e492e0641ac13d1871",
+          "destination": "internal/vault/vault.go"
+        },
         {
           "path": "fs/fshttp/dialer.go",
           "sha256": "994b3ff14a3db6d9f3dba5172b111d84be367bfc4405964472df69fb7a8e7cb6",

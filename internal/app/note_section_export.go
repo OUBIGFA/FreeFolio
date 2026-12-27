@@ -65,7 +65,7 @@ func (s *sectionPanel) exportSnapshot(source *document, content *model.Document)
 			for _, sp := range order {
 				var match *document
 				for key := range known {
-					if key.space != sp.ID || !wiki.Same(vault.Title(key.rel), target) || !vault.IsText(key.rel) {
+					if key.space != sp.ID || !wiki.Same(vault.FileStem(key.rel), target) || !vault.IsText(key.rel) {
 						continue
 					}
 					if match != nil {

@@ -642,7 +642,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 			if p.folder == "." {
 				label = i18n.T("根目录")
 			} else if p.folder != "" {
-				label = p.folder
+				label = vault.DisplayName(p.folder)
 			}
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				// The list's scope, not a note: a caption line with no fill, a muted
@@ -697,7 +697,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 						m.Separator()
 					}
 					for _, dir := range paths {
-						if m.Item(dir).Checked(p.folder == dir).Chosen() {
+						if m.Item(vault.DisplayName(dir)).Checked(p.folder == dir).Chosen() {
 							p.selectFolder(dir)
 						}
 					}

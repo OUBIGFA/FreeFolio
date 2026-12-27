@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
+	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"math"
 	"slices"
 	"strings"
@@ -562,8 +563,8 @@ func WikiTarget(link string) string {
 	link = strings.TrimSpace(link)
 	if strings.HasPrefix(link, "[[") && strings.HasSuffix(link, "]]") {
 		name := strings.TrimSuffix(strings.TrimPrefix(link, "[["), "]]")
-		name, _, _ = strings.Cut(name, "|")
-		return strings.TrimSpace(name)
+		target, _ := wiki.Parse(name)
+		return target
 	}
 	return ""
 }
