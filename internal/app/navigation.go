@@ -1029,7 +1029,9 @@ func (p *navigationPanel) selection(c *ui.Context) {
 }
 
 func (p *navigationPanel) resizer(c *ui.Context) {
-	h := ui.Box(c.Key("note-list-resizer")).Absolute().Top(52).Bottom(0).Width(8).Focusable().Cursor(ui.CursorResizeEW).Role(ui.RoleSplitter).Label(i18n.T("调整笔记列表宽度"))
+	// The divider is a full-height boundary. Keep its hit area through the
+	// title bar so hover feedback and the resize tooltip do not stop at y=52.
+	h := ui.Box(c.Key("note-list-resizer")).Absolute().Top(0).Bottom(0).Width(8).Focusable().Cursor(ui.CursorResizeEW).Role(ui.RoleSplitter).Label(i18n.T("调整笔记列表宽度"))
 	onLeft := p.host.sidebarOnLeft()
 	if onLeft {
 		resizeGrip(c, h.Right(0), false, ui.End, false)

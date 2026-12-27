@@ -433,32 +433,35 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 					start = 0
 				}
 				wordLabel := fmt.Sprintf(i18n.T("已选 %d / %d 字"), 1, 148)
-				wordRect, ok := tt.Find(wordLabel)
-				if !ok {
+				compact := width < 300
+				var wordRect ui.Rect
+				wordRect, wordFound := tt.Find(wordLabel)
+				if !compact && !wordFound {
 					t.Fatalf("width=%g left=%v lang=%s: missing word button %q", width, left, language, wordLabel)
 				}
-				if wordRect.Y < 700 || wordRect.X < start || wordRect.X+wordRect.W > start+width {
-					t.Fatalf("width=%g left=%v lang=%s: word button %+v outside sidebar footer [%g..%g]", width, left, language, wordRect, start, start+width)
+				if wordFound {
+					if wordRect.Y < 700 || wordRect.X < start || wordRect.X+wordRect.W > start+width {
+						t.Fatalf("width=%g left=%v lang=%s: word button %+v outside sidebar footer [%g..%g]", width, left, language, wordRect, start, start+width)
+					}
 				}
-				labels := []string{"设置", "立即同步", "云端同步", "打开文件", "最近删除"}
+				labels := []string{"立即同步", "云端同步", "最近删除", "设置"}
+				if !compact {
+					labels = []string{"立即同步", "云端同步", "打开文件", "最近删除", "设置"}
+				}
 				last := start
+				if wordFound {
+					last = wordRect.X + wordRect.W
+				}
 				var center float32
-				for i, label := range labels {
+				for _, label := range labels {
 					r, found := tt.Find(i18n.T(label))
 					if !found || r.W < 26 || r.H < 26 || r.X < last || r.X+r.W > start+width {
 						t.Fatalf("width=%g left=%v lang=%s: %s out of bounds: %+v (prevRight=%g)", width, left, language, label, r, last)
 					}
-					if i == 0 {
-						if wordRect.X < r.X+r.W {
-							t.Fatalf("width=%g left=%v lang=%s: word button %+v overlaps settings %+v", width, left, language, wordRect, r)
-						}
-						last = wordRect.X + wordRect.W
-					} else {
-						if i == 1 && wordRect.X+wordRect.W > r.X {
-							t.Fatalf("width=%g left=%v lang=%s: word button %+v overlaps %s %+v", width, left, language, wordRect, label, r)
-						}
-						last = r.X + r.W
+					if wordFound && wordRect.X+wordRect.W > r.X {
+						t.Fatalf("width=%g left=%v lang=%s: word button %+v overlaps %s %+v", width, left, language, wordRect, label, r)
 					}
+					last = r.X + r.W
 					if center != 0 && math.Abs(float64(r.Y+r.H/2-center)) > 2 {
 						t.Fatalf("width=%g left=%v lang=%s: %s misaligned vertically: %+v", width, left, language, label, r)
 					}

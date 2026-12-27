@@ -699,6 +699,19 @@ func (a *App) main(c *ui.Context, docked float32) {
 			if bottomBar {
 				bottomPad = 0
 			}
+			// The editor and OneBot share a straight pane edge. Remove only
+			// the padding on their shared side while keeping the outer window
+			// breathing room.
+			if a.qa.shown > 0.5 {
+				switch {
+				case !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotLeft:
+					left = 0
+				case !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotRight:
+					right = 0
+				case a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotBottom:
+					bottomPad = 0
+				}
+			}
 			ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, bottomPad, left).Children(func() {
 				if split {
 					a.splitView(c)
@@ -707,8 +720,8 @@ func (a *App) main(c *ui.Context, docked float32) {
 				if !topBar {
 					a.toolbar(c, docked)
 				}
-				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(panelRadius).Clip()
-				strokeEditorCardBorder(card, c.Theme(), panelRadius)
+				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Clip()
+				strokeEditorCardBorder(card, c.Theme(), workspaceCardRadius)
 				w, _ := c.Size()
 				a.splitDropTarget(c, card)
 				a.tourMark("bookmarks", card)

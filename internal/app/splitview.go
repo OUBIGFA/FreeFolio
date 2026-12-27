@@ -127,7 +127,7 @@ func (a *App) splitView(c *ui.Context) {
 func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index int, width float32) {
 	t := c.Theme()
 	d := pane.doc
-	card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Radius(panelRadius).Clip().
+	card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Radius(workspaceCardRadius).Clip().
 		Label(fmt.Sprintf(i18n.T("分屏 %d"), index+1))
 	if d == nil {
 		card.Background(splitEmpty(t))
@@ -148,9 +148,9 @@ func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index
 	})
 	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if a.split == s && s.active == index {
-			p.Stroke(r, splitFocus(t), 10, 2)
+			p.Stroke(r, splitFocus(t), workspaceCardRadius, 2)
 		} else if r.W > 1 && r.H > 1 {
-			p.Stroke(r, editorCardBorder(t), panelRadius, 1)
+			p.Stroke(r, editorCardBorder(t), workspaceCardRadius, 1)
 		}
 	})
 }

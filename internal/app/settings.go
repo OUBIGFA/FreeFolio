@@ -894,9 +894,9 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	previewSheet := func() {
-		sheet := ui.Themed(c.Key("preview-paper"), paper).Grow(1).MinHeight(0).Radius(panelRadius).Background(paper.Background).
+		sheet := ui.Themed(c.Key("preview-paper"), paper).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Background(paper.Background).
 			Clip().Disabled(true).DimDisabled(false)
-		strokeEditorCardBorder(sheet, t, panelRadius)
+		strokeEditorCardBorder(sheet, t, workspaceCardRadius)
 		w := sheet.LayoutBounds().W
 		if w <= 0 {
 			w = 460
@@ -958,8 +958,8 @@ func (a *App) appearancePreview(c *ui.Context) {
 				if !underBar {
 					header()
 				}
-				chat := ui.Column(c).Grow(1).Radius(panelRadius).Background(pick(t, white, t.Surface)).Clip()
-				strokeEditorCardBorder(chat, t, panelRadius)
+				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(pick(t, white, t.Surface)).Clip()
+				strokeEditorCardBorder(chat, t, workspaceCardRadius)
 				chat.Children(func() {
 					if underBar {
 						header()
@@ -970,7 +970,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 			})
 		}
 		if a.qa.oneBotHorizontal() {
-			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(8)
+			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(0)
 			body.Children(func() {
 				if a.qa.oneBotPosition() == oneBotTop && a.qa.open {
 					previewOneBot(true)
@@ -982,7 +982,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 			})
 			return
 		}
-		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(8)
+		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(0)
 		if a.qa.oneBotPosition() == oneBotLeft {
 			body.Reverse()
 		}

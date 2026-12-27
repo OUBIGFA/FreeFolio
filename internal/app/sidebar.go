@@ -308,25 +308,47 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			a.pagerView(c)
 		}
 		a.updates.updateBanner(c)
-		// The spaces sit at the foot, over the settings, as Arc's.
-		ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() {
-			if floating && a.sidebarHorizontal() {
-				a.barDropdownSpaceBar(c, sideW)
-			} else {
-				a.spaceBar(c)
-			}
-		})
+		// Keep the space bar and its utility actions in one trailing row. This
+		// matches the top/bottom sidebar bar: spaces stay on the left and the
+		// settings group stays at the far right. The horizontal dropdown keeps
+		// its existing stacked footer because its panel has an independent
+		// height handle and scroll area.
 		settingsPadTop := float32(4)
 		if floating {
 			settingsPadTop = 0
 		}
-		ui.Row(c.Key("sidebar-settings")).Padding(settingsPadTop, 20, 0, 20).Gap(4).AlignItems(ui.Center).Children(func() {
-			showWord := hasWordCount(a.doc)
+		renderFootActions := func() {
+			compactFooter := sideW < 300
+			denseSpaceFooter := sideW >= 400 && sideW < 500 && len(a.state.Spaces) >= 8
+			showWord := hasWordCount(a.doc) && (!compactFooter || len(a.state.Spaces) <= 1) && !denseSpaceFooter
 			// Keep "设置" labeled when the sidebar has enough room; otherwise
 			// collapse it to an icon button so the word count and utility icons fit.
-			showSettingsLabel := sideW >= 250
+			showSettingsLabel := sideW >= 320 && !denseSpaceFooter
 			if showWord {
 				showSettingsLabel = sideW >= 350
+			}
+			settingsW := float32(28)
+			if showSettingsLabel {
+				// The labeled action is created after the other trailing actions so
+				// it stays at the far edge, like the bottom sidebar bar. Reserve its
+				// stable slot before sizing the word-count control.
+				settingsW = 96
+			}
+			if showWord {
+				// Reserve horizontal padding, settings, 4 right icons + gaps (118), and row gaps (8).
+				wordMaxW := max(28, sideW-2*sidebarPadX-settingsW-118-8)
+				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
+			}
+			if !denseSpaceFooter {
+				a.cloud.sidebarCloudActions(c)
+				if !compactFooter {
+					if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Clicked() {
+						a.chooseExternalFiles()
+					}
+				}
+			}
+			if a.trashView.footButton(c).Size(28, 28).Clicked() {
+				a.trashView.toggle()
 			}
 			var settingsEl ui.Element
 			if showSettingsLabel {
@@ -338,29 +360,29 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			if settingsEl.Clicked() {
 				a.openSettings(tabGeneral)
 			}
-			ui.Spacer(c)
-			if showWord {
-				settingsW := float32(28)
-				if showSettingsLabel {
-					if w := settingsEl.LayoutBounds().W; w > 0 {
-						settingsW = w
-					} else {
-						settingsW = 96
-						c.AnimationFrame()
-					}
+		}
+		if floating && a.sidebarHorizontal() {
+			ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() {
+				a.barDropdownSpaceBar(c, sideW)
+			})
+			ui.Row(c.Key("sidebar-settings")).Padding(settingsPadTop, 20, 0, 20).Gap(4).AlignItems(ui.Center).Children(renderFootActions)
+		} else {
+			footPadX, footGap := float32(20), float32(4)
+			if sideW < 300 {
+				// Keep every compact action reachable at the minimum sidebar width.
+				footPadX, footGap = 0, 0
+			}
+			ui.Row(c.Key("sidebar-foot")).Padding(settingsPadTop, footPadX, 0, footPadX).Gap(footGap).AlignItems(ui.Center).Shrink(0).Children(func() {
+				spaceBar := a.spaceBar(c)
+				spaceBar.Grow(1).MinWidth(30)
+				rightGap := float32(4)
+				if sideW < 300 {
+					rightGap = 0
 				}
-				// Reserve horizontal padding, settings, 4 right icons + gaps (118), and row gaps (8).
-				wordMaxW := max(28, sideW-2*sidebarPadX-settingsW-118-8)
-				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
-			}
-			a.cloud.sidebarCloudActions(c)
-			if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Clicked() {
-				a.chooseExternalFiles()
-			}
-			if a.trashView.footButton(c).Size(28, 28).Clicked() {
-				a.trashView.toggle()
-			}
-		})
+				rightGroup := ui.Row(c.Key("sidebar-foot-actions")).Gap(rightGap).AlignItems(ui.Center).Shrink(0)
+				rightGroup.Children(renderFootActions)
+			})
+		}
 	})
 }
 
@@ -1767,8 +1789,8 @@ const (
 // spaceBar is the foot of the sidebar, as Arc's: the library at the left,
 // the spaces spread evenly across the middle (scrolling when they do not
 // fit), the chosen one bright and the others faint, and + at the right.
-func (a *App) spaceBar(c *ui.Context) {
-	a.spaceBarView(c, spaceBarSidebar, 0, true)
+func (a *App) spaceBar(c *ui.Context) ui.Element {
+	return a.spaceBarView(c, spaceBarSidebar, 0, true).Grow(1).MinWidth(0)
 }
 
 // barSpaceBar renders the horizontal space bar compactly inside the top or
@@ -1780,8 +1802,8 @@ func (a *App) barSpaceBar(c *ui.Context, maxW float32, up bool) ui.Element {
 // barDropdownSpaceBar renders the space bar at the foot of the horizontal
 // sidebar's dropdown panel, matching the normal sidebar layout while keeping
 // its own scroll and overflow menu state independent from the toolbar bar.
-func (a *App) barDropdownSpaceBar(c *ui.Context, sideW float32) {
-	a.spaceBarView(c, spaceBarDropdown, sideW, true)
+func (a *App) barDropdownSpaceBar(c *ui.Context, sideW float32) ui.Element {
+	return a.spaceBarView(c, spaceBarDropdown, sideW, true).Grow(1).MinWidth(0)
 }
 
 func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, up bool) ui.Element {
@@ -1819,6 +1841,12 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 	itemGap := float32(8)
 	if inBar {
 		barH, padV, padL, padR, footGap, itemGap = 38, 3, 5, 5, 6, 6
+	} else if mode == spaceBarSidebar && a.sidebarW() < 300 {
+		itemGap = 4
+	} else if mode == spaceBarSidebar && a.sidebarW() >= 400 && a.sidebarW() < 500 && len(a.state.Spaces) >= 8 {
+		// A dense footer reserves the full width for the space icons before
+		// the trailing settings and trash actions take their fixed slots.
+		itemGap = 4
 	}
 	foot := ui.Row(c.Key("spaces")).Height(barH).Padding(padV, padR, padV, padL).Gap(footGap).AlignItems(ui.Center).
 		Radius(panelRadius).Background(t.Surface).Border(1, t.Border)
@@ -1868,7 +1896,9 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 				list.Width(min(max(30, contentW), listMaxW)).MinWidth(30).Shrink(1)
 			}
 		} else {
-			list.Grow(1).MinWidth(0)
+			// Keep the active space button reachable when the footer is sharing
+			// its row with the utility actions at the narrowest width.
+			list.Grow(1).MinWidth(30)
 			if !fits && availW > 0 {
 				listMaxW = max(30, availW-baseReserve-barPickerReserve-12)
 			}

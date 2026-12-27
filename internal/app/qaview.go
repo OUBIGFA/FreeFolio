@@ -120,16 +120,28 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			}
 		} else {
 			if horizontal {
-				qaCol.Padding(0, 12, 12, 12)
+				bottomPad := float32(12)
+				if top && ob.shown > 0.5 {
+					bottomPad = 0
+				}
+				qaCol.Padding(0, 12, bottomPad, 12)
 			} else {
 				bottomPad := float32(12)
 				if aboveBar {
 					bottomPad = 0
 				}
 				if left {
-					qaCol.Padding(0, 0, bottomPad, 12)
+					leftPad := float32(12)
+					if ob.shown > 0.5 {
+						leftPad = 0
+					}
+					qaCol.Padding(0, 0, bottomPad, leftPad)
 				} else {
-					qaCol.Padding(0, 12, bottomPad, 0)
+					rightPad := float32(12)
+					if ob.shown > 0.5 {
+						rightPad = 0
+					}
+					qaCol.Padding(0, rightPad, bottomPad, 0)
 				}
 			}
 		}
@@ -191,8 +203,8 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			}
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
-				card.Radius(panelRadius).Background(fill)
-				strokeEditorCardBorder(card, t, panelRadius)
+				card.Radius(workspaceCardRadius).Background(fill)
+				strokeEditorCardBorder(card, t, workspaceCardRadius)
 			}
 			if !ob.historyOpen {
 				fileOver := card.FileDragOver()

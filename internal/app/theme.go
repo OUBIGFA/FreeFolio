@@ -17,6 +17,9 @@ const (
 	controlRadius = 6
 	panelRadius   = 8
 	dialogRadius  = 10
+	// workspaceCardRadius keeps the editor and OneBot surfaces flush with
+	// their pane dividers instead of rounding or insetting their shared edge.
+	workspaceCardRadius = 0
 
 	// scrollbarGutter matches MyGo's default overlay scrollbar track width
 	// (ThumbWidth 6 + 3 DIP margin on each side) so scrolled content and row
