@@ -215,7 +215,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(workspaceCardRadius).Background(fill)
-				strokeEditorCardBorder(card, t, workspaceCardRadius)
+				strokeOneBotCardBorder(card, t, position, ob.host.sidebarBarVisible(false))
 			}
 			if !ob.historyOpen {
 				fileOver := card.FileDragOver()

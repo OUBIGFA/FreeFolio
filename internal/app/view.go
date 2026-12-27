@@ -763,18 +763,7 @@ func (a *App) main(c *ui.Context, docked float32) {
 		if a.qa.oneBotHorizontal() {
 			main := ui.Column(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 			main.Children(func() {
-				target := float32(0)
-				if a.qa.open && a.state.ActiveSpace() != nil && !drafting {
-					target = a.qa.oneBotExtent(c, docked)
-				}
-				motion := a.qa.oneBotMotion()
-				if motion == 0 {
-					a.qa.shown = main.Jump("qa-width", target)
-				} else {
-					a.qa.shown = main.Animate("qa-width", target, motion)
-				}
-				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
-				a.qa.oneBotResizer(c, docked)
+				a.qa.layoutOneBot(c, main, docked, !drafting)
 				if a.qa.oneBotPosition() == oneBotTop {
 					if !drafting {
 						a.qa.qaPanel(c, docked)
@@ -793,19 +782,7 @@ func (a *App) main(c *ui.Context, docked float32) {
 				main.Reverse()
 			}
 			main.Children(func() {
-				a.qa.oneBotResizer(c, docked)
-				target := float32(0)
-				if a.qa.open && a.state.ActiveSpace() != nil && !drafting {
-					target = a.qa.oneBotExtent(c, docked)
-				}
-				// Resolve resize input before both panels; only opening/closing animates.
-				motion := a.qa.oneBotMotion()
-				if motion == 0 {
-					a.qa.shown = main.Jump("qa-width", target)
-				} else {
-					a.qa.shown = main.Animate("qa-width", target, motion)
-				}
-				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+				a.qa.layoutOneBot(c, main, docked, !drafting)
 				drawDocument(a.qa.shown)
 				if !drafting {
 					a.qa.qaPanel(c, docked)

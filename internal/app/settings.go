@@ -964,7 +964,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 					header()
 				}
 				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(pick(t, white, t.Surface)).Clip()
-				strokeEditorCardBorder(chat, t, workspaceCardRadius)
+				strokeOneBotCardBorder(chat, t, a.qa.oneBotPosition(), horizontal && !bottomBar)
 				chat.Children(func() {
 					if headInCard {
 						header()

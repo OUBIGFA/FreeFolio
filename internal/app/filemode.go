@@ -554,12 +554,15 @@ func (a *App) fileView(c *ui.Context) {
 				ui.Column(c.Key("file-split")).Grow(1).MinWidth(0).MinHeight(0).Padding(4, 8, 8, 8).Children(func() { a.splitView(c) })
 			} else if d := a.doc; d != nil {
 				paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
-				borderCol := editorCardBorder(t)
-				paper.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if r.W > 0 {
-						p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, borderCol, 0)
-					}
-				})
+				// A top-docked OneBot already draws the edge above the paper.
+				if a.qa.shown < 0.5 || a.qa.oneBotPosition() != oneBotTop {
+					borderCol := editorCardBorder(t)
+					paper.DrawOver(func(p *ui.Painter, r ui.Rect) {
+						if r.W > 0 {
+							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, borderCol, 0)
+						}
+					})
+				}
 				paper.Children(func() { a.documentContent(c, d, w-panel) })
 			} else {
 				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).Children(func() { a.fileEmpty(c) })
@@ -568,18 +571,7 @@ func (a *App) fileView(c *ui.Context) {
 		if a.qa.oneBotHorizontal() {
 			body := ui.Column(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
 			body.Children(func() {
-				target := float32(0)
-				if a.qa.open {
-					target = a.qa.oneBotExtent(c, 0)
-				}
-				motion := a.qa.oneBotMotion()
-				if motion == 0 {
-					a.qa.shown = body.Jump("qa-width", target)
-				} else {
-					a.qa.shown = body.Animate("qa-width", target, motion)
-				}
-				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
-				a.qa.oneBotResizer(c, 0)
+				a.qa.layoutOneBot(c, body, 0, true)
 				if a.qa.oneBotPosition() == oneBotTop {
 					a.qa.qaPanel(c, 0)
 					drawFileContent(0)
@@ -594,18 +586,7 @@ func (a *App) fileView(c *ui.Context) {
 				body.Reverse()
 			}
 			body.Children(func() {
-				a.qa.oneBotResizer(c, 0)
-				target := float32(0)
-				if a.qa.open {
-					target = a.qa.oneBotExtent(c, 0)
-				}
-				motion := a.qa.oneBotMotion()
-				if motion == 0 {
-					a.qa.shown = body.Jump("qa-width", target)
-				} else {
-					a.qa.shown = body.Animate("qa-width", target, motion)
-				}
-				a.qa.resizing = a.qa.resizing || a.qa.dragging || a.qa.shown != target
+				a.qa.layoutOneBot(c, body, 0, true)
 				drawFileContent(a.qa.shown)
 				a.qa.qaPanel(c, 0)
 			})

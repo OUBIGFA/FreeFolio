@@ -1,6 +1,7 @@
 package app
 
 import (
+	"math"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -150,90 +151,148 @@ func (ob *qaState) oneBotResizerTop(c *ui.Context) float32 {
 	return ob.oneBotHeadHeight(c)
 }
 
-// The divider uses the existing native splitter interaction. Handle input is
-// resolved before both panels are built, so dragging has no animated lag.
-func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
-	if !ob.open || ob.shown < 1 || ob.qaActiveSpace() == nil {
-		ob.dragging = false
+// The editor owns a shared edge unless its toolbar separates the page
+// from a top-docked OneBot. In file mode OneBot has its own flat border.
+func editorOwnsOneBotEdge(position int, topBar bool) bool {
+	return position != oneBotTop || topBar
+}
+
+func strokeOneBotCardBorder(card ui.Element, t *ui.Theme, position int, topBar bool) {
+	if !editorOwnsOneBotEdge(position, topBar) || position == oneBotBottom {
+		// At the bottom the OneBot header sits above the conversation card.
+		strokeEditorCardBorder(card, t, workspaceCardRadius)
 		return
 	}
-	if ob.oneBotHorizontal() {
-		hint := i18n.T("拖动调整高度；双击恢复默认；方向键微调")
-		h := ui.Box(c.Key("onebot-resizer")).Absolute().Left(0).Right(0).Height(8).
-			Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整 OneBot 高度")).Description(hint)
-		direction := float32(1)
-		if ob.oneBotPosition() == oneBotBottom {
-			direction = -1
+	ink := editorCardBorder(t)
+	card.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 1 || r.H <= 1 {
+			return
 		}
-		set := func(height float32) {
-			ob.host.preferences().OneBotWidth = height
-			ob.host.preferences().OneBotWidth = ob.oneBotHeight(c)
-			if ob.host.preferences().OneBotWidth == qaWidth {
-				ob.host.preferences().OneBotWidth = 0
-			}
-			ob.resizing = true
-			c.After(0)
+		// Both the dock and the appearance preview clip to the panel. Extend
+		// just the shared stroke past that clip without moving the content.
+		switch position {
+		case oneBotLeft:
+			r.W++
+		case oneBotRight:
+			r.X--
+			r.W++
+		case oneBotTop:
+			r.H++
 		}
-		_, dy, held := h.Dragged()
-		if held {
-			if !ob.dragging {
-				ob.dragging = true
-				ob.dragWidth = ob.oneBotHeight(c)
-			}
-			ob.dragWidth += direction * dy
-			set(ob.dragWidth)
-		} else if ob.dragging {
-			ob.dragging = false
-			ob.host.savePrefs()
-		}
-		switch {
-		case h.DoubleClicked() || h.Shortcut(0, ui.KeyEnter):
-			set(qaWidth)
-			ob.dragWidth = ob.oneBotHeight(c)
-			ob.host.savePrefs()
-		case h.Shortcut(0, ui.KeyUp):
-			set(ob.oneBotHeight(c) - direction*10)
-			ob.host.savePrefs()
-		case h.Shortcut(0, ui.KeyDown):
-			set(ob.oneBotHeight(c) + direction*10)
-			ob.host.savePrefs()
-		}
-		if ob.oneBotPosition() == oneBotTop {
-			h.Top(ob.shown)
+		p.Stroke(r, ink, workspaceCardRadius, 1)
+	})
+}
+
+// Resolve input before sizing either pane, then anchor the handle to the
+// extent shown this frame, including during the opening animation.
+func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, visible bool) {
+	position := ob.oneBotPosition()
+	horizontal := ob.oneBotHorizontal()
+	leading := position == oneBotTop || position == oneBotLeft
+	var h ui.Element
+	var hint string
+	target := float32(0)
+	if visible && ob.open && ob.qaActiveSpace() != nil {
+		h = ui.Box(c.Key("onebot-resizer")).Absolute().Focusable().Role(ui.RoleSplitter)
+		if horizontal {
+			hint = i18n.T("拖动调整高度；双击恢复默认；方向键微调")
+			h.Cursor(ui.CursorResizeNS).Label(i18n.T("调整 OneBot 高度"))
 		} else {
-			h.Bottom(ob.shown)
+			hint = i18n.T("拖动调整宽度；双击恢复默认；方向键微调")
+			h.Cursor(ui.CursorResizeEW).Label(i18n.T("调整 OneBot 宽度"))
 		}
-		resizeGrip(c, h, true, ui.Center, false)
-		ob.host.resizerTipAt(c, h, hint, true, ob.oneBotPosition() == oneBotTop)
+		h.Description(hint)
+		ob.resizeOneBot(c, h, docked, horizontal, leading)
+		target = ob.oneBotExtent(c, docked)
+	} else {
+		ob.dragging = false
+	}
+	if motion := ob.oneBotMotion(); motion == 0 {
+		ob.shown = body.Jump("qa-width", target)
+	} else {
+		ob.shown = body.Animate("qa-width", target, motion)
+	}
+	ob.resizing = ob.resizing || ob.dragging || ob.shown != target
+	if target == 0 {
 		return
 	}
-	hint := i18n.T("拖动调整宽度；双击恢复默认；方向键微调")
-	bottom := float32(8)
-	if ob.host.sidebarBarVisible(true) || ob.host.sidebarUtilityBarVisible() {
-		bottom = 0
+	if ob.shown < 1 {
+		h.Hidden(true)
+		return
 	}
-	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(bottom).Width(8).
-		Cursor(ui.CursorResizeEW).Focusable().Role(ui.RoleSplitter).Label(i18n.T("调整 OneBot 宽度")).Description(hint)
+
+	const hit = 8
+	offset := ob.shown - hit/2
+	flat := ob.host.fileLocations() != nil
+	topBar := ob.host.sidebarBarVisible(false)
+	if horizontal {
+		h.Left(0).Right(0).Height(hit)
+		if leading {
+			h.Top(offset)
+		} else {
+			h.Bottom(offset)
+		}
+	} else {
+		bottom := float32(0)
+		if !flat && !ob.host.sidebarBarVisible(true) && !ob.host.sidebarUtilityBarVisible() {
+			bottom = 12
+		}
+		h.Top(ob.oneBotResizerTop(c)).Bottom(bottom).Width(hit)
+		if leading {
+			h.Left(offset)
+		} else {
+			h.Right(offset)
+		}
+	}
+	// The border is drawn inside its owner. Tint exactly those pixels.
+	onPage := !flat && editorOwnsOneBotEdge(position, topBar)
+	if opacity := resizeGripOpacity(h, false); opacity > 0 {
+		ink := c.Theme().Accent.Alpha(opacity)
+		h.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			width := max(1, float32(math.Round(float64(p.Scale())))) / p.Scale()
+			start := float32(hit / 2)
+			if onPage != leading {
+				start -= width
+			}
+			if horizontal {
+				r.Y += start
+				r.H = width
+			} else {
+				r.X += start
+				r.W = width
+			}
+			p.Fill(r, ink, 0)
+		})
+	}
+	ob.host.resizerTipAt(c, h, hint, horizontal, leading)
+}
+
+func (ob *qaState) resizeOneBot(c *ui.Context, h ui.Element, docked float32, horizontal, leading bool) {
 	direction := float32(-1)
-	if ob.oneBotPosition() == oneBotLeft {
+	if leading {
 		direction = 1
 	}
-	set := func(w float32) {
-		ob.host.preferences().OneBotWidth = w
-		ob.host.preferences().OneBotWidth = ob.oneBotWidth(docked)
-		if ob.host.preferences().OneBotWidth == qaWidth {
-			ob.host.preferences().OneBotWidth = 0
+	set := func(size float32) {
+		p := ob.host.preferences()
+		p.OneBotWidth = size
+		p.OneBotWidth = ob.oneBotExtent(c, docked)
+		if p.OneBotWidth == qaWidth {
+			p.OneBotWidth = 0
 		}
 		ob.resizing = true
 		c.After(0)
 	}
-	dx, _, held := h.Dragged()
+	dx, dy, held := h.Dragged()
+	delta, back, forward := dx, ui.KeyLeft, ui.KeyRight
+	if horizontal {
+		delta, back, forward = dy, ui.KeyUp, ui.KeyDown
+	}
 	if held {
 		if !ob.dragging {
 			ob.dragging = true
-			ob.dragWidth = ob.oneBotWidth(docked)
+			ob.dragWidth = ob.oneBotExtent(c, docked)
 		}
-		ob.dragWidth += direction * dx
+		ob.dragWidth += direction * delta
 		set(ob.dragWidth)
 	} else if ob.dragging {
 		ob.dragging = false
@@ -242,20 +301,13 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 	switch {
 	case h.DoubleClicked() || h.Shortcut(0, ui.KeyEnter):
 		set(qaWidth)
-		ob.dragWidth = ob.oneBotWidth(docked)
+		ob.dragWidth = ob.oneBotExtent(c, docked)
 		ob.host.savePrefs()
-	case h.Shortcut(0, ui.KeyLeft):
-		set(ob.oneBotWidth(docked) - direction*10)
+	case h.Shortcut(0, back):
+		set(ob.oneBotExtent(c, docked) - direction*10)
 		ob.host.savePrefs()
-	case h.Shortcut(0, ui.KeyRight):
-		set(ob.oneBotWidth(docked) + direction*10)
+	case h.Shortcut(0, forward):
+		set(ob.oneBotExtent(c, docked) + direction*10)
 		ob.host.savePrefs()
 	}
-	if ob.oneBotPosition() == oneBotLeft {
-		h.Left(ob.oneBotWidth(docked))
-	} else {
-		h.Right(ob.oneBotWidth(docked))
-	}
-	resizeGrip(c, h, false, ui.Center, false)
-	ob.host.resizerTipAt(c, h, hint, false, ob.oneBotPosition() == oneBotLeft)
 }

@@ -827,7 +827,7 @@ func versionDiffHighlight(dark, added bool) ui.Color {
 
 const resizeGripFade = 120 * time.Millisecond
 
-func resizeGrip(c *ui.Context, handle ui.Element, horizontal bool, align ui.Align, snapped bool) {
+func resizeGripOpacity(handle ui.Element, snapped bool) float32 {
 	active := handle.Pressed() || handle.FocusVisible()
 	strength := float32(0)
 	if handle.Hovered() {
@@ -843,6 +843,11 @@ func resizeGrip(c *ui.Context, handle ui.Element, horizontal bool, align ui.Alig
 	if active || snapped {
 		opacity = handle.Jump("resize", strength)
 	}
+	return opacity
+}
+
+func resizeGrip(c *ui.Context, handle ui.Element, horizontal bool, align ui.Align, snapped bool) {
+	opacity := resizeGripOpacity(handle, snapped)
 	if opacity <= 0 {
 		return
 	}

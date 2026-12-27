@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,6 +13,95 @@ import (
 
 	"github.com/egoist/mygo/ui"
 )
+
+func TestOneBotDividerFollowsPanelEdge(t *testing.T) {
+	for _, mode := range []string{"space", "files", "top-bar"} {
+		t.Run(mode, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			if mode == "files" && !a.openSystemFile(externalFile(t, "Outside.md", "# Outside")) {
+				t.Fatal("open file")
+			}
+			a.prefs.SidebarLeft, a.prefs.NoteListHidden = true, true
+			if mode == "top-bar" {
+				a.prefs.SidebarEdge = "top"
+			}
+			a.qa.open = true
+			tt.SetSize(1280, 820)
+			for _, pos := range []string{"right", "left", "top", "bottom"} {
+				t.Run(pos, func(t *testing.T) {
+					a.prefs.OneBotPosition = pos
+					dark := pos == "left" || pos == "bottom"
+					tt.SetDark(dark)
+					tt.SetPreferences(ui.Preferences{ReduceMotion: dark})
+					tt.Move(60, 35)
+					settle(tt)
+					horizontal := pos == "top" || pos == "bottom"
+					label, cursor := "调整 OneBot 宽度", ui.CursorResizeEW
+					if horizontal {
+						label, cursor = "调整 OneBot 高度", ui.CursorResizeNS
+					}
+					b, ok := tt.Find(label)
+					if !ok {
+						t.Fatal("missing divider")
+					}
+					// Sample across the seam away from text, buttons and the pointer tooltip.
+					x, y := b.X+b.W/2, b.Y+b.H/2
+					dx, dy, span := float32(1), float32(0), b.W
+					if horizontal {
+						dx, dy, span = 0, 1, b.H
+						x = b.X + 40
+					}
+					sample := func() [10]color.RGBA {
+						img := tt.Image()
+						var pixels [10]color.RGBA
+						for i := range pixels {
+							n := float32(i - len(pixels)/2)
+							pixels[i] = img.RGBAAt(int(x+n*dx), int(y+n*dy))
+						}
+						return pixels
+					}
+					rest := sample()
+					line := -1
+					for i, pixel := range rest {
+						if pixel != rest[0] && pixel != rest[len(rest)-1] {
+							if line != -1 {
+								t.Fatalf("multiple border pixels at %v: %v", b, rest)
+							}
+							line = i
+						}
+					}
+					if span != 8 || (line != 4 && line != 5) {
+						t.Fatalf("expected one hairline in the middle of %v: %v", b, rest)
+					}
+					offset := float32(line-5) + 0.5
+					x, y = x+dx*offset, y+dy*offset
+					tt.Move(x, y)
+					tt.Frame()
+					tt.Advance(resizeGripFade)
+					tt.Frame()
+					x, y = x-dx*offset, y-dy*offset
+					hover := sample()
+					if tt.Cursor() != cursor || hover[line] == rest[line] {
+						t.Fatalf("divider did not highlight under pointer: %v -> %v", rest, hover)
+					}
+					hover[line] = rest[line]
+					if hover != rest {
+						t.Fatalf("hover painted outside the hairline: %v -> %v", rest, hover)
+					}
+					tt.Press(x, y)
+					tt.Move(x+24*dx, y+24*dy)
+					tt.Frame()
+					moved, ok := tt.Find(label)
+					if !ok || moved.X != b.X+24*dx || moved.Y != b.Y+24*dy {
+						t.Fatalf("drag lagged the pointer: %v -> %v", b, moved)
+					}
+					tt.Release(x+24*dx, y+24*dy)
+					settle(tt)
+				})
+			}
+		})
+	}
+}
 
 func TestOneBotModelListResize(t *testing.T) {
 	a, tt := newTestApp(t)

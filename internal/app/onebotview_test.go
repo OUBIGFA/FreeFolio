@@ -364,8 +364,9 @@ func TestOneBotPositionInFileBrowser(t *testing.T) {
 			settle(tt)
 			divider, ok := tt.Find("调整 OneBot 宽度")
 			closeBtn, found := tt.Find("关闭 OneBot")
-			if !ok || !found || left && (divider.X != a.qa.shown || closeBtn.X+closeBtn.W > divider.X) ||
-				!left && (divider.X+divider.W != 1280-a.qa.shown || closeBtn.X < divider.X+divider.W) {
+			edge := divider.X + divider.W/2
+			if !ok || !found || left && (edge != a.qa.shown || closeBtn.X+closeBtn.W > divider.X) ||
+				!left && (edge != 1280-a.qa.shown || closeBtn.X < divider.X+divider.W) {
 				t.Fatalf("file browser OneBot placement: left=%v divider=%+v close=%+v", left, divider, closeBtn)
 			}
 		})
