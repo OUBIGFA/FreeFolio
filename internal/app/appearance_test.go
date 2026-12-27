@@ -325,18 +325,21 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 			if tc.edge == "" {
 				img := tt.Image()
 				y := int(frame.Y + 150)
-				var sideCol, gutterCol color.RGBA
+				var sideCol, noteCol, borderCol, paperCol color.RGBA
 				if tc.left {
 					sideX := int(frame.X) + 1 + 136
 					if tc.three {
 						sideX += 96
 					}
 					sideCol = img.RGBAAt(int(frame.X)+20, y)
-					gutterCol = img.RGBAAt(sideX+4, y)
-					borderCol := img.RGBAAt(sideX+8, y)
-					paperCol := img.RGBAAt(sideX+16, y)
-					if borderCol == gutterCol || borderCol == paperCol {
-						t.Fatalf("preview card border missing after breathing gutter: gutter=%v border=%v paper=%v", gutterCol, borderCol, paperCol)
+					if tc.three {
+						noteCol = img.RGBAAt(sideX-1, y)
+						borderCol = img.RGBAAt(sideX, y)
+						paperCol = img.RGBAAt(sideX+1, y)
+					} else {
+						noteCol = img.RGBAAt(sideX+4, y)
+						borderCol = img.RGBAAt(sideX+8, y)
+						paperCol = img.RGBAAt(sideX+16, y)
 					}
 				} else {
 					sideStart := int(frame.X+frame.W) - 1 - 136
@@ -344,22 +347,28 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 						sideStart -= 96
 					}
 					sideCol = img.RGBAAt(int(frame.X+frame.W)-20, y)
-					gutterCol = img.RGBAAt(sideStart-4, y)
-					borderCol := img.RGBAAt(sideStart-9, y)
-					paperCol := img.RGBAAt(sideStart-16, y)
-					if borderCol == gutterCol || borderCol == paperCol {
-						t.Fatalf("right preview card border missing before breathing gutter: gutter=%v border=%v paper=%v", gutterCol, borderCol, paperCol)
+					if tc.three {
+						noteCol = img.RGBAAt(sideStart, y)
+						borderCol = img.RGBAAt(sideStart-1, y)
+						paperCol = img.RGBAAt(sideStart-2, y)
+					} else {
+						noteCol = img.RGBAAt(sideStart-4, y)
+						borderCol = img.RGBAAt(sideStart-9, y)
+						paperCol = img.RGBAAt(sideStart-16, y)
 					}
 				}
-				if sideCol == gutterCol {
-					t.Fatalf("preview sidebar surface did not step from chrome gutter: side=%v gutter=%v", sideCol, gutterCol)
+				if borderCol == noteCol || borderCol == paperCol {
+					t.Fatalf("preview editor border does not separate note list %v and paper %v: border=%v", noteCol, paperCol, borderCol)
+				}
+				if sideCol == noteCol {
+					t.Fatalf("preview sidebar surface did not step from the adjacent pane: side=%v adjacent=%v", sideCol, noteCol)
 				}
 			}
 		})
 	}
 }
 
-func TestNoBorderTouchingBorderAcrossWindowModes(t *testing.T) {
+func TestPaneSeamsAcrossWindowModes(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, tc := range []struct {
 			name   string
@@ -397,7 +406,24 @@ func TestNoBorderTouchingBorderAcrossWindowModes(t *testing.T) {
 				} else if tc.three && a.navigation.three {
 					dockW += int(a.navigation.width)
 				}
-				if tc.left {
+				if tc.three {
+					if tc.left {
+						noteCol := img.RGBAAt(dockW-1, y)
+						border := img.RGBAAt(dockW, y)
+						paper := img.RGBAAt(dockW+1, y)
+						if border == noteCol || border == paper {
+							t.Fatalf("left note list does not meet the editor border at x=%d: note=%v border=%v paper=%v", dockW, noteCol, border, paper)
+						}
+					} else {
+						sideStart := 1400 - dockW
+						paper := img.RGBAAt(sideStart-2, y)
+						border := img.RGBAAt(sideStart-1, y)
+						noteCol := img.RGBAAt(sideStart, y)
+						if border == noteCol || border == paper {
+							t.Fatalf("right note list does not meet the editor border at x=%d: paper=%v border=%v note=%v", sideStart, paper, border, noteCol)
+						}
+					}
+				} else if tc.left {
 					divider := img.RGBAAt(dockW-1, y)
 					gutter := img.RGBAAt(dockW+4, y)
 					cardBorder := img.RGBAAt(dockW+8, y)

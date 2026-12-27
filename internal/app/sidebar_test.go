@@ -135,8 +135,9 @@ func TestSidebarDoubleClickDoesNotRename(t *testing.T) {
 func TestSidebarWidthAndPinning(t *testing.T) {
 	a, tt := newTestApp(t)
 	back, ok := tt.Find("新建空间")
-	if !ok || back.X < 1200-sidebarWidth || a.sidebarHidden {
-		t.Fatalf("default sidebar: back %+v, hidden %v", back, a.sidebarHidden)
+	settings, settingsOK := tt.Find("设置")
+	if !ok || !settingsOK || back.Y < 700 || settings.Y != back.Y || a.sidebarHidden {
+		t.Fatalf("default bottom actions: new=%+v settings=%+v hidden=%v", back, settings, a.sidebarHidden)
 	}
 	tt.Click("收起侧边栏")
 	tt.Advance(time.Second)
@@ -242,11 +243,13 @@ func TestSpaceBarOverflowAndKeyboard(t *testing.T) {
 	tt.SetSize(640, 420)
 	a.narrowShown = true
 	settle(tt)
-	for _, label := range []string{"新建空间", "最近删除"} {
-		r, ok := tt.Find(label)
-		if !ok || r.X < 640-sidebarWidth || r.X+r.W > 640 {
-			t.Fatalf("%s overflowed the sidebar: %+v", label, r)
-		}
+	newSpace, ok := tt.Find("新建空间")
+	if !ok || newSpace.Y < 360 || newSpace.X < 0 || newSpace.X+newSpace.W > 640 {
+		t.Fatalf("新建空间 left the window-foot bar: %+v", newSpace)
+	}
+	trash, ok := tt.Find("最近删除")
+	if !ok || trash.X < 640-sidebarWidth || trash.X+trash.W > 640 {
+		t.Fatalf("最近删除 overflowed the sidebar: %+v", trash)
 	}
 	if err := tt.Click("切换到 Personal"); err != nil {
 		t.Fatal(err)

@@ -76,6 +76,7 @@ type oneBotHost interface {
 	docNodes() []*vault.Node
 	fileLocations() *space.Space
 	sidebarBarVisible(foot bool) bool
+	sidebarUtilityBarVisible() bool
 	filePicker() func(done func(paths []string))
 	isDocOf(d dragged) bool
 	notify(format string, args ...any)
@@ -97,6 +98,7 @@ type oneBotHost interface {
 	residentDocuments() []*document
 	releaseOneBotDocument(d *document)
 	resizerTip(c *ui.Context, h ui.Element, hint string)
+	resizerTipAt(c *ui.Context, h ui.Element, hint string, horizontal, towardEnd bool)
 	restoreDeleted(it trashbin.Item)
 	savePrefs()
 	savePrefsAsync()

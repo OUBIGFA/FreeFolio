@@ -14,6 +14,8 @@ import (
 )
 
 const (
+	sidebarBarHeight      = float32(44)
+	sidebarBarMargin      = float32(8)
 	barHoverLeaveDelay    = 220 * time.Millisecond
 	barPanelMinHeight     = 240
 	barFilePadH           = float32(8)
@@ -44,6 +46,62 @@ type barFileLayout struct {
 // under the title bar or at its foot (prefs.SidebarEdge), as a bar whose
 // lists drop down from it.
 func (a *App) sidebarHorizontal() bool { return a.prefs.SidebarEdge != "" }
+
+// sidebarUtilityBarVisible keeps the two global sidebar actions available at
+// the window foot when the main sidebar is docked on the left or right.
+func (a *App) sidebarUtilityBarVisible() bool {
+	return !a.sidebarHorizontal() && !a.folded() && !a.trashView.open && !a.focus
+}
+
+// brandOnRightSidebar moves the brand to the outer edge only when a left
+// OneBot panel would otherwise push it into the editor toolbar.
+func (a *App) brandOnRightSidebar() bool {
+	return !a.sidebarHorizontal() && !a.prefs.SidebarLeft && !a.trashView.open &&
+		a.qa.shown > 0.5 && a.qa.oneBotPosition() == oneBotLeft
+}
+
+// sidebarBarFrame is the shared shell for the top, bottom, and reduced footer
+// variants. Keeping one frame preserves the same height, margin, and toolbar
+// surface across all sidebar positions.
+func (a *App) sidebarBarFrame(c *ui.Context, bottom bool, key string) ui.Element {
+	bar := ui.Row(c.Key(key)).Height(sidebarBarHeight).Gap(4).AlignItems(ui.Center).Shrink(0).
+		Role(ui.RoleToolbar).Label(i18n.T("侧边栏工具栏"))
+	if bottom {
+		bar.Margin(sidebarBarMargin, sidebarBarMargin, sidebarBarMargin, sidebarBarMargin)
+	} else {
+		bar.Margin(0, sidebarBarMargin, sidebarBarMargin, sidebarBarMargin)
+	}
+	return bar
+}
+
+// sidebarUtilityBar is the reduced bottom variant used by left and right
+// sidebars. It intentionally keeps only the two requested global actions.
+func (a *App) sidebarUtilityBar(c *ui.Context) {
+	if !a.sidebarUtilityBarVisible() {
+		return
+	}
+	bar := a.sidebarBarFrame(c, true, "sidebar-utility-bar")
+	bar.Children(func() {
+		actions := ui.Row(c.Key("sidebar-utility-actions")).Grow(1).Justify(ui.Center).AlignItems(ui.Center).Gap(4)
+		actions.Children(func() {
+			newSpace := shellAction(c, "new-space", iconPlus, i18n.T("新建空间")).
+				Tooltip(i18n.T("新建空间；也可把文件夹拖到这里"))
+			if newSpace.FileDragOver() {
+				newSpace.Background(c.Theme().Accent.Alpha(0.16)).TextColor(c.Theme().Accent)
+			}
+			if dirs := newSpace.DroppedFiles(); len(dirs) > 0 {
+				a.spacesFromFolders(dirs)
+			} else if newSpace.Clicked() {
+				a.newSpaceForm()
+			}
+			settings := shellAction(c, "utility-settings", settingsIcons["settings"], i18n.T("设置")).
+				Tooltip(a.withKey(i18n.T("设置"), "settings"))
+			if settings.Clicked() {
+				a.openSettings(tabGeneral)
+			}
+		})
+	})
+}
 
 // sidebarBar is the sidebar laid across the full window, built where it goes:
 // under the title bar with foot unset, at the window foot with foot set.
@@ -82,13 +140,7 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	if drafting {
 		a.closeBarMenu("")
 	}
-	bar := ui.Row(c.Key("sidebar-bar")).Height(44).Gap(4).AlignItems(ui.Center).Shrink(0).
-		Role(ui.RoleToolbar).Label(i18n.T("侧边栏工具栏"))
-	if bottom {
-		bar.Margin(8, 8, 8, 8)
-	} else {
-		bar.Margin(0, 8, 8, 8)
-	}
+	bar := a.sidebarBarFrame(c, bottom, "sidebar-bar")
 	width := bar.Bounds().W
 	if width <= 0 {
 		winW, _ := c.Size()

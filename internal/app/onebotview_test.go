@@ -153,8 +153,9 @@ func TestOneBotCardMatchesEditorCardHeight(t *testing.T) {
 			if resizer.Y != mainBarHeight {
 				t.Fatalf("OneBot resizer top = %v, want %v", resizer.Y, mainBarHeight)
 			}
-			if resizer.H != 820-mainBarHeight-8 {
-				t.Fatalf("OneBot resizer height = %v, want %v", resizer.H, 820-mainBarHeight-8)
+			wantHeight := float32(820 - mainBarHeight - int(sidebarBarHeight+2*sidebarBarMargin))
+			if resizer.H != wantHeight {
+				t.Fatalf("OneBot resizer height = %v, want %v", resizer.H, wantHeight)
 			}
 			// Visually verify that the top border of the editor card and OneBot card
 			// sit on the exact same row (y = mainBarHeight).

@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -298,8 +299,8 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 							t.Errorf("left=%v mode=%s: brand is not at the window start: %+v", left, mode, logo)
 						}
 						count := 0
-						for _, text := range tt.Texts() {
-							if text == "FreeFolio" {
+						for _, info := range tt.AccessAll() {
+							if info.Name == "FreeFolio" {
 								count++
 							}
 						}
@@ -361,6 +362,7 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 					center := (sidebarWidth + float32(width)) / 2
 					if a.navigation.three {
 						center += a.navigation.width / 2
+						center -= 4
 					}
 					if !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: title %+v is not centered over the page at %g", sidebarWidth, title, center)
@@ -410,6 +412,71 @@ func TestSidebarBrandSnapshot(t *testing.T) {
 	}
 }
 
+func TestBrandStaysAtOuterEdgeWithLeftOneBot(t *testing.T) {
+	dir := os.Getenv("FREEFOLIO_SNAPSHOT")
+	if dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, profile := range []struct {
+		name string
+		bar  ui.TitleBar
+	}{
+		{"windows", windowsTitleBar},
+		{"macos", ui.TitleBar{Height: 46, Left: 78}},
+	} {
+		for _, width := range []float32{sidebarMin, sidebarWidth, sidebarMax} {
+			t.Run(fmt.Sprintf("%s/%g", profile.name, width), func(t *testing.T) {
+				for _, mode := range []string{"normal", "split"} {
+					t.Run(mode, func(t *testing.T) {
+						a, tt := titleBarTestApp(t, mode, 1400, profile.bar)
+						setupOneBot(a, "key")
+						a.prefs.SidebarWidth = width
+						a.prefs.SidebarLeft = false
+						a.prefs.OneBotLeft = true
+						a.qa.open = true
+						settle(tt)
+						logo, ok := tt.Find("FreeFolio")
+						if !ok {
+							t.Fatal("missing brand beside the right sidebar")
+						}
+						rightMargin := float32(1400) - (logo.X + logo.W)
+						inCaptionBand := profile.bar.Right > 0 && logo.Y < profile.bar.Height
+						if logo.X < 1400-width || logo.X+logo.W > 1400 ||
+							inCaptionBand && (rightMargin < profile.bar.Right || rightMargin > profile.bar.Right+12.5) ||
+							!inCaptionBand && rightMargin > 12.5 {
+							t.Fatalf("brand %+v is not at the right window edge (margin %g)", logo, rightMargin)
+						}
+						if inCaptionBand && logo.X+logo.W > 1400-profile.bar.Right {
+							t.Fatalf("brand %+v overlaps the right caption buttons in %+v", logo, profile.bar)
+						}
+						for _, label := range []string{"收起侧边栏", "侧边栏位置"} {
+							control, found := tt.Find(label)
+							if found && logo.X < control.X+control.W && control.X < logo.X+logo.W &&
+								logo.Y < control.Y+control.H && control.Y < logo.Y+logo.H {
+								t.Fatalf("brand %+v overlaps %s %+v", logo, label, control)
+							}
+						}
+						count := 0
+						for _, text := range tt.Texts() {
+							if text == "FreeFolio" {
+								count++
+							}
+						}
+						if count != 1 {
+							t.Fatalf("got %d brands, want one", count)
+						}
+						if dir != "" {
+							savePNG(t, filepath.Join(dir, fmt.Sprintf("brand-onebot-left-%s-%g-%s.png", profile.name, width, mode)), tt)
+						}
+					})
+				}
+			})
+		}
+	}
+}
+
 // Keep a three-digit count for the narrow footer without depending on the welcome note.
 func setWordCountFixture(a *App) {
 	a.doc.ed.Engine.ReplaceDocument(editor.ImportMarkdown(strings.Repeat("example ", 148)))
@@ -434,19 +501,22 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 				}
 				wordLabel := fmt.Sprintf(i18n.T("已选 %d / %d 字"), 1, 148)
 				compact := width < 300
+				utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
 				var wordRect ui.Rect
 				wordRect, wordFound := tt.Find(wordLabel)
 				if !compact && !wordFound {
 					t.Fatalf("width=%g left=%v lang=%s: missing word button %q", width, left, language, wordLabel)
 				}
 				if wordFound {
-					if wordRect.Y < 700 || wordRect.X < start || wordRect.X+wordRect.W > start+width {
-						t.Fatalf("width=%g left=%v lang=%s: word button %+v outside sidebar footer [%g..%g]", width, left, language, wordRect, start, start+width)
+					if !utilityOK || wordRect.Y+wordRect.H > utility.Bounds.Y || wordRect.X < start || wordRect.X+wordRect.W > start+width {
+						t.Fatalf("width=%g left=%v lang=%s: word button %+v utility=%+v outside sidebar footer [%g..%g]", width, left, language, wordRect, utility.Bounds, start, start+width)
 					}
 				}
 				labels := []string{"立即同步", "云端同步", "最近删除", "设置"}
 				if !compact {
-					labels = []string{"立即同步", "云端同步", "打开文件", "最近删除", "设置"}
+					labels = []string{"立即同步", "云端同步", "打开文件", "最近删除"}
+				} else {
+					labels = []string{"立即同步", "云端同步", "最近删除"}
 				}
 				last := start
 				if wordFound {
@@ -476,7 +546,8 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 	setWordCountFixture(a)
 	settle(tt)
 	wordBefore, ok := tt.Find("148 字")
-	if !ok || wordBefore.Y < 700 {
+	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
+	if !ok || !utilityOK || wordBefore.Y+wordBefore.H > utility.Bounds.Y {
 		t.Fatalf("expected sidebar word count, got %+v ok=%v", wordBefore, ok)
 	}
 	if err := tt.Click("148 字"); err != nil {

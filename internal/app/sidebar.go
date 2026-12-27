@@ -191,7 +191,8 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			height = 40
 		}
 		onLeft := a.prefs.SidebarLeft
-		showBrand := a.prefs.SidebarLeft && !floating
+		showBrand := !floating && (a.prefs.SidebarLeft || a.brandOnRightSidebar())
+		wordmarkOnly, iconOnly, brandBelow := false, false, false
 		if !floating {
 			if onLeft {
 				left += bar.Left
@@ -201,12 +202,29 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		}
 		// Keep both buttons clear of left-hand window controls, even in
 		// the narrowest column. Give the wordmark the remaining space.
-		wordmarkOnly := false
 		if showBrand {
 			wordW, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 15, Weight: 600})
-			wordmarkOnly = sideW-left-right < 2*30+22+8+wordW
+			available := sideW - left - right
+			switch {
+			case available < 2*30+22+8+wordW && !onLeft && bar.Right > 0:
+				switch {
+				case available >= 2*30+wordW:
+					wordmarkOnly = true
+				case available >= 2*30+22:
+					iconOnly = true
+				default:
+					// The top-right caption buttons leave no room for even
+					// the compact mark beside them. Put it on the next line
+					// at the same outer edge instead.
+					brandBelow = true
+					left, right = 6, 6
+					height = max(height, bar.Height+24)
+				}
+			case available < 2*30+22+8+wordW:
+				wordmarkOnly = true
+			}
 		}
-		if wordmarkOnly {
+		if wordmarkOnly && !brandBelow {
 			left, right = bar.Left+6, 6
 		}
 		top := ui.Row(c.Key("windowbar")).Height(height).Padding(0, right, 0, left).AlignItems(ui.Center).Gap(0)
@@ -247,19 +265,38 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 				}
 				return
 			}
-			if wordmarkOnly {
-				ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).SingleLine().MinWidth(0)
-			} else if showBrand {
-				brand(c, "", true)
+			renderBrandContent := func() {
+				if wordmarkOnly {
+					ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).SingleLine().MinWidth(0)
+				} else if iconOnly {
+					ui.Image(c, brandLogo()).Size(22, 22).Shrink(0).Label("FreeFolio")
+				} else if showBrand {
+					brand(c, "", true)
+				}
+			}
+			renderBrand := func() {
+				if brandBelow {
+					ui.Row(c.Key("windowbar-brand")).AlignSelf(ui.End).Children(renderBrandContent)
+					return
+				}
+				renderBrandContent()
+			}
+			renderControls := func() {
+				label := i18n.T("收起侧边栏")
+				if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
+					a.toggleSidebar()
+				}
+				a.sidebarPositionButton(c)
 			}
 			if onLeft {
+				renderBrand()
 				ui.Spacer(c)
+				renderControls()
+			} else {
+				renderControls()
+				ui.Spacer(c)
+				renderBrand()
 			}
-			label := i18n.T("收起侧边栏")
-			if iconButton(c, "toggle-sidebar", a.sidebarIcon(a.folded()), label, a.withKey(label, "sidebar"), false).Clicked() {
-				a.toggleSidebar()
-			}
-			a.sidebarPositionButton(c)
 		})
 		// Keep navigation, search and document actions on one row. Compact
 		// labels give the search room without moving either edge's controls.
@@ -350,15 +387,20 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			if a.trashView.footButton(c).Size(28, 28).Clicked() {
 				a.trashView.toggle()
 			}
-			var settingsEl ui.Element
-			if showSettingsLabel {
-				settingsEl = shellAction(c, "settings", settingsIcons["settings"], i18n.T("设置")).
-					Tooltip(a.withKey(i18n.T("设置"), "settings"))
-			} else {
-				settingsEl = iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28)
-			}
-			if settingsEl.Clicked() {
-				a.openSettings(tabGeneral)
+			// Left and right sidebars expose the shared settings action in the
+			// window-foot bar. Floating horizontal dropdowns keep it in their
+			// own footer because they have no window-foot bar.
+			if a.sidebarHorizontal() {
+				var settingsEl ui.Element
+				if showSettingsLabel {
+					settingsEl = shellAction(c, "settings", settingsIcons["settings"], i18n.T("设置")).
+						Tooltip(a.withKey(i18n.T("设置"), "settings"))
+				} else {
+					settingsEl = iconButton(c, "settings", settingsIcons["settings"], i18n.T("设置"), a.withKey(i18n.T("设置"), "settings"), false).Size(28, 28)
+				}
+				if settingsEl.Clicked() {
+					a.openSettings(tabGeneral)
+				}
 			}
 		}
 		if floating && a.sidebarHorizontal() {
@@ -1833,6 +1875,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 		}
 	}
 	draft := a.spaceForm.open && a.spaceForm.id == ""
+	showAdd := a.sidebarHorizontal() || mode != spaceBarSidebar
 	// The bar stands on a surface of its own, a hairline round it, so it
 	// reads apart from the sidebar's gray above it; the chosen space is a
 	// tint on that surface (docs/ui-design.md, "Space bar").
@@ -1867,7 +1910,10 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 		contentW := float32(count)*30 + float32(max(0, count-1))*itemGap
 		list := ui.ScrollHorizontal(c.Key("space-list")).Height(34).
 			FocusGroup(ui.Horizontal).TrackScroll(scroll).Scrollbars(false)
-		baseReserve := padL + padR + 2 + footGap + 30
+		baseReserve := padL + padR + 2 + footGap
+		if showAdd {
+			baseReserve += 30
+		}
 		barPickerReserve := float32(46)
 		switch {
 		case len(a.state.Spaces) >= 100:
@@ -2065,17 +2111,19 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 				chrome.Menu(c, picker, buildPicker)
 			}
 		}
-		add := iconButton(c, "add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Shrink(0)
-		// A folder dragged from the file manager onto + becomes a space of
-		// its own; the button lights up instead of the import overlay,
-		// which would cover it.
-		if add.FileDragOver() {
-			add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
-		}
-		if dirs := add.DroppedFiles(); len(dirs) > 0 {
-			a.spacesFromFolders(dirs)
-		} else if add.Clicked() {
-			a.newSpaceForm()
+		if showAdd {
+			add := iconButton(c, "add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Shrink(0)
+			// A folder dragged from the file manager onto + becomes a space of
+			// its own; the button lights up instead of the import overlay,
+			// which would cover it.
+			if add.FileDragOver() {
+				add.Background(t.Accent.Alpha(0.16)).TextColor(t.Accent)
+			}
+			if dirs := add.DroppedFiles(); len(dirs) > 0 {
+				a.spacesFromFolders(dirs)
+			} else if add.Clicked() {
+				a.newSpaceForm()
+			}
 		}
 	})
 	return foot

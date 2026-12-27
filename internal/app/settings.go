@@ -982,7 +982,15 @@ func (a *App) appearancePreview(c *ui.Context) {
 			})
 			return
 		}
-		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, 8, bottom, 8).Gap(0)
+		left, right := float32(8), float32(8)
+		if threeCol {
+			if a.prefs.SidebarLeft {
+				left = 0
+			} else {
+				right = 0
+			}
+		}
+		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, right, bottom, left).Gap(0)
 		if a.qa.oneBotPosition() == oneBotLeft {
 			body.Reverse()
 		}
@@ -1065,9 +1073,10 @@ func (a *App) appearancePreview(c *ui.Context) {
 		return
 	}
 
-	// Vertical left/right modes mirror the real stepped 2-pane or 3-pane
-	// chrome: sidebarSurface -> paneDivider -> optional noteListSurface ->
-	// paneDivider -> 8px breathing gutter -> paper card with editorCardBorder.
+	// Vertical left/right modes mirror the real 2-pane or 3-pane chrome:
+	// sidebarSurface -> paneDivider -> optional noteListSurface -> paper card.
+	// The note list meets the editor card directly; only a two-pane layout
+	// keeps the 8px breathing gutter beside the sidebar.
 	frame := ui.Row(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
 		Background(t.Background).Clip().Label(i18n.T("外观预览")).AlignItems(ui.Stretch)
 	if !a.prefs.SidebarLeft {
@@ -1140,7 +1149,6 @@ func (a *App) appearancePreview(c *ui.Context) {
 		if threeCol {
 			noteCol := ui.Column(c.Key("preview-note-list")).Width(96).Shrink(0).Background(noteListSurface(t)).
 				Padding(8, 6).Gap(4)
-			drawInnerDivider(noteCol)
 			noteCol.Children(func() {
 				ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()

@@ -174,27 +174,6 @@ func (a *App) View(c *ui.Context) {
 	a.updates.updateTick(c)
 	a.updates.updateToastTick()
 
-	frame := ui.Row(c).Fill().AlignItems(ui.Stretch)
-	if !a.prefs.SidebarLeft {
-		frame.Reverse()
-	}
-	// The chrome is an opaque solid surface; declaring it on Root and frame
-	// keeps MyGo's opaque-background stack intact so DirectWrite uses ClearType
-	// subpixel rendering across the sidebar, note list, toolbar, and overlays.
-	bg := a.look.opaqueTop()
-	c.Root().Background(bg)
-	frame.Background(bg)
-	// Only outside documents are imported at the drop target (filedrop.go).
-	a.fileDrop.kind = fileDropNone
-	if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() {
-		if frame.FileDragOver() {
-			a.setFileDropOver(fileDropWindow, sp.Name)
-		}
-		if files := frame.DroppedFiles(); len(files) > 0 {
-			a.importDroppedFiles(sp, "", files)
-		}
-	}
-	defer a.fileDropOverlay(c)
 	var docked float32
 	reserved := float32(0)
 	if a.qa.open && !a.qa.oneBotHorizontal() {
@@ -203,102 +182,117 @@ func (a *App) View(c *ui.Context) {
 	if a.split != nil {
 		reserved += 400
 	}
-	// The floating sidebar (peeked or pinned) shows the note list beside it, as docked.
-	a.navigation.layout(winW, a.sidebarW(), reserved, a.folded() && !a.sidebarPinned() && !a.peek, a.sidebarHorizontal())
-	frame.Children(func() {
-		if a.focus {
-			a.focusView(c)
-			return
+	window := ui.Column(c).Fill().MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+	window.Children(func() {
+		frame := ui.Row(c.Key("window-frame")).Fill().MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+		if !a.prefs.SidebarLeft {
+			frame.Reverse()
 		}
-		// The docked sidebar slides as it folds: its column narrows while
-		// what is in it keeps its width, cut by the column.
-		dock := ui.Column(c.Key("dock")).Shrink(0).Clip().Background(sidebarSurface(t))
-		target := a.sidebarW()
-		switch {
-		case a.sidebarHorizontal():
-			// Across the window, the sidebar is a bar over the page
-			// (sidebarbar.go); the column holds only the library.
-			target = 0
-		case a.folded():
-			target = navigationRailWidth
+		// The chrome is an opaque solid surface; declaring it on Root and frame
+		// keeps MyGo's opaque-background stack intact so DirectWrite uses ClearType
+		// subpixel rendering across the sidebar, note list, toolbar, and overlays.
+		bg := a.look.opaqueTop()
+		c.Root().Background(bg)
+		frame.Background(bg)
+		// Only outside documents are imported at the drop target (filedrop.go).
+		a.fileDrop.kind = fileDropNone
+		if sp := a.state.ActiveSpace(); sp != nil && !sp.IsExternal() {
+			if frame.FileDragOver() {
+				a.setFileDropOver(fileDropWindow, sp.Name)
+			}
+			if files := frame.DroppedFiles(); len(files) > 0 {
+				a.importDroppedFiles(sp, "", files)
+			}
 		}
-		inner := a.sidebarW()
-		if a.trashView.open {
-			// Recently deleted takes over the sidebar, shown even when the
-			// sidebar is folded away.
-			inner = a.trashView.width()
-			target = inner
-		}
-		// Dragged, or the window resized, the edge follows at once; across
-		// the window the sidebar is the bar, never a column folding away.
-		motion := slide
-		if a.layoutResizing() || a.sidebarHorizontal() && !a.trashView.open {
-			motion = 0
-		}
-		if motion == 0 {
-			docked = dock.Jump("width", target)
-		} else {
-			docked = dock.Animate("width", target, motion)
-		}
-		dock.Width(docked).Hidden(docked < 0.5).Children(func() {
-			if a.folded() && !a.trashView.open && !a.sidebarHorizontal() {
-				a.navigation.rail(c)
+		defer a.fileDropOverlay(c)
+		// The floating sidebar (peeked or pinned) shows the note list beside it, as docked.
+		a.navigation.layout(winW, a.sidebarW(), reserved, a.folded() && !a.sidebarPinned() && !a.peek, a.sidebarHorizontal())
+		frame.Children(func() {
+			if a.focus {
+				a.focusView(c)
 				return
 			}
-			if docked < 0.5 {
-				return
+			// The docked sidebar slides as it folds: its column narrows while
+			// what is in it keeps its width, cut by the column.
+			dock := ui.Column(c.Key("dock")).Shrink(0).Clip().Background(sidebarSurface(t))
+			target := a.sidebarW()
+			switch {
+			case a.sidebarHorizontal():
+				// Across the window, the sidebar is a bar over the page
+				// (sidebarbar.go); the column holds only the library.
+				target = 0
+			case a.folded():
+				target = navigationRailWidth
 			}
+			inner := a.sidebarW()
 			if a.trashView.open {
-				a.trashView.view(c, inner)
-				return
+				// Recently deleted takes over the sidebar, shown even when the
+				// sidebar is folded away.
+				inner = a.trashView.width()
+				target = inner
 			}
-			side := ui.Column(c.Key("side")).Width(a.sidebarW()).Grow(1)
-			// Back from recently deleted, the spaces fade in again.
-			pose := ui.Pose{}
-			if a.trashView.frames == 0 {
-				pose.Fade = 1
+			// Dragged, or the window resized, the edge follows at once; across
+			// the window the sidebar is the bar, never a column folding away.
+			motion := slide
+			if a.layoutResizing() || a.sidebarHorizontal() && !a.trashView.open {
+				motion = 0
 			}
-			side.AnimatePose(pose, ui.Animation{Duration: trashSlideIn, Ease: ui.EaseOut})
-			if a.trashView.frames++; a.trashView.frames == 1 {
-				c.AnimationFrame()
+			if motion == 0 {
+				docked = dock.Jump("width", target)
+			} else {
+				docked = dock.Animate("width", target, motion)
 			}
-			side.Children(func() { a.sidebar(c, false, a.sidebarW()) })
-			a.sidebarResizer(c, docked)
+			dock.Width(docked).Hidden(docked < 0.5).Children(func() {
+				if a.folded() && !a.trashView.open && !a.sidebarHorizontal() {
+					a.navigation.rail(c)
+					return
+				}
+				if docked < 0.5 {
+					return
+				}
+				if a.trashView.open {
+					a.trashView.view(c, inner)
+					return
+				}
+				side := ui.Column(c.Key("side")).Width(a.sidebarW()).Grow(1)
+				// Back from recently deleted, the spaces fade in again.
+				pose := ui.Pose{}
+				if a.trashView.frames == 0 {
+					pose.Fade = 1
+				}
+				side.AnimatePose(pose, ui.Animation{Duration: trashSlideIn, Ease: ui.EaseOut})
+				if a.trashView.frames++; a.trashView.frames == 1 {
+					c.AnimationFrame()
+				}
+				side.Children(func() { a.sidebar(c, false, a.sidebarW()) })
+				a.sidebarResizer(c, docked)
+			})
+			if docked >= 0.5 {
+				divCol := paneDivider(t)
+				onLeft := a.prefs.SidebarLeft
+				dock.DrawOver(func(p *ui.Painter, r ui.Rect) {
+					if r.W <= 1 || r.H <= 0 {
+						return
+					}
+					x := r.X
+					if onLeft {
+						x = r.X + r.W - 1
+					}
+					p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
+				})
+			}
+			if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
+				noteCol := ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).
+					Background(noteListSurface(t))
+				noteCol.Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
+				a.splitResizing = a.splitResizing || a.navigation.dragging
+				docked += a.navigation.width
+			}
+			a.main(c, docked)
 		})
-		if docked >= 0.5 {
-			divCol := paneDivider(t)
-			onLeft := a.prefs.SidebarLeft
-			dock.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if r.W <= 1 || r.H <= 0 {
-					return
-				}
-				x := r.X
-				if onLeft {
-					x = r.X + r.W - 1
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
-			})
+		if a.sidebarUtilityBarVisible() {
+			a.sidebarUtilityBar(c)
 		}
-		if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
-			divCol := paneDivider(t)
-			onLeft := a.prefs.SidebarLeft
-			noteCol := ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).
-				Background(noteListSurface(t))
-			noteCol.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if r.W <= 1 || r.H <= 0 {
-					return
-				}
-				x := r.X
-				if onLeft {
-					x = r.X + r.W - 1
-				}
-				p.Fill(ui.Rect{X: x, Y: r.Y, W: 1, H: r.H}, divCol, 0)
-			})
-			noteCol.Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
-			a.splitResizing = a.splitResizing || a.navigation.dragging
-			docked += a.navigation.width
-		}
-		a.main(c, docked)
 	})
 	if a.folded() && docked <= navigationRailWidth+0.5 && !a.trashView.open && !a.focus && !a.sidebarHorizontal() {
 		a.peekSidebar(c, reserved)
@@ -437,8 +431,36 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 // would find no room above or below it and pin the tip to the window's top,
 // over the toolbar's controls next to the line.
 func (a *App) resizerTip(c *ui.Context, h ui.Element, hint string) {
+	a.resizerTipAt(c, h, hint, false, a.sidebarOnLeft())
+}
+
+// resizerTipAt places a resizer hint on the content side of the line. The
+// caller supplies the edge that owns the line instead of borrowing the
+// sidebar's position, because OneBot can be docked independently.
+func (a *App) resizerTipAt(c *ui.Context, h ui.Element, hint string, horizontal, towardEnd bool) {
 	t := c.Theme()
 	r := h.Bounds()
+	if horizontal {
+		tip := func(tip ui.Element) {
+			fill, text := t.Inverse, t.InverseText
+			if fill == ui.Transparent {
+				fill = t.Text
+			}
+			if text == ui.Transparent {
+				text = t.Background
+			}
+			tip.MaxWidth(320).Padding(8, 12).Radius(controlRadius).
+				Background(fill).TextColor(text).FontSize(t.FontSize - 1)
+			tip.Children(func() { ui.Text(c, hint) })
+			if towardEnd {
+				tip.AttachTo(h, ui.AnchorBottom, ui.AnchorTop).Margin(8, 0, 0, 0)
+			} else {
+				tip.AttachTo(h, ui.AnchorTop, ui.AnchorBottom).Margin(0, 0, 8, 0)
+			}
+		}
+		ui.TooltipBase(c, h, tip)
+		return
+	}
 	_, y, inside := c.Root().PointerPosition()
 	if !inside || r.H <= 0 {
 		y = r.Y + r.H/2
@@ -456,7 +478,7 @@ func (a *App) resizerTip(c *ui.Context, h ui.Element, hint string) {
 		tip.MaxWidth(320).Padding(8, 12).Radius(controlRadius).
 			Background(fill).TextColor(text).FontSize(t.FontSize - 1)
 		tip.Children(func() { ui.Text(c, hint) })
-		if a.sidebarOnLeft() {
+		if towardEnd {
 			tip.AttachTo(h, ui.AnchorRight, ui.AnchorLeft).MarginStart(8)
 		} else {
 			tip.AttachTo(h, ui.AnchorLeft, ui.AnchorRight).MarginEnd(8)
@@ -668,6 +690,8 @@ func (a *App) peekSidebar(c *ui.Context, reserved float32) {
 func (a *App) main(c *ui.Context, docked float32) {
 	topBar := a.sidebarBarVisible(false)
 	bottomBar := a.sidebarBarVisible(true)
+	utilityBar := a.sidebarUtilityBarVisible()
+	noteListDocked := a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal()
 	if a.sidebarHorizontal() && !topBar && !bottomBar {
 		a.closeBarMenu("")
 	}
@@ -696,8 +720,15 @@ func (a *App) main(c *ui.Context, docked float32) {
 			left := float32(8)
 			right := float32(8)
 			bottomPad := float32(12)
-			if bottomBar {
+			if bottomBar || utilityBar {
 				bottomPad = 0
+			}
+			if noteListDocked {
+				if a.prefs.SidebarLeft {
+					left = 0
+				} else {
+					right = 0
+				}
 			}
 			// The editor and OneBot share a straight pane edge. Remove only
 			// the padding on their shared side while keeping the outer window
@@ -781,7 +812,6 @@ func (a *App) main(c *ui.Context, docked float32) {
 				}
 			})
 		}
-
 		if bottomBar {
 			a.sidebarBar(c, true)
 		}
@@ -945,7 +975,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) {
 		toolbar.Clip()
 	}
 	leading := func() {
-		if (!a.prefs.SidebarLeft || a.sidebarHorizontal() || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
+		if ((!a.prefs.SidebarLeft && !a.brandOnRightSidebar()) || a.sidebarHorizontal() || a.folded()) && !(a.folded() && toolbar.LayoutBounds().W < 680) {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		}
 		// Folded away, the bar across the window comes back from here.

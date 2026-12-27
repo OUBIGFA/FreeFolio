@@ -97,7 +97,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 		}
 		flat := ob.host.fileLocations() != nil
 		underBar := !horizontal && !flat && ob.host.sidebarBarVisible(false)
-		aboveBar := !flat && ob.host.sidebarBarVisible(true)
+		aboveBar := !flat && (ob.host.sidebarBarVisible(true) || ob.host.sidebarUtilityBarVisible())
 		fill := pick(t, white, t.Surface)
 		qaCol := ui.Column(c.Key("qa")).MinWidth(0).MinHeight(0)
 		if horizontal {

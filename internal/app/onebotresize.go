@@ -204,12 +204,12 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 			h.Bottom(ob.shown)
 		}
 		resizeGrip(c, h, true, ui.Center, false)
-		ob.host.resizerTip(c, h, hint)
+		ob.host.resizerTipAt(c, h, hint, true, ob.oneBotPosition() == oneBotTop)
 		return
 	}
 	hint := i18n.T("拖动调整宽度；双击恢复默认；方向键微调")
 	bottom := float32(8)
-	if ob.host.sidebarBarVisible(true) {
+	if ob.host.sidebarBarVisible(true) || ob.host.sidebarUtilityBarVisible() {
 		bottom = 0
 	}
 	h := ui.Box(c.Key("onebot-resizer")).Absolute().Top(ob.oneBotResizerTop(c)).Bottom(bottom).Width(8).
@@ -257,5 +257,5 @@ func (ob *qaState) oneBotResizer(c *ui.Context, docked float32) {
 		h.Right(ob.oneBotWidth(docked))
 	}
 	resizeGrip(c, h, false, ui.Center, false)
-	ob.host.resizerTip(c, h, hint)
+	ob.host.resizerTipAt(c, h, hint, false, ob.oneBotPosition() == oneBotLeft)
 }

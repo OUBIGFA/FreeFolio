@@ -46,6 +46,12 @@ func TestBoardFontDownloadsOpenWithoutChangingPreferences(t *testing.T) {
 	a.fonts.loaded = true
 	a.prefs.BodyFont, a.prefs.InterfaceFont = "Body", "Interface"
 	settle(tt)
+	style, ok := tt.Access("图形样式")
+	if !ok {
+		t.Fatal("missing board style panel")
+	}
+	tt.Scroll(style.Bounds.X+style.Bounds.W/2, style.Bounds.Y+style.Bounds.H/2, 0, 400)
+	settle(tt)
 	if err := tt.Click("下载白板字体"); err != nil {
 		t.Fatal(err)
 	}

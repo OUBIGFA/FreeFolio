@@ -199,7 +199,8 @@ func TestToolbarCorner(t *testing.T) {
 		t.Fatal("the source toggle is missing from the toolbar")
 	}
 	word, ok := tt.Find("148 字")
-	if !ok || word.Y < 700 || word.X < 1200-sidebarWidth {
+	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, "侧边栏工具栏")
+	if !ok || !utilityOK || word.Y+word.H > utility.Bounds.Y || word.X < 1200-sidebarWidth {
 		t.Fatalf("word count is not in the sidebar settings row: %+v found=%v", word, ok)
 	}
 	if err := tt.Click("更多格式"); err != nil {
