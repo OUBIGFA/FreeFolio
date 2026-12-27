@@ -1,5 +1,5 @@
 {
-  "reviewed": "2026-12-25",
+  "reviewed": "2026-12-27",
   "resources": [
     {
       "program": "Deno",
@@ -74,35 +74,35 @@
     {
       "program": "openclare",
       "source": "https://github.com/marcgardent/openclare",
-      "release": "v0.46.2",
-      "revision": "c89f9dca697bb8a9b13f00f62ca71313dc535900",
+      "release": "v1.0.0",
+      "revision": "d5204fec5767fc317cb2a0091d606c00b2d7ae62",
       "license": "GPL-3.0-or-later",
-      "licenseURL": "https://github.com/marcgardent/openclare/blob/v0.46.2/LICENSE",
+      "licenseURL": "https://github.com/marcgardent/openclare/blob/v1.0.0/LICENSE",
       "bundled": false,
       "files": [
         {
           "platform": "linux/amd64",
-          "url": "https://github.com/marcgardent/openclare/releases/download/v0.46.2/openclare-capi-0.46.2-linux-x64.tar.gz",
-          "bytes": 2343894,
-          "sha256": "6de753c547cb3ad4810934298e04d17b196240dfd5378d04367794fd044be8e8"
+          "url": "https://github.com/marcgardent/openclare/releases/download/v1.0.0/openclare-capi-1.0.0-linux-x64.tar.gz",
+          "bytes": 2385542,
+          "sha256": "aa6e05d7d0abb76a4cd85869148eb3286ca6beca7df7ab383f4382c094925f8e"
         },
         {
           "platform": "darwin/arm64",
-          "url": "https://github.com/marcgardent/openclare/releases/download/v0.46.2/openclare-capi-0.46.2-macos-arm64.tar.gz",
-          "bytes": 1804822,
-          "sha256": "1cd0d05ca5ba47ffbb3cfcb653472fd625e619d171fc8ec4e5eea4c7ff5b29aa"
+          "url": "https://github.com/marcgardent/openclare/releases/download/v1.0.0/openclare-capi-1.0.0-macos-arm64.tar.gz",
+          "bytes": 1849704,
+          "sha256": "7f9eaff4b349c14763e795a81e9d6f9e56b2a1813c6683727469b6be1dd79d7f"
         },
         {
           "platform": "darwin/amd64",
-          "url": "https://github.com/marcgardent/openclare/releases/download/v0.46.2/openclare-capi-0.46.2-macos-x64.tar.gz",
-          "bytes": 2227288,
-          "sha256": "3d1bcc5779c50f80b629ca79dd9c156dfee36941fc51b33bf701a54ea3db04ba"
+          "url": "https://github.com/marcgardent/openclare/releases/download/v1.0.0/openclare-capi-1.0.0-macos-x64.tar.gz",
+          "bytes": 2292738,
+          "sha256": "9982a7cba6efe7ed47c54ecfc7ff7cb340c61faf931e003dded084538c1271e9"
         },
         {
           "platform": "windows/amd64",
-          "url": "https://github.com/marcgardent/openclare/releases/download/v0.46.2/openclare-capi-0.46.2-windows-x64.tar.gz",
-          "bytes": 2376111,
-          "sha256": "229c34951611d724eb0af6914c1434004f437664d1fb28c5f07f047c27cc15b7"
+          "url": "https://github.com/marcgardent/openclare/releases/download/v1.0.0/openclare-capi-1.0.0-windows-x64.tar.gz",
+          "bytes": 2444545,
+          "sha256": "aa56b539b3a9926b7494b9a08728cf7bdb2f2ab4652d5f648c87c0ef589a3bb4"
         }
       ]
     },
