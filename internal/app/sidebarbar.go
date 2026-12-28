@@ -163,11 +163,14 @@ func (a *App) sidebarBarTrailingActions(c *ui.Context, sp *space.Space, hasActio
 	a.sidebarBarUtilityIcons(c)
 }
 
-func trackBarGroupWidth(c *ui.Context, el ui.Element, dst *float32) {
+// trackBarGroupWidth keeps the measured width for the next layout pass. The
+// draw callback may update the cache, but it must not schedule another frame.
+// Window events and normal state changes already request the pass that needs
+// the new measurement.
+func trackBarGroupWidth(el ui.Element, dst *float32) {
 	el.Draw(func(_ *ui.Painter, now ui.Rect) {
 		if now.W > 0 && math.Abs(float64(now.W-*dst)) > 0.5 {
 			*dst = now.W
-			c.AnimationFrame()
 		}
 	})
 }
@@ -279,15 +282,9 @@ func (a *App) sidebarUtilityBar(c *ui.Context) {
 		})
 	})
 	if hasLeft {
-		trackBarGroupWidth(c, leftGroup, &a.utilityLeftW)
+		trackBarGroupWidth(leftGroup, &a.utilityLeftW)
 	}
-	trackBarGroupWidth(c, rightGroup, &a.utilityRightW)
-	beforeBarW := bar.Bounds().W
-	bar.Draw(func(_ *ui.Painter, now ui.Rect) {
-		if now.W > 0 && math.Abs(float64(now.W-beforeBarW)) > 0.5 {
-			c.AnimationFrame()
-		}
-	})
+	trackBarGroupWidth(rightGroup, &a.utilityRightW)
 }
 
 // sidebarBar is the sidebar laid across the full window, built where it goes:
@@ -457,14 +454,8 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 			a.sidebarBarTrailingActions(c, sp, hasSideDrop, width, searchW)
 		})
 	})
-	trackBarGroupWidth(c, leftGroup, &a.barLeftW)
-	trackBarGroupWidth(c, rightGroup, &a.barRightW)
-	beforeBarW := bar.Bounds().W
-	bar.Draw(func(_ *ui.Painter, now ui.Rect) {
-		if now.W > 0 && math.Abs(float64(now.W-beforeBarW)) > 0.5 {
-			c.AnimationFrame()
-		}
-	})
+	trackBarGroupWidth(leftGroup, &a.barLeftW)
+	trackBarGroupWidth(rightGroup, &a.barRightW)
 	a.barHoveredDrop = hoveredDrop
 	switch {
 	case drafting && !a.floatingSidebarVisible() && a.barMenu != "sidebar":

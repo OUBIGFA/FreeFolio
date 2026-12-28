@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
@@ -690,6 +691,72 @@ func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
 			}
 			if a.barMenu != "sidebar" {
 				t.Fatalf("dropdown closed after switching via overflow picker: menu=%q", a.barMenu)
+			}
+		})
+	}
+}
+
+func TestSidebarBarDoesNotSelfScheduleFrames(t *testing.T) {
+	cases := []struct {
+		name string
+		side int
+	}{
+		{name: "left", side: sidebarLeft},
+		{name: "right", side: sidebarRight},
+		{name: "top", side: sidebarTop},
+		{name: "bottom", side: sidebarBottom},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetTitleBar(windowsTitleBar)
+			tt.SetSize(640, 620)
+			other := a.state.Add("Other", t.TempDir())
+			external := a.state.EnsureExternal("Files", t.TempDir())
+			normal := a.state.ActiveSpace()
+			a.setSidebarPosition(tc.side)
+			if tc.side == sidebarLeft || tc.side == sidebarRight {
+				// A narrow vertical sidebar folds automatically. Reveal it so the
+				// shared utility bar remains part of this regression.
+				a.toggleSidebar()
+			}
+			settle(tt)
+
+			readBar := func() (ui.Rect, ui.Rect) {
+				t.Helper()
+				bar, ok := tt.AccessByRole(ui.RoleToolbar, "侧边栏工具栏")
+				if !ok {
+					t.Fatal("sidebar toolbar missing")
+				}
+				spaces, ok := tt.AccessByRole(ui.RoleGroup, "空间栏")
+				if !ok {
+					t.Fatal("space bar missing")
+				}
+				return bar.Bounds, spaces.Bounds
+			}
+			assertStable := func(stage string) {
+				t.Helper()
+				beforeBar, beforeSpaces := readBar()
+				for frame := 0; frame < 3; frame++ {
+					tt.Frame()
+					if tt.FramePending() {
+						t.Fatalf("%s kept requesting frames after layout settled", stage)
+					}
+					afterBar, afterSpaces := readBar()
+					if afterBar != beforeBar || afterSpaces != beforeSpaces {
+						t.Fatalf("%s changed at rest: bar %+v -> %+v, spaces %+v -> %+v", stage, beforeBar, afterBar, beforeSpaces, afterSpaces)
+					}
+				}
+			}
+
+			for _, target := range []*space.Space{other, external, normal, external} {
+				a.switchSpace(target.ID)
+				tt.Frame()
+				if tt.FramePending() {
+					t.Fatalf("switch to %s kept requesting frames", target.Name)
+				}
+				assertStable("switch to " + target.Name)
 			}
 		})
 	}
