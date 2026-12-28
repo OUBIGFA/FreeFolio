@@ -25,6 +25,33 @@ import (
 // and measures the real caret with Editor.BoundsForRange.
 type imeClient struct{ e *Editor }
 
+// MyGo asks the focused text client about native menu commands before
+// running them. Checking a menu item must not execute it or edit the text.
+func (c *imeClient) Command(name string, run bool) bool {
+	e := c.e
+	switch name {
+	case "copy", "selectAll":
+	case "cut", "paste", "pasteAndMatchStyle", "undo", "redo", "bold", "italic", "underline", "strikethrough", "clearFormatting", "delete":
+		if e.ReadOnly {
+			return false
+		}
+	default:
+		return false
+	}
+	if !run {
+		return true
+	}
+	e.sync()
+	return e.command(name, e.services.ReadClipboard, e.services.WriteClipboard)
+}
+
+// Native text services already use the editor's UTF-16 offsets.
+func (c *imeClient) SetTextSelection(r ui.TextInputRange) {
+	c.e.SetSelection(r.Start, r.End)
+	c.e.reveal = true
+	c.e.services.Invalidate()
+}
+
 // anchorCompositionStart is whether the input method's caret stays at the
 // composition's start while composing. It is Windows' behavior; other
 // platforms ask for ranges themselves (macOS) or follow the caret.

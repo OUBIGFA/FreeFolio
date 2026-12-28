@@ -139,6 +139,23 @@ func (t *boardTextSession) IndexForPoint(p ui.Point) (int, bool) {
 	return t.layout.IndexAt(p), true
 }
 func (t *boardTextSession) SetTextSelection(r ui.TextInputRange) { t.selection = r }
+func (t *boardTextSession) Command(name string, run bool) bool {
+	b := t.board
+	if b.editing != t {
+		return false
+	}
+	switch name {
+	case "selectAll", "copy":
+	case "cut", "paste", "undo":
+		if b.ReadOnly {
+			return false
+		}
+	default:
+		return false
+	}
+	return !run || b.textCommand(name, b.options)
+}
+
 func (b *Board) textCommand(cmd string, o BoardOptions) bool {
 	t := b.editing
 	if t == nil {

@@ -38,17 +38,17 @@ type InputEvent struct {
 	Time              time.Time
 }
 type input struct {
-	hover, down, dragging, filesOver, wantsFocus bool
-	client                                       TextInputClient
-	button                                       int
-	mods                                         Modifiers
-	lastPoint                                    Point
-	lastTime                                     time.Time
-	velocity                                     Point
-	moved                                        bool
+	hover, pressed, down, dragging, filesOver, wantsFocus bool
+	client                                                TextInputClient
+	button                                                int
+	mods                                                  Modifiers
+	lastPoint                                             Point
+	lastTime                                              time.Time
+	velocity                                              Point
+	moved                                                 bool
 	events
 	flags          uint64
-	shortcuts      map[chord]bool
+	shortcuts      map[chord]*shortcutBinding
 	handler        func(InputEvent) bool
 	observe        func(InputEvent)
 	drops, overs   map[any]bool
@@ -63,11 +63,14 @@ type events struct {
 
 func (w *node) resetEvents() {
 	w.events = events{}
-	for k, v := range w.shortcuts {
-		if v {
+	for _, binding := range w.shortcuts {
+		if binding.fired {
 			w.c.request()
+			binding.fired = false
 		}
-		w.shortcuts[k] = false
+		if binding.enabled != nil {
+			binding.enabled.Set(binding.frame == w.c.generation)
+		}
 	}
 }
 func (e Element) listen(flag uint64, bind func(n.Element)) {
@@ -80,10 +83,17 @@ func (e Element) Clicked() bool {
 	e.listen(1, func(x n.Element) {
 		if e.field != nil || e.area != nil {
 			x.OnPointer(func(p n.PointerEvent) {
-				if p.Kind == n.PointerRelease {
-					e.click = true
+				if p.Button != 0 {
+					return
+				}
+				switch p.Kind {
+				case n.PointerPress:
 					e.mods = p.Mods
-					e.c.request()
+				case n.PointerRelease:
+					if r := x.LayoutBounds(); p.X >= 0 && p.Y >= 0 && p.X < r.W && p.Y < r.H {
+						e.click = true
+						e.c.request()
+					}
 				}
 			})
 		} else {
@@ -99,8 +109,9 @@ func (e Element) Hovered() bool {
 	return e.hover
 }
 func (e Element) Pressed() bool {
-	e.listen(4, func(x n.Element) { x.OnPress(func(on bool) { e.down = on; e.c.request() }) })
-	return e.down
+	e.listen(4, func(x n.Element) { x.OnPress(func(on bool) { e.pressed = on; e.c.request() }) })
+	// A drag may already be in progress when the first OnPress is installed.
+	return e.pressed || e.down && e.button == 0
 }
 func (e Element) PressedOutside() bool {
 	e.listen(8, func(x n.Element) {
@@ -127,7 +138,12 @@ func (e Element) PointerPosition() (float32, float32, bool) {
 }
 func (e Element) Dragged() (float32, float32, bool) {
 	e.pointer()
-	return e.delta.X, e.delta.Y, e.down && e.button == 0
+	// Move and release can arrive in the same frame. Deliver that last
+	// delta to the resize handle before it commits the drag.
+	if e.button == 0 && (e.down || e.ended && e.delta != (Point{})) {
+		return e.delta.X, e.delta.Y, true
+	}
+	return 0, 0, false
 }
 func (e Element) DragEnded() (float32, float32, bool) {
 	e.pointer()
@@ -146,7 +162,7 @@ func (e Element) pointer() {
 				e.mods = p.Mods
 				e.moved = false
 				e.velocity = Point{}
-				e.double = p.Clicks == 2
+				e.double = p.Button == 0 && p.Clicks == 2
 				ev.Kind = InputPointerDown
 			case n.PointerMove:
 				ev.Kind = InputPointerMove
@@ -165,7 +181,7 @@ func (e Element) pointer() {
 			case n.PointerCancel, n.PointerRelease:
 				e.down = false
 				e.canceled = p.Kind == n.PointerCancel
-				e.ended = e.moved && !e.canceled
+				e.ended = e.button == 0 && e.moved && !e.canceled
 				ev.Kind = InputPointerUp
 				ev.Canceled = e.canceled
 			}
@@ -226,23 +242,60 @@ func (e Element) HandleTextInput(client TextInputClient) Element {
 	}
 	return e
 }
+
+// Only shortcuts declared by the current view may consume a key. Window
+// and overlay registrations live until their watch is cleaned up. OnKey
+// handlers instead leave inactive keys to the focused control.
+type shortcutBinding struct {
+	frame   uint64
+	fired   bool
+	enabled *n.Signal[bool]
+}
+
 func (e Element) shortcut(m Modifiers, k Key, overlay bool) bool {
 	if e.shortcuts == nil {
-		e.shortcuts = map[chord]bool{}
+		e.shortcuts = map[chord]*shortcutBinding{}
 	}
-	key := chord{m, k}
-	if _, ok := e.shortcuts[key]; !ok {
-		e.shortcuts[key] = false
+	key := chord{m, k, overlay}
+	b := e.shortcuts[key]
+	if b == nil {
+		b = &shortcutBinding{}
+		e.shortcuts[key] = b
 		e.apply(func(x n.Element) {
-			fn := func() { e.shortcuts[key] = true; e.c.request() }
-			if overlay {
-				x.OverlayShortcut(m, k, fn)
-			} else {
-				x.OnShortcut(m, k, fn)
+			fn := func() { b.fired = true; e.c.request() }
+			if overlay || e.node == e.c.root {
+				b.enabled = n.NewSignal(true)
+				n.Watch(b.enabled.Get, func(on, _ bool) {
+					if !on {
+						return
+					}
+					if overlay {
+						x.OverlayShortcut(m, k, fn)
+					} else {
+						x.Children(func() { n.Shortcut(m, k, fn) })
+					}
+				})
+				return
 			}
+			// As in MyGo's OnShortcut, leave character keys to a nested
+			// text field. A function or navigation key can still bubble up.
+			typing := m & ^n.Shift == 0 || n.Cmd == n.Super && m & ^n.Shift == n.Alt
+			typing = typing && (k == n.KeyUnknown || k == n.KeySpace || k >= n.KeyMinus && k <= n.KeyBackquote ||
+				k >= n.Key0 && k <= n.Key9 || k >= n.KeyA && k <= n.KeyZ)
+			x.OnKey(func(ev n.KeyEvent) bool {
+				if ev.Key != k || ev.Mods != m || b.frame != e.c.generation {
+					return false
+				}
+				if typing && !x.Focused() && e.c.FocusTakesText() {
+					return false
+				}
+				fn()
+				return true
+			})
 		})
 	}
-	return e.shortcuts[key]
+	b.frame = e.c.generation
+	return b.fired
 }
 func (e Element) Shortcut(m Modifiers, k Key) bool        { return e.shortcut(m, k, false) }
 func (e Element) OverlayShortcut(m Modifiers, k Key) bool { return e.shortcut(m, k, true) }

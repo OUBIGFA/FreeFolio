@@ -11,6 +11,21 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
+func TestBoardTextNativeEditCommands(t *testing.T) {
+	b := NewBoard(nil)
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, BoardOptions{}) }, 960, 640)
+	defer tt.Close()
+	b.startText(nil, whiteboard.Point{100, 100}, BoardOptions{})
+	tt.Frame()
+	tt.Type("白板😀")
+	if !tt.Command("selectAll") || !tt.Command("cut") || tt.Clipboard() != "白板😀" || b.editing.shown != "" {
+		t.Fatalf("whiteboard cut: clipboard %q, text %q", tt.Clipboard(), b.editing.shown)
+	}
+	if !tt.Command("paste") || b.editing.shown != "白板😀" {
+		t.Fatalf("whiteboard paste: %q", b.editing.shown)
+	}
+}
+
 func TestBoardPanCursors(t *testing.T) {
 	for _, mode := range []string{"hand", "space", "middle"} {
 		t.Run(mode, func(t *testing.T) {

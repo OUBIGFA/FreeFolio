@@ -22,6 +22,26 @@ func newTester(markdown string) (*Editor, *ui.Tester) {
 }
 func focus(e *Editor, tt *ui.Tester) { e.RequestFocus = true; tt.Frame() }
 
+func TestDocumentNativeEditCommands(t *testing.T) {
+	e, tt := newTester("中文😀")
+	defer tt.Close()
+	focus(e, tt)
+	if !e.ime.Command("cut", false) || e.ime.Command("unknown", false) || e.Text() != "中文😀" {
+		t.Fatal("checking Edit menu availability should not run any commands")
+	}
+	if !tt.Command("selectAll") || !tt.Command("copy") || tt.Clipboard() != "中文😀" {
+		t.Fatalf("Edit menu did not copy the selection: %q", tt.Clipboard())
+	}
+	if !tt.Command("cut") || e.Text() != "" || !tt.Command("undo") || e.Text() != "中文😀" {
+		t.Fatalf("cut and undo left %q", e.Text())
+	}
+	e.SetReadOnly(true)
+	tt.Frame()
+	if !tt.Command("selectAll") || !tt.Command("copy") || tt.Command("cut") || tt.Command("delete") || e.Text() != "中文😀" {
+		t.Fatalf("read-only Edit menu left %q", e.Text())
+	}
+}
+
 func TestRealRichTypingAndNativeClipboard(t *testing.T) {
 	e, tt := newTester("Hello **world**")
 	if e.Text() != "Hello world" {

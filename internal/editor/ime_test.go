@@ -2,7 +2,23 @@ package editor
 
 import (
 	"testing"
+
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
+
+func TestNativeSelectionUsesUTF16(t *testing.T) {
+	e, tt := newTester("甲😀乙")
+	defer tt.Close()
+	focus(e, tt)
+	client, ok := tt.TextInputState().Client.(interface{ SetTextSelection(ui.TextInputRange) })
+	if !ok {
+		t.Fatal("missing native selection support")
+	}
+	client.SetTextSelection(ui.TextInputRange{Start: 1, End: 3})
+	if !tt.Command("copy") || tt.Clipboard() != "😀" {
+		t.Fatalf("copied %q from native selection", tt.Clipboard())
+	}
+}
 
 // While an input method composes, the caret it is told about stays at the
 // composition's start, so its candidate window is not moved on every key;

@@ -323,6 +323,10 @@ func TestSourceModeFindReplaceAndTabIndent(t *testing.T) {
 	if a.doc.preview != "bar one\nfoo two\nfoo three\n" {
 		t.Fatalf("single replace mismatch: %q", a.doc.preview)
 	}
+	if a.doc.sourceFind.current != 0 || a.doc.sourceSelStart != 8 || a.doc.sourceSelEnd != 11 {
+		t.Fatalf("replacement skipped the next match: index=%d, selection=%d..%d",
+			a.doc.sourceFind.current, a.doc.sourceSelStart, a.doc.sourceSelEnd)
+	}
 	if err := tt.Click("全部替换"); err != nil {
 		t.Fatal(err)
 	}

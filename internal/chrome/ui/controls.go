@@ -3,6 +3,7 @@ package ui
 import (
 	s "github.com/egoist/mygo/style"
 	n "github.com/egoist/mygo/ui"
+	"slices"
 	"strings"
 )
 
@@ -17,6 +18,8 @@ type controls struct {
 	paste                 func(string) bool
 	textKey               func(TextKey) bool
 	lines                 n.Reader[TextLines]
+	styles                *textStyles
+	textAnchor, textCaret int
 	choice                string
 	chosen                bool
 	itemKey               func(int) any
@@ -138,19 +141,17 @@ func Progress(c *Context, v float64) Element {
 type binding[T comparable] struct {
 	state   *n.Signal[T]
 	written T
+	target  *T
 }
 
 func bind[T comparable](e Element, key string, target *T) *n.Signal[T] {
-	b := Local(e, key, func() binding[T] { return binding[T]{n.NewSignal(*target), *target} })
-	value := b.state.Peek()
-	if value != b.written {
-		*target = value
-		e.changed = true
-		e.c.request()
-	} else if *target != value {
+	b := Local(e, key, func() binding[T] { return binding[T]{state: n.NewSignal(*target), written: *target} })
+	b.target = target
+	b.read(e)
+	if *target != b.written {
 		b.state.Set(*target)
+		b.written = *target
 	}
-	b.written = *target
 	e.once(func(x n.Element) {
 		n.Watch(b.state.Get, func(v, old T) {
 			if v != b.written {
@@ -159,6 +160,13 @@ func bind[T comparable](e Element, key string, target *T) *n.Signal[T] {
 		})
 	})
 	return b.state
+}
+func (b *binding[T]) read(e Element) {
+	if value := b.state.Peek(); value != b.written {
+		*b.target, b.written = value, value
+		e.changed = true
+		e.c.request()
+	}
 }
 func inputField(c *Context, kind string, v *string, makeInput func(*n.Signal[string]) *n.TextInputElement) Element {
 	e := c.add(kind, nil)
@@ -233,6 +241,10 @@ func (e Element) SetTextSelection(a, b int) Element {
 		} else if e.area != nil {
 			e.area.SetTextSelection(a, b)
 		}
+		e.textAnchor, e.textCaret = e.TextSelection()
+		if a > b {
+			e.textAnchor, e.textCaret = e.textCaret, e.textAnchor
+		}
 	})
 }
 func (e Element) TextSelection() (int, int) {
@@ -244,7 +256,38 @@ func (e Element) TextSelection() (int, int) {
 	}
 	return 0, 0
 }
-func (e Element) TextAnchorCaret() (int, int) { return e.TextSelection() }
+func (e Element) TextAnchorCaret() (int, int) {
+	// Native TextSelection sorts the endpoints. Keep the fixed end as the
+	// anchor while Shift or a pointer drag moves the caret in either direction.
+	e.listen(1<<24, func(x n.Element) {
+		x.OnPointer(func(p n.PointerEvent) {
+			// OnPointer runs before the native move. The press and first
+			// move can both arrive before the next frame reads the caret.
+			if p.Kind == n.PointerMove && p.Button == 0 {
+				if a, b := e.TextSelection(); a == b {
+					e.textAnchor = a
+				}
+			}
+			e.c.request()
+		})
+		x.OnKey(func(k n.KeyEvent) bool {
+			if k.Key == n.KeyA && k.Mods == n.Cmd {
+				e.textAnchor = 0
+			}
+			e.c.request()
+			return false
+		})
+	})
+	a, b := e.TextSelection()
+	if e.textAnchor == b {
+		a, b = b, a
+	}
+	if e.textCaret != b {
+		e.c.request()
+	}
+	e.textAnchor, e.textCaret = a, b
+	return a, b
+}
 func (e Element) ReplaceText(a, b int, text string) Element {
 	return e.apply(func(x n.Element) {
 		if e.field != nil {
@@ -252,7 +295,10 @@ func (e Element) ReplaceText(a, b int, text string) Element {
 		} else if e.area != nil {
 			e.area.ReplaceText(a, b, text)
 		}
-		e.c.request()
+		// A find/replace operation computes its next match in this same frame.
+		if value, ok := e.locals["value"].(*binding[string]); ok {
+			value.read(e)
+		}
 	})
 }
 func (e Element) OnPaste(f func(string) bool) Element {
@@ -287,14 +333,35 @@ func (e Element) trackArea() {
 	e.lines = e.area.TrackLines()
 	n.Watch(e.lines.Get, func(_, _ TextLines) { e.c.request() })
 }
+
+// Native TextRanges adds a permanent binding per call. Combine the layers of
+// one frame in order and replace them together, including an empty frame.
+type textStyles struct {
+	ranges *n.Signal[[]TextRange]
+	next   []TextRange
+}
+
 func (e Element) TextRanges(r ...TextRange) Element {
-	return e.apply(func(x n.Element) {
-		if e.field != nil {
-			e.field.TextRanges(r)
-		} else if e.area != nil {
-			e.area.TextRanges(r)
-		}
-	})
+	if e.styles == nil {
+		e.styles = &textStyles{ranges: n.NewSignalFunc[[]TextRange](nil, nil)}
+		e.apply(func(x n.Element) {
+			if e.field != nil {
+				e.field.TextRanges(e.styles.ranges)
+			} else if e.area != nil {
+				e.area.TextRanges(e.styles.ranges)
+			}
+		})
+	}
+	e.styles.next = append(e.styles.next, r...)
+	return e
+}
+
+func (s *textStyles) flush() {
+	if prev := s.ranges.Peek(); !slices.Equal(prev, s.next) {
+		s.ranges.Set(s.next)
+		s.next = prev
+	}
+	s.next = s.next[:0]
 }
 func Switch(c *Context, value *bool) Element {
 	e := c.add("switch", nil)

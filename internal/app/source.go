@@ -778,7 +778,6 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 				if len(f.matches) > 0 && f.current >= 0 && f.current < len(f.matches) {
 					m := f.matches[f.current]
 					ta.ReplaceText(m[0], m[1], f.with)
-					f.cacheText = ""
 					f.refresh(d.preview)
 					if len(f.matches) > 0 {
 						nextStart := m[0] + utf8.RuneCountInString(f.with)
@@ -797,7 +796,6 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 				f.replaceAll = false
 				if replaced, n := replaceFold(d.preview, f.query, f.with); n > 0 {
 					ta.ReplaceText(0, utf8.RuneCountInString(d.preview), replaced)
-					f.cacheText = ""
 					f.refresh(d.preview)
 				}
 			}

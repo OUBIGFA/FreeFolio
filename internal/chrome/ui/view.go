@@ -23,16 +23,14 @@ type Context struct {
 	light, dark           *Theme
 	after                 time.Duration
 	cancel                func()
-	keys                  map[chord]bool
-	shortcuts             map[chord]bool
-	seen                  map[chord]bool
 	pointer               Point
 	inside                bool
 	generation            uint64
 }
 type chord struct {
-	mods Modifiers
-	key  Key
+	mods    Modifiers
+	key     Key
+	overlay bool
 }
 type identity struct {
 	key   any
@@ -135,8 +133,6 @@ func (c *Context) request() {
 	}
 }
 func (c *Context) Shortcut(m Modifiers, k Key) bool {
-	key := chord{m, k}
-	c.seen[key] = true
 	if c.parent != c.root && c.parent != nil && c.parent.id.kind != "overlay" {
 		for p := c.parent; p != nil; p = p.parentNode {
 			if p.id.kind == "overlay" {
@@ -144,11 +140,7 @@ func (c *Context) Shortcut(m Modifiers, k Key) bool {
 			}
 		}
 	}
-	if !c.shortcuts[key] {
-		c.shortcuts[key] = true
-		c.root.el.Children(func() { n.Shortcut(m, k, func() { c.keys[key] = true; c.request() }) })
-	}
-	return c.keys[key]
+	return c.Root().Shortcut(m, k)
 }
 func (c *Context) add(kind string, makeElement func() n.Element) Element {
 	p := c.parent
@@ -186,6 +178,9 @@ func (w *node) begin() {
 func (w *node) finish() {
 	for _, child := range w.next {
 		child.finish()
+	}
+	if w.styles != nil {
+		w.styles.flush()
 	}
 	if !slices.Equal(w.children, w.next) {
 		w.children, w.next = w.next, w.children
@@ -273,6 +268,14 @@ func (w *node) mount() {
 	w.bind()
 }
 func (w *node) bind() {
+	// Native layers have their own hover chain. A panel sliding under a
+	// stationary pointer leaves the content root without leaving the window.
+	if w == w.c.root || w.layer != nil || w.anchor != nil {
+		w.el.OnHover(func(on bool) {
+			w.hover, w.c.inside = on, on
+			w.c.request()
+		}).OnPointerMove(func(x, y float32) { w.c.movePointer(w.el.LocalToWindow(x, y)) })
+	}
 	w.last = append(w.last[:0], w.attrs...)
 	w.el.Style(s.Dynamic(func() s.Attr { w.look.Get(); return s.Of(w.last...) }))
 	for _, f := range w.setup {
@@ -346,7 +349,7 @@ func Refresh() {
 }
 func View(view func(*Context)) *Content { return n.View(func() { mount(view) }) }
 func mount(view func(*Context)) *Context {
-	c := &Context{Context: n.Current(), view: view, keys: map[chord]bool{}, shortcuts: map[chord]bool{}, seen: map[chord]bool{}}
+	c := &Context{Context: n.Current(), view: view}
 	windows.Store(c.Context, c)
 	n.OnCleanup(func() {
 		windows.Delete(c.Context)
@@ -357,7 +360,6 @@ func mount(view func(*Context)) *Context {
 	c.root = &node{c: c, el: c.Context.Root()}
 	c.root.container = true
 	c.root.bind()
-	c.root.el.OnHover(func(on bool) { c.root.hover = on; c.request() }).OnPointerMove(c.movePointer)
 	c.root.el.ObserveInput(func(v n.InputEvent) {
 		if v.Kind == n.InputText || v.Kind == n.InputCompose || v.Kind == n.InputCommand {
 			c.request()
@@ -382,13 +384,8 @@ func (c *Context) run() {
 	c.nextKey = nil
 	c.after = 0
 	c.root.begin()
-	clear(c.seen)
 	c.view(c)
 	c.root.finish()
-	if len(c.keys) > 0 {
-		c.request()
-	}
-	clear(c.keys)
 	if c.cancel != nil {
 		c.cancel()
 		c.cancel = nil
