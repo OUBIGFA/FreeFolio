@@ -99,7 +99,7 @@ func (s *sectionPanel) resolve(source *document, ref string) (*space.Space, stri
 	for _, sp := range ordered {
 		match := ""
 		for _, rel := range ix.Paths(sp.ID) {
-			if wiki.Same(vault.FileStem(rel), target) {
+			if wiki.Same(vault.Title(rel), target) {
 				if match != "" {
 					return nil, "", "", errors.New(i18n.T("存在同名笔记，请使用完整路径"))
 				}

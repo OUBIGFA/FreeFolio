@@ -708,10 +708,10 @@ func fileTabLabel(f *fileSession, rel string) string {
 	for _, other := range f.order {
 		if other != rel && filepath.Base(f.locations.ExternalFiles[other]) == name {
 			// The folder tells two files of one name apart without a path.
-			return vault.DisplayName(name + " · " + filepath.Base(filepath.Dir(full)))
+			return name + " · " + filepath.Base(filepath.Dir(full))
 		}
 	}
-	return vault.DisplayName(name)
+	return name
 }
 
 // Tab widths: the least a tab takes, and the most each takes when the

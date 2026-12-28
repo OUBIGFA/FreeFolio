@@ -1698,16 +1698,11 @@ func (a *App) newDocWithTitle(dir, initialTitle string) {
 		return
 	}
 	initialTitle = strings.TrimSpace(initialTitle)
-	// Keep line breaks separated in the suggested name. CreateFile handles
-	// the platform restrictions once, just as it does for a rename.
-	stem := strings.Map(func(r rune) rune {
-		if r < 32 {
-			return '-'
+	stem := untitled
+	if initialTitle != "" {
+		if cleaned := cleanDocFileName(initialTitle); cleaned != "" {
+			stem = cleaned
 		}
-		return r
-	}, strings.Trim(initialTitle, ". "))
-	if stem == "" {
-		stem = untitled
 	}
 	// An empty title to type, its placeholder showing, and the starter
 	// below; the file is named for the title once it has one.
@@ -1740,6 +1735,17 @@ func (a *App) newDocWithTitle(dir, initialTitle string) {
 		d.ed.SetSelection(pos, pos)
 		d.ed.RequestFocus = true
 	}
+}
+
+func cleanDocFileName(name string) string {
+	cleaned := strings.Map(func(r rune) rune {
+		if r < 32 || strings.ContainsRune(`/\:*?"<>|`, r) {
+			return '-'
+		}
+		return r
+	}, strings.TrimSpace(name))
+	cleaned = strings.Trim(cleaned, ". ")
+	return cleaned
 }
 
 // untitled is a new document's file name until its title names it.
@@ -1870,7 +1876,7 @@ func (a *App) renameIn(sp *space.Space, rel string) {
 	if sp.IsExternal() {
 		rel = filepath.Base(sp.ExternalFiles[rel])
 	}
-	a.newName = vault.DisplayName(path.Base(rel))
+	a.newName = path.Base(rel)
 	if vault.IsDocument(rel) {
 		a.newName = vault.Title(rel)
 	}

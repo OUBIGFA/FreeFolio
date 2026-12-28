@@ -30,7 +30,7 @@ type Node struct {
 // Title returns a file's name without its extension, or a folder's name.
 func (n *Node) Title() string {
 	if n.Dir {
-		return DisplayName(n.Name)
+		return n.Name
 	}
 	return Title(n.Name)
 }

@@ -229,7 +229,7 @@ func (s *Store) resolveSourceDirLocked() string {
 			if dbDir == "." {
 				dbDir = ""
 			}
-			stem := vault.FileStem(s.dbRel)
+			stem := vault.Title(s.dbRel)
 			if stem == "" {
 				stem = s.db.Title
 			}

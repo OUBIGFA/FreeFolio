@@ -21,7 +21,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/spacefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"github.com/egoist/mygo"
 )
 
@@ -416,13 +415,10 @@ func (a *App) boardOptions(c *ui.Context, d *document) editor.BoardOptions {
 // boardOptionsWith are a board's options outside a view, as OneBot's
 // whiteboard tools edit it; theme may be nil there.
 func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions {
-	o := editor.BoardOptions{Theme: theme, InterfaceFont: a.fonts.interfaceFont(), Page: pageStyle(a.paperDark), ReadOnly: d.ed.ReadOnly, OnChange: func() { a.boardChanged(d) }, OfferUndo: a.offerUndo, OpenLink: a.followLink, OpenWiki: func(ref string, split bool) {
-		name, _ := wiki.Parse(ref)
-		a.withDocument(d, func() { a.links.openWiki(name) })
-	}, WikiSuggest: func(q string) []string {
+	o := editor.BoardOptions{Theme: theme, InterfaceFont: a.fonts.interfaceFont(), Page: pageStyle(a.paperDark), ReadOnly: d.ed.ReadOnly, OnChange: func() { a.boardChanged(d) }, OfferUndo: a.offerUndo, OpenLink: a.followLink, OpenWiki: func(name string, split bool) { a.withDocument(d, func() { a.links.openWiki(name) }) }, WikiSuggest: func(q string) []string {
 		var names []string
-		for _, item := range a.links.wikiSuggestFor(d, vault.DisplayName(q)) {
-			names = append(names, item.Target)
+		for _, item := range a.links.wikiSuggestFor(d, q) {
+			names = append(names, item.Name)
 		}
 		return names
 	}, PickImage: func(at whiteboard.Point) { a.pickBoardImages(d, at) }, UserLibrary: a.userBoardLibrary, SaveLibrary: a.saveBoardLibrary, ImportLibrary: a.importBoardLibrary, ExportLibrary: a.exportBoardLibrary}
@@ -723,7 +719,7 @@ func (a *App) exportBoard(d *document, format string) {
 			a.notify("导出白板失败；%v", err)
 			return
 		}
-		a.saveBoardExport(vault.FileStem(d.rel)+"."+format, data)
+		a.saveBoardExport(d.title()+"."+format, data)
 	}
 	if a.win != nil {
 		go func() { data, err := work(); windowUpdate(a.win)(func() { done(data, err) }) }()
@@ -738,7 +734,7 @@ func (a *App) exportBoardMarkdown(d *document) {
 		a.notify("导出失败；%v", err)
 		return
 	}
-	url, err := a.writeAssetFor(d, path.Dir(d.rel), vault.FileStem(d.rel)+".excalidraw.svg", []byte(svg))
+	url, err := a.writeAssetFor(d, path.Dir(d.rel), d.title()+".excalidraw.svg", []byte(svg))
 	if err != nil {
 		a.notify("导出失败；%v", err)
 		return

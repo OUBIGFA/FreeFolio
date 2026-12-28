@@ -9,7 +9,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"os"
 	"path"
 	"path/filepath"
@@ -224,14 +223,14 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 			}
 			breadcrumb := d.space.Name
 			if dir := path.Dir(d.rel); dir != "." {
-				breadcrumb += " / " + strings.ReplaceAll(vault.DisplayName(dir), "/", " / ")
+				breadcrumb += " / " + strings.ReplaceAll(dir, "/", " / ")
 			}
 			ui.Row(c.Key("document-sync-local")).Background(t.Surface).Radius(12).Padding(12, 16).AlignItems(ui.Center).Gap(12).Children(func() {
 				ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
 					ui.Icon(c, iconFile).FontSize(16).TextColor(t.TextMuted)
 				})
 				ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
-					ui.Text(c, vault.DisplayName(path.Base(d.rel))).FontSize(14).FontWeight(600).SingleLine().MinWidth(0).Tooltip(d.shownPath())
+					ui.Text(c, path.Base(d.rel)).FontSize(14).FontWeight(600).SingleLine().MinWidth(0).Tooltip(d.shownPath())
 					ui.Text(c, breadcrumb).FontSize(12).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 				})
 				badge := syncStatusBadge(c, local, localColor)

@@ -225,7 +225,7 @@ func SafeFileName(title string) string {
 	var b strings.Builder
 	for _, r := range s {
 		switch r {
-		case '/', '\\', ':', '*', '?', '"', '<', '>', '\r', '\n', '\t', 0:
+		case '/', '\\', ':', '*', '?', '"', '<', '>', '|', '\r', '\n', '\t', 0:
 			b.WriteRune(' ')
 		default:
 			if unicode.IsControl(r) {

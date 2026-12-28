@@ -838,9 +838,6 @@ func wrapWikiTarget(s string) string {
 	if strings.HasPrefix(s, "[[") && strings.HasSuffix(s, "]]") {
 		return s
 	}
-	if !strings.Contains(s, "/") {
-		s = vault.EncodePipes(s)
-	}
 	return "[[" + s + "]]"
 }
 

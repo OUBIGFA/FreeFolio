@@ -1128,10 +1128,10 @@ func (a *App) address(c *ui.Context) {
 			}
 		}
 		ui.Column(c).MinWidth(0).Shrink(1).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, vault.DisplayName(path.Base(a.doc.rel))).FontSize(13).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
+			ui.Text(c, path.Base(a.doc.rel)).FontSize(13).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
 			breadcrumb := a.doc.space.Name
 			if dir := path.Dir(a.doc.rel); dir != "." {
-				breadcrumb += " / " + strings.ReplaceAll(vault.DisplayName(dir), "/", " / ")
+				breadcrumb += " / " + strings.ReplaceAll(dir, "/", " / ")
 			}
 			// Saving must never push the document name sideways.
 			ui.Row(c).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {

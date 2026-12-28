@@ -180,11 +180,6 @@ four WebDAV workers with shared cancellation and S3 pagination without a delimit
 FreeFolio's path, size, duplicate and completeness checks remain mandatory. FreeFolio retains its own guarded
 sync engine; no rclone executable, backend registry or module dependency is bundled.
 
-File names and wiki targets use the reversible `EncodePipe` mapping from
-[rclone's encoder](https://github.com/rclone/rclone/blob/e982ff36668f5130d94b4f70409babb3d964df42/lib/encoder/encoder.go)
-at the same revision. The adaptation in `internal/vault/vault.go` quotes
-literal fullwidth bars and the quote character. Other filename rules stay local.
-
 OneBot's `read/edit/write/patch` tools port the MIT OpenCode implementation at
 `85951cb08614dfe6443905552cae49d59d2d6615`. The exact matching and patch parser are
 in `internal/fileedit`; provider-independent tool adapters are in
