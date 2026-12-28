@@ -28,7 +28,7 @@
 
 ## 缩短等待时间
 
-[官方基准](https://github.com/Bndrwe/bob/tree/v1.3.1#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
+[官方基准](https://github.com/Bndrwe/bob/tree/v1.3.3#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
 
 - 只要 3D 文件时，选择「仅模型」并关闭「视觉自检预览」
 - 旧节点沿用原来的渲染与自检设置。点击「恢复默认参数」可切换到新默认值，保留脚本和检查摘要
@@ -76,8 +76,8 @@ FreeFolio 使用 Bob 官方的静态 Linux x86-64 程序（`bob-linux-x86_64`）
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `bob-1.3.1-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,273,785 字节 | `194acbf78ad2765b30da6ff67eefb4c1f3aa0c3e109a03acf673591685595896` |
+| `bob-1.3.3-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,249,792 字节 | `4dddf1efefe726e28ce609f941261d51837717cc09961dfd063032f098e5d7d0` |
 
 Bob 采用 MIT 许可，FreeFolio 不修改、不随安装包分发该二进制，来源与许可见 [third_party/bob](../third_party/bob/README.md)。
 
-初始下载使用 [1.3.1](https://github.com/Bndrwe/bob/releases/tag/v1.3.1)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。
+初始下载使用 [1.3.3](https://github.com/Bndrwe/bob/releases/tag/v1.3.3)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。
