@@ -809,7 +809,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 			// Leave more room around the line separating pinned and ordinary notes.
 			afterPins := row.Index > 0 && !pinned && sp != nil && sp.IsPinned(p.items[row.Index-1].Path)
 			if afterPins {
-				ui.Box(c.Key("pinned-divider")).Height(1).Margin(10, 4, 9, 4).Background(pinnedDivider(t))
+				ui.Box(c.Key("pinned-divider")).Height(1).Margin(14, 4, 14, 4).Background(pinnedDivider(t))
 			}
 			ui.Column(c.Key("row-group")).Children(func() {
 				var divider ui.Element
