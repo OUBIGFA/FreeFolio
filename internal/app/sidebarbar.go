@@ -85,15 +85,12 @@ func (a *App) sidebarBarFrame(c *ui.Context, bottom bool, key string) ui.Element
 	return bar
 }
 
-func sidebarBarContentWidth(c *ui.Context, bar ui.Element, bottom bool) float32 {
-	if w := bar.Bounds().W; w > 0 {
-		if bottom {
-			return max(0, w-2*sidebarBarMargin)
-		}
-		return w
-	}
-	winW, _ := c.Size()
-	return max(0, winW-2*sidebarBarMargin)
+// All three toolbars span the window, with the same inset applied as
+// padding at the bottom or margin at the top. Bounds still has the old inset
+// on the first frame after changing sides.
+func sidebarBarContentWidth(c *ui.Context) float32 {
+	w, _ := c.Size()
+	return max(0, w-2*sidebarBarMargin)
 }
 
 func sidebarBarSearchWidth(width float32, compactRecent bool) float32 {
@@ -111,16 +108,21 @@ func sidebarBarSearchWidth(width float32, compactRecent bool) float32 {
 	}
 }
 
-// barSpaceBarWidth returns the width of barSpaceBar for spaceCount spaces,
-// clamped to spaceMaxW when spaceMaxW is positive.
-func barSpaceBarWidth(spaceCount int, spaceMaxW float32) float32 {
-	// Matches spaceBarView(inBar=true): padL(5)+padR(5)+border(2)+gap(6)+add(30)=48.
-	const barSpaceBaseW = float32(48)
-	spacesW := max(30, float32(spaceCount)*30+float32(max(0, spaceCount-1))*6) + barSpaceBaseW
-	if spaceMaxW > 0 && spacesW > spaceMaxW {
-		spacesW = spaceMaxW
+// The first icon and add button occupy 78 DIP including insets, border
+// and gap. Each additional icon adds 30 DIP and a 6 DIP gap.
+func (a *App) barSpaceWidth(drafting bool) float32 {
+	count := len(a.state.Spaces)
+	if drafting {
+		count++
 	}
-	return spacesW
+	return 78 + 36*float32(max(0, count-1))
+}
+
+// Include the extra row gap before the picker. Its count follows the
+// current interface font, including when the count gains a digit.
+func barSpacePickerWidth(c *ui.Context, count int) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: fmt.Sprint(count), Font: c.Theme().Font, Size: 11, Weight: 600})
+	return 6 + 2*6 + w + 4 + 13
 }
 
 // sidebarBarUtilityIcons renders the five shared trailing actions used by
@@ -138,41 +140,55 @@ func (a *App) sidebarBarUtilityIcons(c *ui.Context) {
 	}
 }
 
-// sidebarBarTrailingActions renders the shared trailing controls used by both
-// the horizontal sidebar bar and the vertical-mode bottom bar: search, new
-// sticky, new document/whiteboard, sort, and the five global utility icons.
-func (a *App) sidebarBarTrailingActions(c *ui.Context, sp *space.Space, hasActions bool, width, searchW float32) {
-	a.searchButton(c, searchW).Width(searchW).Shrink(0)
-	if hasActions {
-		a.navigation.newStickyButton(c, 28)
+// Reserve the controls that will actually be drawn in this frame. A space
+// switch can change the creation buttons and word count before layout.
+type barActions struct {
+	gap, searchW, sideW, width float32
+	showNames                  bool
+}
+
+func (a *App) barActions(c *ui.Context, sp *space.Space, enabled bool, width float32, compactRecent bool) barActions {
+	b := barActions{searchW: sidebarBarSearchWidth(width, compactRecent)}
+	if width >= 800 {
+		b.gap = 4
 	}
-	if hasActions && (width == 0 || width >= 660) {
-		sideW := a.sidebarW()
-		// A wide dropdown or sidebar can outlive a resize of the bottom bar.
-		// Keep room for the trailing controls before expanding New.
+	b.width = b.searchW + 5*(28+b.gap) // search and five utility buttons
+	if !enabled {
+		return b
+	}
+	// Keep the same slot when an external space replaces New and Sticky
+	// with Open File, even if the strip is clamped against the actions.
+	b.width += 28 + b.gap
+	if width >= 660 {
+		b.sideW = a.sidebarW()
 		switch {
 		case width < 1120:
-			sideW = min(sideW, sidebarWidth)
+			b.sideW = min(b.sideW, sidebarWidth)
 		case width < 1280:
-			sideW = min(sideW, 300)
+			b.sideW = min(b.sideW, 300)
 		}
-		_, showNames := sidebarActionWidths(c, sideW, sp, true)
-		a.newDocRow(c, sideW, showNames)
+		_, creation, showNames := sidebarActionWidths(c, b.sideW, false, true)
+		if sp.IsExternal() {
+			_, open, names := sidebarActionWidths(c, b.sideW, true, true)
+			creation = max(creation, open-28-b.gap)
+			showNames = names
+		}
+		b.showNames = showNames
+		b.width += creation + 30 + 2*b.gap // creation and sort
+	}
+	return b
+}
+
+func (a *App) sidebarBarTrailingActions(c *ui.Context, sp *space.Space, enabled bool, b barActions) {
+	a.searchButton(c, b.searchW).Width(b.searchW).Shrink(0)
+	if enabled {
+		a.navigation.newStickyButton(c, sp, 28)
+	}
+	if b.sideW > 0 {
+		a.newDocRow(c, sp, b.sideW, b.showNames)
 		a.sortButton(c, sp)
 	}
 	a.sidebarBarUtilityIcons(c)
-}
-
-// trackBarGroupWidth keeps the measured width for the next layout pass. The
-// draw callback may update the cache, but it must not schedule another frame.
-// Window events and normal state changes already request the pass that needs
-// the new measurement.
-func trackBarGroupWidth(el ui.Element, dst *float32) {
-	el.Draw(func(_ *ui.Painter, now ui.Rect) {
-		if now.W > 0 && math.Abs(float64(now.W-*dst)) > 0.5 {
-			*dst = now.W
-		}
-	})
 }
 
 // sidebarUtilityBar is the bottom window bar used by left and right sidebars:
@@ -188,103 +204,35 @@ func (a *App) sidebarUtilityBar(c *ui.Context) {
 	drafting := a.spaceForm.open && a.spaceForm.id == ""
 	hasActions := sp != nil && !drafting
 	bar := a.sidebarBarFrame(c, true, "sidebar-utility-bar")
-	width := sidebarBarContentWidth(c, bar, true)
-	groupGap := float32(4)
-	if width > 0 && width < 800 {
-		groupGap = 0
-	}
-	searchW := sidebarBarSearchWidth(width, false)
-	rightW := a.utilityRightW
-	if rightW <= 0 {
-		rightW = searchW + 170
-		if hasActions && !sp.IsExternal() {
-			rightW += 28 + groupGap
-		}
-		if hasActions && (width == 0 || width >= 660) {
-			rightW += 70
-		}
-	}
+	width := sidebarBarContentWidth(c)
+	actions := a.barActions(c, sp, hasActions, width, false)
 	historyW := float32(0)
 	if hasActions {
 		historyW = 90
 	}
-	showWord := hasWordCount(a.doc)
-	wordMaxW := float32(0)
-	if showWord && width > 0 {
-		wordMaxW = min(220, max(0, width-historyW-rightW-140))
-		if wordMaxW < 52 {
-			showWord = false
-		}
-	}
-	hasLeft := hasActions || showWord
-	leftW := float32(0)
-	if hasLeft {
-		leftW = a.utilityLeftW
-		if leftW <= 0 {
-			leftW = historyW
-			if showWord {
-				if leftW > 0 {
-					leftW += groupGap
-				}
-				leftW += min(wordMaxW, 88)
-			}
-		}
-	} else {
-		a.utilityLeftW = 0
-	}
-	const barOverhead = float32(24)
-	spaceMaxW := float32(0)
-	if width > 0 {
-		spaceMaxW = max(84, width-leftW-rightW-barOverhead)
-	}
-	spaceCount := len(a.state.Spaces)
-	if drafting {
-		spaceCount++
-	}
-	spacesW := barSpaceBarWidth(spaceCount, spaceMaxW)
-	spaceMarginLeft := float32(0)
-	if width > 0 {
-		minLeft := float32(0)
-		if hasLeft {
-			minLeft = leftW + 8
-		}
-		maxLeft := max(minLeft, width-rightW-8-spacesW)
-		desiredLeft := max(minLeft, min(maxLeft, width/2-spacesW/2))
-		if hasLeft {
-			// bar.Gap(4) already sits between leftGroup and spaces.
-			spaceMarginLeft = max(0, desiredLeft-leftW-4)
-		} else {
-			spaceMarginLeft = max(0, desiredLeft)
-		}
-	}
-
-	var leftGroup, rightGroup ui.Element
+	// The center is anchored to the window, not to the changing width of
+	// the word count. Fit the count into the remaining leading slot.
+	const leftGap, rightGap = 8, 16 // includes the row gaps and spacer
+	const compactCount = 52
+	room := width - historyW - actions.width - leftGap - rightGap - compactCount - actions.gap
+	spacesW := min(a.barSpaceWidth(drafting), room)
+	left := max(historyW+leftGap, min((width-spacesW)/2, width-actions.width-rightGap-spacesW))
+	wordMaxW := min(220, left-leftGap-historyW-actions.gap)
 	bar.Children(func() {
-		if hasLeft {
-			leftGroup = ui.Row(c.Key("utility-left-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
-			leftGroup.Children(func() {
-				if hasActions {
-					ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
-				}
-				if showWord {
-					a.doc.ed.WordButtonFit(c, wordMaxW, 28)
-				}
-			})
-		}
-		spaces := a.barSpaceBar(c, spaceMaxW, true)
-		if spaceMarginLeft > 0 {
-			spaces.Margin(0, 0, 0, spaceMarginLeft)
-		}
+		ui.Row(c.Key("utility-left-group")).Width(left - 4).Gap(actions.gap).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if hasActions {
+				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
+			}
+			if hasWordCount(a.doc) && wordMaxW >= compactCount {
+				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
+			}
+		})
+		a.barSpaceBar(c, spacesW, true)
 		ui.Spacer(c).MinWidth(8)
-		rightGroup = ui.Row(c.Key("utility-right-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
-		rightGroup.Children(func() {
-			a.sidebarBarTrailingActions(c, sp, hasActions, width, searchW)
+		ui.Row(c.Key("utility-right-group")).Gap(actions.gap).AlignItems(ui.Center).Shrink(0).Children(func() {
+			a.sidebarBarTrailingActions(c, sp, hasActions, actions)
 		})
 	})
-	if hasLeft {
-		trackBarGroupWidth(leftGroup, &a.utilityLeftW)
-	}
-	trackBarGroupWidth(rightGroup, &a.utilityRightW)
 }
 
 // sidebarBar is the sidebar laid across the full window, built where it goes:
@@ -325,45 +273,38 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		a.closeBarMenu("")
 	}
 	bar := a.sidebarBarFrame(c, bottom, "sidebar-bar")
-	width := sidebarBarContentWidth(c, bar, bottom)
-	roomy := width == 0 || width >= 960
+	width := sidebarBarContentWidth(c)
+	roomy := width >= 960
 	barFiles := a.barFileItems(sp, drafting)
 	// Leave space for the centre strip and pinned files before adding labels.
 	compactRecent := width < 960 || width < 1500 && (len(barFiles) > 1 || len(a.state.Spaces) > 8)
-	searchW := sidebarBarSearchWidth(width, compactRecent)
 	hasSideDrop := sp != nil && !drafting
-	groupGap := float32(4)
-	if width < 800 {
-		groupGap = 0
-	}
-	leftW := a.barLeftW
-	if leftW <= 0 {
-		leftW = 30 + groupGap + 30
-		if hasSideDrop {
-			leftW += groupGap + 90
-			leftW += groupGap + 30
-			if !compactRecent {
-				leftW += 56
-			}
-			if roomy || width >= 960 {
-				leftW += 4 + 86
-			}
-		}
-	}
-	rightW := a.barRightW
-	if rightW <= 0 {
-		rightW = searchW + 100
-		if hasSideDrop {
-			rightW += 70
-			if !sp.IsExternal() {
-				rightW += 28 + groupGap
-			}
-		}
-		if hasSideDrop && (width == 0 || width >= 660) {
-			rightW += 70
-		}
+	actions := a.barActions(c, sp, hasSideDrop, width, compactRecent)
+	groupGap := actions.gap
+	// Match dropButton's two insets, gap, chevron and interface typeface.
+	dropWidth := func(label string) float32 {
+		w, _ := c.MeasureText(0, ui.Span{Text: label, Font: c.Theme().Font, Weight: a.fonts.interfaceRenderWeight(), Size: 12.5})
+		return 2*8 + w + 4 + 12
 	}
 	const barOverhead = float32(20)
+	spacesW := a.barSpaceWidth(drafting)
+	minSpacesW := min(spacesW, 78+barSpacePickerWidth(c, len(a.state.Spaces)))
+	leftW := 2*30 + groupGap
+	rightW := actions.width
+	if hasSideDrop {
+		leftW += 90 + 2*groupGap + 30 // history and the compact recents button
+		if roomy {
+			leftW += groupGap + dropWidth(i18n.T("常用入口"))
+		}
+		rightW += groupGap + dropWidth(i18n.T("侧边栏"))
+		if !compactRecent {
+			extra := dropWidth(i18n.T("最近打开")) - 30
+			compactRecent = leftW+extra+minSpacesW+rightW+barOverhead > width
+			if !compactRecent {
+				leftW += extra
+			}
+		}
+	}
 	var fileNatW []float32
 	var fileFullBoxW, filePickerW, fileCompactPickerW, fileMinSlot float32
 	if len(barFiles) > 0 {
@@ -382,37 +323,26 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 		fileCompactPickerW = 12 + 13 + 4 + countW + 4 + 13 + 2
 		fileMinSlot = min(fileFullBoxW, barFileContainerExtra+fileCompactPickerW) + 8
 	}
-	spaceMaxW := float32(0)
-	if width > 0 {
-		spaceMaxW = max(84, width-fileMinSlot-leftW-rightW-barOverhead)
+	room := width - leftW - rightW - barOverhead
+	// The file picker yields before it can push the add button out of its
+	// strip. Keep one full icon, the overflow menu and the add button.
+	if room-fileMinSlot < minSpacesW {
+		fileMinSlot = 0
 	}
-	spaceCount := len(a.state.Spaces)
-	if drafting {
-		spaceCount++
-	}
-	spacesW := barSpaceBarWidth(spaceCount, spaceMaxW)
-	leftSlot := float32(0)
-	fileMaxW := float32(0)
-	if width > 0 {
-		leadIdeal := width/2 - spacesW/2 - leftW - 4
-		leadMax := width - (16 + rightW) - leftW - 4 - spacesW
-		if len(barFiles) > 0 {
-			leftSlot = max(0, min(leadMax, max(leadIdeal, fileMinSlot)))
-			fileMaxW = max(0, leftSlot-8)
-		} else {
-			leftSlot = max(0, min(leadMax, leadIdeal))
-		}
-	}
+	spacesW = min(spacesW, room-fileMinSlot)
+	leadIdeal := (width-spacesW)/2 - leftW - 4
+	leftSlot := max(0, min(room-spacesW, max(leadIdeal, fileMinSlot)))
+	fileMaxW := max(0, leftSlot-8)
 
 	hoveredDrop := ""
-	var leftGroup, spaces, rightGroup ui.Element
+	var spaces ui.Element
 	bar.Children(func() {
 		fileActualW := float32(0)
 		hasFileArea := len(barFiles) > 0 && fileMaxW >= 40
 		if hasFileArea {
 			fileActualW = a.barFileArea(c, sp, barFiles, fileNatW, filePickerW, fileCompactPickerW, fileMaxW, bottom)
 		}
-		leftGroup = ui.Row(c.Key("bar-left-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
+		leftGroup := ui.Row(c.Key("bar-left-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
 		if hasFileArea {
 			// bar.Gap(4) already separates fileArea and leftGroup.
 			if gap := max(4, leftSlot-fileActualW-4); gap > 0 {
@@ -439,23 +369,20 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 				} else {
 					a.barDrop(c, "recent", label, bottom, &hoveredDrop)
 				}
-				if roomy || width >= 960 {
+				if roomy {
 					a.navigation.workflowsMenu(c).Shrink(0)
 				}
 			}
 		})
-		spaces = a.barSpaceBar(c, spaceMaxW, bottom)
+		spaces = a.barSpaceBar(c, spacesW, bottom)
 		ui.Spacer(c).MinWidth(8)
-		rightGroup = ui.Row(c.Key("bar-right-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0)
-		rightGroup.Children(func() {
+		ui.Row(c.Key("bar-right-group")).Gap(groupGap).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if hasSideDrop {
 				a.barDrop(c, "sidebar", i18n.T("侧边栏"), bottom, &hoveredDrop)
 			}
-			a.sidebarBarTrailingActions(c, sp, hasSideDrop, width, searchW)
+			a.sidebarBarTrailingActions(c, sp, hasSideDrop, actions)
 		})
 	})
-	trackBarGroupWidth(leftGroup, &a.barLeftW)
-	trackBarGroupWidth(rightGroup, &a.barRightW)
 	a.barHoveredDrop = hoveredDrop
 	switch {
 	case drafting && !a.floatingSidebarVisible() && a.barMenu != "sidebar":

@@ -10,8 +10,8 @@ github.com/coreos/go-oidc/v3 v3.21.0 h1:wZo4Q9Pum8dYEj0eMUPrqR+kvuGkeUplbLpNCkBq
 github.com/coreos/go-oidc/v3 v3.21.0/go.mod h1:DYCf24+ncYi+XkIH97GY1+dqoRlbaSI26KVTCI9SrY4=
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
-github.com/egoist/mygo v1.0.0-beta.17.0.20261228130822-06d6381c6942 h1:g7AQYEyY0FDD95HNKfzBgK4QcFQZZQcrvW2kCdc7i2Q=
-github.com/egoist/mygo v1.0.0-beta.17.0.20261228130822-06d6381c6942/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
+github.com/egoist/mygo v1.0.0-beta.17.0.20261228144844-c41122bd7435 h1:1RpbUCv81A7TjZ/8LS+KX4N6gT3iPR7UBMIBhZJE5yM=
+github.com/egoist/mygo v1.0.0-beta.17.0.20261228144844-c41122bd7435/go.mod h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=
 github.com/fogleman/fauxgl v0.0.0-20250110135958-abf826acbbbd h1:8bZGm26jDoW+JQ1ZPugRU0ADy5k45DRb42sOxEeufNo=
 github.com/fogleman/fauxgl v0.0.0-20250110135958-abf826acbbbd/go.mod h1:7f7F8EvO8MWvDx9sIoloOfZBCKzlWuZV/h3TjpXOO3k=
 github.com/fogleman/simplify v0.0.0-20170216171241-d32f302d5046 h1:n3RPbpwXSFT0G8FYslzMUBDO09Ix8/dlqzvUkcJm4Jk=

@@ -290,11 +290,11 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 				if newDocHere {
 					ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
 				}
-				searchWidth, showNames := sidebarActionWidths(c, sideW, sp, newDocHere)
+				searchWidth, _, showNames := sidebarActionWidths(c, sideW, sp.IsExternal(), newDocHere)
 				a.searchButton(c, searchWidth).Grow(1)
 				if newDocHere {
-					a.navigation.newStickyButton(c, 28)
-					a.newDocRow(c, sideW, showNames)
+					a.navigation.newStickyButton(c, sp, 28)
+					a.newDocRow(c, sp, sideW, showNames)
 					a.sortButton(c, sp)
 				}
 			})
@@ -1817,10 +1817,9 @@ func (a *App) spaceBar(c *ui.Context) ui.Element {
 	return a.spaceBarView(c, spaceBarSidebar, 0, true).Grow(1).MinWidth(0)
 }
 
-// barSpaceBar renders the horizontal space bar compactly inside the top or
-// bottom sidebar bar, keeping its width snug to its spaces up to maxW.
-func (a *App) barSpaceBar(c *ui.Context, maxW float32, up bool) ui.Element {
-	return a.spaceBarView(c, spaceBarHorizontal, maxW, up)
+// barSpaceBar uses the exact slot the toolbar allocated for this frame.
+func (a *App) barSpaceBar(c *ui.Context, width float32, up bool) ui.Element {
+	return a.spaceBarView(c, spaceBarHorizontal, width, up)
 }
 
 // barDropdownSpaceBar renders the space bar at the foot of the horizontal
@@ -1875,10 +1874,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 	foot := ui.Row(c.Key("spaces")).Height(barH).Padding(padV, padR, padV, padL).Gap(footGap).AlignItems(ui.Center).
 		Radius(panelRadius).Background(t.Surface).Border(1, t.Border)
 	if inBar {
-		foot.Shrink(1).MinWidth(0).Role(ui.RoleGroup).Label(i18n.T("空间栏"))
-		if widthHint > 0 {
-			foot.MaxWidth(widthHint)
-		}
+		foot.Width(widthHint).Shrink(0).Role(ui.RoleGroup).Label(i18n.T("空间栏"))
 	}
 	if !inDropdown {
 		a.tourMark("spaces", foot)
@@ -1890,15 +1886,8 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 		}
 		contentW := float32(count)*30 + float32(max(0, count-1))*itemGap
 		list := ui.ScrollHorizontal(c.Key("space-list")).Height(34).
-			FocusGroup(ui.Horizontal).TrackScroll(scroll).Scrollbars(false)
+			FocusGroup(ui.Horizontal).Scrollbars(false)
 		baseReserve := padL + padR + 2 + footGap + 30
-		barPickerReserve := float32(46)
-		switch {
-		case len(a.state.Spaces) >= 100:
-			barPickerReserve = 62
-		case len(a.state.Spaces) >= 10:
-			barPickerReserve = 54
-		}
 		availW := widthHint
 		sideW := a.sidebarW()
 		if inDropdown && widthHint > 0 {
@@ -1911,32 +1900,54 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 			}
 		}
 		fits := availW <= 0 || contentW+baseReserve <= availW+0.5
-		listMaxW := contentW
+		width := contentW
+		showCount := sideW >= 260
 		if inBar {
-			if fits {
-				list.Width(max(30, contentW)).MinWidth(30).Shrink(1)
-			} else {
-				listMaxW = max(30, availW-baseReserve-barPickerReserve)
-				list.Width(min(max(30, contentW), listMaxW)).MinWidth(30).Shrink(1)
+			if !fits {
+				pickerW := barSpacePickerWidth(c, len(a.state.Spaces))
+				showCount = availW >= baseReserve+30+pickerW
+				if !showCount {
+					pickerW = footGap + 2*6 + 13 // keep the count in the tooltip
+				}
+				width = max(30, availW-baseReserve-pickerW)
 			}
+			// Changing sides can remount the list with a narrower viewport.
+			// Restore only an offset that still shows the active button. Leave
+			// manual scrolling alone between changes.
+			lastWidth := ui.Local(list, "viewport", func() float32 { return 0 })
+			if !fits && *lastWidth != width && active != nil {
+				x := float32(a.spaceIndex(active.ID)) * (30 + itemGap)
+				if draft {
+					x = contentW - 30
+				}
+				scroll.X = min(x, max(scroll.X, x+30-width))
+				scroll.X = max(0, min(scroll.X, contentW-width))
+			}
+			*lastWidth = width
+			list.Grow(1).Basis(0).MinWidth(30)
 		} else {
 			// Keep the active space button reachable when the footer is sharing
 			// its row with the utility actions at the narrowest width.
 			list.Grow(1).MinWidth(30)
-			if !fits && availW > 0 {
-				listMaxW = max(30, availW-baseReserve-barPickerReserve-12)
+			width = list.Bounds().W
+			if width <= 0 && !fits && availW > 0 {
+				barPickerReserve := float32(46)
+				switch {
+				case len(a.state.Spaces) >= 100:
+					barPickerReserve = 62
+				case len(a.state.Spaces) >= 10:
+					barPickerReserve = 54
+				}
+				width = max(30, availW-baseReserve-barPickerReserve-12)
 			}
 		}
 		if fits {
 			scroll.X = 0
 		}
-		width := list.Bounds().W
+		list.TrackScroll(scroll)
 		overflow := !fits || (width > 0 && contentW > width+1)
 		if overflow {
 			scrollW := width
-			if scrollW <= 0 {
-				scrollW = listMaxW
-			}
 			list.HandleInput(func(ev ui.InputEvent) bool {
 				if ev.Kind == ui.InputScroll && ev.DX == 0 && ev.DY != 0 {
 					scroll.X = max(0, min(max(0, contentW-scrollW), scroll.X+ev.DY))
@@ -2058,7 +2069,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 					pill.Background(hoverFill(t))
 				}
 				pill.Children(func() {
-					if inBar || sideW >= 260 {
+					if showCount {
 						ui.Text(c, fmt.Sprint(len(a.state.Spaces))).FontSize(11).FontWeight(600).TextColor(t.TextMuted).NoWrap()
 					}
 					chev := iconChevronUp
@@ -2192,7 +2203,7 @@ func (a *App) spaceBarGlyph(c *ui.Context, emoji, symbol, image, name string, on
 // the root. A wide sidebar shows two buttons in it, a document and a
 // whiteboard, each icon carrying a plus; a narrow one has room for a single
 // "+" whose menu offers both. Spaces of outside files only open files.
-func (a *App) newDocRow(c *ui.Context, sideW float32, showNames bool) {
+func (a *App) newDocRow(c *ui.Context, sp *space.Space, sideW float32, showNames bool) {
 	t := c.Theme()
 	if !a.newDocPulse.IsZero() {
 		const pulseDur = 260 * time.Millisecond
@@ -2218,7 +2229,7 @@ func (a *App) newDocRow(c *ui.Context, sideW float32, showNames bool) {
 		})
 		return 0.75 + 0.20*lit
 	}
-	if a.state.ActiveSpace().IsExternal() {
+	if sp.IsExternal() {
 		label := i18n.T("打开文件")
 		row := ui.Row(c.Key("new-doc-row")).Height(28).Shrink(0).PaddingX(10).Gap(6).Radius(controlRadius).Center().
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label).Tooltip(i18n.T("只添加选中的文件，保留原位置"))
@@ -2349,39 +2360,41 @@ func (a *App) topFolderPin(c *ui.Context, sp *space.Space, rel string, hovered, 
 	return true
 }
 
-func sidebarActionWidths(c *ui.Context, sideW float32, sp *space.Space, newDocHere bool) (search float32, showNames bool) {
+func sidebarActionWidths(c *ui.Context, sideW float32, external, newDocHere bool) (search, creation float32, showNames bool) {
 	avail := sideW - 24
 	if !newDocHere {
-		return max(32, avail), false
+		return max(32, avail), 0, false
 	}
 	// Three history buttons, sort and the gaps around search and creation.
 	avail -= 90 + 30 + 3*4
 	labelWidth := func(text string) float32 {
-		w, _ := c.MeasureText(0, ui.Span{Text: text, Size: 13, Weight: 500})
+		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 13, Weight: 500})
 		return w
 	}
-	if sp.IsExternal() {
-		avail -= 34
+	if external {
+		creation = 34
 		if sideW >= 400 {
-			return avail - 6 - labelWidth(i18n.T("打开文件")), true
+			creation += 6 + labelWidth(i18n.T("打开文件"))
+			return avail - creation, creation, true
 		}
-		return max(32, avail), false
+		return max(32, avail-creation), creation, false
 	}
 	if sideW < 248 {
-		return sideW - 16 - 90 - 30 - 2*28, false
+		return sideW - 16 - 90 - 30 - 2*28, 28, false
 	}
 	avail -= 28 + 4 // sticky note
 	if sideW < 300 {
-		return avail - 28, false
+		return avail - 28, 28, false
 	}
-	avail -= 2*34 + 8 // document and whiteboard
+	creation = 2*34 + 8 // document and whiteboard
 	if sideW >= 400 {
 		names := 2*6 + labelWidth(i18n.T("文档")) + labelWidth(i18n.T("白板"))
-		if avail-names >= 40 {
-			return avail - names, true
+		if avail-creation-names >= 40 {
+			creation += names
+			return avail - creation, creation, true
 		}
 	}
-	return avail, false
+	return avail - creation, creation, false
 }
 
 // searchButton opens the command bar, as a field: its label and shortcut

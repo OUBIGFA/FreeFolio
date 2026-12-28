@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
@@ -693,6 +694,107 @@ func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
 				t.Fatalf("dropdown closed after switching via overflow picker: menu=%q", a.barMenu)
 			}
 		})
+	}
+}
+
+func TestSpaceBarFirstFrame(t *testing.T) {
+	a, _ := switchApp(t)
+	normal, empty := a.state.ActiveSpace(), a.state.Spaces[1]
+	external := a.state.EnsureExternal("Files", t.TempDir())
+	for len(a.state.Spaces) < 8 {
+		a.state.Add(fmt.Sprintf("Space %d", len(a.state.Spaces)+1), t.TempDir())
+	}
+	var ctx *ui.Context
+	tt := ui.NewTester(func(c *ui.Context) {
+		ctx = c
+		a.View(c)
+	}, 1400, 650)
+	tt.SetTitleBar(windowsTitleBar)
+	tt.SetLocale("zh-Hans")
+	a.setSidebarPosition(sidebarLeft)
+	settle(tt)
+
+	// The wrapper normally settles structural changes before returning.
+	// Sample individual native frames so a one-frame jump cannot hide.
+	type geometry struct{ bar, add, icon, selected ui.Rect }
+	frame := func() geometry {
+		t.Helper()
+		ctx.Invalidate()
+		tt.Tester.Frame()
+		bar, ok := tt.Find("空间栏")
+		add, found := tt.Find("新建空间")
+		icon, _ := tt.Find("切换到 Travel")
+		selected, _ := tt.Find("切换到 " + active(a))
+		if !ok || !found || add.X < bar.X || add.X+add.W > bar.X+bar.W {
+			t.Fatalf("space bar %+v does not contain add button %+v", bar, add)
+		}
+		if selected.W < 29.99 || selected.H < 29.99 {
+			t.Fatalf("active button clipped in %+v: %+v", bar, selected)
+		}
+		return geometry{bar, add, icon, selected}
+	}
+	check := func(stage string) geometry {
+		t.Helper()
+		first := frame()
+		for i := 1; i <= 3; i++ {
+			if got := frame(); got != first {
+				t.Fatalf("%s changed on frame %d: %+v -> %+v", stage, i, first, got)
+			}
+		}
+		return first
+	}
+	for _, width := range []int{1400, 1120, 920} {
+		tt.SetSize(width, 650)
+		settle(tt)
+		before := check("initial")
+		for _, sp := range []*space.Space{empty, external, normal} {
+			a.switchSpace(sp.ID)
+			got := check(sp.Name)
+			if got.bar != before.bar || got.add != before.add || got.icon != before.icon {
+				t.Fatalf("space switch moved the strip: %+v -> %+v", before, got)
+			}
+			settle(tt)
+		}
+	}
+	a.switchSpace(a.state.Spaces[len(a.state.Spaces)-1].ID)
+	for _, width := range []int{1400, 1120, 920, 640} {
+		tt.SetSize(width, 650)
+		a.narrowShown = true
+		settle(tt)
+		for _, side := range []int{sidebarBottom, sidebarTop, sidebarRight, sidebarLeft} {
+			a.setSidebarPosition(side)
+			a.revealSidebar()
+			check(fmt.Sprintf("width %d side %d", width, side))
+			settle(tt)
+		}
+	}
+}
+
+func TestSpaceBarKeepsRoomForAddAndPicker(t *testing.T) {
+	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+	a, tt := newTestApp(t)
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	a.prefs.SidebarWidth = 460
+	a.setSidebarPosition(sidebarBottom)
+	for _, count := range []int{8, 100} {
+		for len(a.state.Spaces) < count {
+			a.state.Add(fmt.Sprintf("Space %d", len(a.state.Spaces)+1), t.TempDir())
+		}
+		for _, width := range []int{640, 676, 976, 1136, 1296} {
+			tt.SetSize(width, 650)
+			settle(tt)
+			bar, _ := tt.Find(i18n.T("空间栏"))
+			first, _ := tt.Find(i18n.T("切换到 ") + "Personal")
+			picker, _ := tt.Find(i18n.T("全部空间"))
+			add, _ := tt.Find(i18n.T("新建空间"))
+			side, _ := tt.Find(i18n.T("侧边栏"))
+			if first.W < 29.99 || picker.W == 0 || add.W < 29.99 ||
+				first.X+first.W > picker.X || picker.X+picker.W > add.X ||
+				add.X+add.W > bar.X+bar.W-5.9 || bar.X+bar.W > side.X {
+				t.Fatalf("%d spaces at %d: bar=%v first=%v picker=%v add=%v sidebar=%v", count, width, bar, first, picker, add, side)
+			}
+		}
 	}
 }
 

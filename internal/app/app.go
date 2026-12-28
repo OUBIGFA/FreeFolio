@@ -234,10 +234,6 @@ type App struct {
 	barLeave           time.Time
 	barResizing        bool
 	barDragH           float32
-	barLeftW           float32
-	barRightW          float32
-	utilityLeftW       float32
-	utilityRightW      float32
 	barDoc             *document
 	barAnchor          ui.Element
 	barSpaceScroll     ui.ScrollState

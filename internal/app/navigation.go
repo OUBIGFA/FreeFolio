@@ -484,8 +484,8 @@ func (p *navigationPanel) tools(c *ui.Context) {
 	})
 }
 
-func (p *navigationPanel) newStickyButton(c *ui.Context, size float32) {
-	if sp := p.host.navigationSpace(); sp == nil || sp.IsExternal() {
+func (p *navigationPanel) newStickyButton(c *ui.Context, sp *space.Space, size float32) {
+	if sp == nil || sp.IsExternal() {
 		return
 	}
 	label := i18n.T("新建便签")
@@ -536,7 +536,7 @@ func (p *navigationPanel) rail(c *ui.Context) {
 				p.host.sidebarPositionButton(c)
 			}
 			if item.id == "new" {
-				p.newStickyButton(c, button)
+				p.newStickyButton(c, p.host.navigationSpace(), button)
 			}
 		}
 		ui.Spacer(c).MinHeight(4)
