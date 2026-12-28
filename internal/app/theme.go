@@ -82,14 +82,18 @@ func editorCardBorder(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.08), white.Alpha(0.08))
 }
 
-// The sidebar, note list and footer each paint their own shared edge.
-func drawPaneDivider(pane ui.Element, t *ui.Theme, onLeft bool) {
-	ink := paneDivider(t)
+// Match MyGo's border width even when a DIP spans a fractional device pixel.
+func dividerWidth(p *ui.Painter) float32 {
+	return max(1, float32(math.Round(float64(p.Scale())))) / p.Scale()
+}
+
+func drawPaneDivider(pane ui.Element, ink ui.Color, onLeft bool) {
 	pane.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		width := min(r.W, dividerWidth(p))
 		if onLeft {
-			r.X += r.W - 1
+			r.X += r.W - width
 		}
-		r.W = 1
+		r.W = width
 		p.Fill(r, ink, 0)
 	})
 }
@@ -111,25 +115,44 @@ func (e sharedEdges) insets() (left, right float32) {
 	return
 }
 
-// Extend shared strokes past the card clip so each seam has just one line.
-func strokeWorkspaceBorder(el ui.Element, t *ui.Theme, shared sharedEdges) {
-	ink := editorCardBorder(t)
-	el.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if r.W <= 1 || r.H <= 1 {
-			return
-		}
-		if shared.left {
-			r.X--
-			r.W++
-		}
-		if shared.right {
-			r.W++
-		}
-		if shared.bottom {
-			r.H++
-		}
-		p.Stroke(r, ink, workspaceCardRadius, 1)
-	})
+type workspaceBorder struct{ top, right, bottom, left ui.Color }
+
+func (e sharedEdges) border(ink ui.Color) workspaceBorder {
+	b := workspaceBorder{top: ink}
+	if !e.left {
+		b.left = ink
+	}
+	if !e.right {
+		b.right = ink
+	}
+	if !e.bottom {
+		b.bottom = ink
+	}
+	return b
+}
+
+// DrawOver runs outside the element's child clip. Paint only owned edges
+// inside the box, with the corners belonging to the horizontal strokes.
+func (b workspaceBorder) paint(p *ui.Painter, r ui.Rect) {
+	w := dividerWidth(p)
+	if r.W < 2*w || r.H < 2*w {
+		return
+	}
+	if b.top.A > 0 {
+		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: w}, b.top, 0)
+		r.Y += w
+		r.H -= w
+	}
+	if b.bottom.A > 0 {
+		r.H -= w
+		p.Fill(ui.Rect{X: r.X, Y: r.Y + r.H, W: r.W, H: w}, b.bottom, 0)
+	}
+	if b.left.A > 0 {
+		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: w, H: r.H}, b.left, 0)
+	}
+	if b.right.A > 0 {
+		p.Fill(ui.Rect{X: r.X + r.W - w, Y: r.Y, W: w, H: r.H}, b.right, 0)
+	}
 }
 
 // neutralTheme is MyGo's light or dark theme with its zinc tints taken out:
@@ -877,21 +900,50 @@ func resizeGripOpacity(handle ui.Element, snapped bool) float32 {
 	return opacity
 }
 
-// A divider paints one line. Its wider hit target overlays the two panes.
-func paneDividerGrip(c *ui.Context, handle ui.Element, horizontal, snapped bool) {
-	ink := paneDivider(c.Theme())
-	if opacity := resizeGripOpacity(handle, snapped); opacity > 0 {
-		ink = c.Theme().Accent.Alpha(opacity).Over(ink)
+func dividerInk(t *ui.Theme, ink ui.Color, opacity float32) ui.Color {
+	if opacity > 0 {
+		return t.Accent.Alpha(opacity).Over(ink)
 	}
+	return ink
+}
+
+func paneGripInk(t *ui.Theme, handle ui.Element, snapped bool) ui.Color {
+	if !handle.Valid() {
+		return paneDivider(t)
+	}
+	return dividerInk(t, paneDivider(t), resizeGripOpacity(handle, snapped))
+}
+
+// A divider paints one line. Its wider hit target overlays the two panes.
+func (b workspaceBorder) dividerGrip(c *ui.Context, handle ui.Element, horizontal, snapped bool) {
+	ink := paneGripInk(c.Theme(), handle, snapped)
 	handle.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		// Stop at the inside of the frame, including T-junctions.
+		w := dividerWidth(p)
 		if horizontal {
 			r.Y += r.H / 2
-			r.H = 1
+			r.H = w
+			if b.left.A > 0 {
+				r.X += w
+				r.W -= w
+			}
+			if b.right.A > 0 {
+				r.W -= w
+			}
 		} else {
 			r.X += r.W / 2
-			r.W = 1
+			r.W = w
+			if b.top.A > 0 {
+				r.Y += w
+				r.H -= w
+			}
+			if b.bottom.A > 0 {
+				r.H -= w
+			}
 		}
-		p.Fill(r, ink, 0)
+		if r.W > 0 && r.H > 0 {
+			p.Fill(r, ink, 0)
+		}
 	})
 }
 

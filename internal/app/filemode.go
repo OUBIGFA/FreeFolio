@@ -551,21 +551,16 @@ func (a *App) fileView(c *ui.Context) {
 		// page, parted from it by a line, as the page lies flat under the bar.
 		drawFileContent := func(panel float32) {
 			if d := a.doc; a.split != nil || d != nil {
-				var paper ui.Element
-				if a.split != nil {
-					paper = a.splitView(c)
-				} else {
-					paper = ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
-					paper.Children(func() { a.documentContent(c, d, w-panel) })
-				}
 				// A top-docked OneBot already draws the edge above the paper.
+				var border workspaceBorder
 				if a.qa.shown < 0.5 || a.qa.oneBotPosition() != oneBotTop {
-					borderCol := editorCardBorder(t)
-					paper.DrawOver(func(p *ui.Painter, r ui.Rect) {
-						if r.W > 0 {
-							p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: 1}, borderCol, 0)
-						}
-					})
+					border.top = editorCardBorder(t)
+				}
+				if a.split != nil {
+					a.splitView(c, border)
+				} else {
+					paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
+					paper.DrawOver(border.paint).Children(func() { a.documentContent(c, d, w-panel, border) })
 				}
 			} else {
 				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).Children(func() { a.fileEmpty(c) })
@@ -574,13 +569,13 @@ func (a *App) fileView(c *ui.Context) {
 		if a.qa.oneBotHorizontal() {
 			body := ui.Column(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
 			body.Children(func() {
-				a.qa.layoutOneBot(c, body, 0, true)
+				opacity := a.qa.layoutOneBot(c, body, 0, true)
 				if a.qa.oneBotPosition() == oneBotTop {
-					a.qa.qaPanel(c, 0)
+					a.qa.qaPanel(c, 0, opacity)
 					drawFileContent(0)
 				} else {
 					drawFileContent(0)
-					a.qa.qaPanel(c, 0)
+					a.qa.qaPanel(c, 0, opacity)
 				}
 			})
 		} else {
@@ -589,9 +584,9 @@ func (a *App) fileView(c *ui.Context) {
 				body.Reverse()
 			}
 			body.Children(func() {
-				a.qa.layoutOneBot(c, body, 0, true)
+				opacity := a.qa.layoutOneBot(c, body, 0, true)
 				drawFileContent(a.qa.shown)
-				a.qa.qaPanel(c, 0)
+				a.qa.qaPanel(c, 0, opacity)
 			})
 		}
 	})

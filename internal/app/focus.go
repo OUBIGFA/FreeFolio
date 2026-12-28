@@ -170,7 +170,7 @@ func (a *App) focusView(c *ui.Context) {
 			}
 			if a.doc.source {
 				w, _ := c.Size()
-				a.sourceMode.sourceView(c, a.doc, w-18)
+				a.sourceMode.sourceView(c, a.doc, w-18, workspaceBorder{})
 				return
 			}
 			w, _ := c.Size()
@@ -179,7 +179,7 @@ func (a *App) focusView(c *ui.Context) {
 				if a.doc.isMDZ() {
 					a.mdzFiles.mdzView(c, a.doc, w-18, true)
 				} else if a.doc.isDatabase() {
-					a.databases.databaseWorkspace(c, a.doc, w-18)
+					a.databases.databaseWorkspace(c, a.doc, w-18, workspaceBorder{})
 				} else {
 					editor.View(c.Key(a.doc.viewKey()), a.doc.ed, a.editorOptions(c, w-18, true))
 				}

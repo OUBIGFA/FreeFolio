@@ -66,7 +66,7 @@ func snapMapFraction(f, total float32) float32 {
 }
 
 // Use the document's normal surface and full width while the dock is closed.
-func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32) {
+func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32, border workspaceBorder) {
 	if !d.mapInitialized {
 		d.mapInitialized = true
 		if a.prefs.MindMapOpen && !(a.split != nil && len(a.split.panes) > 1) {
@@ -75,7 +75,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32) {
 	}
 	if d.source {
 		// Source mode has the page to itself, as the mind map hides.
-		a.sourceMode.sourceView(c, d, width)
+		a.sourceMode.sourceView(c, d, width, border)
 		return
 	}
 	if d.mindMap == nil {
@@ -114,7 +114,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32) {
 			})
 			divider := ui.Box(c.Key("map-divider")).Absolute().TopPercent((1-d.mapVFraction)*100).Translate(0, -4).Height(8).Left(0).Right(0).Focusable().Role(ui.RoleSplitter).
 				Label(i18n.T("调整思维导图高度")).Tooltip(i18n.T("调整思维导图高度")).Cursor(ui.CursorResizeNS)
-			paneDividerGrip(c, divider, true, false)
+			border.dividerGrip(c, divider, true, false)
 			adjustV := func(dy float32) {
 				denom := max(float32(200), wsH)
 				next := min(float32(.68), max(float32(.28), d.mapVFraction-dy/denom))
@@ -153,7 +153,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32) {
 		})
 		divider := ui.Box(c.Key("map-divider")).Absolute().Right(side - 4).Width(8).Top(0).Bottom(0).Focusable().Role(ui.RoleSplitter).
 			Label(i18n.T("调整思维导图宽度")).Tooltip(i18n.T("调整思维导图宽度")).Cursor(ui.CursorResizeEW)
-		paneDividerGrip(c, divider, false, false)
+		border.dividerGrip(c, divider, false, false)
 		adjust := func(dx float32) {
 			next := min(float32(.76), max(float32(.22), d.mapFraction-dx/max(1, width)))
 			d.mapFraction = snapMapFraction(next, width)

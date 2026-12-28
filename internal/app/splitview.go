@@ -26,7 +26,7 @@ func (a *App) addSplitButton(c *ui.Context, add func()) ui.Element {
 	return b
 }
 
-func (a *App) splitView(c *ui.Context) ui.Element {
+func (a *App) splitView(c *ui.Context, border workspaceBorder) {
 	a.syncSplit()
 	s := a.split
 	bar := a.titleBar(c)
@@ -67,7 +67,7 @@ func (a *App) splitView(c *ui.Context) ui.Element {
 	if !s.vertical {
 		area.Row()
 	}
-	area.Grow(1).MinWidth(0).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Clip()
+	area.Grow(1).MinWidth(0).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Clip().DrawOver(border.paint)
 	b := area.LayoutBounds()
 	total := b.W
 	if s.vertical {
@@ -84,7 +84,7 @@ func (a *App) splitView(c *ui.Context) ui.Element {
 		// Resolve divider input before laying out either neighboring pane;
 		// both cards and their editors use the same frame's geometry.
 		for i := 0; i < len(panes)-1; i++ {
-			a.splitDivider(c, s, i, b, lengths)
+			a.splitDivider(c, s, i, b, lengths, border)
 		}
 		if s.dragPane != nil && !a.splitResizing && !animating {
 			s.dragPane = nil
@@ -111,7 +111,21 @@ func (a *App) splitView(c *ui.Context) ui.Element {
 				})
 			}
 			pane.bounds = e.Bounds()
-			e.Children(func() { a.splitPaneView(c, s, pane, i, w) })
+			inner := border
+			inner.top = ui.Color{} // The pane toolbar separates its document from the top.
+			if vertical {
+				if i+1 < len(panes) {
+					inner.bottom = ui.Color{}
+				}
+			} else {
+				if i > 0 {
+					inner.left = ui.Color{}
+				}
+				if i+1 < len(panes) {
+					inner.right = ui.Color{}
+				}
+			}
+			e.Children(func() { a.splitPaneView(c, s, pane, i, w, inner) })
 			if a.split != s || !slices.Equal(panes, s.panes) || vertical != s.vertical {
 				return
 			}
@@ -120,10 +134,9 @@ func (a *App) splitView(c *ui.Context) ui.Element {
 			}
 		}
 	})
-	return area
 }
 
-func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index int, width float32) {
+func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index int, width float32, border workspaceBorder) {
 	t := c.Theme()
 	d := pane.doc
 	card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Radius(workspaceCardRadius).Clip().
@@ -142,7 +155,7 @@ func (a *App) splitPaneView(c *ui.Context, s *splitGroup, pane *splitPane, index
 				a.emptyStateFor(c, activate)
 			}
 		} else {
-			a.documentContent(c, d, width-2)
+			a.documentContent(c, d, width-2, border)
 		}
 	})
 }
@@ -282,7 +295,7 @@ func (a *App) movePane(from, to int) {
 	}
 }
 
-func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, lengths []float32) {
+func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, lengths []float32, border workspaceBorder) {
 	t := c.Theme()
 	handle := ui.Box(c.Key(fmt.Sprintf("divider-%d", index))).Absolute().Focusable().Role(ui.RoleSplitter).
 		Label(fmt.Sprintf(i18n.T("调整分屏 %d 大小"), index+1)).Tooltip(i18n.T("拖动调整大小；双击均分；方向键微调"))
@@ -357,7 +370,7 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, l
 	} else {
 		handle.Left(offset - 4)
 	}
-	paneDividerGrip(c, handle, s.vertical, held && s.dragSnapped)
+	border.dividerGrip(c, handle, s.vertical, held && s.dragSnapped)
 	if held {
 		pairSum := max(1, lengths[index]+lengths[index+1])
 		pct0 := int(math.Round(float64(lengths[index] * 100 / pairSum)))

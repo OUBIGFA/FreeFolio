@@ -290,20 +290,28 @@ func TestNavigationResizerFeedback(t *testing.T) {
 				if !found {
 					t.Fatalf("missing %s", label)
 				}
-				position, middle := bounds.X+1, bounds.Y+bounds.H/2
+				position, middle := bounds.X, bounds.Y+bounds.H/2
+				inside := position + 1
 				delta := float32(-32)
 				if left {
-					position, delta = bounds.X+bounds.W-2, 32
+					position, delta = bounds.X+bounds.W-1, 32
+					inside = position - 1
 				}
 				before := width()
-				rest := tester.Image().At(int(position), int(middle))
+				img := tester.Image()
+				rest := img.At(int(position), int(middle))
+				surface := img.At(int(inside), int(middle))
 				tester.Move(position, middle)
 				tester.Frame()
 				if !dark {
 					tester.Advance(resizeGripFade)
 					tester.Frame()
 				}
-				hover := tester.Image().At(int(position), int(middle))
+				img = tester.Image()
+				hover := img.At(int(position), int(middle))
+				if img.At(int(inside), int(middle)) != surface {
+					t.Fatalf("%s hover widened the divider", label)
+				}
 				if hover == rest || width() != before {
 					t.Fatalf("%s hover did not highlight in place, left=%t dark=%t", label, left, dark)
 				}

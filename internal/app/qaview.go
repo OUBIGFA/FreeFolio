@@ -71,7 +71,7 @@ func (ob *qaState) oneBotHeadHeight(c *ui.Context) float32 {
 // qaPanel is the question panel beside the document: its header level
 // with the toolbar, a card with the conversation and the question field.
 // It slides open as the sidebar does.
-func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
+func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 	t := c.Theme()
 	sp := ob.qaActiveSpace()
 	col := ui.Column(c.Key("qa-dock")).Shrink(0).Clip()
@@ -109,7 +109,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			qaCol.Width(ob.oneBotWidth(docked)).Grow(1)
 		}
 		if flat {
-			qaCol.Background(fill).BorderColor(t.Border)
+			qaCol.Background(fill).BorderColor(dividerInk(t, t.Border, gripOpacity))
 			if horizontal {
 				if top {
 					qaCol.BorderWidth(0, 0, 1, 0)
@@ -159,7 +159,8 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 				case headInCard:
 					head.Padding(0, 12, 0, 16).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
 				case horizontal:
-					head.Padding(0, 12, 0, 12).BorderWidth(0, 0, 1, 0).BorderColor(t.Border.Alpha(0.6))
+					// The card immediately below already paints the separator.
+					head.Padding(0, 12, 0, 12)
 				case left:
 					head.Padding(0, 12, 0, bar.Left).DragWindow()
 				default:
@@ -205,7 +206,9 @@ func (ob *qaState) qaPanel(c *ui.Context, docked float32) {
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(workspaceCardRadius).Background(fill)
-				strokeOneBotCardBorder(card, t, position, ob.host.sidebarBarVisible(false), aboveBar && (!horizontal || !top), sides)
+				sides.bottom = aboveBar
+				_, border := sides.borders(t, position, ob.host.sidebarBarVisible(false), gripOpacity)
+				card.DrawOver(border.paint)
 			}
 			if !ob.historyOpen {
 				fileOver := card.FileDragOver()

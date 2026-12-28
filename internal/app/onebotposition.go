@@ -2,6 +2,8 @@ package app
 
 import "github.com/OUBIGFA/FreeFolio/internal/i18n"
 
+const oneBotClosed = -1
+
 const (
 	oneBotLeft = iota
 	oneBotRight

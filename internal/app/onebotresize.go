@@ -1,7 +1,6 @@
 package app
 
 import (
-	"math"
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -151,28 +150,32 @@ func (ob *qaState) oneBotResizerTop(c *ui.Context) float32 {
 	return ob.oneBotHeadHeight(c)
 }
 
-// The editor owns a shared edge unless its toolbar separates the page
-// from a top-docked OneBot. In file mode OneBot has its own flat border.
-func editorOwnsOneBotEdge(position int, topBar bool) bool {
-	return position != oneBotTop || topBar
-}
-
-func strokeOneBotCardBorder(card ui.Element, t *ui.Theme, position int, topBar, flushBottom bool, sides sharedEdges) {
-	sides.bottom = flushBottom
+// The editor owns its seam with OneBot, except when the editor toolbar
+// sits below a top-docked chat. Both the workspace and preview use this map.
+func (s sharedEdges) borders(t *ui.Theme, position int, topBar bool, opacity float32) (page, chat workspaceBorder) {
+	ink := editorCardBorder(t)
+	page, chat = s.border(ink), s.border(ink)
+	line := dividerInk(t, ink, opacity)
 	switch position {
 	case oneBotLeft:
-		sides.right = true
+		chat.right, page.left = ui.Color{}, line
 	case oneBotRight:
-		sides.left = true
+		chat.left, page.right = ui.Color{}, line
 	case oneBotTop:
-		sides.bottom = editorOwnsOneBotEdge(position, topBar)
+		if topBar {
+			chat.bottom, page.top = ui.Color{}, line
+		} else {
+			chat.bottom = line
+		}
+	case oneBotBottom:
+		page.bottom = line
 	}
-	strokeWorkspaceBorder(card, t, sides)
+	return page, chat
 }
 
 // Resolve input before sizing either pane, then anchor the handle to the
 // extent shown this frame, including during the opening animation.
-func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, visible bool) {
+func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, visible bool) float32 {
 	position := ob.oneBotPosition()
 	horizontal := ob.oneBotHorizontal()
 	leading := position == oneBotTop || position == oneBotLeft
@@ -201,17 +204,16 @@ func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, 
 	}
 	ob.resizing = ob.resizing || ob.dragging || ob.shown != target
 	if target == 0 {
-		return
+		return 0
 	}
 	if ob.shown < 1 {
 		h.Hidden(true)
-		return
+		return 0
 	}
 
 	const hit = 8
 	offset := ob.shown - hit/2
 	flat := ob.host.fileLocations() != nil
-	topBar := ob.host.sidebarBarVisible(false)
 	if horizontal {
 		h.Left(0).Right(0).Height(hit)
 		if leading {
@@ -231,27 +233,8 @@ func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, 
 			h.Right(offset)
 		}
 	}
-	// The border is drawn inside its owner. Tint exactly those pixels.
-	onPage := !flat && editorOwnsOneBotEdge(position, topBar)
-	if opacity := resizeGripOpacity(h, false); opacity > 0 {
-		ink := c.Theme().Accent.Alpha(opacity)
-		h.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			width := max(1, float32(math.Round(float64(p.Scale())))) / p.Scale()
-			start := float32(hit / 2)
-			if onPage != leading {
-				start -= width
-			}
-			if horizontal {
-				r.Y += start
-				r.H = width
-			} else {
-				r.X += start
-				r.W = width
-			}
-			p.Fill(r, ink, 0)
-		})
-	}
 	ob.host.resizerTipAt(c, h, hint, horizontal, leading)
+	return resizeGripOpacity(h, false)
 }
 
 func (ob *qaState) resizeOneBot(c *ui.Context, h ui.Element, docked float32, horizontal, leading bool) {

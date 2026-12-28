@@ -197,7 +197,7 @@ func snapSourceSplitFraction(f, total float32) float32 {
 // sourceView renders the editable Markdown source editor for d: conflict bars,
 // quiet header strip, optional inline find/replace bar, and either the single
 // source pane (default) or a resizable side-by-side rendered preview + source split.
-func (sm *sourceFeature) sourceView(c *ui.Context, d *document, cardWidth float32) ui.Element {
+func (sm *sourceFeature) sourceView(c *ui.Context, d *document, cardWidth float32, border workspaceBorder) ui.Element {
 	if !d.splitInitialized {
 		d.splitInitialized = true
 		if p := sm.host.preferences(); p != nil && p.SourceSplit {
@@ -225,7 +225,8 @@ func (sm *sourceFeature) sourceView(c *ui.Context, d *document, cardWidth float3
 		if d.sourceFind.open {
 			sm.sourceFindBar(c, d, pg)
 		}
-		sm.sourceWorkspace(c, d, pg, cardWidth)
+		border.top = ui.Color{} // The source header sits above the divider.
+		sm.sourceWorkspace(c, d, pg, cardWidth, border)
 	})
 	return box
 }
@@ -363,7 +364,7 @@ func (sm *sourceFeature) sourcePreviewOptions(c *ui.Context, d *document, width 
 	return opts
 }
 
-func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.Page, cardWidth float32) {
+func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.Page, cardWidth float32, border workspaceBorder) {
 	if !d.sourceSplit {
 		sm.sourceEditorBody(c, d, pg, cardWidth)
 		return
@@ -405,7 +406,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 			})
 			divider := ui.Box(c.Key("source-split-divider-v")).Absolute().TopPercent(d.sourceSplitVFrac*100).Translate(0, -4).Height(8).Left(0).Right(0).Focusable().Role(ui.RoleSplitter).
 				Label(i18n.T("调整分栏大小")).Tooltip(i18n.T("拖动调整大小；双击均分；方向键微调")).Cursor(ui.CursorResizeNS)
-			paneDividerGrip(c, divider, true, false)
+			border.dividerGrip(c, divider, true, false)
 			adjustV := func(dy float32) {
 				denom := max(float32(200), wsH)
 				next := min(float32(.75), max(float32(.25), d.sourceSplitVFrac+dy/denom))
@@ -453,7 +454,7 @@ func (sm *sourceFeature) sourceWorkspace(c *ui.Context, d *document, pg editor.P
 		})
 		divider := ui.Box(c.Key("source-split-divider-h")).Absolute().Left(leftW - 4).Width(8).Top(0).Bottom(0).Focusable().Role(ui.RoleSplitter).
 			Label(i18n.T("调整分栏大小")).Tooltip(i18n.T("拖动调整大小；双击均分；方向键微调")).Cursor(ui.CursorResizeEW)
-		paneDividerGrip(c, divider, false, false)
+		border.dividerGrip(c, divider, false, false)
 		adjustH := func(dx float32) {
 			next := min(float32(.75), max(float32(.25), d.sourceSplitFrac+dx/avail))
 			d.sourceSplitFrac = snapSourceSplitFraction(next, avail)

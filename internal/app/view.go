@@ -242,6 +242,7 @@ func (a *App) View(c *ui.Context) {
 			} else {
 				docked = dock.Animate("width", target, motion)
 			}
+			var sideGrip ui.Element
 			dock.Width(docked).Hidden(docked < 0.5).Children(func() {
 				if a.folded() && !a.trashView.open && !a.sidebarHorizontal() {
 					a.navigation.rail(c)
@@ -265,16 +266,18 @@ func (a *App) View(c *ui.Context) {
 					c.AnimationFrame()
 				}
 				side.Children(func() { a.sidebar(c, false, a.sidebarW()) })
-				a.sidebarResizer(c, docked)
+				sideGrip = a.sidebarResizer(c, docked)
 			})
 			if docked >= 0.5 {
-				drawPaneDivider(dock, t, a.prefs.SidebarLeft)
+				drawPaneDivider(dock, paneGripInk(t, sideGrip, false), a.prefs.SidebarLeft)
 			}
 			if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
 				noteCol := ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).
 					Background(noteListSurface(t))
-				drawPaneDivider(noteCol, t, a.prefs.SidebarLeft)
-				noteCol.Children(func() { a.navigation.view(c); a.navigation.resizer(c) })
+				noteCol.Children(func() {
+					a.navigation.view(c)
+					drawPaneDivider(noteCol, paneGripInk(t, a.navigation.resizer(c), false), a.prefs.SidebarLeft)
+				})
 				a.splitResizing = a.splitResizing || a.navigation.dragging
 				docked += a.navigation.width
 			}
@@ -343,11 +346,11 @@ func (a *App) sidebarW() float32 {
 // dragging it sets the width, a double click goes back to the standard one
 // or, from it, to the widest, and the arrow keys move it by 10. Floating,
 // its outer edge stays as docked it stays at the window's.
-func (a *App) sidebarResizer(c *ui.Context, docked float32) {
+func (a *App) sidebarResizer(c *ui.Context, docked float32) ui.Element {
 	floating := a.floatingSidebarActive()
 	if a.folded() && !floating || a.trashView.open || docked < sidebarMin-1 {
 		a.sidebarResizing = false
-		return
+		return ui.Element{}
 	}
 	onLeft := a.sidebarOnLeft()
 	label := i18n.T("调整侧边栏宽度")
@@ -355,9 +358,9 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 	h := ui.Box(c.Key("sidebar-resizer")).Absolute().Top(0).Bottom(0).Width(8).Cursor(ui.CursorResizeEW).
 		Focusable().Role(ui.RoleSplitter).Label(label).Description(hint)
 	if onLeft {
-		resizeGrip(c, h.Right(0), false, ui.End, false)
+		h.Right(0)
 	} else {
-		resizeGrip(c, h.Left(0), false, ui.Start, false)
+		h.Left(0)
 	}
 	a.resizerTip(c, h, hint)
 	set := func(w float32) {
@@ -414,6 +417,7 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) {
 		set(a.sidebarW() + step)
 		a.savePrefs()
 	}
+	return h
 }
 
 // resizerTip shows the resizer's hint beside the line, toward the document,
@@ -707,55 +711,54 @@ func (a *App) main(c *ui.Context, docked float32) {
 			a.sidebarBar(c, false)
 		}
 
-		drawDocument := func(panel float32) {
+		sides.bottom = bottomBar || utilityBar
+		drawDocument := func(panel, opacity float32) {
+			position := oneBotClosed
+			if a.qa.shown > 0.5 && !drafting {
+				position = a.qa.oneBotPosition()
+			}
+			page, _ := sides.borders(c.Theme(), position, topBar, opacity)
 			left, right := sides.insets()
+			if position == oneBotLeft {
+				left = 0
+			} else if position == oneBotRight {
+				right = 0
+			}
 			bottomPad := float32(12)
-			if bottomBar || utilityBar {
+			if sides.bottom || position == oneBotBottom {
 				bottomPad = 0
 			}
-			edges := sides
-			if a.qa.shown > 0.5 {
-				switch a.qa.oneBotPosition() {
-				case oneBotLeft:
-					left, edges.left = 0, false
-				case oneBotRight:
-					right, edges.right = 0, false
-				case oneBotBottom:
-					bottomPad = 0
-				}
-			}
-			edges.bottom = (bottomBar || utilityBar) && !(a.qa.shown > 0.5 && a.qa.oneBotPosition() == oneBotBottom)
 			ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, bottomPad, left).Children(func() {
 				if split {
-					strokeWorkspaceBorder(a.splitView(c), c.Theme(), edges)
+					a.splitView(c, page)
 					return
 				}
 				if !topBar {
 					alignTitle = a.toolbar(c, docked)
 				}
 				card := ui.Themed(c.Key("card"), documentTheme(a.paperDark)).Grow(1).MinHeight(0).Radius(workspaceCardRadius).Clip()
-				strokeWorkspaceBorder(card, c.Theme(), edges)
+				card.DrawOver(page.paint)
 				alignTitle(card)
 				w, _ := c.Size()
 				a.splitDropTarget(c, card)
 				a.tourMark("bookmarks", card)
-				card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel) })
+				card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel, page) })
 			})
 		}
 
 		if a.qa.oneBotHorizontal() {
 			main := ui.Column(c.Key("main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 			main.Children(func() {
-				a.qa.layoutOneBot(c, main, docked, !drafting)
+				opacity := a.qa.layoutOneBot(c, main, docked, !drafting)
 				if a.qa.oneBotPosition() == oneBotTop {
 					if !drafting {
-						a.qa.qaPanel(c, docked)
+						a.qa.qaPanel(c, docked, opacity)
 					}
-					drawDocument(0)
+					drawDocument(0, opacity)
 				} else {
-					drawDocument(0)
+					drawDocument(0, opacity)
 					if !drafting {
-						a.qa.qaPanel(c, docked)
+						a.qa.qaPanel(c, docked, opacity)
 					}
 				}
 			})
@@ -765,10 +768,10 @@ func (a *App) main(c *ui.Context, docked float32) {
 				main.Reverse()
 			}
 			main.Children(func() {
-				a.qa.layoutOneBot(c, main, docked, !drafting)
-				drawDocument(a.qa.shown)
+				opacity := a.qa.layoutOneBot(c, main, docked, !drafting)
+				drawDocument(a.qa.shown, opacity)
 				if !drafting {
-					a.qa.qaPanel(c, docked)
+					a.qa.qaPanel(c, docked, opacity)
 				}
 			})
 		}
@@ -778,7 +781,7 @@ func (a *App) main(c *ui.Context, docked float32) {
 	})
 }
 
-func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32) {
+func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32, border workspaceBorder) {
 
 	if a.spaceForm.open && a.spaceForm.id == "" {
 		a.draftState(c)
@@ -878,13 +881,16 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32) {
 		}
 	}
 	page.Children(func() {
+		if d.conflict || d.missing {
+			border.top = ui.Color{}
+		}
 		a.conflictBarFor(c, d)
 		if d.isMDZ() {
 			a.mdzFiles.mdzView(c, d, cardWidth, false)
 		} else if d.isDatabase() {
-			a.databases.databaseWorkspace(c, d, cardWidth)
+			a.databases.databaseWorkspace(c, d, cardWidth, border)
 		} else {
-			a.documentMapWorkspace(c, d, cardWidth)
+			a.documentMapWorkspace(c, d, cardWidth, border)
 		}
 	})
 }

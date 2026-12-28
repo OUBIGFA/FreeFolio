@@ -115,9 +115,11 @@ func (d *tourDraw) row(r ui.Rect, c ui.Color, alpha float32) {
 }
 
 // sheet is a sheet of writing: a title and lines.
-func (d *tourDraw) sheet(r ui.Rect, radius float32, lines int) {
-	d.p.Fill(r, d.tl.paper, radius)
-	d.p.Stroke(r, d.tl.cardBorder, radius, 1)
+func (d *tourDraw) sheet(r ui.Rect, lines int) {
+	d.p.Fill(r, d.tl.paper, workspaceCardRadius)
+	edges := workspaceSides(d.layout.sidebarEdge == "", d.layout.sidebarLeft)
+	edges.bottom = d.layout.sidebarEdge != "top"
+	edges.border(d.tl.cardBorder).paint(d.p, r)
 	pad := min(r.W*0.12, 16)
 	d.p.Fill(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: (r.W - 2*pad) * 0.5, H: 6}, d.tl.paperInk.Alpha(0.7), 3)
 	for i := range lines {
@@ -145,6 +147,7 @@ func (d *tourDraw) pointer(x, y, alpha float32) {
 // stepped surfaces and shared dividers. It returns the sidebar and page rects.
 func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (side, page, bar ui.Rect) {
 	tl := d.tl
+	w := dividerWidth(d.p)
 	d.p.Fill(win, tl.chrome, 10)
 	d.p.Clip(win, 10, func() {
 		if d.layout.sidebarEdge != "" {
@@ -153,7 +156,7 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 				bar = ui.Rect{X: win.X, Y: win.Y + win.H - barH, W: win.W, H: barH}
 				page = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: win.H - barH - 14}
 				side = ui.Rect{X: win.X + 6, Y: bar.Y + 2, W: win.W - 12, H: barH - 4}
-				d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: 1}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: w}, tl.divider, 0)
 				return
 			} else {
 				side = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: barH}
@@ -177,27 +180,27 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 		if d.layout.sidebarLeft {
 			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
-			d.p.Fill(ui.Rect{X: side.X + side.W - 1, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
+			d.p.Fill(ui.Rect{X: side.X + side.W - w, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
 			if noteW > 0 {
 				note := ui.Rect{X: side.X + side.W, Y: win.Y, W: noteW, H: bodyH}
 				d.p.Fill(note, tl.noteList, 0)
-				d.p.Fill(ui.Rect{X: note.X + note.W - 1, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: note.X + note.W - w, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
 			}
 			px := win.X + sideW + noteW
 			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - outer, H: bodyH - 14}
 		} else {
 			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
-			d.p.Fill(ui.Rect{X: side.X, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
+			d.p.Fill(ui.Rect{X: side.X, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
 			if noteW > 0 {
 				note := ui.Rect{X: side.X - noteW, Y: win.Y, W: noteW, H: bodyH}
 				d.p.Fill(note, tl.noteList, 0)
-				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: 1, H: bodyH}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
 			}
 			page = ui.Rect{X: win.X + outer, Y: win.Y + 14, W: win.W - sideW - noteW - outer, H: bodyH - 14}
 		}
 		bar = ui.Rect{X: win.X, Y: win.Y + bodyH, W: win.W, H: barH}
-		d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: 1}, tl.divider, 0)
+		d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: w}, tl.divider, 0)
 	})
 	d.p.Stroke(win, tl.border, 10, 1)
 	return side, page, bar
@@ -265,7 +268,7 @@ func (d *tourDraw) welcome() {
 		d.p.Stroke(search, tl.border, 3.5, 1)
 		d.p.Icon(iconStickyPlus, ui.Rect{X: bar.X + bar.W - 22, Y: bar.Y + (bar.H-9)/2, W: 9, H: 9}, tl.ink)
 	}
-	d.sheet(page, workspaceCardRadius, 5)
+	d.sheet(page, 5)
 	// A bookmark/highlight accent in the page's writing.
 	k := glow(3)
 	d.p.Fill(ui.Rect{X: page.X + 14, Y: page.Y + page.H - 22, W: 34, H: 9}, tl.accent.Alpha(0.16+0.5*k), 3)
@@ -297,7 +300,7 @@ func (d *tourDraw) spaces() {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, tint)
 		d.p.Icon(iconStickyPlus, ui.Rect{X: side.X + side.W - 16, Y: side.Y + (side.H-10)/2, W: 10, H: 10}, tl.ink)
 	}
-	d.sheet(page, workspaceCardRadius, 3)
+	d.sheet(page, 3)
 
 	bar := d.centered(228, 38, 50)
 	d.panel(bar, 10)
@@ -397,7 +400,7 @@ func (d *tourDraw) theme() {
 	} else {
 		d.dot(side.X+side.W/2, side.Y+side.H/2, 4, col)
 	}
-	d.sheet(page, workspaceCardRadius, 4)
+	d.sheet(page, 4)
 }
 
 // swipe is the sidebar's list paging to the next space under two

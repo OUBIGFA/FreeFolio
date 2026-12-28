@@ -300,12 +300,12 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 		}
 		if d.isDatabase() {
 			width, _ := c.Size()
-			a.databases.databaseWorkspace(c, d, width)
+			a.databases.databaseWorkspace(c, d, width, workspaceBorder{})
 			return
 		}
 		if d.source {
 			width, _ := c.Size()
-			a.sourceMode.sourceView(c, d, width)
+			a.sourceMode.sourceView(c, d, width, workspaceBorder{})
 			return
 		}
 		width, _ := c.Size()

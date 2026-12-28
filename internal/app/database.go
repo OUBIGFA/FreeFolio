@@ -1115,7 +1115,7 @@ func (df *databaseFeature) syncPeekBodyEdits(c *ui.Context) {
 	}
 }
 
-func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWidth float32) {
+func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWidth float32, border workspaceBorder) {
 	if d == nil || !d.isDatabase() {
 		return
 	}
@@ -1157,7 +1157,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 			df.dbPeek.panelWidth = min(maxSide, max(minSide, sideW-dx))
 			c.After(0)
 		}
-		paneDividerGrip(c, div, false, false)
+		border.dividerGrip(c, div, false, false)
 
 		dt := documentTheme(df.host.paperIsDark())
 		drawer := ui.Themed(c.Key("db-side-peek"), dt).Width(sideW).Shrink(0).MinHeight(0).Clip()

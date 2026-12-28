@@ -356,6 +356,79 @@ func checkPaneSeam(t *testing.T, img *image.RGBA, x, y, step int) {
 	}
 }
 
+// A second translucent stroke on the same pixels changes the color without
+// changing the width. Compare with the unbroken parts of the same dividers.
+func TestWorkspaceDividerContinuity(t *testing.T) {
+	for _, tc := range []struct {
+		name, position           string
+		left, three, dark, split bool
+		scale                    float32
+	}{
+		{"left-chat", "left", false, false, false, false, 1},
+		{"right-chat", "right", true, true, true, false, 1.25},
+		{"split", "left", false, false, true, true, 1.5},
+		{"top-chat", "top", true, false, false, false, 1.25},
+		{"bottom-chat", "bottom", false, true, true, false, 1},
+		{"closed", "", true, false, false, false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			if tc.split {
+				a.openSplit(a.state.ActiveSpace(), "Journal/Ideas.md", false, false)
+			}
+			a.prefs.SidebarLeft, a.prefs.NoteListHidden = tc.left, !tc.three
+			a.prefs.OneBotPosition, a.prefs.OneBotWidth = tc.position, 321
+			a.qa.open = tc.position != ""
+			tt.SetSize(1840, 820)
+			tt.SetDark(tc.dark)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetScale(tc.scale)
+			settle(tt)
+			bar, ok := tt.Find("侧边栏工具栏")
+			if !ok || bar.Y < 600 || a.navigation.three != tc.three {
+				t.Fatalf("unexpected layout: bar=%v three=%v", bar, a.navigation.three)
+			}
+			px := func(dip float32) int { return int(math.Round(float64(dip * tc.scale))) }
+			width := px(1)
+			dock := a.sidebarW()
+			if tc.three {
+				dock += a.navigation.width
+			}
+			x := px(1840 - dock)
+			if tc.left {
+				x = px(dock) - width
+			}
+			img := tt.Image()
+			footer := px(bar.Y)
+			if tc.split {
+				grip, ok := tt.Find("调整分屏 1 大小")
+				if !ok {
+					t.Fatal("missing split divider")
+				}
+				x, y := px(grip.X+grip.W/2), px(grip.Y)
+				if img.RGBAAt(x, y) != img.RGBAAt(x+width, y) {
+					t.Error("split divider overpainted the top edge")
+				}
+			}
+			for i := 0; i < width; i++ {
+				side := img.RGBAAt(x+i, px(18))
+				if got := img.RGBAAt(x+i, px(410)); got != side {
+					t.Errorf("dock line at x=%d changed from %v to %v below the toolbar", x+i, side, got)
+				}
+				line := img.RGBAAt(px(20), footer+i)
+				if line == img.RGBAAt(px(20), footer+width+1) {
+					t.Fatal("missing footer line")
+				}
+				for col := 0; col < img.Bounds().Dx(); col++ {
+					if got := img.RGBAAt(col, footer+i); got != line {
+						t.Fatalf("footer at (%d,%d)=%v, want one continuous stroke %v", col, footer+i, got, line)
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestPaneSeamsAcrossWindowModes(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, tc := range []struct {
