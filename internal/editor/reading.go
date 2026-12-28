@@ -3,8 +3,8 @@ package editor
 import (
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // SetReadOnly locks this editor instance, including commands and input methods.

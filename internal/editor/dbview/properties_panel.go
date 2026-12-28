@@ -3,9 +3,9 @@ package dbview
 import (
 	"fmt"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // PagePropertiesView renders a collapsible Notion-style 2-column property sheet

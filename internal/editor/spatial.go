@@ -4,7 +4,7 @@ import (
 	"iter"
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // spatialIndex preserves document/paint order while bounding groups of rows or

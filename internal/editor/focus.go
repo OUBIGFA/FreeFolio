@@ -1,6 +1,6 @@
 package editor
 
-import "github.com/egoist/mygo/ui"
+import "github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 
 // paintDim fades every top-level block but the caret's, so the paragraph
 // being written stands out, as focus modes do.

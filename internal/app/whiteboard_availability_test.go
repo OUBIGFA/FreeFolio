@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestLocalNodeRequiresDownloadDependenciesAndEngineSupport(t *testing.T) {

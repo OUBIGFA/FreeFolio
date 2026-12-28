@@ -3,8 +3,8 @@ package chrome
 import (
 	"slices"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 func ReasoningLabel(effort string) string {

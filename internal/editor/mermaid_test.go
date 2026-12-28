@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 const flowMermaidMD = "```mermaid\nflowchart LR\n    A[Begin] --> B[End]\n```"

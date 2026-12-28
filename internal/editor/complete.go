@@ -13,9 +13,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // EmojiItem is an emoji offered for a :shortcode:, with its shortcode.

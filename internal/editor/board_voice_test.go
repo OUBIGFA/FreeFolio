@@ -3,8 +3,8 @@ package editor
 import (
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // The speech settings list the voice library and hand use, preview and

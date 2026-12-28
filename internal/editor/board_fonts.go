@@ -7,9 +7,9 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fontlibrary"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/sfnt"
 )
 

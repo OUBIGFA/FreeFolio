@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
-	"github.com/egoist/mygo/ui"
 )
 
 // testHTMLTheme is the paper pair the app hands ExportHTMLPage in tests.

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestNewSpaceColorEditor(t *testing.T) {
@@ -27,6 +27,7 @@ func TestNewSpaceColorEditor(t *testing.T) {
 		t.Fatalf("picker gave %v", got)
 	}
 	a.spaceForm.name = "Reading"
+	tt.Frame()
 	if err := tt.Click("创建空间"); err != nil {
 		t.Fatal(err)
 	}

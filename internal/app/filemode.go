@@ -9,13 +9,13 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // The file registry lives only as long as this session. Its resolver accepts
@@ -353,7 +353,7 @@ func (a *App) chooseSaveAs() {
 	options := mygo.SaveDialogOptions{Parent: win, Title: i18n.T("另存为"), DefaultPath: d.fullPath(), Filters: []mygo.FileFilter{{Name: "Markdown", Extensions: []string{"md", "markdown", "mdx"}}, {Name: "Legacy", Extensions: []string{"arcmd"}}}}
 	go func() {
 		dest, err := mygo.Dialog.Save(options)
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				a.notify("另存为失败；%v", err)
 				return

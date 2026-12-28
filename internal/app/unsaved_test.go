@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // With autosave off, edits stay in memory: leaving a document asks to save,

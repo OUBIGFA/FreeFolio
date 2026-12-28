@@ -8,9 +8,9 @@ package editor
 import (
 	"fmt"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // starterKinds are the starter's blocks, by kind, in order.

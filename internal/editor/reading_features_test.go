@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestInlineMathUTF16EditingAndRoundTrip(t *testing.T) {

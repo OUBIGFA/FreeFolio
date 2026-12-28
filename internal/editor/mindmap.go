@@ -8,10 +8,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/mindmap"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -1511,7 +1511,7 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 			} else if v.W > 0 && (reveal || locate) {
 				m.locate(v)
 			}
-			tree.Absolute().Left(0).Top(0).TransformOrigin(0, 0).Transform(ui.Scaling(m.zoom, m.zoom).Then(ui.Translation(m.panX, m.panY)))
+			tree.Absolute().Left(0).Top(0).Transform(ui.Scaling(m.zoom, m.zoom).Then(ui.Translation(m.panX, m.panY))).TransformOrigin(0, 0)
 			if len(m.items) == 0 && e.Blank() {
 				ui.Column(c.Key("map-empty-hint")).Absolute().Left(16).Right(16).Bottom(24).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("输入标题、列表或段落，实时生成思维导图")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)

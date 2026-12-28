@@ -8,7 +8,7 @@ import (
 	"math"
 	"sort"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 const (

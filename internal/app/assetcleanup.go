@@ -9,11 +9,11 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/assetcleanup"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 type cleanupState struct {
@@ -158,7 +158,7 @@ func (a *App) recycleUnusedAssets() {
 			return check()
 		}
 		answer := make(chan bool, 1)
-		win.Update(func() { answer <- check() })
+		windowUpdate(win)(func() { answer <- check() })
 		return <-answer
 	}
 	a.backgroundResult(func() func() {

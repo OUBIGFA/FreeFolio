@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // The sidebar used to build every row of every open folder in every frame:

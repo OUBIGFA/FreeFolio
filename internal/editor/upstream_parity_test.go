@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/pdf"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestTableCellAndLiteralPlainTextCopy(t *testing.T) {

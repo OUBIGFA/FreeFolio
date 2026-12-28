@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // Keycap emoji get the color emoji font; the text and its order stay.

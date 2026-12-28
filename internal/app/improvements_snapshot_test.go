@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // openSample writes markdown as a native document and opens it.

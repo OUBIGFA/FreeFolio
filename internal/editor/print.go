@@ -3,7 +3,7 @@ package editor
 import (
 	"sort"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // Printing lays the document out on paper: Paginate breaks it into pages

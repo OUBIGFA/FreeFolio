@@ -4,7 +4,7 @@ import (
 	"embed"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 //go:embed fonts/*.ttf fonts/*-OFL.txt

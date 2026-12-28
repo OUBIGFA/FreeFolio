@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"testing"
 	"time"
 )

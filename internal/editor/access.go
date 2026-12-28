@@ -1,12 +1,11 @@
 package editor
 
 import (
-	"reflect"
 	"sort"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -17,19 +16,6 @@ const (
 	accessWindowHalf      = 1024
 	accessWindowStep      = 512
 )
-
-// MyGo 0.7.4 exposes a lazy Access callback but keeps its node type internal.
-// Infer that callback's type and set only its exported Value field. This keeps
-// screen readers' full text current without building it on every visual frame;
-// no unsafe access, private fields or changes to MyGo's module are involved.
-func accessTextValue[T any](access func(func(T)) ui.Element, text func() string) {
-	access(func(node T) { reflect.ValueOf(node).Elem().FieldByName("Value").SetString(text()) })
-}
-
-// Accessibility-only names do not become visual or hit-test labels.
-func accessOnlyName[T any](access func(func(T)) ui.Element, text func() string) {
-	access(func(node T) { reflect.ValueOf(node).Elem().FieldByName("Label").SetString(text()) })
-}
 
 // accessStructure describes the visible document alongside its single native
 // text-input surface. Nodes paint nothing and take no input. Virtualized content
@@ -85,7 +71,7 @@ func (e *Editor) accessStructure(c *ui.Context) {
 		}
 		table := ui.Box(c.Key("access-table-" + id)).Absolute().Left(bounds.X).Top(bounds.Y).Width(max(1, bounds.W)).Height(max(1, bounds.H)).
 			Role(ui.RoleTable).PassThrough()
-		accessOnlyName(table.Access, func() string { return i18n.T("表格") })
+		table.SemanticText(i18n.T("表格"))
 		table.Children(func() {
 			for _, key := range rowOrder {
 				cells := rows[key]
@@ -129,7 +115,7 @@ func (e *Editor) accessBlock(c *ui.Context, r *row, x, y float32) {
 	}
 	n := ui.Box(c.Key("access-block-" + b.ID)).Absolute().Left(r.rect.X - x).Top(r.rect.Y - y).Width(max(1, r.rect.W)).Height(max(1, r.rect.H)).
 		Role(role).PassThrough().ReadOnly(e.ReadOnly)
-	accessOnlyName(n.Access, func() string {
+	name := func() string {
 		// Bound semantic names; native text ranges retain the remaining content.
 		name := e.Engine.TextRange(r.leaf.Start, min(r.leaf.End, r.leaf.Start+accessWindowHalf))
 		if b.Kind == "image" && name == "" {
@@ -139,7 +125,8 @@ func (e *Editor) accessBlock(c *ui.Context, r *row, x, y float32) {
 			return i18n.T("公式") + " " + name
 		}
 		return name
-	})
+	}()
+	n.SemanticText(name)
 	if b.Kind == "heading" {
 		n.Level(b.Level)
 	}

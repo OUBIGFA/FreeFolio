@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 // rootNames is the active space's root as the sidebar shows it.
@@ -44,6 +44,10 @@ func dragTo(a *App, tt *ui.Tester, from, to string, f float32, over func()) {
 	g := row(to)
 	x1, y1 := g.X+20, g.Y+g.H*f
 	for i := 1; i <= 6; i++ {
+		// The placeholder moves the destination as it enters the list.
+		// Aim at the visible row on every step, including the release.
+		g = row(to)
+		x1, y1 = g.X+20, g.Y+g.H*f
 		k := float32(i) / 6
 		tt.Move(x0+(x1-x0)*k, y0+6+(y1-y0-6)*k)
 		tt.Frame()

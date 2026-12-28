@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // Sidebar multi-selection follows Cra's SpaceListView / SidebarUIState (MIT):

@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard/rough"
-	"github.com/egoist/mygo/ui"
 )
 
 type boardPath struct {

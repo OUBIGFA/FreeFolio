@@ -43,7 +43,7 @@ func (a *App) pickImages() {
 	go func() {
 		paths, err := mygo.Dialog.Open(opts)
 		if err == nil && len(paths) > 0 {
-			win.Update(func() { done(paths) })
+			windowUpdate(win)(func() { done(paths) })
 		}
 	}()
 }
@@ -93,7 +93,7 @@ func (a *App) pickCover(done func(url string)) {
 	go func() {
 		paths, err := mygo.Dialog.Open(opts)
 		if err == nil && len(paths) > 0 {
-			win.Update(func() { got(paths) })
+			windowUpdate(win)(func() { got(paths) })
 		}
 	}()
 }

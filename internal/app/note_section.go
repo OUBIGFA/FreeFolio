@@ -2,9 +2,9 @@ package app
 
 import (
 	"errors"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
-	"github.com/egoist/mygo/ui"
 	"maps"
 	"path"
 	"strings"

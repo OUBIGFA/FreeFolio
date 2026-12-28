@@ -26,7 +26,7 @@ func (pp *pdfPagesState) saveMarks(d *document) {
 	}
 	var post func(func())
 	if win := pp.window(d); win != nil {
-		post = win.Update
+		post = windowUpdate(win)
 	}
 	if err := d.savePDFMarks(post, pp); err != nil {
 		pp.host.notify("%s", pdfEditError(err))

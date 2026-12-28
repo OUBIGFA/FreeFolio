@@ -9,10 +9,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // The tabs of the space icon picker.
@@ -180,7 +180,7 @@ func (a *App) pickSpaceIcon(id string) {
 	go func() {
 		paths, err := mygo.Dialog.Open(opts)
 		if err == nil && len(paths) > 0 {
-			win.Update(func() { got(paths) })
+			windowUpdate(win)(func() { got(paths) })
 		}
 	}()
 }

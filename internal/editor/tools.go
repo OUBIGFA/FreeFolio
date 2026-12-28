@@ -8,9 +8,9 @@ import (
 	"unicode"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 func (e *Editor) insertItem(item insertion) { e.insertItemAfter(nil, item) }
@@ -538,7 +538,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 	t := c.Theme()
 	e.slashMenu(c, surface)
 	// Keep the selection controls mounted while a dropdown takes keyboard focus.
-	showSelection := e.focused || e.toolbarMenuOpen
+	showSelection := e.focused || e.toolbarMenuOpen || c.PopoverMenuOpen()
 	e.toolbarMenuOpen = false
 	e.selectionBar(c, surface, o, showSelection)
 	e.markBar(c, surface)

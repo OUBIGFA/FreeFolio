@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/pdf"
-	"github.com/egoist/mygo/ui"
 )
 
 func longNote() string {

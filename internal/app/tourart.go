@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // The tour's pictures: each step's card shows a small mock of the part

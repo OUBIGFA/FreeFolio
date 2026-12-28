@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/docx"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -25,7 +26,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
 )
 
 type documentExportHost interface {

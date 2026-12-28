@@ -5,9 +5,9 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 // Design tokens. Colors come from the window's theme and the active

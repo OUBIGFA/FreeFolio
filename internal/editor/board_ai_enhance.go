@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // aiLoRAStrength stores an explicit zero and keeps it distinct from defaults.

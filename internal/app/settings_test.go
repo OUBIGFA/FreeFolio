@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestMoreMenuAndSettings(t *testing.T) {
@@ -268,8 +268,12 @@ func TestFixedSettingsFitMinimumWindow(t *testing.T) {
 // window w by h, as a reader scrolls to it.
 func scrollIntoView(tt *ui.Tester, label string, w, h float32) {
 	for range 20 {
-		r, ok := tt.Find(label)
-		if !ok || r.H >= 1 && r.Y >= 0 && r.Y+r.H <= h {
+		// Use the full bounds for the scroll direction, even when the
+		// viewport clips the entire control. Click targets its center.
+		r, ok := tt.Tester.Find(label)
+		shown, visible := tt.Find(label)
+		center := r.Y + r.H/2
+		if !ok || visible && center >= max(0, shown.Y) && center < min(h, shown.Y+shown.H) {
 			return
 		}
 		// A label clipped off the top was scrolled past; go back up.

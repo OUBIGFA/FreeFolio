@@ -7,10 +7,10 @@ import (
 	"unicode"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
-	"github.com/egoist/mygo/ui"
 )
 
 // Bookmarks mark top-level blocks the reader wants to come back to. The

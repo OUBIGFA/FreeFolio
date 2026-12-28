@@ -5,8 +5,8 @@ import (
 	"path"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestSearchGroupsBySpaceAndFolder(t *testing.T) {

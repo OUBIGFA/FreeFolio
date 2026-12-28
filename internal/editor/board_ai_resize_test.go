@@ -3,8 +3,8 @@ package editor
 import (
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // dragTextGrip shows a board with one node of role and drags its text

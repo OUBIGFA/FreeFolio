@@ -3,8 +3,8 @@ package app
 import (
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // launchSettle is how long after the window's first frame its icon and the
@@ -70,7 +70,7 @@ func (a *App) launchTick(c *ui.Context) {
 	}
 	// Posted, so that this frame finishes before the system is asked.
 	l.asked = true
-	go a.win.Update(a.finishLaunch)
+	go windowUpdate(a.win)(a.finishLaunch)
 }
 
 // finishLaunch sets the window's icon, shows the tray icon, and starts
@@ -161,7 +161,7 @@ func (a *App) runDeferredStartup() {
 			go func() {
 				errs := run()
 				if len(errs) > 0 {
-					win.Update(func() {
+					windowUpdate(win)(func() {
 						for _, e := range errs {
 							a.notify("迁移空间 %s 的系统文件夹失败；%v", e.name, e.err)
 						}

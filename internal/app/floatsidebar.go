@@ -3,9 +3,9 @@ package app
 import (
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
-	"github.com/egoist/mygo/ui"
 )
 
 // floatingMinHeight is the shortest the pinned floating sidebar sizes to.
@@ -421,7 +421,7 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 	if dismissed || a.sidebarPinned() || a.barMenuPinned {
 		return
 	}
-	keep := a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
+	keep := c.PopoverMenuOpen() || a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
 	if !keep {
 		if px, py, inside := c.Root().PointerPosition(); inside {
 			pb := panel.Bounds()

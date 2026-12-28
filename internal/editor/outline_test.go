@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
-	"github.com/egoist/mygo/ui"
 )
 
 // Wide blocks must not hide behind the outline, including on locked pages.

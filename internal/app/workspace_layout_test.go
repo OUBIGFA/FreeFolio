@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestOneBotDraftFitsItsContents(t *testing.T) {

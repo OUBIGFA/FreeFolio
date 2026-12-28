@@ -4,8 +4,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
-	"github.com/egoist/mygo/ui"
 )
 
 // sourceScrollSync keeps the two panes of the source split at one place:

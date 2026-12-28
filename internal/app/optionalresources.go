@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 var loraBaseModels = []string{"z-image-turbo-int8", "qwen-image-2.1-turbo-int8", "qwen-image-2.1-int8"}
@@ -494,7 +494,7 @@ func (rs *resourceState) packAction(pack localresource.ResourcePack, remove bool
 			}
 			if err == nil && (pack.Kind == "audio-tts" || pack.Kind == "svg" || pack.ID == "z-image-gguf-q8") {
 				if rs.host.window() != nil {
-					rs.host.window().Update(func() { s.installing = true })
+					windowUpdate(rs.host.window())(func() { s.installing = true })
 				}
 				if pack.Kind == "svg" {
 					err = localresource.InstallSVGPlugin(ctx, root, engineDir)

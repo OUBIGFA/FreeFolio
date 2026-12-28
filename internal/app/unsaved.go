@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // unsavedPrompt asks what to do with modified documents before an action

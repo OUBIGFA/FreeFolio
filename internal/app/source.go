@@ -10,10 +10,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
-	"github.com/egoist/mygo/ui"
 )
 
 // sourceHost is what Markdown source mode needs from the window.
@@ -720,7 +720,7 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 			TextColor(pg.CodeText).Background(ui.Transparent).Border(0, ui.Transparent).
 			Padding(padTop, textRight, padBottom, textLeft).FocusRing(false).
 			ReadOnly(!d.sourceEditable()).
-			TrackScroll(&d.previewScroll).
+			TrackTextScroll(&d.previewScroll, padTop+padBottom).
 			TrackLines(&d.sourceLines).
 			Label(i18n.T("Markdown 源码编辑区"))
 

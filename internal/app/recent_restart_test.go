@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestHomeRecentsSurviveRestartAndBackNavigation(t *testing.T) {

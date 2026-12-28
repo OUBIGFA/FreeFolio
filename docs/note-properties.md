@@ -17,7 +17,7 @@
 
 ## 日期与标签
 
-日期和日期时间可直接选年份、输入四位年份或选择月份。输入年份后按回车，输入完整日期后按回车或点击“完成”。从闰年切换到平年时，2 月 29 日变为 2 月 28 日。只改年份或月份会保留原时刻和时区。年月选择也用于数据库日期及日历和日记视图。年月分开输入的交互参考 flatpickr，日期网格、组合框和键盘操作复用 MyGo 原生控件。[flatpickr 年份输入](https://github.com/flatpickr/flatpickr/blob/82df19a8a595bb9c008da93b30f241c4155fa058/src/index.ts#L1028) · [MyGo Calendar](https://github.com/egoist/mygo/blob/v0.11.1/ui/date.go)
+日期和日期时间可直接选年份、输入四位年份或选择月份。输入年份后按回车，输入完整日期后按回车或点击“完成”。从闰年切换到平年时，2 月 29 日变为 2 月 28 日。只改年份或月份会保留原时刻和时区。年月选择也用于数据库日期及日历和日记视图。年月分开输入的交互参考 flatpickr，日期网格、组合框和键盘操作复用 MyGo 原生控件。[flatpickr 年份输入](https://github.com/flatpickr/flatpickr/blob/82df19a8a595bb9c008da93b30f241c4155fa058/src/index.ts#L1028) · [MyGo Calendar](https://github.com/egoist/mygo/blob/95ad679f8847329d51e9535a901adb4de36a9ed7/ui/date.go)
 
 空间内的 `tag` 和 `tags` 属性共用候选，属性名支持大小写。`客户 A`、`C++`、`2026` 和带逗号的单个列表项都可完整复用。在候选框输入名称后按回车即可添加。正文 `#标签` 仍按正文语法处理。升级后的首次后台核对会更新旧索引中的属性标签。
 

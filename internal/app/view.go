@@ -9,12 +9,12 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -65,7 +65,7 @@ func (a *App) View(c *ui.Context) {
 	c.Root().Font(a.fonts.interfaceFont()).FontWeight(a.fonts.interfaceRenderWeight())
 	defer a.recovery.view(c)
 	a.now, a.reduceMotion = c.Now(), c.Preferences().ReduceMotion
-	a.sidebarMenuOpenPrev, a.sidebarMenuOpen = a.sidebarMenuOpen, false
+	a.sidebarMenuOpenPrev, a.sidebarMenuOpen = a.sidebarMenuOpen || c.PopoverMenuOpen(), false
 	a.databases.applyPendingDatabasePeekMode()
 	a.frame++
 	a.rowFocus, a.rowFocusNow = a.rowFocusNow, rowFocus{}
@@ -473,7 +473,7 @@ func (a *App) resizerTipAt(c *ui.Context, h ui.Element, hint string, horizontal,
 		} else {
 			tip.AttachTo(h, ui.AnchorLeft, ui.AnchorRight).MarginEnd(8)
 		}
-		tip.Top(y - (r.Y + r.H/2))
+		tip.Translate(0, y-(r.Y+r.H/2))
 	})
 }
 
@@ -649,7 +649,7 @@ func (a *App) peekSidebar(c *ui.Context, reserved float32) {
 	case a.palette.open || a.settingsOpen:
 		a.peek = false
 		a.peekLeave = time.Time{}
-	case over || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.renaming != "" || a.sidebarResizing || a.navigation.dragging || a.carrying != nil || a.listDragging || a.spaceForm.open || a.doc != nil && a.doc.ed.EditingGoal():
+	case over || a.peek && c.PopoverMenuOpen() || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.renaming != "" || a.sidebarResizing || a.navigation.dragging || a.carrying != nil || a.listDragging || a.spaceForm.open || a.doc != nil && a.doc.ed.EditingGoal():
 		a.peek = true
 		a.peekLeave = time.Time{}
 	case a.peek:

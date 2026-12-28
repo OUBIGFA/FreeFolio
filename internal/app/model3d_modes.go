@@ -9,11 +9,11 @@ import (
 	"math"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func studioRender(view model3d.View) bool {

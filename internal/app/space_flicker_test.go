@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 // Grain fading out must only darken light chrome, including the last

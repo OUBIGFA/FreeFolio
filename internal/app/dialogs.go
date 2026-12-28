@@ -279,7 +279,7 @@ func (a *App) chooseFolder() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		win.Update(func() { a.spaceForm.root = paths[0] })
+		windowUpdate(win)(func() { a.spaceForm.root = paths[0] })
 	}()
 }
 

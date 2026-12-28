@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 // The folder glyph is Arc's, as Cra (MIT) draws it: a back panel with a

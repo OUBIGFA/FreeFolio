@@ -16,6 +16,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chatgpt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -29,7 +30,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Questions about a space (Q&A): the panel right of the document asks a
@@ -1157,7 +1157,7 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 	s.cancel = cancel
 	deliver := func(f func()) { f() }
 	if !ob.sync && ob.host.window() != nil {
-		deliver = func(f func()) { ob.host.window().Update(f) }
+		deliver = func(f func()) { windowUpdate(ob.host.window())(f) }
 	}
 	planOnly := turn.planOnly || ob.agentMode == "plan"
 	var writableAll []string

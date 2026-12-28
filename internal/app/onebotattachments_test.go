@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/bmp"
 )
 

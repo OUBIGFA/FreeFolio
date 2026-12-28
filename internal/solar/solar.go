@@ -12,7 +12,7 @@ package solar
 import (
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 const (

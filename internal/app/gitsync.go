@@ -12,13 +12,13 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chatgpt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // gitSyncHost is what GitHub repository sync needs from the window.
@@ -145,7 +145,7 @@ func (gs *gitUIState) gitWork(label string, work func(context.Context) func()) {
 		apply := work(ctx)
 		done <- apply
 		if win != nil {
-			win.Update(func() {})
+			windowUpdate(win)(func() {})
 		}
 	}()
 }

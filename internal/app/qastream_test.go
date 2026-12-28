@@ -10,7 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 func qaAdvance(tt *ui.Tester, duration time.Duration) {

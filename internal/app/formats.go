@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/formats"
@@ -22,7 +23,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // errFormatReadOnly guards converted files, which FreeFolio only reads.
@@ -163,7 +163,7 @@ func (a *App) openConvertedAsync(sp *space.Space, rel, stamp string) *document {
 	win := a.win
 	go func() {
 		loaded := openConvertedDocument(sp, rel, stamp)
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if !d.closed.Load() && a.isResidentDocument(d) {
 				a.replaceReferences(d, loaded)
 			}

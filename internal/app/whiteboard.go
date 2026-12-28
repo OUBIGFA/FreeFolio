@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
@@ -22,7 +23,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func (d *document) loadWhiteboard(text string) {
@@ -71,7 +71,7 @@ func (a *App) loadWhiteboardForView(d *document) {
 	}
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	if post == nil {
 		apply(openDocument(sp, rel, text, false)) // Headless callers complete inline.
@@ -432,7 +432,7 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	if a.runAsync != nil {
 		o.Dispatch = a.runAsync
 	} else if a.win != nil {
-		o.Dispatch = func(fn func()) { a.win.Update(fn) }
+		o.Dispatch = func(fn func()) { windowUpdate(a.win)(fn) }
 	}
 	// Board pictures decode whole before shrinking: memTrim returns that.
 	o.OpenFonts = a.fonts.openBoardFonts
@@ -492,7 +492,7 @@ func (a *App) pickBoardImages(d *document, at whiteboard.Point) {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: i18n.T("插入图片"), Multiple: true, Filters: []mygo.FileFilter{{Name: i18n.T("图片"), Extensions: imageExtensions}}})
 		if err == nil {
-			a.win.Update(func() { done(paths) })
+			windowUpdate(a.win)(func() { done(paths) })
 		}
 	}()
 }
@@ -523,7 +523,7 @@ func (a *App) pickBoardNodeImage(d *document, nodeID string) {
 			}
 		}
 		if a.win != nil {
-			go func() { data, err := work(); a.win.Update(func() { done(data, err) }) }()
+			go func() { data, err := work(); windowUpdate(a.win)(func() { done(data, err) }) }()
 		} else {
 			done(work())
 		}
@@ -538,7 +538,7 @@ func (a *App) pickBoardNodeImage(d *document, nodeID string) {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: a.win, Title: i18n.T("更换图片"), Multiple: false, Filters: []mygo.FileFilter{{Name: i18n.T("图片"), Extensions: imageExtensions}}})
 		if err == nil {
-			a.win.Update(func() { apply(paths) })
+			windowUpdate(a.win)(func() { apply(paths) })
 		}
 	}()
 }
@@ -596,7 +596,7 @@ func (a *App) insertBoardFilesAt(d *document, paths []string, at whiteboard.Poin
 		}
 	}
 	if a.win != nil {
-		go func() { files := work(); a.win.Update(func() { done(files) }) }()
+		go func() { files := work(); windowUpdate(a.win)(func() { done(files) }) }()
 	} else {
 		done(work())
 	}
@@ -633,7 +633,7 @@ func (a *App) userBoardLibrary() []whiteboard.LibraryItem {
 		}
 	}
 	if a.win != nil {
-		go func() { items, err := load(); a.win.Update(func() { done(items, err) }) }()
+		go func() { items, err := load(); windowUpdate(a.win)(func() { done(items, err) }) }()
 	} else {
 		done(load())
 	}
@@ -654,7 +654,10 @@ func (a *App) saveBoardLibrary(items []whiteboard.LibraryItem) {
 		a.boardLibrary = &boardLibraryState{items: items, loaded: true}
 	}
 	if a.win != nil {
-		go func() { err := fsutil.WriteFileAtomic(full, []byte(text), 0600); a.win.Update(func() { done(err) }) }()
+		go func() {
+			err := fsutil.WriteFileAtomic(full, []byte(text), 0600)
+			windowUpdate(a.win)(func() { done(err) })
+		}()
 	} else {
 		done(fsutil.WriteFileAtomic(full, []byte(text), 0600))
 	}
@@ -673,7 +676,7 @@ func (a *App) importBoardLibrary(done func([]whiteboard.LibraryItem, error)) {
 		if err == nil {
 			items, err = whiteboard.DecodeLibrary(string(data))
 		}
-		a.win.Update(func() { done(items, err) })
+		windowUpdate(a.win)(func() { done(items, err) })
 	}()
 }
 func (a *App) exportBoardLibrary(items []whiteboard.LibraryItem) {
@@ -694,7 +697,7 @@ func (a *App) saveBoardExport(name string, data []byte) {
 			err = fsutil.WriteFileAtomic(full, data, 0644)
 		}
 		if err != nil {
-			a.win.Update(func() { a.notify("导出白板失败；%v", err) })
+			windowUpdate(a.win)(func() { a.notify("导出白板失败；%v", err) })
 		}
 	}()
 }
@@ -723,7 +726,7 @@ func (a *App) exportBoard(d *document, format string) {
 		a.saveBoardExport(vault.FileStem(d.rel)+"."+format, data)
 	}
 	if a.win != nil {
-		go func() { data, err := work(); a.win.Update(func() { done(data, err) }) }()
+		go func() { data, err := work(); windowUpdate(a.win)(func() { done(data, err) }) }()
 	} else {
 		done(work())
 	}

@@ -4,10 +4,11 @@ import (
 	"math"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/wordboundary"
-	"github.com/egoist/mygo/ui"
 )
 
 func (e *Editor) handleZoomInput(ev ui.InputEvent) bool {
@@ -65,6 +66,10 @@ func (e *Editor) handleZoomInput(ev ui.InputEvent) bool {
 
 func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string), open func(string)) bool {
 	e.lastInput = ev.Time
+	if ev.Kind == ui.InputScroll && e.dragging {
+		// The wheel's native glide can settle between two selection frames.
+		e.selectionDrag.wheelUntil = ev.Time.Add(150 * time.Millisecond)
+	}
 	if e.handleZoomInput(ev) {
 		return true
 	}

@@ -1,9 +1,9 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
-	"github.com/egoist/mygo/ui"
 )
 
 var (
@@ -149,7 +149,10 @@ func floatingDialog(c *ui.Context, key string, open *bool, state *floatingPopupS
 	var panel ui.Element
 	dismissed := false
 	ui.Overlay(c.Key(key), func() {
-		back := ui.Box(c.Key(key + ":backdrop")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center()
+		back := ui.Box(c.Key(struct {
+			Key    string
+			Pinned bool
+		}{key, state.pinned})).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center()
 		if !state.pinned {
 			back.Modal()
 			if scrim != ui.Transparent {
@@ -198,7 +201,13 @@ func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, open *b
 		if wasPlaced {
 			panel.Absolute().Left(state.x).Top(state.y)
 		} else if anchor.Valid() {
-			panel.AttachTo(anchor, ui.AnchorStart, ui.AnchorStart)
+			r := anchor.Bounds()
+			x := min(r.X, max(12, winW-prevBounds.W-12))
+			y := min(max(12, r.Y+r.H/2-prevBounds.H/2), max(12, winH-prevBounds.H-12))
+			panel.Absolute().Left(x).Top(y)
+			if prevBounds.W <= 0 {
+				c.AnimationFrame()
+			}
 		} else {
 			panel.Absolute().Left(max(12, (winW-prevBounds.W)/2)).Top(max(12, (winH-prevBounds.H)/2))
 		}

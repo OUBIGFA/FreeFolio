@@ -9,11 +9,11 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Capture the selected role before starting the worker. Chat, edits, retries
@@ -222,7 +222,7 @@ func (ob *qaState) pickAssistantAvatar(p *prefs.Assistant) {
 		opts := mygo.OpenDialogOptions{Parent: win, Title: i18n.T("选择图片"), Filters: []mygo.FileFilter{{Name: i18n.T("图片"), Extensions: imageExtensions}}}
 		go func() {
 			paths, err := mygo.Dialog.Open(opts)
-			win.Update(func() {
+			windowUpdate(win)(func() {
 				if ob.assistantDraft != p {
 					return
 				}

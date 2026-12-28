@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 type model3DHost interface {
@@ -150,7 +150,7 @@ func (mf *model3DFeature) prepare(w *model3DWindow) {
 }
 func (mf *model3DFeature) redraw(w *model3DWindow) {
 	if win, ok := w.win.(*mygo.Window); ok {
-		win.Update(func() {})
+		windowUpdate(win)(func() {})
 	}
 }
 

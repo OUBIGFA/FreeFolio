@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestResourceTransfersHaveIndependentControls(t *testing.T) {

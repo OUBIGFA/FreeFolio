@@ -3,8 +3,8 @@ package editor
 import (
 	"bytes"
 	"context"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 	"image"
 	"image/color"
 	"image/png"

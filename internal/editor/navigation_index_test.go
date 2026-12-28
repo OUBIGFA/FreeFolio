@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/wordboundary"
-	"github.com/egoist/mygo/ui"
 )
 
 // The line reference checks unchanged flattened-string behavior across chunk

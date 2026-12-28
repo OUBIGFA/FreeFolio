@@ -316,7 +316,7 @@ func (a *App) refreshSearch() {
 	}
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	// adopt shows the late startup cache at once, before the refresh that
 	// checks it against the files, which can take a while.

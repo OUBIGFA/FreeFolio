@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // High-FPS motion tokens tuned to match ArcMD's editor and sidebar physics:

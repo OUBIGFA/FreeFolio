@@ -3,8 +3,8 @@ package dbview
 import (
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
-	"github.com/egoist/mygo/ui"
 )
 
 // Board drag-and-drop physics matching ArcMD's sidebar treedrag.go:

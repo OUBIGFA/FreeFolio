@@ -4,7 +4,7 @@ import (
 	"image"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 func TestCropperFrameStaysOnThePicture(t *testing.T) {

@@ -1,6 +1,6 @@
 {
-  "goModSha256": "559dd07763b580eed8190fb62a15ab5be178e3c28747dd2bf6525d139aa334e0",
-  "goSumSha256": "a87877cfa03e12837dd66ed9ebffe85f8a6516e088aac41256bbde4c7c57d73c",
+  "goModSha256": "8aaf42595be2f6ffb30c29de232ddde48b16ab07d53b5d8da802207d73b55e51",
+  "goSumSha256": "5fbdc2b14d86ba0153aaeead5d941c810263a6e0e2fcc216305cbcfc6fed0bd2",
   "modules": [
     {
       "module": "codeberg.org/readeck/go-readability/v2",
@@ -33,6 +33,16 @@
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
+      "module": "github.com/cloudflare/circl",
+      "version": "v1.6.2",
+      "relation": "indirect",
+      "sourceUrl": "https://github.com/cloudflare/circl",
+      "archiveHash": "h1:hL7VBpHHKzrV5WTfHCaBsgx/HGbBYlgrwvNXEVDYYsQ=",
+      "goModHash": "h1:2eXP6Qfat4O/Yhh8BznvKnJ+uzEoTQ6jVKJRn81BiS4=",
+      "spdxLicenseId": "BSD-3-Clause",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
       "module": "github.com/coreos/go-oidc/v3",
       "version": "v3.21.0",
       "relation": "direct",
@@ -40,16 +50,6 @@
       "archiveHash": "h1:wZo4Q9Pum8dYEj0eMUPrqR+kvuGkeUplbLpNCkBqoWM=",
       "goModHash": "h1:DYCf24+ncYi+XkIH97GY1+dqoRlbaSI26KVTCI9SrY4=",
       "spdxLicenseId": "Apache-2.0",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
-      "module": "github.com/davecgh/go-spew",
-      "version": "v1.1.1",
-      "relation": "transitive",
-      "sourceUrl": "https://github.com/davecgh/go-spew",
-      "archiveHash": "h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=",
-      "goModHash": "h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=",
-      "spdxLicenseId": "ISC",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
@@ -64,11 +64,11 @@
     },
     {
       "module": "github.com/egoist/mygo",
-      "version": "v0.11.1",
+      "version": "v1.0.0-beta.17.0.20261228044223-95ad679f8847",
       "relation": "direct",
       "sourceUrl": "https://github.com/egoist/mygo",
-      "archiveHash": "h1:rbPpwg532rFy+ZMYJq8OsY/2W1b9UdVi/zhCBJSyArU=",
-      "goModHash": "h1:iAc9i/Bl2Xfjb76Xia5pMHmUC/rbtmjrYuN666m7ueQ=",
+      "archiveHash": "h1:M5laW6esTsGtJIJXWi9/eWcpRNb4DFD2UDFJPzqNHQo=",
+      "goModHash": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
       "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
@@ -253,26 +253,6 @@
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
-      "module": "github.com/hajimehoshi/go-mp3",
-      "version": "v0.3.4",
-      "relation": "indirect",
-      "sourceUrl": "https://github.com/hajimehoshi/go-mp3",
-      "archiveHash": "h1:NUP7pBYH8OguP4diaTZ9wJbUbk3tC0KlfzsEpWmYj68=",
-      "goModHash": "h1:fRtZraRFcWb0pu7ok0LqyFhCUrPeMsGRSVop0eemFmo=",
-      "spdxLicenseId": "Apache-2.0",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
-      "module": "github.com/hajimehoshi/oto/v2",
-      "version": "v2.3.1",
-      "relation": "transitive",
-      "sourceUrl": "https://github.com/hajimehoshi/oto/v2",
-      "archiveHash": "",
-      "goModHash": "h1:seWLbgHH7AyUMYKfKYT9pg7PhUu9/SisyJvNTT+ASQo=",
-      "spdxLicenseId": "Apache-2.0",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
       "module": "github.com/hhrutter/tiff",
       "version": "v1.0.7",
       "relation": "indirect",
@@ -373,16 +353,6 @@
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
-      "module": "github.com/pmezard/go-difflib",
-      "version": "v1.0.0",
-      "relation": "transitive",
-      "sourceUrl": "https://github.com/pmezard/go-difflib",
-      "archiveHash": "h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=",
-      "goModHash": "h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=",
-      "spdxLicenseId": "BSD-3-Clause",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
       "module": "github.com/qmuntal/gltf",
       "version": "v0.29.0",
       "relation": "direct",
@@ -424,11 +394,11 @@
     },
     {
       "module": "github.com/stretchr/testify",
-      "version": "v1.10.0",
+      "version": "v1.12.1",
       "relation": "transitive",
       "sourceUrl": "https://github.com/stretchr/testify",
-      "archiveHash": "h1:Xv5erBjTwe/5IxqUQTdXv5kgmIvbHo3QQyRwhJsOfJA=",
-      "goModHash": "h1:r2ic/lqez/lEtzL7wO/rwa5dbSLXVDPFyf8C91i36aY=",
+      "archiveHash": "h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=",
+      "goModHash": "h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=",
       "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
@@ -440,6 +410,26 @@
       "archiveHash": "h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZopYU=",
       "goModHash": "h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=",
       "spdxLicenseId": "Apache-2.0",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/tphakala/go-mp3",
+      "version": "v0.4.0",
+      "relation": "indirect",
+      "sourceUrl": "https://github.com/tphakala/go-mp3",
+      "archiveHash": "h1:HkmzzKnAbE1HHHXCnt+oz8i3qgvv/lLSXdfaSgBKye4=",
+      "goModHash": "h1:kWWdy4PJWiDvIFLCfN8i5V4wNptfKBceterqvmf10sk=",
+      "spdxLicenseId": "MIT",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "github.com/tphakala/simd",
+      "version": "v1.16.0",
+      "relation": "indirect",
+      "sourceUrl": "https://github.com/tphakala/simd",
+      "archiveHash": "h1:dHw1NIuN56pjKsbi3uYdXQMYaGgT7brYXkdn3tsWDKQ=",
+      "goModHash": "h1:eO53GkWg40mRbr2tzs0Xb1IMZQ5U8cMR+Aa1RlXUinE=",
+      "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"
     },
     {
@@ -834,16 +824,6 @@
     },
     {
       "module": "golang.org/x/sys",
-      "version": "v0.0.0-20220712014510-0a85c31ab51e",
-      "relation": "transitive",
-      "sourceUrl": "https://golang.org/x/sys",
-      "archiveHash": "",
-      "goModHash": "h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=",
-      "spdxLicenseId": "BSD-3-Clause",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
-      "module": "golang.org/x/sys",
       "version": "v0.0.0-20220722155257-8c9f86f7a55f",
       "relation": "transitive",
       "sourceUrl": "https://golang.org/x/sys",
@@ -894,21 +874,21 @@
     },
     {
       "module": "golang.org/x/sys",
-      "version": "v0.49.0",
-      "relation": "direct",
-      "sourceUrl": "https://golang.org/x/sys",
-      "archiveHash": "h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=",
-      "goModHash": "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
-      "spdxLicenseId": "BSD-3-Clause",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
-      "module": "golang.org/x/sys",
       "version": "v0.5.0",
       "relation": "transitive",
       "sourceUrl": "https://golang.org/x/sys",
       "archiveHash": "",
       "goModHash": "h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=",
+      "spdxLicenseId": "BSD-3-Clause",
+      "consumer": "FreeFolio Go build (go.mod)"
+    },
+    {
+      "module": "golang.org/x/sys",
+      "version": "v0.50.0",
+      "relation": "direct",
+      "sourceUrl": "https://golang.org/x/sys",
+      "archiveHash": "h1:dkKZEFTEKaLr1sjhs0WiKqoi8Jj5nHbS3Njmx1UoMJs=",
+      "goModHash": "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
       "spdxLicenseId": "BSD-3-Clause",
       "consumer": "FreeFolio Go build (go.mod)"
     },
@@ -1190,16 +1170,6 @@
       "archiveHash": "",
       "goModHash": "h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=",
       "spdxLicenseId": "BSD-3-Clause",
-      "consumer": "FreeFolio Go build (go.mod)"
-    },
-    {
-      "module": "gopkg.in/yaml.v3",
-      "version": "v3.0.1",
-      "relation": "transitive",
-      "sourceUrl": "https://gopkg.in/yaml.v3",
-      "archiveHash": "h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=",
-      "goModHash": "h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=",
-      "spdxLicenseId": "MIT AND Apache-2.0",
       "consumer": "FreeFolio Go build (go.mod)"
     }
   ]

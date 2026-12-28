@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // Opt-in: point FREEFOLIO_BOARD_FIXTURE at an isolated scene copy. Run with

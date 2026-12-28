@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 func TestFavoriteLayout(t *testing.T) {
@@ -283,19 +283,17 @@ func TestFavoritesSlotSlidesList(t *testing.T) {
 	before := top()
 	tt.Press(c.X+30, c.Y+c.H/2)
 	ys := []float32{before}
-	frame := func() {
-		tt.Advance(16 * time.Millisecond)
-		tt.Frame()
-		ys = append(ys, top())
-	}
+	// MoveTo paints one 16 ms frame. Sample it before any further frames
+	// so the limit applies to each refresh, including the first move.
 	steps := 8
 	for i := 1; i <= steps; i++ {
 		k := float32(i) / float32(steps)
-		tt.Move(c.X+30, c.Y+c.H/2+(dropY-c.Y-c.H/2)*k)
-		frame()
+		tt.MoveTo(ui.Point{X: c.X + 30, Y: c.Y + c.H/2 + (dropY-c.Y-c.H/2)*k})
+		ys = append(ys, top())
 	}
 	for range 20 {
-		frame()
+		tt.Tester.Frame()
+		ys = append(ys, top())
 	}
 	var most float32
 	for i := 1; i < len(ys); i++ {

@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // Reuse Lucide's columns-2 glyph for adding a split pane.
@@ -19,7 +19,9 @@ var iconSplit = iconColumns2
 func (a *App) addSplitButton(c *ui.Context, add func()) ui.Element {
 	b := iconButton(c, "title-split", iconSplit, i18n.T("添加分屏"), a.withKey(i18n.T("添加分屏"), "split-add"), a.split != nil && len(a.split.panes) >= splitLimit).Shrink(0)
 	if b.Clicked() {
-		add()
+		// The current toolbar and document still share the active pane.
+		// Switch together after this view has finished building.
+		c.Post(func() { add(); ui.Refresh() })
 	}
 	return b
 }

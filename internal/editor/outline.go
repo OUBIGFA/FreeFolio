@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
-	"github.com/egoist/mygo/ui"
 )
 
 // The outline docks to the right of the writing surface. Narrow panes open

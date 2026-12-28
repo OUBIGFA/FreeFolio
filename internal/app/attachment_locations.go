@@ -8,13 +8,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // attachmentFeature owns linked files, image downloads and the user's choice of storage.
@@ -188,7 +188,7 @@ func (a *attachmentFeature) chooseSharedDirectory(sp *space.Space) {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("选择共享附件目录"), Directory: true, CreateDirectories: true})
 		if err == nil && len(paths) > 0 {
-			win.Update(func() { a.setSharedAttachmentDirectory(sp, paths[0]) })
+			windowUpdate(win)(func() { a.setSharedAttachmentDirectory(sp, paths[0]) })
 		}
 	}()
 }
@@ -227,7 +227,7 @@ func (a *attachmentFeature) pickFiles(d *document, copyFiles bool) {
 	go func() {
 		paths, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: title, Multiple: true})
 		if err == nil && len(paths) > 0 {
-			win.Update(func() { done(paths) })
+			windowUpdate(win)(func() { done(paths) })
 		}
 	}()
 }

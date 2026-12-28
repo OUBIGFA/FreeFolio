@@ -4,9 +4,9 @@ import (
 	"os"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Reading presets use the existing paper controls and theme tokens. They do
@@ -49,7 +49,7 @@ func (w *writingPanel) spaceDefaults(c *ui.Context) {
 			if win != nil {
 				go func() {
 					files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("新空间的默认位置"), Directory: true})
-					win.Update(func() {
+					windowUpdate(win)(func() {
 						if err != nil {
 							w.host.notify("选择文件夹失败，%v", err)
 							return

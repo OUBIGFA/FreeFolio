@@ -249,7 +249,7 @@ func run(args []string) error {
 		return err
 	}
 	if version == "" {
-		return fmt.Errorf("go.mod must pin a released MyGo version")
+		return fmt.Errorf("go.mod must pin a MyGo version")
 	}
 	env = toolutil.Env(os.Environ(), map[string]string{"GOOS": "", "GOARCH": "", "CGO_ENABLED": "0"})
 	if err := toolutil.Run(context.Background(), root, env, os.Stdout, "go", "run", mygo+"/cmd/mygo@"+version, "build", "-platform", target, "-o", "dist"); err != nil {

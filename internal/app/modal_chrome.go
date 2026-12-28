@@ -1,8 +1,8 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 func styleModalPanel(c *ui.Context, panel ui.Element) {

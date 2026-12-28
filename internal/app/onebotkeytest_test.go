@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // keyProbe answers with a key it knows and refuses any other, as a service

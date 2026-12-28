@@ -3,8 +3,8 @@ package editor
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // canvasCursor follows pointerDown's hit priority. An active gesture keeps its

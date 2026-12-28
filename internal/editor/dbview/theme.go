@@ -6,8 +6,8 @@ package dbview
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
-	"github.com/egoist/mygo/ui"
 )
 
 // Palette holds colors derived from the active paper/chrome ui.Theme so every

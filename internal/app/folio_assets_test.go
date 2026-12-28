@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/mdz"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestOriginalAndSharedAttachmentPaths(t *testing.T) {

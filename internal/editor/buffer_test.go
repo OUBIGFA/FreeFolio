@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestIndexedBufferPositions(t *testing.T) {

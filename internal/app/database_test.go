@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -21,7 +22,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/search"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func seedAppDatabase(t *testing.T, a *App, title string) (*database.Database, string) {

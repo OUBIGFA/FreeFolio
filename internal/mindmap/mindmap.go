@@ -5,7 +5,7 @@ package mindmap
 import (
 	"fmt"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // Item uses an application-owned ID so insertions do not shift the selection

@@ -8,9 +8,9 @@ import (
 	"encoding/csv"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/egoist/mygo/transfer"
-	"github.com/egoist/mygo/ui"
 )
 
 // parseDelimited reads text as rows of fields separated by sep, quoted as

@@ -7,11 +7,11 @@ import (
 	"slices"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 // Settings tabs.
@@ -110,7 +110,7 @@ func (a *App) moreMenu(c *ui.Context) {
 		if m.Item(i18n.T("在文件管理器中显示文档")).Disabled(noDoc).Chosen() {
 			a.revealIn(a.doc.space, a.doc.rel)
 		}
-		if m.Item(i18n.T("同步状态")).Disabled(noDoc || a.doc.space.IsExternal()).Chosen() {
+		if m.Item(i18n.T("同步状态")).Disabled(a.doc == nil || a.doc.space.IsExternal()).Chosen() {
 			a.docSync.show(a.doc)
 		}
 		m.Separator()
@@ -189,7 +189,8 @@ func (a *App) settingsView(c *ui.Context) {
 		}
 	}
 	ui.Overlay(c.Key("settings"), func() {
-		ui.Column(c.Key("settings-surface")).Fill().Modal().Role(ui.RoleDialog).Label(i18n.T("设置")).Disabled(a.updates.installing).Background(t.Background).Children(func() {
+		surface := ui.Column(c.Key("settings-surface")).Fill().Modal().Role(ui.RoleDialog).Label(i18n.T("设置")).Disabled(a.updates.installing).Background(t.Background)
+		surface.Children(func() {
 			titleH := max(12, bar.Height)
 			ui.Row(c.Key("settings-title")).Height(titleH).DragWindow().Children(func() {
 				if !compact {
@@ -241,7 +242,7 @@ func (a *App) settingsView(c *ui.Context) {
 						})
 					})
 				}
-				if !a.updates.installing && a.recording == "" && c.Shortcut(0, ui.KeyEscape) {
+				if !a.updates.installing && a.recording == "" && surface.OverlayShortcut(0, ui.KeyEscape) {
 					if a.settingsTab == tabShortcuts && (a.shortcutQuery != "" || a.shortcutCustomOnly) {
 						a.shortcutQuery = ""
 						a.shortcutCustomOnly = false

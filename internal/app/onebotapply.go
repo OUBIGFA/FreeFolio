@@ -260,7 +260,7 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		}
 		return false
 	}
-	bg, onUI := func(f func()) { go f() }, func(f func()) { ob.host.window().Update(f) }
+	bg, onUI := func(f func()) { go f() }, func(f func()) { windowUpdate(ob.host.window())(f) }
 	if sync {
 		bg, onUI = func(f func()) { f() }, func(f func()) { f() }
 	}

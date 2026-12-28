@@ -5,9 +5,9 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // The node graph's interaction ports LiteGraph's (Comfy-Org/litegraph.js,
@@ -649,6 +649,10 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 			Cursor(ui.CursorPointer).Disabled(node == nil || node.Locked)
 		if node == nil || node.Locked {
 			button.Cursor(ui.CursorNotAllowed)
+		}
+		if selected && button.PressedOutside() && b.ai.link != nil && *b.ai.link == l.aiLinkRef {
+			b.ai.link = nil
+			selected = false
 		}
 		showPill := (selected || button.Hovered() || hoveredLink) && l.slotLabel != ""
 		if showPill {

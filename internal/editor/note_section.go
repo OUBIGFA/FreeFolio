@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
-	"github.com/egoist/mygo/ui"
 )
 
 type NoteSection struct {

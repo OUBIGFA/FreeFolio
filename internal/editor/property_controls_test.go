@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 func TestPropertyCheckboxAlignsWithValues(t *testing.T) {
@@ -171,6 +171,14 @@ func TestPropertyDateTimeUsesNativeTimePickerAndClearsAnchor(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	// The picker scrolls to the selected hour. Reveal the earlier hour first.
+	if _, visible := tt.Find("09"); !visible {
+		current, ok := tt.Find("14")
+		if !ok {
+			t.Fatal("selected hour is not visible")
+		}
+		tt.Scroll(current.X+current.W/2, current.Y+current.H/2, 0, -120)
+	}
 	if err := tt.Click("09"); err != nil {
 		t.Fatal(err)
 	}

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
-	"github.com/egoist/mygo/ui"
 )
 
 // The real settings page must replace its initial only after an image arrives,

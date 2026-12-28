@@ -264,7 +264,7 @@ func (a *App) invokeOnMain(ctx context.Context, fn func() (any, error)) (any, er
 	}
 	if a.win != nil {
 		done := make(chan outcome, 1)
-		a.win.Update(func() {
+		windowUpdate(a.win)(func() {
 			if ctx.Err() != nil {
 				return
 			}

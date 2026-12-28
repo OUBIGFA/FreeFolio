@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // spaceNameField occupies the title's original bounds. Enter or blur

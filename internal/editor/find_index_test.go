@@ -2,7 +2,7 @@ package editor
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"math/rand"
 	"reflect"
 	"strings"

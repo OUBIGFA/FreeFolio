@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // fourImageRuns makes the fake service return four images per run.

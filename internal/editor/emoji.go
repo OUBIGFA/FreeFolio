@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // emojiFamily is the system's color emoji font.

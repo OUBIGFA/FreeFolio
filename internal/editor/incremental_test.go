@@ -8,14 +8,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestIncrementalLayoutMatchesCompleteLayout(t *testing.T) {
 	for _, kind := range []string{"paragraph", "bullet", "numbered", "quote", "callout", "code", "heading", "section", "cell", "last-cell"} {
 		t.Run(kind, func(t *testing.T) {
 			e, tt := newTester("# Title\n\nfirst paragraph\n\n- parent\n  - child\n\n1. first\n2. second\n\n> quote\n\n> [!TIP]\n> callout\n\n```go\ncode\n```\n\n## Heading\n\n| A | B |\n|---|---|\n| a | b |\n\nafter")
+			// Compare every pixel at the same scrollbar opacity, independent
+			// of the native tester advancing 16 ms on each frame.
+			tt.SetPreferences(ui.Preferences{AlwaysShowScrollbars: true})
 			e.Engine.Insert(document.Columns())
 			for _, block := range e.Doc.Blocks {
 				if block.Kind == "table" {

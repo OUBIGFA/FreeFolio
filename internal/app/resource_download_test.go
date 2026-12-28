@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestPackProgressShowsOwnSizeSeparateFromDependencies(t *testing.T) {

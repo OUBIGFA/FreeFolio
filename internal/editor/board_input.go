@@ -4,8 +4,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func boardToolKind(t BoardTool) whiteboard.ElementKind {

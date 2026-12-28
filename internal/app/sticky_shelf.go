@@ -5,11 +5,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func (s *stickyFeature) show() { s.showFor(s.host.spaces().ActiveSpace()) }
@@ -72,7 +72,7 @@ func (r *stickyShelf) fold(folded bool) {
 	if win, ok := r.win.(*mygo.Window); ok {
 		area := mygo.Screen.DisplayMatching(win.Bounds()).WorkArea
 		win.SetBounds(stickyShelfBounds(area, folded))
-		win.Invalidate()
+		windowUpdate(win)(func() {})
 	}
 }
 
@@ -150,11 +150,14 @@ func (s *stickyFeature) shelfView(c *ui.Context, r *stickyShelf) {
 		}
 		return true
 	})
-	if r.peek && !root.Hovered() {
+	// Track hover before the shelf opens, including the pointer that
+	// triggered the preview and is still inside the expanded window.
+	if !root.Hovered() && r.peek {
 		r.fold(true)
 	}
 	root.Children(func() {
 		bar := ui.Row(c.Key("rail")).Height(42).Shrink(0).PaddingX(10).Gap(4).AlignItems(ui.Center).Background(t.Surface).DragWindow()
+		overBar := bar.Hovered()
 		bar.Children(func() {
 			if stickyButton(c, "add", iconPlus, i18n.T("新建便签")) {
 				s.create(sp, "")
@@ -200,7 +203,7 @@ func (s *stickyFeature) shelfView(c *ui.Context, r *stickyShelf) {
 			}
 		})
 		if r.folded {
-			if bar.Hovered() {
+			if overBar {
 				if r.hoverStart.IsZero() {
 					r.hoverStart = c.Now()
 				}

@@ -9,8 +9,8 @@ import (
 	"image"
 	"math"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 const boardImageLoadLimit = 2

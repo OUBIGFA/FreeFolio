@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pdf"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfedit"
-	"github.com/egoist/mygo/ui"
 )
 
 func markupFixture(t *testing.T, external bool) (*App, *ui.Tester, string, []byte) {

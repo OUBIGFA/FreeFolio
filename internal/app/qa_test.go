@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
-	"github.com/egoist/mygo/ui"
 )
 
 // memSecrets is a credential store in memory.

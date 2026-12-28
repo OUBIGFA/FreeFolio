@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 const linksSample = "# 旅行计划\n\n这次去 [[Ideas]] 里提到的海边，顺便整理 [[Welcome|欢迎页]]。#旅行 #计划/2026\n\n## 预算\n\n每天的花费大约是：\n\n$$\n\\sum_{i=1}^{n} c_i = \\frac{a+b}{2} + \\sqrt{x^2+y^2}\n$$\n\n## 公式\n\n$$\nf(x) = \\begin{cases} x^2 & x > 0 \\\\ 0 & \\text{否则} \\end{cases}\n$$\n\n$$\n\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1, \\quad \\int_0^1 e^{-x}\\,dx, \\quad \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}\n$$\n"

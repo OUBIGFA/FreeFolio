@@ -5,9 +5,9 @@ import (
 	"os"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // Pinned documents stay open, as Arc's and Zen's pinned tabs stay loaded:

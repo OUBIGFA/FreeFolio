@@ -10,9 +10,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // marqueeDragThreshold is the pointer travel in DIPs required before a press
@@ -260,7 +260,7 @@ func (e *Editor) blockPointer(ev ui.InputEvent) bool {
 		}
 		if ev.Mods == ui.Shift {
 			for _, h := range e.handles {
-				if h.rect.X >= 0 && h.rect.Contains(ev.X, ev.Y) {
+				if h.rect.X >= 0 && h.rect.Contains(ui.Point{X: ev.X, Y: ev.Y}) {
 					from := e.blocks.anchor
 					if from == "" {
 						from = e.Engine.LeafAt(e.Caret).Owner

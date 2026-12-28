@@ -6,11 +6,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/update"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Windows checks GitHub Releases for a verified installer. Other platforms
@@ -174,7 +174,7 @@ func (up *updateState) runUpdate(work func() func()) {
 	}
 	go func() {
 		done := work()
-		up.host.window().Update(done)
+		windowUpdate(up.host.window())(done)
 	}()
 }
 
@@ -268,7 +268,7 @@ func (up *updateState) downloadUpdate() {
 				}
 				return
 			}
-			up.host.window().Update(func() {
+			windowUpdate(up.host.window())(func() {
 				if generation == u.generation {
 					u.received, u.total = done, total
 				}

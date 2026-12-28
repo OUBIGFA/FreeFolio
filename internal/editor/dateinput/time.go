@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
-	"github.com/egoist/mygo/ui"
 )
 
 var iconClock = solar.Must("clock-circle")
@@ -91,7 +91,7 @@ func timeSegment(c *ui.Context, value *string, options []string, label string) b
 		ui.Scroll(c.Key("scroll")).MaxHeight(184).PaddingEnd(12).Children(func() {
 			for _, opt := range options {
 				active := opt == *value
-				item := sel.Item(opt).Height(24).PaddingX(8).Radius(6).Center().Label(opt)
+				item := sel.Item(opt).Shrink(0).Height(24).PaddingX(8).Radius(6).Center().Label(opt)
 				ink := t.Text
 				weight := 400
 				if item.Highlighted() {

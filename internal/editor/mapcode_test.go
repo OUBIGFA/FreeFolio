@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
-	"github.com/egoist/mygo/ui"
 	"strings"
 	"testing"
 )

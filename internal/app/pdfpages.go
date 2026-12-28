@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfdoc"
 	"github.com/OUBIGFA/FreeFolio/internal/pdfedit"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // The operations of the window, in its order.
@@ -225,7 +225,7 @@ func (pp *pdfPagesState) runPDFPages() {
 	}
 	go func() {
 		res := job.run()
-		win.Update(func() { pp.finishPDFPages(d, full, job.op, res) })
+		windowUpdate(win)(func() { pp.finishPDFPages(d, full, job.op, res) })
 	}()
 }
 
@@ -436,7 +436,7 @@ func (pp *pdfPagesState) chooseMergePDFs() {
 		if err != nil || len(files) == 0 {
 			return
 		}
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if pp.doc == d {
 				pp.merge = append(pp.merge, files...)
 			}

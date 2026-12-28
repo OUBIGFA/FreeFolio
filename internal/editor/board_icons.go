@@ -4,7 +4,7 @@ import (
 	"embed"
 	"sync"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // Excalidraw icons are from Quiet.md e59c49a, originally Excalidraw and

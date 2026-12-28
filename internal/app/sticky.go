@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Keep the files ordinary Markdown. The top rail is just a view of this
@@ -209,7 +209,7 @@ func (s *stickyFeature) configureShortcut() {
 	if !s.host.preferences().StickyShortcutEnabled {
 		return
 	}
-	if err := mygo.GlobalShortcut.RegisterWith(stickyHotkey, mygo.GlobalShortcutOptions{Description: i18n.T("空间便签")}, func() { win.Update(s.show) }); err != nil {
+	if err := mygo.GlobalShortcut.RegisterWith(stickyHotkey, mygo.GlobalShortcutOptions{Description: i18n.T("空间便签")}, func() { windowUpdate(win)(s.show) }); err != nil {
 		s.shortcutErr = err.Error()
 		s.host.notify("无法注册便签快捷键，%v", err)
 		return
@@ -311,7 +311,7 @@ func (s *stickyFeature) load(r *stickyShelf) {
 
 func (r *stickyShelf) redraw() {
 	if win, ok := r.win.(*mygo.Window); ok {
-		win.Invalidate()
+		windowUpdate(win)(func() {})
 	}
 }
 

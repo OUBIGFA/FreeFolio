@@ -9,11 +9,11 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // errConflict and errMissing stop a save that would overwrite a change made
@@ -58,7 +58,7 @@ func (a *App) watchFolder(root string, changed func([]mygo.FileEvent)) func() {
 			if err != nil {
 				return
 			}
-			a.win.Update(func() { changed(events) })
+			windowUpdate(a.win)(func() { changed(events) })
 		}
 	}()
 	return cancel

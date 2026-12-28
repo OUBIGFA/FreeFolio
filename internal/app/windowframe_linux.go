@@ -9,9 +9,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/ebitengine/purego"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 var kdeWindowState = sync.OnceValue(func() func(uintptr) uint32 {
@@ -99,7 +99,7 @@ func newAppWindow(opts mygo.WindowOptions, view func(*ui.Context)) *mygo.Window 
 	win := mygo.NewWindow(opts)
 	win.OnShow(func() {
 		widget = win.NativeHandle()
-		win.Invalidate()
+		windowUpdate(win)(func() {})
 	})
 	return win
 }

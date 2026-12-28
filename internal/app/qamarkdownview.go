@@ -7,9 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
 
@@ -79,8 +79,8 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 	if size := ob.host.preferences().AnswerSize; size >= 12 && size <= 24 {
 		fontSize += float32(size - 14)
 	}
-	para := ui.RichText(c.Key(key)).FontSize(fontSize).LineHeight(1.72).LetterSpacing(0.28).TextColor(ink).Selectable()
-	var chips []qaDrawnChip
+	para := ui.RichText(c.Key(key)).FontSize(fontSize).LineHeight(1.72).LetterSpacing(0.28).TextColor(ink)
+
 	runePos := 0
 	para.Children(func() {
 		for i, run := range runs {
@@ -123,13 +123,7 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 				objW := qaChipWidth(c, turn, chipLabel, extra, leftPad, rightPad)
 				shift := max(0, (fontSize-14)*0.3)
 
-				chip := ui.RichText(c.Key(i), ui.Span{
-					Text:          "\uFFFC",
-					ObjectWidth:   objW,
-					ObjectHeight:  qaChipObjHeight,
-					ObjectDescent: qaChipObjDescent,
-					BaselineShift: shift,
-				}).Cursor(ui.CursorPointer).Focusable().FocusRing(false).Role(ui.RoleButton).
+				chip := ui.Box(c.Key(i)).Size(objW, qaChipObjHeight).Baseline(qaChipObjHeight - qaChipObjDescent + shift).Cursor(ui.CursorPointer).Focusable().FocusRing(false).Role(ui.RoleButton).
 					Label(fmt.Sprintf(i18n.T("来源：%s"), strings.Join(titles, ", ")))
 
 				focused := chip.Focused() && chip.FocusVisible()
@@ -148,7 +142,7 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 				pillBg := chip.AnimateColor("bg", targetBg, anim).Alpha(alpha)
 				pillInk := chip.AnimateColor("ink", targetInk, anim).Alpha(alpha)
 
-				chips = append(chips, qaDrawnChip{
+				drawn := qaDrawnChip{
 					at:        runePos,
 					leftPad:   leftPad,
 					rightPad:  rightPad,
@@ -157,7 +151,8 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 					bg:        pillBg,
 					ink:       pillInk,
 					focusRing: focused,
-				})
+				}
+				chip.Draw(func(p *ui.Painter, r ui.Rect) { paintQAChipObject(p, []qaDrawnChip{drawn}, drawn.at, r) })
 				runePos++
 
 				if chip.Clicked() {
@@ -251,11 +246,7 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 			runePos += utf8.RuneCountInString(run.text)
 		}
 	})
-	if len(chips) > 0 {
-		para.DrawObjects(func(p *ui.Painter, at int, r ui.Rect) {
-			paintQAChipObject(p, chips, at, r)
-		})
-	}
+
 	return para
 }
 

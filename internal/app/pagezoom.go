@@ -5,9 +5,9 @@ import (
 	"math"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
-	"github.com/egoist/mygo/ui"
 )
 
 // pageZoomHost is what page zoom needs from the window.

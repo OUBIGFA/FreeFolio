@@ -8,8 +8,8 @@ import (
 	"fmt"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // pageWidthChoices are prefs.Pages with their names, narrow to full.

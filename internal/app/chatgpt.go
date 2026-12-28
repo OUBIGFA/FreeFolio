@@ -140,7 +140,7 @@ func (cg *chatGPTState) loadChatGPTSession(id string, force bool) {
 		return
 	}
 	win := cg.host.window()
-	go func() { s, err := work(); win.Update(func() { done(s, err) }) }()
+	go func() { s, err := work(); windowUpdate(win)(func() { done(s, err) }) }()
 }
 
 func (cg *chatGPTState) cancelChatGPTSignIn() {
@@ -206,7 +206,7 @@ func (cg *chatGPTState) startChatGPTSignIn(reconsent bool) {
 		return
 	}
 	win := cg.host.window()
-	go func() { s, err := client.SignIn(ctx, id, reconsent, open); win.Update(func() { done(s, err) }) }()
+	go func() { s, err := client.SignIn(ctx, id, reconsent, open); windowUpdate(win)(func() { done(s, err) }) }()
 }
 
 func (cg *chatGPTState) showChatGPTWelcome() {
@@ -286,7 +286,7 @@ func (cg *chatGPTState) disconnectChatGPT(remove bool) {
 		return
 	}
 	win := cg.host.window()
-	go func() { err := work(); win.Update(func() { done(err) }) }()
+	go func() { err := work(); windowUpdate(win)(func() { done(err) }) }()
 }
 
 func (cg *chatGPTState) openChatGPTUsage() {

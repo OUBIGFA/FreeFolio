@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
-	"github.com/egoist/mygo/ui"
 )
 
 const columnInset = float32(12)

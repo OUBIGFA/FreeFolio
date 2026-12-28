@@ -7,8 +7,8 @@ package app
 import (
 	"sync"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
-	"github.com/egoist/mygo/ui"
 )
 
 // spaceSymbols are the glyphs of the space icon picker's Icon tab, by Lucide

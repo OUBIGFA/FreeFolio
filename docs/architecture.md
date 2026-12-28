@@ -1,7 +1,15 @@
 # Architecture
 
-FreeFolio is one Go binary with no web stack: [MyGo](https://github.com/egoist/mygo)
-v0.11.1 opens the window and draws the interface on the GPU from Go (`package ui`).
+FreeFolio is one Go binary. The project follows [MyGo main](https://github.com/egoist/mygo/tree/main)
+and pins the reviewed development commit in [go.mod](../go.mod). On Windows,
+MyGo can draw the first frame on the CPU while it initializes the GPU.
+FreeFolio uses the pre-scaled PNGs in the application icon for the first
+view, window and tray. It resizes the original only for missing sizes.
+
+`internal/chrome/ui` mounts each window once. It maps keyed controls and
+visible list rows to MyGo signals, translates editor positions between
+UTF-16 units and runes, and refreshes the view after input or a window
+update. The frame loop stops when no work remains.
 
 ```
 cmd/freefolio ──▶ internal/app ──▶ internal/space    spaces and spaces.json
@@ -15,7 +23,7 @@ cmd/freefolio ──▶ internal/app ──▶ internal/space    spaces and spac
 
 The domain packages never import MyGo, so they test without a window and can
 serve the CLI or the MCP server. Only the UI tier imports
-MyGo: `cmd/freefolio`, `internal/app`, `internal/editor` (with `dbview`), the
+MyGo: `cmd/freefolio`, `internal/app`, `internal/chrome`, `internal/editor` (with `dbview`), the
 `internal/mindmap` widget, the `internal/solar` icons and `resources`. The
 dependency direction is cmd → app → editor → domain packages; only
 `cmd/freefolio` imports `internal/app`, and domain packages never import the

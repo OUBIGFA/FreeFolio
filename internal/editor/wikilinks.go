@@ -4,10 +4,10 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
-	"github.com/egoist/mygo/ui"
 )
 
 // WikiItem is a document offered to complete a [[link]] with: its name and

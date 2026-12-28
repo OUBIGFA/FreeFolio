@@ -564,7 +564,7 @@ func (ob *qaState) fetchModels() {
 		done(load(s))
 		return
 	}
-	go func() { models, err := load(s); ob.host.window().Update(func() { done(models, err) }) }()
+	go func() { models, err := load(s); windowUpdate(ob.host.window())(func() { done(models, err) }) }()
 }
 
 func (ob *qaState) fetchModelCapabilities() {
@@ -609,7 +609,7 @@ func (ob *qaState) fetchModelCapabilities() {
 	}
 	go func() {
 		models, err := agent.FetchCatalog(ctx, s.Vendor)
-		ob.host.window().Update(func() { done(models, err) })
+		windowUpdate(ob.host.window())(func() { done(models, err) })
 	}()
 }
 
@@ -657,7 +657,7 @@ func (ob *qaState) enrichMissingModelCapabilities() {
 		if len(fetched) == 0 {
 			return
 		}
-		ob.host.window().Update(func() {
+		windowUpdate(ob.host.window())(func() {
 			changed := false
 			conns := ob.host.preferences().AI.Connections
 			for ci := range conns {

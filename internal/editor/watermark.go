@@ -10,8 +10,8 @@ import (
 	"math"
 	"os"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/watermark"
-	"github.com/egoist/mygo/ui"
 )
 
 // watermarkImageLimit bounds a picture mark read from disk.

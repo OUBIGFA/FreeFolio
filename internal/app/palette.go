@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fuzzy"
@@ -17,7 +18,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/update"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // paletteIdleLimit keeps the initial suggestions compact before a query.
@@ -135,7 +135,7 @@ func (a *App) openPalette() {
 	active := a.state.ActiveSpace()
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	if !a.search.async || post == nil {
 		for id := range a.pageTrees {
@@ -1031,19 +1031,19 @@ func (a *App) paletteView(c *ui.Context) {
 		if p.query != p.lastQuery {
 			p.lastQuery, p.index, p.confirm, p.reveal = p.query, 0, "", true
 		}
-		if c.Shortcut(0, ui.KeyDown) || c.Shortcut(ui.Ctrl, ui.KeyN) {
+		if panel.OverlayShortcut(0, ui.KeyDown) || c.Shortcut(ui.Ctrl, ui.KeyN) {
 			p.index++
 			p.reveal = true
 		}
-		if c.Shortcut(0, ui.KeyUp) || c.Shortcut(ui.Ctrl, ui.KeyP) {
+		if panel.OverlayShortcut(0, ui.KeyUp) || c.Shortcut(ui.Ctrl, ui.KeyP) {
 			p.index--
 			p.reveal = true
 		}
-		if c.Shortcut(0, ui.KeyPageDown) {
+		if panel.OverlayShortcut(0, ui.KeyPageDown) {
 			p.index += 8
 			p.reveal = true
 		}
-		if c.Shortcut(0, ui.KeyPageUp) {
+		if panel.OverlayShortcut(0, ui.KeyPageUp) {
 			p.index -= 8
 			p.reveal = true
 		}

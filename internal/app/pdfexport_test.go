@@ -1,7 +1,7 @@
 package app
 
 import (
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"os"
 	"path/filepath"
 	"strings"

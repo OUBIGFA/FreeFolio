@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
@@ -23,7 +24,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/video"
 )
 
@@ -415,7 +415,7 @@ func (wa *whiteboardAIFeature) boardAI(d *document) *editor.BoardAI {
 					return
 				}
 				data, err := readBoardBytes(files[0], whiteboard.MaxSceneBytes)
-				win.Update(func() { done(data, err) })
+				windowUpdate(win)(func() { done(data, err) })
 			}()
 		}
 	}
@@ -447,7 +447,7 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 	sp, rel := d.space, d.rel
 	post := func(fn func()) { fn() }
 	if wa.host.window() != nil {
-		post = wa.host.window().Update
+		post = windowUpdate(wa.host.window())
 	}
 	r := &editor.BoardAIRunner{}
 	autoCompact := wa.host.preferences().AI.AutoCompact

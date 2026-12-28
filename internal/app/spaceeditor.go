@@ -2,9 +2,9 @@ package app
 
 import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 // The space's color card floats beside the sidebar while a space is made
@@ -24,7 +24,7 @@ func hexOf(c ui.Color) string {
 // preview until the space is created or canceled.
 func (a *App) themeCard(c *ui.Context, f *spaceForm, anchor ui.Element) {
 	ui.Overlay(c, func() {
-		pop := ui.PopoverBase(c.Key("theme-card"), anchor, &f.cardOpen, func(card ui.Element) {
+		content := func(card ui.Element) {
 			from, to := ui.AnchorTopLeft, ui.AnchorTopRight
 			if f.id == "" {
 				from, to = ui.AnchorLeft, ui.AnchorRight
@@ -46,14 +46,19 @@ func (a *App) themeCard(c *ui.Context, f *spaceForm, anchor ui.Element) {
 					f.theme.Appearance = space.AppearanceAuto
 				}
 			})
-		})
+		}
+		if a.tour.themeHeld {
+			// The preview belongs to the tour. A dismissible popover would
+			// take Escape before the tour and intercept clicks on its controls.
+			content(ui.Box(c.Key("theme-preview")))
+			return
+		}
+		pop := ui.PopoverBase(c.Key("theme-card"), anchor, &f.cardOpen, content)
 		if pop.Valid() && pop.Dismissed() && f.iconsOpen {
 			// The press went to the icon picker, which is part of the form.
 			f.cardOpen = true
 		}
-		if a.tour.themeHeld {
-			f.cardOpen = true // the tour's, which keeps nothing of it
-		} else if f.id != "" && !f.cardOpen {
+		if f.id != "" && !f.cardOpen {
 			a.submitSpace()
 		}
 	})

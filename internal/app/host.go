@@ -12,6 +12,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chatgpt"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -22,7 +23,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // Feature panels (versionsPanel, gitUIState, cloudState, …) keep their own
@@ -699,7 +699,7 @@ func (a *App) backgroundResult(work func() func()) {
 		return
 	}
 	win := a.win
-	go func() { apply := work(); win.Update(apply) }()
+	go func() { apply := work(); windowUpdate(win)(apply) }()
 }
 
 // OneBot services other features use.

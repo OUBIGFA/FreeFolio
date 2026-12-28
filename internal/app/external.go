@@ -170,7 +170,7 @@ func (a *App) chooseExternalFiles() {
 		if err != nil {
 			return
 		}
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			for _, file := range files {
 				a.openSystemFile(file)
 			}

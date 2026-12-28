@@ -23,6 +23,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio"
 	"github.com/OUBIGFA/FreeFolio/internal/agentmcp"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -35,7 +36,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
-	"github.com/egoist/mygo/ui"
 )
 
 // Version uses MyGo's package metadata. Plain Go builds use the embedded manifest.
@@ -758,7 +758,7 @@ func (a *App) Run() error {
 			pending = append(pending, file)
 			return
 		}
-		a.win.Update(func() { open(file) })
+		windowUpdate(a.win)(func() { open(file) })
 	})
 	mygo.App.SetLanguages(i18n.Languages...)
 	a.systemLanguages = mygo.App.PreferredLanguages()
@@ -780,10 +780,10 @@ func (a *App) Run() error {
 				{Role: mygo.RoleZoom},
 				mygo.Separator(),
 				{Label: i18n.T("下一个空间"), Accelerator: "CmdOrCtrl+Alt+Right", Click: func(*mygo.MenuItem, *mygo.Window) {
-					a.win.Update(func() { a.stepSpace(1) })
+					windowUpdate(a.win)(func() { a.stepSpace(1) })
 				}},
 				{Label: i18n.T("上一个空间"), Accelerator: "CmdOrCtrl+Alt+Left", Click: func(*mygo.MenuItem, *mygo.Window) {
-					a.win.Update(func() { a.stepSpace(-1) })
+					windowUpdate(a.win)(func() { a.stepSpace(-1) })
 				}},
 				mygo.Separator(),
 				{Role: mygo.RoleFront},
@@ -809,7 +809,7 @@ func (a *App) Run() error {
 		if len(pending) > 0 {
 			files := pending
 			pending = nil
-			a.win.Update(func() {
+			windowUpdate(a.win)(func() {
 				for _, file := range files {
 					open(file)
 				}
@@ -908,9 +908,9 @@ func (a *App) handleSecondInstance(args []string, workingDir string) {
 		return
 	}
 	if len(files) == 0 {
-		a.win.Update(a.prepareWindowReopen)
+		windowUpdate(a.win)(a.prepareWindowReopen)
 	} else {
-		a.win.Update(func() {
+		windowUpdate(a.win)(func() {
 			for _, file := range files {
 				if !a.openSystemFile(file) {
 					continue
@@ -944,7 +944,7 @@ func (a *App) syncTray() {
 	}
 	// The tray icon brings the window back as it was left.
 	show := func() {
-		a.win.Update(a.prepareWindowReopen)
+		windowUpdate(a.win)(a.prepareWindowReopen)
 		if a.win.IsMinimized() {
 			a.win.Restore()
 		}
@@ -957,9 +957,9 @@ func (a *App) syncTray() {
 		ToolTip: "FreeFolio",
 		Menu: mygo.NewMenu([]*mygo.MenuItem{
 			{Label: i18n.T("打开 FreeFolio"), Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
-			{Label: i18n.T("快速笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.openQuickNote) }},
-			{Label: i18n.T("新建便签"), Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.stickies.add) }},
-			{Label: i18n.T("空间便签"), Click: func(*mygo.MenuItem, *mygo.Window) { a.win.Update(a.stickies.show) }},
+			{Label: i18n.T("快速笔记"), Click: func(*mygo.MenuItem, *mygo.Window) { windowUpdate(a.win)(a.openQuickNote) }},
+			{Label: i18n.T("新建便签"), Click: func(*mygo.MenuItem, *mygo.Window) { windowUpdate(a.win)(a.stickies.add) }},
+			{Label: i18n.T("空间便签"), Click: func(*mygo.MenuItem, *mygo.Window) { windowUpdate(a.win)(a.stickies.show) }},
 			mygo.Separator(),
 			{Label: i18n.T("退出 FreeFolio"), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 		}),
@@ -984,11 +984,11 @@ func (a *App) appMenu() *mygo.MenuItem {
 	return &mygo.MenuItem{Label: "FreeFolio", Submenu: []*mygo.MenuItem{
 		{Role: mygo.RoleAbout},
 		{Label: i18n.T("检查更新"), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.win.Update(a.updates.checkForUpdates)
+			windowUpdate(a.win)(a.updates.checkForUpdates)
 		}},
 		mygo.Separator(),
 		{Label: i18n.T("设置"), Click: func(*mygo.MenuItem, *mygo.Window) {
-			a.win.Update(func() { a.openSettings(tabGeneral) })
+			windowUpdate(a.win)(func() { a.openSettings(tabGeneral) })
 		}},
 		mygo.Separator(),
 		{Role: mygo.RoleServices},
@@ -1103,7 +1103,7 @@ func (a *App) asyncPost() func(func()) {
 		return a.runAsync
 	}
 	if a.win != nil {
-		return a.win.Update
+		return windowUpdate(a.win)
 	}
 	return nil
 }
@@ -1234,7 +1234,7 @@ func (a *App) treePost() func(func()) {
 		return a.runAsync
 	}
 	if a.win != nil {
-		return a.win.Update
+		return windowUpdate(a.win)
 	}
 	return nil
 }
@@ -2383,5 +2383,20 @@ func (a *App) previewImageFor(d *document) func(string) editor.ImageResource {
 			return a.remote.resource(url, nil, nil)
 		}
 		return d.thumbImageResource(url)
+	}
+}
+
+// Window.Update batches writes on the main thread. Wake the panel loop
+// after applying a background result to the window's model.
+func windowUpdate(win *mygo.Window) func(func()) {
+	return func(fn func()) {
+		win.Update(func() {
+			fn()
+			// Update still delivers late results after the native window has
+			// detached. There is no current UI context to refresh then.
+			if !win.IsDestroyed() {
+				ui.Refresh()
+			}
+		})
 	}
 }

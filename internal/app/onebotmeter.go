@@ -7,8 +7,8 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 func formatTokenCount(n int) string {
@@ -82,7 +82,7 @@ func (ob *qaState) compactOneBotContext(spaceID string) {
 	s.compacting = true
 	deliver := func(f func()) { f() }
 	if !ob.sync && ob.host.window() != nil {
-		deliver = func(f func()) { ob.host.window().Update(f) }
+		deliver = func(f func()) { windowUpdate(ob.host.window())(f) }
 	}
 	run := func() {
 		totalEst := agent.EstimateTokens("", nil, msgs)

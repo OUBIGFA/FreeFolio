@@ -169,7 +169,7 @@ func (wa *whiteboardAIFeature) pickBoard3D(d *document, nodeID string, at whiteb
 			Filters:  []mygo.FileFilter{{Name: i18n.T("3D 模型"), Extensions: []string{"glb", "obj", "stl"}}},
 		})
 		if err == nil && len(paths) > 0 {
-			win.Update(func() { apply(paths) })
+			windowUpdate(win)(func() { apply(paths) })
 		}
 	}()
 }

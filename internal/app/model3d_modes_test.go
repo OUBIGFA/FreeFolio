@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestPreviewModesAndCamera(t *testing.T) {

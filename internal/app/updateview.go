@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/update"
-	"github.com/egoist/mygo/ui"
 )
 
 // The update banners and toast keep release prompts clean and scannable in

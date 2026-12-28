@@ -1,8 +1,8 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
-	"github.com/egoist/mygo/ui"
 )
 
 // Icons are Solar Icons by 480 Design, CC BY 4.0, from package solar

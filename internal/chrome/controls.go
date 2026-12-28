@@ -3,7 +3,7 @@ package chrome
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 var DisclosureMotion = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}

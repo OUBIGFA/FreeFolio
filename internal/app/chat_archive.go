@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/chatarchive"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"maps"
 	"path/filepath"
 )
@@ -44,7 +44,7 @@ func (p *chatArchivePanel) choose() {
 	}
 	go func() {
 		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("选择对话导出文件")})
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				p.err = err.Error()
 			} else if len(files) > 0 {

@@ -12,10 +12,10 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
-	"github.com/egoist/mygo/ui"
 )
 
 var errRenameModelUnavailable = errors.New("rename model unavailable")
@@ -298,7 +298,7 @@ func (ob *qaState) renameOneBotConversationWithAI(spaceID, convID string, manual
 	win := ob.host.window()
 	go func() {
 		title, genErr := agent.GenerateTitle(ctx, provider, turns)
-		win.Update(func() { finish(title, genErr) })
+		windowUpdate(win)(func() { finish(title, genErr) })
 	}()
 }
 

@@ -13,7 +13,7 @@ import (
 func (a *App) saveNavigationState() {
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	if post == nil {
 		a.saveState()
@@ -77,7 +77,7 @@ func (a *App) savePrefsAsync() {
 	}
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	if post == nil {
 		a.savePrefs()
@@ -137,7 +137,7 @@ func (a *App) waitPrefsSave() {
 func (a *App) resumeResidentBoard(sp *space.Space) bool {
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	d := a.residentDocument(sp.ID, sp.LastOpen)
 	if post == nil || d == nil || d.board == nil || d.loadErr != nil {

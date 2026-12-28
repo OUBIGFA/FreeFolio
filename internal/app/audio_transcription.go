@@ -12,11 +12,11 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 type transcriptionHost interface {
@@ -48,7 +48,7 @@ func (p *transcriptionPanel) choose() {
 	}
 	go func() {
 		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("选择要转写的音频")})
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				p.err = err.Error()
 			} else if len(files) > 0 {

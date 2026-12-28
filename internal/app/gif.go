@@ -10,7 +10,7 @@ import (
 	"image/gif"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // GIF limits: larger animations show their first frame only, as one would

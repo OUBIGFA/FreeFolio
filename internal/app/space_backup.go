@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/spacebackup"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
 	"slices"
@@ -81,7 +81,7 @@ func (p *backupPanel) choose(which string) {
 	}
 	go func() {
 		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("选择备份或恢复位置"), Directory: which != "source", CreateDirectories: which != "source"})
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				p.err = err.Error()
 				return

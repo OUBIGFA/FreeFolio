@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
-	"github.com/egoist/mygo/ui"
 )
 
 // Native Mermaid diagram blocks render as clean centered vector diagrams at

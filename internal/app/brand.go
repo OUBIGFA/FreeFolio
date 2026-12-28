@@ -4,14 +4,13 @@ import (
 	"sync"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
-	"github.com/OUBIGFA/FreeFolio/resources"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // Decode the shipped logo lazily on first use at a resolution that stays sharp
 // on HiDPI, keeping package init free of PNG decode/resize work.
 var brandLogo = sync.OnceValue(func() *ui.Bitmap {
-	b, err := ui.DecodeBitmapScaled(resources.Icon, 128)
+	b, err := ui.DecodeBitmap(iconPNG(128))
 	if err != nil {
 		panic(err)
 	}

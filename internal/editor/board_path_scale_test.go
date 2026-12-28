@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestBoardLinkAtDisplayedScale(t *testing.T) {

@@ -8,10 +8,10 @@ import (
 	"math"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 const (

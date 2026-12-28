@@ -3,7 +3,7 @@ package editor
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // MyGo exposes the window's size but no live-resize begin/end state. A short
@@ -16,9 +16,10 @@ const windowResizeQuiet = 120 * time.Millisecond
 const resizeBatchShapes = 32
 
 type windowResize struct {
-	width   float32
-	until   time.Time
-	pending bool
+	width     float32
+	until     time.Time
+	pending   bool
+	nextBatch time.Time
 }
 
 func (e *Editor) layoutForView(c *ui.Context, o Options) {
@@ -34,6 +35,10 @@ func (e *Editor) layoutForView(c *ui.Context, o Options) {
 	if e.tableWidthDrag.id != "" && (e.width != o.Width || e.noWideTables || e.ReadOnly) {
 		e.tableWidthDrag.cancelled = true
 		e.ready = false
+	}
+	if r := &e.windowResize; r.pending && e.resizePending && !o.Resizing && c.Now().Before(r.nextBatch) {
+		c.After(r.nextBatch.Sub(c.Now()))
+		o.Resizing = true
 	}
 	e.resizeBatch = e.windowResize.pending && e.resizePending && !o.Resizing
 	e.resizeRemaining = 0
@@ -54,6 +59,7 @@ func (e *Editor) layoutForView(c *ui.Context, o Options) {
 	if !e.resizePending {
 		e.windowResize.pending = false
 	} else if batch {
+		e.windowResize.nextBatch = c.Now().Add(8 * time.Millisecond)
 		c.After(8 * time.Millisecond)
 	}
 }

@@ -9,11 +9,11 @@ import (
 	"path/filepath"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // watermarkPreviewState is the sample picture the watermark settings show,
@@ -193,7 +193,7 @@ func (a *App) pickWatermarkImage() {
 	win := a.win
 	go func() {
 		files, err := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: i18n.T("选择水印图片"), Filters: []mygo.FileFilter{{Name: i18n.T("图片"), Extensions: []string{"png", "jpg", "jpeg"}}}})
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				a.notify("%v", err)
 				return

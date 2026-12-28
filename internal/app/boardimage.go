@@ -13,13 +13,13 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // boardImageHost is what the whiteboard image windows need from the app.
@@ -180,7 +180,7 @@ func (bi *boardImageFeature) openBoardImageAt(d *document, id string, edit bool,
 
 func (bi *boardImageFeature) redrawBoardImage(w *boardImageWindow) {
 	if win, ok := w.win.(*mygo.Window); ok {
-		win.Update(func() {})
+		windowUpdate(win)(func() {})
 	}
 }
 

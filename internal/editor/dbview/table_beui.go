@@ -4,9 +4,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 var beuiEaseOut = ui.CubicBezier(0.16, 1, 0.3, 1)

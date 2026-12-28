@@ -527,7 +527,7 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 	}
 	deliver := func(f func()) { f() }
 	if !ob.sync && ob.host.window() != nil {
-		deliver = func(f func()) { ob.host.window().Update(f) }
+		deliver = func(f func()) { windowUpdate(ob.host.window())(f) }
 	}
 	work := func() {
 		var wg sync.WaitGroup

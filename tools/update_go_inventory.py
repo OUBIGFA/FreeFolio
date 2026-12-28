@@ -14,6 +14,9 @@ import re
 KNOWN_LICENSES = {
     "codeberg.org/readeck/go-readability/v2": "MIT",
     "github.com/andybalholm/cascadia": "BSD-2-Clause",
+    "github.com/cloudflare/circl": "BSD-3-Clause",
+    "github.com/tphakala/go-mp3": "MIT",
+    "github.com/tphakala/simd": "MIT",
     "github.com/davecgh/go-spew": "ISC",
     "github.com/go-shiori/dom": "MIT",
     "github.com/gogs/chardet": "MIT AND ICU",

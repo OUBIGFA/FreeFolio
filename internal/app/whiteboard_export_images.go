@@ -32,7 +32,7 @@ func (a *App) exportBoardImages(images []editor.BoardExportImage) {
 		if err == nil {
 			n, err = writeExportImages(dirs[0], images, mark)
 		}
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				a.notify("导出图片失败；%v", err)
 				return

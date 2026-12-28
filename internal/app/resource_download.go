@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/localresource"
-	"github.com/egoist/mygo/ui"
 )
 
 // Keep model bytes separate from dependency bytes in the existing sequential

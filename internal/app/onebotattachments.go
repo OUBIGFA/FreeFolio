@@ -20,11 +20,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 	"github.com/gabriel-vasile/mimetype"
 	"golang.org/x/image/bmp"
 	"golang.org/x/image/tiff"
@@ -941,7 +941,7 @@ func (ob *qaState) addOneBotFiles(paths []string) {
 	win := ob.host.window()
 	go func() {
 		items, failures := process()
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			ob.appendOneBotAttachments(items, failures, truncated)
 		})
 	}()
@@ -1145,7 +1145,7 @@ func (ob *qaState) addOneBotSpaceRefs(spaceID string, rels []string) {
 	win := ob.host.window()
 	go func() {
 		items, failures := process()
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			ob.appendOneBotAttachments(items, failures, truncated)
 		})
 	}()
@@ -1168,7 +1168,7 @@ func (ob *qaState) pickOneBotAttachments() {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			ob.addOneBotFiles(paths)
 		})
 	}()

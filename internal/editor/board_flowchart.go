@@ -3,8 +3,8 @@ package editor
 import (
 	"math"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func boardDirection(key ui.Key) whiteboard.Point {

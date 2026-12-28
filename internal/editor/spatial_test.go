@@ -1,11 +1,10 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
-	"github.com/egoist/mygo/ui"
 	"math"
 	"math/rand"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -57,19 +56,6 @@ func TestSpatialQueriesMatchExhaustiveScan(t *testing.T) {
 	}
 }
 
-// Exercise the actual MyGo callback type, which is intentionally internal to
-// MyGo, without importing it or relying on unsafe access to the tester.
-func checkAccessValue[T any](t *testing.T, access func(func(T)) ui.Element, read func() string) {
-	t.Helper()
-	var callback func(T)
-	accessTextValue(func(fn func(T)) ui.Element { callback = fn; return access(fn) }, read)
-	node := reflect.New(reflect.TypeFor[T]().Elem()).Interface().(T)
-	callback(node)
-	if got := reflect.ValueOf(node).Elem().FieldByName("Value").String(); got != read() {
-		t.Fatal("accessibility text differs", got)
-	}
-}
-
 func TestLazyTextAndAccessibilityPreservePreedit(t *testing.T) {
 	e, tt := newTester("# Title\n\n中文😀 body\n\nend")
 	focus(e, tt)
@@ -83,9 +69,12 @@ func TestLazyTextAndAccessibilityPreservePreedit(t *testing.T) {
 	if e.Text() != original {
 		t.Fatal("preedit leaked into committed text")
 	}
-	ui.NewTester(func(c *ui.Context) {
-		checkAccessValue(t, ui.Box(c).Access, e.displayText)
-	}, 100, 100).Frame()
+	reader := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Role(ui.RoleTextField).Label("Document").AccessText(e.displayText)
+	}, 100, 100)
+	if got, ok := reader.Access("Document"); !ok || got.Value != e.displayText() {
+		t.Fatal("accessibility text differs", got.Value)
+	}
 	if e.displayText() != e.Doc.PlainText() || e.displayText() == original {
 		t.Fatal("screen reader did not receive current preedit")
 	}

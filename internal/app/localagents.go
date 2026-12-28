@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"github.com/OUBIGFA/FreeFolio/internal/agentmcp"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 	"os"
 	"strings"
 )

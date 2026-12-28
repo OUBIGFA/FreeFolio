@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // Local media exposes only controls that its workflow actually consumes.

@@ -3,13 +3,13 @@ package editor
 import (
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 type selectionDrag struct {
-	moved   bool
-	scrollY float32
-	at      time.Time
+	moved          bool
+	scrollY        float32
+	at, wheelUntil time.Time
 }
 
 func (e *Editor) extendSelection(x, y float32) {
@@ -51,7 +51,7 @@ func (e *Editor) stepSelectionDrag(c *ui.Context, scroll ui.Element) {
 	// Manual scrolling owns this frame. In particular, do not write an
 	// offset that would cancel the scroll container's mouse-wheel glide.
 	if speed != 0 {
-		if !scrolled {
+		if !scrolled && !e.Scroll.Scrolling() && !c.Now().Before(d.wheelUntil) {
 			e.Scroll.Y = min(max(0, e.Scroll.Y+speed*dt), e.Scroll.MaxY)
 		}
 		if speed < 0 && e.Scroll.Y > 0 || speed > 0 && e.Scroll.Y < e.Scroll.MaxY {

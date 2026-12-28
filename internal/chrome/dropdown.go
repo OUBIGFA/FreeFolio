@@ -3,8 +3,8 @@ package chrome
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
-	"github.com/egoist/mygo/ui"
 )
 
 var dropdownArrow = solar.Must("alt-arrow-down")
@@ -117,9 +117,9 @@ func Select(c *ui.Context, selected *string, options []string) ui.Element {
 func optionList(c *ui.Context, panel ui.Element, options []string, item func(string) ui.Element) {
 	t := c.Theme()
 	// MyGo AttachTo offsets vertically by top - bottom and mirrors automatically when flipping.
-	DropdownPanel(panel, t).Margin(6, 0, 0, 0).Padding(4).Radius(8)
+	DropdownPanel(panel, t).Padding(4).Radius(8)
 	// Let the anchored panel use the available window height before scrolling.
-	list := ui.Scroll(c).MinHeight(0)
+	list := ui.Scroll(c).MinHeight(0).Shrink(1)
 	scroll := ui.Local(list, "scroll", func() ui.ScrollState { return ui.ScrollState{} })
 	list.TrackScroll(scroll)
 	if scroll.MaxY > 0 {
@@ -160,7 +160,7 @@ func Combobox(c *ui.Context, selected *string, options []string, width float32, 
 			input.SetTextSelection(0, len(*draft))
 		}
 		box.Popup(func(panel ui.Element) {
-			panel.MinWidth(width).AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart)
+			panel.MinWidth(width).Translate(-11, 7)
 			if box.Filtering() {
 				query := strings.ToLower(strings.TrimSpace(*draft))
 				var prefix, other []string

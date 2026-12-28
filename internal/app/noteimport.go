@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/noteimport"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 type noteImportState struct {
@@ -69,7 +69,7 @@ func (a *App) chooseImportSource(folder bool) {
 	title := i18n.T("选择笔记来源")
 	go func() {
 		files, e := mygo.Dialog.Open(mygo.OpenDialogOptions{Parent: win, Title: title, Directory: folder})
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if e != nil {
 				a.imports.err = e.Error()
 			} else if len(files) > 0 {

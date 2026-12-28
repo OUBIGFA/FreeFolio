@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // pickReplacementImage retains the document and block identities across the
@@ -71,7 +71,7 @@ func (a *App) pickReplacementImage(d *document, id, expected string) {
 		Filters: []mygo.FileFilter{{Name: i18n.T("图片"), Extensions: imageExtensions}}}
 	go func() {
 		files, err := mygo.Dialog.Open(opts)
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			if err != nil {
 				a.notify("无法选择图片；%v", err)
 				return

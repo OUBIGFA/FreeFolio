@@ -3,7 +3,7 @@ package editor
 import (
 	"runtime"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // imeClient is the writing surface's text-input client. It forwards every

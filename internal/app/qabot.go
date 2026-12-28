@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -168,6 +168,9 @@ func qaLoader(c *ui.Context, s *qaLoaderState, desired qaLoaderStyle) ui.Element
 	}
 
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !box.InView() {
+			return
+		}
 		col := qaLoaderColor(p.Theme())
 		if reduced {
 			paintLoaderStyle(p, r, s.style, qaLoaderReducedPhase, 1, col)
@@ -200,6 +203,9 @@ func qaStepSpinner(c *ui.Context, key string) ui.Element {
 	reduced := c.Preferences().ReduceMotion
 	box := ui.Box(c.Key(key)).Size(16, 16).Center().Shrink(0)
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
+		if !box.InView() {
+			return
+		}
 		col := qaLoaderColor(p.Theme())
 		if reduced {
 			paintRingSpinner(p, r, 12.5, qaLoaderReducedPhase, 1, col)

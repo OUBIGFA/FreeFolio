@@ -4,9 +4,9 @@ import (
 	"maps"
 	"slices"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 // Text fields of AI nodes resize by a grip in their bottom-right corner.

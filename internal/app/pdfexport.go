@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -22,7 +23,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // pdfExportHost is what PDF export and printing need from the window.
@@ -270,7 +270,7 @@ func (pe *pdfExportFeature) pdfExportView(c *ui.Context) {
 		done(job.writer.FinishVectorPage(vp))
 		c.After(time.Millisecond)
 	} else {
-		go func() { err := job.writer.FinishVectorPage(vp); pe.host.window().Update(func() { done(err) }) }()
+		go func() { err := job.writer.FinishVectorPage(vp); windowUpdate(pe.host.window())(func() { done(err) }) }()
 	}
 }
 

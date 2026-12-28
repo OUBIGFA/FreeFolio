@@ -13,11 +13,11 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
-	"github.com/egoist/mygo/ui"
 )
 
 const (
@@ -410,7 +410,7 @@ func (ob *qaState) loadOneBotConversations() {
 		win := ob.host.window()
 		go func() {
 			list, err := readOneBotConversationSummaries(dir)
-			win.Update(func() {
+			windowUpdate(win)(func() {
 				if ob.historyEpoch != epoch {
 					return
 				}

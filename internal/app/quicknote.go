@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 type quickNoteState struct {
@@ -39,7 +39,7 @@ func (a *App) configureQuickShortcut() {
 		return
 	}
 	key := a.quickShortcut()
-	if err := mygo.GlobalShortcut.RegisterWith(key, mygo.GlobalShortcutOptions{Description: i18n.T("快速笔记")}, func() { a.win.Update(a.openQuickNote) }); err != nil {
+	if err := mygo.GlobalShortcut.RegisterWith(key, mygo.GlobalShortcutOptions{Description: i18n.T("快速笔记")}, func() { windowUpdate(a.win)(a.openQuickNote) }); err != nil {
 		a.quick.err = err.Error()
 		a.notify("无法注册快速笔记快捷键：%v", err)
 		return

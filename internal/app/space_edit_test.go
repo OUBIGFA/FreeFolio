@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestSpaceNameEditsInPlace(t *testing.T) {
@@ -138,6 +138,9 @@ func TestSpaceIconPickerAnchoredAndImmediate(t *testing.T) {
 	tt.Frame()
 	tt.Click("图标集")
 	tt.Frame()
+	if cell, ok := tt.Find("图标 leaf"); !ok || cell.H < pickerCell-0.01 || cell.W < pickerCell-0.01 {
+		t.Fatalf("sixth symbol row is clipped: %v", cell)
+	}
 	if err := tt.Click("图标 leaf"); err != nil {
 		t.Fatal(err)
 	}

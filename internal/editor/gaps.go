@@ -3,9 +3,9 @@ package editor
 import (
 	"sort"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // Before any non-blank leading block, between any two adjacent non-blank

@@ -13,8 +13,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestBoardAIGeneratedGalleryGrowsWithoutMovingViewportAndUndoRestoresSize(t *testing.T) {

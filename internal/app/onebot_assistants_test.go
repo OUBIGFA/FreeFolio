@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 func TestOneBotAssistantSelectionReachesRequest(t *testing.T) {

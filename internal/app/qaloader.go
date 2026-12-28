@@ -9,7 +9,7 @@ package app
 import (
 	"math"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // qaLoaderStyle selects one of the three ported minimalist vector loaders.

@@ -3,8 +3,8 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func newAppWindow(opts mygo.WindowOptions, view func(*ui.Context)) *mygo.Window {

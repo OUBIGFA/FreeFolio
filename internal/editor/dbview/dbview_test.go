@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 func buildTestStore(t *testing.T) *database.Store {
@@ -387,6 +387,8 @@ func TestBeuiTableSortSelectHandlesAndInsert(t *testing.T) {
 		t.Fatalf("expected sort cleared on 3rd click, got %#v", v)
 	}
 
+	// Wait for the reordered rows to finish moving before targeting a checkbox.
+	tt.Advance(time.Second)
 	// 2. Row checkbox & Select-All indeterminate/checked meta updates.
 	planRec := st.RecordByPath("产品路线图/plan.md")
 	if planRec == nil {

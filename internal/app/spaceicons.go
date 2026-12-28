@@ -6,10 +6,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 // The space icon picker follows Arc's as Cra (MIT) measured it: a 272-wide
@@ -314,7 +314,7 @@ func symbolGrid(c *ui.Context, f *spaceForm) {
 		return
 	}
 	ui.Scroll(c.Key("symbol-scroll")).Grow(1).MinHeight(0).Margin(12, 0, 0, 0).PaddingEnd(scrollbarGutter).Children(func() {
-		ui.Grid(c.Key("symbols")).Columns(6).Gap(12).AlignSelf(ui.Center).Label(i18n.T("图标列表")).FocusGroup(ui.Horizontal).Children(func() {
+		ui.Grid(c.Key("symbols")).Columns(6).Gap(6).AlignSelf(ui.Center).Label(i18n.T("图标列表")).FocusGroup(ui.Horizontal).Children(func() {
 			for _, name := range matches {
 				on := name == f.symbol && f.image == ""
 				b := ui.Box(c.Key("symbol:"+name)).Size(pickerCell, pickerCell).Center().Cursor(ui.CursorPointer).

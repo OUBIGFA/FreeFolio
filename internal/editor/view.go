@@ -10,13 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
-	"github.com/egoist/mygo/ui"
 )
 
 type layoutPageKey struct {
@@ -1036,7 +1036,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			content.Children(func() {
 				surface = ui.Box(c.Key("writing-surface")).Width(o.Width).Height(max(height, e.viewport)).Shrink(0).
 					HandleTextInput(&e.ime).Role(ui.RoleTextField).Label(i18n.T("文档")).FocusRing(false)
-				accessTextValue(surface.Access, e.accessText)
+				surface.AccessText(e.accessText)
 				e.accessStructure(c)
 				if e.RequestFocus && !waitingForProperties {
 					e.blurStage = blurIdle
@@ -1069,7 +1069,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 					e.focused = surface.Focused()
 				}
 				px, py, geomInside := surface.PointerPosition()
-				inside := geomInside && content.Hovered()
+				inside := content.Hovered() && geomInside
 				e.pointer, e.pointerInside = ui.Point{X: px, Y: py}, inside
 				e.fileOver = -1
 				e.fileDragInside = false
@@ -1100,7 +1100,9 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 					surface.Cursor(ui.CursorResizeEW)
 				case e.codeBarDrag != "", e.blocks.marquee:
 					surface.Cursor(ui.CursorDefault)
-				case e.dragging || !inside:
+				case e.dragging:
+					surface.Cursor(ui.CursorText)
+				case !inside:
 				case !e.ReadOnly && inside && !e.inInlineMathPopover(px, py) && e.inSideMargin(px, py):
 					if cursor, ok := e.hoverCursor(c.Modifiers(), px, py); ok {
 						surface.Cursor(cursor)
@@ -1108,6 +1110,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 						surface.Cursor(ui.CursorDefault)
 					}
 				default:
+					surface.Cursor(ui.CursorText)
 					if _, ok := e.hoveredGap(); ok {
 						// A click here adds a paragraph rather than placing the caret.
 						surface.Cursor(ui.CursorPointer)
@@ -2925,10 +2928,10 @@ func (e *Editor) blockControlAt(x, y float32) (*blockHandle, bool) {
 	for i := first; i < end; i++ {
 		h := e.indexedHandle(i)
 		localY := y - e.ownerVisualDY(h.id)
-		if h.rect.X >= 0 && h.rect.Contains(x, localY) {
+		if h.rect.X >= 0 && h.rect.Contains(ui.Point{X: x, Y: localY}) {
 			return h, false
 		}
-		if plus := h.plus(); plus.X >= 0 && plus.Contains(x, localY) {
+		if plus := h.plus(); plus.X >= 0 && plus.Contains(ui.Point{X: x, Y: localY}) {
 			return h, true
 		}
 	}

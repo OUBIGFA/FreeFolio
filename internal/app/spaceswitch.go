@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 // Switching spaces pages the sidebar as Cra (MIT) pages Arc's and Dia's:

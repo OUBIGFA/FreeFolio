@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
-	"github.com/egoist/mygo/ui"
 )
 
 // Queue the actual background work so input can arrive before a render finishes,

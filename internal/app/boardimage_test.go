@@ -3,9 +3,9 @@ package app
 import (
 	"bytes"
 	"encoding/base64"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 	"image"
 	"image/color"
 	"image/png"

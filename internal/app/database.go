@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
@@ -22,7 +23,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/trashbin"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 // databaseHost is what databases need from the window: documents, trash, panes and the shared chrome.
@@ -2224,7 +2224,7 @@ func (df *databaseFeature) pickAndImportCSV(intoDoc *document) {
 			return
 		}
 		p := paths[0]
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			_, _, _ = df.importCSVFromPath(sp, dir, p, intoDoc)
 		})
 	}()
@@ -2247,7 +2247,7 @@ func (df *databaseFeature) pickAndImportNotionZIP() {
 			return
 		}
 		p := paths[0]
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			_, _ = df.importNotionFromPath(sp, dir, p)
 		})
 	}()
@@ -2270,7 +2270,7 @@ func (df *databaseFeature) pickAndImportNotionFolder() {
 			return
 		}
 		p := paths[0]
-		win.Update(func() {
+		windowUpdate(win)(func() {
 			_, _ = df.importNotionFromPath(sp, dir, p)
 		})
 	}()

@@ -9,12 +9,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
 	"github.com/OUBIGFA/FreeFolio/internal/pdf"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func pdfRGBA(c ui.Color) [4]uint8 {
@@ -1290,11 +1290,10 @@ func (e *Editor) drawEmojiSprite(vp *pdf.VectorPage, emoji string, size float32,
 	cw := max(2, int(math.Ceil(float64(w)))+2)
 	ch := max(2, int(math.Ceil(float64(h)))+2)
 	renderMatte := func(bg ui.Color) *image.RGBA {
-		return ui.Render(func(c *ui.Context) {
-			ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, rect ui.Rect) {
-				p.TextLayout(l, rect.X, rect.Y, color)
-			})
-		}, cw, ch, 2)
+		return ui.RenderDraw(cw, ch, 2, func(p *ui.Painter, rect ui.Rect) {
+			p.Fill(rect, bg, 0)
+			p.TextLayout(l, rect.X, rect.Y, color)
+		})
 	}
 	whiteImg := renderMatte(ui.RGB(255, 255, 255))
 	blackImg := renderMatte(ui.RGB(0, 0, 0))

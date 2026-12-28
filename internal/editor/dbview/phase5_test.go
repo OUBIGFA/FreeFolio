@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
-	"github.com/egoist/mygo/ui"
 )
 
 func makePhase5Tester(t *testing.T, st *database.Store) (*dbview.State, *ui.Tester, *[]string, *[]*database.Record, *[]string, *[]string) {

@@ -3,9 +3,9 @@ package editor
 import (
 	"fmt"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 // A drag previews layout without writing the document or adding undo entries.

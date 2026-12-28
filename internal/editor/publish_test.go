@@ -2,7 +2,7 @@ package editor
 
 import (
 	"errors"
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"strings"
 	"testing"
 )

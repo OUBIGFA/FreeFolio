@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
-	"github.com/egoist/mygo/ui"
 )
 
 func regionSubpixelChromaCount(img image.Image, r ui.Rect, scale float32) (chromaPixels, maxDiff int) {

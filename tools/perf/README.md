@@ -94,11 +94,10 @@ Quiet.md's `window.draw` constructs a scene; `window.present` is separate. MyGo'
 normal `ui.Tester` also software-rasterizes and settles up to 20 frames, so timing
 `Tester.Type` would not be equivalent.
 
-`go run ./tools/perf overlay <directory>` copies MyGo v0.11.1 and writes a temporary
-modfile plus Go build overlay. The adapter skips `headless.present` rasterization,
-turns off test-only label collection, dispatches one real input event, and calls
-the normal runtime's `runFrame` exactly once. Rendering, layout, text shaping,
-editor logic, shell, and undo remain unchanged. `PerfSnapshot` rasterizes outside
+`go run ./tools/perf overlay <directory>` copies the MyGo version pinned in
+`go.mod` and writes a temporary modfile and build overlay. The adapter dispatches
+one input event and runs the native tester's `frameAt` once. The tester records
+a scene and rasterizes it only on request. `PerfSnapshot` rasterizes outside
 the timers. The source patch is version-guarded and inspectable in `overlay/`.
 
 Both frame timers exclude event dispatch (reported separately), GPU presentation,

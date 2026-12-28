@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
-	"github.com/egoist/mygo/ui"
 )
 
 // Record open modes matching ViewConfig.OpenMode.

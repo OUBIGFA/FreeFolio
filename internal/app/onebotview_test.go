@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
-	"github.com/egoist/mygo/ui"
 )
 
 func TestOneBotReviewUIKeepsSelectionAfterFocusAndApplies(t *testing.T) {

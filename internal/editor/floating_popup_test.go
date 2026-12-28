@@ -3,8 +3,8 @@ package editor
 import (
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func dragTester(tt *ui.Tester, x0, y0, x1, y1 float32) {

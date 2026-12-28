@@ -8,8 +8,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
-	"github.com/egoist/mygo/ui"
 )
 
 func testColoredPNG(t *testing.T, w, h int, c color.NRGBA) []byte {

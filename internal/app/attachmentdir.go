@@ -148,7 +148,7 @@ func (a *App) chooseAttachmentsFolder(sp *space.Space) {
 		if err != nil || len(paths) == 0 {
 			return
 		}
-		win.Update(func() { a.setAttachmentsFolder(sp, paths[0]) })
+		windowUpdate(win)(func() { a.setAttachmentsFolder(sp, paths[0]) })
 	}()
 }
 
@@ -508,7 +508,7 @@ func (a *App) relinkAttachments(sp *space.Space, moves map[string]string) {
 	moves = maps.Clone(job.moves)
 	post := a.runAsync
 	if post == nil && a.win != nil {
-		post = a.win.Update
+		post = windowUpdate(a.win)
 	}
 	valid := func() bool {
 		return a.attachmentRelinks[sp.ID] == job && a.state.Get(sp.ID) == sp &&

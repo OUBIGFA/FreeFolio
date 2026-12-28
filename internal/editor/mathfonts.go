@@ -8,9 +8,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/pdf"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
-	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
 )

@@ -1,8 +1,8 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
-	"github.com/egoist/mygo/ui"
 )
 
 type appFloatingState struct {
@@ -81,7 +81,10 @@ func floatingModal(c *ui.Context, key string, open *bool, state *appFloatingStat
 	var panel ui.Element
 	dismissed := false
 	ui.Overlay(c.Key(key), func() {
-		back := ui.Box(c.Key(key + ":backdrop")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center()
+		back := ui.Box(c.Key(struct {
+			Key    string
+			Pinned bool
+		}{key, state.pinned})).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center()
 		if !state.pinned {
 			back.Modal().Background(ui.RGBA(0, 0, 0, 0.30))
 			if back.Clicked() || back.OverlayShortcut(0, ui.KeyEscape) {

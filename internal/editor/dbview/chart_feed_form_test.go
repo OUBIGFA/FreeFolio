@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
-	"github.com/egoist/mygo/ui"
 )
 
 func clickRole(t *testing.T, tt *ui.Tester, role ui.Role, name string) {

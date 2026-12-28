@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/egoist/mygo"
-	"github.com/egoist/mygo/ui"
 )
 
 func externalFile(t *testing.T, name, content string) string {

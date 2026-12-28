@@ -40,7 +40,7 @@ func prepareOverlay(root, destination string) (string, error) {
 	if err := json.Unmarshal([]byte(raw), &module); err != nil {
 		return "", err
 	}
-	if module.Version != "v0.11.1" {
+	if module.Version != "v1.0.0-beta.17.0.20261228044223-95ad679f8847" {
 		return "", fmt.Errorf("review the timing adapter for MyGo %s", module.Version)
 	}
 	moduleCopy := filepath.Join(out, "mygo")
@@ -61,7 +61,7 @@ func prepareOverlay(root, destination string) (string, error) {
 	if _, err := toolutil.Output(root, nil, "go", "mod", "edit", "-modfile", modfile, "-replace", "github.com/egoist/mygo="+moduleCopy); err != nil {
 		return "", err
 	}
-	source := filepath.Join(moduleCopy, "ui/headless.go")
+	source := filepath.Join(moduleCopy, "ui/tester.go")
 	data, err := os.ReadFile(source)
 	if err != nil {
 		return "", err
@@ -70,7 +70,7 @@ func prepareOverlay(root, destination string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	target := filepath.Join(out, "headless.go")
+	target := filepath.Join(out, "tester.go")
 	if err := os.WriteFile(target, patched, 0o644); err != nil {
 		return "", err
 	}
@@ -78,33 +78,23 @@ func prepareOverlay(root, destination string) (string, error) {
 	return out, err
 }
 func patchHeadless(source string) ([]byte, error) {
-	for _, edit := range [][2]string{
-		{"\th.img.Render(s)", "\tif !h.perfNoRaster { h.img.Render(s) }"},
-		{"type headless struct {", "type headless struct {\n\tperfNoRaster bool"},
-		{"h := &headless{w:", "h := &headless{perfNoRaster: true, w:"},
-	} {
-		if strings.Count(source, edit[0]) != 1 {
-			return nil, fmt.Errorf("unexpected MyGo adapter anchor %q", edit[0])
+	// Tester in MyGo 1.x records a scene and rasterizes only on Image.
+	for _, anchor := range []string{"func (t *Tester) frameAt(", "func (t *Tester) Image(", "func (t *Tester) SetScale("} {
+		if strings.Count(source, anchor) != 1 {
+			return nil, fmt.Errorf("unexpected MyGo tester anchor %q", anchor)
 		}
-		source = strings.Replace(source, edit[0], edit[1], 1)
 	}
 	return format.Source([]byte(source + "\n" + timingMethods))
 }
 
 // The adapter exists only in a temporary module copy, never in production builds.
-const timingMethods = `// PerfPrepare disables test-only accessibility label collection and fixes scale.
-// These methods exist only in the performance overlay, never in shipped builds.
-func (t *Tester) PerfPrepare() {
-    t.rt.collect = false
-    t.h.scale = 2
-    t.rt.changed()
-    t.settle()
-}
-
+const timingMethods = `// PerfPrepare fixes the scale for repeatable measurements.
+func (t *Tester) PerfPrepare() {t.SetScale(2)}
 // PerfOperation dispatches one event and constructs exactly one CPU scene.
 // GPU submission, rasterization and display latency are outside both timers.
 func (t *Tester) PerfOperation(action string) (step, frame time.Duration) {
     t.now = t.now.Add(10 * time.Millisecond)
+    t.h.clock = t.now
     event := platform.SurfaceEvent{}
     switch action {
     case "type":
@@ -117,7 +107,7 @@ func (t *Tester) PerfOperation(action string) (step, frame time.Duration) {
         panic("unknown performance operation")
     }
     start := time.Now()
-    t.rt.event(event)
+    t.e.event(event)
     step = time.Since(start)
     frame = t.PerfFrame()
     return
@@ -126,6 +116,7 @@ func (t *Tester) PerfOperation(action string) (step, frame time.Duration) {
 // PerfPointer measures one split-divider event and one CPU scene.
 func (t *Tester) PerfPointer(action string, x,y float32) (step,frame time.Duration) {
     t.now=t.now.Add(16*time.Millisecond)
+    t.h.clock = t.now
     ev:=platform.SurfaceEvent{X:float64(x),Y:float64(y)}
     switch action {
     case "press": ev.Kind=platform.PointerDown;ev.Clicks=1
@@ -134,7 +125,7 @@ func (t *Tester) PerfPointer(action string, x,y float32) (step,frame time.Durati
     default: panic("unknown pointer operation")
     }
     start:=time.Now()
-    t.rt.event(ev)
+    t.pev(ev)
     step=time.Since(start)
     frame=t.PerfFrame()
     return
@@ -143,16 +134,10 @@ func (t *Tester) PerfPointer(action string, x,y float32) (step,frame time.Durati
 // PerfFrame constructs one frame without the Tester's multi-frame settling.
 func (t *Tester) PerfFrame() time.Duration {
     start := time.Now()
-    t.h.requested.Store(false)
-    t.h.invalidated.Store(false)
-    t.runLater()
-    t.rt.runFrame()
+    t.frameAt(t.now)
     return time.Since(start)
 }
 
 // PerfSnapshot rasterizes the last scene outside the timing region.
-func (t *Tester) PerfSnapshot() *image.RGBA {
-    t.h.img.Render(t.h.last)
-    return t.h.image()
-}
+func (t *Tester) PerfSnapshot() *image.RGBA { return t.Image() }
 `

@@ -3,7 +3,7 @@ package editor
 import (
 	"strings"
 
-	"github.com/egoist/mygo/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
 type lexLang uint8

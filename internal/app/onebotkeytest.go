@@ -184,7 +184,7 @@ func (ob *qaState) testAIKeys(keys ...string) {
 		}
 		go func() {
 			took, mode, err := run()
-			ob.host.window().Update(func() { done(took, mode, err) })
+			windowUpdate(ob.host.window())(func() { done(took, mode, err) })
 		}()
 	}
 }

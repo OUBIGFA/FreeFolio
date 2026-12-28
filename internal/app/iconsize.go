@@ -28,6 +28,9 @@ var (
 // iconPNG returns the logo as a PNG of size×size pixels, or the original
 // logo should rendering fail. Renderings are kept by size.
 func iconPNG(size int) []byte {
+	if data := resources.IconPNG(size); data != nil {
+		return data
+	}
 	iconCache.Lock()
 	defer iconCache.Unlock()
 	if data, ok := iconCache.sizes[size]; ok {
