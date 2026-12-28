@@ -268,12 +268,6 @@ func listDivider(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.05), white.Alpha(0.06))
 }
 
-// pinnedFill tints the note list's pinned rows, a step fainter than the
-// selection's accent fill so a selected pinned row still stands out.
-func pinnedFill(t *ui.Theme) ui.Color {
-	return pick(t, t.Accent.Alpha(0.045), t.Accent.Alpha(0.07))
-}
-
 // pinnedDivider parts the pinned rows from the others: a full line, firmer
 // than the hairline between ordinary rows.
 func pinnedDivider(t *ui.Theme) ui.Color {

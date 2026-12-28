@@ -922,7 +922,7 @@ func TestNavigationNoteListNoRowTooltip(t *testing.T) {
 }
 
 // When the note list overflows, its vertical scrollbar must sit in the right
-// margin without overlapping row content or pinned/selected/hovered fills.
+// margin without overlapping row content or selection and hover fills.
 func TestNavigationNoteListScrollbarClearsRowsAndFills(t *testing.T) {
 	snapDir := os.Getenv("FREEFOLIO_SNAPSHOT")
 	for _, dark := range []bool{false, true} {
@@ -1021,9 +1021,7 @@ func TestNavigationNoteListScrollbarClearsRowsAndFills(t *testing.T) {
 	}
 }
 
-// Pinned group outer corners must use controlRadius (8px), matching the row
-// selection and hover fill so neither background overflows the other's corners.
-func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {
+func TestNavigationPinnedRowsOnlyHighlightOnInteraction(t *testing.T) {
 	snapDir := os.Getenv("FREEFOLIO_PINNED_SNAPSHOT")
 	for _, compact := range []bool{false, true} {
 		for _, dark := range []bool{false, true} {
@@ -1050,6 +1048,9 @@ func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {
 					tt.SetSize(1600, 850)
 					tt.SetDark(dark)
 					a.prefs.NoteListCompact = compact
+					if pinCount == 1 {
+						a.prefs.NoteListWidth = noteListMinWidth
+					}
 					a.open("NormalC.md")
 					settle(tt)
 
@@ -1057,41 +1058,20 @@ func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {
 					if !okA {
 						t.Fatal("PinA.md row not found")
 					}
-					var pinB ui.Rect
+					lastPin := pinA
 					if pinCount == 2 {
 						var okB bool
-						pinB, okB = tt.Find("打开笔记 PinB.md")
+						lastPin, okB = tt.Find("打开笔记 PinB.md")
 						if !okB {
 							t.Fatal("PinB.md row not found")
 						}
 					}
 
-					// Sample list panel background just to the left of the row.
 					img := tt.Image()
-					bg := img.RGBAAt(int(pinA.X)-4, int(pinA.Y+pinA.H/2))
-
-					// Even before selecting PinA, the pinned group's outer corners
-					// must follow 8px controlRadius: (x+4, y+4) is inside an 8px arc
-					// (dist=sqrt(32)<8) so it must be tinted, while outside an 8px arc
-					// (x+1, y+1) must stay background.
-					if got := img.RGBAAt(int(pinA.X)+1, int(pinA.Y)+1); got != bg {
-						t.Fatalf("unselected pinned top-left outer corner (%d,%d) = %+v, want list bg %+v", int(pinA.X)+1, int(pinA.Y)+1, got, bg)
-					}
-					if got := img.RGBAAt(int(pinA.X)+4, int(pinA.Y)+4); got == bg {
-						t.Fatalf("unselected pinned top-left (x+4,y+4) = bg %+v; pinned group radius > 8px", bg)
-					}
-
-					// Now select first pinned note (and hover last pinned when pinCount==2).
-					a.open("PinA.md")
-					if pinCount == 2 {
-						tt.Move(pinB.X+pinB.W/2, pinB.Y+pinB.H/2)
-					} else {
-						tt.Move(pinA.X+pinA.W/2, pinA.Y+pinA.H/2)
-					}
-					settle(tt)
-
-					img = tt.Image()
-					if snapDir != "" && pinCount == 2 {
+					snapshot := func(state string) {
+						if snapDir == "" {
+							return
+						}
 						if err := os.MkdirAll(snapDir, 0o755); err != nil {
 							t.Fatal(err)
 						}
@@ -1099,23 +1079,27 @@ func TestNavigationPinnedRowCornerRadiusMatchesSelection(t *testing.T) {
 							max(0, int(pinA.X)-16),
 							max(0, int(pinA.Y)-16),
 							min(img.Bounds().Max.X, int(pinA.X+pinA.W)+16),
-							min(img.Bounds().Max.Y, int(pinB.Y+pinB.H)+60),
+							min(img.Bounds().Max.Y, int(lastPin.Y+lastPin.H)+60),
 						)
-						f, err := os.Create(filepath.Join(snapDir, fmt.Sprintf("pinned-compact_%t-dark_%t.png", compact, dark)))
-						if err != nil {
-							t.Fatal(err)
+						file := fmt.Sprintf("pinned-%s-%d-compact_%t-dark_%t.png", state, pinCount, compact, dark)
+						writePNG(t, filepath.Join(snapDir, file), img.SubImage(crop))
+					}
+					snapshot("idle")
+
+					// Check the empty padding through every pinned row and the gap between them.
+					bg := img.RGBAAt(int(pinA.X)-4, int(pinA.Y+pinA.H/2))
+					x := int(pinA.X) + 6
+					for y := int(pinA.Y); y < int(lastPin.Y+lastPin.H); y++ {
+						if got := img.RGBAAt(x, y); got != bg {
+							t.Fatalf("idle pinned list at (%d,%d) = %+v, want list background %+v", x, y, got, bg)
 						}
-						if err := png.Encode(f, img.SubImage(crop)); err != nil {
-							f.Close()
-							t.Fatal(err)
-						}
-						f.Close()
 					}
 
-					lastPin := pinA
-					if pinCount == 2 {
-						lastPin = pinB
-					}
+					a.open("PinA.md")
+					tt.Move(lastPin.X+lastPin.W/2, lastPin.Y+lastPin.H/2)
+					settle(tt)
+					img = tt.Image()
+					snapshot("active")
 					// Top corners of selected PinA: (x+1, y+1) and (x+w-2, y+1) must be bg;
 					// (x+4, y+4) and (x+w-5, y+4) must be filled (not bg).
 					for _, pt := range [][2]int{

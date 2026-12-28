@@ -806,27 +806,14 @@ func (p *navigationPanel) view(c *ui.Context) {
 			selected := p.host.navigationCurrent() == item.Path || p.picked[item.Path]
 			sp := p.host.navigationSpace()
 			pinned := sp != nil && sp.IsPinned(item.Path)
-			pinnedAt := func(i int) bool { return sp != nil && i >= 0 && i < len(p.items) && sp.IsPinned(p.items[i].Path) }
-			// Pinned notes come first and share one tinted block, rounded only
-			// at its ends, so they read as a group rather than as many cards;
-			// a firmer line with more room below starts the other notes.
-			if row.Index > 0 && !pinned && pinnedAt(row.Index-1) {
+			// Leave more room around the line separating pinned and ordinary notes.
+			afterPins := row.Index > 0 && !pinned && sp != nil && sp.IsPinned(p.items[row.Index-1].Path)
+			if afterPins {
 				ui.Box(c.Key("pinned-divider")).Height(1).Margin(10, 4, 9, 4).Background(pinnedDivider(t))
 			}
-			group := ui.Column(c.Key("row-group"))
-			if pinned {
-				top, bottom := float32(0), float32(0)
-				if !pinnedAt(row.Index - 1) {
-					top = panelRadius
-				}
-				if !pinnedAt(row.Index + 1) {
-					bottom = panelRadius
-				}
-				group.Background(pinnedFill(t)).Radius(top, top, bottom, bottom)
-			}
-			group.Children(func() {
+			ui.Column(c.Key("row-group")).Children(func() {
 				var divider ui.Element
-				if row.Index > 0 && (pinned || sp == nil || !sp.IsPinned(p.items[row.Index-1].Path)) {
+				if row.Index > 0 && !afterPins {
 					divider = ui.Box(c.Key("divider")).Height(1).Margin(4, 12, 3, 12)
 				}
 				// The row above is filled when picked, or when hovered as it was
@@ -862,7 +849,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 							}
 							// Use the live pin state so the marker follows pin/unpin immediately.
 							if !renaming {
-								if sp := p.host.navigationSpace(); sp != nil && sp.IsPinned(item.Path) {
+								if pinned {
 									ui.Icon(c.Key("pinned"), iconPin).FontSize(14).TextColor(t.TextMuted).Shrink(0).Label(i18n.T("置顶")).Tooltip(i18n.T("置顶"))
 								}
 								date := item.Modified
