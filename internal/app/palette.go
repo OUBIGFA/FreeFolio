@@ -709,10 +709,8 @@ func (a *App) actions() []action {
 	return out
 }
 
-// results filters and ranks the actions by the query. With no query, the
-// documents last shown come first, then commands. With one, names match
-// fuzzily, active space first among equals, and below them come the
-// documents whose text holds the query.
+// results lists recent documents and commands when the query is empty.
+// Document searches group title and body matches by space, active space first.
 func (a *App) results() []action {
 	q := a.palette.query
 	if a.palette.bookmarks {
@@ -895,9 +893,9 @@ func (a *App) computeResults() []action {
 	return a.filterSearchResults(out)
 }
 
-// groupSearchResults keeps the best match's group first and preserves ranking
-// inside each folder. Commands and tag suggestions follow the document groups.
-func groupSearchResults(results []action) []action {
+// groupSearchResults puts the active space first, keeping the other spaces
+// and folders in first-match order. Commands and tag suggestions follow.
+func groupSearchResults(results []action, activeSpace string) []action {
 	type folders struct {
 		order []string
 		items map[string][]action
@@ -914,7 +912,11 @@ func groupSearchResults(results []action) []action {
 		if f == nil {
 			f = &folders{items: map[string][]action{}}
 			spaces[act.doc.space] = f
-			order = append(order, act.doc.space)
+			if act.doc.space == activeSpace {
+				order = slices.Insert(order, 0, act.doc.space)
+			} else {
+				order = append(order, act.doc.space)
+			}
 		}
 		dir := path.Dir(act.doc.rel)
 		if _, ok := f.items[dir]; !ok {

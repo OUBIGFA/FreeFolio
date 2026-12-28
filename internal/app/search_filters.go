@@ -47,7 +47,7 @@ func (a *App) filterSearchResults(items []action) []action {
 			return ix.Modified(y.doc.space, y.doc.rel).Compare(ix.Modified(x.doc.space, x.doc.rel))
 		})
 	}
-	return groupSearchResults(filtered)
+	return groupSearchResults(filtered, a.state.Active)
 }
 
 func (a *App) searchFiltersView(c *ui.Context) {

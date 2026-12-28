@@ -3,11 +3,48 @@ package app
 import (
 	"fmt"
 	"path"
+	"slices"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 )
+
+func TestSearchRanksActiveSpaceBeforeStrongerMatches(t *testing.T) {
+	a, tt := newTestApp(t)
+	active := a.state.ActiveSpace().ID
+	writeElsewhere(t, a, "Journal/Ideas.md", "蓝港计划")
+	writeElsewhere(t, a, "Notes/Plan.md", "蓝港计划")
+	exact := addSpace(t, a, "Work", map[string]string{"蓝港计划.md": "蓝港计划"})
+	partial := addSpace(t, a, "Archive", map[string]string{"旧版蓝港计划.md": "旧稿"})
+
+	typeQuery(a, tt, "蓝港计划")
+	var spaces []string
+	for _, act := range a.results() {
+		spaces = append(spaces, act.doc.space)
+	}
+	if want := []string{active, active, exact, partial}; !slices.Equal(spaces, want) {
+		t.Fatalf("space order = %v, want %v, results = %v", spaces, want, kinds(a.results()))
+	}
+	a.palette.matchField = "body"
+	a.palette.recentFirst = true
+	if got := a.results(); len(got) != 3 || got[0].doc.space != active || got[1].doc.space != active || got[2].doc.space != exact {
+		t.Fatalf("body matches by modification time = %v", kinds(got))
+	}
+	a.palette.matchField = ""
+	a.palette.recentFirst = false
+	first := a.results()[0].doc
+	tt.Key(0, ui.KeyEnter)
+	if a.state.ActiveSpace().ID != active || a.doc == nil || a.doc.rel != first.rel {
+		t.Fatalf("Enter did not open the first match in the active space: %v", first)
+	}
+
+	a.switchSpace(partial)
+	typeQuery(a, tt, "蓝港计划")
+	if got := a.results(); len(got) != 4 || got[0].doc.space != partial {
+		t.Fatalf("new active space did not move first: %v", kinds(got))
+	}
+}
 
 func TestSearchGroupsBySpaceAndFolder(t *testing.T) {
 	a, tt := newTestApp(t)
