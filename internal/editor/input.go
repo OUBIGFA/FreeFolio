@@ -436,20 +436,20 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		// Escape with nothing open selects the caret's block, as Notion's.
 		return true
 	}
-	// TextInput supplies the space (or an IME commit). Consume its key here
-	// so MyGo does not also interpret Space/Shift+Space as page scrolling;
-	// in read-only mode, page the viewport instead of refusing a space edit.
+	// MyGo leaves Space to a focused TextInputClient. Taking the key here
+	// suppresses its character on Windows, including Markdown list prefixes.
 	if key == ui.KeySpace && mods & ^ui.Shift == 0 {
-		if e.ReadOnly {
-			dy := max(e.viewport-40, e.viewport/2)
-			if mods == ui.Shift {
-				dy = -dy
-			}
-			e.scrollGlide = scrollGlideState{}
-			e.outlineState.jump = outlineJump{}
-			e.Scroll.Y = min(e.outlineState.scrollMax, max(0, e.Scroll.Y+dy))
-			e.readOnlySpace = true
+		if !e.ReadOnly {
+			return false
 		}
+		dy := max(e.viewport-40, e.viewport/2)
+		if mods == ui.Shift {
+			dy = -dy
+		}
+		e.scrollGlide = scrollGlideState{}
+		e.outlineState.jump = outlineJump{}
+		e.Scroll.Y = min(e.outlineState.scrollMax, max(0, e.Scroll.Y+dy))
+		e.readOnlySpace = true
 		return true
 	}
 	if _, composing := e.MarkedRange(); composing {

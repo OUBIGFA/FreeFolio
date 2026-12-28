@@ -48,6 +48,34 @@ func TestSpaceInputKeepsViewport(t *testing.T) {
 	}
 }
 
+func TestSpaceAfterDashReachesTextInput(t *testing.T) {
+	for _, tc := range []struct {
+		name, initial, kind, want string
+		mods                      ui.Modifiers
+	}{
+		{"list", "", "bullet", "item", 0},
+		{"prose", "text", "paragraph", "text- item", 0},
+		{"shift", "text", "paragraph", "text- item", ui.Shift},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, tt := newTester(tc.initial)
+			focus(e, tt)
+			e.SetSelection(e.Len(), e.Len())
+			tt.TypeKey(0, ui.KeyMinus, "-")
+			// Windows drops the character of a handled key. TypeKey alone
+			// always supplies its text, even if the editor consumed the key.
+			if e.input(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeySpace, Mods: tc.mods, Time: tt.Now()}, nil, nil, nil) {
+				t.Fatal("editable surface swallowed the space key")
+			}
+			tt.Type(" ")
+			tt.Type("item")
+			if got := e.Doc.Blocks[0]; got.Kind != tc.kind || got.Text() != tc.want {
+				t.Fatalf("after typing: %s %q, want %s %q", got.Kind, got.Text(), tc.kind, tc.want)
+			}
+		})
+	}
+}
+
 func TestReadOnlySpaceStillPages(t *testing.T) {
 	e, tt := selectionScrollTester(false)
 	e.ReadOnly = true
