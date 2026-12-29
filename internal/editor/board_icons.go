@@ -50,14 +50,15 @@ func boardScaledIcon(c *ui.Context, icon *ui.SVG, size float32, color ui.Color, 
 }
 
 func boardIconButton(c *ui.Context, key, name, label string, active bool) ui.Element {
-	t := c.Theme()
+	st := boardChromeFor(c.Theme())
 	b := ui.ButtonBase(c.Key(key)).Size(boardToolSize, boardToolSize).Center().Radius(6).Focusable().Label(label).Tooltip(label)
-	ink := t.Text
+	ink := st.muted
 	if active {
-		b.Background(t.Accent.Alpha(.14))
-		ink = t.Accent
+		b.Background(st.activeBg)
+		ink = st.activeInk
 	} else if b.Hovered() || b.FocusVisible() {
-		b.Background(t.SurfaceHover)
+		b.Background(st.hover)
+		ink = st.text
 	}
 	b.Children(func() {
 		if icon := boardIcon(name); icon != nil {

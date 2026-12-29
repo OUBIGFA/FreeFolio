@@ -291,11 +291,11 @@ func TestNavigationResizerFeedback(t *testing.T) {
 					t.Fatalf("missing %s", label)
 				}
 				position, middle := bounds.X, bounds.Y+bounds.H/2
-				inside := position + 1
+				inside := position + workspaceGutter
 				delta := float32(-32)
 				if left {
 					position, delta = bounds.X+bounds.W-1, 32
-					inside = position - 1
+					inside = position - workspaceGutter
 				}
 				before := width()
 				img := tester.Image()

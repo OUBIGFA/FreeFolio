@@ -156,3 +156,43 @@ func TestWorkspacePolishSnapshot(t *testing.T) {
 		i18n.SetLanguage("zh-Hans")
 	}
 }
+
+// Use the production pages so long English controls and the compact selector
+// are exercised together with the same scrolling and title-bar constraints.
+func TestSettingsPagesSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to review every settings page")
+	for _, tc := range []struct {
+		name, lang string
+		w, h       int
+		dark       bool
+	}{
+		{"desktop", "zh-Hans", 1280, 800, false},
+		{"compact", "en", 640, 420, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+			a, tt := newTestApp(t)
+			a.prefs.Language = tc.lang
+			a.applyLanguage()
+			tt.SetTitleBar(windowsTitleBar)
+			tt.SetSize(tc.w, tc.h)
+			tt.SetDark(tc.dark)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			for _, tab := range settingsTabs() {
+				a.openSettings(tab.id)
+				settle(tt)
+				if tc.w < 720 {
+					if _, ok := tt.Find(i18n.T("选择设置页面")); !ok {
+						t.Fatalf("%s: page selector missing", tab.id)
+					}
+				} else {
+					item, ok := tt.AccessByRole(ui.RoleTab, tab.label)
+					if !ok || item.Bounds.X < 8 || item.Bounds.X+item.Bounds.W > 212-12 || item.Bounds.H < 28 {
+						t.Errorf("%s: selected navigation row is outside the rail: %+v", tab.id, item.Bounds)
+					}
+				}
+				savePNG(t, filepath.Join(dir, "page-"+tc.name+"-"+tab.id+".png"), tt)
+			}
+		})
+	}
+}

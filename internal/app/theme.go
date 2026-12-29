@@ -14,9 +14,10 @@ import (
 // space's look; nothing else in the package names a color.
 
 const (
-	controlRadius = 6
-	panelRadius   = 8
-	dialogRadius  = 10
+	workspaceGutter = 3
+	controlRadius   = 6
+	panelRadius     = 8
+	dialogRadius    = 10
 	// workspaceCardRadius keeps the editor and OneBot surfaces flush with
 	// their pane dividers instead of rounding or insetting their shared edge.
 	workspaceCardRadius = 0
@@ -82,9 +83,9 @@ func editorCardBorder(t *ui.Theme) ui.Color {
 	return pick(t, black.Alpha(0.08), white.Alpha(0.08))
 }
 
-// Match MyGo's border width even when a DIP spans a fractional device pixel.
+// Snap the shared gutter once, including at fractional display scales.
 func dividerWidth(p *ui.Painter) float32 {
-	return max(1, float32(math.Round(float64(p.Scale())))) / p.Scale()
+	return max(1, float32(math.Round(float64(workspaceGutter*p.Scale())))) / p.Scale()
 }
 
 func drawPaneDivider(pane ui.Element, ink ui.Color, onLeft bool) {
@@ -98,38 +99,7 @@ func drawPaneDivider(pane ui.Element, ink ui.Color, onLeft bool) {
 	})
 }
 
-type sharedEdges struct{ left, right, bottom bool }
-
-func workspaceSides(docked, onLeft bool) sharedEdges {
-	return sharedEdges{left: docked && onLeft, right: docked && !onLeft}
-}
-
-// Keep the outer window inset, with no gutter between neighboring panels.
-func (e sharedEdges) insets() (left, right float32) {
-	if !e.left {
-		left = 8
-	}
-	if !e.right {
-		right = 8
-	}
-	return
-}
-
 type workspaceBorder struct{ top, right, bottom, left ui.Color }
-
-func (e sharedEdges) border(ink ui.Color) workspaceBorder {
-	b := workspaceBorder{top: ink}
-	if !e.left {
-		b.left = ink
-	}
-	if !e.right {
-		b.right = ink
-	}
-	if !e.bottom {
-		b.bottom = ink
-	}
-	return b
-}
 
 // DrawOver runs outside the element's child clip. Paint only owned edges
 // inside the box, with the corners belonging to the horizontal strokes.
@@ -155,23 +125,21 @@ func (b workspaceBorder) paint(p *ui.Painter, r ui.Rect) {
 	}
 }
 
-// neutralTheme is MyGo's light or dark theme with its zinc tints taken out:
-// pure grays, primary ink #181818 and secondary ink #6A6A6A on light, and
-// the same contrast turned over on dark.
+// A neutral shell keeps the document and the current space accent distinct.
 func neutralTheme(dark bool) *ui.Theme {
 	if dark {
 		t := ui.DarkTheme()
-		t.Background, t.Surface = ui.Hex("#161616"), chrome.Surface(true)
-		t.SurfaceHover, t.SurfacePressed = ui.Hex("#2E2E2E"), ui.Hex("#383838")
-		t.Border = ui.Hex("#3A3A3A")
-		t.Text, t.TextMuted = ui.Hex("#EDEDED"), ui.Hex("#A0A0A0")
+		t.Background, t.Surface = ui.Hex("#161618"), chrome.Surface(true)
+		t.SurfaceHover, t.SurfacePressed = ui.Hex("#2D2D31"), ui.Hex("#38383D")
+		t.Border = ui.Hex("#38383E")
+		t.Text, t.TextMuted = ui.Hex("#F2F2F3"), ui.Hex("#A5A5AE")
 		return t
 	}
 	t := ui.LightTheme()
-	t.Background, t.Surface = ui.Hex("#F5F5F5"), chrome.Surface(false)
-	t.SurfaceHover, t.SurfacePressed = ui.Hex("#EBEBEB"), ui.Hex("#E0E0E0")
-	t.Border = ui.Hex("#D6D6D6")
-	t.Text, t.TextMuted = ui.Hex("#181818"), ui.Hex("#6A6A6A")
+	t.Background, t.Surface = ui.Hex("#F2F2F5"), chrome.Surface(false)
+	t.SurfaceHover, t.SurfacePressed = ui.Hex("#E7E7EC"), ui.Hex("#DBDBE2")
+	t.Border = ui.Hex("#DCDCE3")
+	t.Text, t.TextMuted = ui.Hex("#141418"), ui.Hex("#666671")
 	return t
 }
 
@@ -190,17 +158,17 @@ func splitDropColors(t *ui.Theme) (ui.Color, ui.Color) {
 // (newmodal.go): an opaque neutral sheet, neutral ink, the accent only on
 // the default kind's icon and the chip naming where it creates.
 type quickModalPalette struct {
-	backdrop, surface, outerBorder          ui.Color
-	text, muted, rowActive                  ui.Color
-	accent, chipBg, chipMarkBg, chipMarkInk ui.Color
+	backdrop, surface, outerBorder ui.Color
+	text, muted, rowActive         ui.Color
+	accent, chipBg, chipMarkInk    ui.Color
 }
 
 func quickModalColors(dark bool, accent ui.Color) quickModalPalette {
 	t := neutralTheme(dark)
 	pal := quickModalPalette{
 		backdrop: black.Alpha(0.12), surface: t.Surface, outerBorder: t.Border,
-		text: t.Text, muted: t.TextMuted, rowActive: t.SurfaceHover,
-		accent: accent, chipBg: t.SurfaceHover, chipMarkBg: t.SurfacePressed, chipMarkInk: t.Text,
+		text: t.Text, muted: t.TextMuted, rowActive: pick(t, accent.Alpha(.10), accent.Alpha(.16)),
+		accent: accent, chipBg: accent.Alpha(0.10), chipMarkInk: t.Text,
 	}
 	if dark {
 		pal.backdrop = black.Alpha(0.36)
@@ -220,9 +188,9 @@ func spaceTheme(base *ui.Theme, l spaceLook) *ui.Theme {
 	t.Background = l.opaqueTop()
 	acc := l.accent
 	t.Accent = acc
-	t.AccentText = white
-	t.AccentHover = acc.Mix(black, 0.1)
-	t.AccentPressed = acc.Mix(black, 0.2)
+	t.AccentText = pick(&t, white, ui.Hex("#0B0B0C"))
+	t.AccentHover = acc.Mix(pick(&t, black, white), 0.1)
+	t.AccentPressed = acc.Mix(pick(&t, black, white), 0.2)
 	t.Focus = acc.Alpha(0.55)
 	t.Selection = acc.Alpha(0.28)
 	t.Radius = controlRadius
@@ -358,18 +326,18 @@ func chromeFill(dark bool) ui.Color { return neutralTheme(dark).Background }
 // and settings rail, stepped subtly darker than the note list and paper so
 // workspace columns separate by tone without heavy borders (docs/ui-design.md).
 func sidebarSurface(t *ui.Theme) ui.Color {
-	return pick(t, ui.Hex("#EFEFEF"), ui.Hex("#161616"))
+	return pick(t, ui.Hex("#F0F0F3"), ui.Hex("#0F0F11"))
 }
 
 // noteListSurface is the intermediate neutral surface for the note list column,
 // stepped cleanly between sidebarSurface and the writing paper.
 func noteListSurface(t *ui.Theme) ui.Color {
-	return pick(t, ui.Hex("#F7F7F7"), ui.Hex("#1B1B1B"))
+	return pick(t, ui.Hex("#F7F7F9"), ui.Hex("#161618"))
 }
 
-// paneDivider is the 1px low-contrast hairline between adjacent workspace panes.
+// Opaque gutters keep identical color at crossings and over dissimilar panels.
 func paneDivider(t *ui.Theme) ui.Color {
-	return pick(t, black.Alpha(0.075), white.Alpha(0.08))
+	return pick(t, ui.Hex("#E5E5EA"), ui.Hex("#060607"))
 }
 
 // spaceAccent turns a space's color into an accent that reads on the
@@ -421,10 +389,7 @@ func lookOf(t space.Theme, systemDark bool) spaceLook {
 	l.stops = []ui.Color{fill, fill}
 	l.text, l.muted = native.Text, native.TextMuted
 	if !systemDark {
-		// #6A6A6A keeps 4.5:1 on white surfaces but not on the gray chrome
-		// under a selected row's accent tint, so the chrome's secondary ink
-		// is a step darker there.
-		l.muted = ui.Hex("#666666")
+		l.muted = ui.Hex("#60606B")
 	}
 	l.accent = spaceAccent(space.ThemeOf(&space.Space{Theme: &t}).Colors[0], systemDark)
 	return l
@@ -522,9 +487,13 @@ func scaleAlpha(c ui.Color, f float32) ui.Color {
 	return c.Alpha(float32(c.A) / 255 * min(max(f, 0), 1))
 }
 
-// field is the fill of the address field.
+func settingsRule(t *ui.Theme) ui.Color {
+	return pick(t, ui.Hex("#E6E6EB"), ui.Hex("#333338"))
+}
+
+// field is the opaque fill for search and composition.
 func field(t *ui.Theme) ui.Color {
-	return pick(t, white.Alpha(0.45), white.Alpha(0.08))
+	return pick(t, white, ui.Hex("#2A2A30"))
 }
 
 // documentTheme is the writing surface: white paper, or, while the system
@@ -810,7 +779,7 @@ func tourColors(l spaceLook) tourLook {
 		chrome: nt.Background, sidebar: sidebarSurface(nt),
 		noteList: noteListSurface(nt), surface: chrome.Surface(l.Dark),
 		divider: paneDivider(nt), border: nt.Border,
-		cardBorder: editorCardBorder(nt),
+		cardBorder: paneDivider(nt),
 		paper:      doc.Background, paperInk: doc.Text,
 		accent: acc, alt: turned(140), alt2: turned(-95),
 	}
@@ -921,7 +890,7 @@ func (b workspaceBorder) dividerGrip(c *ui.Context, handle ui.Element, horizonta
 		// Stop at the inside of the frame, including T-junctions.
 		w := dividerWidth(p)
 		if horizontal {
-			r.Y += r.H / 2
+			r.Y += (r.H - w) / 2
 			r.H = w
 			if b.left.A > 0 {
 				r.X += w
@@ -931,7 +900,7 @@ func (b workspaceBorder) dividerGrip(c *ui.Context, handle ui.Element, horizonta
 				r.W -= w
 			}
 		} else {
-			r.X += r.W / 2
+			r.X += (r.W - w) / 2
 			r.W = w
 			if b.top.A > 0 {
 				r.Y += w

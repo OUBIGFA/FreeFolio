@@ -11,27 +11,30 @@ description: Quiet, neutral desktop writing and knowledge-workspace design syste
 FreeFolio 是一套克制、安静的中性桌面写作工作台与纸面系统，基于纯 Go 与 MyGo 构建。界面约 90% 的面积使用中性灰阶与纸面底色，让用户的笔记、白板和知识内容始终处于视觉前景；层级依靠色调层次和留白建立，不靠边框、阴影或装饰。
 
 - **适用范围**：`internal/app`、`cmd/freefolio`、编辑器（`internal/editor`，含白板与 AI 节点）、数据库视图（`internal/editor/dbview`）和思维导图（`internal/mindmap`）。
-- **纸面与语义色**：纸面主题（`documentTheme`、`pageStyle`）的灰阶和文字颜色与界面一致；文字颜色、高亮、标注块、单元格底色等文档语义色属于用户内容，保留各自色相，深色纸面另有一套对应值。
+- **纸面与语义色**：纸面主题（`documentTheme`、`pageStyle`）独立保留阅读用灰阶与文字颜色；文字颜色、高亮、标注块、单元格底色等文档语义色属于用户内容，保留各自色相，深色纸面另有一套对应值。
 - **代码基准与核查**：所有界面令牌集中在 `internal/app/theme.go`，界面代码不直接写颜色值；需要新颜色时先在 `theme.go` 添加令牌。通用原则来自 `visual-design` 技能，冲突时以本文件与 `AGENTS.md` 为准；增量核查记录在 [界面核查记录](../references/ui-review.md)。
 
 ## Colors
 
-界面采用去除了冷蓝偏色的纯中性灰阶，仅以当前空间颜色作为单一强调色。系统根据当前空间色经 `spaceAccent` 在 OKLCH 空间统一明度（浅色 `L=0.46`、深色 `L=0.66`；接近灰阶时回退为 `{colors.primary}`），保证所有空间在浅色与深色窗口底色上都满足可读对比度。
+工作区采用略带冷色的中性灰阶。文件树、笔记列表和正文依次提亮。界面强调色取自当前空间，文档保留原纸色和内容配色。系统根据当前空间色经 `spaceAccent` 在 OKLCH 空间统一明度（浅色 `L=0.46`、深色 `L=0.66`；接近灰阶时回退为 `{colors.primary}`），保证所有空间在浅色与深色窗口底色上都满足可读对比度。
 
 ```yaml
 colors:
   primary: "#2563EB"
   light:
-    background: "#F5F5F5"
-    sidebar-surface: "#EFEFEF"
-    note-list-surface: "#F7F7F7"
+    background: "#F2F2F5"
+    sidebar-surface: "#F0F0F3"
+    note-list-surface: "#F7F7F9"
+    panel: "#FFFFFF"
+    well: "#F4F4F6"
+    settings-rule: "#E6E6EB"
     surface: "#FFFFFF"
-    surface-hover: "#EBEBEB"
-    surface-pressed: "#E0E0E0"
-    border: "#D6D6D6"
-    text: "#181818"
-    text-muted: "#6A6A6A"
-    chrome-text-muted: "#666666"
+    surface-hover: "#E7E7EC"
+    surface-pressed: "#DBDBE2"
+    border: "#DCDCE3"
+    text: "#141418"
+    text-muted: "#666671"
+    chrome-text-muted: "#60606B"
     paper: "#FFFFFF"
     primary: "#2563EB"
     on-primary: "#FFFFFF"
@@ -39,17 +42,21 @@ colors:
     warning: "#D97706"
     success: "#16A34A"
   dark:
-    background: "#161616"
-    sidebar-surface: "#161616"
-    note-list-surface: "#1B1B1B"
-    surface: "#232323"
-    surface-hover: "#2E2E2E"
-    surface-pressed: "#383838"
-    border: "#3A3A3A"
-    text: "#EDEDED"
-    text-muted: "#A0A0A0"
+    background: "#161618"
+    sidebar-surface: "#0F0F11"
+    note-list-surface: "#161618"
+    panel: "#161618"
+    well: "#1E1E22"
+    settings-rule: "#333338"
+    surface: "#232326"
+    surface-hover: "#2D2D31"
+    surface-pressed: "#38383D"
+    border: "#38383E"
+    text: "#F2F2F3"
+    text-muted: "#A5A5AE"
     paper: "#1E1E1E"
     primary: "#5B93FF"
+    on-primary: "#0B0B0C"
     danger: "#EF4444"
     warning: "#F59E0B"
     success: "#22C55E"
@@ -58,18 +65,21 @@ colors:
 | 令牌（`neutralTheme`） | 浅色 | 深色 | 用途 |
 | --- | --- | --- | --- |
 | `Background` | `{colors.light.background}` | `{colors.dark.background}` | 窗口底色（chrome） |
-| `sidebarSurface` | `{colors.light.sidebar-surface}` | `{colors.dark.sidebar-surface}` | 侧边栏与设置左侧导航底色（不透明） |
+| `sidebarSurface` | `{colors.light.sidebar-surface}` | `{colors.dark.sidebar-surface}` | 侧边栏底色（不透明） |
 | `noteListSurface` | `{colors.light.note-list-surface}` | `{colors.dark.note-list-surface}` | 笔记列表中间栏底色（不透明） |
-| `Surface` | `{colors.light.surface}` | `{colors.dark.surface}` | 设置面板、弹窗、卡片 |
+| `Surface` | `{colors.light.surface}` | `{colors.dark.surface}` | 菜单、弹窗内的卡片和表单控件 |
 | `SurfaceHover` | `{colors.light.surface-hover}` | `{colors.dark.surface-hover}` | 悬停、选中的中性底色 |
 | `SurfacePressed` | `{colors.light.surface-pressed}` | `{colors.dark.surface-pressed}` | 按下 |
 | `Border` | `{colors.light.border}` | `{colors.dark.border}` | 输入框、浮层的细边 |
-| `paneDivider` | `rgba(0,0,0,0.075)` | `rgba(255,255,255,0.08)` | 侧边栏、笔记列表与设置栏间的 `1px` 低对比分栏细线 |
+| `chrome.Panel` | `{colors.light.panel}` | `{colors.dark.panel}` | 设置和 OneBot 的连续底面 |
+| `chrome.Well` | `{colors.light.well}` | `{colors.dark.well}` | 设置分组、命令栏和新建窗口的输入区 |
+| `settingsRule` | `{colors.light.settings-rule}` | `{colors.dark.settings-rule}` | 设置导航与内容之间的细线、组内分隔线 |
+| `paneDivider` | `#E5E5EA` | `#060607` | 工作区相邻板块共用的 3 DIP 分隔带 |
 | `Text` | `{colors.light.text}` | `{colors.dark.text}` | 主文字 |
 | `TextMuted` | `{colors.light.text-muted}` | `{colors.dark.text-muted}` | 次要文字 |
 
 - **强调色克制**：强调色只用于核心操作（主按钮、开关）、当前选中项和关键数据；选中行的强调色底色在浅色下不超过 10% 不透明度（`t.Accent.Alpha(0.10)`）。
-- **三栏纯中性明度递进**：工作区按「侧边栏 `sidebarSurface` → 笔记列表 `noteListSurface` → 正文纸面 `paper`」建立不透明纯中性明度阶梯（浅色 `#EFEFEF → #F7F7F7 → #FFFFFF`，深色 `#161616 → #1B1B1B → #1E1E1E`），辅以 `DrawOver` 内描 `1px` `paneDivider` 细线（不占内层布局宽度，确保固定宽分栏坐标零偏移），在停靠三栏、悬浮侧边栏与设置页左侧导航保持一致。
+- **三栏明度递进**。浅色按 `#F0F0F3 → #F7F7F9 → #FFFFFF` 递进。深色按 `#0F0F11 → #161618 → #1E1E1E` 递进。窗口和预览共用不透明的分隔带，按显示比例对齐到整像素。
 - **浅色窗口次要文字**：浅色窗口底色上的次要文字使用 `{colors.light.chrome-text-muted}`（`lookOf`），因为 `{colors.light.text-muted}` 在灰底叠加选中色时对比度低于 4.5:1（由 `TestSpaceChromeContrast` 检查）。
 - **语义状态色与外观模式**：`Danger`、`Warning`、`Success` 只用于表示状态，不作装饰；设置 → 外观提供“跟随系统 / 浅色 / 深色”，默认跟随系统（`prefs.Appearance` 为空），界面与纸面均由 `appearanceTheme` 统一决定深浅。
 
@@ -96,8 +106,8 @@ typography:
     lineHeight: 1.4
   note-list-title:
     fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
-    fontSize: 15.5px
-    fontWeight: 400
+    fontSize: 13.5px
+    fontWeight: 500
     lineHeight: 1.35
   card-title:
     fontFamily: "FreeFolio Digits, FreeFolio Latin, FreeFolio CJK, system-ui"
@@ -131,7 +141,7 @@ typography:
 | 页面标题（`settingsHeading`） | 16 / 600 | `Text` | 设置页主标题 |
 | 弹窗标题（`modalHeader`） | 16 / 600 | `Text` | 弹窗与 AI 全部设置标题 |
 | 分组标题（`settingsSection`） | 13 / 600 | `Text` | 设置分组标题、搜索空间分组标题 |
-| 摘要列表标题 | 15.5 / 400 | `Text` | 笔记列表摘要模式标题 |
+| 摘要列表标题 | 13.5 / 500 | `Text` | 笔记列表摘要模式标题 |
 | 卡片标题 | 13 / 600 | `Text` | AI 节点卡片标题、参数分组标题 |
 | 行标签、列表项 | 13 / 400 | `Text` | 设置行、列表项、搜索文件标题 |
 | 行内数据、说明 | 13 / 400 | `TextMuted` | 辅助说明、字段标签、搜索正文摘要 |
@@ -171,24 +181,24 @@ spacing:
   - 浮动弹窗设定 `MaxHeight` 时须扣除 `styleModalPanel` 垂直内边距与窗口上下留白，并为内部 `ui.Scroll` 显式给定扣除头尾后的 `MaxHeight` 及底部留白，禁止窄/矮窗口将最后一行按钮裁切在弹窗边线上。
   - 日历月视图等网格行最小高度公式必须计入单元格上下内边距、子项 `Gap`、跨天条轨道与单日事件行高，避免底行事件被半截裁切；排期表项目块底色须合成到不透明纸面底色（`barBg.Over(pal.Paper)`），使“今天”参考竖线干净穿过项目块背后而非贯穿标题文字。
 - **工作区分隔线与弹层留白**
-  - 相邻的工作区板块直接贴合，共用一条 1 DIP 分隔线。此规则适用于侧边栏、窄导航栏、笔记列表、编辑器、OneBot、左右与上下分屏、源码预览、思维导图和数据库侧边预览。拖动区域覆盖分隔线，不占用排版空间。保留窗口外缘和控件内部的留白。
-  - 侧边栏、笔记列表和底栏各自绘制与正文相邻的分隔线。正文和 OneBot 只画自己负责的边。分屏线止于外框内沿，交点只上色一次。悬停与拖动只改变原线颜色。验收时同时检查线宽和同底色各段的颜色，覆盖非整数缩放、外观预览与新手导航。
+  - 相邻的工作区板块直接贴合，共用一条 3 DIP 分隔带。此规则适用于侧边栏、窄导航栏、笔记列表、编辑器、OneBot、左右与上下分屏、源码预览、思维导图和数据库侧边预览。拖动区域覆盖分隔线，不占用排版空间。纸面延伸到窗口外缘，按钮与正文保留内边距。
+  - 侧边栏、笔记列表和底栏各自绘制与正文相邻的分隔线。正文和 OneBot 只画自己负责的边。分屏线止于相邻分隔带内沿，交点只上色一次。悬停与拖动只改变原线颜色。验收时同时检查线宽和同底色各段的颜色，覆盖非整数缩放、外观预览与新手导航。
   - 空间和文件浏览中的分屏都不加板块间距。左右停靠的 OneBot 与整组分屏的顶边和底边对齐。当前分屏的标题栏下方显示强调色细线。
   - 文档标题按所在编辑器的水平中心对齐。主标题栏右侧按钮占用中心时，如果左侧有足够空间，将文档工具移到左侧。两侧空间都不足时，标题在按钮间居中并按需截短。保存状态显示在路径所在行。
   - 全部下拉菜单、选项列表、日期面板与附着弹层必须与触发控件及外层带框悬浮工具栏（选区格式条、表格工具栏、白板工具栏、横向胶囊栏）外边缘保持至少 `6px` 净空；由于 MyGo `AttachTo` 按 `marginTop - marginBottom` 计算垂直偏移并在翻转时自动取反，附着弹层只能设置单侧外边距（向下仅设上边距，向上仅设下边距），禁止对称 `MarginY` 抵消为零。
   - 笔记属性与数据库的日期/时间选择器统一复用 `internal/editor/dateinput`（单层 `< 年/月 >` 导航、等宽数字日历网格与紧凑时分秒下拉选段），移除框架默认日历/时间旋转框及重复年月栏；「设置 → 外观」预览与「新手导航」随主界面结构与表面令牌同步维护。
-- 笔记列表默认宽 300 DIP，可调 240–960 DIP；空间侧栏最大 800 DIP，并为正文保留至少 400 DIP。摘要行 88 DIP（标题 15.5/400 主文字色，摘要 12/400 柔化次要色，日期与标签 11.5），紧凑行 36 DIP（标题 14/400，中英文同为常规字重）；列表右键重命名在列表行内直接编辑；默认仅显示侧栏当前选中文件夹，顶部选择“全部文件夹”时显示全部文件。
+- 笔记列表默认宽 300 DIP，可调 240–960 DIP；空间侧栏最大 800 DIP，并为正文保留至少 400 DIP。摘要行 88 DIP（标题 13.5/500，摘要 12/400 次要色，日期与标签 11.5），紧凑行 36 DIP（标题 13/500，选中时两种行高均使用 600 字重）；列表右键重命名在列表行内直接编辑；默认仅显示侧栏当前选中文件夹，顶部选择“全部文件夹”时显示全部文件。
 - 笔记列表相邻行保留 `{spacing.sm}`（8 DIP）间距，使选中和悬停背景彼此分开；摘要与紧凑模式一致，行内点击区域不缩小。
 - 所有可滚动列表、侧栏、目录、弹窗与下拉面板必须为滚动条轨道预留独立留白（默认至少 12 DIP，优先将外层水平内边距收敛到滚动容器自身），不得遮挡文字、图标、行尾操作按钮或条目/卡片底色色块（含选中与悬停底色），并与上方标题栏、搜索框保持左右对齐。
 - 侧边栏、笔记列表与正文之间的分界线悬停时显示主题强调色，按下或键盘聚焦时加深。拖动时分界线跟随指针，松开或取消后按指针位置恢复。分隔线不占用额外布局宽度。
 - 摘要和紧凑列表中的置顶笔记沿用普通笔记的背景、行间细线和交互高亮，不加置顶底色。日期前显示 14 DIP 的 Solar `pin` 图标，使用 `t.TextMuted`。置顶组与普通笔记之间保留 `pinnedDivider` 全宽分隔线，上下各留 14 DIP。
 - 列表顶部的文件夹范围不使用底色，依次显示文件夹图标、次要色“文件夹”、600 字重的文件夹名（全部文件夹显示“全部”）和紧随名称的下拉箭头。下方保留细线，悬停时名称和箭头变为强调色。
-- 侧边栏收起后，由窄导航栏的“展开导航栏”按钮恢复，普通文档与分屏标题栏不重复放置展开按钮；侧栏导航工具栏保留左右 `{spacing.card-x}`（20 DIP）内边距，“展开笔记列表”按钮固定 30×30 DIP；空间不足时“常用入口”文字缩短，完整名称保留悬停提示。
+- 侧边栏收起后，由窄导航栏的“展开导航栏”按钮恢复，普通文档与分屏标题栏不重复放置展开按钮；侧栏导航工具栏保留左右 `{spacing.card-x}`（20 DIP）内边距，“展开笔记列表”按钮固定 28×28 DIP；空间不足时“常用入口”文字缩短，完整名称保留悬停提示。
 - 笔记列表刷新时保留现有行和滚动位置，只在首次加载、尚无结果时显示加载状态；加载完成前不显示“没有符合搜索的项目”。
 - 同一文档或空间重新核对数据时，同步状态、任务和附件弹窗保留原列表或空状态。进度提示使用已有的按钮或操作区，避免加载提示改变弹窗高度。
 - OneBot 默认在正文右侧，也可切换到左侧、上方或下方。分隔条始终位于 OneBot 和正文之间。左右布局调整宽度，上下布局调整高度。拖动或按方向键时，分隔条向操作方向移动。外观预览按 OneBot 的开关和位置显示面板。
 - 侧边栏底部空间栏使用独立底板：`t.Surface` 底色、`t.Border` 细边、`{rounded.panel}`，与侧边栏灰底区分；侧边栏收起为窄导航栏时，同一底板改为竖排空间切换与新建条，放在设置按钮上方。
-- 侧边栏停靠左侧或右侧时，导航与操作入口（后退/前进/重载、搜索、新建便签、新建文档/白板、排序）、空间栏（含“+”新建空间）与五个全局功能图标统一固定在窗口底栏，与底部横栏共享同一套底栏框架（顶部 1px `paneDivider` 通栏细边线，正文与 OneBot 卡片底部紧贴底栏且无底边距）、空间栏底板与右侧操作区样式（左端为历史导航与字数统计，正中为整窗居中空间栏，右端为搜索、新建便签、新建、排序与五个功能图标），左右停靠侧边栏顶部与底部不再重复显示这些控件；品牌标识在所有模式下均保持在窗口左上角（右侧边栏配左侧 OneBot 时由左侧 OneBot 顶栏承接）。
+- 侧边栏停靠左侧或右侧时，导航与操作入口（后退/前进/重载、搜索、新建便签、新建文档/白板、排序）、空间栏（含“+”新建空间）与五个全局功能图标统一固定在窗口底栏，与底部横栏共享同一套底栏框架（顶部使用通栏 3 DIP 分隔带，正文与 OneBot 卡片底部紧贴底栏且无底边距）、空间栏底板与右侧操作区样式（左端为历史导航与字数统计，正中为整窗居中空间栏，右端为搜索、新建便签、新建、排序与五个功能图标），左右停靠侧边栏顶部与底部不再重复显示这些控件；品牌标识在所有模式下均保持在窗口左上角（右侧边栏配左侧 OneBot 时由左侧 OneBot 顶栏承接）。
 - 收藏网格最多占窗口高度的 30%，超出时在网格内滚动，不挤占空间标题、文件树和空间栏。
 - 普通空间的“新建便签”紧邻搜索框右侧。侧边栏收起后，入口位于窄导航栏的“新建文档”下方。便签窗口的标题栏高 38 DIP。空白便签在输入行下方保留一排 28 × 24 DIP 的快捷插入按钮，图标为 14 DIP。首行不叠加页头操作，两侧不显示放不下的拖动手柄和书签按钮。
 
@@ -196,7 +206,7 @@ spacing:
 
 - 自定义助手头像统一圆形裁切。提示词输入框默认高 192 DIP、宽度随设置区，右下角支持双向拖动，调节柄支持方向键和 Enter 恢复默认。
 
-- 设置页在窗口灰底上使用主题表面色。内容区最大宽度为 760 DIP。页面标题用 16/600，分组标题用 13/600。每组设置共用一张卡片（`settingsCard`，`{rounded.panel}`，`Padding(4, 16)`），行间使用 `settingsSeparator` 内缩细线。
+- 设置导航和内容共用连续底面，以一条 1 DIP 细线分隔。内容列居中，最大宽度 700 DIP。窗口宽度小于 720 DIP 时，顶部菜单取代左侧导航。页面标题用 16/600，分组标题用 13/600。每组设置共用一张卡片（`settingsCard`，`{rounded.panel}`，`Padding(4, 16)`），行间使用 `settingsSeparator` 内缩细线。
 - 外观预览显示《自由美好》。按预览中纸面的可用宽度缩放示例，保留所选字体、字重、字号、行距和页宽的变化。预览缩放不改变文档阅读设置。
 - 长设置页（云端同步、GitHub 同步）顶部用 `settingsOverview` 状态卡（大号标题、状态说明、主开关和主要操作），不常用选项放在卡片末尾的 `settingsDisclosure`（“更多选项”）后面。
 - 设置页的行与页面标题左对齐，不加左右内边距：
@@ -209,10 +219,10 @@ spacing:
 
 - 版本历史左侧按日期分组，右侧显示预览或文字差异。版本行最小高度为 56 DIP，行间距为 4 DIP。筛选区固定在滚动列表上方。行尾为改名按钮预留位置。打开里程碑输入框时，顶栏按钮保持原位。
 
-- 弹窗统一使用 `internal/app/floating_modal.go` 与 `internal/app/modal_chrome.go` 的 `floatingModal` / `styledFloatingModal`（`t.Background`、`{rounded.panel}`、`Padding(20)`、`1px t.Border`、无投影）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；全部弹窗与编辑器内浮动面板均支持拖动标题栏自由移动，并在关闭按钮左侧提供 Solar `pin` 置顶按钮：未置顶时点击外部自动关闭，置顶后保持显示、允许操作后方内容且仍可自由拖动。中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
+- 弹窗统一使用 `internal/app/floating_modal.go` 与 `internal/app/modal_chrome.go` 的 `floatingModal` / `styledFloatingModal`（`t.Background`、`{rounded.dialog}`、`Padding(16)`、`1px t.Border`、无投影）、固定顶栏 `modalHeader`、无边框白卡 `modalCard`（`t.Surface`、`{rounded.card}`）与状态条 `modalBanner`；全部弹窗与编辑器内浮动面板均支持拖动标题栏自由移动，并在关闭按钮左侧提供 Solar `pin` 置顶按钮：未置顶时点击外部自动关闭，置顶后保持显示、允许操作后方内容且仍可自由拖动。中间内容可滚动，底部操作右对齐且主按钮在末位，确保 640×420 窄窗下按钮可达。
 - 文件浏览模式的标签在可用空间足够时完整显示标题，宽度计算须包含选中字重、内边距、间距和关闭按钮；空间不足时保留横向滚动，打开文件按钮始终可见。
 - 左右模式悬浮侧边栏、固定悬浮侧边栏与顶部/底部横栏下拉侧边栏共用同一套浮层模板（`internal/app/floatsidebar.go` 的 `floatingSidebarPanel`，无投影、`1px t.Border`）；搜索框与笔记列表按空间预算预先排版，点击固定或取消固定时不切换子树、不跳动位置或尺寸。
-- 编辑器与整组分屏的外边缘使用细浅边线（`editorCardBorder`，浅色 `black.Alpha(0.08)` / 深色 `white.Alpha(0.08)`），与窗口中性底色明确分层；文件浏览单页模式在顶部加同色 `1px` 分隔线。
+- 编辑器、分屏和文件浏览共用 40 DIP 顶栏基准。系统标题栏更高时，按系统高度排版。工作区不另加外框。
 
 ### 表面分层规则
 
@@ -225,7 +235,7 @@ spacing:
 
 界面统一依靠色调分层、留白与 `1px` 细边线建立深度，全局移除投影。
 
-- **下拉菜单**。面板使用当前主题的表面色。浅色模式用纯白（`#FFFFFF`），深色模式用深灰（`#232323`）。文字、图标和细边线跟随主题。下拉菜单、子菜单、搜索候选和选择框均无投影。选中、悬停和键盘焦点保留各自反馈。按钮菜单使用 `chrome.Menu` 或 `chrome.MenuButton`，自绘菜单复用 `chrome.DropdownPanel`。
+- **下拉菜单**。面板使用当前主题的表面色。浅色模式用纯白（`#FFFFFF`），深色模式用深灰（`#232326`）。文字、图标和细边线跟随主题。下拉菜单、子菜单、搜索候选和选择框均无投影。选中、悬停和键盘焦点保留各自反馈。按钮菜单使用 `chrome.Menu` 或 `chrome.MenuButton`，自绘菜单复用 `chrome.DropdownPanel`。
 - **全部浮层、弹窗、悬浮侧边栏、工具栏、拖动卡片与数据视图**。统一使用背景明度差与 `1px` 细边线区分边界，不使用投影。
 
 ## Shapes
@@ -269,7 +279,7 @@ rounded:
 - **按意图显露操作**：次要操作使用 `revealOnIntent(row, actions)`，指针悬停在行上或键盘焦点进入行内时才显示，控件仍保留在 Tab 焦点顺序中（例如空间列表的编辑、显示、移除按钮，空间库卡片的拖动和菜单，OneBot 历史中的删除按钮）。
 - **文档图片交互**：打开文档或指针悬停时不显示任何控件；用户点击图片或键盘聚焦到图片后，才显示尺寸手柄和“放大查看”；光标离开图片即收起（`imageChosen`）。
 - **代码块悬停控件**：悬停时右上角依次为“自动换行”“复制”和仅图标的“剪切”（Solar `scissors`，24×22 DIP，悬停使用 `e.page.Hover` 底色）；剪切仅剪走代码正文并保留代码块结构与语言，只读页面不显示剪切。按下鼠标但未拖动时，代码块、表格、分栏等悬停控件保持显示，拖出选区后才隐藏。
-- **工具栏按钮**。常规图标按钮占 30×30 DIP，编辑器格式与只读按钮占 28×28 DIP。14 DIP 图标和底色共用按钮中心，纯图标按钮不保留空文字间距。主工具栏和分屏文档工具组的相邻按钮留 4 DIP。列表栏和侧边栏的紧凑按钮保留原有占位。客户端窗口按钮间距为 8 DIP（`windowButtonsWidth`）。
+- **工具栏按钮**。常规工具、编辑器格式与只读按钮占 28×28 DIP，自绘窗口按钮保留 30×30 DIP。14 DIP 图标和底色共用按钮中心，纯图标按钮不保留空文字间距。主工具栏和分屏文档工具组的相邻按钮留 4 DIP。列表栏和侧边栏的紧凑按钮保留原有占位。客户端窗口按钮间距为 8 DIP（`windowButtonsWidth`）。
 - **正文与源码切换**。源码按钮放在工具栏的固定区域。切换模式时，正文工具可以收起，源码按钮的位置保持不变。工具组换边后，标题仍以所在编辑器为准居中。
 - **选中和悬停**。直接在对应行绘制底色。相邻底色间留出 `chrome.ChoiceGap`（4 DIP）。滚动列表在滚动条通道之外再留出该间距。编辑器块菜单和斜杠菜单的文字行保留 32 DIP 点击高度，`chrome.ChoiceFill` 只将底色上下各收进 2 DIP。
 - **多级菜单**。三点菜单使用 `iconButton(..., iconEllipsis, ...).Role(ui.RoleMenuButton)`。子菜单使用 MyGo 的 `Menu.Submenu`，沿用安全三角区与 300 ms 的 `menuAimGrace`。
@@ -291,6 +301,13 @@ components:
   button-primary:
     backgroundColor: "{colors.light.primary}"
     textColor: "{colors.light.on-primary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.control}"
+    padding: "0 12px"
+    height: 28px
+  button-primary-dark:
+    backgroundColor: "{colors.dark.primary}"
+    textColor: "{colors.dark.on-primary}"
     typography: "{typography.body}"
     rounded: "{rounded.control}"
     padding: "0 12px"
@@ -319,6 +336,9 @@ components:
     rounded: "{rounded.control}"
     height: 28px
   button-icon:
+    size: 28px
+    rounded: "{rounded.control}"
+  button-window:
     size: 30px
     rounded: "{rounded.control}"
   sidebar-chrome:
@@ -331,36 +351,48 @@ components:
     textColor: "{colors.dark.primary}"
     typography: "{typography.body}"
     padding: "{spacing.card-x}"
+  settings-panel:
+    backgroundColor: "{colors.light.panel}"
+    textColor: "{colors.light.text}"
+  settings-panel-dark:
+    backgroundColor: "{colors.dark.panel}"
+    textColor: "{colors.dark.text}"
   settings-card:
-    backgroundColor: "{colors.light.surface}"
+    backgroundColor: "{colors.light.well}"
     textColor: "{colors.light.text}"
     typography: "{typography.body}"
     rounded: "{rounded.panel}"
-    padding: "{spacing.card-x}"
+    padding: "4px 16px"
   settings-card-dark:
-    backgroundColor: "{colors.dark.surface}"
+    backgroundColor: "{colors.dark.well}"
     textColor: "{colors.dark.text}"
     typography: "{typography.body}"
     rounded: "{rounded.panel}"
-    padding: "{spacing.card-x}"
+    padding: "4px 16px"
   settings-separator:
-    backgroundColor: "{colors.light.border}"
+    backgroundColor: "{colors.light.settings-rule}"
     height: 1px
   settings-separator-dark:
-    backgroundColor: "{colors.dark.border}"
+    backgroundColor: "{colors.dark.settings-rule}"
     height: 1px
+  modal-outline:
+    backgroundColor: "{colors.light.border}"
+    width: 1px
+  modal-outline-dark:
+    backgroundColor: "{colors.dark.border}"
+    width: 1px
   modal-panel:
     backgroundColor: "{colors.light.background}"
     textColor: "{colors.light.text}"
     typography: "{typography.modal-title}"
-    rounded: "{rounded.panel}"
-    padding: "{spacing.card-x}"
+    rounded: "{rounded.dialog}"
+    padding: "{spacing.lg}"
   modal-panel-dark:
     backgroundColor: "{colors.dark.background}"
     textColor: "{colors.dark.text}"
     typography: "{typography.modal-title}"
-    rounded: "{rounded.panel}"
-    padding: "{spacing.card-x}"
+    rounded: "{rounded.dialog}"
+    padding: "{spacing.lg}"
   modal-card:
     backgroundColor: "{colors.light.surface}"
     textColor: "{colors.light.text-muted}"
@@ -458,8 +490,8 @@ components:
 | `internal/chrome/controls.go` | `Button`、`PrimaryButton`、`Select`、`TextInput`、`MenuButton`、`PopoverMenuButton`、`InlineSwitch` | 全应用统一的 28 DIP / 6px 圆角紧凑控件与行内开关 |
 | `internal/app/modal_chrome.go` | `styleModalPanel`、`modalHeader`、`modalCard`、`modalBanner` | 弹窗面板、固定顶栏、无边框分组白卡与状态条 |
 | `internal/app/modal_chrome.go` | `quietTextButton`、`quietReorderButtons` | 弱化次要文字按钮与紧凑排序箭头按钮 |
-| `internal/app/settings.go` | `settingsHeading`、`settingsSection`、`settingsGroup`、`settingsCard`、`settingsSeparator`、`settingsOverview`、`settingsBanner`、`settingRow`、`settingDetailRow`、`toggleRow` | 设置页标题、分组、白卡、内缩分隔线与开关行 |
-| `internal/app/brand.go` | `quietButton`、`shellAction`、`iconButton` | 标题栏/侧边栏 30×30 静默图标按钮与标准三点菜单 |
+| `internal/app/settings.go` | `settingsHeading`、`settingsSection`、`settingsGroup`、`settingsCard`、`settingsSeparator`、`settingsOverview`、`settingsBanner`、`settingRow`、`settingDetailRow`、`toggleRow` | 设置页标题、分组底色、内缩分隔线与开关行 |
+| `internal/app/brand.go` | `quietButton`、`shellAction`、`iconButton` | 标题栏/侧边栏 28×28 静默图标按钮与标准三点菜单 |
 | `internal/editor/board_style.go` | `boardSurface`、`boardStylePanelW`、`boardSegmented`、`aiNodePalette` | 白板无投影细边面板底板、分段开关与单层无投影 AI 节点配色（默认交互画布浅色 `#F2F2F5` / 深色 `#0B0B0C`、卡片 `#FFFFFF` / `#161618`、24×24 类别色角标，导出仍保留文档背景色） |
 | `internal/editor/board_ai_view.go` | `aiField`、`aiPropSection`、`aiFieldHeight` | 白板 AI 节点表单字段、分组标题与固定控件高度（28） |
 
@@ -504,7 +536,7 @@ components:
 ### OneBot 与链接悬停预览
 
 - **行内来源**。来源标签内左右各留 8 DIP。与前后的高亮文字之间至少留出 4 DIP，间距计入换行宽度。
-- **OneBot 界面与动效**：空态不加装饰图标底块；用户引用与附件合并在同一右对齐紧凑行内展示，气泡使用中性微染底色，超过 4 行的长提问默认折叠并提供展开切换，时间戳、复制与编辑操作按意图显现；思考过程使用可折叠实时耗时行（完成后默认收起，带 `1px` 细线正文与持久化耗时），工具调用使用单行可折叠披露行配左侧 `1px` 细线缩进、等宽耗时（≥ 100ms）、白板节点「定位」快捷入口与参数/结果/错误详情展开；输入区支持运行中「待发送队列」折叠面板（行内编辑/立即发送/移除）、`/` 快捷指令面板（含只读规划模式 `/plan`）、`@` 上下文引用面板（文档/白板节点/其他空间）及白板选区胶囊；历史记录支持图钉置顶与「本空间 / 全部」范围切换；输入栏上下文胶囊可点击展开构成明细分段浮层（对话正文/工具结果/附件内容/缓存与压缩清除），模型选择器（≥ 6 个模型）使用分组可搜索浮层并展示能力徽章与内联推理强度；修改审阅支持词元级行内高亮与逐行 Diff 切换；加载动效采用纯 Go 矢量移植的 `n3r4zzurr0/svg-spinners`（`Ring Resize`、`Bars Scale Fade`、`3 Dots Fade`，MIT），遵循系统减弱动态效果设置。
+- **OneBot 界面与动效**：空态直接显示提问范围和可执行的示例，模型未配置时显示原因与设置入口。输入框使用不透明底色，聚焦时只改变边线色。用户引用与附件合并在同一右对齐紧凑行内展示，气泡使用中性微染底色，超过 4 行的长提问默认折叠并提供展开切换，时间戳、复制与编辑操作按意图显现；思考过程使用可折叠实时耗时行（完成后默认收起，带 `1px` 细线正文与持久化耗时），工具调用使用单行可折叠披露行配左侧 `1px` 细线缩进、等宽耗时（≥ 100ms）、白板节点「定位」快捷入口与参数/结果/错误详情展开；输入区支持运行中「待发送队列」折叠面板（行内编辑/立即发送/移除）、`/` 快捷指令面板（含只读规划模式 `/plan`）、`@` 上下文引用面板（文档/白板节点/其他空间）及白板选区胶囊；历史记录支持图钉置顶与「本空间 / 全部」范围切换；输入栏上下文胶囊可点击展开构成明细分段浮层（对话正文/工具结果/附件内容/缓存与压缩清除），模型选择器（≥ 6 个模型）使用分组可搜索浮层并展示能力徽章与内联推理强度；修改审阅支持词元级行内高亮与逐行 Diff 切换；加载动效采用纯 Go 矢量移植的 `n3r4zzurr0/svg-spinners`（`Ring Resize`、`Bars Scale Fade`、`3 Dots Fade`，MIT），遵循系统减弱动态效果设置。
 - **双向与单向链接悬停卡片**：双链 `[[...]]` 与单向链接 `[文字](地址)` 悬停卡片、链接编辑弹层及脚注预览共用一套单层细边浮层（`12px` 圆角、`1px` 细线分区、自动上下翻转不遮挡链接）。双链卡片与 OneBot 引文摘录均展示带左侧 `2px` 强调细线的正文摘录（OneBot 折叠来源栏附去重标题摘要），并保留空间路径与修改时间、标签/反链元信息及快捷打开或创建操作；单向链接卡片展示目标域名或文件名、完整地址及打开、复制（带瞬时确认）、编辑快捷入口。
 
 ## Known Exceptions

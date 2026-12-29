@@ -34,9 +34,9 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 	if theme.Dark {
 		return aiInspectorPalette{
 			chrome:      st,
-			shellBg:     st.surface,
+			shellBg:     chrome.Panel(true),
 			cardBg:      st.surface,
-			fieldBg:     st.surfaceMuted,
+			fieldBg:     chrome.Well(true),
 			fieldHover:  st.hover,
 			fieldBorder: st.border,
 			segActiveBg: st.surfaceMuted.Mix(st.text, .14),

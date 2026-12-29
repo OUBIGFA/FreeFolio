@@ -329,7 +329,7 @@ func (a *App) newModalView(c *ui.Context) {
 				}
 
 				ui.Column(c).Width(width).Children(func() {
-					head := ui.Row(c.Key("new-modal-head")).Height(64).Padding(8, 24, 0, 28).Gap(16).AlignItems(ui.Center).Cursor(ui.CursorGrab)
+					head := ui.Row(c.Key("new-modal-head")).Height(40).Margin(12, 12, 0, 12).PaddingX(12).Gap(10).Radius(panelRadius).Background(chrome.Well(dt.Dark)).AlignItems(ui.Center).Cursor(ui.CursorGrab)
 					if dx, dy, held := head.Dragged(); held {
 						head.Cursor(ui.CursorGrabbing)
 						if dx != 0 || dy != 0 {
@@ -339,11 +339,10 @@ func (a *App) newModalView(c *ui.Context) {
 					}
 					head.Children(func() {
 						ui.Icon(c, iconSearch).FontSize(16).TextColor(pal.muted)
-						in := chrome.TextInput(c.Key("new-modal-input"), &m.query).
+						in := ui.TextInputBase(c.Key("new-modal-input"), &m.query).
 							Placeholder(i18n.T("输入名称，或选择要新建的类型…")).
-							AutoFocus().Label(i18n.T("新建")).FontSize(15).FontWeight(500).
-							TextColor(pal.text).Background(ui.Transparent).BorderWidth(0).
-							Padding(8, 0).Grow(1).MinWidth(0)
+							AutoFocus().Label(i18n.T("新建")).FontSize(14).FontWeight(500).
+							TextColor(pal.text).Height(36).Padding(0).Grow(1).MinWidth(0)
 						if in.Submitted() && len(items) > 0 {
 							execItem(items[m.index])
 							return
@@ -353,16 +352,16 @@ func (a *App) newModalView(c *ui.Context) {
 							if m.dir != "" {
 								chipText = path.Base(m.dir)
 							}
-							ui.Row(c.Key("new-modal-chip")).Height(28).Padding(0, 12, 0, 8).Radius(8).Gap(8).
+							ui.Row(c.Key("new-modal-chip")).Height(24).MaxWidth(width * 0.32).PaddingX(8).Radius(controlRadius).Gap(6).
 								AlignItems(ui.Center).Shrink(0).Background(pal.chipBg).Children(func() {
-								ui.Box(c).Size(18, 18).Radius(8).Background(pal.chipMarkBg).Center().Shrink(0).Children(func() {
+								ui.Box(c).Size(14, 14).Center().Shrink(0).Children(func() {
 									if sp.Icon != "" {
 										ui.Text(c, sp.Icon).FontSize(11).NoWrap()
 									} else {
 										ui.Icon(c, iconFolder).FontSize(11).TextColor(pal.chipMarkInk)
 									}
 								})
-								ui.Text(c, chipText).FontSize(12).FontWeight(600).TextColor(pal.accent).SingleLine()
+								tooltipIfTruncated(ui.Text(c, chipText).FontSize(12).FontWeight(500).TextColor(pal.accent).MinWidth(0).Shrink(1).SingleLine(), chipText)
 							})
 						}
 						pin("new-modal-pin")
@@ -375,7 +374,7 @@ func (a *App) newModalView(c *ui.Context) {
 								selected := i == m.index
 								// Use RoleButton (never RoleOption+Selected) so MyGo does not paint
 								// a harsh solid blue system listbox highlight over our glass pill.
-								row := ui.Row(c.Key("nm:"+item.id)).Height(44).Padding(0, 12).Radius(12).Gap(12).
+								row := ui.Row(c.Key("nm:"+item.id)).Height(36).Padding(0, 12).Radius(controlRadius).Gap(10).
 									AlignItems(ui.Center).Cursor(ui.CursorPointer).
 									Role(ui.RoleButton).Label(item.title)
 								if row.Hovered() && !selected {
@@ -393,8 +392,8 @@ func (a *App) newModalView(c *ui.Context) {
 									if item.iconAccent {
 										iconInk = pal.accent
 									}
-									ui.Icon(c, item.icon).FontSize(16).TextColor(iconInk).Shrink(0)
-									ui.Text(c, item.title).FontSize(14).TextColor(pal.text).SingleLine().Grow(1).MinWidth(0)
+									ui.Icon(c, item.icon).FontSize(14).TextColor(iconInk).Shrink(0)
+									ui.Text(c, item.title).FontSize(13).TextColor(pal.text).SingleLine().Grow(1).MinWidth(0)
 									// The shortcut shows only on the row the pointer or the keys are on.
 									if selected && item.visitHint != "" {
 										ui.Text(c, item.visitHint).FontSize(12).TextColor(pal.muted).NoWrap()

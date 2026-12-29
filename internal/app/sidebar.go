@@ -186,7 +186,7 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 	col.HandleInput(a.pagerScroll)
 	col.Children(func() {
 		left, right := float32(12), float32(12)
-		height := max(bar.Height, 52)
+		height := max(bar.Height, mainBarHeight)
 		if floating {
 			height = 40
 		}
@@ -203,12 +203,12 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		// Keep both buttons clear of left-hand window controls, even in
 		// the narrowest column. Give the wordmark the remaining space.
 		if showBrand {
-			wordW, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 15, Weight: 600})
-			wordmarkOnly = sideW-left-right < 2*30+22+8+wordW
+			wordW, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 13, Weight: 600})
+			wordmarkOnly = sideW-left-right < 2*28+20+8+wordW
 		}
 		if wordmarkOnly {
 			left, right = bar.Left+6, 6
-		} else if !floating && !onLeft && sideW-left-right < 2*30 {
+		} else if !floating && !onLeft && sideW-left-right < 2*28 {
 			// Keep both toggle buttons clear of right-hand window controls at
 			// the narrowest right-sidebar width.
 			left, right = 8, bar.Right+8
@@ -253,7 +253,7 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			}
 			renderBrand := func() {
 				if wordmarkOnly {
-					ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).SingleLine().MinWidth(0)
+					ui.Text(c, "FreeFolio").FontSize(13).FontWeight(600).SingleLine().MinWidth(0)
 				} else if showBrand {
 					brand(c, "", true)
 				}
@@ -1890,7 +1890,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 		contentW := float32(count)*30 + float32(max(0, count-1))*itemGap
 		list := ui.ScrollHorizontal(c.Key("space-list")).Height(34).
 			FocusGroup(ui.Horizontal).Scrollbars(false)
-		baseReserve := padL + padR + 2 + footGap + 30
+		baseReserve := padL + padR + 2 + footGap + iconButtonSize
 		availW := widthHint
 		sideW := a.sidebarW()
 		if inDropdown && widthHint > 0 {
@@ -2369,7 +2369,7 @@ func sidebarActionWidths(c *ui.Context, sideW float32, external, newDocHere bool
 		return max(32, avail), 0, false
 	}
 	// Three history buttons, sort and the gaps around search and creation.
-	avail -= 90 + 30 + 3*4
+	avail -= 4*iconButtonSize + 3*4
 	labelWidth := func(text string) float32 {
 		w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 13, Weight: 500})
 		return w
@@ -2383,7 +2383,7 @@ func sidebarActionWidths(c *ui.Context, sideW float32, external, newDocHere bool
 		return max(32, avail-creation), creation, false
 	}
 	if sideW < 248 {
-		return sideW - 16 - 90 - 30 - 2*28, 28, false
+		return sideW - 16 - 4*iconButtonSize - 2*28, 28, false
 	}
 	avail -= 28 + 4 // sticky note
 	if sideW < 300 {

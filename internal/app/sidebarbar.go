@@ -78,7 +78,7 @@ func (a *App) sidebarBarFrame(c *ui.Context, bottom bool, key string) ui.Element
 	if bottom {
 		bar.Height(sidebarBarHeight+2*sidebarBarMargin).
 			Padding(sidebarBarMargin, sidebarBarMargin, sidebarBarMargin, sidebarBarMargin).
-			BorderWidth(1, 0, 0, 0).BorderColor(paneDivider(c.Theme()))
+			BorderWidth(workspaceGutter, 0, 0, 0).BorderColor(paneDivider(c.Theme()))
 	} else {
 		bar.Margin(0, sidebarBarMargin, sidebarBarMargin, sidebarBarMargin)
 	}
@@ -108,14 +108,15 @@ func sidebarBarSearchWidth(width float32, compactRecent bool) float32 {
 	}
 }
 
-// The first icon and add button occupy 78 DIP including insets, border
-// and gap. Each additional icon adds 30 DIP and a 6 DIP gap.
+// Match spaceBarView's insets, border, first space, gap and add button.
+const barFirstSpaceWidth = 2*(5+1) + 30 + 6 + iconButtonSize
+
 func (a *App) barSpaceWidth(drafting bool) float32 {
 	count := len(a.state.Spaces)
 	if drafting {
 		count++
 	}
-	return 78 + 36*float32(max(0, count-1))
+	return barFirstSpaceWidth + 36*float32(max(0, count-1))
 }
 
 // Include the extra row gap before the picker. Its count follows the
@@ -174,7 +175,7 @@ func (a *App) barActions(c *ui.Context, sp *space.Space, enabled bool, width flo
 			showNames = names
 		}
 		b.showNames = showNames
-		b.width += creation + 30 + 2*b.gap // creation and sort
+		b.width += creation + iconButtonSize + 2*b.gap // creation and sort
 	}
 	return b
 }
@@ -208,7 +209,7 @@ func (a *App) sidebarUtilityBar(c *ui.Context) {
 	actions := a.barActions(c, sp, hasActions, width, false)
 	historyW := float32(0)
 	if hasActions {
-		historyW = 90
+		historyW = 3 * iconButtonSize
 	}
 	// The center is anchored to the window, not to the changing width of
 	// the word count. Fit the count into the remaining leading slot.
@@ -288,17 +289,17 @@ func (a *App) sidebarBar(c *ui.Context, foot bool) {
 	}
 	const barOverhead = float32(20)
 	spacesW := a.barSpaceWidth(drafting)
-	minSpacesW := min(spacesW, 78+barSpacePickerWidth(c, len(a.state.Spaces)))
-	leftW := 2*30 + groupGap
+	minSpacesW := min(spacesW, barFirstSpaceWidth+barSpacePickerWidth(c, len(a.state.Spaces)))
+	leftW := 2*iconButtonSize + groupGap
 	rightW := actions.width
 	if hasSideDrop {
-		leftW += 90 + 2*groupGap + 30 // history and the compact recents button
+		leftW += 4*iconButtonSize + 2*groupGap // history and the compact recents button
 		if roomy {
 			leftW += groupGap + dropWidth(i18n.T("常用入口"))
 		}
 		rightW += groupGap + dropWidth(i18n.T("侧边栏"))
 		if !compactRecent {
-			extra := dropWidth(i18n.T("最近打开")) - 30
+			extra := dropWidth(i18n.T("最近打开")) - iconButtonSize
 			compactRecent = leftW+extra+minSpacesW+rightW+barOverhead > width
 			if !compactRecent {
 				leftW += extra

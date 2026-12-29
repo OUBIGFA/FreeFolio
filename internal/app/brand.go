@@ -20,12 +20,12 @@ var brandLogo = sync.OnceValue(func() *ui.Bitmap {
 func brand(c *ui.Context, context string, compact bool) {
 	size := float32(32)
 	if compact {
-		size = 22
+		size = 20
 	}
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Image(c, brandLogo()).Size(size, size).Shrink(0)
 		ui.Column(c).Gap(4).Children(func() {
-			ui.Text(c, "FreeFolio").FontSize(15).FontWeight(600).NoWrap()
+			ui.Text(c, "FreeFolio").FontSize(13).FontWeight(600).NoWrap()
 			if context != "" {
 				ui.Text(c, context).FontSize(12).TextColor(c.Theme().TextMuted).NoWrap()
 			}
@@ -45,7 +45,7 @@ func quietButton(c *ui.Context, key string, content func(b ui.Element) ui.Elemen
 func shellAction(c *ui.Context, key string, icon *ui.SVG, label string) ui.Element {
 	return quietButton(c, key, func(b ui.Element) ui.Element {
 		return b.Label(label).Justify(ui.Start).Children(func() {
-			ui.Icon(c, icon).FontSize(15)
+			ui.Icon(c, icon).FontSize(14)
 			ui.Text(c, label).SingleLine()
 		})
 	})

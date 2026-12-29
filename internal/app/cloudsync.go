@@ -1106,8 +1106,8 @@ type cloudFieldSpec struct {
 }
 
 func cloudFieldRow(c *ui.Context, key, label, placeholder string, value *string, password, disabled bool) {
-	ui.Column(c.Key(key)).Padding(settingsRowInset(c), 0).Gap(8).Children(func() {
-		ui.Text(c, label).FontSize(14)
+	ui.Column(c.Key(key)).Padding(12, 0).Gap(8).Children(func() {
+		ui.Text(c, label).FontSize(13)
 		in := chrome.TextInput(c.Key("input"), value).FillWidth().Placeholder(placeholder).Label(label).Disabled(disabled)
 		if password {
 			in.Password()
@@ -1122,10 +1122,10 @@ func cloudFieldPair(c *ui.Context, key string, twoCol, disabled bool, left, righ
 		cloudFieldRow(c, right.key, right.label, right.placeholder, right.value, right.password, disabled)
 		return
 	}
-	ui.Row(c.Key(key)).Padding(settingsRowInset(c), 0).Gap(20).Children(func() {
+	ui.Row(c.Key(key)).Padding(12, 0).Gap(20).Children(func() {
 		for _, spec := range []cloudFieldSpec{left, right} {
 			ui.Column(c.Key(spec.key)).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				ui.Text(c, spec.label).FontSize(14)
+				ui.Text(c, spec.label).FontSize(13)
 				in := chrome.TextInput(c.Key("input"), spec.value).FillWidth().Placeholder(spec.placeholder).Label(spec.label).Disabled(disabled)
 				if spec.password {
 					in.Password()

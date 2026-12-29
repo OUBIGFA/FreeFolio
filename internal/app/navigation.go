@@ -505,7 +505,7 @@ func (p *navigationPanel) rail(c *ui.Context) {
 		// Leave room for a space and the add button in a short window.
 		button, gap = 28, 0
 	}
-	ui.Column(c.Key("navigation-rail")).Width(navigationRailWidth).Grow(1).MinHeight(0).Padding(max(52, bar.Height), 6, 8, 6).Gap(gap).AlignItems(ui.Center).Children(func() {
+	ui.Column(c.Key("navigation-rail")).Width(navigationRailWidth).Grow(1).MinHeight(0).Padding(max(mainBarHeight, bar.Height), 6, 8, 6).Gap(gap).AlignItems(ui.Center).Children(func() {
 		for _, item := range []struct {
 			id, label string
 			icon      *ui.SVG
@@ -584,10 +584,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 	t := c.Theme()
 	// Keep horizontal padding inside the scroll containers so their overlay
 	// scrollbars sit in the right margin rather than over row fills or text.
-	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(12, 0).Gap(8).Children(func() {
+	ui.Column(c.Key("note-list")).Grow(1).MinHeight(0).Padding(0, 0, 12, 0).Gap(8).Children(func() {
 		ui.Column(c.Key("note-list-head")).PaddingX(16).Gap(8).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, i18n.T("笔记列表")).FontSize(15).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
+			ui.Row(c).Height(max(mainBarHeight, p.host.navigationTitleBar(c).Height)).Gap(8).AlignItems(ui.Center).Children(func() {
+				ui.Text(c, i18n.T("笔记列表")).FontSize(13).FontWeight(600).Grow(1).MinWidth(0).SingleLine()
 				ui.Text(c, fmt.Sprint(len(p.items))).FontSize(12).FontWeight(500).TextColor(t.TextMuted).Shrink(0)
 				ui.Row(c).Gap(0).AlignItems(ui.Center).Shrink(0).Children(func() {
 					chrome.Menu(c, iconButton(c, "options", iconEllipsis, i18n.T("列表选项"), i18n.T("列表选项"), false).Role(ui.RoleMenuButton).Shrink(0), func(m *ui.Menu) {
@@ -839,13 +839,15 @@ func (p *navigationPanel) view(c *ui.Context) {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 							if renaming {
 								p.host.navigationRenameField(c)
-							} else if compact {
-								// Regular, as the summary rows: Segoe UI has no 500, so a
-								// medium weight drew Latin titles semibold beside regular
-								// Chinese ones.
-								ui.Text(c, title).FontSize(14).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 							} else {
-								ui.Text(c, title).FontSize(15.5).FontWeight(400).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
+								size, weight := float32(13.5), 500
+								if compact {
+									size = 13
+								}
+								if selected {
+									weight = 600
+								}
+								ui.Text(c, title).FontSize(size).FontWeight(weight).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
 							}
 							// Use the live pin state so the marker follows pin/unpin immediately.
 							if !renaming {
@@ -863,10 +865,10 @@ func (p *navigationPanel) view(c *ui.Context) {
 						})
 						if !compact {
 							if item.Snippet != "" {
-								ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted.Alpha(0.78)).SingleLine()
+								ui.Text(c, item.Snippet).FontSize(12).TextColor(t.TextMuted).SingleLine()
 							}
 							if len(item.Tags) > 0 {
-								ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted.Alpha(0.72)).SingleLine()
+								ui.Text(c, strings.Join(item.Tags, " · ")).FontSize(11.5).TextColor(t.TextMuted).SingleLine()
 							}
 						}
 					})
@@ -888,7 +890,7 @@ func (p *navigationPanel) view(c *ui.Context) {
 					}
 				}
 				if selected {
-					button.Background(t.Accent.Alpha(.10))
+					button.Background(navigationFill(t))
 				} else if button.Hovered() {
 					button.Background(t.SurfaceHover)
 					filled = true

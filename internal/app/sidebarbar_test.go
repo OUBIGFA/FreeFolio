@@ -31,7 +31,7 @@ func TestSidebarPositionWhilePeeking(t *testing.T) {
 			menu = info.Bounds
 		}
 	}
-	if menu.W < 30 || menu.Y < windowsTitleBar.Height && menu.X+menu.W > 1200-windowsTitleBar.Right {
+	if menu.W < 28 || menu.Y < windowsTitleBar.Height && menu.X+menu.W > 1200-windowsTitleBar.Right {
 		t.Fatalf("position menu overlaps the caption buttons: %+v", menu)
 	}
 	tt.ClickAt(menu.X+menu.W/2, menu.Y+menu.H/2)
@@ -54,7 +54,7 @@ func TestSidebarPositionMenu(t *testing.T) {
 		t.Helper()
 		settle(tt)
 		b, ok := tt.AccessByRole(ui.RoleMenuButton, "侧边栏位置")
-		if !ok || b.Bounds.W < 30 || b.Bounds.H < 30 {
+		if !ok || b.Bounds.W < 28 || b.Bounds.H < 28 {
 			t.Fatalf("position menu clipped: %+v", b.Bounds)
 		}
 		if err := tt.Click("侧边栏位置"); err != nil {
@@ -770,6 +770,29 @@ func TestSpaceBarFirstFrame(t *testing.T) {
 	}
 }
 
+func TestSpaceBarCenterWithCompactRecents(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	for len(a.state.Spaces) < 9 {
+		a.state.Add(fmt.Sprintf("Space %d", len(a.state.Spaces)+1), t.TempDir())
+	}
+	for _, side := range []int{sidebarTop, sidebarBottom} {
+		a.setSidebarPosition(side)
+		for _, width := range []int{1500, 1520} {
+			tt.SetSize(width, 720)
+			settle(tt)
+			recent, ok := tt.Find("最近打开")
+			if !ok || (recent.W == 28) != (width == 1500) {
+				t.Fatalf("unexpected recent button at %d: %+v", width, recent)
+			}
+			bar, ok := tt.Find("空间栏")
+			if !ok || math.Abs(float64(bar.X+bar.W/2)-float64(width)/2) > 0.5 {
+				t.Fatalf("space bar off center at %d on side %d: %+v", width, side, bar)
+			}
+		}
+	}
+}
+
 func TestSpaceBarKeepsRoomForAddAndPicker(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
 	a, tt := newTestApp(t)
@@ -789,7 +812,7 @@ func TestSpaceBarKeepsRoomForAddAndPicker(t *testing.T) {
 			picker, _ := tt.Find(i18n.T("全部空间"))
 			add, _ := tt.Find(i18n.T("新建空间"))
 			side, _ := tt.Find(i18n.T("侧边栏"))
-			if first.W < 29.99 || picker.W == 0 || add.W < 29.99 ||
+			if first.W < 29.99 || picker.W == 0 || add.W < 27.99 ||
 				first.X+first.W > picker.X || picker.X+picker.W > add.X ||
 				add.X+add.W > bar.X+bar.W-5.9 || bar.X+bar.W > side.X {
 				t.Fatalf("%d spaces at %d: bar=%v first=%v picker=%v add=%v sidebar=%v", count, width, bar, first, picker, add, side)

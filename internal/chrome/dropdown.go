@@ -13,7 +13,7 @@ var dropdownArrow = solar.Must("alt-arrow-down")
 // opened from a document or whiteboard with its own surface colors.
 func Surface(dark bool) ui.Color {
 	if dark {
-		return ui.RGB(35, 35, 35)
+		return ui.RGB(35, 35, 38)
 	}
 	return ui.RGB(255, 255, 255)
 }

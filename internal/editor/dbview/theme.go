@@ -6,6 +6,7 @@ package dbview
 import (
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 )
@@ -31,8 +32,6 @@ type Palette struct {
 	OnSolid       ui.Color
 	PopoverBg     ui.Color
 	PopoverBorder ui.Color
-	PopoverShadow ui.Color
-	ShadowEdge    ui.Color
 }
 
 func paletteOf(t *ui.Theme) Palette {
@@ -84,10 +83,8 @@ func paletteOf(t *ui.Theme) Palette {
 			AccentSoft:    accent.Alpha(0.16),
 			Danger:        danger,
 			OnSolid:       onSolid,
-			PopoverBg:     paper.Mix(ui.RGB(255, 255, 255), 0.032),
+			PopoverBg:     chrome.Surface(true),
 			PopoverBorder: ui.RGBA(255, 255, 255, 0.12),
-			PopoverShadow: ui.RGBA(0, 0, 0, 0.40),
-			ShadowEdge:    ui.RGBA(0, 0, 0, 0.28),
 		}
 	}
 	paper := t.Background
@@ -100,7 +97,7 @@ func paletteOf(t *ui.Theme) Palette {
 		Dark:          false,
 		Paper:         paper,
 		Surface:       ink.Alpha(0.04),
-		HeaderBg:      paper.Mix(ink, 0.025),
+		HeaderBg:      chrome.Well(false),
 		RowHover:      paper.Mix(ink, 0.035),
 		RowSelected:   paper.Mix(accent, 0.085),
 		RowAlt:        ink.Alpha(0.015),
@@ -110,13 +107,11 @@ func paletteOf(t *ui.Theme) Palette {
 		TextMuted:     t.TextMuted,
 		Accent:        accent,
 		AccentText:    accentText,
-		AccentSoft:    accent.Alpha(0.11),
+		AccentSoft:    accent.Alpha(0.10),
 		Danger:        danger,
 		OnSolid:       onSolid,
-		PopoverBg:     ui.RGB(255, 255, 255),
+		PopoverBg:     chrome.Surface(false),
 		PopoverBorder: ink.Alpha(0.12),
-		PopoverShadow: ink.Alpha(0.10),
-		ShadowEdge:    ink.Alpha(0.08),
 	}
 }
 

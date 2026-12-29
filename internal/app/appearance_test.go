@@ -324,7 +324,7 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 				t.Fatalf("brand %+v not at preview start of %+v", logo, frame)
 			}
 			if tc.three {
-				if !tt.HasText("全部") {
+				if !tt.HasText("笔记列表") {
 					t.Fatal("3-pane preview missing note-list column")
 				}
 			}
@@ -340,7 +340,7 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 					x, step = int(frame.X+frame.W)-dock, -1
 				}
 				checkPaneSeam(t, img, x, y, step)
-				if tc.three && img.RGBAAt(x-step, y) == img.RGBAAt(x-step*100, y) {
+				if tc.three && img.RGBAAt(x-step*workspaceGutter, y) == img.RGBAAt(x-step*(100+workspaceGutter), y) {
 					t.Fatal("preview note column lost its distinct background")
 				}
 			}
@@ -350,9 +350,14 @@ func TestAppearancePreviewMatchesAllSidebarModesAndThreePane(t *testing.T) {
 
 func checkPaneSeam(t *testing.T, img *image.RGBA, x, y, step int) {
 	t.Helper()
-	side, line, paper := img.RGBAAt(x-step, y), img.RGBAAt(x, y), img.RGBAAt(x+step, y)
+	side, line, paper := img.RGBAAt(x-workspaceGutter*step, y), img.RGBAAt(x, y), img.RGBAAt(x+step, y)
+	for i := range workspaceGutter {
+		if img.RGBAAt(x-i*step, y) != line {
+			t.Fatalf("uneven gutter at %d", x-i*step)
+		}
+	}
 	if line == side || line == paper || paper != img.RGBAAt(x+step*12, y) {
-		t.Fatalf("expected a single divider at x=%d: side=%v line=%v paper=%v interior=%v", x, side, line, paper, img.RGBAAt(x+step*12, y))
+		t.Fatalf("expected a single continuous gutter at x=%d: side=%v line=%v paper=%v interior=%v", x, side, line, paper, img.RGBAAt(x+step*12, y))
 	}
 }
 
@@ -389,7 +394,7 @@ func TestWorkspaceDividerContinuity(t *testing.T) {
 				t.Fatalf("unexpected layout: bar=%v three=%v", bar, a.navigation.three)
 			}
 			px := func(dip float32) int { return int(math.Round(float64(dip * tc.scale))) }
-			width := px(1)
+			width := px(workspaceGutter)
 			dock := a.sidebarW()
 			if tc.three {
 				dock += a.navigation.width
@@ -596,31 +601,29 @@ func TestSuggestEmoji(t *testing.T) {
 	}
 }
 
-func TestEditorCardHasSubtleBorder(t *testing.T) {
+func TestPaperReachesWindowEdge(t *testing.T) {
 	for _, mode := range []string{"light", "dark"} {
 		t.Run(mode, func(t *testing.T) {
 			a, tt := newTestApp(t)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.SetSize(1200, 800)
 			a.prefs.Appearance = mode
-			a.prefs.SidebarLeft = true
 			a.sidebarHidden = true
-			settle(tt)
-
-			// With sidebar folded on the left, the editor card sits inside the
-			// main pane with an 8px right window inset.
-			img := tt.Image()
-			y := 400
-			outer := img.RGBAAt(1197, y)
-			border := img.RGBAAt(1191, y)
-			paper := img.RGBAAt(1180, y)
-			if border == outer || border == paper {
-				t.Fatalf("%s: editor card border not distinct: outer=%v border=%v paper=%v", mode, outer, border, paper)
-			}
-			// Verify the border is subtle rather than a heavy high-contrast stroke.
-			diffPaper := absInt(int(border.R)-int(paper.R)) + absInt(int(border.G)-int(paper.G)) + absInt(int(border.B)-int(paper.B))
-			if diffPaper < 15 || diffPaper > 150 {
-				t.Fatalf("%s: editor card border contrast out of subtle range: border=%v paper=%v diff=%d", mode, border, paper, diffPaper)
+			for _, left := range []bool{true, false} {
+				a.prefs.SidebarLeft = left
+				settle(tt)
+				img := tt.Image()
+				edge, step := 0, 1
+				if left {
+					edge, step = 1199, -1
+				}
+				want := documentTheme(mode == "dark").Background
+				for i := range 12 {
+					got := img.RGBAAt(edge+step*i, 400)
+					if got.R != want.R || got.G != want.G || got.B != want.B {
+						t.Fatalf("left=%v, paper inset at %d: %v", left, i, got)
+					}
+				}
 			}
 		})
 	}

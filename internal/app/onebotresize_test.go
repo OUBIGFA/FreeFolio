@@ -61,19 +61,20 @@ func TestOneBotDividerFollowsPanelEdge(t *testing.T) {
 						return pixels
 					}
 					rest := sample()
-					line := -1
+					first := 5
+					if (mode == "files" && (pos == "left" || pos == "top")) || (mode != "files" && (pos == "right" || pos == "bottom" || pos == "top" && mode != "top-bar")) {
+						first -= workspaceGutter
+					}
+					if span != 8 {
+						t.Fatalf("unexpected hit target: %v", b)
+					}
 					for i, pixel := range rest {
-						if pixel != rest[0] && pixel != rest[len(rest)-1] {
-							if line != -1 {
-								t.Fatalf("multiple border pixels at %v: %v", b, rest)
-							}
-							line = i
+						if i < first && pixel != rest[0] || i >= first+workspaceGutter && pixel != rest[len(rest)-1] ||
+							i >= first && i < first+workspaceGutter && (pixel != rest[first] || pixel == rest[0] || pixel == rest[len(rest)-1]) {
+							t.Fatalf("expected a single gutter at %v: %v", b, rest)
 						}
 					}
-					if span != 8 || (line != 4 && line != 5) {
-						t.Fatalf("expected one hairline in the middle of %v: %v", b, rest)
-					}
-					offset := float32(line-5) + 0.5
+					offset := float32(first-5) + float32(workspaceGutter)/2
 					x, y = x+dx*offset, y+dy*offset
 					tt.Move(x, y)
 					tt.Frame()
@@ -81,12 +82,17 @@ func TestOneBotDividerFollowsPanelEdge(t *testing.T) {
 					tt.Frame()
 					x, y = x-dx*offset, y-dy*offset
 					hover := sample()
-					if tt.Cursor() != cursor || hover[line] == rest[line] {
+					if tt.Cursor() != cursor || hover[first] == rest[first] {
 						t.Fatalf("divider did not highlight under pointer: %v -> %v", rest, hover)
 					}
-					hover[line] = rest[line]
+					for i := range workspaceGutter {
+						if hover[first+i] != hover[first] {
+							t.Fatalf("partial hover: %v", hover)
+						}
+					}
+					copy(hover[first:first+workspaceGutter], rest[first:first+workspaceGutter])
 					if hover != rest {
-						t.Fatalf("hover painted outside the hairline: %v -> %v", rest, hover)
+						t.Fatalf("hover painted outside the gutter: %v -> %v", rest, hover)
 					}
 					tt.Press(x, y)
 					tt.Move(x+24*dx, y+24*dy)

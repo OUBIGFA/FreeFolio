@@ -117,9 +117,8 @@ func (d *tourDraw) row(r ui.Rect, c ui.Color, alpha float32) {
 // sheet is a sheet of writing: a title and lines.
 func (d *tourDraw) sheet(r ui.Rect, lines int) {
 	d.p.Fill(r, d.tl.paper, workspaceCardRadius)
-	edges := workspaceSides(d.layout.sidebarEdge == "", d.layout.sidebarLeft)
-	edges.bottom = d.layout.sidebarEdge != "top"
-	edges.border(d.tl.cardBorder).paint(d.p, r)
+	border := workspaceBorder{top: d.tl.cardBorder}
+	border.paint(d.p, r)
 	pad := min(r.W*0.12, 16)
 	d.p.Fill(ui.Rect{X: r.X + pad, Y: r.Y + pad, W: (r.W - 2*pad) * 0.5, H: 6}, d.tl.paperInk.Alpha(0.7), 3)
 	for i := range lines {
@@ -154,13 +153,13 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 			barH := float32(18)
 			if d.layout.sidebarEdge == "bottom" {
 				bar = ui.Rect{X: win.X, Y: win.Y + win.H - barH, W: win.W, H: barH}
-				page = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: win.H - barH - 14}
+				page = ui.Rect{X: win.X, Y: win.Y + 14, W: win.W, H: win.H - barH - 14}
 				side = ui.Rect{X: win.X + 6, Y: bar.Y + 2, W: win.W - 12, H: barH - 4}
 				d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: w}, tl.divider, 0)
 				return
 			} else {
 				side = ui.Rect{X: win.X + 6, Y: win.Y + 14, W: win.W - 12, H: barH}
-				page = ui.Rect{X: win.X + 6, Y: side.Y + side.H + 5, W: win.W - 12, H: win.H - (side.Y + side.H - win.Y) - 11}
+				page = ui.Rect{X: win.X, Y: side.Y + side.H + 5, W: win.W, H: win.H - (side.Y + side.H - win.Y) - 5}
 				bar = side
 			}
 			d.p.Fill(side, tl.surface, 5)
@@ -176,7 +175,6 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 		if showNoteList {
 			noteW = 36
 		}
-		const outer = float32(6)
 		if d.layout.sidebarLeft {
 			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
@@ -187,7 +185,7 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 				d.p.Fill(ui.Rect{X: note.X + note.W - w, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
 			}
 			px := win.X + sideW + noteW
-			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px - outer, H: bodyH - 14}
+			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px, H: bodyH - 14}
 		} else {
 			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
@@ -197,7 +195,7 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 				d.p.Fill(note, tl.noteList, 0)
 				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
 			}
-			page = ui.Rect{X: win.X + outer, Y: win.Y + 14, W: win.W - sideW - noteW - outer, H: bodyH - 14}
+			page = ui.Rect{X: win.X, Y: win.Y + 14, W: win.W - sideW - noteW, H: bodyH - 14}
 		}
 		bar = ui.Rect{X: win.X, Y: win.Y + bodyH, W: win.W, H: barH}
 		d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: w}, tl.divider, 0)

@@ -172,11 +172,11 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 		ob.oneBotQueuePanel(c, s)
 		ob.oneBotSlashPanel(c, s)
 		ob.oneBotMentionPanel(c)
-		composer := ui.Column(c.Key("composer")).Radius(12).Border(1, t.Border).Background(field(t)).Padding(10, 12, 8, 12).Gap(8)
+		composer := ui.Column(c.Key("composer")).Radius(dialogRadius).Border(1, t.Border).Background(field(t)).Padding(10, 12, 8, 12).Gap(8)
 		if ob.dropHover {
-			composer.Border(1.5, t.Accent).Background(t.Accent.Alpha(0.06))
+			composer.Border(1, t.Accent).Background(t.Accent.Alpha(0.08).Over(field(t)))
 		} else if composer.FocusWithin() {
-			composer.Border(1, t.Accent.Alpha(0.55))
+			composer.Border(1, t.Accent.Alpha(0.8))
 		}
 		composer.Children(func() {
 			if ob.dropHover {

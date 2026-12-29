@@ -323,7 +323,7 @@ func (a *App) settingsShortcuts(c *ui.Context) {
 			a.recording = ""
 		}
 	})
-	ui.Row(c.Key("shortcut-filter-row")).Gap(12).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("shortcut-filter-row")).Margin(0, 0, 4, 0).Gap(12).AlignItems(ui.Center).Children(func() {
 		chrome.TextInput(c.Key("shortcut-filter"), &a.shortcutQuery).Placeholder(i18n.T("筛选快捷键")).Label(i18n.T("筛选快捷键")).Grow(1).MinWidth(0)
 		if a.shortcutQuery != "" {
 			if iconButton(c, "shortcut-filter-clear", iconX, i18n.T("清除搜索"), i18n.T("清除搜索"), false).Size(28, 28).Shrink(0).Clicked() {
@@ -365,7 +365,7 @@ func (a *App) settingsShortcuts(c *ui.Context) {
 			}
 		}
 	}
-	ui.Scroll(c.Key("shortcut-table")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
+	ui.Scroll(c.Key("shortcut-table")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
 		if len(shownBindings) == 0 && len(shownFixed) == 0 {
 			settingsGroup(c, "shortcut-empty", func() {
 				ui.Column(c).Padding(24, 12).Gap(12).AlignItems(ui.Center).Children(func() {

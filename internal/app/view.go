@@ -25,8 +25,9 @@ const (
 	sidebarMin   = 220
 	sidebarMax   = 800
 	// sidebarPadX is the docked sidebar's horizontal content inset on each side.
-	sidebarPadX   = 20
-	mainBarHeight = 52
+	sidebarPadX    = 20
+	mainBarHeight  = 40
+	iconButtonSize = 28
 	// slide is how long the sidebar takes to fold and unfold.
 	slide = 240 * time.Millisecond
 	// peekDelay lets the pointer cross the floating panel's small outer gap.
@@ -684,8 +685,6 @@ func (a *App) peekSidebar(c *ui.Context, reserved float32) {
 func (a *App) main(c *ui.Context, docked float32) {
 	topBar := a.sidebarBarVisible(false)
 	bottomBar := a.sidebarBarVisible(true)
-	utilityBar := a.sidebarUtilityBarVisible()
-	sides := workspaceSides(docked > 0.5, a.prefs.SidebarLeft)
 	var alignTitle func(ui.Element)
 	if a.sidebarHorizontal() && !topBar && !bottomBar {
 		a.closeBarMenu("")
@@ -704,31 +703,20 @@ func (a *App) main(c *ui.Context, docked float32) {
 				}
 				ui.Box(c.Key("split-top-band")).Height(height).Shrink(0).DragWindow()
 			} else {
-				ui.Column(c.Key("top-toolbar-wrap")).Padding(0, 8, 0, 8).Shrink(0).DragWindow().Children(func() {
+				ui.Column(c.Key("top-toolbar-wrap")).Shrink(0).DragWindow().Children(func() {
 					alignTitle = a.toolbar(c, docked)
 				})
 			}
 			a.sidebarBar(c, false)
 		}
 
-		sides.bottom = bottomBar || utilityBar
 		drawDocument := func(panel, opacity float32) {
 			position := oneBotClosed
 			if a.qa.shown > 0.5 && !drafting {
 				position = a.qa.oneBotPosition()
 			}
-			page, _ := sides.borders(c.Theme(), position, topBar, opacity)
-			left, right := sides.insets()
-			if position == oneBotLeft {
-				left = 0
-			} else if position == oneBotRight {
-				right = 0
-			}
-			bottomPad := float32(12)
-			if sides.bottom || position == oneBotBottom {
-				bottomPad = 0
-			}
-			ui.Column(c).Grow(1).MinWidth(0).Padding(0, right, bottomPad, left).Children(func() {
+			page, _ := workspaceBorders(c.Theme(), position, topBar, opacity)
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() {
 				if split {
 					a.splitView(c, page)
 					return
@@ -742,7 +730,7 @@ func (a *App) main(c *ui.Context, docked float32) {
 				w, _ := c.Size()
 				a.splitDropTarget(c, card)
 				a.tourMark("bookmarks", card)
-				card.Children(func() { a.documentContent(c, a.doc, w-docked-right-left-2-panel, page) })
+				card.Children(func() { a.documentContent(c, a.doc, w-docked-panel, page) })
 			})
 		}
 
@@ -923,14 +911,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 	}
 	besideQA := qaReserve > 0.5
 	// Separate adjacent hover and active fills without moving the title anchor.
-	toolbarPadRight := right + 8
-	if docked > 0.5 && !a.prefs.SidebarLeft && right == 0 {
-		toolbarPadRight = 0
-	}
-	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, toolbarPadRight, 0, left).Gap(chrome.ChoiceGap).AlignItems(ui.Center).DragWindow()
-	if a.prefs.SidebarLeft {
-		toolbar.Padding(0, right, 0, left)
-	}
+	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, right+8, 0, left+8).Gap(chrome.ChoiceGap).AlignItems(ui.Center).DragWindow()
 	if besideQA {
 		// A narrow document's controls must not paint or receive clicks over
 		// the question panel while it takes room beside the document.
@@ -1085,7 +1066,7 @@ func (a *App) historyButtons(c *ui.Context) {
 // drags the window, and the sidebar's field opens the command bar.
 func (a *App) address(c *ui.Context) {
 	t := c.Theme()
-	f := ui.Row(c.Key("address")).Grow(1).MinWidth(0).Height(42).PaddingX(12).Gap(8).
+	f := ui.Row(c.Key("address")).Grow(1).MinWidth(0).Height(mainBarHeight).PaddingX(12).Gap(8).
 		AlignItems(ui.Center).Justify(ui.Center).Label(i18n.T("文档路径"))
 	// Suppress unreadable fragments when even the full gap is too narrow.
 	if w := f.LayoutBounds().W; w > 0 && w < 96 {
@@ -1136,7 +1117,7 @@ func (a *App) address(c *ui.Context) {
 				}
 			}
 		}
-		ui.Column(c).MinWidth(0).Shrink(1).Gap(4).AlignItems(ui.Center).Children(func() {
+		ui.Column(c).MinWidth(0).Shrink(1).Gap(0).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, path.Base(a.doc.rel)).FontSize(13).FontWeight(600).SingleLine().MinWidth(0).Shrink(1).Tooltip(a.doc.shownPath())
 			breadcrumb := a.doc.space.Name
 			if dir := path.Dir(a.doc.rel); dir != "." {
@@ -1164,7 +1145,7 @@ const sourceApplyDelay = 300 * time.Millisecond
 
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string, disabled bool) ui.Element {
 	return quietButton(c, key, func(b ui.Element) ui.Element {
-		return b.Size(30, 30).Padding(0).Gap(0).Center().Label(label).Tooltip(tip).Disabled(disabled).
+		return b.Size(iconButtonSize, iconButtonSize).Padding(0).Gap(0).Center().Label(label).Tooltip(tip).Disabled(disabled).
 			Children(func() { ui.Icon(c, icon).FontSize(14) })
 	})
 }
@@ -1240,11 +1221,11 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 	t := c.Theme()
 	sp := a.state.ActiveSpace()
 	ui.Column(c).Grow(1).MinHeight(0).Center().Padding(20).Children(func() {
-		ui.Scroll(c.Key("space-home")).WidthPercent(100).MaxWidth(recentListWidth).MinHeight(0).Shrink(1).Padding(12).Gap(48).AlignItems(ui.Center).Children(func() {
-			ui.Column(c.Key("space-home-hero")).WidthPercent(100).Gap(20).AlignItems(ui.Center).Children(func() {
+		ui.Scroll(c.Key("space-home")).WidthPercent(100).MaxWidth(recentListWidth).MinHeight(0).Shrink(1).Padding(16).Gap(48).AlignItems(ui.Center).Children(func() {
+			ui.Column(c.Key("space-home-hero")).WidthPercent(100).Gap(16).AlignItems(ui.Center).Children(func() {
 				if sp != nil {
-					ui.Row(c).WidthPercent(100).Justify(ui.Center).AlignItems(ui.Center).Gap(20).Children(func() {
-						a.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 34, t.Accent)
+					ui.Row(c).WidthPercent(100).Justify(ui.Center).AlignItems(ui.Center).Gap(12).Children(func() {
+						a.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 28, t.Accent)
 						ui.Text(c, sp.Name).FontSize(20).FontWeight(600).SingleLine().MinWidth(0)
 					})
 				}
@@ -1274,7 +1255,7 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 				case len(a.docs) == 0 && !sp.IsExternal():
 					ui.Text(c, i18n.T("此空间暂无文档")).TextColor(t.TextMuted).TextAlign(ui.Center)
 				}
-				ui.Row(c).WidthPercent(100).Justify(ui.Center).Gap(12).Wrap().Children(func() {
+				ui.Row(c).WidthPercent(100).Justify(ui.Center).Gap(8).Wrap().Children(func() {
 					if sp.IsExternal() {
 						if chrome.PrimaryButton(c.Key("empty-open"), i18n.T("打开文件")).Tooltip(i18n.T("打开文件") + " (" + combo(ui.Cmd, ui.KeyO).Label() + ")").Clicked() {
 							activate()

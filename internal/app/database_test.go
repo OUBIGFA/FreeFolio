@@ -606,7 +606,7 @@ func TestDatabasePhase4ChartFeedFormPersistence(t *testing.T) {
 		if !ok {
 			t.Fatalf("missing role=%v name=%q, access=%+v", role, name, tt.AccessAll())
 		}
-		if info.Bounds.Y+info.Bounds.H > 840 {
+		if info.Bounds.H <= 0 || info.Bounds.Y+info.Bounds.H > 840 {
 			tt.Scroll(info.Bounds.X+info.Bounds.W/2, 420, 0, info.Bounds.Y+info.Bounds.H-740)
 			tt.Frame()
 			info, _ = tt.AccessByRole(role, name)

@@ -131,18 +131,27 @@ func TestNarrowToolbarKeepsOneBotButtons(t *testing.T) {
 	tt.Advance(slide)
 	tt.Frame()
 	for _, label := range []string{"更多", "OneBot"} {
-		if r, ok := tt.Find(label); !ok || r.W < 29 {
+		if r, ok := tt.Find(label); !ok || r.W < 28 {
 			t.Fatalf("%s squeezed: %v found=%v", label, r, ok)
 		}
 	}
 }
 
 func TestOneBotCardMatchesEditorCardHeight(t *testing.T) {
-	for _, left := range []bool{false, true} {
-		t.Run(map[bool]string{false: "sidebar-right", true: "sidebar-left"}[left], func(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		bar    ui.TitleBar
+		left   bool
+		height int
+	}{
+		{"sidebar-right", windowsTitleBar, false, 40},
+		{"sidebar-left", ui.TitleBar{Height: 46, Left: 78}, true, 46},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			a, tt := newTestApp(t)
 			setupOneBot(a, "key")
-			a.prefs.SidebarLeft = left
+			tt.SetTitleBar(tc.bar)
+			a.prefs.SidebarLeft = tc.left
 			a.qa.open = true
 			tt.SetSize(1280, 820)
 			settle(tt)
@@ -150,20 +159,19 @@ func TestOneBotCardMatchesEditorCardHeight(t *testing.T) {
 			if !ok {
 				t.Fatal("missing OneBot resizer")
 			}
-			// Both the editor card and OneBot card start directly below the 52-DIP top bar.
-			if resizer.Y != mainBarHeight {
-				t.Fatalf("OneBot resizer top = %v, want %v", resizer.Y, mainBarHeight)
+			if resizer.Y != float32(tc.height) {
+				t.Fatalf("OneBot resizer top = %v, want %v", resizer.Y, tc.height)
 			}
-			wantHeight := float32(820 - mainBarHeight - int(sidebarBarHeight+2*sidebarBarMargin))
+			wantHeight := float32(820 - tc.height - int(sidebarBarHeight+2*sidebarBarMargin))
 			if resizer.H != wantHeight {
 				t.Fatalf("OneBot resizer height = %v, want %v", resizer.H, wantHeight)
 			}
 			// Visually verify that the top border of the editor card and OneBot card
-			// sit on the exact same row (y = mainBarHeight).
+			// sit on the same row even with a taller native caption.
 			img := tt.Image()
 			editorX := int(resizer.X) - 40
 			oneBotX := int(resizer.X+resizer.W) + 40
-			topY := int(mainBarHeight)
+			topY := tc.height
 			if img.At(editorX, topY) != img.At(oneBotX, topY) {
 				t.Fatalf("top border mismatch at y=%d: editor=%v onebot=%v", topY, img.At(editorX, topY), img.At(oneBotX, topY))
 			}

@@ -6,6 +6,22 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
+// Panel is the continuous work surface. Well groups related rows on it.
+// Floating menus and form controls use Surface so they remain distinct.
+func Panel(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#161618")
+	}
+	return ui.Hex("#FFFFFF")
+}
+
+func Well(dark bool) ui.Color {
+	if dark {
+		return ui.Hex("#1E1E22")
+	}
+	return ui.Hex("#F4F4F6")
+}
+
 // ChoiceGap separates neighboring interactive fills, including the scrollbar track.
 const ChoiceGap = 4
 

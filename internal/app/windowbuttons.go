@@ -14,7 +14,7 @@ import (
 const (
 	windowButtonsWidth = 3*30 + 2*8
 	// captionBand is the height of the top band the buttons sit in.
-	captionBand = 46
+	captionBand = mainBarHeight
 )
 
 var (
@@ -91,7 +91,7 @@ func windowButtons(c *ui.Context, win captionWindow) {
 	ui.Row(c.Key("window-controls")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 		caption := func(key string, icon *ui.SVG, label string, action func()) {
 			label = i18n.T(label)
-			if iconButton(c, key, icon, label, label, false).Shrink(0).Clicked() {
+			if iconButton(c, key, icon, label, label, false).Size(30, 30).Shrink(0).Clicked() {
 				action()
 			}
 		}

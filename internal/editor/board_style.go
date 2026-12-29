@@ -24,11 +24,11 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 		return boardChrome{
 			dark:         true,
 			surface:      chrome.Surface(t.Dark),
-			surfaceMuted: ui.Hex("#232326"),
+			surfaceMuted: chrome.Well(true),
 			border:       t.Border,
 			divider:      t.Text.Alpha(0.08),
 			hover:        t.SurfaceHover,
-			activeBg:     t.Accent.Alpha(0.20),
+			activeBg:     t.Accent.Alpha(0.16),
 			activeInk:    t.Accent,
 			text:         t.Text,
 			muted:        t.TextMuted,
@@ -41,11 +41,11 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	return boardChrome{
 		dark:         false,
 		surface:      chrome.Surface(t.Dark),
-		surfaceMuted: ui.Hex("#F2F2F5"),
+		surfaceMuted: chrome.Well(false),
 		border:       t.Border,
 		divider:      t.Text.Alpha(0.08),
 		hover:        t.SurfaceHover,
-		activeBg:     t.Accent.Alpha(0.14),
+		activeBg:     t.Accent.Alpha(0.10),
 		activeInk:    t.Accent,
 		text:         t.Text,
 		muted:        t.TextMuted,
@@ -111,7 +111,7 @@ func boardPanelHeader(c *ui.Context, st boardChrome, title, iconName, iconKind s
 			if iconName != "" {
 				aiItemBadge(c, iconName, iconKind, dark)
 			}
-			ui.Text(c, title).FontSize(14).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+			ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
 		}
 		if drag != nil {
 			drag("board-panel-drag", body)
@@ -167,7 +167,7 @@ func boardFlatButton(c *ui.Context, id, label string, active bool, st boardChrom
 	if active {
 		e.Background(st.activeBg)
 		textColor = st.activeInk
-	} else if e.Hovered() {
+	} else if e.Hovered() || e.FocusVisible() {
 		e.Background(st.hover)
 	}
 	e.Children(func() {

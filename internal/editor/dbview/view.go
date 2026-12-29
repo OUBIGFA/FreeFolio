@@ -136,19 +136,19 @@ func View(c *ui.Context, st *State, opts Options) {
 }
 
 func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view database.ViewConfig, res *database.QueryResult, opts Options, pal Palette) {
-	ui.Row(c.Key("db-header")).Padding(14, opts.inset(), 6, opts.inset()).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
-		if opts.Width >= 420 || !st.SearchOpen {
+	ui.Row(c.Key("db-header")).Padding(12, opts.inset(), 6, opts.inset()).Gap(8).Shrink(0).AlignItems(ui.Center).Children(func() {
+		if (opts.Width >= 420 || !st.SearchOpen) && (db.Icon != "" || opts.HideViewTabs) {
 			if db.Icon != "" {
-				ui.Text(c, db.Icon).FontSize(22).NoWrap()
+				ui.Text(c, db.Icon).FontSize(18).NoWrap()
 			} else {
 				ui.Box(c).Size(20, 24).Center().Shrink(0).Children(func() {
-					ui.Icon(c, ViewIcon(view.Type)).FontSize(18).TextColor(pal.Accent)
+					ui.Icon(c, ViewIcon(view.Type)).FontSize(16).TextColor(pal.Accent)
 				})
 			}
 		}
 		if st.EditingTitle && !opts.ReadOnly {
 			in := chrome.TextInput(c.Key("db-title-in"), &st.TitleDraft).
-				FontSize(19).FontWeight(600).TextColor(pal.Text).
+				FontSize(16).FontWeight(600).TextColor(pal.Text).
 				Grow(1).MinWidth(0).Height(32).Padding(4, 12).Radius(8).
 				Background(pal.Surface).Border(1, pal.Accent).AutoFocus().Label(i18n.T("数据库名称"))
 			if st.TitleFocusPending {
@@ -172,7 +172,10 @@ func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view 
 				titleEl.Background(pal.RowHover)
 			}
 			titleEl.Children(func() {
-				ui.Text(c, db.Title).FontSize(19).FontWeight(600).TextColor(pal.Text).SingleLine().MinWidth(0).Tooltip(db.Title)
+				name := ui.Text(c, db.Title).FontSize(16).FontWeight(600).TextColor(pal.Text).SingleLine().MinWidth(0)
+				if name.Truncated() {
+					name.Tooltip(db.Title)
+				}
 			})
 			if titleEl.Clicked() && !opts.ReadOnly {
 				st.EditingTitle = true
@@ -243,7 +246,8 @@ func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, vie
 			newBtn.Background(pal.AccentText.Alpha(0.12))
 		}
 		newBtn.Children(func() {
-			ui.Text(c, "+ "+i18n.T("新建")).FontSize(12.5).FontWeight(500).TextColor(pal.AccentText).NoWrap()
+			ui.Icon(c, iconPlus).FontSize(14).TextColor(pal.AccentText).Shrink(0)
+			ui.Text(c, i18n.T("新建")).FontSize(13).FontWeight(500).TextColor(pal.AccentText).NoWrap()
 		})
 		if newBtn.Clicked() {
 			createRecordWithDefaults(st, db, "", database.EmptyValue(), opts)
@@ -313,7 +317,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 							continue
 						}
 
-						tab := ui.Row(c.Key("vtab:"+vc.ID)).Height(28).Padding(0, 12).Radius(8).Gap(6).Shrink(0).
+						tab := ui.Row(c.Key("vtab:"+vc.ID)).Height(28).Padding(0, 10).Radius(6).Gap(6).Shrink(0).
 							AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 							Role(ui.RoleTab).Selected(active).Label(vc.Name).
 							Background(ui.Transparent)
@@ -327,7 +331,7 @@ func renderViewToolbar(c *ui.Context, st *State, db *database.Database, view dat
 							if active {
 								ink = pal.Accent
 							}
-							ui.Icon(c, ViewIcon(vc.Type)).FontSize(13).TextColor(ink).Shrink(0)
+							ui.Icon(c, ViewIcon(vc.Type)).FontSize(14).TextColor(ink).Shrink(0)
 							lbl := ui.Text(c, vc.Name).FontSize(12.5).SingleLine()
 							if active {
 								lbl.FontWeight(600).TextColor(pal.Accent)
@@ -613,7 +617,7 @@ func renderPlannedViewPlaceholder(c *ui.Context, st *State, view database.ViewCo
 }
 
 func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, active bool, pal Palette) ui.Element {
-	btn := ui.Row(c.Key(key)).Height(28).Padding(0, 8).Radius(7).Gap(6).Shrink(0).MaxWidth(166).Tooltip(label).
+	btn := ui.Row(c.Key(key)).Height(28).Padding(0, 8).Radius(7).Gap(6).Shrink(0).MaxWidth(166).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 		Role(ui.RoleButton).Label(label).
 		Border(1, ui.Transparent).
@@ -621,18 +625,21 @@ func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, activ
 	switch {
 	case active:
 		btn.Background(pal.AccentSoft)
-	case btn.Hovered():
+	case btn.Hovered() || btn.FocusVisible():
 		btn.Background(pal.RowHover)
 	}
 	ink := pal.TextMuted
 	if active {
 		ink = pal.Accent
-	} else if btn.Hovered() {
+	} else if btn.Hovered() || btn.FocusVisible() {
 		ink = pal.Text
 	}
 	btn.Children(func() {
-		ui.Icon(c, icon).FontSize(13).TextColor(ink)
-		ui.Text(c, label).FontSize(12.5).TextColor(ink).SingleLine().MinWidth(0)
+		ui.Icon(c, icon).FontSize(14).TextColor(ink)
+		caption := ui.Text(c, label).FontSize(12.5).TextColor(ink).SingleLine().MinWidth(0)
+		if caption.Truncated() {
+			btn.Tooltip(label)
+		}
 	})
 	return btn
 }
@@ -651,12 +658,12 @@ func toolbarIconBtn(c *ui.Context, key string, icon *ui.SVG, label string, disab
 		ink = pal.Accent
 	default:
 		btn.Cursor(ui.CursorPointer)
-		if btn.Hovered() {
+		if btn.Hovered() || btn.FocusVisible() {
 			btn.Background(pal.RowHover)
 			ink = pal.Text
 		}
 	}
-	btn.Children(func() { ui.Icon(c, icon).FontSize(13.5).TextColor(ink) })
+	btn.Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(ink) })
 	return btn
 }
 

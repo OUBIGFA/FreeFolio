@@ -1021,7 +1021,7 @@ func (a *App) paletteView(c *ui.Context) {
 		resultHeight = min(resultHeight, max(80, winH-top-120))
 	}
 	panel, _ := floatingModal(c, "palette", &p.open, &p.popup, func(_, panel ui.Element, drag func(string, func()), pin func(string)) {
-		panel.Background(t.Surface).Radius(dialogRadius).Padding(16).Border(1, t.Border)
+		panel.Background(chrome.Panel(t.Dark)).Radius(dialogRadius).Padding(12).Border(1, t.Border)
 		if bounds.W > 0 {
 			panel.Absolute().Left(min(max(20, bounds.X+(bounds.W-width-40)/2), winW-width-60)).Top(top)
 		}
@@ -1065,7 +1065,7 @@ func (a *App) paletteView(c *ui.Context) {
 		}
 		ui.Column(c).Width(width).Gap(12).Children(func() {
 			var input ui.Element
-			head := ui.Row(c.Key("search-head")).Padding(4, 16).Gap(16).AlignItems(ui.Center).Cursor(ui.CursorGrab)
+			head := ui.Row(c.Key("search-head")).Padding(2, 12).Gap(10).Radius(panelRadius).Background(chrome.Well(t.Dark)).AlignItems(ui.Center).Cursor(ui.CursorGrab)
 			if dx, dy, held := head.Dragged(); held {
 				head.Cursor(ui.CursorGrabbing)
 				if dx != 0 || dy != 0 {
@@ -1074,9 +1074,9 @@ func (a *App) paletteView(c *ui.Context) {
 				}
 			}
 			head.Children(func() {
-				ui.Icon(c, iconSearch).FontSize(18).TextColor(t.TextMuted)
+				ui.Icon(c, iconSearch).FontSize(16).TextColor(t.TextMuted)
 				input = ui.TextInputBase(c.Key("query"), &p.query).Placeholder(placeholder).
-					AutoFocus().Label(i18n.T("命令栏")).FontSize(16).Height(36).Grow(1).MinWidth(0)
+					AutoFocus().Label(i18n.T("命令栏")).FontSize(14).Height(36).Grow(1).MinWidth(0)
 				pin("palette-pin")
 			})
 			if !p.folders && !p.bookmarks && p.pane == nil && !cmdMode {
@@ -1154,7 +1154,7 @@ func (a *App) paletteView(c *ui.Context) {
 							if i == 0 {
 								topPad = 8
 							}
-							tooltipIfTruncated(ui.Text(c.Key("space:"+act.doc.space), name).FontSize(15).FontWeight(600).Padding(topPad, 16, 4, 16).TextColor(t.Text).SingleLine(), name)
+							tooltipIfTruncated(ui.Text(c.Key("space:"+act.doc.space), name).FontSize(13).FontWeight(600).Padding(topPad, 12, 4, 12).TextColor(t.Text).SingleLine(), name)
 							lastSpace, lastFolder = act.doc.space, ""
 						}
 						if dir != lastFolder {
@@ -1162,7 +1162,7 @@ func (a *App) paletteView(c *ui.Context) {
 							if label == "." {
 								label = i18n.T("空间根目录")
 							}
-							ui.Row(c.Key("folder:"+act.doc.space+":"+dir)).Gap(8).Padding(8, 16, 4, 16).AlignItems(ui.Center).Children(func() {
+							ui.Row(c.Key("folder:"+act.doc.space+":"+dir)).Gap(8).Padding(8, 12, 4, 12).AlignItems(ui.Center).Children(func() {
 								ui.Icon(c, iconFolder).FontSize(14).TextColor(t.TextMuted)
 								tooltipIfTruncated(ui.Text(c, label).FontSize(13).TextColor(t.TextMuted).SingleLine().MinWidth(0).Shrink(1), label)
 							})
@@ -1207,9 +1207,16 @@ func (a *App) paletteView(c *ui.Context) {
 					row.Children(func() {
 						// The kind shows as a glyph, not a word, and is named for
 						// assistive technology.
-						ui.Icon(c, paletteKindIcon(act.kind)).FontSize(16).TextColor(t.TextMuted).Shrink(0).Label(act.kind)
+						iconInk := t.TextMuted
+						if i == p.index {
+							iconInk = t.Accent
+						}
+						if act.danger {
+							iconInk = t.Danger
+						}
+						ui.Icon(c, paletteKindIcon(act.kind)).FontSize(14).TextColor(iconInk).Shrink(0).Label(act.kind)
 						if act.snippet == "" {
-							title := ui.Text(c, act.title).FontSize(14).Grow(1).SingleLine().MinWidth(0)
+							title := ui.Text(c, act.title).FontSize(13).FontWeight(500).Grow(1).SingleLine().MinWidth(0)
 							if act.danger {
 								title.TextColor(t.Danger)
 							}
@@ -1218,7 +1225,7 @@ func (a *App) paletteView(c *ui.Context) {
 								return
 							}
 							if hint != "" {
-								ui.Text(c, hint).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+								ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
 							}
 							return
 						}
@@ -1226,9 +1233,9 @@ func (a *App) paletteView(c *ui.Context) {
 						// match marked as the find box marks it.
 						ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 							ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, act.title).FontSize(14).Grow(1).SingleLine().MinWidth(0)
+								ui.Text(c, act.title).FontSize(13).FontWeight(500).Grow(1).SingleLine().MinWidth(0)
 								if hint != "" {
-									ui.Text(c, hint).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+									ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
 								}
 							})
 							s, m := act.snippet, act.match

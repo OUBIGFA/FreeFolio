@@ -99,9 +99,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 		brandHere := ob.host.brandInLeftOneBot()
 		underBar := !horizontal && !flat && ob.host.sidebarBarVisible(false)
 		headInCard := underBar || brandHere
-		sides := workspaceSides(docked > 0.5, ob.host.preferences().SidebarLeft)
-		aboveBar := !flat && (ob.host.sidebarBarVisible(true) || ob.host.sidebarUtilityBarVisible())
-		fill := pick(t, white, t.Surface)
+		fill := chrome.Panel(t.Dark)
 		qaCol := ui.Column(c.Key("qa")).MinWidth(0).MinHeight(0)
 		if horizontal {
 			qaCol.WidthPercent(100).Height(w).Shrink(0)
@@ -109,32 +107,17 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 			qaCol.Width(ob.oneBotWidth(docked)).Grow(1)
 		}
 		if flat {
-			qaCol.Background(fill).BorderColor(dividerInk(t, t.Border, gripOpacity))
+			qaCol.Background(fill).BorderColor(dividerInk(t, paneDivider(t), gripOpacity))
 			if horizontal {
 				if top {
-					qaCol.BorderWidth(0, 0, 1, 0)
+					qaCol.BorderWidth(0, 0, workspaceGutter, 0)
 				} else {
-					qaCol.BorderWidth(1, 0, 0, 0)
+					qaCol.BorderWidth(workspaceGutter, 0, 0, 0)
 				}
 			} else if left {
-				qaCol.BorderWidth(0, 1, 0, 0)
+				qaCol.BorderWidth(0, workspaceGutter, 0, 0)
 			} else {
-				qaCol.BorderWidth(0, 0, 0, 1)
-			}
-		} else {
-			if horizontal {
-				bottomPad := float32(12)
-				if (top && ob.shown > 0.5) || (!top && aboveBar) {
-					bottomPad = 0
-				}
-				leftPad, rightPad := sides.insets()
-				qaCol.Padding(0, rightPad, bottomPad, leftPad)
-			} else {
-				bottomPad := float32(12)
-				if aboveBar {
-					bottomPad = 0
-				}
-				qaCol.PaddingBottom(bottomPad)
+				qaCol.BorderWidth(0, 0, 0, workspaceGutter)
 			}
 		}
 		qaCol.Children(func() {
@@ -145,7 +128,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 				if headInCard {
 					headH = fileQAHeadHeight
 				}
-				head := ui.Row(c.Key("qa-head")).Height(headH).Gap(8).AlignItems(ui.Center)
+				head := ui.Row(c.Key("qa-head")).Height(headH).Gap(4).AlignItems(ui.Center)
 				switch {
 				case flat:
 					if horizontal {
@@ -162,9 +145,9 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 					// The card immediately below already paints the separator.
 					head.Padding(0, 12, 0, 12)
 				case left:
-					head.Padding(0, 12, 0, bar.Left).DragWindow()
+					head.Padding(0, 12, 0, bar.Left+8).DragWindow()
 				default:
-					head.Padding(0, bar.Right, 0, 12).DragWindow()
+					head.Padding(0, bar.Right+8, 0, 12).DragWindow()
 				}
 				head.Children(func() {
 					if s.running() {
@@ -206,8 +189,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 			card := ui.Column(c.Key("qa-card")).Grow(1).MinHeight(0).Clip()
 			if !flat {
 				card.Radius(workspaceCardRadius).Background(fill)
-				sides.bottom = aboveBar
-				_, border := sides.borders(t, position, ob.host.sidebarBarVisible(false), gripOpacity)
+				_, border := workspaceBorders(t, position, ob.host.sidebarBarVisible(false), gripOpacity)
 				card.DrawOver(border.paint)
 			}
 			if !ob.historyOpen {
@@ -369,7 +351,7 @@ func qaRoundButton(c *ui.Context, key string, icon *ui.SVG, label string, disabl
 			fill = fill.Mix(white, 0.12)
 		}
 	}
-	b.Background(fill).Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(ink) })
+	b.Background(fill).Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(ink) })
 	return b
 }
 
@@ -377,9 +359,6 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 	t := c.Theme()
 	ui.Column(c.Key("qa-empty")).Role(ui.RoleGroup).Label(i18n.T("新对话")).WidthPercent(100).MaxWidth(320).Gap(20).Padding(12, 4).AlignItems(ui.Center).Children(func() {
 		ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
-			ui.Box(c.Key("qa-badge")).Size(24, 24).Center().Children(func() {
-				ui.Icon(c, iconAsk).FontSize(22).TextColor(t.TextMuted)
-			})
 			title := fmt.Sprintf(i18n.T("向「%s」提问"), name)
 			if ob.host.fileLocations() != nil {
 				title = i18n.T("向打开的文件提问")
@@ -387,8 +366,7 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 			ui.Text(c, title).FontSize(16).FontWeight(600).TextAlign(ui.Center)
 		})
 		if err := ob.qaReady(); err != nil {
-			ui.Column(c.Key("qa-unset-card")).WidthPercent(100).Gap(12).Padding(16, 20).Radius(12).AlignItems(ui.Center).
-				Background(t.Text.Alpha(0.03)).Border(1, t.Border).Children(func() {
+			ui.Column(c.Key("qa-unset-card")).WidthPercent(100).Gap(12).Padding(4, 12).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, err.Error()).FontSize(12.5).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
 				if chrome.PrimaryButton(c.Key("qa-setup"), i18n.T("设置模型")).Clicked() {
 					ob.host.openSettings(tabAI)

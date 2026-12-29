@@ -1,12 +1,11 @@
 package app
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
-	"github.com/OUBIGFA/FreeFolio/internal/space"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
@@ -71,22 +70,30 @@ func TestNewModalCreateDocumentDatabaseAndNamed(t *testing.T) {
 }
 
 func TestNewModalSnapshot(t *testing.T) {
-	dir := os.Getenv("ARCMD_SNAPSHOT")
-	if dir == "" {
-		t.Skip("set ARCMD_SNAPSHOT to render new modal")
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render quick creation")
+	for _, tc := range []struct {
+		name          string
+		width, height int
+		dark, english bool
+	}{{"light", 1200, 760, false, false}, {"dark", 1200, 760, true, false}, {"small", 640, 420, true, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			if tc.english {
+				t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+				a.prefs.Language = "en"
+				a.applyLanguage()
+				a.state.ActiveSpace().Name = "Field notes and interviews for the winter exhibition"
+			}
+			tt.SetSize(tc.width, tc.height)
+			tt.SetDark(tc.dark)
+			a.openNewModal("")
+			settle(tt)
+			tt.Key(0, ui.KeyDown)
+			settle(tt)
+			if r, ok := tt.Find(i18n.T("新建")); !ok || r.W < 90 || r.X < 8 || r.X+r.W > float32(tc.width)-8 {
+				t.Fatalf("creation field has no room beside the destination: %+v", r)
+			}
+			savePNG(t, filepath.Join(dir, "new-modal-"+tc.name+".png"), tt)
+		})
 	}
-	a, tt := newTestApp(t)
-	tt.SetSize(1200, 760)
-	a.openNewModal("")
-	tt.Frame()
-	tt.Frame()
-	savePNG(t, filepath.Join(dir, "new-modal-light.png"), tt)
-
-	if sp := a.state.ActiveSpace(); sp != nil {
-		sp.Theme.Appearance = space.AppearanceDark
-	}
-	a.paperDark = true
-	tt.Frame()
-	tt.Frame()
-	savePNG(t, filepath.Join(dir, "new-modal-dark.png"), tt)
 }

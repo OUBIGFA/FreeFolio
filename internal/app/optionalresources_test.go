@@ -103,7 +103,7 @@ func TestComfyModelTabsFilterByPurpose(t *testing.T) {
 	tt.Key(0, ui.KeyEnd)
 	tt.Frame()
 	last, ok := tt.AccessByRole(ui.RoleTab, "3D generation")
-	if !ok || last.Bounds.X+last.Bounds.W > 852 || !tt.HasText("TRELLIS.2") {
+	if !ok || last.Bounds.X+last.Bounds.W > 888 || !tt.HasText("TRELLIS.2") {
 		t.Fatalf("last model purpose is not visible after keyboard navigation: %+v", last.Bounds)
 	}
 }

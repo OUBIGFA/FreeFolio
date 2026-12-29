@@ -152,15 +152,15 @@ func (ob *qaState) oneBotResizerTop(c *ui.Context) float32 {
 
 // The editor owns its seam with OneBot, except when the editor toolbar
 // sits below a top-docked chat. Both the workspace and preview use this map.
-func (s sharedEdges) borders(t *ui.Theme, position int, topBar bool, opacity float32) (page, chat workspaceBorder) {
-	ink := editorCardBorder(t)
-	page, chat = s.border(ink), s.border(ink)
+func workspaceBorders(t *ui.Theme, position int, topBar bool, opacity float32) (page, chat workspaceBorder) {
+	ink := paneDivider(t)
+	page.top, chat.top = ink, ink
 	line := dividerInk(t, ink, opacity)
 	switch position {
 	case oneBotLeft:
-		chat.right, page.left = ui.Color{}, line
+		page.left = line
 	case oneBotRight:
-		chat.left, page.right = ui.Color{}, line
+		page.right = line
 	case oneBotTop:
 		if topBar {
 			chat.bottom, page.top = ui.Color{}, line
@@ -213,7 +213,6 @@ func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, 
 
 	const hit = 8
 	offset := ob.shown - hit/2
-	flat := ob.host.fileLocations() != nil
 	if horizontal {
 		h.Left(0).Right(0).Height(hit)
 		if leading {
@@ -222,11 +221,7 @@ func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, 
 			h.Bottom(offset)
 		}
 	} else {
-		bottom := float32(0)
-		if !flat && !ob.host.sidebarBarVisible(true) && !ob.host.sidebarUtilityBarVisible() {
-			bottom = 12
-		}
-		h.Top(ob.oneBotResizerTop(c)).Bottom(bottom).Width(hit)
+		h.Top(ob.oneBotResizerTop(c)).Bottom(0).Width(hit)
 		if leading {
 			h.Left(offset)
 		} else {

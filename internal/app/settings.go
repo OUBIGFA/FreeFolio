@@ -189,19 +189,19 @@ func (a *App) settingsView(c *ui.Context) {
 		}
 	}
 	ui.Overlay(c.Key("settings"), func() {
-		surface := ui.Column(c.Key("settings-surface")).Fill().Modal().Role(ui.RoleDialog).Label(i18n.T("设置")).Disabled(a.updates.installing).Background(t.Background)
+		surface := ui.Column(c.Key("settings-surface")).Fill().Modal().Role(ui.RoleDialog).Label(i18n.T("设置")).Disabled(a.updates.installing).Background(chrome.Panel(t.Dark))
 		surface.Children(func() {
 			titleH := max(12, bar.Height)
 			ui.Row(c.Key("settings-title")).Height(titleH).DragWindow().Children(func() {
 				if !compact {
-					ui.Box(c.Key("settings-title-nav")).Width(rail).Height(titleH).Shrink(0).Background(sidebarSurface(t))
-					ui.Box(c.Key("settings-title-divider")).Width(1).Height(titleH).Shrink(0).Background(paneDivider(t))
+					ui.Box(c.Key("settings-title-nav")).Width(rail).Height(titleH).Shrink(0)
+					ui.Box(c.Key("settings-title-divider")).Width(1).Height(titleH).Shrink(0).Background(settingsRule(t))
 				}
 				ui.Spacer(c)
 			})
 			ui.Row(c.Key("settings-body")).Grow(1).MinHeight(0).Gap(0).AlignItems(ui.Stretch).Children(func() {
 				if !compact {
-					ui.Column(c.Key("settings-nav")).Width(rail).Shrink(0).Background(sidebarSurface(t)).Padding(0, 0, 16, 0).Gap(12).Children(func() {
+					ui.Column(c.Key("settings-nav")).Width(rail).Shrink(0).Padding(0, 0, 16, 0).Gap(12).Children(func() {
 						// The way back heads the navigation, beside its title.
 						ui.Row(c.Key("settings-back-row")).PaddingX(16).Gap(8).AlignItems(ui.Center).Children(func() {
 							back()
@@ -210,10 +210,14 @@ func (a *App) settingsView(c *ui.Context) {
 						// Custom neutral nav rail keeps inactive icons muted so only
 						// the active page carries the space accent (visual-design 90/10).
 						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).PaddingX(16).Gap(4).Children(func() {
-							rowH := float32(28)
+							rowH := float32(30)
 							for _, tab := range tabs {
+								// Separate writing, connected services and application settings.
+								if tab.id == tabAI || tab.id == tabShortcuts {
+									ui.Box(c.Key("section-" + tab.id)).Height(12).Shrink(0)
+								}
 								active := tab.id == a.settingsTab
-								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, 8).Gap(8).Radius(controlRadius).
+								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, 10).Gap(10).Radius(controlRadius).
 									AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 									Role(ui.RoleTab).Selected(active).Label(tab.label)
 								icCol := t.TextMuted
@@ -222,7 +226,7 @@ func (a *App) settingsView(c *ui.Context) {
 								if active {
 									item.Background(navigationFill(t))
 									icCol = t.Accent
-									txtCol = t.Text
+									txtCol = t.Accent
 									weight = 600
 								} else if item.Hovered() {
 									item.Background(hoverFill(t))
@@ -235,6 +239,9 @@ func (a *App) settingsView(c *ui.Context) {
 									}
 									ui.Text(c, tab.label).FontSize(13).FontWeight(weight).TextColor(txtCol).SingleLine().Grow(1).MinWidth(0)
 								})
+								if item.FocusVisible() {
+									item.ScrollIntoView()
+								}
 								if item.Clicked() {
 									a.settingsTab = tab.id
 								}
@@ -252,12 +259,9 @@ func (a *App) settingsView(c *ui.Context) {
 					}
 				}
 				if !compact {
-					ui.Box(c.Key("settings-divider")).Width(1).Background(paneDivider(t)).Shrink(0)
+					ui.Box(c.Key("settings-divider")).Width(1).Background(settingsRule(t)).Shrink(0)
 				}
-				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Margin(0, 12, 12, 0).Clip()
-				if compact {
-					pane.Margin(0).Radius(0)
-				}
+				pane := ui.Column(c.Key("settings-pane")).Grow(1).MinWidth(0).Clip()
 				pane.Children(func() {
 					// The page's own title names it, so only the compact layout,
 					// which has no navigation, keeps a header: back and a page menu.
@@ -285,7 +289,7 @@ func (a *App) settingsView(c *ui.Context) {
 					}
 					padY, padX := grid4(min(28, h/24)), max(float32(16), grid4(min(48, w/24)))
 					container(c.Key("content")).Grow(1).MinHeight(0).Padding(padY, padX).AlignItems(ui.Center).Children(func() {
-						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(760, w-rail-13-2*padX))).Grow(1).MinHeight(0).Gap(8).Children(func() {
+						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(700, w-rail-1-2*padX))).Grow(1).MinHeight(0).Gap(8).Children(func() {
 							switch a.settingsTab {
 							case tabAppearance:
 								a.settingsAppearance(c)
@@ -322,15 +326,12 @@ func (a *App) settingsView(c *ui.Context) {
 	})
 }
 
-// The settings pages share one layout (docs/ui-design.md, "Settings"):
-// the page sits on the window's gray, each group of rows is one white card
-// on it, never a card in a card, and the hierarchy reads as page title, then
-// section title, then card, then row.
-
+// The rail and the content share one surface. Subtle wells group related
+// controls, with the headings outside the wells on the reading edge.
 // settingsHeading is a page's title. The page explains itself by its
 // layout, so no line of description follows it.
 func settingsHeading(c *ui.Context, title string) {
-	ui.Text(c, title).FontSize(16).FontWeight(600).Padding(0, 0, 8, 0)
+	ui.Text(c, title).FontSize(16).FontWeight(600)
 }
 
 // settingsSection is the title above a group's card, with more room above
@@ -344,16 +345,15 @@ func settingsGroup(c *ui.Context, key string, rows func()) {
 	settingsCard(c, key).Children(rows)
 }
 
-// settingsCard is the card a group stands on: the surface over the page's
-// gray, rounded as a panel, its rows inset by its padding.
+// Keep one inset per group, including nested rows with their own controls.
 func settingsCard(c *ui.Context, key string) ui.Element {
-	return ui.Column(c.Key(key)).Background(c.Theme().Surface).Radius(panelRadius).Padding(4, 16).Clip()
+	return ui.Column(c.Key(key)).Background(chrome.Well(c.Theme().Dark)).Radius(panelRadius).Padding(4, 16).Clip()
 }
 
 // settingsSeparator is the hairline between the rows of a card, inset by
 // the card's padding; long groups scan row by row with it.
 func settingsSeparator(c *ui.Context) {
-	ui.Box(c).Height(1).Shrink(0).Background(c.Theme().Text.Alpha(0.07))
+	ui.Box(c).Height(1).Shrink(0).Background(settingsRule(c.Theme()))
 }
 
 // settingsOverview heads a long page (sync, updates): a card whose first
@@ -483,7 +483,7 @@ func settingRowBase(c *ui.Context, key, label, detail string, control func()) ui
 		ui.Column(c).Grow(1).MinWidth(0).Gap(4).Children(func() {
 			ui.Text(c, label).FontSize(13)
 			if detail != "" {
-				ui.Text(c, detail).FontSize(13).TextColor(t.TextMuted).LineHeight(1.5)
+				ui.Text(c, detail).FontSize(12).TextColor(t.TextMuted).LineHeight(1.45)
 			}
 		})
 		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(control)
@@ -886,19 +886,17 @@ func (a *App) appearancePreview(c *ui.Context) {
 			ui.Text(c, "FreeFolio").FontSize(11).FontWeight(600)
 		})
 	}
-	sides := workspaceSides(!horizontal, a.prefs.SidebarLeft)
-	sides.bottom = bottomBar || !horizontal
 	position := oneBotClosed
 	if a.qa.open {
 		position = a.qa.oneBotPosition()
 	}
-	pageBorder, chatBorder := sides.borders(t, position, horizontal && !bottomBar, 0)
+	pageBorder, chatBorder := workspaceBorders(t, position, horizontal && !bottomBar, 0)
 	var caption ui.Element
 	previewCaption := func() {
 		ui.Column(c).Grow(1).MinWidth(0).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, title+".md").FontSize(11).FontWeight(600).SingleLine()
 			if sp := a.state.ActiveSpace(); sp != nil {
-				ui.Text(c, sp.Name).FontSize(10.5).TextColor(t.TextMuted).SingleLine()
+				ui.Text(c, sp.Name).FontSize(11).TextColor(t.TextMuted).SingleLine()
 			}
 		})
 	}
@@ -926,7 +924,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	previewToolbar := func(showBrand bool) {
-		bar := ui.Row(c.Key("preview-bar")).Height(34).Shrink(0).Gap(8).AlignItems(ui.Center)
+		bar := ui.Row(c.Key("preview-bar")).Height(30).Shrink(0).PaddingX(8).Gap(8).AlignItems(ui.Center)
 		bar.Children(func() {
 			if showBrand {
 				previewBrand()
@@ -936,7 +934,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 			icon(iconEllipsis)
 		})
 	}
-	previewMain := func(bottom float32) {
+	previewMain := func() {
 		brandInLeftOneBot := a.qa.open && !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotLeft && (bottomBar || (!horizontal && !a.prefs.SidebarLeft))
 		previewPage := func() {
 			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
@@ -955,33 +953,32 @@ func (a *App) appearancePreview(c *ui.Context) {
 			}
 			oneBot.Children(func() {
 				header := func() {
-					ui.Row(c).Height(34).PaddingX(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Height(30).PaddingX(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, i18n.T("OneBot")).FontSize(11).FontWeight(600).SingleLine().MinWidth(0).Grow(1)
 						icon(iconX)
 					})
 				}
 				headInCard := (horizontal && !bottomBar && !horizontalPanel) || (!horizontalPanel && brandInLeftOneBot)
 				if !horizontalPanel && brandInLeftOneBot {
-					ui.Row(c.Key("preview-qa-windowbar")).Height(34).PaddingX(8).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key("preview-qa-windowbar")).Height(30).PaddingX(8).AlignItems(ui.Center).Children(func() {
 						previewBrand()
 					})
 				} else if !headInCard {
 					header()
 				}
-				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(pick(t, white, t.Surface)).Clip()
+				chat := ui.Column(c).Grow(1).Radius(workspaceCardRadius).Background(chrome.Panel(t.Dark)).Clip()
 				chat.DrawOver(chatBorder.paint)
 				chat.Children(func() {
 					if headInCard {
 						header()
 					}
 					ui.Spacer(c)
-					ui.Box(c).Height(30).Margin(8).Radius(controlRadius).Background(t.Background)
+					ui.Box(c).Height(30).Margin(8).Radius(panelRadius).Background(field(t)).Border(1, t.Border)
 				})
 			})
 		}
-		left, right := sides.insets()
 		if a.qa.oneBotHorizontal() {
-			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, right, bottom, left).Gap(0)
+			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Gap(0)
 			body.Children(func() {
 				if a.qa.oneBotPosition() == oneBotTop && a.qa.open {
 					previewOneBot(true)
@@ -993,7 +990,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 			})
 			return
 		}
-		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Padding(0, right, bottom, left).Gap(0)
+		body := ui.Row(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Gap(0)
 		if a.qa.oneBotPosition() == oneBotLeft {
 			body.Reverse()
 		}
@@ -1033,7 +1030,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		previewHorizBar := func(foot bool) {
 			strip := ui.Row(c.Key("preview-sidebar-bar")).Height(26).Shrink(0).Gap(6).AlignItems(ui.Center)
 			if foot {
-				strip.Height(30).Padding(4, 8, 4, 8).BorderWidth(1, 0, 0, 0).BorderColor(paneDivider(t))
+				strip.Height(30).Padding(4, 8, 4, 8).BorderWidth(workspaceGutter, 0, 0, 0).BorderColor(paneDivider(t))
 			} else {
 				strip.Margin(0, 8, 6, 8)
 			}
@@ -1059,16 +1056,12 @@ func (a *App) appearancePreview(c *ui.Context) {
 		}
 		frame.Children(func() {
 			if !bottomBar {
-				ui.Column(c.Key("preview-top-toolbar")).Padding(0, 8).Shrink(0).Children(func() {
+				ui.Column(c.Key("preview-top-toolbar")).Shrink(0).Children(func() {
 					previewToolbar(true)
 				})
 				previewHorizBar(false)
 			}
-			bodyBottom := float32(12)
-			if bottomBar {
-				bodyBottom = 0
-			}
-			previewMain(bodyBottom)
+			previewMain()
 			if bottomBar {
 				previewHorizBar(true)
 			}
@@ -1089,10 +1082,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 				Padding(0, 8, 8, 8).Gap(6)
 			drawPaneDivider(side, paneDivider(t), a.prefs.SidebarLeft)
 			side.Children(func() {
-				height := float32(28)
-				if a.prefs.SidebarLeft {
-					height = 34
-				}
+				height := float32(30)
 				ui.Row(c).Height(height).AlignItems(ui.Center).Children(func() {
 					if a.prefs.SidebarLeft {
 						previewBrand()
@@ -1124,11 +1114,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 			})
 			if threeCol {
 				noteCol := ui.Column(c.Key("preview-note-list")).Width(96).Shrink(0).Background(noteListSurface(t)).
-					Padding(8, 6).Gap(4)
+					Padding(0, 8, 8, 8).Gap(4)
 				drawPaneDivider(noteCol, paneDivider(t), a.prefs.SidebarLeft)
 				noteCol.Children(func() {
-					ui.Row(c).Height(20).PaddingX(4).AlignItems(ui.Center).Children(func() {
-						ui.Text(c, i18n.T("全部")).FontSize(10.5).FontWeight(600).TextColor(t.TextMuted).SingleLine()
+					ui.Row(c).Height(30).PaddingX(4).AlignItems(ui.Center).Children(func() {
+						ui.Text(c, i18n.T("笔记列表")).FontSize(11).FontWeight(600).TextColor(t.TextMuted).SingleLine()
 					})
 					for i, name := range []string{title + ".md", i18n.T("读书笔记") + ".md", i18n.T("旅行计划") + ".excalidraw"} {
 						if i > 1 {
@@ -1143,16 +1133,16 @@ func (a *App) appearancePreview(c *ui.Context) {
 							if i == 0 {
 								ink = t.Accent
 							}
-							ui.Text(c, name).FontSize(10.5).FontWeight(500).TextColor(ink).SingleLine()
+							ui.Text(c, name).FontSize(11).FontWeight(500).TextColor(ink).SingleLine()
 							ui.Box(c).Height(3).WidthPercent(72).Radius(1.5).Background(t.TextMuted.Alpha(0.22))
 						})
 					}
 				})
 			}
-			previewMain(0)
+			previewMain()
 		})
 		ui.Row(c.Key("preview-utility-bar")).Height(30).Shrink(0).Padding(4, 8, 4, 8).Gap(6).AlignItems(ui.Center).
-			BorderWidth(1, 0, 0, 0).BorderColor(paneDivider(t)).Children(func() {
+			BorderWidth(workspaceGutter, 0, 0, 0).BorderColor(paneDivider(t)).Children(func() {
 			ui.Row(c.Key("preview-utility-left")).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
 				icon(iconBack)
 				icon(iconForward)

@@ -343,8 +343,8 @@ func checkEditorTitle(t *testing.T, tt *ui.Tester, name string, height float32) 
 	for _, item := range tt.AccessAll() {
 		r := item.Bounds
 		if item.Name == name && r.Y < height {
-			// The text surface excludes the card's two border pixels.
-			if r.W <= 0 || math.Abs(float64(r.X+r.W/2-(page.X+page.W/2+1))) > 1 {
+			// The caption and the borderless writing surface share a center.
+			if r.W <= 0 || math.Abs(float64(r.X+r.W/2-(page.X+page.W/2))) > 1 {
 				t.Fatalf("title %+v not centered over editor %+v", r, page)
 			}
 			return
@@ -441,7 +441,7 @@ func TestLeftSidebarTitleCentersOverPage(t *testing.T) {
 					if !ok {
 						t.Fatal("missing editor")
 					}
-					center := page.X + page.W/2 + 1
+					center := page.X + page.W/2
 					if !found || math.Abs(float64(title.X+title.W/2-center)) > 1 {
 						t.Errorf("sidebar=%g: title %+v is not centered over the page at %g", sidebarWidth, title, center)
 					}

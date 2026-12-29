@@ -452,7 +452,7 @@ func (a *App) saveAs(dest string) bool {
 }
 
 // fileBarHeight is the least height of the file browser's bar.
-const fileBarHeight = 44
+const fileBarHeight = mainBarHeight
 
 // fileView is the file browser: one bar of tabs over the page. It shows no
 // paths; "返回空间" restores the suspended workspace.
@@ -554,7 +554,7 @@ func (a *App) fileView(c *ui.Context) {
 				// A top-docked OneBot already draws the edge above the paper.
 				var border workspaceBorder
 				if a.qa.shown < 0.5 || a.qa.oneBotPosition() != oneBotTop {
-					border.top = editorCardBorder(t)
+					border.top = paneDivider(t)
 				}
 				if a.split != nil {
 					a.splitView(c, border)

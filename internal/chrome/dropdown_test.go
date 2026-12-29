@@ -126,7 +126,7 @@ func TestDropdownSurface(t *testing.T) {
 				y := int(r.Y + r.H/2)
 				want := color.RGBA{255, 255, 255, 255}
 				if dark {
-					want = color.RGBA{35, 35, 35, 255}
+					want = color.RGBA{35, 35, 38, 255}
 				}
 				if got := img.RGBAAt(34, y); got != want {
 					t.Errorf("dropdown background = %v, want %v", got, want)
