@@ -26,3 +26,23 @@ func TestMerge3(t *testing.T) {
 		}
 	}
 }
+
+func TestPrefer3ConflictRanges(t *testing.T) {
+	for _, tc := range []struct{ base, local, edit, localFirst, editFirst string }{
+		{"a b c", "A mine c", "a bot C", "A mine C", "A bot C"},
+		{"a b c", "a middle b c", "a add b C", "a middle b C", "a add b C"},
+		{"a b c d", "a b x c d", "a d", "a b x c d", "a d"},
+		{"a b c d", "a local d", "a b new d", "a local d", "a b new d"},
+	} {
+		base, mine, theirs := strings.Fields(tc.base), strings.Fields(tc.local), strings.Fields(tc.edit)
+		if _, ok := Merge3(base, mine, theirs); ok {
+			t.Fatal("missing conflict", tc)
+		}
+		if got := strings.Join(Prefer3(base, mine, theirs), " "); got != tc.localFirst {
+			t.Errorf("keep %q: %s", tc.local, got)
+		}
+		if got := strings.Join(Prefer3(base, theirs, mine), " "); got != tc.editFirst {
+			t.Errorf("take %q: %s", tc.edit, got)
+		}
+	}
+}

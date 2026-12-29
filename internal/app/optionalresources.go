@@ -982,7 +982,8 @@ func (rs *resourceState) settingsResources(c *ui.Context) {
 			}
 			if sculta, supported := localresource.ScultaPack(); supported {
 				settingsSeparator(c)
-				rs.settingsPackRow(c, localresource.ActivePack(root, sculta), "GPL-3.0-or-later", false, i18n.T("Sculta 官方命令行建模、严格几何校验、STEP、3MF、PNG 与 SVG 输出"))
+				sculta = localresource.ActivePack(root, sculta)
+				rs.settingsPackRow(c, sculta, sculta.License, false, i18n.T("Sculta 官方命令行建模、严格几何校验、STEP、3MF、PNG 与 SVG 输出"))
 			} else {
 				settingsSeparator(c)
 				settingRow(c, "no-sculta", i18n.T("Sculta 参数化建模"), i18n.T("此平台暂不支持 Sculta 建模"), func() {})

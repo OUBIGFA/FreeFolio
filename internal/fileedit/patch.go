@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 // Hunk and Chunk retain OpenCode's patch grammar, including EOF anchors/moves.
@@ -52,15 +54,16 @@ func Parse(patchText string) ([]Hunk, error) {
 		case strings.HasPrefix(header, "*** Add File: "):
 			h := Hunk{Type: "add", Path: trim(strings.TrimPrefix(header, "*** Add File: "))}
 			i++
-			var content []string
+			var content strings.Builder
 			for i < end && !isBoundary(trim(lines[i])) {
 				if !strings.HasPrefix(lines[i], "+") {
 					return nil, invalidHunk(trim(lines[i]), i+1, fmt.Sprintf("Invalid Add File line for '%s': expected a line starting with '+', got '%s'", h.Path, trim(lines[i])))
 				}
-				content = append(content, lines[i][1:])
+				content.WriteString(lines[i][1:])
+				content.WriteByte('\n')
 				i++
 			}
-			h.Contents = strings.Join(content, "\n")
+			h.Contents = content.String()
 			hunks = append(hunks, h)
 		case strings.HasPrefix(header, "*** Delete File: "):
 			h := Hunk{Type: "delete", Path: trim(strings.TrimPrefix(header, "*** Delete File: "))}
@@ -260,9 +263,8 @@ func Derive(path string, chunks []Chunk, original string) (string, error) {
 		r := replacements[i]
 		lines = append(append(append([]string(nil), lines[:r.start]...), r.insert...), lines[r.start+r.remove:]...)
 	}
-	if len(lines) == 0 || lines[len(lines)-1] != "" {
-		lines = append(lines, "")
-	}
+	// Restore exactly the terminator removed above, including after a blank line.
+	lines = append(lines, "")
 	text := strings.Join(lines, "\n")
 	if strings.HasPrefix(text, "\ufeff") {
 		bom = true
@@ -278,7 +280,7 @@ func seek(lines, pattern []string, start int, eof bool) int {
 	if len(pattern) == 0 {
 		return -1
 	}
-	comparisons := []func(string) string{func(s string) string { return s }, trimEnd, trim, func(s string) string { return normalize(trim(s)) }}
+	comparisons := []func(string) string{func(s string) string { return s }, trimEnd, trim, func(s string) string { return normalize(norm.NFC.String(trim(s))) }}
 	for _, key := range comparisons {
 		from, to := start, len(lines)-len(pattern)
 		if eof {

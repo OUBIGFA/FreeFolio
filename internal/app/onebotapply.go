@@ -20,38 +20,104 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
-// oneBotMergeConflict reports a proposal whose lines were also changed in
-// the latest document, so it cannot be merged without the user's review.
-type oneBotMergeConflict struct{ path string }
-
-func (e oneBotMergeConflict) Error() string {
-	return fmt.Sprintf(i18n.T("%s 的同一位置已有其他修改，无法自动合并，请重新生成"), e.path)
+// A proposal is always relative to the captured file, never to the open
+// editor's block IDs. Combine the selected native operations on that capture
+// once: individual exports can share incidental Markdown formatting changes.
+type oneBotProposal struct {
+	path, before, after string
 }
-func (oneBotMergeConflict) Unwrap() error { return model.ErrEditConflict }
 
-// mergeOneBotChanges merges whole-file proposals into current, or takes them
-// back out of it when revert is set; unrelated edits made meanwhile stay.
-func mergeOneBotChanges(current string, changes []*oneBotChange, revert bool) (string, error) {
-	acc := strings.Split(current, "\n")
-	for i := range changes {
-		ch := changes[i]
-		if revert {
-			ch = changes[len(changes)-1-i]
-		}
-		if ch.FileBefore == "" && ch.FileAfter == "" {
-			return "", model.ErrEditConflict
-		}
-		base, theirs := ch.FileBefore, ch.FileAfter
-		if revert {
-			base, theirs = theirs, base
-		}
-		next, ok := history.Merge3(strings.Split(base, "\n"), acc, strings.Split(theirs, "\n"))
-		if !ok {
-			return "", oneBotMergeConflict{ch.Path}
-		}
-		acc = next
+func (task *oneBotTask) proposal(changes []*oneBotChange) (oneBotProposal, error) {
+	first := changes[0]
+	p := oneBotProposal{first.Path, first.FileBefore, first.FileAfter}
+	if p.before == "" && p.after == "" {
+		return p, model.ErrEditConflict
 	}
-	return strings.Join(acc, "\n"), nil
+	for _, t := range task.Targets {
+		if t.ID != first.TargetID || t.Path != first.Path || t.Base == nil {
+			continue
+		}
+		if editor.ExportMarkdown(t.Base) != p.before {
+			return p, model.ErrEditConflict
+		}
+		ops := make([]model.EditOperation, 0, len(changes))
+		for _, ch := range changes {
+			if ch.FileBefore != p.before || ch.Path != p.path {
+				return p, model.ErrEditConflict
+			}
+			ops = append(ops, ch.Operation)
+		}
+		work := model.NewEngine(t.Base)
+		if _, err := work.ApplyAI(ops); err != nil {
+			return p, err
+		}
+		p.after = editor.ExportMarkdown(work.Doc)
+		return p, nil
+	}
+	if len(changes) > 1 {
+		return p, model.ErrEditConflict
+	}
+	return p, nil
+}
+
+type oneBotMergeConflict struct {
+	oneBotProposal
+	current string
+}
+
+func (e *oneBotMergeConflict) Error() string {
+	return fmt.Sprintf(i18n.T("%s 的同一位置有不同修改"), e.path)
+}
+func (*oneBotMergeConflict) Unwrap() error { return model.ErrEditConflict }
+
+// Decisions belong to one click (including its retries), never to a path in
+// future proposals. A changed input invalidates the decision before writing.
+type oneBotMergeReview struct {
+	index, only int
+	conflict    *oneBotMergeConflict
+	choices     map[oneBotMergeConflict]bool
+	showDiff    bool
+	diff        []history.Line
+}
+
+func (r *oneBotMergeReview) report(task *oneBotTask, err error) {
+	var conflict *oneBotMergeConflict
+	if errors.As(err, &conflict) {
+		r.conflict, r.showDiff, r.diff = conflict, false, nil
+		task.review = r
+	}
+}
+
+func (p oneBotProposal) merge(current string, review *oneBotMergeReview) (string, error) {
+	base, mine, theirs := strings.Split(p.before, "\n"), strings.Split(current, "\n"), strings.Split(p.after, "\n")
+	conflict := oneBotMergeConflict{p, current}
+	if review != nil {
+		if take, ok := review.choices[conflict]; ok {
+			if take {
+				mine, theirs = theirs, mine
+			}
+			return strings.Join(history.Prefer3(base, mine, theirs), "\n"), nil
+		}
+	}
+	next, ok := history.Merge3(base, mine, theirs)
+	if !ok {
+		return "", &conflict
+	}
+	return strings.Join(next, "\n"), nil
+}
+
+func (ob *qaState) resolveOneBotConflict(task *oneBotTask, take bool) {
+	r := task.review
+	if r == nil || r.index != task.Selected || task.Applying {
+		return
+	}
+	if r.choices == nil {
+		r.choices = make(map[oneBotMergeConflict]bool)
+	}
+	r.choices[*r.conflict] = take
+	if err := ob.applyOneBotReview(task, r); err != nil {
+		task.Error = err.Error()
+	}
 }
 
 // oneBotFileDoc finds the live document for rel in the task's space, or loads
@@ -89,7 +155,7 @@ func (ob *qaState) oneBotFileDoc(task *oneBotTask, p string) (*document, error) 
 		}
 	}
 	switch {
-	case d.ed.ReadOnly || savedDocumentLock(ob.host.preferences(), sp.ID, rel):
+	case d.ed.ReadOnly || d.ed.Locked || savedDocumentLock(ob.host.preferences(), sp.ID, rel):
 		return nil, errors.New(i18n.T("文档处于只读状态"))
 	case d.sourceComposing || d.ed.Composing():
 		return nil, errors.New(i18n.T("请先完成输入法输入"))
@@ -101,11 +167,11 @@ func (ob *qaState) oneBotFileDoc(task *oneBotTask, p string) (*document, error) 
 
 // writeOneBotMerge merges changes into the latest text of d as one undoable
 // native transaction. A nil receipt means the text already had the result.
-func writeOneBotMerge(d *document, changes []*oneBotChange, revert bool) (*model.EditReceipt, error) {
+func writeOneBotMerge(d *document, p oneBotProposal, review *oneBotMergeReview) (*model.EditReceipt, error) {
 	if d.source && d.sourceInit && d.sourceHasPendingEdits() {
 		d.syncSourceToModel()
 	}
-	merged, err := mergeOneBotChanges(editor.ExportMarkdown(d.ed.Committed()), changes, revert)
+	merged, err := p.merge(editor.ExportMarkdown(d.ed.Committed()), review)
 	if err != nil {
 		return nil, err
 	}
@@ -116,6 +182,12 @@ func writeOneBotMerge(d *document, changes []*oneBotChange, revert bool) (*model
 	receipt, err := d.ed.ApplyAI(ops)
 	if err != nil {
 		return nil, err
+	}
+	// Carry the merged source alongside the native blocks. Otherwise restoring
+	// a changed table re-renders its Markdown and loses the author's spacing.
+	if !d.isArcmd() {
+		d.ed.Doc.ImportSource = merged
+		receipt.After.ImportSource = merged
 	}
 	if d.source && d.sourceInit {
 		d.preview = d.text()
@@ -151,15 +223,22 @@ type oneBotApplyFile struct {
 	space                               space.Space
 	historyOff                          bool
 	changes                             []*oneBotChange
+	proposal                            oneBotProposal
 }
 
 // applyOneBotCandidate merges the chosen proposals into the latest content of
 // each file, whether it is open, in another tab or closed. Disk checks and
 // checkpoints run off the UI thread; only the UI thread changes documents.
 func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error {
+	return ob.applyOneBotReview(task, &oneBotMergeReview{index: index, only: only})
+}
+
+func (ob *qaState) applyOneBotReview(task *oneBotTask, review *oneBotMergeReview) error {
+	index, only := review.index, review.only
 	if task == nil || task.Running || task.Applying || task.Stopped || index < 0 || index >= len(task.Candidates) {
 		return errors.New(i18n.T("当前方案不能应用"))
 	}
+	task.review = nil
 	candidate := task.Candidates[index]
 	if !candidate.Complete {
 		return errors.New(i18n.T("模型未完整结束，草稿未应用"))
@@ -229,7 +308,12 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		if err != nil {
 			return err
 		}
-		if _, err := mergeOneBotChanges(editor.ExportMarkdown(d.ed.Committed()), job.changes, false); err != nil {
+		job.proposal, err = task.proposal(job.changes)
+		if err != nil {
+			return err
+		}
+		if _, err := job.proposal.merge(editor.ExportMarkdown(d.ed.Committed()), review); err != nil {
+			review.report(task, err)
 			return err
 		}
 	}
@@ -302,6 +386,7 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		task.cancel = nil
 		if err != nil {
 			task.Error = err.Error()
+			review.report(task, err)
 		}
 		result = err
 		for _, at := range touched {
@@ -310,6 +395,17 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 		ob.keepOneBotTask(task)
 	}
 	preflight := func() error {
+		for _, ch := range raws {
+			at := places[ch]
+			disk, err := readFile(at.sp, at.rel)
+			if err != nil {
+				return err
+			}
+			p := oneBotProposal{ch.Path, ch.FileBefore, ch.FileAfter}
+			if _, err := p.merge(disk, review); err != nil {
+				return err
+			}
+		}
 		for _, ch := range creates {
 			at := places[ch]
 			if freedByOps(at.sp.ID, at.rel) {
@@ -405,13 +501,19 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 						return
 					}
 					place := places[ch]
-					err := ob.writeOneBotRawFile(task, place.sp, place.rel, ch, false)
+					p := oneBotProposal{ch.Path, ch.FileBefore, ch.FileAfter}
+					applied, err := ob.writeOneBotRawFile(task, place.sp, place.rel, p, review)
 					onUI(func() {
 						if err != nil {
 							ch.Error = err.Error()
 							return
 						}
 						ch.Status, ch.Error = "saved", ""
+						ch.FileBefore, ch.FileAfter = applied.before, applied.after
+						if applied.before == applied.after {
+							ch.Status = "kept"
+							return
+						}
 						reloadRaws = append(reloadRaws, place)
 						noteTouched(place.sp, place.rel)
 					})
@@ -437,18 +539,23 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 			finish(model.ErrEditConflict)
 			return
 		}
-		receipt, err := writeOneBotMerge(d, job.changes, false)
+		receipt, err := writeOneBotMerge(d, job.proposal, review)
 		if err != nil {
 			finish(err)
 			return
 		}
-		batch := model.NewID()
-		if receipt != nil {
-			if task.Receipts == nil {
-				task.Receipts = map[string]*model.EditReceipt{}
+		if receipt == nil {
+			for _, ch := range job.changes {
+				ch.Status, ch.Error = "kept", ""
 			}
-			task.Receipts[batch] = receipt
+			applyNext(at + 1)
+			return
 		}
+		batch := model.NewID()
+		if task.Receipts == nil {
+			task.Receipts = map[string]*model.EditReceipt{}
+		}
+		task.Receipts[batch] = receipt
 		for _, ch := range job.changes {
 			ch.Status = "applied"
 			ch.Receipt = receipt
@@ -484,10 +591,6 @@ func (ob *qaState) applyOneBotCandidate(task *oneBotTask, index, only int) error
 			noteTouched(d.space, d.rel)
 			ob.keepOneBotTask(task)
 			applyNext(at + 1)
-		}
-		if receipt == nil {
-			done(nil)
-			return
 		}
 		save(d, done)
 	}
@@ -606,26 +709,30 @@ func (ob *qaState) oneBotRawFileFree(sp *space.Space, rel string) error {
 	return nil
 }
 
-// writeOneBotRawFile merges a plain text file's proposal into its latest
-// text on disk, or takes it back out when revert is set, keeping a
-// checkpoint of the text it replaces. It runs off the main thread.
-func (ob *qaState) writeOneBotRawFile(task *oneBotTask, sp *space.Space, rel string, ch *oneBotChange, revert bool) error {
+// writeOneBotRawFile merges a forward or inverse proposal into the latest
+// text on disk. Return the actual change so undo can restore the user's text.
+func (ob *qaState) writeOneBotRawFile(task *oneBotTask, sp *space.Space, rel string, p oneBotProposal, review *oneBotMergeReview) (oneBotProposal, error) {
 	disk, err := readFile(sp, rel)
 	if err != nil {
-		return err
+		return p, err
 	}
-	base, theirs := ch.FileBefore, ch.FileAfter
-	if revert {
-		base, theirs = theirs, base
+	merged, err := p.merge(disk, review)
+	if err != nil {
+		return p, err
 	}
-	merged, ok := history.Merge3(strings.Split(base, "\n"), strings.Split(disk, "\n"), strings.Split(theirs, "\n"))
-	if !ok {
-		return oneBotMergeConflict{ch.Path}
+	applied := oneBotProposal{p.path, disk, merged}
+	if disk == merged {
+		return applied, nil
 	}
 	if err := ob.saveOneBotCheckpoint(task, sp, rel, false, disk); err != nil {
-		return err
+		return p, err
 	}
-	return vault.Write(sp.Root, rel, strings.Join(merged, "\n"))
+	if latest, err := readFile(sp, rel); err != nil {
+		return p, err
+	} else if latest != disk {
+		return p, model.ErrEditConflict
+	}
+	return applied, vault.Write(sp.Root, rel, merged)
 }
 
 // reloadOneBotFile has an open tab of rel take up the text OneBot wrote.

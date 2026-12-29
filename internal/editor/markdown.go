@@ -379,6 +379,12 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 				endOff := node.End
 				includeSpan := true
 				switch node.Kind {
+				case parser.Table:
+					// The parser ends a table at its last cell. Keep the rest
+					// of that source row (including its closing pipe) verbatim.
+					for endOff < len(text) && text[endOff] != '\n' && text[endOff] != '\r' {
+						endOff++
+					}
 				case parser.Heading:
 					if node.Start < len(text) && text[node.Start] != '#' {
 						endOff = extendSetextUnderline(text, endOff)

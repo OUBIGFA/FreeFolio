@@ -2,7 +2,7 @@
 
 Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), MIT,
 Copyright (c) 2025 opencode.
-Pinned revision: `85951cb08614dfe6443905552cae49d59d2d6615`.
+Pinned revision: `60a91937b26045a0e92259927d321f72e201271a`.
 
 OneBot uses native Go ports of OpenCode's actual file-edit algorithms and
 model-facing tool contracts. It does not require Node, Bun, a web view or the
@@ -16,12 +16,18 @@ OpenCode process. The copyright notice is retained in [LICENSE](LICENSE).
 | `packages/core/src/tool/patch.txt` | `internal/agent/edit.go` | Full upstream model-facing patch description |
 | `packages/core/src/tool/plugin/read.ts` | `internal/agent/edit.go` | `read(path, offset, limit)` and numbered text results |
 | `packages/core/src/tool/plugin/write.ts` | `internal/agent/edit.go` | `write(path, content)` and preference for local edits |
-| `packages/core/test/patch.test.ts` | `internal/fileedit/testdata/opencode-patch.json` | 85 invocations recorded from the upstream tests and original parser/deriver |
+| `packages/core/test/patch.test.ts` | `internal/fileedit/testdata/opencode-patch.json` | 89 invocations recorded from the upstream tests and original parser/deriver |
 | `packages/core/test/tool-edit.test.ts` | `internal/fileedit/testdata/opencode-edit.json` | 36 matching fixtures executed against the upstream edit helpers, including one additional CJK/emoji fixture |
 
 `internal/fileedit/opencode_test.go` compares the Go implementation to these
 recorded upstream results. Tests need no network or JavaScript runtime. The
 source hashes are recorded in `third_party/manifests/upstreams.json`.
+
+The dev revision preserves trailing blank lines in patches, normalizes
+Unicode for fallback context matching, and avoids unnecessary line alignment
+for uniform line endings. The Go port retains its mixed-ending safeguards.
+The models.dev v2 reasoning adapter reads declared support, effort, budget
+and toggle metadata alongside the earlier reasoning options.
 
 ## Native host adaptations
 
@@ -30,7 +36,8 @@ source hashes are recorded in `third_party/manifests/upstreams.json`.
   checkpoint and atomic save. Tool output states that files are not yet saved.
   Accepted changes are merged line by line into the file's latest content, so a
   closed or switched document still applies, like OpenCode reading the live
-  file at commit time; only overlapping edits are reported as conflicts.
+  file at commit time. A reviewer can keep the live text or apply the proposal
+  at conflicting ranges. Undo uses the actual saved transaction.
 - The host resolves only the user's selected document paths. Reading references
   does not grant write access. Selection mode exposes only that excerpt under
   its document path. File deletion/rename is parsed by the upstream engine but
@@ -51,7 +58,7 @@ source hashes are recorded in `third_party/manifests/upstreams.json`.
 
 The original FreeFolio Q&A timeline remains the interface. The compact composer,
 combined provider/model menu and inline expandable file review follow these
-MIT OpenCode desktop sources at the same revision:
+MIT OpenCode desktop sources at the original layout revision `85951cb08614dfe6443905552cae49d59d2d6615`:
 
 - `packages/app/src/composer/composer.tsx`
 - `packages/app/src/composer/editor/quote-comment.tsx`
@@ -63,4 +70,4 @@ MyGo controls; no React/Solid component or web runtime is included.
 
 ## Reasoning options
 
-OneBot and the whiteboard use a native Go adaptation of the provider variants in [packages/core/src/variant.ts](https://github.com/anomalyco/opencode/blob/85951cb08614dfe6443905552cae49d59d2d6615/packages/core/src/variant.ts). The adapter distinguishes effort levels, token budgets and on/off controls. Account and model metadata take precedence. The implementation and provider payload tests are in `internal/agent/reasoning*.go` and `internal/agent/node_parameters*.go`. The MIT license above applies to this source as well.
+OneBot and the whiteboard use a native Go adaptation of the provider variants in [packages/core/src/variant.ts](https://github.com/anomalyco/opencode/blob/60a91937b26045a0e92259927d321f72e201271a/packages/core/src/variant.ts). The adapter distinguishes effort levels, token budgets and on/off controls. Account and model metadata take precedence. The implementation and provider payload tests are in `internal/agent/reasoning*.go` and `internal/agent/node_parameters*.go`. The MIT license above applies to this source as well.

@@ -1358,7 +1358,9 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 					turn.contextNotice = i18n.T("已达到步数上限，修改可能不完整，请审阅后再应用")
 				} else if editTask.Direct {
 					if e := ob.applyOneBotCandidate(editTask, 0, -1); e != nil {
-						turn.err = e
+						// The answer is complete. Keep an apply failure on the
+						// review card so resolving it also clears the error.
+						editTask.Error = e.Error()
 					}
 				}
 				ob.saveOneBotConversation(spaceID, s)

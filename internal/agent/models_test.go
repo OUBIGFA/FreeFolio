@@ -168,3 +168,20 @@ func TestModelCatalogKeepsGeminiImageModels(t *testing.T) {
 		}
 	}
 }
+
+func TestOneBotModelReasoningV2(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want []string
+	}{
+		{`{"supported":true,"toggle":true,"effort":["default","low","high"],"budget":{"min":0}}`, []string{"off", "low", "high"}},
+		{`{"supported":true,"budget":{"min":1}}`, []string{"on"}},
+		{`{"supported":false,"effort":["high"]}`, nil},
+		{`{"supported":true,"effort":["default"]}`, nil},
+	} {
+		models, err := ParseCatalog([]byte(`{"demo":{"models":{"sample":{"reasoning":`+tc.raw+`}}}}`), "demo")
+		if err != nil || len(models) != 1 || !slices.Equal(models[0].Capabilities.Efforts, tc.want) {
+			t.Fatalf("catalog %s: %+v %v", tc.raw, models, err)
+		}
+	}
+}

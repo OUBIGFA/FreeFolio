@@ -467,3 +467,14 @@ func TestRegeneratedMarkdownKeepsStructure(t *testing.T) {
 		t.Fatalf("nested quote depth: %+v", nested.Blocks)
 	}
 }
+
+func TestPreserveUneditedTableLastRow(t *testing.T) {
+	for _, end := range []string{"| B | July |", "| B | July |  ", "| B | July | extra |", "| B | July"} {
+		src := "# Before\n\n| Task | Start |\n| --- | --- |\n| A | June |\n" + end + "\n\nFooter\n"
+		doc := ImportMarkdown(src)
+		doc.Blocks[0].Runs = []document.Run{{Text: "After"}}
+		if got := ExportMarkdown(doc); got != strings.Replace(src, "Before", "After", 1) {
+			t.Errorf("unexpected edit outside heading: %q", got)
+		}
+	}
+}

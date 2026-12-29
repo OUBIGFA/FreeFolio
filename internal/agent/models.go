@@ -194,8 +194,35 @@ func parseEffortList(raw any) []string {
 	return out
 }
 
+// OpenCode's models.dev v2 adapter separates the provider default from
+// explicit effort, toggle and budget controls. Keep v1 options as a fallback.
+func parseModelReasoning(m map[string]any, c *Capabilities) bool {
+	r := object(m["reasoning"])
+	if supported, ok := r["supported"].(bool); ok {
+		c.Reasoning = support(supported)
+		if !supported {
+			c.Efforts = nil
+			return true
+		}
+		var opts []any
+		if toggle, _ := r["toggle"].(bool); toggle {
+			opts = append(opts, map[string]any{"type": "toggle"})
+		}
+		if values, ok := r["effort"].([]any); ok {
+			opts = append(opts, map[string]any{"type": "effort", "values": values})
+		}
+		if budget, ok := r["budget"].(map[string]any); ok {
+			opts = append(opts, map[string]any{"type": "budget_tokens", "min": budget["min"]})
+		}
+		if parseReasoningOptions(opts, c) {
+			return true
+		}
+	}
+	return parseReasoningOptions(m["reasoning_options"], c)
+}
+
 func parseProviderEfforts(m map[string]any, c *Capabilities) {
-	if parseReasoningOptions(m["reasoning_options"], c) {
+	if parseModelReasoning(m, c) {
 		return
 	}
 	for _, key := range []string{"supported_reasoning_levels", "reasoning_efforts", "supported_reasoning_efforts", "supportedThinkingLevels", "thinkingLevels", "effort_levels"} {
@@ -633,7 +660,7 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 		}
 		lim, modal := object(m["limit"]), object(m["modalities"])
 		c := Capabilities{Tools: support(m["tool_call"]), Reasoning: support(m["reasoning"]), Temperature: support(m["temperature"]), StructuredOutput: support(m["structured_output"]), Input: texts(modal["input"]), Output: texts(modal["output"]), Context: number(lim["context"]), MaxOutput: number(lim["output"])}
-		parseReasoningOptions(m["reasoning_options"], &c)
+		parseModelReasoning(m, &c)
 		return ModelInfo{ID: id, Name: str(m["name"]), Capabilities: c, Source: "https://models.dev", Updated: str(m["last_updated"])}, str(m["canonical_model_id"]), true
 	}
 	var out []ModelInfo
@@ -699,7 +726,7 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 			if target.Capabilities.Reasoning == Supported && aliasInfo.Capabilities.Reasoning == Unsupported {
 				continue
 			}
-			if _, hasOpts := m["reasoning_options"]; hasOpts && !slices.Equal(aliasInfo.Capabilities.Efforts, target.Capabilities.Efforts) {
+			if _, hasOpts := m["reasoning_options"]; (hasOpts || len(aliasInfo.Capabilities.Efforts) > 0) && !slices.Equal(aliasInfo.Capabilities.Efforts, target.Capabilities.Efforts) {
 				continue
 			}
 			inherited := target

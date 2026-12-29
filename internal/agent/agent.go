@@ -794,7 +794,13 @@ func Retryable(err error) bool {
 	var api *APIError
 	if errors.As(err, &api) {
 		switch api.Code {
-		case "subscription_sharing_usage_limit_exceeded", "subscription_sharing_user_not_eligible", "subscription_sharing_unsupported_capability", "subscription_sharing_route_not_supported", "subscription_sharing_invalid_user", "chatpass_v2_scope_not_authorized", "chatpass_v2_invalid_authorization_context":
+		case "subscription_sharing_usage_limit_exceeded", "subscription_sharing_user_not_eligible",
+			"subscription_sharing_unsupported_capability", "subscription_sharing_route_not_supported",
+			"subscription_sharing_invalid_user", "chatpass_v2_scope_not_authorized",
+			"chatpass_v2_invalid_authorization_context", "insufficient_quota", "credit_balance_exhausted",
+			"quota_exceeded", "usage_limit_reached", "billing_hard_limit_reached", "invalid_api_key",
+			"authentication_error", "permission_error", "invalid_request_error", "context_length_exceeded",
+			"model_not_found", "content_policy_violation", "invalid_prompt", "reasoning_deadline_exceeded":
 			return false
 		}
 		return api.Status == 429 || api.Status == 408 || api.Status >= 500

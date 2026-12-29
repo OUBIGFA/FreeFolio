@@ -225,11 +225,7 @@ func (w *EditWorkspace) applyHunks(ctx context.Context, hunks []fileedit.Hunk) e
 		}
 		switch h.Type {
 		case "add":
-			content := h.Contents
-			if content != "" && !strings.HasSuffix(content, "\n") {
-				content += "\n"
-			}
-			if err = w.write(ctx, p, content); err != nil {
+			if err = w.write(ctx, p, h.Contents); err != nil {
 				return err
 			}
 		case "delete":
@@ -359,7 +355,7 @@ func (w *EditWorkspace) Tools(references []Tool) []Tool {
 		b.WriteString("</file>")
 		return b.String(), nil
 	}})
-	tools = append(tools, Tool{Spec: ToolSpec{Name: "edit", Description: "Edit a file by finding and replacing exact text. Preserve indentation and omit Read's line-number prefix. Write line breaks as \n; existing CRLF/LF endings are preserved. If no exact match exists, retries typographic quote, dash and space variants, then trailing whitespace. oldString must match exactly once unless replaceAll is true. Add context to disambiguate. Never use empty oldString; use write for new files.", Parameters: schema(`{"path":{"type":"string"},"oldString":{"type":"string"},"newString":{"type":"string"},"replaceAll":{"type":"boolean"}}`, "path", "oldString", "newString")}, Run: func(ctx context.Context, raw json.RawMessage) (string, error) {
+	tools = append(tools, Tool{Spec: ToolSpec{Name: "edit", Description: "Edit a file by finding and replacing exact text. Preserve indentation and omit Read's line-number prefix. Write line breaks as \n; existing CRLF/LF endings are preserved. If no exact match exists, retries typographic quote, dash and space variants, then trailing whitespace. oldString must match exactly once unless replaceAll is true. Add context to disambiguate. Never use empty oldString; use write for new files. Edits to the same file run in order.", Parameters: schema(`{"path":{"type":"string"},"oldString":{"type":"string"},"newString":{"type":"string"},"replaceAll":{"type":"boolean"}}`, "path", "oldString", "newString")}, Run: func(ctx context.Context, raw json.RawMessage) (string, error) {
 		var a struct {
 			Path                 string
 			OldString, NewString *string

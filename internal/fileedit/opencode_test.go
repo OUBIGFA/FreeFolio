@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -120,5 +121,20 @@ func TestOpenCodeEditCompatibility(t *testing.T) {
 				t.Fatalf("got %q %d %v; want %q %d", got, count, err, tt.Result, tt.Count)
 			}
 		})
+	}
+}
+
+func TestOpenCodeLargeUniformEditsSkipAlignmentMatrix(t *testing.T) {
+	for _, end := range []string{"\n", "\r\n"} {
+		old := strings.Repeat("原文"+end, 4100)
+		next := strings.Repeat("改写\n", 4100)
+		got, n, err := Edit(old, old, next, false)
+		if err != nil || n != 1 || got != strings.Repeat("改写"+end, 4100) {
+			t.Fatalf("uniform edit %q: %d %v", end, n, err)
+		}
+	}
+	got, n, err := Edit(strings.Repeat("你a", 30000), "a", "标记", true)
+	if err != nil || n != 30000 || got != strings.Repeat("你标记", 30000) {
+		t.Fatalf("many replacements: %d %v", n, err)
 	}
 }

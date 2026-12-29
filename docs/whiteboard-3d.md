@@ -40,7 +40,7 @@ scene.add(model)
 4. Sculta 默认使用严格几何检查和装配工艺检查。可以选择机械或打印规范、模型单位、完整场景、CAD 输出、渲染视角和工程图。
 5. 网格结果可在白板预览，并连接到下游节点。STEP、3MF、PNG 与 SVG 作为本次运行的其他结果保存，可从运行结果导出。
 
-Sculta 支持 Sculta-Pipe 与紧凑语法、布尔和参数化建模、网格导入、单位、场景、几何特征、间隙和截面查询、装配检查、STEP 与 3MF、静态渲染和 SVG 工程图。FreeFolio 从官方发布版按 SHA-256 校验并下载 Windows x64、Linux x64/ARM64 与 macOS x64/ARM64 程序。FreeFolio 不复制其 GPL-3.0-or-later 源码。
+Sculta 支持 Sculta-Pipe 与紧凑语法、布尔和参数化建模、网格导入、单位、场景、几何特征、间隙和截面查询、装配检查、STEP 与 3MF、静态渲染和 SVG 工程图。FreeFolio 从官方发布版按 SHA-256 校验并下载 Windows x64、Linux x64/ARM64 与 macOS x64/ARM64 程序。Sculta 0.6.0 使用 MIT 许可。0.5.1 及更早版本仍使用 GPL-3.0-or-later 许可。
 
 ## 检查 3D 模型
 

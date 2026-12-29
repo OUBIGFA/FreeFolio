@@ -6,7 +6,7 @@ The [initial releases and digests](../manifests/whiteboard-3d.json) identify the
 - [F3D v4.0.1](https://github.com/f3d-app/f3d/tree/v4.0.1) — [BSD-3-Clause](https://github.com/f3d-app/f3d/blob/v4.0.1/LICENSE.md)
 - [openclare v1.0.0](https://github.com/marcgardent/openclare/tree/v1.0.0) — [GPL-3.0-or-later](https://github.com/marcgardent/openclare/blob/v1.0.0/LICENSE)
 - [Three.js r188](https://github.com/mrdoob/three.js/tree/r188) — [MIT](https://github.com/mrdoob/three.js/blob/r188/LICENSE)
-- [Sculta v0.5.1](https://github.com/wrong-nebula/sculta/tree/v0.5.1) — [GPL-3.0-or-later](https://github.com/wrong-nebula/sculta/blob/v0.5.1/LICENSE)
+- [Sculta v0.6.0](https://github.com/wrong-nebula/sculta/tree/v0.6.0) — [MIT](https://github.com/wrong-nebula/sculta/blob/v0.6.0/LICENSE)
 
 The Three.js module and official add-ons run in Deno without a browser. The modeling process does not get permission to load native libraries. The separate openclare worker uses the unmodified C API release with its own fixed adapter in a different process. The public C interface and [licensing notice](https://github.com/marcgardent/openclare/blob/v1.0.0/crates/openclare-capi/README.md) describe the linking terms. No Blender add-on or Blender runtime is used. The F3D raytracing release runs in output mode only, writing a local PNG frame for the existing viewer. No model is sent to the download sites.
 

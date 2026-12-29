@@ -108,8 +108,11 @@ func TestIsContextOverflowAndRetryable(t *testing.T) {
 	if IsContextOverflow(&APIError{Status: 429, Message: "Rate limit exceeded; context length"}) {
 		t.Fatal("rate limit must not classify as context overflow")
 	}
+	if IsContextOverflow(&APIError{Status: 413, Message: "Payload too large"}) {
+		t.Fatal("byte limit on a request must not compact the conversation")
+	}
 	for _, err := range []error{
-		&APIError{Status: 413, Message: "Payload too large"},
+		&APIError{Status: 413, Message: "Prompt token limit exceeded"},
 		&APIError{Status: 400, Code: "context_length_exceeded", Message: "too long"},
 		&APIError{Status: 500, Message: "input token count exceeds the model's context size"},
 	} {
@@ -419,4 +422,25 @@ func TestRunSessionAutoContinueOnLengthAndPreservesPartial(t *testing.T) {
 			t.Fatalf("expected partial preserved on ErrIncomplete, got res=%+v err=%v", res, err)
 		}
 	})
+}
+
+func TestRecoveryRejectsOnlyExplicitFailures(t *testing.T) {
+	stream := nativeStream{protocol: Responses}
+	for _, code := range []string{"credit_balance_exhausted", "insufficient_quota", "invalid_api_key", "model_not_found", "invalid_request_error"} {
+		err := stream.consume(map[string]any{"type": "response.failed", "response": map[string]any{"error": map[string]any{"code": code}}})
+		if err == nil || Retryable(err) {
+			t.Errorf("permanent stream failure %s was retried", code)
+		}
+	}
+	if !Retryable(&APIError{Status: 429, Code: "rate_limit_exceeded"}) {
+		t.Fatal("temporary limit was not retryable")
+	}
+	if IsImageRejectedError(&APIError{Status: 400, Message: "Could not process the image"}) {
+		t.Fatal("transient failure must preserve input")
+	}
+	for _, err := range []*APIError{{Status: 400, Code: "invalid_image_url"}, {Status: 400, Code: "invalid_request_error", Message: "Could not process the image."}, {Status: 422, Message: "image input not supported"}} {
+		if !IsImageRejectedError(err) {
+			t.Errorf("explicit rejection missed: %v", err)
+		}
+	}
 }

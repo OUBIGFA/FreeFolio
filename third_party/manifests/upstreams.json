@@ -58,7 +58,7 @@
       "name": "OpenCode",
       "purpose": "Native file editing tool algorithms, patch grammar and compatibility fixtures for OneBot and protocol-specific reasoning variants",
       "sourceUrl": "https://github.com/anomalyco/opencode",
-      "revision": "85951cb08614dfe6443905552cae49d59d2d6615",
+      "revision": "60a91937b26045a0e92259927d321f72e201271a",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/opencode/LICENSE",
       "trackedEvidence": [
@@ -71,27 +71,27 @@
       "adaptedFiles": [
         {
           "path": "packages/core/src/tool/plugin/edit.ts",
-          "sha256": "0d80b789560436611eebce1cfb952adffa3ea8e1ee820ef7266ee4d5774b4740",
+          "sha256": "5e28ae27a53a017187d258ed323c357e1c6cdc5c57413c2462d0534ee68c96a1",
           "destination": "internal/fileedit/edit.go"
         },
         {
           "path": "packages/util/src/patch.ts",
-          "sha256": "c09f7aa9a15d6dd7ff854741b81a92bcd786306abb73daa7e93d01fc34446c52",
+          "sha256": "74c7444c12efcb372acd2e99139eb3c084645b367fcfae74f6d32dd7377bc836",
           "destination": "internal/fileedit/patch.go"
         },
         {
           "path": "packages/core/src/tool/plugin/patch.ts",
-          "sha256": "e6562ab996c5e129b895dbbf4e8fc184c0aebb19d56de9794cab0f1048e2f35b",
+          "sha256": "2408a05367bb43a01cf487c5af85ebd0bb86adcd0664e2d27a1eee71240fb49c",
           "destination": "internal/agent/edit.go"
         },
         {
           "path": "packages/core/src/tool/plugin/read.ts",
-          "sha256": "e587499b90a12955296b02c7b61834e418832477b54a978e50b0eb35fb73ef71",
+          "sha256": "06b6b43bce2ea9e3b1d996db7334e5cd08721e67d091ac562978f8ce2d588a79",
           "destination": "internal/agent/edit.go"
         },
         {
           "path": "packages/core/src/tool/plugin/write.ts",
-          "sha256": "3d3fcfabf2bd5e40e784c652720a42f18b8fb78dada6e8d6ba9e38c0dfa9a62a",
+          "sha256": "fe76dfcb387a3612488d35924f85ed86758f8c7b217ca3616fa95255147e8640",
           "destination": "internal/agent/edit.go"
         },
         {
@@ -101,13 +101,18 @@
         },
         {
           "path": "packages/core/test/patch.test.ts",
-          "sha256": "b9926ea98f63a8c9f4d4c162ff369ab5a113829485109b342053cb11d26b2c38",
+          "sha256": "b8d7968ca15ffb16e8735df88760a9a8f5a664208feaa0c83442d9bf06bf6c3d",
           "destination": "internal/fileedit/testdata/opencode-patch.json"
         },
         {
           "path": "packages/core/test/tool-edit.test.ts",
-          "sha256": "7de5985ac4c40dc549bc6278b2b6f65c78b50391bd90884aabaf8998eb1f7e37",
+          "sha256": "5ad26f94005e638247fbb744ea7af8935115a69158c2f5315b5d0633249434c7",
           "destination": "internal/fileedit/testdata/opencode-edit.json"
+        },
+        {
+          "path": "packages/core/src/variant.ts",
+          "sha256": "20bf152a006de9f762c950319f17483d5725b9b0802ec0e5b1ec764b6009f5ed",
+          "destination": "internal/agent/models.go"
         }
       ]
     },
@@ -653,7 +658,7 @@
       "name": "Freehand",
       "purpose": "Pure-Go compaction, context meter, and runtime fault-recovery patterns adapted for OneBot",
       "sourceUrl": "https://github.com/microsoft/FreeHand",
-      "revision": "67a968330f376e5b3791e2778caf27cd908c5781",
+      "revision": "fbdbc26fd92b05710768b5c36816b0434ad325c1",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/freehand/LICENSE",
       "trackedEvidence": [
@@ -671,12 +676,12 @@
       "adaptedFiles": [
         {
           "path": "src/freehand/runtime/compaction.py",
-          "sha256": "0ad7fe3786ed42e9aea368d79c4ed0f330bfb518df3a8bb27e22bb02561f1188",
+          "sha256": "ae5cacae7e8ee5e51a8efba5fe714c52d486e46d2351e31031ee879552052a7d",
           "destination": "internal/agent/compaction.go"
         },
         {
           "path": "src/freehand/runtime/agent.py",
-          "sha256": "4d2c914a3b766ca93266ab8958374995191f130273bfcdeb64ebfdf9f3be73e9",
+          "sha256": "b4df2e32ab8005f90e404cc802f09799baf9ac2686993a80c5c5333a26e7524b",
           "destination": "internal/agent/recovery.go"
         },
         {
@@ -769,6 +774,18 @@
       "sourceUrl": "https://github.com/anomalyco/opencode",
       "revision": "85951cb08614dfe6443905552cae49d59d2d6615",
       "scope": "MIT. Adapted reasoning option selection by model and protocol from packages/core/src/variant.ts for the OneBot composer, connection settings and whiteboard model controls. See third_party/opencode/README.md."
+    },
+    {
+      "name": "OpenCode",
+      "sourceUrl": "https://github.com/anomalyco/opencode",
+      "revision": "60a91937b26045a0e92259927d321f72e201271a",
+      "scope": "MIT. Adapted file editing, newline and Unicode patch handling, compatibility cases and models.dev reasoning controls for OneBot. See third_party/opencode/README.md."
+    },
+    {
+      "name": "Freehand",
+      "sourceUrl": "https://github.com/microsoft/FreeHand",
+      "revision": "fbdbc26fd92b05710768b5c36816b0434ad325c1",
+      "scope": "MIT. Adapted token overflow detection, image rejection checks and non-retryable provider failures. See third_party/freehand/README.md."
     }
   ],
   "maintainerCodeReuse": [

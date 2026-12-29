@@ -43,20 +43,24 @@ func Edit(source, oldString, newString string, replaceAll bool) (string, int, er
 		if len(matches) == 0 {
 			matches = findLineOccurrences(string(view), search)
 		}
-		var removed []int
-		for i := 0; i+1 < len(original); i++ {
-			if original[i] == '\r' && original[i+1] == '\n' {
-				removed = append(removed, i-len(removed))
-			}
-		}
-		for i := range matches {
-			matches[i] = match{matches[i].start + sort.SearchInts(removed, matches[i].start), matches[i].end + sort.SearchInts(removed, matches[i].end)}
-		}
 		replacement := strings.ReplaceAll(newString, "\r\n", "\n")
-		fileEnding := lineEnding(source, "\n")
-		replace = func(m match) (string, error) {
-			region := string(original[m.start:m.end])
-			return withRegionEndings(region, replacement, lineEnding(region, fileEnding))
+		if !strings.Contains(source, "\r") {
+			replace = func(match) (string, error) { return replacement, nil }
+		} else {
+			var removed []int
+			for i := 0; i+1 < len(original); i++ {
+				if original[i] == '\r' && original[i+1] == '\n' {
+					removed = append(removed, i-len(removed))
+				}
+			}
+			for i := range matches {
+				matches[i] = match{matches[i].start + sort.SearchInts(removed, matches[i].start), matches[i].end + sort.SearchInts(removed, matches[i].end)}
+			}
+			fileEnding := lineEnding(source, "\n")
+			replace = func(m match) (string, error) {
+				region := string(original[m.start:m.end])
+				return withRegionEndings(region, replacement, lineEnding(region, fileEnding))
+			}
 		}
 	}
 	if len(matches) == 0 {
@@ -69,19 +73,23 @@ func Edit(source, oldString, newString string, replaceAll bool) (string, int, er
 	if len(matches) > 1 && !replaceAll {
 		return "", 0, fmt.Errorf("Found %d matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to replace every occurrence.", len(matches))
 	}
-	result := original
-	for i := len(matches) - 1; i >= 0; i-- {
-		m := matches[i]
+	var result strings.Builder
+	result.Grow(len(source))
+	start := 0
+	for _, m := range matches {
 		text, err := replace(m)
 		if err != nil {
 			return "", 0, err
 		}
-		result = append(append(append([]rune(nil), result[:m.start]...), []rune(text)...), result[m.end:]...)
+		result.WriteString(string(original[start:m.start]))
+		result.WriteString(text)
+		start = m.end
 	}
-	if string(result) == source {
+	result.WriteString(string(original[start:]))
+	if result.String() == source {
 		return "", 0, errors.New("No changes to apply: the edit leaves the file unchanged. Line endings follow the file; to change them, write \\r explicitly in oldString or newString.")
 	}
-	return string(result), len(matches), nil
+	return result.String(), len(matches), nil
 }
 
 func normalize(value string) string {
@@ -189,6 +197,15 @@ func lineEnding(text, fallback string) string {
 }
 
 func withRegionEndings(region, replacement, fallback string) (string, error) {
+	if !strings.Contains(replacement, "\n") {
+		return replacement, nil
+	}
+	if !strings.Contains(region, "\n") || fallback == "\r\n" && strings.Count(region, "\n") == strings.Count(region, "\r\n") {
+		return strings.ReplaceAll(replacement, "\n", fallback), nil
+	}
+	if fallback == "\n" && !strings.Contains(region, "\r\n") {
+		return replacement, nil
+	}
 	before := strings.Split(strings.ReplaceAll(region, "\r\n", "\n"), "\n")
 	var endings []string
 	for i, r := range region {

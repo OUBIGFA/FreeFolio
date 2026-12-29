@@ -8,7 +8,8 @@ import (
 var (
 	unpairedToolRe = regexp.MustCompile(`(?i)no tool output found|tool_use_id|tool_call_id|missing tool|without a corresponding|function_call_output`)
 	reasoningRejRe = regexp.MustCompile(`(?i)reasoning|encrypted|thinking|signature|thought`)
-	imageRejRe     = regexp.MustCompile(`(?i)\b(?:image|vision|multimodal)\b|unsupported media`)
+	imageProcessRe = regexp.MustCompile("(?i)^could not process (?:the )?image[.!]?$")
+	imageRejRe     = regexp.MustCompile(`(?i)input_image image_url normalization error|\binvalid_image(?:_[a-z]+)?\b|\binvalid image\b|\bimage data\b.*\b(?:invalid|valid image|decode)\b|unsupported media|(?:image|vision|multimodal).*?(?:unsupported|not supported|not allowed|too large)|(?:unsupported|does not support|cannot accept).*?(?:image|vision|multimodal)`)
 )
 
 // RepairToolPairs repairs dangling tool calls (missing ToolRole replies) and
@@ -138,6 +139,10 @@ func IsReasoningRejectedError(err error) bool {
 
 // IsImageRejectedError reports whether err is a 400/422 rejecting attached image input.
 func IsImageRejectedError(err error) bool {
-	status, text, ok := apiErrorText(err)
-	return ok && (status == 400 || status == 422) && imageRejRe.MatchString(text)
+	var api *APIError
+	if !errors.As(err, &api) || api.Status != 400 && api.Status != 422 {
+		return false
+	}
+	// A transient processing failure is not permission to drop the image.
+	return imageRejRe.MatchString(api.Message+" "+api.Code+" "+api.Param) || api.Code == "invalid_request_error" && imageProcessRe.MatchString(api.Message)
 }

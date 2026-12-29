@@ -775,6 +775,9 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 						}
 					})
 					if el.Clicked() {
+						if task.review != nil && task.Selected != i {
+							task.review, task.Error = nil, ""
+						}
 						task.Selected = i
 					}
 				}
@@ -811,7 +814,7 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 		// The assistant answer previews its wording. JSON protocol text never
 		// appears in the conversation, even while partial data is arriving.
 		var parts []string
-		pending, saved := 0, 0
+		pending, saved, kept := 0, 0, 0
 		paths := map[string]bool{}
 		for _, ch := range candidate.Changes {
 			paths[ch.Path] = true
@@ -820,6 +823,9 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 			}
 			if ch.Status == "saved" {
 				saved++
+			}
+			if ch.Status == "kept" {
+				kept++
 			}
 			content := ch.Operation.Text
 			if ch.NewText != "" {
@@ -835,17 +841,21 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 		}
 		ob.oneBotReplyText(c, task, candidate, preview)
 		label := fmt.Sprintf(i18n.T("%d 个文件 · %d 处修改"), len(paths), len(candidate.Changes))
-		if saved == len(candidate.Changes) {
+		if kept == len(candidate.Changes) {
+			label = i18n.T("已保留当前内容")
+		} else if saved == len(candidate.Changes) {
 			label = i18n.T("已保存") + " · " + label
+		} else if saved+kept == len(candidate.Changes) {
+			label = fmt.Sprintf(i18n.T("已保存 %d 处 · 已保留 %d 处"), saved, kept)
 		} else if pending > 0 && pending < len(candidate.Changes) {
 			label += fmt.Sprintf(i18n.T(" · 待审阅 %d"), pending)
 		}
 		// One unified hairline card hosts both the summary header and optional
 		// inline diff so review never nests boxes inside boxes.
 		ui.Column(c.Key("change-card")).Radius(12).Background(t.Surface).Border(1, t.Border).Clip().Children(func() {
-			ui.Row(c.Key("change-summary")).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("change-summary")).Gap(8).Padding(8, 12).Wrap().AlignItems(ui.Center).Children(func() {
 				sumIcon, sumInk := iconPencil, t.TextMuted
-				if saved == len(candidate.Changes) {
+				if saved+kept == len(candidate.Changes) {
 					sumIcon, sumInk = iconCheck, t.Success
 				} else if pending > 0 {
 					sumInk = t.Accent
@@ -880,7 +890,7 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 						task.DiffLineMode = !task.DiffLineMode
 					}
 				}
-				if pending > 0 {
+				if pending > 0 && task.review == nil {
 					if oneBotApplyButton(c, "apply", i18n.T("应用修改")).Clicked() {
 						if err := ob.applyOneBotCandidate(task, task.Selected, -1); err != nil {
 							task.Error = err.Error()
@@ -898,9 +908,10 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 						ob.restartOneBotTask(task)
 					}
 					if m.Item(i18n.T("拒绝全部")).Chosen() {
+						task.review, task.Error = nil, ""
 						for _, ch := range candidate.Changes {
 							if ch.Status == "pending" {
-								ch.Status = "rejected"
+								ch.Status, ch.Error = "rejected", ""
 							}
 						}
 						ob.keepOneBotTask(task)
@@ -910,7 +921,9 @@ func (ob *qaState) oneBotReply(c *ui.Context, task *oneBotTask) {
 					}
 				})
 			})
-			if task.Error != "" {
+			if task.review != nil {
+				ob.oneBotConflictView(c.Key("resolve"), task)
+			} else if task.Error != "" {
 				ui.Row(c.Key("apply-error")).Gap(8).Padding(8, 12).AlignItems(ui.Start).
 					Background(t.Danger.Alpha(0.06)).BorderWidth(1, 0, 0, 0).BorderColor(t.Danger.Alpha(0.22)).Children(func() {
 					ui.Icon(c, iconAlert).FontSize(13).TextColor(t.Danger).Padding(2, 0, 0, 0).Shrink(0)

@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/history"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
@@ -115,6 +116,8 @@ func oneBotChangeStatus(s string) string {
 		return i18n.T("已保存")
 	case "applied":
 		return i18n.T("已应用，等待保存")
+	case "kept":
+		return i18n.T("已保留当前内容")
 	case "rejected":
 		return i18n.T("已拒绝")
 	case "reverted":
@@ -156,6 +159,9 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 				}
 			}
 			after := ch.Operation.Text
+			if ch.Operation.Kind == "replace_file" {
+				before, after = ch.FileBefore, ch.FileAfter
+			}
 			if ch.NewText != "" {
 				after = ch.NewText
 			}
@@ -194,7 +200,7 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 		if ch.Error != "" {
 			ui.Text(c, ch.Error).TextColor(t.Danger).FontSize(12).Padding(4, 12)
 		}
-		ui.Row(c.Key("change-actions")).Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key("change-actions")).Wrap().Gap(8).Padding(8, 12).AlignItems(ui.Center).Children(func() {
 			if !oneBotFileOp(ch) && quietOneBotAction(c, "locate", i18n.T("定位原文")).Clicked() {
 				if sp, rel := ob.oneBotPathSpace(task, ch.Path); sp != nil {
 					ob.host.openAnywhere(sp.ID, rel)
@@ -212,17 +218,65 @@ func (ob *qaState) oneBotChangeView(c *ui.Context, task *oneBotTask, candidate, 
 			ui.Spacer(c)
 			if ch.Status == "pending" {
 				if quietOneBotAction(c, "reject", i18n.T("拒绝这处")).Disabled(task.Applying).Clicked() {
+					task.review, task.Error, ch.Error = nil, "", ""
 					ch.Status = "rejected"
 					ob.keepOneBotTask(task)
 				}
 				if oneBotApplyButton(c, "accept", i18n.T("应用这处")).Disabled(task.Applying).Clicked() {
 					if err := ob.applyOneBotCandidate(task, candidate, index); err != nil {
-						ch.Error = err.Error()
 						task.Error = err.Error()
 					}
 				}
 			}
 		})
+	})
+}
+
+func (ob *qaState) oneBotConflictView(c *ui.Context, task *oneBotTask) {
+	r, t := task.review, c.Theme()
+	conflict := r.conflict
+	ui.Column(c.Key("conflict")).Gap(6).Padding(8, 12).Background(t.Danger.Alpha(0.05)).Children(func() {
+		ui.Text(c, conflict.Error()).FontSize(12.5).FontWeight(600).TextColor(t.Danger).Selectable()
+		ui.Text(c, i18n.T("选择此文件所有冲突处的内容，其他修改照常合并，写入前会备份")).FontSize(12).LineHeight(1.45)
+		ui.Row(c.Key("actions")).Gap(6).Wrap().Children(func() {
+			if quietOneBotAction(c, "keep", i18n.T("保留当前内容")).Clicked() {
+				ob.resolveOneBotConflict(task, false)
+			}
+			if oneBotApplyButton(c, "force", i18n.T("强制应用本次修改")).Clicked() {
+				ob.resolveOneBotConflict(task, true)
+			}
+		})
+		ui.Row(c.Key("details")).Gap(6).Wrap().Children(func() {
+			label := i18n.T("查看冲突内容")
+			if r.showDiff {
+				label = i18n.T("收起冲突内容")
+			}
+			if quietOneBotAction(c, "toggle", label).Clicked() {
+				r.showDiff = !r.showDiff
+			}
+			if quietOneBotAction(c, "cancel", i18n.T("取消")).Clicked() {
+				task.review, task.Error = nil, ""
+				ob.keepOneBotTask(task)
+			}
+		})
+		if r.showDiff {
+			if r.diff == nil {
+				base := strings.Split(conflict.before, "\n")
+				mine, theirs := strings.Split(conflict.current, "\n"), strings.Split(conflict.after, "\n")
+				r.diff = history.Diff(history.Prefer3(base, mine, theirs), history.Prefer3(base, theirs, mine))
+			}
+			ui.Text(c, i18n.T("− 当前内容    + 本次修改")).FontSize(12).TextColor(t.TextMuted)
+			for i, line := range r.diff {
+				if line.Op == history.Same {
+					continue
+				}
+				prefix, ink := "− ", t.Danger
+				if line.Op == history.Added {
+					prefix, ink = "+ ", t.Success
+				}
+				ui.Text(c.Key(i), prefix+line.Text).FontSize(12.5).TextColor(ink).LineHeight(1.45).Selectable()
+			}
+		}
 	})
 }
 
@@ -306,7 +360,7 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 			} else if sp, rel := ob.oneBotPathSpace(task, ch.Path); sp == nil {
 				err = errors.New(i18n.T("空间已不存在"))
 			} else if err = ob.oneBotRawFileFree(sp, rel); err == nil {
-				if err = ob.writeOneBotRawFile(task, sp, rel, ch, true); err == nil {
+				if _, err = ob.writeOneBotRawFile(task, sp, rel, oneBotProposal{ch.Path, ch.FileAfter, ch.FileBefore}, nil); err == nil {
 					ob.reloadOneBotFile(sp, rel)
 				}
 			}
@@ -360,7 +414,21 @@ func (ob *qaState) revertOneBotCandidate(task *oneBotTask, candidate *oneBotCand
 			fail(model.ErrEditConflict)
 			continue
 		}
-		receipt, err := writeOneBotMerge(d, batch, true)
+		// The actual transaction includes the user's pre-conflict text and
+		// excludes any proposed changes they chose not to take.
+		inverse := oneBotProposal{ch.Path, ch.FileAfter, ch.FileBefore}
+		if rec := task.Receipts[ch.Batch]; rec != nil && rec.Before != nil && rec.After != nil {
+			inverse.before = editor.ExportMarkdown(rec.After)
+			inverse.after = editor.ExportMarkdown(rec.Before)
+		} else if len(batch) > 1 {
+			p, err := task.proposal(batch)
+			if err != nil {
+				fail(err)
+				continue
+			}
+			inverse.before, inverse.after = p.after, p.before
+		}
+		receipt, err := writeOneBotMerge(d, inverse, nil)
 		if err != nil {
 			fail(err)
 			continue

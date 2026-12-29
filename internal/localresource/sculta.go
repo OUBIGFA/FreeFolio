@@ -21,28 +21,28 @@ import (
 )
 
 const (
-	ScultaVersion = "0.5.1"
+	ScultaVersion = "0.6.0"
 )
 
-// ScultaPack describes the official, unmodified GPL-3.0-or-later native release.
+// ScultaPack describes the official, unmodified MIT native release.
 func ScultaPack() (ResourcePack, bool) {
 	var file, digest string
 	var size int64
 	switch runtime.GOOS + "/" + runtime.GOARCH {
 	case "windows/amd64":
-		file, digest, size = "sculta-windows-x86_64.zip", "34cb428eb7bfc8f0e9391e2efd12511395beeaa3183711d9cf2ead05947faf47", 7083116
+		file, digest, size = "sculta-windows-x86_64.zip", "0467e5962d864999de5ab58f8b05f6f985e385308d80cd35a3e6652e7548efba", 7278409
 	case "linux/amd64":
-		file, digest, size = "sculta-linux-x86_64-musl.tar.gz", "21dab1a66b001a521b266c1b82877d50501f5e684f0ff15185d5ae989104d10d", 6748125
+		file, digest, size = "sculta-linux-x86_64-musl.tar.gz", "60230f20dfc6f1474a45084d6529aa972d3f99ad74d78e13446e5ce0f9fa7345", 6942217
 	case "linux/arm64":
-		file, digest, size = "sculta-linux-aarch64-musl.tar.gz", "0e2cc8826fbde80d574904ae45d0b5c75a0caa07cf60f386275ad9edf77e4a6f", 5829950
+		file, digest, size = "sculta-linux-aarch64-musl.tar.gz", "2edbd316c7a6b708b5ac2cd50cb06b39f0a119665d3c587fabc2d779fdab9ecf", 5985746
 	case "darwin/amd64":
-		file, digest, size = "sculta-macos-x86_64.tar.gz", "d4dc8c96ecd2ee7f537faac6452457b242644ac4697608940a7555526304956e", 6315092
+		file, digest, size = "sculta-macos-x86_64.tar.gz", "d705177a11afb075b68c1b2735539dc9437a351119fc536683bd3f4341aebc1a", 6514431
 	case "darwin/arm64":
-		file, digest, size = "sculta-macos-aarch64.tar.gz", "2b716db7aa8a5c8d9ea62dedef3061edc72f3fa901c6db7712acef8a886c61db", 5618962
+		file, digest, size = "sculta-macos-aarch64.tar.gz", "11931dc683487fd4a494975b23c4d63b44dd5b50ab285766d333528525a4b148", 5764703
 	default:
 		return ResourcePack{}, false
 	}
-	return ResourcePack{ID: "sculta", Name: "Sculta " + ScultaVersion, Kind: "sculta", License: "GPL-3.0-or-later", LicenseURL: "https://www.gnu.org/licenses/gpl-3.0.html", Files: []PackFile{{RelPath: file, URL: "https://github.com/wrong-nebula/sculta/releases/download/v" + ScultaVersion + "/" + file, Size: size, SHA: digest}}}, true
+	return ResourcePack{ID: "sculta", Name: "Sculta " + ScultaVersion, Kind: "sculta", License: "MIT", LicenseURL: "https://github.com/wrong-nebula/sculta/blob/v" + ScultaVersion + "/LICENSE", Files: []PackFile{{RelPath: file, URL: "https://github.com/wrong-nebula/sculta/releases/download/v" + ScultaVersion + "/" + file, Size: size, SHA: digest}}}, true
 }
 
 func scultaExecutable(ctx context.Context, root string) (string, string, error) {

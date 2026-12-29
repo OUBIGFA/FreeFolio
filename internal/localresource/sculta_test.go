@@ -52,7 +52,7 @@ func TestScultaOfficialRuntimeCatalog(t *testing.T) {
 	if !ok {
 		t.Skip("Sculta release asset is not published for this build target")
 	}
-	if pack.License != "GPL-3.0-or-later" || len(pack.Files) != 1 || pack.Files[0].SHA == "" || pack.Files[0].Size <= 0 {
+	if pack.License != "MIT" || len(pack.Files) != 1 || pack.Files[0].SHA == "" || pack.Files[0].Size <= 0 {
 		t.Fatalf("invalid Sculta runtime catalog: %+v", pack)
 	}
 	if !strings.Contains(pack.Files[0].URL, "/v"+ScultaVersion+"/") {
@@ -105,4 +105,25 @@ func TestScultaOfficialReleasePipeline(t *testing.T) {
 	if _, err := ScultaModel(context.Background(), root, ScultaRequest{Script: "broken = unknown(1)", Format: "glb", Unit: "m", Strict: true}); err == nil {
 		t.Fatal("invalid script passed strict evaluation")
 	}
+}
+
+func TestScultaLegacyLicenseFollowsInstalledArchive(t *testing.T) {
+	pack, ok := ScultaPack()
+	if !ok {
+		t.Skip("no archive for platform")
+	}
+	root := t.TempDir()
+	for _, legacy := range legacyScultaVersions {
+		if legacy.RelPath != pack.Files[0].RelPath || legacy.Version != "0.5.1" {
+			continue
+		}
+		resourceVersions.Store(root, versionTable{pack.Files[0].versionKey(): legacy})
+		defer resourceVersions.Delete(root)
+		old := ActivePack(root, pack)
+		if old.License != "GPL-3.0-or-later" || !strings.Contains(old.LicenseURL, "/v0.5.1/") || old.Files[0].SHA != legacy.SHA || old.Name != "Sculta 0.5.1" {
+			t.Fatal(old)
+		}
+		return
+	}
+	t.Fatal("previous archive is not registered")
 }

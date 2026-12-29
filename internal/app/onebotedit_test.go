@@ -669,3 +669,151 @@ func TestOneBotApplyMixedEditAndNestedCreatesAfterSpaceSwitch(t *testing.T) {
 		t.Fatalf("open document edit not saved: %q %v", welcomeDisk, err)
 	}
 }
+
+func TestOneBotRechecksConflictBeforeForce(t *testing.T) {
+	a, _ := newTestApp(t)
+	setupOneBot(a, "key")
+	task := editTestTask(t, a)
+	c, err := a.qa.prepareOneBotFileCandidate(task, selectionFileDraft(task, "hi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Candidates = []*oneBotCandidate{c}
+	a.doc.ed.ReplaceLiteral(0, 5, "mine")
+	if err := a.qa.applyOneBotCandidate(task, 0, 0); !errors.Is(err, model.ErrEditConflict) || task.review == nil {
+		t.Fatal("missing conflict", err)
+	}
+	a.doc.ed.ReplaceLiteral(0, 4, "newer")
+	a.qa.resolveOneBotConflict(task, true)
+	if task.review == nil || a.doc.ed.Doc.PlainText() != "newer world\nkeep this" {
+		t.Fatal("stale choice overwrote newer text")
+	}
+	a.doc.ed.ReadOnly = true
+	a.qa.resolveOneBotConflict(task, true)
+	if task.review != nil || task.Error == "" || c.Changes[0].Status != "pending" || a.doc.ed.Doc.PlainText() != "newer world\nkeep this" {
+		t.Fatal("force bypassed read-only state")
+	}
+}
+
+func TestOneBotCombinesStoredTableChanges(t *testing.T) {
+	a, _ := newTestApp(t)
+	setupOneBot(a, "key")
+	editTestTask(t, a)
+	original := "# Dates\n\nNotes\n\n| Task | Start |\n| --- | --- |\n| A | June |\n| B | July |\n\nUnchanged\n\nFooter\n"
+	a.doc.ed.Engine.ReplaceDocument(editor.ImportMarkdown(original))
+	if err := a.doc.save(); err != nil {
+		t.Fatal(err)
+	}
+	task, err := a.qa.captureOneBotTask("document")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after := strings.NewReplacer("Dates", "New dates", "June", "May", "July", "June", "Footer", "End").Replace(original)
+	c, err := a.qa.prepareOneBotFileCandidate(task, selectionFileDraft(task, after))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Changes) != 3 {
+		t.Fatalf("expected three review rows, got %d", len(c.Changes))
+	}
+	// Older reviews lost the trailing delimiter on the last row in
+	// unrelated exports. They are still applicable after an upgrade.
+	for _, i := range []int{0, 2} {
+		c.Changes[i].FileAfter = strings.Replace(c.Changes[i].FileAfter, "July |", "July ", 1)
+	}
+	task.Candidates = []*oneBotCandidate{c}
+	if err := a.qa.persistOneBotTask(task); err != nil {
+		t.Fatal(err)
+	}
+	task = a.qa.loadOneBotTaskByID(task.ID)
+	if task == nil {
+		t.Fatal("failed to restore task")
+	}
+	if err := a.qa.applyOneBotCandidate(task, 0, -1); err != nil {
+		t.Fatal(err)
+	}
+	got := a.doc.text()
+	if !strings.Contains(got, "New dates") || !strings.Contains(got, "May") || !strings.Contains(got, "End") {
+		t.Fatal(got)
+	}
+	a.qa.revertOneBotCandidate(task, task.Candidates[0])
+	if got := a.doc.text(); got != original {
+		t.Fatalf("lost table formatting: %q", got)
+	}
+}
+
+func TestOneBotResolveTextConflictKeepsOtherLines(t *testing.T) {
+	for _, take := range []bool{false, true} {
+		a, _ := newTestApp(t)
+		setupOneBot(a, "key")
+		task := editTestTask(t, a)
+		ch := &oneBotChange{Path: "table.csv", Operation: model.EditOperation{Kind: "replace_file"}, FileBefore: "a\nb\nc\n", FileAfter: "a\nbot\nC\n", Status: "pending"}
+		task.Candidates = []*oneBotCandidate{{Complete: true, Changes: []*oneBotChange{ch}}}
+		current := "A\nmine\nc\n"
+		if err := vault.Write(root(a), ch.Path, current); err != nil {
+			t.Fatal(err)
+		}
+		if err := a.qa.applyOneBotCandidate(task, 0, -1); !errors.Is(err, model.ErrEditConflict) || task.review == nil {
+			t.Fatal("plain text conflict", err)
+		}
+		a.qa.resolveOneBotConflict(task, take)
+		want := "A\nmine\nC\n"
+		if take {
+			want = "A\nbot\nC\n"
+		}
+		read := func() string {
+			data, err := os.ReadFile(filepath.Join(root(a), ch.Path))
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(data)
+		}
+		if read() != want || ch.Status != "saved" {
+			t.Fatalf("resolution %v: %q %s", take, read(), task.Error)
+		}
+		a.qa.revertOneBotCandidate(task, task.Candidates[0])
+		if read() != current {
+			t.Fatalf("reverted to stale snapshot: %q", read())
+		}
+	}
+}
+
+func TestOneBotDirectConflictsAreReviewedPerFile(t *testing.T) {
+	fake := &scripted{}
+	a, _ := qaApp(t, fake)
+	a.prefs.AI.Direct = true
+	editTestTask(t, a)
+	if err := vault.Write(root(a), "plan.csv", "before\n"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	fake.steps = []func(agent.Request) agent.Message{
+		call("edit", toolArgs(map[string]string{"path": a.doc.rel, "oldString": "hello", "newString": "hi"})),
+		call("edit", toolArgs(map[string]string{"path": "plan.csv", "oldString": "before", "newString": "after"})),
+		func(req agent.Request) agent.Message {
+			a.doc.ed.ReplaceLiteral(0, 5, "mine")
+			if err := vault.Write(root(a), "plan.csv", "local\n"); err != nil {
+				t.Fatal(err)
+			}
+			return reply("已准备修改")(req)
+		},
+	}
+	id := a.state.ActiveSpace().ID
+	a.qa.ask(id, "修改两份文件", nil)
+	turn := a.qa.qaSession(id).turns[0]
+	task := turn.edit
+	if turn.err != nil || task == nil || task.review == nil || task.review.conflict.path != a.doc.rel {
+		t.Fatalf("direct apply failed to open the first conflict: %v", turn.err)
+	}
+	a.qa.resolveOneBotConflict(task, true)
+	if task.review == nil || task.review.conflict.path != "plan.csv" || a.doc.ed.Doc.PlainText() != "mine world\nkeep this" {
+		t.Fatal("second file was not checked before the first write", task.Error)
+	}
+	a.qa.resolveOneBotConflict(task, false)
+	if turn.err != nil || task.Error != "" || task.review != nil || a.doc.ed.Doc.PlainText() != "hi world\nkeep this" {
+		t.Fatal("resolution failed", turn.err, task.Error)
+	}
+	if got, err := os.ReadFile(filepath.Join(root(a), "plan.csv")); err != nil || string(got) != "local\n" {
+		t.Fatalf("second file overwritten: %q %v", got, err)
+	}
+}

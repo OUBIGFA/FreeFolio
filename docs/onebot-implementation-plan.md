@@ -101,12 +101,12 @@ Files: `internal/app/oneboteditview.go`, editor context/action wiring, `qaview.g
 ## Final user correction: direct OpenCode reuse
 
 - Port the actual OpenCode edit/patch algorithms and tool schemas at pinned
-  revision `85951cb08614dfe6443905552cae49d59d2d6615`; remove custom model-facing
+  revision `60a91937b26045a0e92259927d321f72e201271a`; remove custom model-facing
   edit schemas. Keep native transactions solely as the editor integration.
 - Preserve the original Q&A timeline. Model/attachment controls stay in the
   composer; advanced editing and provider settings stay in menus. Attach a
   compact change summary and expandable review to each answer.
-- Compatibility evidence: 85 upstream patch invocations and 36 edit fixtures
+- Compatibility evidence: 89 upstream patch invocations and 36 edit fixtures
   recorded against the original implementation; `internal/fileedit` tests
   compare the Go port to those results.
 - Build coordination: OneBot and whiteboard share the checkout. First finisher

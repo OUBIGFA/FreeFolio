@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
 
 func TestOneBotReviewUIKeepsSelectionAfterFocusAndApplies(t *testing.T) {
@@ -403,5 +404,123 @@ func TestOneBotTopAndBottomInFileBrowser(t *testing.T) {
 				t.Fatalf("height divider overlaps file chrome: %+v", divider)
 			}
 		})
+	}
+}
+
+func TestOneBotConflictReviewChoices(t *testing.T) {
+	for _, action := range []string{"强制应用本次修改", "保留当前内容", "取消"} {
+		t.Run(action, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			task := editTestTask(t, a)
+			a.qa.editTask, a.qa.editMode, a.qa.open = task, true, true
+			c, err := a.qa.prepareOneBotFileCandidate(task, selectionFileDraft(task, "hi"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			task.Candidates = []*oneBotCandidate{c}
+			a.qa.attachOneBotTask(task)
+			a.doc.ed.ReplaceLiteral(0, 5, "mine")
+			tt.SetSize(880, 720)
+			settle(tt)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatalf("%s: %v, %v", label, err, tt.Texts())
+				}
+				tt.Frame()
+				tt.Frame()
+			}
+			click("应用修改")
+			if task.review == nil || c.Changes[0].Status != "pending" || a.doc.ed.Doc.PlainText() != "mine world\nkeep this" {
+				t.Fatal("conflicting apply must pause without writing")
+			}
+			keep, ok := tt.Find("保留当前内容")
+			force, yes := tt.Find("强制应用本次修改")
+			if !ok || !yes || force.X+force.W > 880 || force.Y+force.H > 720 || (force.Y < keep.Y+keep.H && force.X < keep.X+keep.W+4) {
+				t.Fatalf("missing or overlapping actions: %+v %+v", keep, force)
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, "onebot-conflict.png"), tt)
+			}
+			click("查看冲突内容")
+			if !tt.HasText("− mine world") || !tt.HasText("+ hi world") {
+				t.Fatalf("review does not show the live and proposed text: %v", tt.Texts())
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, "onebot-conflict-open.png"), tt)
+				tt.SetDark(true)
+				tt.SetSize(760, 660)
+				settle(tt)
+				savePNG(t, filepath.Join(dir, "onebot-conflict-dark.png"), tt)
+			}
+			click(action)
+			if task.review != nil || task.Error != "" {
+				t.Fatalf("stale conflict: %v", task.Error)
+			}
+			switch action {
+			case "强制应用本次修改":
+				if c.Changes[0].Status != "saved" || a.doc.ed.Doc.PlainText() != "hi world\nkeep this" {
+					t.Fatalf("force failed: %v", c.Changes[0].Status)
+				}
+				reopened := a.qa.loadOneBotTaskByID(task.ID)
+				if reopened == nil {
+					t.Fatal("no durable receipt")
+				}
+				a.qa.revertOneBotCandidate(reopened, reopened.Candidates[0])
+			case "保留当前内容":
+				if c.Changes[0].Status != "kept" || !tt.HasText("已保留当前内容") {
+					t.Fatal("kept edit incorrectly labeled")
+				}
+			case "取消":
+				if c.Changes[0].Status != "pending" || !tt.HasText("应用修改") {
+					t.Fatal("cancel discarded work")
+				}
+				reopened := a.qa.loadOneBotTaskByID(task.ID)
+				if reopened == nil || reopened.Error != "" || reopened.Candidates[0].Changes[0].Status != "pending" {
+					t.Fatal("cancel must preserve a clean, retryable draft on disk")
+				}
+			}
+			if a.doc.ed.Doc.PlainText() != "mine world\nkeep this" {
+				t.Fatal("lost live edits", a.doc.ed.Doc.PlainText())
+			}
+		})
+	}
+}
+
+func TestOneBotConflictNarrowEnglish(t *testing.T) {
+	a, tt := newTestApp(t)
+	setupOneBot(a, "key")
+	task := editTestTask(t, a)
+	a.qa.editTask, a.qa.editMode, a.qa.open = task, true, true
+	c, err := a.qa.prepareOneBotFileCandidate(task, selectionFileDraft(task, "hi"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Candidates = []*oneBotCandidate{c}
+	a.qa.attachOneBotTask(task)
+	a.doc.ed.ReplaceLiteral(0, 5, "mine")
+	defer i18n.SetLanguage("zh-Hans")
+	i18n.SetLanguage("en")
+	tt.SetSize(760, 660)
+	settle(tt)
+	if err := tt.Click(i18n.T("应用修改")); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	keep, ok := tt.Find(i18n.T("保留当前内容"))
+	force, yes := tt.Find(i18n.T("强制应用本次修改"))
+	if !ok || !yes || force.X+force.W > 760 || force.Y+force.H > 660 || (force.Y < keep.Y+keep.H && force.X < keep.X+keep.W+4) {
+		t.Fatalf("missing or overlapping actions: %+v %+v", keep, force)
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		savePNG(t, filepath.Join(dir, "onebot-conflict-en.png"), tt)
+	}
+	if err := tt.Click(i18n.T("取消")); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if task.review != nil || !tt.HasText(i18n.T("应用修改")) {
+		t.Fatal("cancel did not restore review")
 	}
 }

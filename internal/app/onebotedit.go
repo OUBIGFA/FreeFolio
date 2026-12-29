@@ -73,6 +73,7 @@ type oneBotTask struct {
 	ShowDiff     bool   `json:"-"`
 	DiffLineMode bool   `json:"-"`
 	loader       qaLoaderState
+	review       *oneBotMergeReview
 	Receipts     map[string]*model.EditReceipt `json:"receipts,omitempty"`
 	Parts        []agent.ContentPart           `json:"-"`
 	Applying     bool                          `json:"-"`
@@ -464,6 +465,7 @@ func (ob *qaState) runOneBotEdit(task *oneBotTask, instruction string, count int
 	}
 	count = max(1, min(count, 5))
 	task.Instruction = instruction
+	task.review = nil
 	task.Error = ""
 	task.Stopped = false
 	task.Running = true

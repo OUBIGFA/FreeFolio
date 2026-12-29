@@ -60,6 +60,11 @@ var legacyOpenClareVersions = []installedVersion{
 }
 
 var legacyScultaVersions = []installedVersion{
+	{Version: "0.5.1", PackFile: PackFile{RelPath: "sculta-windows-x86_64.zip", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.5.1/sculta-windows-x86_64.zip", SHA: "34cb428eb7bfc8f0e9391e2efd12511395beeaa3183711d9cf2ead05947faf47", Size: 7083116}},
+	{Version: "0.5.1", PackFile: PackFile{RelPath: "sculta-linux-x86_64-musl.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.5.1/sculta-linux-x86_64-musl.tar.gz", SHA: "21dab1a66b001a521b266c1b82877d50501f5e684f0ff15185d5ae989104d10d", Size: 6748125}},
+	{Version: "0.5.1", PackFile: PackFile{RelPath: "sculta-linux-aarch64-musl.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.5.1/sculta-linux-aarch64-musl.tar.gz", SHA: "0e2cc8826fbde80d574904ae45d0b5c75a0caa07cf60f386275ad9edf77e4a6f", Size: 5829950}},
+	{Version: "0.5.1", PackFile: PackFile{RelPath: "sculta-macos-x86_64.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.5.1/sculta-macos-x86_64.tar.gz", SHA: "d4dc8c96ecd2ee7f537faac6452457b242644ac4697608940a7555526304956e", Size: 6315092}},
+	{Version: "0.5.1", PackFile: PackFile{RelPath: "sculta-macos-aarch64.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.5.1/sculta-macos-aarch64.tar.gz", SHA: "2b716db7aa8a5c8d9ea62dedef3061edc72f3fa901c6db7712acef8a886c61db", Size: 5618962}},
 	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-windows-x86_64.zip", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-windows-x86_64.zip", SHA: "e3219806d314595138a8cba5ab9cbee6c8dc3f2d212ceaa5bbff75808eb30eea", Size: 4034554}},
 	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-linux-x86_64-musl.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-x86_64-musl.tar.gz", SHA: "6372c368ff2fd2c5525d400ef1746ea8765617c0c0f701809933027d6d107f29", Size: 3865786}},
 	{Version: "0.4.7", PackFile: PackFile{RelPath: "sculta-linux-aarch64-musl.tar.gz", URL: "https://github.com/wrong-nebula/sculta/releases/download/v0.4.7/sculta-linux-aarch64-musl.tar.gz", SHA: "214a9b47ebfdcca1d7e2f16b012c8f73300663c81f85b783384d12f1ae4e532d", Size: 3349907}},
@@ -236,7 +241,15 @@ func ActivePack(root string, pack ResourcePack) ResourcePack {
 	pack.Dependencies = slices.Clone(pack.Dependencies)
 	for _, files := range [][]PackFile{pack.Files, pack.Dependencies} {
 		for index, file := range files {
-			files[index] = activeVersion(root, file).PackFile
+			active := activeVersion(root, file)
+			files[index] = active.PackFile
+			if pack.ID == "sculta" && active.Version != "" {
+				pack.Name = "Sculta " + active.Version
+				pack.LicenseURL = "https://github.com/wrong-nebula/sculta/blob/v" + active.Version + "/LICENSE"
+				if newer("0.6.0", active.Version) {
+					pack.License = "GPL-3.0-or-later"
+				}
+			}
 		}
 	}
 	return pack

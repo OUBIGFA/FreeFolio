@@ -76,7 +76,7 @@ type CompactionPlan struct {
 
 var (
 	rateLimitRe = regexp.MustCompile(`(?i)rate limit|too many requests|throttl`)
-	overflowRe  = regexp.MustCompile(`(?i)context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|maximum context|prompt (?:is )?too long|input token count.*exceeds|maximum prompt length|exceeded model token limit|context window exceeds|reduce the length of the messages|exceeds the available context size|exceeded the model's context size`)
+	overflowRe  = regexp.MustCompile(`(?i)context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|maximum context|prompt (?:is )?too long|input token count.*exceeds|maximum prompt length|prompt token limit exceeded|exceeded model token limit|context window exceeds|reduce the length of the messages|exceeds the available context size|exceeded the model's context size`)
 )
 
 // IsContextOverflow reports whether err indicates the request exceeded the model's context window.
@@ -91,7 +91,8 @@ func IsContextOverflow(err error) bool {
 		if rateLimitRe.MatchString(msg) {
 			return false
 		}
-		if api.Status == 413 || api.Code == "context_length_exceeded" {
+		// A 413 alone can be a byte limit on an attachment, not a token limit.
+		if api.Code == "context_length_exceeded" {
 			return true
 		}
 	} else if rateLimitRe.MatchString(msg) {
