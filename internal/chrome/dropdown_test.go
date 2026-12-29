@@ -9,6 +9,40 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
+func TestChoiceFillPreservesHitAreaAndSeparatesRows(t *testing.T) {
+	clicked := -1
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Background(ui.RGB(255, 255, 255)).Children(func() {
+			for i := range 2 {
+				row := ui.ButtonBase(c.Key(i)).Height(32)
+				if i == 0 || row.Hovered() {
+					ChoiceFill(row, ui.RGB(20, 40, 80))
+				}
+				if row.Clicked() {
+					clicked = i
+				}
+			}
+		})
+	}, 100, 64)
+	defer tt.Close()
+	tt.Move(50, 33)
+	tt.Frame()
+	img := tt.Image()
+	for y := 0; y < 64; y++ {
+		filled := img.RGBAAt(50, y).R < 128
+		if filled != (y%32 >= 2 && y%32 < 30) {
+			t.Fatalf("unexpected highlight at y=%d: %v", y, img.RGBAAt(50, y))
+		}
+	}
+	for i, y := range []float32{31, 33} {
+		tt.ClickAt(50, y)
+		tt.Frame()
+		if clicked != i {
+			t.Fatalf("click at %g activated %d, want %d", y, clicked, i)
+		}
+	}
+}
+
 func TestMenuButtonSubmenuGapAndSelection(t *testing.T) {
 	for _, keyboard := range []bool{false, true} {
 		selected := false

@@ -1135,7 +1135,7 @@ func (a *App) paletteView(c *ui.Context) {
 			}
 			// Bound the viewport, not the results; keep the input visible while
 			// the user scrolls through long document searches.
-			ui.Scroll(c.Key("palette-results")).Role(ui.RoleListBox).Label(i18n.T("搜索结果")).MaxHeight(resultHeight).MinHeight(0).PaddingEnd(scrollbarGutter).Children(func() {
+			ui.Scroll(c.Key("palette-results")).Role(ui.RoleListBox).Label(i18n.T("搜索结果")).MaxHeight(resultHeight).MinHeight(0).Padding(4, scrollbarGutter+chrome.ChoiceGap, 4, 8).Gap(chrome.ChoiceGap).Children(func() {
 				duplicates := make(map[[5]string]int)
 				lastSpace, lastFolder := "", ""
 				for i, act := range res {
@@ -1179,7 +1179,7 @@ func (a *App) paletteView(c *ui.Context) {
 						identity [5]string
 						ordinal  int
 					}{key, ordinal}
-					row := ui.Row(c.Key(rowKey)).Gap(12).Padding(12, 16).Radius(controlRadius).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleOption).AccessSelected(i == p.index).Label(act.title)
+					row := ui.Row(c.Key(rowKey)).Gap(10).Padding(8, 12).Radius(controlRadius).AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleOption).AccessSelected(i == p.index).Label(act.title)
 					hint := act.hint
 					if grouped && act.doc.rel != "" {
 						hint = ""

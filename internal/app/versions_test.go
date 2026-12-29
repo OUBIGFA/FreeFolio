@@ -13,6 +13,86 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
+func TestHistoryRowSpacingAndFilteredRestore(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetTitleBar(windowsTitleBar)
+	tt.SetSize(640, 420)
+	now := time.Date(2026, 1, 2, 14, 0, 0, 0, time.Local)
+	for i, body := range []string{"first", "second"} {
+		if err := history.Record(root(a), a.doc.rel, body, now.Add(time.Duration(i)*time.Hour), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a.versions.show()
+	settle(tt)
+	v := &a.versions
+	if len(v.versions) != 2 || !v.canRestore() {
+		t.Fatalf("expected two available versions, got %v", v.versions)
+	}
+	find := func(name string) ui.Rect {
+		t.Helper()
+		r, ok := tt.Find(name)
+		if !ok {
+			t.Fatalf("missing %s", name)
+		}
+		return r
+	}
+	first := find("版本 " + v.versions[0].Time.Format(time.DateTime))
+	secondName := "版本 " + v.versions[1].Time.Format(time.DateTime)
+	second := find(secondName)
+	tt.Move(second.Center().X, second.Center().Y)
+	settle(tt)
+	if moved := find(secondName); moved != second {
+		t.Fatalf("hover displaced the row from %v to %v", second, moved)
+	}
+	gap := second.Y - first.Y - first.H
+	if gap < 4 || first.X < 8 || first.H < 56 {
+		t.Fatalf("adjacent version targets %v, %v", first, second)
+	}
+	img := tt.Image()
+	x, top := int(first.X+8), int(first.Y+first.H)
+	plain := img.RGBAAt(4, top)
+	if img.RGBAAt(x, top-8) == plain || img.RGBAAt(x, int(second.Y)+8) == plain {
+		t.Fatal("selected or hovered row missing")
+	}
+	for y := top; y < int(second.Y); y++ {
+		if img.RGBAAt(x, y) != plain {
+			t.Fatalf("adjacent fills touch at y=%d", y)
+		}
+	}
+	save := find("保存里程碑")
+	restore := find("恢复此版本")
+	if restore.X+restore.W > 640-windowsTitleBar.Right-8 || save.X+save.W+4 > restore.X {
+		t.Fatalf("unsafe action positions: %v, %v", save, restore)
+	}
+	if err := tt.Click("保存里程碑"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if find("保存里程碑") != save || find("恢复此版本") != restore || v.canRestore() {
+		t.Fatal("editing a milestone moved the actions or left restore enabled")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("里程碑"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !tt.HasText("还没有命名的里程碑") || v.canRestore() {
+		t.Fatal("empty filter kept the previous preview actionable")
+	}
+	v.restoreVersion()
+	if !v.open {
+		t.Fatal("the hidden version was restored")
+	}
+	if err := tt.Click("全部"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if !v.canRestore() || !tt.HasText("正文预览") {
+		t.Fatal("clearing the filter did not restore the selection")
+	}
+}
+
 func TestDatabaseVersionRestorePreservesRecordsAndUndo(t *testing.T) {
 	a, tt := newTestApp(t)
 	db, rel := seedAppDatabase(t, a, "Roadmap")

@@ -922,13 +922,12 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 		right = max(0, right-qaReserve)
 	}
 	besideQA := qaReserve > 0.5
-	// Icon buttons sit edge to edge: each is 30 DIP around a 16 DIP glyph,
-	// so the glyphs keep their own room without gaps the title needs.
+	// Separate adjacent hover and active fills without moving the title anchor.
 	toolbarPadRight := right + 8
 	if docked > 0.5 && !a.prefs.SidebarLeft && right == 0 {
 		toolbarPadRight = 0
 	}
-	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, toolbarPadRight, 0, left).Gap(0).AlignItems(ui.Center).DragWindow()
+	toolbar := ui.Row(c.Key("toolbar")).Height(max(bar.Height, mainBarHeight)).Padding(0, toolbarPadRight, 0, left).Gap(chrome.ChoiceGap).AlignItems(ui.Center).DragWindow()
 	if a.prefs.SidebarLeft {
 		toolbar.Padding(0, right, 0, left)
 	}
@@ -959,15 +958,21 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 		}
 	}
 	showCorner := a.doc != nil && a.doc.loadErr == nil && !a.trashView.open && toolbar.LayoutBounds().W >= 560
+	var showSource bool
 	documentTools := func() {
 		if a.doc != nil && a.doc.loadErr == nil {
 			a.addSplitButton(c, a.addSplitPane)
 		}
 		if showCorner {
-			a.documentCorner(c, a.doc)
+			showSource = a.documentTools(c, a.doc)
 		}
 	}
 	actions := func() {
+		// Keep the toggle under the pointer when rich-text actions disappear
+		// or move to the other side of the title.
+		if showSource {
+			a.sourceMode.toggleButton(c, a.doc)
+		}
 		if showCorner {
 			if toolbar.LayoutBounds().W >= 900 || a.navigation.three && toolbar.LayoutBounds().W >= 720 {
 				a.docSync.button(c, a.doc)
@@ -1011,7 +1016,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 		middle = ui.Row(c.Key("toolbar-middle")).MinWidth(0).Grow(1).AlignSelf(ui.Stretch).AlignItems(ui.Center)
 		middle.Children(func() {
 			title = titleSlot(c)
-			tools = ui.Row(c.Key("document-tools")).Shrink(0).AlignItems(ui.Center).Children(documentTools)
+			tools = ui.Row(c.Key("document-tools")).Gap(chrome.ChoiceGap).Shrink(0).AlignItems(ui.Center).Children(documentTools)
 		})
 		actions()
 	})
@@ -1022,7 +1027,8 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 		center := p.X + p.W/2
 		before, after := center-m.X, m.X+m.W-center
 		const titleHalfWidth = 56 // Room for a short file name and its padding.
-		if w := tools.LayoutBounds().W; after-w < titleHalfWidth && before-w >= titleHalfWidth {
+		// When neither side fits the whole title, use the larger side.
+		if w := tools.LayoutBounds().W; after-w < titleHalfWidth && before > after {
 			middle.Reverse()
 		}
 		centeredTitle(c, title, page, func() { a.address(c) })
@@ -1050,9 +1056,12 @@ func centeredTitle(c *ui.Context, slot, editor ui.Element, content func()) {
 	// editor or the space between the buttons moves.
 	for _, element := range []ui.Element{slot, editor} {
 		before := element.LayoutBounds()
-		element.Draw(func(_ *ui.Painter, now ui.Rect) {
+		element.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			now := element.LayoutBounds()
 			if now.X != before.X || now.W != before.W {
-				c.AnimationFrame()
+				// Paint runs after the frame callback has returned. Wake the
+				// view even when swapping the tools was the last layout change.
+				c.After(0)
 			}
 		})
 	}
@@ -1155,8 +1164,8 @@ const sourceApplyDelay = 300 * time.Millisecond
 
 func iconButton(c *ui.Context, key string, icon *ui.SVG, label, tip string, disabled bool) ui.Element {
 	return quietButton(c, key, func(b ui.Element) ui.Element {
-		return b.Size(30, 30).Padding(0).Center().Label(label).Tooltip(tip).Disabled(disabled).
-			Children(func() { ui.Icon(c, icon).FontSize(15) })
+		return b.Size(30, 30).Padding(0).Gap(0).Center().Label(label).Tooltip(tip).Disabled(disabled).
+			Children(func() { ui.Icon(c, icon).FontSize(14) })
 	})
 }
 

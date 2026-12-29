@@ -276,6 +276,23 @@ func TestQASourcesCollapsibleAndRowHighlight(t *testing.T) {
 	if s.isChipLit(turn, 1, []int{1}) || s.isClaimLit(turn, 1) {
 		t.Fatal("hovering source row 2 lit unrelated chip/claim 1")
 	}
+	// Keep the highlighted sentence separate from its active source chip.
+	tt.Advance(200 * time.Millisecond)
+	chip, ok := tt.Find("来源：Two")
+	if !ok {
+		t.Fatal("missing second inline citation")
+	}
+	img := tt.Image()
+	x, y := int(chip.X+0.5), int(chip.Center().Y)
+	plain := img.RGBAAt(int(chip.X+chip.W)-1, y)
+	if img.RGBAAt(x+7, y) == plain {
+		t.Fatal("missing active citation fill")
+	}
+	for i := range 4 {
+		if img.RGBAAt(x+i, y) != plain {
+			t.Fatalf("citation fill starts within the 4 DIP gap at offset %d in %v", i, chip)
+		}
+	}
 
 	// Clicking toggle collapses list again.
 	if err := tt.Click("2 个来源"); err != nil {

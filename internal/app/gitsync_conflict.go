@@ -177,9 +177,9 @@ func (gs *gitUIState) gitConflictsView(c *ui.Context, id string, repo gitsync.Re
 			}
 		}
 		if len(p.Conflicts) > 4 {
-			ui.Scroll(c.Key("files")).MaxHeight(184).PaddingEnd(scrollbarGutter).Children(fileRows)
+			ui.Scroll(c.Key("files")).MaxHeight(184).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(fileRows)
 		} else {
-			ui.Column(c.Key("files")).Children(fileRows)
+			ui.Column(c.Key("files")).Gap(chrome.ChoiceGap).Children(fileRows)
 		}
 		if f := gs.reviews[id][gs.reviewPath[id]]; f != nil {
 			gs.gitConflictDetail(c.Key(f.path+"-detail"), id, f, locked || stale, twoCol)

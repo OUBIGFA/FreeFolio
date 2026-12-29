@@ -29,6 +29,7 @@ const (
 	qaPreviewCardWidth  = float32(288)
 	qaPreviewCardGuess  = float32(140)
 	qaChipMaxRunes      = 12
+	qaChipInset         = float32(8)
 	qaChipIconSize      = float32(11)
 	qaChipObjHeight     = float32(18)
 	qaChipObjDescent    = float32(4.5)
@@ -430,8 +431,7 @@ type qaDrawnChip struct {
 }
 
 func qaChipWidth(c *ui.Context, turn *qaTurn, label, extra string, leftPad, rightPad float32) float32 {
-	// leftPad + 6px left inset + 11px file icon + 4px gap + label + (4px gap + extra) + 6px right inset + rightPad
-	w := leftPad + 6 + qaChipIconSize + 4 + qaChipTextWidth(c, turn, label) + 6 + rightPad
+	w := leftPad + 2*qaChipInset + qaChipIconSize + 4 + qaChipTextWidth(c, turn, label) + rightPad
 	if extra != "" {
 		w += 4 + qaChipTextWidth(c, turn, extra)
 	}
@@ -462,7 +462,7 @@ func paintQAChipObject(p *ui.Painter, chips []qaDrawnChip, at int, r ui.Rect) {
 	}
 
 	ic := ui.Rect{
-		X: pill.X + 6,
+		X: pill.X + qaChipInset,
 		Y: pill.Y + (pill.H-qaChipIconSize)/2,
 		W: qaChipIconSize,
 		H: qaChipIconSize,

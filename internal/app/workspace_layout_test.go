@@ -153,9 +153,22 @@ func TestNarrowSettingsUseFullWidthForContent(t *testing.T) {
 		t.Fatalf("%v: %v", err, tester.Texts())
 	}
 	tester.Frame()
+	first, ok := tester.Find("默认复制纯文本")
+	if !ok || first.X > 95 || first.X+first.W < 640-95 {
+		t.Fatalf("first switch does not span the narrow page: %v", first)
+	}
+	// The switch now owns its caption, so Find reports only the part
+	// inside the scroll viewport. Check the lower group after scrolling.
+	scrollIntoView(tester, "打字机滚动", 640, 420)
 	label, found := tester.Find("打字机滚动")
 	if app.settingsTab != tabWriting || !found || label.X > 95 {
 		t.Fatalf("page %q still reserves a navigation rail: %v", app.settingsTab, label)
+	}
+	before := app.prefs.Typewriter
+	tester.ClickAt(label.X+label.W-8, label.Y+label.H/2)
+	tester.Frame()
+	if app.prefs.Typewriter == before {
+		t.Fatal("the trailing part of the settings row did not toggle its switch")
 	}
 	tester.SetSize(1120, 760)
 	settle(tester)

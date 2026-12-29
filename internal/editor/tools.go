@@ -451,7 +451,7 @@ func countWords(text string) int {
 // the selection already has.
 func toolButton(c *ui.Context, key string, icon *ui.SVG, tip string, on bool) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(30, 30).Radius(8).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	b := ui.ButtonBase(c.Key(key)).Size(28, 28).Radius(6).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 	color := t.Text.Alpha(.68)
 	if b.Hovered() {
 		b.Background(t.Text.Alpha(.06))
@@ -461,7 +461,7 @@ func toolButton(c *ui.Context, key string, icon *ui.SVG, tip string, on bool) ui
 		b.Background(t.Accent.Alpha(.12))
 		color = t.Accent
 	}
-	b.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(color) })
+	b.Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(color) })
 	return b
 }
 
@@ -596,14 +596,14 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 					}
 				}
 				first := true
-				ui.Scroll(c).MaxHeight(max(32, min(224, maxH-76))).PaddingEnd(scrollbarGutter).Children(func() {
+				ui.Scroll(c).MaxHeight(max(32, min(224, maxH-76))).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
 					for _, l := range codeLanguages {
 						if !strings.Contains(strings.ToLower(l.name+" "+i18n.T(l.label)), strings.ToLower(strings.TrimSpace(e.langSearch))) {
 							continue
 						}
 						accept := first && search.Submitted()
 						first = false
-						row := ui.ButtonBase(c.Key("lang:" + l.name)).Height(30).PaddingX(12).Radius(8).KeepFocus().Label(i18n.T("代码语言：") + i18n.T(l.label)).Cursor(ui.CursorPointer)
+						row := ui.ButtonBase(c.Key("lang:" + l.name)).Height(28).PaddingX(10).Radius(6).Justify(ui.Start).KeepFocus().Label(i18n.T("代码语言：") + i18n.T(l.label)).Cursor(ui.CursorPointer)
 						if row.Hovered() {
 							row.Background(t.Text.Alpha(.05))
 						}

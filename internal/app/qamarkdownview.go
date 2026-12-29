@@ -2,12 +2,13 @@ package app
 
 import (
 	"fmt"
-	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui/markdown/parser"
@@ -116,10 +117,12 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 				}
 				leftPad := float32(0)
 				if runePos > 0 {
+					// The preceding highlight can extend into the non-breaking space.
+					leftPad = chrome.ChoiceGap
 					ui.RichText(c.Key(fmt.Sprintf("sp-%d", i)), ui.Span{Text: "\u00a0"})
 					runePos++
 				}
-				rightPad := float32(2)
+				rightPad := float32(chrome.ChoiceGap)
 				objW := qaChipWidth(c, turn, chipLabel, extra, leftPad, rightPad)
 				shift := max(0, (fontSize-14)*0.3)
 

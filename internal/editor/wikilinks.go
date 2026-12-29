@@ -4,6 +4,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -246,8 +247,6 @@ func (e *Editor) wikiKeys(ev ui.InputEvent) bool {
 	return true
 }
 
-type wikiPillMatch struct{ ed *Editor }
-
 // wikiMenu is the completion list under the caret.
 func (e *Editor) wikiMenu(c *ui.Context, surface ui.Element) {
 	w := &e.wiki
@@ -270,18 +269,15 @@ func (e *Editor) wikiMenu(c *ui.Context, surface ui.Element) {
 				topAnchor := ui.Box(c.Key("wiki-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(8, scrollbarGutter, 8, 8).Children(func() {
+				ui.Column(c).Padding(8, scrollbarGutter+chrome.ChoiceGap, 8, 8).Children(func() {
 					for i, it := range w.items {
 						selected := i == w.index
-						row := ui.ButtonBase(c.Key("wiki-row:" + it.Name + it.Hint)).Height(rowH).PaddingX(12).Gap(12).Radius(8).
+						row := ui.ButtonBase(c.Key("wiki-row:" + it.Name + it.Hint)).Height(rowH).PaddingX(10).Gap(8).Radius(6).Justify(ui.Start).
 							KeepFocus().Label(i18n.T("链接到 ") + it.Name).Cursor(ui.CursorPointer).AlignItems(ui.Center)
-						if !selected && row.Hovered() {
-							row.Background(e.page.Hover)
+						if selected || row.Hovered() {
+							chrome.ChoiceFill(row, e.page.Hover)
 						}
 						row.Children(func() {
-							if selected {
-								slidingPill(c, wikiPillMatch{e}, e.page.Hover, 4)
-							}
 							icon := iconLink
 							if it.Hint == i18n.T("新建文档") {
 								icon = iconPlus

@@ -118,6 +118,15 @@ func TestWindowsTitleBarSnapshot(t *testing.T) {
 
 func TestWorkspaceControlsSnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render sidebar and split controls")
+	a, tt := titleBarTestApp(t, "normal", 1440, windowsTitleBar)
+	a.prefs.SidebarEdge = "top"
+	a.qa.open = true
+	for _, left := range []bool{false, true} {
+		a.prefs.SidebarLeft, a.prefs.OneBotLeft = left, left
+		settle(tt)
+		checkEditorTitle(t, tt, "Welcome.md", mainBarHeight)
+		savePNG(t, filepath.Join(dir, fmt.Sprintf("workspace-title-chat-left-%t.png", left)), tt)
+	}
 	for _, left := range []bool{false, true} {
 		for _, mode := range []string{"normal", "folded", "split", "split-folded"} {
 			name := fmt.Sprintf("%s-%s", map[bool]string{false: "right", true: "left"}[left], mode)
@@ -327,7 +336,7 @@ func TestBrandStaysAtWindowStart(t *testing.T) {
 
 func checkEditorTitle(t *testing.T, tt *ui.Tester, name string, height float32) {
 	t.Helper()
-	page, ok := tt.Find("文档")
+	page, ok := tt.Find(i18n.T("文档"))
 	if !ok {
 		t.Fatal("missing editor")
 	}
@@ -342,6 +351,44 @@ func checkEditorTitle(t *testing.T, tt *ui.Tester, name string, height float32) 
 		}
 	}
 	t.Fatalf("missing title %q", name)
+}
+
+func TestSourceToggleKeepsToolPosition(t *testing.T) {
+	a, tt := titleBarTestApp(t, "normal", 640, windowsTitleBar)
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+	name := i18n.T("Markdown 源码")
+	check := func() {
+		t.Helper()
+		settle(tt)
+		initial, ok := tt.Find(name)
+		if !ok {
+			t.Fatal("missing source toggle")
+		}
+		for _, source := range []bool{true, false} {
+			tt.ClickAt(initial.Center().X, initial.Center().Y)
+			settle(tt)
+			current, found := tt.Find(name)
+			if !found || a.doc.source != source || current != initial {
+				t.Fatalf("source=%t, toolbar toggle moved from %v to %v", a.doc.source, initial, current)
+			}
+		}
+	}
+	for _, left := range []bool{false, true} {
+		a.prefs.SidebarLeft = left
+		for _, width := range []int{640, 720, 800, 900, 1080, 1440} {
+			tt.SetSize(width, 760)
+			check()
+			if !left && width == 640 {
+				checkEditorTitle(t, tt, "Welcome.md", mainBarHeight)
+			}
+		}
+	}
+	if !a.openSystemFile(externalFile(t, "Weekend.md", "# Weekend")) {
+		t.Fatal("could not open file browser")
+	}
+	check()
 }
 
 func TestDocumentTitleTracksEditor(t *testing.T) {

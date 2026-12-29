@@ -225,14 +225,14 @@ func (ob *qaState) settingsAIModelsTab(c *ui.Context, conn *prefs.AIConnection) 
 			ui.Text(c, msg).FontSize(12.5).TextColor(t.TextMuted).Padding(20, 0)
 		} else {
 			list := ui.List(c.Key("model-list"), &ob.modelsList, len(visible)).Label(i18n.T("模型列表"))
-			list.Padding(modelListInset, scrollbarGutter, modelListInset, 0).
+			list.Padding(modelListInset, scrollbarGutter+chrome.ChoiceGap, modelListInset, 0).
 				ItemKey(func(i int) any { return conn.Models[visible[i]].ID }).Rows(func(row ui.ListRow) {
 				idx := visible[row.Index]
 				model := &conn.Models[idx]
 				c := row.Context
 				item := ui.Row(c.Key(model.ID)).Height(modelListRowHeight).Padding(0, 8).Radius(controlRadius).Gap(12).AlignItems(ui.Center)
 				if item.Hovered() {
-					item.Background(hoverFill(t))
+					chrome.ChoiceFill(item, hoverFill(t))
 				}
 				item.Children(func() {
 					before := model.Enabled

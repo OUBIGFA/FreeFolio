@@ -6,6 +6,48 @@ import (
 	"testing"
 )
 
+func TestSignedInsetsMoveContentPastEachEdge(t *testing.T) {
+	tt := NewTester(func(c *Context) {
+		Box(c).Fill().Clip().Children(func() {
+			Box(c).Absolute().Left(-17).Top(-11).Size(32, 32).Label("start")
+			Box(c).Absolute().Right(-17).Bottom(-11).Size(32, 32).Label("end")
+		})
+	}, 120, 80)
+	defer tt.Close()
+	tt.Frame()
+	for label, want := range map[string]Rect{
+		"start": {X: -17, Y: -11, W: 32, H: 32},
+		"end":   {X: 105, Y: 59, W: 32, H: 32},
+	} {
+		if got, ok := tt.Tester.Find(label); !ok || got != want {
+			t.Fatalf("%s: got %v, want %v", label, got, want)
+		}
+	}
+}
+
+func TestSwitchCaptionAndKeyboardShareOneTarget(t *testing.T) {
+	enabled := false
+	tt := NewTester(func(c *Context) {
+		LabeledSwitch(c, &enabled, "Show outline").Height(40)
+	}, 210, 60)
+	defer tt.Close()
+	tt.SetReduceMotion(true)
+	sw, ok := tt.AccessByRole(RoleSwitch, "Show outline")
+	if !ok {
+		t.Fatal("no accessible switch")
+	}
+	tt.ClickAt(sw.Bounds.X+58, sw.Bounds.Center().Y)
+	tt.Frame()
+	if !enabled {
+		t.Fatal("clicking the caption did not enable the switch")
+	}
+	tt.Key(0, KeySpace)
+	tt.Frame()
+	if enabled {
+		t.Fatal("space did not disable the focused switch")
+	}
+}
+
 func TestSelectedTreeRowKeepsCustomFill(t *testing.T) {
 	selected := true
 	tt := NewTester(func(c *Context) {

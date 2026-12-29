@@ -13,12 +13,14 @@ import (
 
 func TestBoardSearchAllResultsAndNavigation(t *testing.T) {
 	b := NewBoard(nil)
+	defer b.Close()
 	for i := range 220 {
 		e := whiteboard.NewElement(whiteboard.KindText, float64(i*240), 0, 120, 30)
 		e.Text = fmt.Sprintf("主题 %d", i)
 		b.Scene.Elements = append(b.Scene.Elements, e)
 	}
 	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, BoardOptions{}) }, 960, 640)
+	defer tt.Close()
 	tt.Frame()
 	b.RunAction("search", BoardOptions{})
 	b.search.query = "主题"
@@ -26,11 +28,49 @@ func TestBoardSearchAllResultsAndNavigation(t *testing.T) {
 	if len(b.search.rows) != 220 {
 		t.Fatalf("search truncated at %d", len(b.search.rows))
 	}
+	field, ok := tt.AccessByRole(ui.RoleTextField, "搜索白板内容")
+	if !ok {
+		t.Fatal("missing board search field")
+	}
 	for range 15 {
 		tt.Key(0, ui.KeyDown)
 	}
 	if b.search.index != 15 {
 		t.Fatalf("selection %d", b.search.index)
+	}
+	tt.Frame()
+	if after, ok := tt.AccessByRole(ui.RoleTextField, "搜索白板内容"); !ok || after.Bounds != field.Bounds {
+		t.Fatalf("scrolling results moved the search field from %v to %v", field.Bounds, after.Bounds)
+	}
+	row, ok := tt.Find("主题 15")
+	prev, found := tt.Find("主题 14")
+	gap := row.Y - (prev.Y + prev.H)
+	if !ok || !found || row.H < 32 || gap+.001 < 4 || row.X+row.W > field.Bounds.X+field.Bounds.W-scrollbarGutter-4 {
+		t.Fatalf("unsafe search row spacing: %v, %v below %v", prev, row, field.Bounds)
+	}
+	// The bottom visible result must leave clear panel surface before the border.
+	img := tt.Image()
+	surface := img.RGBAAt(int(row.X)-6, int(row.Center().Y))
+	x := int(row.X + row.W - 12)
+	if img.RGBAAt(x, int(row.Center().Y)) == surface {
+		t.Fatal("the active search row is not highlighted")
+	}
+	bottom := int(row.Y + row.H + .5)
+	for y := bottom; y < bottom+8; y++ {
+		if img.RGBAAt(x, y) != surface {
+			t.Fatalf("search result touches the panel edge at y=%d", y)
+		}
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		saveSnapshot(t, tt, filepath.Join(dir, "board-search.png"))
+	}
+	tt.SetSize(640, 280)
+	tt.Frame()
+	tt.Key(0, ui.KeyUp)
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if short, ok := tt.Find("主题 15"); !ok || short.H < row.H-.01 {
+		t.Fatalf("short board clipped the selected result: %v, want height %v", short, row.H)
 	}
 	tt.Key(0, ui.KeyEnter)
 	if !b.Selected[b.search.rows[15].ElementID] {

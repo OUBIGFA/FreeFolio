@@ -20,7 +20,7 @@ type boardSearchState struct {
 
 func (b *Board) searchPanel(c *ui.Context) {
 	s := &b.search
-	field := chrome.TextInput(c.Key("board-search-input"), &s.query).Placeholder(i18n.T("搜索白板内容")).Label(i18n.T("搜索白板内容")).WidthPercent(100)
+	field := chrome.TextInput(c.Key("board-search-input"), &s.query).Placeholder(i18n.T("搜索白板内容")).Label(i18n.T("搜索白板内容")).WidthPercent(100).Shrink(0)
 	if s.focus {
 		field.Focus()
 		s.focus = false
@@ -53,15 +53,15 @@ func (b *Board) searchPanel(c *ui.Context) {
 		ui.Text(c, i18n.T("没有匹配的白板内容")).FontSize(13)
 		return
 	}
-	ui.Scroll(c.Key("board-search-results")).Height(min(380, max(120, b.lastRect.H-230))).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
+	ui.Scroll(c.Key("board-search-results")).Height(380).MinHeight(0).WidthPercent(100).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
 		for i, row := range s.rows {
 			title := strings.Join(strings.Fields(row.Text), " ")
 			if runes := []rune(title); len(runes) > 100 {
 				title = string(runes[:100]) + "…"
 			}
-			button := ui.ButtonBase(c.Key("board-search-result-"+row.ElementID)).WidthPercent(100).Padding(12, 16).Radius(8).Focusable().Label(title)
+			button := ui.ButtonBase(c.Key("board-search-result-"+row.ElementID)).WidthPercent(100).Padding(8, 12).Radius(6).Justify(ui.Start).Focusable().Label(title)
 			if i == s.index {
-				button.Background(c.Theme().Accent.Alpha(.14))
+				button.Background(c.Theme().Accent.Alpha(.10))
 				if s.reveal {
 					button.ScrollIntoView()
 				}

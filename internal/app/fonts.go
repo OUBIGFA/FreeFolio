@@ -771,14 +771,14 @@ func (fs *fontState) fontPickerView(c *ui.Context) {
 				if f.reveal {
 					f.list.ScrollIntoView(f.index)
 				}
-				ui.List(c.Key("font-list"), &f.list, len(rows)).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).ItemKey(func(i int) any { return rows[i].group + "\x00" + rows[i].name }).Rows(func(item ui.ListRow) {
+				ui.List(c.Key("font-list"), &f.list, len(rows)).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).ItemKey(func(i int) any { return rows[i].group + "\x00" + rows[i].name }).Rows(func(item ui.ListRow) {
 					i, row, c := item.Index, rows[item.Index], item.Context
 					if row.group != "" && (i == 0 || row.group != rows[i-1].group) {
 						ui.Text(c, i18n.T(row.group)).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Padding(12, 8, 8, 8)
 					}
-					line := ui.Row(c.Key(fmt.Sprintf("font-%s-%s", row.group, row.name))).Padding(8, 12).Gap(12).Radius(8).AlignItems(ui.Center)
+					line := ui.Row(c.Key(fmt.Sprintf("font-%s-%s", row.group, row.name))).Margin(2, 0).Padding(8, 12).Gap(12).Radius(controlRadius).AlignItems(ui.Center)
 					if i == f.index {
-						line.Background(t.Accent.Alpha(.12))
+						line.Background(navigationFill(t))
 						if f.reveal {
 							line.ScrollIntoView()
 						}

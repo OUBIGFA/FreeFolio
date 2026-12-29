@@ -16,15 +16,14 @@ import (
 // and state token from the active theme so the AI settings popover matches
 // FreeFolio's quiet neutral card system in both light and dark modes.
 type aiInspectorPalette struct {
-	chrome          boardChrome
-	shellBg         ui.Color
-	cardBg          ui.Color
-	fieldBg         ui.Color
-	fieldHover      ui.Color
-	fieldBorder     ui.Color
-	segActiveBg     ui.Color
-	segActiveBorder ui.Color
-	dark            bool
+	chrome      boardChrome
+	shellBg     ui.Color
+	cardBg      ui.Color
+	fieldBg     ui.Color
+	fieldHover  ui.Color
+	fieldBorder ui.Color
+	segActiveBg ui.Color
+	dark        bool
 }
 
 func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
@@ -34,30 +33,28 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 	st := boardChromeFor(theme)
 	if theme.Dark {
 		return aiInspectorPalette{
-			chrome:          st,
-			shellBg:         st.surface,
-			cardBg:          st.surface,
-			fieldBg:         st.surfaceMuted,
-			fieldHover:      st.hover,
-			fieldBorder:     st.border,
-			segActiveBg:     st.hover,
-			segActiveBorder: st.border,
-			dark:            true,
+			chrome:      st,
+			shellBg:     st.surface,
+			cardBg:      st.surface,
+			fieldBg:     st.surfaceMuted,
+			fieldHover:  st.hover,
+			fieldBorder: st.border,
+			segActiveBg: st.surfaceMuted.Mix(st.text, .14),
+			dark:        true,
 		}
 	}
 	// On light paper themes, theme.Background is pure white (#FFFFFF) and
 	// theme.Surface is neutral gray (#F5F5F5); use muted gray for the modal
 	// shell and pure white for elevated section cards (matching modalCard).
 	return aiInspectorPalette{
-		chrome:          st,
-		shellBg:         st.surfaceMuted,
-		cardBg:          st.surface,
-		fieldBg:         st.surfaceMuted,
-		fieldHover:      st.hover,
-		fieldBorder:     st.border.Alpha(0.75),
-		segActiveBg:     st.surface,
-		segActiveBorder: st.border.Alpha(0.75),
-		dark:            false,
+		chrome:      st,
+		shellBg:     st.surfaceMuted,
+		cardBg:      st.surface,
+		fieldBg:     st.surfaceMuted,
+		fieldHover:  st.hover,
+		fieldBorder: st.border.Alpha(0.75),
+		segActiveBg: st.surface,
+		dark:        false,
 	}
 }
 
@@ -181,11 +178,11 @@ func aiSegmentedChoice(c *ui.Context, theme *ui.Theme, key, label, current strin
 	st := ins.chrome
 	next := current
 	aiField(c, "seg-field-"+key, label, func(compact bool) {
-		h, pillH := float32(32), float32(26)
+		h, pillH := float32(32), float32(24)
 		if compact {
-			h, pillH = 28, 22
+			h, pillH = 28, 20
 		}
-		track := ui.Row(c.Key("seg-track-"+key)).Height(h).Padding(2).Gap(2).Radius(8).Background(ins.fieldBg).Border(1, ins.fieldBorder).AlignItems(ui.Center)
+		track := ui.Row(c.Key("seg-track-" + key)).Height(h).Padding(4).Gap(chrome.ChoiceGap).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center)
 		if compact {
 			track.WidthPercent(55)
 		} else {
@@ -199,7 +196,7 @@ func aiSegmentedChoice(c *ui.Context, theme *ui.Theme, key, label, current strin
 				fg := st.muted
 				weight := 400
 				if active {
-					btn.Background(ins.segActiveBg).Border(1, ins.segActiveBorder)
+					btn.Background(ins.segActiveBg)
 					fg = st.text
 					weight = 600
 				} else if !disabled && btn.Hovered() {
@@ -268,7 +265,7 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 		})
 		sel.Popup(func(panel ui.Element) {
 			chrome.DropdownPanel(panel, c.Theme()).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(180).MaxHeight(320)
-			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
+			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
 				for i, val := range values {
 					itemText := val
 					if i < len(labels) {

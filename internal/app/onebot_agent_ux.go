@@ -396,7 +396,7 @@ func (ob *qaState) oneBotMentionPanel(c *ui.Context) {
 	}
 	chrome.DropdownPanel(ui.Column(c.Key("qa-mention-panel")), t).Radius(controlRadius).Padding(8).Gap(6).Children(func() {
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ui.Row(c.Key("mention-tabs")).Gap(2).Padding(2).Radius(controlRadius).Background(t.Text.Alpha(0.05)).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("mention-tabs")).Gap(chrome.ChoiceGap).Padding(4).Radius(controlRadius).Background(t.Text.Alpha(0.05)).AlignItems(ui.Center).Children(func() {
 				for i, lbl := range tabLabels {
 					active := ob.mentionTab == i
 					tab := ui.Row(c.Key(i)).Height(22).Padding(0, 8).Radius(controlRadius - 1).AlignItems(ui.Center).
@@ -422,8 +422,8 @@ func (ob *qaState) oneBotMentionPanel(c *ui.Context) {
 		chrome.TextInput(c.Key("mention-query"), &ob.mentionQuery).WidthPercent(100).Height(26).FontSize(12).
 			Placeholder(i18n.T("筛选引用项")).Label(i18n.T("筛选引用项"))
 		q := strings.ToLower(strings.TrimSpace(ob.mentionQuery))
-		ui.Scroll(c.Key("mention-list")).MinHeight(0).MaxHeight(180).PaddingEnd(scrollbarGutter).Children(func() {
-			ui.Column(c).Gap(2).Children(func() {
+		ui.Scroll(c.Key("mention-list")).MinHeight(0).MaxHeight(180).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
+			ui.Column(c).Gap(chrome.ChoiceGap).Children(func() {
 				shown := 0
 				switch {
 				case ob.mentionTab == 0:

@@ -13,6 +13,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -207,8 +208,6 @@ func (e *Editor) completeKeys(ev ui.InputEvent) bool {
 	return true
 }
 
-type completePillMatch struct{ ed *Editor }
-
 // completeMenu is the list under the caret.
 func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 	m := &e.complete
@@ -235,18 +234,15 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 				topAnchor := ui.Box(c.Key("complete-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(8, scrollbarGutter, 8, 8).Children(func() {
+				ui.Column(c).Padding(8, scrollbarGutter+chrome.ChoiceGap, 8, 8).Children(func() {
 					for i, it := range m.items {
 						selected := i == m.index
-						row := ui.ButtonBase(c.Key("complete-row:" + it.label + it.hint)).Height(rowH).PaddingX(12).Gap(12).Radius(8).
+						row := ui.ButtonBase(c.Key("complete-row:" + it.label + it.hint)).Height(rowH).PaddingX(10).Gap(8).Radius(6).Justify(ui.Start).
 							KeepFocus().Label(it.label).Cursor(ui.CursorPointer).AlignItems(ui.Center)
-						if !selected && row.Hovered() {
-							row.Background(e.page.Hover)
+						if selected || row.Hovered() {
+							chrome.ChoiceFill(row, e.page.Hover)
 						}
 						row.Children(func() {
-							if selected {
-								slidingPill(c, completePillMatch{e}, e.page.Hover, 4)
-							}
 							if it.icon != "" {
 								ui.Text(c, it.icon).FontSize(16).Width(20).NoWrap()
 							} else {

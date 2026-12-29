@@ -816,7 +816,7 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 			theme = c.Theme()
 		}
 		chrome.DropdownPanel(panel, theme).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(140).MaxHeight(320)
-		ui.Scroll(c.Key("inline-sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter).Children(func() {
+		ui.Scroll(c.Key("inline-sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).Gap(chrome.ChoiceGap).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
 			for i, val := range values {
 				itemText := val
 				if i < len(labels) {
@@ -1421,7 +1421,7 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 		edgePad        = float32(12)
 		topToolbarSafe = float32(56)
 		rowH           = float32(36)
-		rowGap         = float32(2)
+		rowGap         = float32(chrome.ChoiceGap)
 		chromeH        = float32(94)
 	)
 	listHeight := func(rows int) float32 {
@@ -1499,7 +1499,7 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 	}
 	renderRole := func(role whiteboard.AIRole, grow bool) {
 		label := i18n.T(aiRoleNames[role])
-		row := ui.ButtonBase(c.Key("pick-"+string(role))).Padding(6, 10).Gap(10).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
+		row := ui.ButtonBase(c.Key("pick-"+string(role))).Padding(6, 10).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Radius(8).Focusable().Label(label)
 		if grow {
 			row.Grow(1).MinWidth(0)
 		} else {
@@ -1546,7 +1546,7 @@ func (b *Board) aiPickerMenu(c *ui.Context, o BoardOptions) {
 			boardSectionLabel(c, st, title)
 		})
 		if needScroll {
-			ui.Scroll(c.Key("board-ai-picker-list")).WidthPercent(100).MinHeight(0).MaxHeight(listMaxH).PaddingEnd(scrollbarGutter).Children(renderItems)
+			ui.Scroll(c.Key("board-ai-picker-list")).WidthPercent(100).MinHeight(0).MaxHeight(listMaxH).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(renderItems)
 		} else {
 			renderItems()
 		}

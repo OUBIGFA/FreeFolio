@@ -119,17 +119,17 @@ func optionList(c *ui.Context, panel ui.Element, options []string, item func(str
 	// MyGo AttachTo offsets vertically by top - bottom and mirrors automatically when flipping.
 	DropdownPanel(panel, t).Padding(4).Radius(8)
 	// Let the anchored panel use the available window height before scrolling.
-	list := ui.Scroll(c).MinHeight(0).Shrink(1)
+	list := ui.Scroll(c).MinHeight(0).Shrink(1).Gap(ChoiceGap)
 	scroll := ui.Local(list, "scroll", func() ui.ScrollState { return ui.ScrollState{} })
 	list.TrackScroll(scroll)
 	if scroll.MaxY > 0 {
-		list.PaddingEnd(12)
+		list.PaddingEnd(12 + ChoiceGap)
 	}
 	list.Children(func() {
 		for _, value := range options {
-			row := item(value).Padding(6, 10).Radius(6).Shrink(0)
+			row := item(value).Padding(5, 10).Radius(6).Justify(ui.Start).Shrink(0)
 			if row.Highlighted() {
-				row.Background(t.Accent).TextColor(t.AccentText)
+				row.Background(t.Accent.Alpha(.10)).TextColor(t.Text)
 			}
 			row.Children(func() { ui.Text(c, value).SingleLine() })
 		}

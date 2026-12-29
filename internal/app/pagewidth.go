@@ -76,11 +76,7 @@ func (a *App) pageWidthButton(c *ui.Context, d *document) {
 	tip := a.withKey(fmt.Sprintf(i18n.T("页面宽度：%s"), i18n.T(pageWidthLabel(a.prefs.Page))), "full-width")
 	b := iconButton(c, "page-width", iconPageWidth, i18n.T("页面宽度"), tip, false).Role(ui.RoleMenuButton)
 	if a.prefs.Page == "wide" || a.prefs.Page == "full" {
-		if !a.inWindow(d) && a.split == nil {
-			b.Background(glass(c.Theme()))
-		} else {
-			b.Background(c.Theme().Accent.Alpha(.14))
-		}
+		b.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
 	}
 	chrome.Menu(c, b, a.pageWidthMenu)
 }

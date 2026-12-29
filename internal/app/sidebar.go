@@ -431,9 +431,9 @@ func (a *App) pagerView(c *ui.Context) {
 			if i != active && !carrying && (b.W <= 0 || left >= b.W || left+b.W <= 0) {
 				continue
 			}
-			page := ui.Column(c.Key("page-" + s.ID))
+			page := ui.Column(c.Key("page-" + s.ID)).AccessHidden(i != active)
 			if b.W > 0 {
-				page.Absolute().Left(left).Top(0).Size(b.W, b.H)
+				page.Absolute().Left(left).Top(0).Size(b.W, b.H).Clip()
 			} else {
 				page.Grow(1).MinHeight(0) // the first frame, before the strip's size is known
 			}
@@ -465,7 +465,7 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 				ui.Column(c.Key("header-pad")).Padding(12, rowInset, 0, rowInset).Children(func() { a.spaceHeader(c, sp, live, len(pins) > 0) })
 			}
 			scroll := &a.session(sp.ID).tree
-			tree := ui.Scroll(c.Key("tree")).Grow(1).MinHeight(0).PaddingStart(rowInset).PaddingEnd(scrollbarGutter).TrackScroll(scroll)
+			tree := ui.Scroll(c.Key("tree")).Grow(1).MinHeight(0).PaddingStart(rowInset).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).TrackScroll(scroll)
 			if live {
 				a.session(sp.ID).treeTop = tree.Bounds().Y
 			}
@@ -517,7 +517,7 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 				// Cra's sections: 3 DIPs on top, the pinned rows (with the
 				// placeholder taking a drag while there are none), the line,
 				// then the rest. The section a drop pins or unpins into lights up.
-				ui.Box(c).Height(3)
+				ui.Box(c).Height(chrome.ChoiceGap)
 				// The sections, the line and the rows all move as Cra's list
 				// moves its views: rows coming fade in, rows going fade out
 				// where they were, the rest slide, over 0.22 s.
@@ -829,6 +829,9 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 		}
 		if !sp.IsExternal() {
 			jump := iconButton(c, "jump-folder", iconFolderOpen, i18n.T("目录速跳"), i18n.T("目录速跳"), false).Size(24, 24)
+			if sp != a.state.ActiveSpace() {
+				jump.Label("")
+			}
 			if live && jump.Clicked() {
 				a.openFolderJump()
 			}

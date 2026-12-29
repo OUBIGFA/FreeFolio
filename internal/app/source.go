@@ -39,6 +39,20 @@ type sourceFeature struct {
 
 const sourcePreviewDebounce = 120 * time.Millisecond
 
+func (sm *sourceFeature) toggleButton(c *ui.Context, d *document) {
+	icon := iconEye
+	if d.source {
+		icon = iconEyeOff
+	}
+	src := iconButton(c, "source-mode", icon, i18n.T("Markdown 源码"), sm.host.withKey(i18n.T("富文本 ⇄ Markdown 源码"), "source"), false).Checked(d.source)
+	if d.source {
+		src.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
+	}
+	if src.Clicked() {
+		d.toggleMode()
+	}
+}
+
 // sourceFindState holds the inline find & replace state of Markdown source mode.
 type sourceFindState struct {
 	open        bool

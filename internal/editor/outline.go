@@ -540,8 +540,6 @@ func (e *Editor) outlineTopLevel() int {
 	return top
 }
 
-type outlinePillMatch struct{ ed *Editor }
-
 // outlineList lists the entries: the section being read in the accent
 // color, a click scrolling to it, a heading dragged onto another moving
 // its section before it.
@@ -577,7 +575,7 @@ func (e *Editor) outlineList(c *ui.Context) {
 	}
 	dragging := ""
 	var tail ui.Element
-	scroll := ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(outlineRowGap).TrackScroll(&s.list)
+	scroll := ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter + outlineRowGap).Gap(outlineRowGap).TrackScroll(&s.list)
 	scroll.Children(func() {
 		// Keep the offscreen drag source at its original keyed position, with
 		// spacers for everything between it and the visible rows.
@@ -592,14 +590,16 @@ func (e *Editor) outlineList(c *ui.Context) {
 			for i := a; i < z; i++ {
 				item := *e.indexedOutline(i)
 				on := i == active
-				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(s.rowHeight).Radius(8).
+				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(s.rowHeight).Radius(8).Justify(ui.Start).
 					Padding(0, 12, 0, 8+float32(min(item.level-top, 4))*outlineIndent).
 					Label(i18n.T("跳到 ") + item.text).KeepFocus().Cursor(ui.CursorPointer)
 				tooltipIfTruncated(row, item.text)
 				if item.id != title {
 					row.Drag(outlineDrag{item.id})
 				}
-				if !on && row.Hovered() {
+				if on {
+					row.Background(t.Accent.Alpha(0.08))
+				} else if row.Hovered() {
 					row.Background(t.Text.Alpha(.05))
 				}
 				// A section dragged onto a heading goes before it.
@@ -622,9 +622,6 @@ func (e *Editor) outlineList(c *ui.Context) {
 					color, weight = t.Accent, 500
 				}
 				row.Children(func() {
-					if on {
-						slidingPill(c, outlinePillMatch{e}, t.Accent.Alpha(0.08), 8)
-					}
 					ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
 						if om := e.outlineMathRow(item, weight); om != nil {
 							ui.Box(c.Key("outline-math:" + item.id)).Height(s.rowHeight).MinWidth(0).Shrink(1).Grow(1).

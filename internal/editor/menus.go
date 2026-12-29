@@ -147,14 +147,6 @@ var popoverTransition = ui.ElementTransition{
 	Enter:    &ui.Motion{Opacity: 0.9, Y: 3},
 }
 
-type slashPillMatch struct{ ed *Editor }
-
-func slidingPill(c *ui.Context, match any, fill ui.Color, radius float32) {
-	ui.Box(c.Key("active-pill")).Absolute().Left(0).Top(0).Right(0).Bottom(0).
-		Radius(radius).Background(fill).PassThrough().
-		Transition(ui.ElementTransition{Duration: 95 * time.Millisecond, Match: match})
-}
-
 func (e *Editor) toolbarMenu(c *ui.Context, button ui.Element, build func(*ui.Menu)) bool {
 	open := ui.Local(button, "toolbar-menu", func() bool { return false })
 	chrome.Menu(c, button, build, ui.PopoverMenuButtonOptions{Open: open})
@@ -172,17 +164,17 @@ func (e *Editor) popover(c *ui.Context, el ui.Element) ui.Element {
 	return el.Background(e.page.Popover).Border(1, t.Border).Radius(8).Transition(popoverTransition).KeepFocus()
 }
 
-// menuRow is a 32 tall row: an 18 icon, the label, an optional hint.
+// Keep a 32 DIP pitch including the space between adjacent highlights.
 func (e *Editor) menuRow(c *ui.Context, key string, icon *ui.SVG, iconColor ui.Color, label, hint string, on bool) ui.Element {
 	t := c.Theme()
-	row := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(12).Radius(8).KeepFocus().Label(label).Cursor(ui.CursorPointer)
+	row := ui.ButtonBase(c.Key(key)).Height(32).PaddingX(10).Justify(ui.Start).Radius(6).KeepFocus().Label(label).Cursor(ui.CursorPointer)
 	if on || row.Hovered() {
-		row.Background(e.page.Hover)
+		chrome.ChoiceFill(row, e.page.Hover)
 	}
 	row.Children(func() {
-		ui.Row(c).Grow(1).Gap(20).AlignItems(ui.Center).Children(func() {
-			ui.Icon(c, icon).FontSize(18).TextColor(iconColor)
-			ui.Text(c, label).FontSize(14).TextColor(t.Text).Grow(1).NoWrap()
+		ui.Row(c).Grow(1).MinWidth(0).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icon).FontSize(14).TextColor(iconColor)
+			ui.Text(c, label).FontSize(13).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
 			switch hint {
 			case "":
 			case "›":
@@ -217,7 +209,7 @@ func (e *Editor) gridCell(c *ui.Context, key string, it insertion, on, active bo
 	switch {
 	case active:
 		cell.Background(e.page.TurnActive)
-	case !on && cell.Hovered():
+	case on || cell.Hovered():
 		cell.Background(e.page.Hover)
 	}
 	color := e.page.CodeText
@@ -225,10 +217,7 @@ func (e *Editor) gridCell(c *ui.Context, key string, it insertion, on, active bo
 		color = e.page.Marker
 	}
 	cell.Children(func() {
-		if on && !active {
-			slidingPill(c, slashPillMatch{e}, e.page.Hover, 4)
-		}
-		ui.Icon(c, it.icon).FontSize(18).TextColor(color)
+		ui.Icon(c, it.icon).FontSize(14).TextColor(color)
 	})
 	return cell
 }
@@ -316,7 +305,7 @@ func (e *Editor) slashMenu(c *ui.Context, surface ui.Element) {
 				topAnchor := ui.Box(c.Key("slash-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
-				ui.Column(c).Padding(12).Children(func() {
+				ui.Column(c).Padding(12, scrollbarGutter+chrome.ChoiceGap, 12, 12).Children(func() {
 					if len(entries) == 0 {
 						ui.Row(c).Height(32).PaddingX(12).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, i18n.T("未能找到相关结果")).FontSize(14).TextColor(e.page.Caption)
@@ -354,19 +343,16 @@ func (e *Editor) slashMenu(c *ui.Context, surface ui.Element) {
 						}
 						it := en.item
 						selected := i == e.slashIndex
-						row := ui.ButtonBase(c.Key("slash-row:" + it.label())).Height(32).PaddingX(8).Radius(8).KeepFocus().Label(it.label()).Cursor(ui.CursorPointer)
-						if !selected && row.Hovered() {
-							row.Background(e.page.Hover)
+						row := ui.ButtonBase(c.Key("slash-row:" + it.label())).Height(32).PaddingX(8).Justify(ui.Start).Radius(6).KeepFocus().Label(it.label()).Cursor(ui.CursorPointer)
+						if selected || row.Hovered() {
+							chrome.ChoiceFill(row, e.page.Hover)
 						}
 						row.Children(func() {
-							if selected {
-								slidingPill(c, slashPillMatch{e}, e.page.Hover, 4)
-							}
 							ui.Row(c).Grow(1).AlignItems(ui.Center).Children(func() {
 								ui.Box(c).Size(24, 24).Center().Children(func() {
-									ui.Icon(c, it.icon).FontSize(18).TextColor(e.tint(it.tint))
+									ui.Icon(c, it.icon).FontSize(14).TextColor(e.tint(it.tint))
 								})
-								ui.Text(c, it.label()).FontSize(14).TextColor(t.Text).Margin(0, 0, 0, 24).Grow(1)
+								ui.Text(c, it.label()).FontSize(13).TextColor(t.Text).MarginStart(8).Grow(1).SingleLine()
 							})
 						})
 						if selected {
@@ -529,7 +515,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 		menu := ui.Column(c.Key("block-menu")).Absolute().Left(x).Top(y).Width(menuWidth)
 		menuPanel(c, menu).Children(func() {
 			ui.Scroll(c.Key("block-menu-scroll")).MaxHeight(maxH - 2).TrackScroll(&e.menuScroll).Children(func() {
-				ui.Column(c).Padding(12).Children(func() {
+				ui.Column(c).Padding(12, scrollbarGutter+chrome.ChoiceGap, 12, 12).Children(func() {
 					if items := turnItems(b); len(items) > 0 {
 						iconGrid(c, items, func(_ int, it insertion) {
 							if e.gridCell(c, "turn:"+it.label(), it, false, sameKind(b, it)).Clicked() {
@@ -626,7 +612,7 @@ func (e *Editor) blockMenu(c *ui.Context, surface ui.Element) {
 			side := ui.Column(c.Key("block-menu-side")).Absolute().Left(sideX).Top(sideY).Width(menuWidth)
 			menuPanel(c, side).Children(func() {
 				ui.Scroll(c.Key("block-menu-side-scroll")).MaxHeight(sideMaxH - 2).Children(func() {
-					ui.Column(c).Padding(12).Children(func() {
+					ui.Column(c).Padding(12, scrollbarGutter+chrome.ChoiceGap, 12, 12).Children(func() {
 						switch e.menuSub {
 						case "indent":
 							if b.Kind != "code" && b.Kind != "callout" && b.Kind != "rule" && b.Kind != "table" && b.Kind != "columns" {
@@ -993,7 +979,7 @@ func (e *Editor) blocksMenu(c *ui.Context, surface ui.Element, handle *blockHand
 		menu := ui.Column(c.Key("blocks-menu")).Absolute().Left(x).Top(y).Width(menuWidth)
 		menuPanel(c, menu).Children(func() {
 			ui.Scroll(c.Key("blocks-menu-scroll")).MaxHeight(maxH - 2).TrackScroll(&e.menuScroll).Children(func() {
-				ui.Column(c).Padding(12).Children(func() {
+				ui.Column(c).Padding(12, scrollbarGutter+chrome.ChoiceGap, 12, 12).Children(func() {
 					ui.Row(c).Height(28).PaddingX(8).AlignItems(ui.Center).Children(func() {
 						ui.Text(c, fmt.Sprintf(i18n.T("已选 %d 个内容块"), len(ids))).FontSize(12).TextColor(e.page.Caption)
 					})

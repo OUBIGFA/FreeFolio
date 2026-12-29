@@ -220,7 +220,7 @@ func (a *App) settingsView(c *ui.Context) {
 								txtCol := t.Text.Alpha(0.84)
 								weight := 400
 								if active {
-									item.Background(t.Accent.Alpha(0.10))
+									item.Background(navigationFill(t))
 									icCol = t.Accent
 									txtCol = t.Text
 									weight = 600
@@ -285,7 +285,7 @@ func (a *App) settingsView(c *ui.Context) {
 					}
 					padY, padX := grid4(min(28, h/24)), max(float32(16), grid4(min(48, w/24)))
 					container(c.Key("content")).Grow(1).MinHeight(0).Padding(padY, padX).AlignItems(ui.Center).Children(func() {
-						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(680, w-rail-13-2*padX))).Grow(1).MinHeight(0).Gap(8).Children(func() {
+						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(760, w-rail-13-2*padX))).Grow(1).MinHeight(0).Gap(8).Children(func() {
 							switch a.settingsTab {
 							case tabAppearance:
 								a.settingsAppearance(c)
@@ -849,12 +849,12 @@ func (a *App) settingsAppearance(c *ui.Context) {
 // window's would be.
 func (a *App) appearancePreview(c *ui.Context) {
 	t := c.Theme()
-	title := i18n.T("留一点空白")
+	title := i18n.T("自由美好")
 	if a.sampleEditor == nil || a.sampleTitle != title {
 		a.sampleTitle = title
-		a.sampleEditor = editor.New("# " + title + "\n\n" + i18n.T("清晨打开窗，树影落在桌角；翻到新的一页，把今天想记住的事写下来") +
-			"\n\n- " + i18n.T("读完一本书的最后一章") + "\n- " + i18n.T("整理散落在笔记里的灵感") +
-			"\n\n> " + i18n.T("不必急着写完，先把想说的话写下来"))
+		a.sampleEditor = editor.New("# " + title + "\n\n" + i18n.T("周末没有定闹钟，醒来时，窗台上的薄荷已经晒到了太阳") +
+			"\n\n" + i18n.T("沿着河岸慢慢走，在桥下听完一首歌，再去街角买两枝向日葵") +
+			"\n\n> " + i18n.T("这一天没有行程，只有想去的地方"))
 		a.sampleEditor.SetReadOnly(true)
 	}
 	paper := documentTheme(a.paperDark)
@@ -912,14 +912,16 @@ func (a *App) appearancePreview(c *ui.Context) {
 			w = 460
 			c.AnimationFrame()
 		}
-		col := max(160, column*w/1100)
+		// Scale the page independently of the user's actual reading size.
+		zoom := min(float32(.68), max(float32(.52), w/740))
+		col := max(120, column*w/1100)
 		if column < 0 {
 			col = editor.FullColumn
 		}
 		sheet.Children(func() {
 			editor.View(c.Key("sample-text"), a.sampleEditor, editor.Options{
 				Width: w - 2, Theme: paper, Page: pageStyle(a.paperDark), Column: col,
-				FontSize: a.prefs.ReadingSize(), LineHeight: a.prefs.ReadingLine(), FontFamily: a.fonts.bodyFont(),
+				FontSize: a.prefs.ReadingSize(), LineHeight: a.prefs.ReadingLine(), FontFamily: a.fonts.bodyFont(), FontWeight: a.fonts.bodyRenderWeight(), Zoom: zoom,
 			})
 		})
 	}
@@ -1101,12 +1103,12 @@ func (a *App) appearancePreview(c *ui.Context) {
 						ui.Spacer(c)
 					}
 				})
-				ui.Column(c.Key("preview-tree")).Gap(2).Children(func() {
+				ui.Column(c.Key("preview-tree")).Gap(chrome.ChoiceGap).Children(func() {
 					for i, name := range []string{title + ".md", i18n.T("读书笔记"), i18n.T("旅行计划") + ".excalidraw"} {
-						row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(6).Gap(6).AlignItems(ui.Center)
+						row := ui.Row(c.Key(fmt.Sprintf("preview-doc-%d", i))).Height(rowH).Radius(controlRadius).PaddingX(8).Gap(6).AlignItems(ui.Center)
 						ink := t.Text
 						if i == 0 {
-							row.Background(t.Accent.Alpha(0.12))
+							row.Background(navigationFill(t))
 							ink = t.Accent
 						}
 						row.Children(func() {
@@ -1115,7 +1117,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 							} else {
 								ui.Icon(c, iconFile).FontSize(11).TextColor(ink)
 							}
-							ui.Text(c, name).FontSize(11).TextColor(ink).SingleLine()
+							ui.Text(c, name).FontSize(11).TextColor(ink).MinWidth(0).Shrink(1).SingleLine()
 						})
 					}
 				})
@@ -1132,9 +1134,9 @@ func (a *App) appearancePreview(c *ui.Context) {
 						if i > 1 {
 							ui.Box(c).Height(1).Margin(0, 6).Background(listDivider(t))
 						}
-						item := ui.Column(c.Key(fmt.Sprintf("preview-note-%d", i))).Padding(5, 6).Radius(controlRadius).Gap(3)
+						item := ui.Column(c.Key(fmt.Sprintf("preview-note-%d", i))).Padding(5, 8).Radius(controlRadius).Gap(3)
 						if i == 0 {
-							item.Background(t.Accent.Alpha(0.10))
+							item.Background(navigationFill(t))
 						}
 						item.Children(func() {
 							ink := t.Text
@@ -1176,13 +1178,14 @@ func (a *App) appearancePreview(c *ui.Context) {
 
 // toggleRow is a labeled switch; changed runs when it is flipped.
 func toggleRow(c *ui.Context, key, label, note string, on *bool, changed func()) {
-	settingRow(c, key, label, note, func() {
-		before := *on
-		ui.Switch(c.Key("switch"), on).Label(label)
-		if *on != before && changed != nil {
-			changed()
-		}
-	})
+	before := *on
+	control := chrome.InlineSwitch(c.Key(key), on, label).MinHeight(40).Padding(6, 0)
+	if note != "" {
+		control.Tooltip(note).Description(note)
+	}
+	if *on != before && changed != nil {
+		changed()
+	}
 }
 
 func (a *App) settingsSpaces(c *ui.Context) {

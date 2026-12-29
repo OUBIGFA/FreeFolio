@@ -351,7 +351,7 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 				return
 			}
 			seen := map[string]bool{}
-			ui.Scroll(c.Key("choices")).MaxHeight(240).Shrink(1).PaddingEnd(scrollbarGutter).Children(func() {
+			ui.Scroll(c.Key("choices")).MaxHeight(240).Shrink(1).Gap(chrome.ChoiceGap).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
 				for _, tag := range all {
 					key := strings.ToLower(tag)
 					if seen[key] {
@@ -362,7 +362,7 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 						continue
 					}
 					on := slices.ContainsFunc(p.values, func(v string) bool { return matches(v, tag) })
-					if ui.Checkbox(c.Key(tag), &on, tag).Label(tag).MinHeight(32).PaddingX(4).Changed() {
+					if ui.Checkbox(c.Key(tag), &on, tag).Label(tag).MinHeight(32).PaddingX(8).Justify(ui.Start).Changed() {
 						values := slices.DeleteFunc(slices.Clone(p.values), func(v string) bool { return matches(v, tag) })
 						if on {
 							values = append(values, tag)

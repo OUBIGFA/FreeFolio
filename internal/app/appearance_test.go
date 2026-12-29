@@ -282,7 +282,7 @@ func TestAppearancePreviewTitleCentersOverPage(t *testing.T) {
 			a.prefs.SidebarLeft, a.prefs.OneBotLeft = left, left
 			a.qa.open = edge != ""
 			settle(tt)
-			checkEditorTitle(t, tt, "留一点空白.md", 34)
+			checkEditorTitle(t, tt, "自由美好.md", 34)
 		}
 	}
 }

@@ -15,6 +15,14 @@ func length(v float32) s.Length {
 	return s.Px(v)
 }
 
+// Insets are signed positions. Px is only for sizes and clamps negatives to zero.
+func offset(v float32) s.Length {
+	if v == Auto {
+		return s.Auto
+	}
+	return s.Offset(v)
+}
+
 func (e Element) Absolute() Element { return e.style(s.Position(s.Absolute), s.ZIndex(1)) }
 func (e Element) AccessHidden(hide bool) Element {
 	e.frameFlags |= 16
@@ -36,14 +44,17 @@ func (e Element) Border(width float32, c Color) Element {
 }
 func (e Element) BorderColor(c Color) Element      { return e.style(s.BorderColor(c)) }
 func (e Element) BorderWidth(v ...float32) Element { return e.style(s.BorderWidth(v[0], v[1:]...)) }
-func (e Element) Bottom(v float32) Element         { return e.style(s.Bottom(length(v))) }
+func (e Element) Bottom(v float32) Element         { return e.style(s.Bottom(offset(v))) }
 func (e Element) Center() Element                  { return e.style(s.Justify(s.Center), s.Align(s.Center)) }
-func (e Element) Checked(on bool) Element          { return e.apply(func(x n.Element) { x.Checked(on) }) }
-func (e Element) Clip() Element                    { return e.style(s.Overflow(s.Clip)) }
-func (e Element) ColumnIndex(i int) Element        { return e.apply(func(x n.Element) { x.ColumnIndex(i) }) }
-func (e Element) ColumnSpan(n int) Element         { return e.style(s.ColumnSpan(n)) }
-func (e Element) Columns(n int) Element            { return e.style(s.Columns(s.Repeat(n, s.Fr(1)))) }
-func (e Element) Cursor(c Cursor) Element          { return e.style(s.Cursor(c)) }
+func (e Element) Checked(on bool) Element {
+	e.frameFlags |= 32
+	return e.apply(func(x n.Element) { x.Checked(on) })
+}
+func (e Element) Clip() Element             { return e.style(s.Overflow(s.Clip)) }
+func (e Element) ColumnIndex(i int) Element { return e.apply(func(x n.Element) { x.ColumnIndex(i) }) }
+func (e Element) ColumnSpan(n int) Element  { return e.style(s.ColumnSpan(n)) }
+func (e Element) Columns(n int) Element     { return e.style(s.Columns(s.Repeat(n, s.Fr(1)))) }
+func (e Element) Cursor(c Cursor) Element   { return e.style(s.Cursor(c)) }
 func (e Element) Description(s string) Element {
 	e.frameFlags |= 2048
 	e.description.Set(s)
@@ -93,7 +104,7 @@ func (e Element) Label(s string) Element {
 	e.frameFlags |= 1024
 	return e.apply(func(x n.Element) { x.Label(s) })
 }
-func (e Element) Left(v float32) Element             { return e.style(s.Left(length(v))) }
+func (e Element) Left(v float32) Element             { return e.style(s.Left(offset(v))) }
 func (e Element) LetterSpacing(v float32) Element    { return e.style(s.LetterSpacing(v)) }
 func (e Element) Level(level int) Element            { return e.apply(func(x n.Element) { x.Level(level) }) }
 func (e Element) LineHeight(m float32) Element       { return e.style(s.LineHeight(m)) }
@@ -127,7 +138,7 @@ func (e Element) Range(lo float64, hi float64, value float64) Element {
 	return e.apply(func(x n.Element) { x.Range(lo, hi, value) })
 }
 func (e Element) Reverse() Element        { return e.style(s.Reverse(true)) }
-func (e Element) Right(v float32) Element { return e.style(s.Right(length(v))) }
+func (e Element) Right(v float32) Element { return e.style(s.Right(offset(v))) }
 func (e Element) Role(r Role) Element     { return e.apply(func(x n.Element) { x.Role(r) }) }
 func (e Element) RoleDescription(s string) Element {
 	return e.apply(func(x n.Element) { x.RoleDescription(s) })
@@ -146,7 +157,6 @@ func (e Element) Selectable() Element { return e.once(func(x n.Element) { x.Sele
 func (e Element) Selected(on bool) Element {
 	// Rows and tabs paint their own selection. MyGo's Selected also
 	// installs an opaque accent fill, even over a transparent row.
-	e.frameFlags |= 32
 	return e.Checked(on)
 }
 func (e Element) Shrink(f float32) Element { return e.style(s.Shrink(f)) }
@@ -158,7 +168,7 @@ func (e Element) Step(step float64) Element    { return e.apply(func(x n.Element
 func (e Element) Strikethrough() Element       { return e.style(s.Strikethrough(true)) }
 func (e Element) TextAlign(a Align) Element    { return e.style(s.TextAlign(a)) }
 func (e Element) TextColor(c Color) Element    { return e.style(s.TextColor(c)) }
-func (e Element) Top(v float32) Element        { return e.style(s.Top(length(v))) }
+func (e Element) Top(v float32) Element        { return e.style(s.Top(offset(v))) }
 func (e Element) TopPercent(p float32) Element { return e.style(s.Top(s.Percent(p))) }
 func (e Element) Transform(t Transform) Element {
 	return e.style(s.Pose(s.Transform{X: t.X, Y: t.Y, Rotate: float32(math.Atan2(float64(t.B), float64(t.A)) * 180 / math.Pi), ScaleX: float32(math.Hypot(float64(t.A), float64(t.B))), ScaleY: float32(math.Hypot(float64(t.C), float64(t.D)))}))

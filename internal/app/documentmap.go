@@ -183,24 +183,32 @@ func hasWordCount(d *document) bool {
 }
 
 func (a *App) documentCorner(c *ui.Context, d *document) {
+	if a.documentTools(c, d) {
+		a.sourceMode.toggleButton(c, d)
+	}
+}
+
+// documentTools draws the mode-specific actions and reports whether the
+// caller should place a source toggle at the fixed end of its toolbar.
+func (a *App) documentTools(c *ui.Context, d *document) bool {
 	if d == nil || d.loadErr != nil {
-		return
+		return false
 	}
 	if d.isMDZ() {
 		a.mdzFiles.mdzCorner(c, d)
-		return
+		return false
 	}
 	if d.isDatabase() {
 		a.databases.databaseCorner(c, d)
-		return
+		return false
 	}
 	if d.isPDF() {
 		a.pdfCorner(c, d)
-		return
+		return false
 	}
 	if d.srcFile != nil || d.converted {
 		a.formatCorner(c, d)
-		return
+		return false
 	}
 	if d.board != nil || d.boardOverlay != nil {
 		target := d
@@ -211,37 +219,24 @@ func (a *App) documentCorner(c *ui.Context, d *document) {
 		if d.boardOverlay != nil {
 			board = d.boardOverlay.board
 		}
-		if iconButton(c, "board-readonly", iconLocked, i18n.T("只读"), i18n.T("切换白板只读状态"), false).Clicked() {
+		lock := iconButton(c, "board-readonly", iconLocked, i18n.T("只读"), i18n.T("切换白板只读状态"), false).Checked(target.ed.ReadOnly)
+		if target.ed.ReadOnly {
+			lock.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
+		}
+		if lock.Clicked() {
 			target.ed.ReadOnly = !target.ed.ReadOnly
 			board.ReadOnly = target.ed.ReadOnly
 		}
-		return
+		return false
 	}
 	if a.zoom.showPageZoomButton(d) {
 		a.zoom.pageZoomButton(c, d)
 	}
 	a.writing.toolbar(c, d)
-	// Left of the mind map: rich text and Markdown source, either way. The
-	// eye shows the page rendered; struck through, its source.
-	icon := iconEye
-	if d.source {
-		icon = iconEyeOff
-	}
-	src := iconButton(c, "source-mode", icon, i18n.T("Markdown 源码"), a.withKey(i18n.T("富文本 ⇄ Markdown 源码"), "source"), false)
-	if d.source {
-		src.Background(c.Theme().Accent.Alpha(.14))
-	}
-	if src.Clicked() {
-		d.toggleMode()
-	}
 	if !d.source {
 		b := iconButton(c, "document-map", iconListTree, i18n.T("思维导图"), a.withKey(i18n.T("思维导图"), "mindmap"), false)
 		if d.mindMap != nil {
-			if !a.inWindow(d) && a.split == nil {
-				b.Background(glass(c.Theme()))
-			} else {
-				b.Background(c.Theme().Accent.Alpha(.14))
-			}
+			b.Background(navigationFill(c.Theme())).TextColor(c.Theme().Accent)
 		}
 		if b.Clicked() {
 			a.toggleDocumentMap(d)
@@ -253,4 +248,5 @@ func (a *App) documentCorner(c *ui.Context, d *document) {
 			d.ed.ActionsCorner(c)
 		}
 	}
+	return true
 }

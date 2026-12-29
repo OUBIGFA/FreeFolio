@@ -5,6 +5,7 @@ import (
 	n "github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
+	"time"
 )
 
 type controls struct {
@@ -50,13 +51,25 @@ func ButtonBase(c *Context) Element { return c.add("button", n.ButtonBase) }
 func Button(c *Context, label string) Element {
 	e := c.add("button-label", nil)
 	e.text.Set(label)
-	e.makeElement = func() n.Element { return n.Button(&e.text) }
+	e.makeElement = func() n.Element {
+		// Only a literal empty label omits the native text child and its gap.
+		if e.container && label == "" {
+			return n.Button("")
+		}
+		return n.Button(&e.text)
+	}
 	return e
 }
 func PrimaryButton(c *Context, label string) Element {
 	e := c.add("primary", nil)
 	e.text.Set(label)
-	e.makeElement = func() n.Element { return n.PrimaryButton(&e.text) }
+	e.makeElement = func() n.Element {
+		// Only a literal empty label omits the native text child and its gap.
+		if e.container && label == "" {
+			return n.PrimaryButton("")
+		}
+		return n.PrimaryButton(&e.text)
+	}
 	return e
 }
 func Text(c *Context, label string) Element {
@@ -364,9 +377,41 @@ func (s *textStyles) flush() {
 	s.next = s.next[:0]
 }
 func Switch(c *Context, value *bool) Element {
+	return LabeledSwitch(c, value, "")
+}
+
+// The native switch owns focus, checked state and keyboard activation. Keep
+// the caption in its hit area and use the same shadowless track on every surface.
+func LabeledSwitch(c *Context, value *bool, label string) Element {
 	e := c.add("switch", nil)
 	sig := bind(e, "value", value)
-	e.makeElement = func() n.Element { return n.Switch(sig, "") }
+	e.makeElement = func() n.Element { return n.SwitchBase(sig) }
+	e.Row().Justify(Start).AlignItems(Center).Gap(8).Radius(6).Cursor(CursorPointer).Label(label)
+	if label == "" {
+		e.Size(36, 20)
+	}
+	t := c.Theme()
+	pos := float32(0)
+	if *value {
+		pos = 1
+	}
+	if !c.Preferences().ReduceMotion {
+		pos = e.Animate("switch", pos, 140*time.Millisecond)
+	} else {
+		e.Jump("switch", pos)
+	}
+	fill := t.Border.Mix(t.Text, .16).Mix(t.Accent, pos)
+	if c.Direction() == RightToLeft {
+		pos = 1 - pos
+	}
+	e.Children(func() {
+		Box(c.Key("track")).Size(36, 20).Shrink(0).Radius(10).Background(fill).PassThrough().Children(func() {
+			Box(c.Key("knob")).Absolute().Left(2+16*pos).Top(2).Size(16, 16).Radius(8).Background(RGB(255, 255, 255)).PassThrough()
+		})
+		if label != "" {
+			Text(c, label).FontSize(13).MinWidth(0).Shrink(1).PassThrough()
+		}
+	})
 	return e
 }
 func Checkbox(c *Context, value *bool, label string) Element {
@@ -424,18 +469,18 @@ func Tabs(c *Context, v *int, labels ...string) Element {
 func Segmented(c *Context, v *int, labels ...string) Element {
 	p := SegmentedBase(c, v, len(labels))
 	t := c.Theme()
-	p.Track.Row().Padding(3).Gap(2).Radius(7).Background(t.Surface).AlignItems(Stretch).Children(func() {
+	p.Track.Row().Padding(4).Gap(4).Radius(8).Background(t.Text.Alpha(.065)).AlignItems(Stretch).Children(func() {
 		for i, label := range labels {
-			seg := p.Segment(i).Padding(4, 12).Center().Radius(4)
+			seg := p.Segment(i).Padding(3, 9).Grow(1).Center().Radius(5)
 			if i == *v {
-				seg.Background(t.Background)
+				seg.Background(RGB(255, 255, 255))
 				if t.Dark {
-					seg.Background(t.SurfacePressed)
+					seg.Background(t.SurfacePressed.Mix(t.Text, .1))
 				}
 			} else if seg.Hovered() {
-				seg.Background(t.SurfaceHover)
+				seg.Background(t.Text.Alpha(.06))
 			}
-			seg.Children(func() { Text(c, label).SingleLine() })
+			seg.Children(func() { Text(c, label).FontSize(max(12.5, t.FontSize-.5)).FontWeight(500).SingleLine() })
 		}
 	})
 	return p.Track

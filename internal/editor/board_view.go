@@ -800,7 +800,18 @@ func (b *Board) panelView(c *ui.Context, o BoardOptions) {
 		return
 	}
 	st := boardChromeFor(o.Theme)
-	panel := boardSurface(ui.Scroll(c.Key("board-panel")).Absolute().Top(64).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(max(150, b.lastRect.H-140)).Padding(20).Gap(16), st)
+	container := ui.Scroll
+	if b.panel == "search" {
+		// Only the results scroll. An outer scroller would move the search
+		// field and reveal the last selected row flush against the border.
+		container = ui.Column
+	}
+	panelH := max(150, b.lastRect.H-140)
+	panel := boardSurface(container(c.Key("board-panel")).Absolute().Top(64).Right(12).Width(min(336, max(180, b.lastRect.W-24))).MaxHeight(panelH).Padding(20).Gap(16), st)
+	if b.panel == "search" && panelH < 180 {
+		// Leave room for a complete result below the fixed header and field.
+		panel.Padding(12, 20).Gap(8)
+	}
 	floatingBoardPanel(c, panel, b.lastRect, &b.panelPopup, func(drag func(string, func()), togglePin func()) {
 		boardPanelHeader(c, st, b.panelTitle(), "", "", o.Theme.Dark, drag, b.panelPopup.pinned, togglePin, func() { b.panel = "" })
 		switch {

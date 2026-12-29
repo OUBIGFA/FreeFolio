@@ -818,7 +818,7 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 			}
 			ui.Spacer(c)
 			if len(ob.host.spaces().Spaces) > 1 {
-				ui.Row(c.Key("qa-history-scope")).Height(26).Padding(2).Gap(2).Radius(controlRadius).Background(t.Text.Alpha(0.05)).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("qa-history-scope")).Height(30).Padding(4).Gap(chrome.ChoiceGap).Radius(controlRadius).Background(t.Text.Alpha(0.05)).AlignItems(ui.Center).Children(func() {
 					for i, lbl := range []string{i18n.T("本空间"), i18n.T("全部")} {
 						active := ob.historyScope == i
 						tab := ui.Row(c.Key(i)).Height(22).Padding(0, 8).Radius(controlRadius - 1).AlignItems(ui.Center).
@@ -955,12 +955,12 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 			}
 
 			ui.Column(c.Key("item-pad")).Padding(0, 0, 8, 0).Children(func() {
-				card := ui.Row(c.Key("card")).Gap(8).Padding(8, 8, 8, 8).Radius(12).AlignItems(ui.Center)
+				card := ui.Row(c.Key("card")).Gap(8).Padding(8).Radius(panelRadius).AlignItems(ui.Center)
 				// The current conversation is an accent tint; the others are
 				// flat until the pointer is on them.
 				var bg ui.Color
 				if isCurrent {
-					bg = t.Accent.Alpha(0.08)
+					bg = navigationFill(t)
 				} else if card.Hovered() {
 					bg = hoverFill(t)
 				}

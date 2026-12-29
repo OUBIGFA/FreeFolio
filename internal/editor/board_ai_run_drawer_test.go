@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -223,61 +222,48 @@ func TestBoardAIMultiRunStatusSwitchingAndIndependentStop(t *testing.T) {
 	board := NewBoard(nil)
 	defer board.Close()
 
-	var (
-		mu      sync.Mutex
-		pending []func()
-	)
-	drain := func() {
-		for {
-			mu.Lock()
-			batch := pending
-			pending = nil
-			mu.Unlock()
-			if len(batch) == 0 {
-				return
-			}
-			for _, fn := range batch {
+	updates := make(chan func(), 64)
+	// A runner returns before the flow posts its completion to the UI.
+	// Process updates until the requested transition has actually happened.
+	drainUntil := func(ready func() bool) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for !ready() {
+			select {
+			case fn := <-updates:
 				fn()
+			case <-deadline:
+				t.Fatal("timed out waiting for the run status update")
 			}
 		}
 	}
 
-	startedA := make(chan struct{})
-	startedB := make(chan struct{})
+	var startedA, startedB bool
 	releaseB := make(chan struct{})
-	doneA := make(chan struct{})
-	doneB := make(chan struct{})
 
 	options := (&fakeAI{}).options(t)
-	options.Dispatch = func(fn func()) {
-		mu.Lock()
-		pending = append(pending, fn)
-		mu.Unlock()
-	}
+	options.Dispatch = func(fn func()) { updates <- fn }
 	options.AI.Prepare = func() (*BoardAIRunner, error) {
 		return &BoardAIRunner{
 			Text: func(ctx context.Context, job BoardAIJob) (string, error) {
 				if strings.Contains(job.Node.Instruction, "Alpha") {
 					job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "任务一思考：分析 Alpha 构图"})
 					job.OnEvent(agent.Event{Kind: agent.TextDelta, Text: "Alpha 阶段输出"})
-					close(startedA)
+					options.Dispatch(func() { startedA = true })
 					<-ctx.Done()
-					close(doneA)
 					return "", ctx.Err()
 				}
 				job.OnEvent(agent.Event{Kind: agent.ReasoningDelta, Text: "任务二思考：推演 Beta 配色"})
 				job.OnEvent(agent.Event{Kind: agent.TextDelta, Text: "Beta 阶段输出"})
-				close(startedB)
+				options.Dispatch(func() { startedB = true })
 				select {
 				case <-releaseB:
 					job.OnEvent(agent.Event{Kind: agent.StepDone, Message: agent.Message{
 						Text:      "Beta 完成结果",
 						Reasoning: "任务二思考：推演 Beta 配色",
 					}, Usage: agent.Usage{Input: 320, Output: 88}})
-					close(doneB)
 					return "Beta 完成结果", nil
 				case <-ctx.Done():
-					close(doneB)
 					return "", ctx.Err()
 				}
 			},
@@ -296,13 +282,11 @@ func TestBoardAIMultiRunStatusSwitchingAndIndependentStop(t *testing.T) {
 	})
 
 	board.RunAI([]string{nodeA}, false, true, options)
-	<-startedA
-	drain()
+	drainUntil(func() bool { return startedA })
 	board.ai.runTraces[0].markProgress(nodeA, "35%")
 
 	board.RunAI([]string{nodeB}, false, true, options)
-	<-startedB
-	drain()
+	drainUntil(func() bool { return startedB })
 	board.ai.runTraces[1].markProgress(nodeB, "70%")
 
 	tester := ui.NewTester(func(c *ui.Context) { BoardView(c, board, options) }, 960, 670)
@@ -364,10 +348,9 @@ func TestBoardAIMultiRunStatusSwitchingAndIndependentStop(t *testing.T) {
 	if err := tester.Click(fmt.Sprintf(i18n.T("停止第 %d 次运行"), 1)); err != nil {
 		t.Fatalf("stop run #1: %v", err)
 	}
-	<-doneA
-	drain()
-	if board.AIRunInProgress(1) {
-		t.Fatal("run #1 still in progress after individual stop")
+	drainUntil(func() bool { return !board.AIRunInProgress(1) })
+	if r := board.ai.runs[nodeA]; r == nil || r.status != "stopped" {
+		t.Fatalf("run #1 was not stopped: %+v", r)
 	}
 	if !board.AIRunInProgress(2) {
 		t.Fatal("stopping run #1 also stopped run #2")
@@ -375,8 +358,7 @@ func TestBoardAIMultiRunStatusSwitchingAndIndependentStop(t *testing.T) {
 
 	// Let task #2 finish, then verify both #1 and #2 remain inspectable in history.
 	close(releaseB)
-	<-doneB
-	drain()
+	drainUntil(func() bool { return !board.AIRunInProgress(2) })
 	tester.Frame()
 	if board.AIRunning() {
 		t.Fatal("expected all runs finished")

@@ -594,7 +594,7 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 				}
 
 				q := strings.ToLower(strings.TrimSpace(ob.modelPickerQuery))
-				ui.Scroll(c.Key("model-list")).Grow(1).MinHeight(0).MaxHeight(240).PaddingEnd(scrollbarGutter).Children(func() {
+				ui.Scroll(c.Key("model-list")).Grow(1).MinHeight(0).MaxHeight(240).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
 					ui.Column(c.Key("groups")).Gap(8).Children(func() {
 						shown := 0
 						for _, conn := range ob.host.preferences().AI.Connections {
@@ -616,7 +616,7 @@ func (ob *qaState) oneBotCompactModel(c *ui.Context) {
 								continue
 							}
 							shown += len(matches)
-							ui.Column(c.Key("grp-" + conn.ID)).Gap(2).Children(func() {
+							ui.Column(c.Key("grp-" + conn.ID)).Gap(chrome.ChoiceGap).Children(func() {
 								if conn.Name != "" {
 									ui.Text(c, conn.Name).FontSize(11.5).FontWeight(600).TextColor(t.TextMuted).Padding(4, 8).SingleLine()
 								}
