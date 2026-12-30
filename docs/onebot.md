@@ -1,6 +1,8 @@
 # OneBot
 
-OneBot 默认显示在文档右侧。在 OneBot 顶部打开「… → OneBot 位置」，选择「左侧」「右侧」「上」或「下」。位置立即生效并自动保存，面板尺寸、当前对话和草稿保持不变。也可以在「设置 → OneBot → OneBot 位置」中切换。OneBot 的展开或关闭状态在所有空间共用，并在重启后保留，对话和历史记录仍按当前空间分别保存。
+OneBot 默认显示在文档右侧。在 OneBot 顶部打开「… → OneBot 位置」，选择「左侧」「右侧」「上」或「下」。位置立即生效并自动保存，面板尺寸、当前对话和草稿保持不变。也可以在「设置 → OneBot → OneBot 位置」中切换。
+
+所有空间共用 OneBot 的开关状态，重启后保留。对话和历史记录按空间保存。每次进入文件浏览时，OneBot 默认关闭。在文件浏览中切换标签页会保留当前开关状态，返回空间时恢复空间的设置。
 
 OneBot 在原问答侧栏中提供对话、文档修改和方案审阅。OneBot 使用 FreeFolio 内置的 Go 引擎。文件编辑和推理选项参考 [OpenCode](../third_party/opencode/README.md)，上下文压缩和错误恢复参考 [FreeHand](../third_party/freehand/README.md)。无需安装这两个程序。
 

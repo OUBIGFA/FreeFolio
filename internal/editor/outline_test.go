@@ -84,6 +84,48 @@ func TestOutlineCollapsesAroundVisibleWideTable(t *testing.T) {
 	}
 }
 
+func TestOutlineDisclosureWithoutTextMarkers(t *testing.T) {
+	ed := New("# Parent\n\n## Child\n\n# Sibling\n")
+	tester := ui.NewTester(func(ctx *ui.Context) {
+		View(ctx, ed, Options{Width: 1400, Theme: ctx.Theme(), Outline: true, SetOutline: func(bool) {}})
+	}, 1400, 650)
+	tester.Frame()
+	button, found := tester.Find("折叠子章节")
+	if !found || tester.HasText("⌄") {
+		t.Fatalf("unexpected outline disclosure: %v", tester.Texts())
+	}
+	row, ok := tester.Find("跳到 Parent")
+	if !ok || button.X < row.X+row.W/2 || button.X+button.W > row.X+row.W-8 {
+		t.Fatalf("disclosure must sit inside the trailing edge: button=%v row=%v", button, row)
+	}
+	dir := os.Getenv("FREEFOLIO_SNAPSHOT")
+	if dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "outline-expanded.png"))
+	}
+	tester.Move(button.X+button.W/2, button.Y+button.H/2)
+	tester.Frame()
+	if dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "outline-hover.png"))
+	}
+	if err := tester.Click("折叠子章节"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if _, found := tester.Find("跳到 Child"); found || tester.HasText("›") {
+		t.Fatalf("collapsed outline: %v", tester.Texts())
+	}
+	if dir != "" {
+		saveSnapshot(t, tester, filepath.Join(dir, "outline-folded.png"))
+	}
+	if err := tester.Click("展开子章节"); err != nil {
+		t.Fatal(err)
+	}
+	tester.Frame()
+	if _, found := tester.Find("跳到 Child"); !found {
+		t.Fatal("expanding did not restore child heading")
+	}
+}
+
 func TestOutlineSelectionAndHoverKeepRowGap(t *testing.T) {
 	md := "# Title\n\n## Alpha\n\nBody.\n\n## Beta\n\nMore body.\n"
 	for _, tc := range []struct {

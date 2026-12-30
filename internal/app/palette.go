@@ -1106,7 +1106,7 @@ func (a *App) paletteView(c *ui.Context) {
 			if len(res) == 0 {
 				empty := i18n.T("没有匹配的结果")
 				switch {
-				case p.bookmarks && len(a.state.Bookmarks) == 0:
+				case p.bookmarks && len(a.bookmarks.listedBookmarks().Bookmarks) == 0:
 					empty = i18n.T("还没有书签 · 按 ") + a.bookmarks.firstKey("bookmark") + i18n.T(" 标记当前段落")
 				case p.bookmarks:
 					empty = i18n.T("没有匹配的书签")

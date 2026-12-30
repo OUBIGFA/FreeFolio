@@ -7,6 +7,73 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
+func TestFileModeSplitFocusAndRelease(t *testing.T) {
+	a, tt := newTestApp(t)
+	if !a.openSystemFile(externalFile(t, "First.md", "# First")) {
+		t.Fatal("open file")
+	}
+	first := a.doc
+	a.addSplitPane()
+	settle(tt)
+	r, ok := tt.Find("调整分屏 1 大小")
+	if !ok {
+		t.Fatal("missing divider")
+	}
+	x, y := r.X+r.W/2, r.Y+r.H/2
+	tt.Press(x, y)
+	tt.Move(x+90, y)
+	tt.Frame()
+	tt.Release(x+90, y)
+	settle(tt)
+	if a.splitResizing || a.split.dragPane != nil || a.split.panes[0].factor <= 0.5 {
+		t.Fatal("file split did not finish resizing")
+	}
+	tt.Key(ui.Ctrl|ui.Shift, ui.Key1)
+	settle(tt)
+	if a.doc != first || a.split.active != 0 {
+		t.Fatal("file split number shortcut did not focus the first pane")
+	}
+}
+
+func TestFileModeBookmarkShortcutsStayInBrowser(t *testing.T) {
+	a, tt := newTestApp(t)
+	a.bookmarks.toggleBookmarkAtCaret()
+	before := len(a.state.Bookmarks)
+	if !a.openSystemFile(externalFile(t, "First.md", "# Start\n\nReturn here")) {
+		t.Fatal("open file")
+	}
+	first := a.fileTabShown()
+	focusDocument(a, tt)
+	caretOn(a, a.doc.ed.Doc.Blocks[1].ID)
+	tt.Key(ui.Cmd, ui.KeyD)
+	if len(a.files.marks.Bookmarks) != 1 || a.doc.dirty() {
+		t.Fatal("bookmark shortcut did not mark only the loose document")
+	}
+	if !a.openSystemFile(externalFile(t, "Second.md", "# Second")) {
+		t.Fatal("open second file")
+	}
+	settle(tt)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyD)
+	settle(tt)
+	if !a.palette.bookmarks || !tt.HasText("Return here") || len(a.bookmarks.bookmarkResults("")) != 1 {
+		t.Fatal("browser bookmark list must contain only file bookmarks")
+	}
+	zoom := a.zoom.pageZoom()
+	tt.Key(ui.Cmd, ui.KeyEqual)
+	if a.zoom.pageZoom() != zoom {
+		t.Fatal("zoom shortcut passed through the bookmark list")
+	}
+	tt.Key(0, ui.KeyEnter)
+	settle(tt)
+	if a.files == nil || a.fileTabShown() != first || a.doc.ed.CaretBlock() != 1 {
+		t.Fatal("bookmark did not return to the marked paragraph")
+	}
+	a.closeFileTab(first)
+	if len(a.files.marks.Bookmarks) != 0 || len(a.state.Bookmarks) != before {
+		t.Fatal("closed tab kept a bookmark or changed a space bookmark")
+	}
+}
+
 // Going back to the spaces keeps the browser's tabs: the file-mode shortcut
 // shows them again, the tab then shown at the place it was read to and with
 // its lock, even when places are not remembered across launches; pressed in

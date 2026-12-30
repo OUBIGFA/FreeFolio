@@ -62,6 +62,13 @@ type fileSession struct {
 // one tab; a mouse wheel moves one tab a notch.
 const fileTabWheelStep = 48
 
+// A later file can reuse the same tab name, including in another folder.
+func (f *fileSession) forgetTab(rel string) {
+	delete(f.locations.ExternalFiles, rel)
+	delete(f.readOnly, rel)
+	f.marks.Forget(f.locations.ID, rel)
+}
+
 func (a *App) openLooseFile(full string) bool {
 	if a.doc != nil && a.doc.fullPath() == full && a.files != nil {
 		a.settingsOpen = false
@@ -92,8 +99,7 @@ func (a *App) openLooseFile(full string) bool {
 		// A tab whose file is gone closes with the failed attempt to show it.
 		if !slices.Contains(f.order, name) || errors.Is(err, os.ErrNotExist) && a.fileTabShown() != name {
 			f.order = slices.DeleteFunc(f.order, func(n string) bool { return n == name })
-			delete(f.locations.ExternalFiles, name)
-			delete(f.readOnly, name)
+			f.forgetTab(name)
 		}
 		a.notify("无法打开文件；%v", err)
 		return false
@@ -101,6 +107,7 @@ func (a *App) openLooseFile(full string) bool {
 	if a.files == nil {
 		a.suspendSplit()
 		a.files, a.filesAway = f, nil
+		a.qa.open, a.qa.focusInput = false, false
 	}
 	shown := a.fileTabShown()
 	if !slices.Contains(f.order, name) {
@@ -186,10 +193,9 @@ func (a *App) leaveFileMode() bool {
 		f.place, f.hasPlace = placeOf(a.doc)
 	}
 	old := a.doc
-	a.doc, a.split = f.previous, f.split
+	a.restoreSpaceFromFiles(f)
 	// Kept for the file-mode shortcut, without the space's documents it held.
 	f.previous, f.split, f.wheel = nil, nil, 0
-	a.files, a.filesAway = nil, nil
 	if len(f.order) > 0 {
 		a.filesAway = f
 	}
@@ -200,6 +206,14 @@ func (a *App) leaveFileMode() bool {
 		a.resumeLaunchSpace(a.launch.firstRun, nil)
 	}
 	return true
+}
+
+// Both returning to a space and moving a loose document into it end the
+// temporary OneBot session display without changing the space preference.
+func (a *App) restoreSpaceFromFiles(f *fileSession) {
+	a.doc, a.split = f.previous, f.split
+	a.files, a.filesAway = nil, nil
+	a.qa.open, a.qa.focusInput = a.prefs.OneBotOpen, false
 }
 
 // returnToFileMode shows again the file browser left for the spaces: its
@@ -306,8 +320,7 @@ func (a *App) closeFileTab(rel string) {
 	if shown {
 		a.noteFilePlace(a.doc)
 	}
-	delete(f.locations.ExternalFiles, rel)
-	delete(f.readOnly, rel)
+	f.forgetTab(rel)
 	f.order = slices.Delete(f.order, i, i+1)
 	if !shown {
 		return
@@ -442,8 +455,8 @@ func (a *App) saveAs(dest string) bool {
 		f.order = slices.DeleteFunc(f.order, func(name string) bool { return name == to })
 		if i := slices.Index(f.order, from); i >= 0 {
 			f.order[i] = to
-			delete(f.locations.ExternalFiles, from)
-			delete(f.readOnly, from)
+			f.marks.Renamed(f.locations.ID, from, to)
+			f.forgetTab(from)
 		} else {
 			f.order = append(f.order, to)
 		}
@@ -467,10 +480,12 @@ func (a *App) fileView(c *ui.Context) {
 	t.Font = a.fonts.interfaceFont()
 	c.SetTheme(t)
 	a.syncWatches()
-	if a.autosaveEnabled() {
-		for _, d := range a.visibleDocuments() {
+	for _, d := range a.visibleDocuments() {
+		if a.autosaveEnabled() {
 			d.autosaveWith(c, a.asyncPost())
 		}
+		a.bookmarks.syncExcerpts(d)
+		a.syncCodeFolds(d)
 	}
 	for _, n := range a.notices {
 		c.Toast(n)
@@ -514,27 +529,14 @@ func (a *App) fileView(c *ui.Context) {
 			}
 		case a.pressed(c, "split-next"):
 			a.cyclePane()
-		case a.zoom.canZoomPage(a.doc) && a.pressed(c, "zoom-in"):
-			a.zoom.stepPageZoom(1)
-		case a.zoom.canZoomPage(a.doc) && a.pressed(c, "zoom-out"):
-			a.zoom.stepPageZoom(-1)
-		case a.zoom.canZoomPage(a.doc) && a.pressed(c, "zoom-reset"):
-			a.zoom.resetPageZoom()
 		case a.pressed(c, "source"):
 			a.toggleSource()
-		case a.pressed(c, "full-width"):
-			a.toggleFullWidth()
-		case a.pressed(c, "outline"):
-			a.toggleOutline()
-		case a.pressed(c, "export-pdf"):
-			a.pdfExports.exportPDF()
-		case a.pressed(c, "ask"):
-			a.qa.toggleQA()
+		default:
+			a.readingShortcuts(c)
 		}
 	}
 	a.resized = w != a.winW
 	a.winW = w
-	a.qa.resizing = false
 	c.Root().Background(t.Background)
 	// Read-only previews have no editor drop target. The window also covers
 	// the tab bar and any area not handled by a more specific target.
@@ -552,48 +554,41 @@ func (a *App) fileView(c *ui.Context) {
 		if a.fileBar(c, f); a.files != f {
 			return
 		}
-		// The bar keeps the whole width; OneBot slides in flat beside the
-		// page, parted from it by a line, as the page lies flat under the bar.
-		drawFileContent := func(panel float32) {
-			if d := a.doc; a.split != nil || d != nil {
-				// A top-docked OneBot already draws the edge above the paper.
-				var border workspaceBorder
-				if a.qa.shown < 0.5 || a.qa.oneBotPosition() != oneBotTop {
-					border.top = paneDivider(t)
-				}
-				if a.split != nil {
-					a.splitView(c, border)
-				} else {
-					paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
-					paper.DrawOver(border.paint).Children(func() { a.documentContent(c, d, w-panel, border) })
-				}
-			} else {
-				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).Children(func() { a.fileEmpty(c) })
-			}
-		}
-		if a.qa.oneBotHorizontal() {
-			body := ui.Column(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
-			body.Children(func() {
-				opacity := a.qa.layoutOneBot(c, body, 0, true)
-				if a.qa.oneBotPosition() == oneBotTop {
-					a.qa.qaPanel(c, 0, opacity)
-					drawFileContent(0)
-				} else {
-					drawFileContent(0)
-					a.qa.qaPanel(c, 0, opacity)
-				}
-			})
-		} else {
-			body := ui.Row(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+		// The tab bar owns one uninterrupted edge across every pane, even
+		// while OneBot moves or the last file has closed.
+		body := ui.Column(c.Key("file-body")).Grow(1).MinHeight(0).AlignItems(ui.Stretch)
+		horizontal := a.qa.oneBotHorizontal()
+		if !horizontal {
+			body.Row()
 			if a.qa.oneBotPosition() == oneBotLeft {
 				body.Reverse()
 			}
-			body.Children(func() {
-				opacity := a.qa.layoutOneBot(c, body, 0, true)
-				drawFileContent(a.qa.shown)
-				a.qa.qaPanel(c, 0, opacity)
-			})
 		}
+		body.DrawOver(workspaceBorder{top: paneDivider(t)}.paint)
+		drawFileContent := func(panel float32) {
+			if a.split != nil {
+				a.splitView(c, workspaceBorder{})
+			} else if d := a.doc; d != nil {
+				paper := ui.Themed(c.Key("file-paper"), documentTheme(a.paperDark)).Grow(1).MinWidth(0).MinHeight(0).Clip()
+				paper.Children(func() { a.documentContent(c, d, w-panel, workspaceBorder{}) })
+			} else {
+				ui.Column(c.Key("file-empty-pane")).Grow(1).MinWidth(0).MinHeight(0).Children(func() { a.fileEmpty(c) })
+			}
+		}
+		body.Children(func() {
+			opacity := a.qa.layoutOneBot(c, body, 0, true)
+			if a.qa.oneBotPosition() == oneBotTop {
+				a.qa.qaPanel(c, 0, opacity)
+				drawFileContent(0)
+				return
+			}
+			panel := a.qa.shown
+			if horizontal {
+				panel = 0
+			}
+			drawFileContent(panel)
+			a.qa.qaPanel(c, 0, opacity)
+		})
 	})
 	a.paletteView(c)
 	a.unsavedPromptView(c)
@@ -946,8 +941,7 @@ func (a *App) dropMissingFileTabs(f *fileSession) (removed, skipped int) {
 			}
 			a.replaceReferences(d, nil)
 		}
-		delete(f.locations.ExternalFiles, rel)
-		delete(f.readOnly, rel)
+		f.forgetTab(rel)
 		f.order = slices.DeleteFunc(f.order, func(name string) bool { return name == rel })
 		removed++
 	}

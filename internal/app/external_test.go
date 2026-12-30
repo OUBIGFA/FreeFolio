@@ -385,6 +385,7 @@ func TestExternalRemoveSavesDirtyMarkdown(t *testing.T) {
 
 func TestExternalMoveToFolderSpaceKeepsDocument(t *testing.T) {
 	a, _ := newTestApp(t)
+	a.qa.setOneBotOpen(true)
 	dst := a.state.ActiveSpace()
 	file := externalFile(t, "External.md", "# Original")
 	if !a.openSystemFile(file) {
@@ -395,6 +396,9 @@ func TestExternalMoveToFolderSpaceKeepsDocument(t *testing.T) {
 	to := a.moveAcross(sp.ID, rel, dst.ID, "")
 	if to != "External.md" || a.doc.space != dst || len(sp.ExternalFiles) != 0 {
 		t.Fatal("failed to move edited external document")
+	}
+	if !a.qa.open {
+		t.Fatal("moving into the space failed to restore OneBot")
 	}
 	if !strings.Contains(a.doc.text(), "Edited") {
 		t.Fatal("lost edits")

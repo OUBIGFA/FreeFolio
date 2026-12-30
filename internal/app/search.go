@@ -343,8 +343,9 @@ func (a *App) refreshSearch() {
 	go func() {
 		if pending != nil {
 			prev = <-pending
-			cached := prev
-			post(func() { adopt(cached) })
+			if prev != nil {
+				post(func() { adopt(prev) })
+			}
 		} else if loadCache {
 			if cached, err := search.LoadCache(cachePath); err == nil {
 				prev = cached

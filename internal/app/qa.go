@@ -768,11 +768,10 @@ func (ob *qaState) qaScopedSpace(spaceID, docRel string, extraRels []string) *sp
 	return fs
 }
 
-// setOneBotOpen updates the shared panel state and persists it for the next
-// launch. The state is global, while conversations remain keyed by space ID.
+// The file browser keeps its panel state only until the user returns to a space.
 func (ob *qaState) setOneBotOpen(open bool) {
 	ob.open = open
-	if ob.host == nil {
+	if ob.host == nil || ob.host.fileLocations() != nil {
 		return
 	}
 	p := ob.host.preferences()

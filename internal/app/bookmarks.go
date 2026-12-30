@@ -29,6 +29,7 @@ type bookmarksHost interface {
 	reservedCombos() []editor.Combo
 	residentDocuments() []*document
 	saveState()
+	showFileTab(rel string) bool
 	spaces() *space.State
 }
 
@@ -130,7 +131,11 @@ func (bk *bookmarkFeature) marksOf(d *document) map[string]string {
 // to their bookmarks once the document is saved, so lists show what the
 // block says now.
 func (bk *bookmarkFeature) syncExcerpts(d *document) {
-	if d == nil || d.loadErr != nil || len(bk.host.spaces().Bookmarks) == 0 {
+	if d == nil || d.loadErr != nil {
+		return
+	}
+	st := bk.bookmarkState(d.space.ID)
+	if len(st.Bookmarks) == 0 {
 		return
 	}
 	mk := &d.marks
@@ -140,8 +145,8 @@ func (bk *bookmarkFeature) syncExcerpts(d *document) {
 	}
 	mk.excerptRev, mk.excerptGen = rev, bk.gen
 	changed := false
-	for i := range bk.host.spaces().Bookmarks {
-		b := &bk.host.spaces().Bookmarks[i]
+	for i := range st.Bookmarks {
+		b := &st.Bookmarks[i]
 		if b.Space != d.space.ID || b.Path != d.rel {
 			continue
 		}
@@ -210,7 +215,7 @@ func (bk *bookmarkFeature) labelBookmark(spaceID, rel, id, label string) {
 // bookmarkable is the open document when bookmarks work in it: loaded and
 // shown as rich text.
 func (bk *bookmarkFeature) bookmarkable() *document {
-	if d := bk.host.activeDocument(); d != nil && d.loadErr == nil && !d.source && !d.isPDF() && !d.isMDZ() && !d.isDatabase() {
+	if d := bk.host.activeDocument(); d != nil && d.loadErr == nil && !d.source && !d.isPDF() && !d.isMDZ() && !d.isDatabase() && !d.isWhiteboard() {
 		return d
 	}
 	return nil
@@ -284,9 +289,10 @@ func sameBookmark(x, y space.Bookmark) bool {
 
 // liveBookmark is the bookmark as the state has it now.
 func (bk *bookmarkFeature) liveBookmark(b space.Bookmark) (*space.Bookmark, bool) {
-	for i := range bk.host.spaces().Bookmarks {
-		if sameBookmark(bk.host.spaces().Bookmarks[i], b) {
-			return &bk.host.spaces().Bookmarks[i], true
+	st := bk.bookmarkState(b.Space)
+	for i := range st.Bookmarks {
+		if sameBookmark(st.Bookmarks[i], b) {
+			return &st.Bookmarks[i], true
 		}
 	}
 	return nil, false
@@ -296,7 +302,11 @@ func (bk *bookmarkFeature) liveBookmark(b space.Bookmark) (*space.Bookmark, bool
 // bookmark whose block is gone opens the document at the top.
 func (bk *bookmarkFeature) openBookmark(b space.Bookmark) {
 	if d := bk.host.activeDocument(); d == nil || d.space.ID != b.Space || d.rel != b.Path {
-		if !bk.host.openAnywhere(b.Space, b.Path) {
+		if b.Space == space.ExternalID && bk.host.fileMarks() != nil {
+			if !bk.host.showFileTab(b.Path) {
+				return
+			}
+		} else if !bk.host.openAnywhere(b.Space, b.Path) {
 			return
 		}
 	}
@@ -321,7 +331,7 @@ func (bk *bookmarkFeature) openBookmark(b space.Bookmark) {
 
 // removeBookmark takes the bookmark away, wherever its document is.
 func (bk *bookmarkFeature) removeBookmark(b space.Bookmark) {
-	st := bk.host.spaces()
+	st := bk.bookmarkState(b.Space)
 	if live, ok := bk.liveBookmark(b); ok {
 		idx := st.BookmarkIndex(live.Space, live.Path, live.Block)
 		removed := *live
@@ -348,11 +358,19 @@ func (bk *bookmarkFeature) residentDoc(spaceID, rel string) *document {
 	return nil
 }
 
+func (bk *bookmarkFeature) listedBookmarks() *space.State {
+	if st := bk.host.fileMarks(); st != nil {
+		return st
+	}
+	return bk.host.spaces()
+}
+
 // bookmarkResults are the command bar's bookmarks: the open document's in
 // the order of the page, then its lost ones, then every other document's,
 // newest first; the query filters them by title and document.
 func (bk *bookmarkFeature) bookmarkResults(q string) []action {
 	q = strings.TrimSpace(q)
+	st := bk.listedBookmarks()
 	var out []action
 	add := func(b space.Bookmark, kind, hint string, lost bool) {
 		title := b.Title()
@@ -371,7 +389,7 @@ func (bk *bookmarkFeature) bookmarkResults(q string) []action {
 	var rest []space.Bookmark
 	if d := bk.bookmarkable(); d != nil {
 		marks := bk.marksOf(d)
-		mine := bk.host.spaces().BookmarksIn(d.space.ID, d.rel)
+		mine := st.BookmarksIn(d.space.ID, d.rel)
 		for _, blk := range d.ed.Doc.Blocks {
 			if _, ok := marks[blk.ID]; !ok {
 				continue
@@ -388,7 +406,7 @@ func (bk *bookmarkFeature) bookmarkResults(q string) []action {
 			}
 		}
 	}
-	for _, b := range bk.host.spaces().Bookmarks {
+	for _, b := range st.Bookmarks {
 		if d := bk.bookmarkable(); d != nil && b.Space == d.space.ID && b.Path == d.rel {
 			continue
 		}

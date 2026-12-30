@@ -57,7 +57,7 @@ func (ob *qaState) oneBotSpaceName(sp *space.Space) string {
 }
 
 // fileQAHeadHeight is the height of OneBot's header under the file bar.
-const fileQAHeadHeight = 40
+const fileQAHeadHeight = mainBarHeight
 
 // oneBotHeadHeight keeps OneBot's header level with the toolbar beside it
 // in the spaces; under the file bar it needs no title bar room.
@@ -107,18 +107,20 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 			qaCol.Width(ob.oneBotWidth(docked)).Grow(1)
 		}
 		if flat {
-			qaCol.Background(fill).BorderColor(dividerInk(t, paneDivider(t), gripOpacity))
+			line := dividerInk(t, paneDivider(t), gripOpacity)
+			var edge workspaceBorder
 			if horizontal {
 				if top {
-					qaCol.BorderWidth(0, 0, workspaceGutter, 0)
+					edge.bottom = line
 				} else {
-					qaCol.BorderWidth(workspaceGutter, 0, 0, 0)
+					edge.top = line
 				}
 			} else if left {
-				qaCol.BorderWidth(0, workspaceGutter, 0, 0)
+				edge.right = line
 			} else {
-				qaCol.BorderWidth(0, 0, 0, workspaceGutter)
+				edge.left = line
 			}
+			qaCol.Background(fill).DrawOver(edge.paint)
 		}
 		qaCol.Children(func() {
 			s := ob.qaSession(sp.ID)

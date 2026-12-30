@@ -146,7 +146,7 @@ func (a *App) moveAcross(fromID, rel, toID, dir string) string {
 	}
 	if f := a.files; f != nil && src == f.locations {
 		delete(src.ExternalFiles, rel)
-		a.doc, a.split, a.files = f.previous, f.split, nil
+		a.restoreSpaceFromFiles(f)
 		if !a.openAnywhere(dst.ID, to) {
 			return ""
 		}

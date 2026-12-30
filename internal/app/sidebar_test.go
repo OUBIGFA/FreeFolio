@@ -239,6 +239,70 @@ func TestSpaceSwitchWhilePeeking(t *testing.T) {
 	}
 }
 
+func TestSpaceBarHoldToReorder(t *testing.T) {
+	for _, edge := range []string{"left", "right", "top", "bottom", "rail"} {
+		t.Run(edge, func(t *testing.T) {
+			app, tester := newTestApp(t)
+			if edge == "top" || edge == "bottom" {
+				app.prefs.SidebarEdge = edge
+			} else {
+				app.prefs.SidebarEdge = ""
+				app.prefs.SidebarLeft = edge == "left"
+				app.sidebarHidden = edge == "rail"
+			}
+			home := app.state.ActiveSpace()
+			work := app.state.Add("Work", t.TempDir())
+			last := app.state.Add("Studio", t.TempDir())
+			tester.SetSize(1580, 820)
+			settle(tester)
+			point := func(name string) ui.Point {
+				t.Helper()
+				box, found := tester.Find("切换到 " + name)
+				if !found {
+					t.Fatalf("missing space %s", name)
+				}
+				return ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}
+			}
+			first, end := point(home.Name), point(last.Name)
+			drag := func(from, to ui.Point, delay time.Duration) {
+				tester.Move(from.X, from.Y)
+				tester.Press(from.X, from.Y)
+				tester.Frame()
+				tester.Advance(delay)
+				tester.Frame()
+				tester.Move(to.X, to.Y)
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" && from == first && to == end && delay >= spaceHoldDelay {
+					tester.Frame()
+					savePNG(t, filepath.Join(dir, "space-drag-"+edge+".png"), tester)
+				}
+				tester.Release(to.X, to.Y)
+				settle(tester)
+			}
+			drag(first, end, 50*time.Millisecond)
+			drag(first, first, time.Second)
+			drag(first, ui.Point{X: 700, Y: 200}, time.Second)
+			if app.state.Spaces[0] != home || app.spaceForm.open {
+				t.Fatal("quick drag, hold or canceled drop changed the space")
+			}
+			drag(first, end, spaceHoldDelay)
+			if app.state.Spaces[0] != work || app.state.Spaces[2] != home || app.state.ActiveSpace() != home || app.spaceForm.open {
+				t.Fatal("dragging active space to end did not preserve selection")
+			}
+			drag(point(last.Name), point(work.Name), time.Second)
+			app.waitNavigationSave()
+			saved, err := app.store.Load()
+			if err != nil || len(saved.Spaces) != 3 || saved.Spaces[0].ID != last.ID || saved.Spaces[1].ID != work.ID || saved.ActiveSpace().ID != home.ID {
+				t.Fatalf("reordered spaces were not persisted: %v, %v", saved, err)
+			}
+			target := point(work.Name)
+			tester.ClickAt(target.X, target.Y)
+			if app.state.ActiveSpace() != work {
+				t.Fatal("short click did not switch spaces")
+			}
+		})
+	}
+}
+
 func TestSpaceBarOverflowAndKeyboard(t *testing.T) {
 	a, tt := newTestApp(t)
 	for i := 1; i < 12; i++ {

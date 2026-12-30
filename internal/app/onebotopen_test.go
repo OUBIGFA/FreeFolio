@@ -6,6 +6,55 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 )
 
+func TestFileBrowserOneBotIsTemporary(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		t.Run(map[bool]string{false: "closed", true: "open"}[open], func(t *testing.T) {
+			a, tt := newTestApp(t)
+			a.qa.setOneBotOpen(open)
+			a.savePrefs()
+			check := func(want bool) {
+				t.Helper()
+				settle(tt)
+				_, visible := tt.Find("关闭 OneBot")
+				if visible != want || a.qa.open != want || a.prefs.OneBotOpen != open {
+					t.Fatalf("visible=%v open=%v want=%v, space preference=%v want=%v", visible, a.qa.open, want, a.prefs.OneBotOpen, open)
+				}
+			}
+			if !a.openSystemFile(externalFile(t, "First.md", "# First")) {
+				t.Fatal("open first file")
+			}
+			check(false)
+			if err := tt.Click("OneBot"); err != nil {
+				t.Fatal(err)
+			}
+			check(true)
+			if !a.openSystemFile(externalFile(t, "Second.md", "# Second")) {
+				t.Fatal("open second file")
+			}
+			a.stepFileTab(-1)
+			check(true)
+			if open {
+				if err := tt.Click("关闭 OneBot"); err != nil {
+					t.Fatal(err)
+				}
+				check(false)
+			}
+			persisted, err := a.prefStore.Load()
+			if err != nil || persisted.OneBotOpen != open {
+				t.Fatalf("file browser changed the saved preference: %v, %v", persisted, err)
+			}
+			if !a.leaveFileMode() {
+				t.Fatal("leave file mode")
+			}
+			check(open)
+			if !a.returnToFileMode() {
+				t.Fatal("return to file mode")
+			}
+			check(false)
+		})
+	}
+}
+
 func TestOneBotOpenStateIsSharedAcrossSpaces(t *testing.T) {
 	a, _ := newTestApp(t)
 	first := a.state.ActiveSpace()

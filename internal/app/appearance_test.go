@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -242,6 +244,19 @@ func TestAppearancePreviewFollowsOpenOneBot(t *testing.T) {
 	}
 }
 
+func TestAppearancePreviewUsesSpaceOneBotInFileMode(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.qa.setOneBotOpen(true)
+	if !a.openSystemFile(externalFile(t, "Outside.md", "# Outside")) {
+		t.Fatal("open file")
+	}
+	tt := ui.NewTester(a.appearancePreview, 680, 350)
+	settle(tt)
+	if a.qa.open || !tt.HasText("OneBot") {
+		t.Fatal("preview did not retain the space layout")
+	}
+}
+
 func TestAppearancePreviewFollowsTopAndBottomOneBot(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.prefs.SidebarLeft = true
@@ -428,6 +443,68 @@ func TestWorkspaceDividerContinuity(t *testing.T) {
 					if got := img.RGBAAt(col, footer+i); got != line {
 						t.Fatalf("footer at (%d,%d)=%v, want one continuous stroke %v", col, footer+i, got, line)
 					}
+				}
+			}
+		})
+	}
+}
+
+func TestFileBrowserToolbarDivider(t *testing.T) {
+	for _, tc := range []struct {
+		mode, position string
+		dark           bool
+		scale          float32
+	}{
+		{"paper", "right", false, 1},
+		{"split", "left", true, 1.25},
+		{"paper", "top", false, 1.5},
+		{"split", "bottom", true, 1},
+		{"empty", "", false, 1.25},
+		{"empty", "right", true, 1.5},
+	} {
+		t.Run(tc.mode+"-"+tc.position, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			if !a.openSystemFile(externalFile(t, "Outside.md", "# Outside")) {
+				t.Fatal("open file")
+			}
+			switch tc.mode {
+			case "split":
+				a.addSplitPane()
+			case "empty":
+				a.prefs.Files.KeepOpen = true
+				a.closeFileTab(a.fileTabShown())
+			}
+			a.prefs.OneBotPosition, a.qa.open = tc.position, tc.position != ""
+			bar := windowsTitleBar
+			if tc.mode == "split" {
+				bar = ui.TitleBar{Height: 46, Left: 78}
+			}
+			tt.SetTitleBar(bar)
+			tt.SetSize(1420, 800)
+			tt.SetDark(tc.dark)
+			tt.SetScale(tc.scale)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			settle(tt)
+			img := tt.Image()
+			px := func(dip float32) int { return int(math.Round(float64(dip * tc.scale))) }
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, "file-toolbar-"+tc.mode+"-"+tc.position+".png"), tt)
+			}
+			top, width := px(max(bar.Height, fileBarHeight)), px(workspaceGutter)
+			want := color.RGBA{0xe5, 0xe5, 0xea, 0xff}
+			if tc.dark {
+				want = color.RGBA{0x06, 0x06, 0x07, 0xff}
+			}
+			for y := top; y < top+width; y++ {
+				for x := 0; x < img.Bounds().Dx(); x++ {
+					if got := img.RGBAAt(x, y); got != want {
+						t.Fatalf("toolbar divider at (%d,%d)=%v want %v", x, y, got, want)
+					}
+				}
+			}
+			for _, x := range []int{px(24), img.Bounds().Dx() - px(24)} {
+				if img.RGBAAt(x, top-1) == want || img.RGBAAt(x, top+width) == want {
+					t.Fatalf("toolbar divider wider than %d pixels at x=%d", width, x)
 				}
 			}
 		})

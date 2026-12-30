@@ -897,7 +897,12 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	position := oneBotClosed
-	if a.qa.open {
+	// This preview always depicts a space, even when opened from a file.
+	open := a.qa.open
+	if a.files != nil {
+		open = a.prefs.OneBotOpen
+	}
+	if open {
 		position = a.qa.oneBotPosition()
 	}
 	pageBorder, chatBorder := workspaceBorders(t, position, horizontal && !bottomBar, 0)
@@ -945,7 +950,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	previewMain := func() {
-		brandInLeftOneBot := a.qa.open && !a.qa.oneBotHorizontal() && a.qa.oneBotPosition() == oneBotLeft && (bottomBar || (!horizontal && !a.prefs.SidebarLeft))
+		brandInLeftOneBot := position == oneBotLeft && (bottomBar || (!horizontal && !a.prefs.SidebarLeft))
 		previewPage := func() {
 			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 				if !horizontal || bottomBar {
@@ -990,11 +995,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 		if a.qa.oneBotHorizontal() {
 			body := ui.Column(c.Key("preview-main")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch).Gap(0)
 			body.Children(func() {
-				if a.qa.oneBotPosition() == oneBotTop && a.qa.open {
+				if position == oneBotTop {
 					previewOneBot(true)
 				}
 				previewPage()
-				if a.qa.oneBotPosition() == oneBotBottom && a.qa.open {
+				if position == oneBotBottom {
 					previewOneBot(true)
 				}
 			})
@@ -1006,7 +1011,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 		}
 		body.Children(func() {
 			previewPage()
-			if !a.qa.open {
+			if !open {
 				return
 			}
 			previewOneBot(false)

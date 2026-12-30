@@ -86,6 +86,7 @@ func (a *App) View(c *ui.Context) {
 	if a.win != nil {
 		a.remote.releasePixels(c.Now())
 	}
+	a.splitResizing, a.qa.resizing = false, false
 	if a.files != nil {
 		a.fileView(c)
 		return
@@ -96,8 +97,6 @@ func (a *App) View(c *ui.Context) {
 	if winW > 0 {
 		a.narrowTick(winW)
 	}
-	a.splitResizing = false
-	a.qa.resizing = false
 	a.carried, a.carrying = a.carrying, nil
 	if a.carrying == nil && a.carried == nil && a.picksSpace != "" {
 		if sp := a.state.ActiveSpace(); sp == nil || a.picksSpace != sp.ID {
@@ -590,6 +589,21 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.returnToFileMode()
 	case a.pressed(c, "mindmap"):
 		a.toggleActiveDocumentMap()
+	case a.pressed(c, "history"):
+		a.versions.show()
+	default:
+		a.readingShortcuts(c)
+	}
+	for i, k := range spaceKeys {
+		if c.Shortcut(ui.Cmd, k) || c.Shortcut(ui.Ctrl, k) {
+			a.switchSpaceAt(i)
+		}
+	}
+}
+
+// The same reading and pane shortcuts apply to spaces and loose files.
+func (a *App) readingShortcuts(c *ui.Context) {
+	switch {
 	case a.pressed(c, "outline"):
 		a.toggleOutline()
 	case a.pressed(c, "full-width"):
@@ -608,19 +622,14 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.bookmarks.stepBookmark(-1)
 	case a.pressed(c, "next-bookmark"):
 		a.bookmarks.stepBookmark(1)
-	case a.pressed(c, "history"):
-		a.versions.show()
 	case a.pressed(c, "ask"):
 		a.qa.toggleQA()
 	case a.pressed(c, "export-pdf"):
 		a.pdfExports.exportPDF()
 	}
-	for i, k := range spaceKeys {
-		if i < splitLimit && c.Shortcut(ui.Ctrl|ui.Shift, k) {
+	for i, k := range spaceKeys[:splitLimit] {
+		if c.Shortcut(ui.Ctrl|ui.Shift, k) {
 			a.focusPane(i, true)
-		}
-		if c.Shortcut(ui.Cmd, k) || c.Shortcut(ui.Ctrl, k) {
-			a.switchSpaceAt(i)
 		}
 	}
 }

@@ -1809,6 +1809,61 @@ func (a *App) spaceEditMenu(m *ui.Menu, sp *space.Space) {
 	attachments.Disabled(sp.IsExternal())
 }
 
+// Only a held space icon starts a reorder. File and folder drops on the
+// same buttons use dragged and keep their own spring-loading behavior.
+type spaceIconMove struct{ id string }
+
+const spaceHoldDelay = 400 * time.Millisecond
+
+func (a *App) spaceIconClicked(c *ui.Context, b ui.Element, id string, vertical bool) bool {
+	deadline := ui.Local(b, "reorder", func() time.Time { return time.Time{} })
+	down := b.Pressed()
+	if down && deadline.IsZero() {
+		*deadline = c.Now().Add(spaceHoldDelay)
+	}
+	held := !deadline.IsZero() && !c.Now().Before(*deadline)
+	// MyGo captures the source on press and reads its value on movement.
+	b.Drag(nil)
+	if !down {
+		*deadline = time.Time{}
+	} else if held {
+		b.Drag(spaceIconMove{id}).Cursor(ui.CursorGrabbing)
+	} else {
+		c.After(deadline.Sub(c.Now()))
+	}
+	t := c.Theme()
+	if held && down || b.Dragging() {
+		b.DrawOver(func(p *ui.Painter, r ui.Rect) { p.Stroke(r, t.Accent, 8, 1) })
+	}
+	if from, over := ui.DragOver[spaceIconMove](b); over && from.id != id {
+		after := a.spaceIndex(from.id) < a.spaceIndex(id)
+		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if vertical {
+				if after {
+					r.Y += r.H - 2
+				}
+				r.H = 2
+			} else {
+				if after {
+					r.X += r.W - 2
+				}
+				r.W = 2
+			}
+			p.Fill(r, t.Accent, 1)
+		})
+	}
+	if from, dropped := ui.Drop[spaceIconMove](b); dropped && from.id != id {
+		// Finish enumerating the old order before changing the slice.
+		c.Post(func() {
+			if to := a.spaceIndex(id); to >= 0 && a.state.Move(from.id, to) == nil {
+				a.saveNavigationState()
+				ui.Refresh()
+			}
+		})
+	}
+	return b.Clicked() && !held
+}
+
 type spaceBarMode uint8
 
 const (
@@ -2026,7 +2081,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 							a.removeSpace(s.ID)
 						}
 					})
-					if b.Clicked() {
+					if a.spaceIconClicked(c, b, s.ID, false) {
 						if on {
 							if a.spaceForm.open && a.spaceForm.id == s.ID && a.spaceForm.edit == "icon" {
 								a.cancelSpaceForm()
@@ -2167,7 +2222,7 @@ func (a *App) spaceRailBar(c *ui.Context) {
 							a.removeSpace(s.ID)
 						}
 					})
-					if b.Clicked() && !on {
+					if a.spaceIconClicked(c, b, s.ID, true) && !on {
 						a.switchSpace(s.ID)
 					}
 				}

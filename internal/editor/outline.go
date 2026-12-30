@@ -647,25 +647,6 @@ func (e *Editor) outlineList(c *ui.Context) {
 				}
 				row.Children(func() {
 					ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
-						if idx+1 < len(e.outline) && e.outline[idx+1].level > item.level {
-							mark, tip := "⌄", i18n.T("折叠子章节")
-							if s.folded[item.id] {
-								mark, tip = "›", i18n.T("展开子章节")
-							}
-							toggle := ui.ButtonBase(c.Key("fold:" + item.id)).Width(22).Height(s.rowHeight).KeepFocus().Label(tip)
-							toggle.Children(func() { ui.Text(c, mark).TextColor(t.TextMuted) })
-							if toggle.Clicked() {
-								if s.folded == nil {
-									s.folded = map[string]bool{}
-								}
-								if s.folded[item.id] {
-									delete(s.folded, item.id)
-								} else {
-									s.folded[item.id] = true
-								}
-								c.After(0)
-							}
-						}
 						if om := e.outlineMathRow(item, weight); om != nil {
 							ui.Box(c.Key("outline-math:" + item.id)).Height(s.rowHeight).MinWidth(0).Shrink(1).Grow(1).
 								Draw(func(p *ui.Painter, r ui.Rect) { e.paintOutlineMath(p, r, om, color, weight, t) })
@@ -673,6 +654,29 @@ func (e *Editor) outlineList(c *ui.Context) {
 							ui.Text(c, e.outlineHeadingLabel(item)).FontSize(14).FontWeight(weight).TextColor(color).SingleLine().MinWidth(0).Shrink(1)
 						}
 					})
+					// Keep all heading labels aligned by depth, with disclosure at the end.
+					if idx+1 < len(e.outline) && e.outline[idx+1].level > item.level {
+						folded := s.folded[item.id]
+						icon, tip := iconChevron, i18n.T("折叠子章节")
+						if folded {
+							icon, tip = iconChevronRight, i18n.T("展开子章节")
+						}
+						toggle := ui.ButtonBase(c.Key("fold:" + item.id)).Width(22).Shrink(0).Height(s.rowHeight).Center().KeepFocus().Label(tip)
+						if folded || row.Hovered() || toggle.Hovered() || toggle.FocusVisible() || row.FocusVisible() {
+							toggle.Children(func() { ui.Icon(c, icon).FontSize(14).TextColor(t.TextMuted) })
+						}
+						if toggle.Clicked() {
+							if s.folded == nil {
+								s.folded = map[string]bool{}
+							}
+							if folded {
+								delete(s.folded, item.id)
+							} else {
+								s.folded[item.id] = true
+							}
+							c.After(0)
+						}
+					}
 				})
 				if row.Clicked() {
 					e.jumpTo(c, item.id, item.y)

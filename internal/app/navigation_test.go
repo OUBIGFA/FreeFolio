@@ -489,6 +489,12 @@ func TestNavigationListStartupKeepsCompleteRows(t *testing.T) {
 					a.syncTree()
 					a.search.async, a.launch.deferSearch = true, false
 					a.runAsync = func(fn func()) { indexes <- fn }
+					if treeFirst && !cached && a.search.pending == nil {
+						// A cache miss may arrive after the first frame's deadline.
+						miss := make(chan *search.Index, 1)
+						miss <- nil
+						a.search.pending = miss
+					}
 					a.refreshSearch()
 					await := func(results <-chan func()) func() {
 						t.Helper()
