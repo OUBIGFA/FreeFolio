@@ -80,7 +80,7 @@ func TestResourceUpdateSources(t *testing.T) {
 			calls++
 			response = fmt.Sprintf(`{"sha":%q,"siblings":[{"rfilename":"part.onnx","lfs":{"size":4,"sha256":%q}},{"rfilename":"second.onnx","lfs":{"size":4,"sha256":%q}}]}`, revision, digest, digest)
 		case "api.github.com":
-			response = fmt.Sprintf(`{"tag_name":"v1.4.0","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
+			response = fmt.Sprintf(`{"tag_name":"v1.4.1","prerelease":%t,"assets":[{"name":"bob-linux-x86_64","size":4,"digest":"sha256:%s"}]}`, prerelease, digest)
 		case "pypi.org":
 			response = fmt.Sprintf(`{"info":{"version":"1.32.0"},"urls":[{"filename":"onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","url":"https://files.pythonhosted.org/packages/onnxruntime-1.32.0-cp311-cp311-win_amd64.whl","size":4,"digests":{"sha256":%q}}]}`, digest)
 		default:
@@ -113,12 +113,12 @@ func TestResourceUpdateSources(t *testing.T) {
 	// A legacy Bob version recorded in versions upgrades to the current pinned baseline even if GitHub is unreachable.
 	legacyRoot := t.TempDir()
 	legacyBytes := []byte("legacy-bob")
-	legacyFile := PackFile{RelPath: "bob-0.1.10-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v0.1.10/bob-linux-x86_64", SHA: shaHex(legacyBytes), Size: int64(len(legacyBytes))}
+	legacyFile := PackFile{RelPath: "bob-1.3.3-linux-x86_64", URL: "https://github.com/Bndrwe/bob/releases/download/v1.3.3/bob-linux-x86_64", SHA: shaHex(legacyBytes), Size: int64(len(legacyBytes))}
 	if err := os.WriteFile(filepath.Join(legacyRoot, legacyFile.RelPath), legacyBytes, 0600); err != nil {
 		t.Fatal(err)
 	}
 	resourceVersions.Store(filepath.Clean(legacyRoot), versionTable{
-		bob.packFile().versionKey(): {PackFile: legacyFile, Version: "0.1.10"},
+		bob.packFile().versionKey(): {PackFile: legacyFile, Version: "1.3.3"},
 	})
 	defer resourceVersions.Delete(filepath.Clean(legacyRoot))
 	offline := updateSource{client: &http.Client{Transport: resourceTransport(func(*http.Request) (*http.Response, error) {

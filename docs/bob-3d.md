@@ -11,7 +11,7 @@
 
 ## 使用步骤
 
-1. 打开「设置 → 可选资源 → 本地模型」，下载 **Bob**（约 1.3 MB）。已有旧版时，点击「检查更新」，再点击 Bob 旁的「更新到」按钮
+1. 打开「设置 → 可选资源 → 本地模型」，下载 **Bob**（约 1.2 MB）。已有旧版时，点击「检查更新」，再点击 Bob 旁的「更新到」按钮
 2. 在白板 AI 侧栏的「3D」分组添加「Bob 3D 建模」，或使用模板「Bob 建模并重拓扑」
 3. 在「模型」中选择本地或供应商的对话模型。新节点默认沿用上次 3D 建模使用的供应商模型
 4. 输入建模说明，或连接上游文字、笔记、参考图与参考 3D 模型。已有 `.pipe` 脚本可在「全部设置」中查看、编辑或导入
@@ -28,7 +28,7 @@
 
 ## 缩短等待时间
 
-[官方基准](https://github.com/Bndrwe/bob/tree/v1.3.3#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
+[官方基准](https://github.com/Bndrwe/bob/tree/v1.4#benchmarks)计时到保存 GLB。供应商生成脚本、视觉自检和 CPU 路径追踪都会增加耗时。Windows 首次调用还需等待 WSL 或 Docker 启动。
 
 - 只要 3D 文件时，选择「仅模型」并关闭「视觉自检预览」
 - 旧节点沿用原来的渲染与自检设置。点击「恢复默认参数」可切换到新默认值，保留脚本和检查摘要
@@ -76,8 +76,8 @@ FreeFolio 使用 Bob 官方的静态 Linux x86-64 程序（`bob-linux-x86_64`）
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `bob-1.3.3-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,249,792 字节 | `4dddf1efefe726e28ce609f941261d51837717cc09961dfd063032f098e5d7d0` |
+| `bob-1.4-linux-x86_64`（源自 `bob-linux-x86_64`） | 1,232,658 字节 | `2a3dd9dfe9662a1d1102e6c570ca616c8ec1fc40fb0a387c3bdc3e0955964b2f` |
 
 Bob 采用 MIT 许可，FreeFolio 不修改、不随安装包分发该二进制，来源与许可见 [third_party/bob](../third_party/bob/README.md)。
 
-初始下载使用 [1.3.3](https://github.com/Bndrwe/bob/releases/tag/v1.3.3)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。
+初始下载使用 [1.4](https://github.com/Bndrwe/bob/releases/tag/v1.4)。后续更新只选正式版的同平台文件，并按 GitHub 返回的文件大小和 SHA-256 校验。

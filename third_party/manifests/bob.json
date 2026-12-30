@@ -2,16 +2,16 @@
   "program": "Bob",
   "license": "MIT",
   "source": "https://github.com/Bndrwe/bob",
-  "release": "1.3.3",
-  "revision": "1eb7333bbe6519fb262b0d6adef35cf2fdd2a074",
+  "release": "1.4",
+  "revision": "59e8bde13b324a676246b1bc1ca6f25852b2ec04",
   "bundled": false,
   "files": [
     {
       "platform": "linux/amd64,windows/amd64(wsl|docker),darwin/amd64(docker),darwin/arm64(docker-qemu)",
-      "url": "https://github.com/Bndrwe/bob/releases/download/v1.3.3/bob-linux-x86_64",
-      "bytes": 1249792,
-      "sha256": "4dddf1efefe726e28ce609f941261d51837717cc09961dfd063032f098e5d7d0"
+      "url": "https://github.com/Bndrwe/bob/releases/download/v1.4/bob-linux-x86_64",
+      "bytes": 1232658,
+      "sha256": "2a3dd9dfe9662a1d1102e6c570ca616c8ec1fc40fb0a387c3bdc3e0955964b2f"
     }
   ],
-  "reviewed": "2026-12-28"
+  "reviewed": "2026-12-30"
 }
