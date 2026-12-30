@@ -47,7 +47,7 @@
       ],
       "name": "MDZip Document",
       "mimeType": "application/vnd.mdzip",
-      "role": "Viewer"
+      "role": "Editor"
     }
   ],
   "macos": {
