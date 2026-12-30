@@ -359,24 +359,33 @@ func qaRoundButton(c *ui.Context, key string, icon *ui.SVG, label string, disabl
 
 func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 	t := c.Theme()
-	ui.Column(c.Key("qa-empty")).Role(ui.RoleGroup).Label(i18n.T("新对话")).WidthPercent(100).MaxWidth(320).Gap(20).Padding(12, 4).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).Gap(8).AlignItems(ui.Center).Children(func() {
+	err := ob.qaReady()
+	gap := float32(48)
+	if err != nil {
+		gap = 16
+	}
+	ui.Column(c.Key("qa-empty")).Role(ui.RoleGroup).Label(i18n.T("新对话")).WidthPercent(100).MaxWidth(320).Gap(gap).Padding(12, 4).AlignItems(ui.Center).Children(func() {
+		ui.Column(c.Key("qa-empty-head")).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
 			title := fmt.Sprintf(i18n.T("向「%s」提问"), name)
 			if ob.host.fileLocations() != nil {
 				title = i18n.T("向打开的文件提问")
 			}
 			ui.Text(c, title).FontSize(16).FontWeight(600).TextAlign(ui.Center)
-		})
-		if err := ob.qaReady(); err != nil {
-			ui.Column(c.Key("qa-unset-card")).WidthPercent(100).Gap(12).Padding(4, 12).AlignItems(ui.Center).Children(func() {
+			if err == nil {
+				ui.Text(c, i18n.T("提问时，读到的文档片段会发送给你设置的模型服务")).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
+			} else {
 				ui.Text(c, err.Error()).FontSize(12.5).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
+			}
+		})
+		if err != nil {
+			ui.Column(c.Key("qa-unset-card")).WidthPercent(100).Gap(12).Padding(4, 12).AlignItems(ui.Center).Children(func() {
 				if chrome.PrimaryButton(c.Key("qa-setup"), i18n.T("设置模型")).Clicked() {
 					ob.host.openSettings(tabAI)
 				}
 			})
 			return
 		}
-		ui.Column(c).Gap(4).AlignItems(ui.Stretch).WidthPercent(100).Children(func() {
+		ui.Column(c.Key("qa-examples")).Gap(4).AlignItems(ui.Stretch).WidthPercent(100).Children(func() {
 			examples := qaExamples
 			if ob.host.fileLocations() != nil || ob.activeScopeDoc(ob.qaActiveSpace()) != "" {
 				examples = fileQAExamples
@@ -401,7 +410,6 @@ func (ob *qaState) qaEmpty(c *ui.Context, name string) {
 				}
 			}
 		})
-		ui.Text(c, i18n.T("提问时，读到的文档片段会发送给你设置的模型服务")).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).TextAlign(ui.Center)
 	})
 }
 

@@ -428,3 +428,226 @@ func TestOneBotConversationFollowsResizeAtOnce(t *testing.T) {
 		t.Fatalf("panel slid after the window resized: shown %v want %v", a.qa.shown, want)
 	}
 }
+
+func TestOneBotEmptyHeaderBindsNoticeAbovePresets(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		fileMode  bool
+		title     string
+		firstItem string
+	}{
+		{name: "space", title: "向「Personal」提问", firstItem: qaExamples[0]},
+		{name: "files", fileMode: true, title: "向打开的文件提问", firstItem: fileQAExamples[0]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			if tc.fileMode {
+				if !a.openSystemFile(externalFile(t, "Outside.md", "# Outside")) {
+					t.Fatal("open file")
+				}
+			} else {
+				a.showSpaceHome()
+			}
+			a.qa.toggleQA()
+			settle(tt)
+
+			title, ok := tt.Find(tc.title)
+			if !ok {
+				t.Fatalf("missing title %q: %v", tc.title, tt.Texts())
+			}
+			notice, ok := tt.Find("提问时，读到的文档片段会发送给你设置的模型服务")
+			if !ok {
+				t.Fatal("missing privacy notice")
+			}
+			preset, ok := tt.Find(tc.firstItem)
+			if !ok {
+				t.Fatalf("missing preset %q", tc.firstItem)
+			}
+			titleToNotice := notice.Y - (title.Y + title.H)
+			noticeToPreset := preset.Y - (notice.Y + notice.H)
+			if titleToNotice < 4 || titleToNotice > 16 {
+				t.Fatalf("notice is not tightly bound under title: gap=%.1f title=%+v notice=%+v", titleToNotice, title, notice)
+			}
+			if noticeToPreset < 40 || noticeToPreset < titleToNotice*3 {
+				t.Fatalf("header group is not well separated from presets: titleToNotice=%.1f noticeToPreset=%.1f notice=%+v preset=%+v", titleToNotice, noticeToPreset, notice, preset)
+			}
+		})
+	}
+}
+
+func TestOneBotComposerTopDragResizePersistsAndResets(t *testing.T) {
+	a, tt := newTestApp(t)
+	setupOneBot(a, "key")
+	tt.SetSize(1280, 850)
+	a.qa.open = true
+	settle(tt)
+
+	grip, ok := tt.AccessByRole(ui.RoleSplitter, "调整输入框高度")
+	if !ok {
+		t.Fatal("missing composer top resize grip")
+	}
+	fieldBefore, ok := tt.Find("问题")
+	if !ok {
+		t.Fatal("missing composer input field")
+	}
+	gx, gy := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	if grip.Bounds.Y+grip.Bounds.H > fieldBefore.Y {
+		t.Fatalf("composer grip overlaps input field: grip=%+v field=%+v", grip.Bounds, fieldBefore)
+	}
+
+	// Hover switches to vertical resize cursor and highlights the top edge.
+	restPixel := tt.Image().RGBAAt(int(gx), int(grip.Bounds.Y+grip.Bounds.H/2))
+	tt.Move(gx, gy)
+	tt.Frame()
+	tt.Advance(resizeGripFade)
+	tt.Frame()
+	if tt.Cursor() != ui.CursorResizeNS {
+		t.Fatalf("cursor on composer top edge: %v", tt.Cursor())
+	}
+	if hoverPixel := tt.Image().RGBAAt(int(gx), int(grip.Bounds.Y+grip.Bounds.H/2)); hoverPixel == restPixel {
+		t.Fatalf("hovering composer top edge did not highlight the grip: %v", hoverPixel)
+	}
+
+	// A plain click without dragging keeps automatic sizing untouched.
+	tt.Press(gx, gy)
+	tt.Frame()
+	tt.Release(gx, gy)
+	settle(tt)
+	if a.prefs.OneBotComposerHeight != 0 {
+		t.Fatalf("plain click locked composer height to %v", a.prefs.OneBotComposerHeight)
+	}
+
+	// Drag upward by 120 DIP: field grows immediately on the drag frame and persists on release.
+	const dragDelta = float32(120)
+	tt.Press(gx, gy)
+	tt.Move(gx, gy-dragDelta)
+	tt.Frame()
+	during, ok := tt.Find("问题")
+	if !ok || abs32((during.H-fieldBefore.H)-dragDelta) > 2 {
+		t.Fatalf("composer did not follow upward drag in the same frame: before=%v during=%v", fieldBefore.H, during.H)
+	}
+	tt.Release(gx, gy-dragDelta)
+	settle(tt)
+	wantH := fieldBefore.H + dragDelta
+	if abs32(a.prefs.OneBotComposerHeight-wantH) > 2 {
+		t.Fatalf("saved pref height=%v want ~%v", a.prefs.OneBotComposerHeight, wantH)
+	}
+	saved, err := a.prefStore.Load()
+	if err != nil || abs32(saved.OneBotComposerHeight-a.prefs.OneBotComposerHeight) > 0.01 {
+		t.Fatalf("prefs.json did not persist OneBotComposerHeight: saved=%+v err=%v", saved, err)
+	}
+
+	// Drag downward by 60 DIP: field shrinks immediately and persists the smaller height.
+	grip, _ = tt.AccessByRole(ui.RoleSplitter, "调整输入框高度")
+	gx, gy = grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	beforeDown := a.prefs.OneBotComposerHeight
+	tt.Press(gx, gy)
+	tt.Move(gx, gy+60)
+	tt.Frame()
+	duringDown, _ := tt.Find("问题")
+	if abs32(duringDown.H-(beforeDown-60)) > 2 {
+		t.Fatalf("composer did not follow downward drag: before=%v during=%v", beforeDown, duringDown.H)
+	}
+	tt.Release(gx, gy+60)
+	settle(tt)
+	if abs32(a.prefs.OneBotComposerHeight-(beforeDown-60)) > 2 {
+		t.Fatalf("downward drag did not persist: %v want ~%v", a.prefs.OneBotComposerHeight, beforeDown-60)
+	}
+
+	// Drag back up so the subsequent shrink-clamp test exercises clamping.
+	grip, _ = tt.AccessByRole(ui.RoleSplitter, "调整输入框高度")
+	gx, gy = grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	tt.Press(gx, gy)
+	tt.Move(gx, gy-80)
+	tt.Frame()
+	tt.Release(gx, gy-80)
+	settle(tt)
+
+	// A fresh app instance loaded from the same config remembers the height.
+	reopened, err := New(a.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reopened.waitNavigationSave)
+	t.Cleanup(reopened.waitPrefsSave)
+	reopened.tour = tour{}
+	reopened.qa.open = true
+	rtt := ui.NewTester(reopened.View, 1280, 850)
+	settle(rtt)
+	restored, ok := rtt.Find("问题")
+	if !ok || abs32(restored.H-a.prefs.OneBotComposerHeight) > 1 {
+		t.Fatalf("reopened app did not restore composer height: got %v want %v", restored.H, a.prefs.OneBotComposerHeight)
+	}
+
+	// Shrinking the window clamps the rendered height without overwriting the saved preference.
+	savedBeforeShrink := a.prefs.OneBotComposerHeight
+	tt.SetSize(1280, 360)
+	settle(tt)
+	clamped, ok := tt.Find("问题")
+	send, sendOK := tt.Find("发送 (Enter)")
+	if !ok || !sendOK || clamped.H >= savedBeforeShrink || send.Y+send.H > 360 {
+		t.Fatalf("small window did not clamp composer cleanly: clamped=%+v send=%+v saved=%v", clamped, send, savedBeforeShrink)
+	}
+	if a.prefs.OneBotComposerHeight != savedBeforeShrink {
+		t.Fatalf("window shrink overwrote saved preference: %v -> %v", savedBeforeShrink, a.prefs.OneBotComposerHeight)
+	}
+	tt.SetSize(1280, 850)
+	settle(tt)
+	restoredAfterGrow, _ := tt.Find("问题")
+	if abs32(restoredAfterGrow.H-savedBeforeShrink) > 1 {
+		t.Fatalf("restoring window size did not restore composer height: %v want %v", restoredAfterGrow.H, savedBeforeShrink)
+	}
+
+	// Keyboard Up/Down fine-tunes and persists; Enter resets to automatic height.
+	grip, _ = tt.AccessByRole(ui.RoleSplitter, "调整输入框高度")
+	tt.ClickAt(grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2)
+	tt.Frame()
+	beforeKey := a.prefs.OneBotComposerHeight
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if abs32(a.prefs.OneBotComposerHeight-(beforeKey+oneBotComposerKeyStep)) > 0.5 {
+		t.Fatalf("KeyUp did not step height: %v -> %v", beforeKey, a.prefs.OneBotComposerHeight)
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if abs32(a.prefs.OneBotComposerHeight-beforeKey) > 0.5 {
+		t.Fatalf("KeyDown did not step height back: %v -> %v", beforeKey, a.prefs.OneBotComposerHeight)
+	}
+
+	// Double-click resets to automatic 1-to-6-line sizing and persists zero.
+	grip, _ = tt.AccessByRole(ui.RoleSplitter, "调整输入框高度")
+	dx, dy := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
+	for range 2 {
+		tt.Press(dx, dy)
+		tt.Frame()
+		tt.Release(dx, dy)
+		tt.Frame()
+	}
+	settle(tt)
+	if a.prefs.OneBotComposerHeight != 0 {
+		t.Fatalf("double-click did not reset OneBotComposerHeight: %v", a.prefs.OneBotComposerHeight)
+	}
+	resetField, _ := tt.Find("问题")
+	if abs32(resetField.H-fieldBefore.H) > 1 {
+		t.Fatalf("reset composer did not return to default height: got %v want %v", resetField.H, fieldBefore.H)
+	}
+	saved, err = a.prefStore.Load()
+	if err != nil || saved.OneBotComposerHeight != 0 {
+		t.Fatalf("reset was not persisted: %+v err=%v", saved, err)
+	}
+
+	// Horizontal OneBot (bottom docked) clamps cleanly too.
+	a.prefs.OneBotPosition = "bottom"
+	a.prefs.OneBotWidth = 260
+	a.prefs.OneBotComposerHeight = 400
+	settle(tt)
+	hField, ok := tt.Find("问题")
+	hSend, sendOK := tt.Find("发送 (Enter)")
+	if !ok || !sendOK || hField.H > 80 || hSend.Y+hSend.H > 850 {
+		t.Fatalf("horizontal OneBot composer overflowed: field=%+v send=%+v", hField, hSend)
+	}
+	if a.prefs.OneBotComposerHeight != 400 {
+		t.Fatalf("horizontal OneBot overwrote saved preference: %v", a.prefs.OneBotComposerHeight)
+	}
+}

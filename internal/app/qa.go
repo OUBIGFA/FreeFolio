@@ -196,10 +196,14 @@ type qaState struct {
 	editingText   string
 	focusEditTurn bool
 	// shown is the panel's width as last drawn, sliding open or closed.
-	shown     float32
-	resizing  bool
-	dragging  bool
-	dragWidth float32
+	shown             float32
+	resizing          bool
+	dragging          bool
+	dragWidth         float32
+	composerDragging  bool
+	composerDragMoved bool
+	composerDragH     float32
+	composerLastH     float32
 
 	secrets secretStore
 	// keys are the connection's API keys read from the store, keyRead once

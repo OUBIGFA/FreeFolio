@@ -51,13 +51,33 @@ func TestOneBotSizesMigrateAndPersist(t *testing.T) {
 		t.Fatalf("migration %+v %v", p, err)
 	}
 	p.OneBotWidth = 560
+	p.OneBotComposerHeight = 144
 	p.OneBotModelListWidth, p.OneBotModelListHeight = 480, 520
 	if err = s.Save(p); err != nil {
 		t.Fatal(err)
 	}
 	q, err := s.Load()
-	if err != nil || q.OneBotWidth != 560 || q.OneBotModelListWidth != 480 || q.OneBotModelListHeight != 520 || q.AI.Current().ID != "a" {
+	if err != nil || q.OneBotWidth != 560 || q.OneBotComposerHeight != 144 || q.OneBotModelListWidth != 480 || q.OneBotModelListHeight != 520 || q.AI.Current().ID != "a" {
 		t.Fatalf("round trip %+v %v", q, err)
+	}
+}
+
+func TestOneBotComposerHeightMigratesAndPersists(t *testing.T) {
+	s := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(s.Path, []byte(`{"version":52,"fontSize":18}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.Load()
+	if err != nil || p.Version != CurrentVersion || p.OneBotComposerHeight != 0 || p.FontSize != 18 {
+		t.Fatalf("v52 migration: %+v err=%v", p, err)
+	}
+	p.OneBotComposerHeight = 176
+	if err := s.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load()
+	if err != nil || got.OneBotComposerHeight != 176 {
+		t.Fatalf("round trip: %+v err=%v", got, err)
 	}
 }
 

@@ -529,11 +529,16 @@ func TestOneBotAttachmentListLeavesRoomForDraft(t *testing.T) {
 	if !found {
 		t.Fatal("missing OneBot panel")
 	}
-	tester.Scroll(field.X+field.W/2, splitter.Y+36, 0, 360)
-	tester.Frame()
 	hint, visible := tester.Find("提问时，读到的文档片段会发送给你设置的模型服务")
 	if !visible || hint.H < 12 || hint.Y < splitter.Y || hint.Y+hint.H > field.Y {
-		t.Fatalf("welcome cannot scroll to its final hint: %v", hint)
+		t.Fatalf("welcome header notice is not visible above attachments: %v", hint)
+	}
+	tester.Scroll(field.X+field.W/2, splitter.Y+36, 0, 360)
+	tester.Frame()
+	lastPreset := fileQAExamples[len(fileQAExamples)-1]
+	preset, visible := tester.Find(lastPreset)
+	if !visible || preset.H < 12 || preset.Y < splitter.Y || preset.Y+preset.H > field.Y {
+		t.Fatalf("welcome cannot scroll to its final preset %q: %v", lastPreset, preset)
 	}
 	if after, found := tester.Find("发送 (Enter)"); !found || after != send {
 		t.Fatalf("scrolling welcome moved the composer: %v to %v", send, after)

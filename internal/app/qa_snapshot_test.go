@@ -110,7 +110,7 @@ func TestQAWindowResizeSnapshot(t *testing.T) {
 
 func TestQASnapshot(t *testing.T) {
 	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render the question panel")
-	for _, name := range []string{"empty", "empty-narrow", "empty-dark", "unset", "answer", "answer-dark", "answer-narrow", "answer-right", "polished", "polished-dark", "polished-narrow", "citations-hover", "citations-open", "citations-open-dark", "steps", "steps-dark", "steps-hits", "error", "running", "running-dark", "running-narrow", "loader", "loader-dark", "loader-narrow", "thinking", "settings", "settings-empty", "settings-models", "settings-models-narrow", "settings-models-dark", "settings-models-en"} {
+	for _, name := range []string{"empty", "empty-narrow", "empty-dark", "composer-resized", "composer-resized-dark", "unset", "answer", "answer-dark", "answer-narrow", "answer-right", "polished", "polished-dark", "polished-narrow", "citations-hover", "citations-open", "citations-open-dark", "steps", "steps-dark", "steps-hits", "error", "running", "running-dark", "running-narrow", "loader", "loader-dark", "loader-narrow", "thinking", "settings", "settings-empty", "settings-models", "settings-models-narrow", "settings-models-dark", "settings-models-en"} {
 		t.Run(name, func(t *testing.T) {
 			replyText := "发布**延期到 12 月 2 日**，主要有两个原因 [发布计划.md#L5]：\n\n- 支付联调需要排查回调 [发布计划.md#L7]，目前已在周报确认修复 [项目/周报.md#L5]\n- 证书审批还在走流程 [发布计划.md#L11]\n\n目前唯一的阻塞是证书，`payments` 模块已经修好。"
 			if strings.HasPrefix(name, "citations-") {
@@ -141,6 +141,10 @@ func TestQASnapshot(t *testing.T) {
 			os.WriteFile(filepath.Join(root(a), "项目/周报.md"), []byte("# 周报\n\n## 进展\n\npayments 支付回调已联调通过。\n"), 0o644)
 			if name == "unset" {
 				a.prefs.AI.Current().Model = ""
+			}
+			if name == "composer-resized" || name == "composer-resized-dark" {
+				a.prefs.OneBotComposerHeight = 160
+				a.qa.input = "第一行草稿内容\n第二行草稿内容"
 			}
 			a.qa.toggleQA()
 			tt.Frame()
@@ -207,6 +211,14 @@ func TestQASnapshot(t *testing.T) {
 			tt.Frame()
 			tt.Advance(slide)
 			tt.Frame()
+			if name == "composer-resized" || name == "composer-resized-dark" {
+				if grip, ok := tt.AccessByRole(ui.RoleSplitter, "调整输入框高度"); ok {
+					tt.Move(grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2)
+					tt.Frame()
+					tt.Advance(resizeGripFade)
+					tt.Frame()
+				}
+			}
 			if strings.HasPrefix(name, "answer") || strings.HasPrefix(name, "steps") || strings.HasPrefix(name, "citations-") {
 				qaSettle(t, tt, a.qa.qaSession(sp).turns[0])
 				if strings.HasPrefix(name, "steps") {

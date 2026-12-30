@@ -92,7 +92,9 @@ import (
 // Version 51 adds optional visual typesetting and wheel zoom preferences.
 // Version 52 adds AI.PromptSuggestions; zero keeps opt-in follow-up prompt
 // suggestions disabled, so version 51 migrates unchanged.
-const CurrentVersion = 52
+// Version 53 adds OneBotComposerHeight; zero keeps automatic 1-to-6-line sizing,
+// so version 52 migrates unchanged.
+const CurrentVersion = 53
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -214,7 +216,10 @@ type Prefs struct {
 	OneBotOpen bool `json:"oneBotOpen,omitempty"`
 	// OneBotWidth remembers the user's preferred panel width. Window-size
 	// limits are applied by the view without overwriting this preference.
-	OneBotWidth           float32 `json:"oneBotWidth,omitempty"`
+	OneBotWidth float32 `json:"oneBotWidth,omitempty"`
+	// OneBotComposerHeight remembers the user's preferred OneBot input
+	// area height; zero lets the input grow automatically with its text.
+	OneBotComposerHeight  float32 `json:"oneBotComposerHeight,omitempty"`
 	OneBotModelListWidth  float32 `json:"oneBotModelListWidth,omitempty"`
 	OneBotModelListHeight float32 `json:"oneBotModelListHeight,omitempty"`
 	// KeepRunningOff quits FreeFolio when its window closes instead of

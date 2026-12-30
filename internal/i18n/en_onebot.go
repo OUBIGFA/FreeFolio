@@ -200,6 +200,7 @@ var enOneBot = map[string]string{
 	"ChatGPT 用量服务暂时不可用；连接已保留，请稍后重试":                  "ChatGPT usage services are temporarily unavailable; Your connection is preserved; Try again later",
 	"ChatGPT 套餐暂不支持此次请求的模型、附件或工具":                    "ChatGPT plan usage does not support the model, attachment or tool in this request",
 	"调整 OneBot 宽度": "Resize OneBot",
+	"调整输入框高度":      "Resize input height",
 	"拖动调整宽度；双击恢复默认；方向键微调": "Drag to resize; double-click to reset; arrow keys to adjust",
 	"拖动调整高度；双击恢复默认；方向键微调": "Drag to resize; double-click to reset; arrow keys to adjust",
 	"没有产生修改":          "No changes were produced",

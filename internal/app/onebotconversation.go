@@ -181,13 +181,6 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 			composer.Border(1, t.Accent.Alpha(0.8))
 		}
 		composer.Children(func() {
-			if ob.dropHover {
-				ui.Row(c.Key("drop-hint")).Gap(8).Padding(8, 12).Radius(8).AlignItems(ui.Center).
-					Background(t.Accent.Alpha(0.10)).Children(func() {
-					ui.Icon(c, iconPlus).FontSize(13).TextColor(t.Accent)
-					ui.Text(c, i18n.T("松开以引用到 OneBot（支持多文件、图片）")).FontSize(12).FontWeight(500).TextColor(t.Accent)
-				})
-			}
 			docRel := ""
 			if !ob.editMode {
 				docRel = ob.activeScopeDoc(ob.qaActiveSpace())
@@ -204,7 +197,21 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				hasBoardSel = len(boardSelNodes) > 0
 			}
 			hasModeChip := ob.agentMode == "plan" || ob.host.preferences().AI.Direct
-			if hasModeChip || docRel != "" || hasEditContext || hasBoardSel || len(ob.quotes) > 0 || len(ob.attachments) > 0 {
+			hasRefs := hasModeChip || docRel != "" || hasEditContext || hasBoardSel || len(ob.quotes) > 0 || len(ob.attachments) > 0
+			resizeHint := i18n.T("拖动调整高度；双击恢复默认；方向键微调")
+			grip := ui.Box(c.Key("composer-resizer")).Absolute().Left(dialogRadius).Right(dialogRadius).Top(-oneBotComposerGripHeight / 2).Height(oneBotComposerGripHeight).
+				Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).
+				Label(i18n.T("调整输入框高度")).Description(resizeHint).Tooltip(resizeHint)
+			resizeGrip(c, grip, true, ui.Center, false)
+			ob.resizeOneBotComposer(c, grip, hasRefs)
+			if ob.dropHover {
+				ui.Row(c.Key("drop-hint")).Gap(8).Padding(8, 12).Radius(8).AlignItems(ui.Center).
+					Background(t.Accent.Alpha(0.10)).Children(func() {
+					ui.Icon(c, iconPlus).FontSize(13).TextColor(t.Accent)
+					ui.Text(c, i18n.T("松开以引用到 OneBot（支持多文件、图片）")).FontSize(12).FontWeight(500).TextColor(t.Accent)
+				})
+			}
+			if hasRefs {
 				_, height := c.Size()
 				ui.Scroll(c.Key("draft-references")).MinHeight(0).MaxHeight(min(108, height/5)).PaddingEnd(scrollbarGutter).Children(func() {
 					ui.Row(c.Key("draft-ref-row")).Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
@@ -306,7 +313,7 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 			if ob.input == "" && !ob.editMode && s != nil && s.suggestion != "" && s.cancel == nil && !s.compacting {
 				placeholder = fmt.Sprintf(i18n.T("%s（按 Tab 填入）"), s.suggestion)
 			}
-			in := ui.TextAreaBase(c.Key("qa-question"), &ob.input).Lines(1, 6).MinHeight(24).FontSize(14).Padding(4, 0).Label(i18n.T("问题")).Placeholder(placeholder).OnTextKey(func(key ui.TextKey) bool {
+			in := ui.TextAreaBase(c.Key("qa-question"), &ob.input).FontSize(14).Padding(4, 0).Label(i18n.T("问题")).Placeholder(placeholder).OnTextKey(func(key ui.TextKey) bool {
 				if key.Key == ui.KeyTab && key.Mods == 0 && !ob.editMode && key.Text() == "" && s != nil && s.suggestion != "" && s.cancel == nil && !s.compacting {
 					ob.input = s.suggestion
 					s.suggestion = ""
@@ -345,6 +352,14 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				}
 				return false
 			})
+			if h := ob.oneBotComposerHeight(c, hasRefs); h > 0 {
+				in.Lines(0, 0).Height(h).MinHeight(oneBotComposerMinHeight)
+			} else {
+				in.Lines(1, 6).MinHeight(24)
+			}
+			if h := in.LayoutBounds().H; h > 0 {
+				ob.composerLastH = h
+			}
 			if in.Changed() {
 				if ob.input != "" && s != nil {
 					s.cancelSuggestion()

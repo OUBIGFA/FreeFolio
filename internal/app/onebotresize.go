@@ -8,10 +8,13 @@ import (
 )
 
 const (
-	oneBotCornerSize   = 20
-	modelListRowHeight = 36
-	modelListInset     = 8
-	modelListMinWidth  = 240
+	oneBotCornerSize         = 20
+	modelListRowHeight       = 36
+	modelListInset           = 8
+	modelListMinWidth        = 240
+	oneBotComposerMinHeight  = 24
+	oneBotComposerKeyStep    = 16
+	oneBotComposerGripHeight = 9
 )
 
 func oneBotResizeCorner(c *ui.Context, handle ui.Element, label string) (dx, dy float32, held, reset bool) {
@@ -273,6 +276,87 @@ func (ob *qaState) resizeOneBot(c *ui.Context, h ui.Element, docked float32, hor
 		ob.host.savePrefs()
 	case h.Shortcut(0, forward):
 		set(ob.oneBotExtent(c, docked) + direction*10)
+		ob.host.savePrefs()
+	}
+}
+
+// oneBotComposerMaxHeight caps the composer input height to the current panel
+// without overwriting the saved preference when the window shrinks temporarily.
+func (ob *qaState) oneBotComposerMaxHeight(c *ui.Context, hasRefs bool) float32 {
+	_, windowH := c.Size()
+	panelH := windowH
+	if ob.oneBotHorizontal() && ob.shown > 0 {
+		panelH = ob.shown
+	}
+	if panelH <= 0 {
+		panelH = 850
+	}
+	reserve := float32(220)
+	if hasRefs {
+		reserve += min(float32(108), panelH/5) + 8
+	}
+	return max(oneBotComposerMinHeight, min(panelH*0.65, panelH-reserve))
+}
+
+func (ob *qaState) oneBotComposerHeight(c *ui.Context, hasRefs bool) float32 {
+	h := ob.host.preferences().OneBotComposerHeight
+	if h <= 0 {
+		return 0
+	}
+	return max(oneBotComposerMinHeight, min(ob.oneBotComposerMaxHeight(c, hasRefs), h))
+}
+
+func (ob *qaState) resizeOneBotComposer(c *ui.Context, grip ui.Element, hasRefs bool) {
+	maxH := ob.oneBotComposerMaxHeight(c, hasRefs)
+	clamp := func(h float32) float32 {
+		return max(oneBotComposerMinHeight, min(maxH, h))
+	}
+	currentH := func() float32 {
+		if h := ob.oneBotComposerHeight(c, hasRefs); h > 0 {
+			return h
+		}
+		if ob.composerLastH > 0 {
+			return clamp(ob.composerLastH)
+		}
+		return oneBotComposerMinHeight
+	}
+	p := ob.host.preferences()
+	_, dy, held := grip.Dragged()
+	_, _, ended := grip.DragEnded()
+	if held {
+		if !ob.composerDragging {
+			ob.composerDragging = true
+			ob.composerDragMoved = false
+			ob.composerDragH = currentH()
+		}
+		if dy != 0 {
+			ob.composerDragMoved = true
+			ob.composerDragH -= dy
+			p.OneBotComposerHeight = clamp(ob.composerDragH)
+		}
+		c.After(0)
+	}
+	if ended || (!held && ob.composerDragging) {
+		moved := ob.composerDragMoved
+		ob.composerDragging = false
+		ob.composerDragMoved = false
+		if moved {
+			ob.host.savePrefs()
+		}
+	}
+	switch {
+	case grip.DoubleClicked() || grip.Shortcut(0, ui.KeyEnter):
+		if p.OneBotComposerHeight != 0 {
+			p.OneBotComposerHeight = 0
+			ob.host.savePrefs()
+		}
+		ob.composerDragging = false
+		ob.composerDragMoved = false
+	case grip.Shortcut(0, ui.KeyUp):
+		p.OneBotComposerHeight = clamp(currentH() + oneBotComposerKeyStep)
+		ob.host.savePrefs()
+	case grip.Shortcut(0, ui.KeyDown):
+		p.OneBotComposerHeight = clamp(currentH() - oneBotComposerKeyStep)
 		ob.host.savePrefs()
 	}
 }
