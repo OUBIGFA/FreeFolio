@@ -244,6 +244,9 @@ func TestTableWidthStationaryClickKeepsManualWidths(t *testing.T) {
 	x, y := bounds.X+d.rect.X+d.rect.W, bounds.Y+d.rect.Y+25
 	tt.Press(x, y)
 	tt.Frame()
+	if _, ok := tt.Find("恢复自适应宽度"); !ok || e.tableWidthDrag.id != "" {
+		t.Fatal("stationary press hid the width reset button")
+	}
 	if !slices.Equal(firstTable(t, e).cols, d.cols) {
 		t.Fatal("pressing the edge without dragging reset the column proportions")
 	}

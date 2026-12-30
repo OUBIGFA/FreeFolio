@@ -328,16 +328,12 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, l
 		}
 		return snapped
 	}
-	dx, dy, held := handle.Dragged()
+	delta, held := handle.DividerDrag(s.vertical)
 	a.splitResizing = a.splitResizing || held
 	if held {
 		if s.dragPane != s.panes[index] {
 			s.dragPane = s.panes[index]
 			s.dragOrigin, s.dragDistance = lengths[index], 0
-		}
-		delta := dx
-		if s.vertical {
-			delta = dy
 		}
 		s.dragDistance += delta
 		s.dragSnapped = move(s.dragOrigin+s.dragDistance, true)
@@ -345,8 +341,8 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, l
 		s.dragPane = nil
 		s.dragSnapped = false
 	}
-	if handle.DoubleClicked() {
-		move((lengths[index+1]+lengths[index])/2, false)
+	if (handle.DoubleClicked() || handle.Shortcut(0, ui.KeyEnter)) && lengths[index] != lengths[index+1] {
+		move((lengths[index+1]+lengths[index])/2, true)
 		c.After(0)
 	}
 	if handle.Shortcut(0, ui.KeyLeft) || handle.Shortcut(0, ui.KeyUp) {
@@ -355,10 +351,6 @@ func (a *App) splitDivider(c *ui.Context, s *splitGroup, index int, b ui.Rect, l
 	}
 	if handle.Shortcut(0, ui.KeyRight) || handle.Shortcut(0, ui.KeyDown) {
 		move(lengths[index]+10, false)
-		c.After(0)
-	}
-	if handle.Shortcut(0, ui.KeyEnter) {
-		move((lengths[index+1]+lengths[index])/2, false)
 		c.After(0)
 	}
 	offset := float32(0)

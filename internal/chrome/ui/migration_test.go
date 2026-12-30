@@ -97,6 +97,47 @@ func TestDragIncludesLastMoveBeforeRelease(t *testing.T) {
 	}
 }
 
+func TestDividerDragWaitsForMovementAcrossTheLine(t *testing.T) {
+	var width, height float32
+	var changingWidth, changingHeight bool
+	tt := NewTester(func(c *Context) {
+		line := Box(c).Fill()
+		dx, horizontalMove := line.DividerDrag(false)
+		dy, verticalMove := line.DividerDrag(true)
+		changingWidth, changingHeight = horizontalMove, verticalMove
+		if changingWidth {
+			width += dx
+		}
+		if changingHeight {
+			height += dy
+		}
+	}, 200, 100)
+	defer tt.Close()
+	tt.Press(20, 40)
+	tt.Frame()
+	if changingWidth || changingHeight {
+		t.Fatal("press started a resize")
+	}
+	tt.Move(20, 41)
+	tt.Frame()
+	if changingWidth || !changingHeight || height != 1 {
+		t.Fatal("one-pixel vertical drag did not stay active on its own axis")
+	}
+	tt.Release(20, 41)
+	tt.Press(20, 41)
+	tt.Move(21, 41)
+	tt.Frame()
+	if !changingWidth || changingHeight || width != 1 {
+		t.Fatal("one-pixel horizontal drag inherited the previous vertical drag")
+	}
+	tt.Release(21, 41)
+	tt.Drag(Point{X: 20, Y: 40}, Point{X: 80, Y: 40})
+	tt.Frame()
+	if changingWidth || changingHeight || width != 61 || height != 1 {
+		t.Fatalf("quick drag left size %g x %g, active %t/%t", width, height, changingWidth, changingHeight)
+	}
+}
+
 func TestPressedFirstReadDuringDrag(t *testing.T) {
 	var pressed, dragging bool
 	tt := NewTester(func(c *Context) {

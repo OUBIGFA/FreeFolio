@@ -1783,6 +1783,13 @@ func TestBottomBarDropdownHeightResizeKeepsBottomAnchored(t *testing.T) {
 	cx, cy := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
 	tt.Press(cx, cy)
 	tt.Frame()
+	tt.Release(cx, cy)
+	settle(tt)
+	if a.prefs.SidebarBarHeight != 0 {
+		t.Fatal("clicking the dropdown edge disabled automatic height")
+	}
+	tt.Press(cx, cy)
+	tt.Frame()
 	tt.Move(cx, cy+80)
 	tt.Frame()
 	dlgDuring, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
@@ -1797,6 +1804,22 @@ func TestBottomBarDropdownHeightResizeKeepsBottomAnchored(t *testing.T) {
 		t.Fatalf("height did not shrink during downward drag: before=%v during=%v", dlgBefore.Bounds.H, dlgDuring.Bounds.H)
 	}
 	tt.Release(cx, cy+80)
+	settle(tt)
+	grip, ok = tt.AccessByRole(ui.RoleSplitter, "调整下拉面板高度")
+	if !ok {
+		t.Fatal("missing dropdown edge after drag")
+	}
+	cy = grip.Bounds.Y + grip.Bounds.H/2
+	for range 2 {
+		tt.Press(cx, cy)
+		tt.Frame()
+		tt.Frame()
+		tt.Release(cx, cy)
+	}
+	settle(tt)
+	if a.prefs.SidebarBarHeight != 0 || a.floatShown.Height != dlgBefore.Bounds.H {
+		t.Fatalf("double click did not restore automatic height: %g, saved %g", a.floatShown.Height, a.prefs.SidebarBarHeight)
+	}
 }
 
 func TestFloatingSidebarResizerDoubleClickClampsX(t *testing.T) {

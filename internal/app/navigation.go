@@ -1031,7 +1031,7 @@ func (p *navigationPanel) resizer(c *ui.Context) ui.Element {
 		p.width = min(p.maximumWidth, max(noteListMinWidth, w))
 		p.host.preferences().NoteListWidth = p.width
 	}
-	dx, _, held := h.Dragged()
+	dx, held := h.DividerDrag(false)
 	if held {
 		if !p.dragging {
 			p.dragging = true
@@ -1052,9 +1052,10 @@ func (p *navigationPanel) resizer(c *ui.Context) ui.Element {
 		p.dragging = false
 		p.host.savePrefs()
 	}
-	if h.DoubleClicked() || h.Shortcut(0, ui.KeyEnter) {
+	if (h.DoubleClicked() || h.Shortcut(0, ui.KeyEnter)) && p.width != min(noteListWidth, p.maximumWidth) {
 		set(noteListWidth)
 		p.host.savePrefs()
+		c.After(0)
 	}
 	if h.Shortcut(0, ui.KeyLeft) {
 		set(p.width - 16)

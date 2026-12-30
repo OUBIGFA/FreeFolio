@@ -283,6 +283,61 @@ func TestCodeDecorationKeepsEveryCharacter(t *testing.T) {
 		t.Fatal("highlight changed source")
 	}
 }
+func TestColumnDividerClickKeepsAutomaticWidths(t *testing.T) {
+	for _, md := range []string{
+		"| A | B |\n|---|---|\n| 1 | 2 |",
+		"<div class=\"arcmd-columns\">\n<div class=\"arcmd-column\">\n\nA\n\n</div>\n<div class=\"arcmd-column\">\n\nB\n\n</div>\n</div>",
+	} {
+		e, tt := newTester(md)
+		if len(e.resizers) != 1 {
+			t.Fatal("missing column divider")
+		}
+		bounds, _ := tt.Find("文档")
+		h := e.resizers[0]
+		x, y := bounds.X+h.x+3, bounds.Y+h.y+12
+		before := e.Doc.Clone()
+		for range 2 {
+			tt.Press(x, y)
+			tt.Frame()
+			if e.resizing != nil {
+				t.Error("stationary press showed the column resize preview")
+			}
+			tt.Release(x, y)
+			tt.Frame()
+			if !reflect.DeepEqual(e.Doc, before) {
+				t.Fatalf("click changed %s widths to %v", e.Doc.Blocks[0].Kind, e.Doc.Blocks[0].Widths)
+			}
+		}
+		tt.Close()
+	}
+}
+
+func TestDatabaseHeightClickKeepsAutomaticHeight(t *testing.T) {
+	e, tt := newTester(FormatDatabaseEmbed(DatabaseEmbedSpec{Target: "tasks.db.md"}, ""))
+	defer tt.Close()
+	bounds, _ := tt.Find("文档")
+	box := e.rows[0].dbRect
+	x, y := bounds.X+box.X+box.W/2, bounds.Y+box.Y+box.H
+	before := e.Doc.Clone()
+	for range 2 {
+		tt.Press(x, y)
+		tt.Frame()
+		tt.Release(x, y)
+		tt.Frame()
+	}
+	if !reflect.DeepEqual(e.Doc, before) || len(e.dbHeights) != 0 {
+		t.Fatal("click fixed the height of the embedded database")
+	}
+	tt.Press(x, y)
+	tt.Move(x, y+32)
+	tt.Release(x, y+32)
+	tt.Frame()
+	spec, _, ok := ParseDatabaseEmbed(e.Doc.Blocks[0].Text())
+	if !ok || spec.Height != box.H+32 {
+		t.Fatalf("drag left height %g, want %g", spec.Height, box.H+32)
+	}
+}
+
 func TestBlockDragAndColumnResize(t *testing.T) {
 	e, tt := newTester("First\n\nSecond\n\n| A | B |\n|---|---|\n| 1 | 2 |")
 	bounds, _ := tt.Find("文档")

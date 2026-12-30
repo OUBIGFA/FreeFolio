@@ -220,6 +220,36 @@ func TestSplitPanesMeetOneBot(t *testing.T) {
 	}
 }
 
+func TestSplitDividerDoubleClick(t *testing.T) {
+	a, tt := splitTestApp(t)
+	for _, vertical := range []bool{false, true} {
+		a.split.vertical = vertical
+		for _, first := range []float32{.5, .6} {
+			a.split.panes[0].factor, a.split.panes[1].factor = first, 1-first
+			settle(tt)
+			r, ok := tt.Find("调整分屏 1 大小")
+			if !ok {
+				t.Fatal("missing split divider")
+			}
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			for range 2 {
+				tt.Press(x, y)
+				tt.Frame()
+				tt.Frame()
+				if a.splitResizing || tt.HasText("50% · 50%") {
+					t.Error("stationary press started a split drag")
+				}
+				tt.Release(x, y)
+				tt.Frame()
+			}
+			settle(tt)
+			if got := a.split.panes[0].factor; abs32(got-.5) > .001 {
+				t.Fatalf("double click restored the old split ratio %g", got)
+			}
+		}
+	}
+}
+
 func TestSplitDivider(t *testing.T) {
 	a, tt := splitTestApp(t)
 	r, ok := tt.Find("调整分屏 1 大小")

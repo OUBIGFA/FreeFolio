@@ -45,7 +45,7 @@ type input struct {
 	lastPoint                                             Point
 	lastTime                                              time.Time
 	velocity                                              Point
-	moved                                                 bool
+	movedX, movedY                                        bool
 	events
 	flags          uint64
 	shortcuts      map[chord]*shortcutBinding
@@ -145,6 +145,17 @@ func (e Element) Dragged() (float32, float32, bool) {
 	}
 	return 0, 0, false
 }
+
+// DividerDrag starts only after motion across the divider. A stationary
+// press (including a double click) must not commit the displayed size.
+func (e Element) DividerDrag(horizontal bool) (delta float32, dragging bool) {
+	dx, dy, held := e.Dragged()
+	if horizontal {
+		return dy, held && e.movedY
+	}
+	return dx, held && e.movedX
+}
+
 func (e Element) DragEnded() (float32, float32, bool) {
 	e.pointer()
 	return e.velocity.X, e.velocity.Y, e.ended
@@ -160,7 +171,7 @@ func (e Element) pointer() {
 				e.down = true
 				e.button = p.Button
 				e.mods = p.Mods
-				e.moved = false
+				e.movedX, e.movedY = false, false
 				e.velocity = Point{}
 				e.double = p.Button == 0 && p.Clicks == 2
 				ev.Kind = InputPointerDown
@@ -171,9 +182,8 @@ func (e Element) pointer() {
 					dx, dy := p.X-px, p.Y-py
 					e.delta.X += dx
 					e.delta.Y += dy
-					if dx != 0 || dy != 0 {
-						e.moved = true
-					}
+					e.movedX = e.movedX || dx != 0
+					e.movedY = e.movedY || dy != 0
 					if elapsed := float32(now.Sub(e.lastTime).Seconds()); elapsed > 0 {
 						e.velocity = Point{X: dx / elapsed, Y: dy / elapsed}
 					}
@@ -181,7 +191,7 @@ func (e Element) pointer() {
 			case n.PointerCancel, n.PointerRelease:
 				e.down = false
 				e.canceled = p.Kind == n.PointerCancel
-				e.ended = e.button == 0 && e.moved && !e.canceled
+				e.ended = e.button == 0 && (e.movedX || e.movedY) && !e.canceled
 				ev.Kind = InputPointerUp
 				ev.Canceled = e.canceled
 			}

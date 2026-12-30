@@ -269,14 +269,14 @@ func (a *App) View(c *ui.Context) {
 				sideGrip = a.sidebarResizer(c, docked)
 			})
 			if docked >= 0.5 {
-				drawPaneDivider(dock, paneGripInk(t, sideGrip, false), a.prefs.SidebarLeft)
+				drawPaneDivider(dock, paneGripInk(t, sideGrip, false, false), a.prefs.SidebarLeft)
 			}
 			if a.navigation.three && !a.folded() && !a.trashView.open && !a.settingsOpen && !a.sidebarHorizontal() {
 				noteCol := ui.Column(c.Key("note-list-column")).Width(a.navigation.width).Shrink(0).MinHeight(0).
 					Background(noteListSurface(t))
 				noteCol.Children(func() {
 					a.navigation.view(c)
-					drawPaneDivider(noteCol, paneGripInk(t, a.navigation.resizer(c), false), a.prefs.SidebarLeft)
+					drawPaneDivider(noteCol, paneGripInk(t, a.navigation.resizer(c), false, false), a.prefs.SidebarLeft)
 				})
 				a.splitResizing = a.splitResizing || a.navigation.dragging
 				docked += a.navigation.width
@@ -378,7 +378,7 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) ui.Element {
 			}
 		}
 	}
-	dx, _, held := h.Dragged()
+	dx, held := h.DividerDrag(false)
 	if held {
 		if !a.sidebarResizing {
 			a.sidebarResizing, a.sidebarDrag = true, a.sidebarW()
@@ -400,15 +400,12 @@ func (a *App) sidebarResizer(c *ui.Context, docked float32) ui.Element {
 	switch {
 	case h.DoubleClicked():
 		// Away from the standard width it goes back there; at it, out to
-		// the widest the window allows. The press of the double click
-		// also starts a drag, whose width is moved along so the frames it
-		// still holds keep the new width instead of the old one.
+		// the widest the window allows.
 		if a.sidebarW() != sidebarWidth {
 			set(sidebarWidth)
 		} else {
 			set(sidebarMax)
 		}
-		a.sidebarDrag = a.sidebarW()
 		a.savePrefs()
 	case h.Shortcut(0, ui.KeyLeft):
 		set(a.sidebarW() - step)

@@ -274,6 +274,65 @@ func TestNavigationNoteListCollapseByDrag(t *testing.T) {
 	}
 }
 
+func TestNavigationNoteListDoubleClick(t *testing.T) {
+	for _, width := range []float32{0, 384} {
+		t.Run(fmt.Sprint(width), func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetSize(1600, 850)
+			a.prefs.NoteListWidth = width
+			settle(tt)
+			edge, ok := tt.Find("调整笔记列表宽度")
+			if !ok {
+				t.Fatal("missing note list divider")
+			}
+			x, y := edge.X+edge.W/2, edge.Y+edge.H/2
+			tt.Move(x, y)
+			tt.Advance(resizeGripFade)
+			tt.Frame()
+			before := tt.Image()
+			check := func() {
+				t.Helper()
+				if a.navigation.dragging || a.splitResizing {
+					t.Fatal("stationary press started a resize")
+				}
+				if width != 0 {
+					return
+				}
+				after := tt.Image()
+				for row := int(edge.Y); row < int(edge.Y+edge.H); row++ {
+					start := before.PixOffset(int(edge.X), row)
+					end := before.PixOffset(int(edge.X)+noteListWidth, row)
+					if !slices.Equal(before.Pix[start:end], after.Pix[start:end]) {
+						t.Fatalf("stationary click changed the default list at row %d", row)
+					}
+				}
+			}
+			for click := 1; click <= 2; click++ {
+				tt.Press(x, y)
+				for range 2 {
+					tt.Frame()
+					check()
+					tt.Advance(16 * time.Millisecond)
+				}
+				tt.Release(x, y)
+				tt.Frame()
+				check()
+				if click == 1 && a.prefs.NoteListWidth != width {
+					t.Fatalf("single click changed preference from %g to %g", width, a.prefs.NoteListWidth)
+				}
+			}
+			settle(tt)
+			check()
+			if a.navigation.width != noteListWidth || width == 0 && a.prefs.NoteListWidth != 0 {
+				t.Fatalf("double click left width %g, preference %g", a.navigation.width, a.prefs.NoteListWidth)
+			}
+			if saved, err := a.prefStore.Load(); err != nil || saved.NoteListWidth != a.prefs.NoteListWidth {
+				t.Fatalf("saved width %g, expected %g: %v", saved.NoteListWidth, a.prefs.NoteListWidth, err)
+			}
+		})
+	}
+}
+
 func TestNavigationResizerFeedback(t *testing.T) {
 	for _, left := range []bool{true, false} {
 		for _, dark := range []bool{true, false} {
@@ -318,13 +377,14 @@ func TestNavigationResizerFeedback(t *testing.T) {
 				tester.Press(position, middle)
 				tester.Frame()
 				pressed := tester.Image().At(int(position), int(middle))
-				if pressed == hover || pressed == rest {
-					t.Fatalf("%s press did not strengthen feedback", label)
+				if pressed != hover {
+					t.Fatalf("%s press changed feedback before a drag", label)
 				}
 				tester.Move(position+delta, middle)
 				tester.Frame()
 				tester.Frame()
-				if width() != before+32 || tester.Image().At(int(position+delta), int(middle)) != pressed {
+				dragged := tester.Image().At(int(position+delta), int(middle))
+				if width() != before+32 || dragged == hover || dragged == rest {
 					t.Fatalf("%s drag lost feedback, left=%t width %g to %g", label, left, before, width())
 				}
 				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {

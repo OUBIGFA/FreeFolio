@@ -639,7 +639,7 @@ func renderColumnHeaderCell(
 		// Right-edge column width resize grip.
 		resizeGrip := ui.Box(c.Key("resize:" + prop.ID)).Absolute().Right(0).Top(0).Width(6).Height(tableHeaderH).
 			Cursor(ui.CursorResizeEW)
-		dx, _, held := resizeGrip.Dragged()
+		dx, held := resizeGrip.DividerDrag(false)
 		if resizeGrip.Hovered() || held {
 			barCol := be.resizeHover
 			if held {

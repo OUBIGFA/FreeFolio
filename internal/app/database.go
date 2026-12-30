@@ -1125,7 +1125,7 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 
 		div := ui.Box(c.Key("db-peek-divider")).Absolute().Right(sideW - 4).Width(8).Top(0).Bottom(0).Focusable().Role(ui.RoleSplitter).
 			Label(i18n.T("调整预览面板宽度")).Tooltip(i18n.T("调整预览面板宽度")).Cursor(ui.CursorResizeEW)
-		dx, _, held := div.Dragged()
+		dx, held := div.DividerDrag(false)
 		df.dbPeek.resizing = held
 		if held && dx != 0 {
 			df.dbPeek.panelWidth = min(maxSide, max(minSide, sideW-dx))

@@ -404,6 +404,12 @@ func TestImageResizeAndContinuousZoom(t *testing.T) {
 	}
 	before := e.Doc.Clone()
 	tt.Press(r.X+r.W/2, r.Y+r.H/2)
+	tt.Frame()
+	tt.Release(r.X+r.W/2, r.Y+r.H/2)
+	if e.imageResize.id != "" || !reflect.DeepEqual(before, e.Doc) {
+		t.Fatal("stationary click left the image in resize mode")
+	}
+	tt.Press(r.X+r.W/2, r.Y+r.H/2)
 	tt.Move(r.X+70, r.Y+r.H/2)
 	tt.Frame()
 	tt.Release(r.X+70, r.Y+r.H/2)

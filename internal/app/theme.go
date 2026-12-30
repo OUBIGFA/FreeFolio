@@ -850,8 +850,9 @@ func versionDiffHighlight(dark, added bool) ui.Color {
 
 const resizeGripFade = 120 * time.Millisecond
 
-func resizeGripOpacity(handle ui.Element, snapped bool) float32 {
-	active := handle.Pressed() || handle.FocusVisible()
+func resizeGripOpacity(handle ui.Element, horizontal, snapped bool) float32 {
+	_, dragging := handle.DividerDrag(horizontal)
+	active := dragging || handle.FocusVisible()
 	strength := float32(0)
 	if handle.Hovered() {
 		strength = .32
@@ -876,16 +877,16 @@ func dividerInk(t *ui.Theme, ink ui.Color, opacity float32) ui.Color {
 	return ink
 }
 
-func paneGripInk(t *ui.Theme, handle ui.Element, snapped bool) ui.Color {
+func paneGripInk(t *ui.Theme, handle ui.Element, horizontal, snapped bool) ui.Color {
 	if !handle.Valid() {
 		return paneDivider(t)
 	}
-	return dividerInk(t, paneDivider(t), resizeGripOpacity(handle, snapped))
+	return dividerInk(t, paneDivider(t), resizeGripOpacity(handle, horizontal, snapped))
 }
 
 // A divider paints one line. Its wider hit target overlays the two panes.
 func (b workspaceBorder) dividerGrip(c *ui.Context, handle ui.Element, horizontal, snapped bool) {
-	ink := paneGripInk(c.Theme(), handle, snapped)
+	ink := paneGripInk(c.Theme(), handle, horizontal, snapped)
 	handle.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		// Stop at the inside of the frame, including T-junctions.
 		w := dividerWidth(p)
@@ -917,7 +918,7 @@ func (b workspaceBorder) dividerGrip(c *ui.Context, handle ui.Element, horizonta
 }
 
 func resizeGrip(c *ui.Context, handle ui.Element, horizontal bool, align ui.Align, snapped bool) {
-	opacity := resizeGripOpacity(handle, snapped)
+	opacity := resizeGripOpacity(handle, horizontal, snapped)
 	if opacity <= 0 {
 		return
 	}

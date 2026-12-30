@@ -275,7 +275,7 @@ func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Elem
 		})
 		if opt.listW > 0 {
 			noteCol := ui.Column(c.Key("note-list-column")).Width(opt.listW).Shrink(0).MinHeight(0).
-				Background(noteListSurface(t)).BorderColor(paneGripInk(t, outerGrip, false))
+				Background(noteListSurface(t)).BorderColor(paneGripInk(t, outerGrip, false, false))
 			if !opt.noteOnLeft {
 				noteCol.BorderWidth(0, 0, 0, 1)
 			} else {
@@ -396,7 +396,7 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 			} else {
 				resizeGrip(c, grip.Bottom(0), true, ui.End, false)
 			}
-			_, dy, held := grip.Dragged()
+			dy, held := grip.DividerDrag(true)
 			if held {
 				if !a.barResizing {
 					a.barResizing = true
@@ -420,9 +420,10 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 				a.barResizing = false
 				a.savePrefs()
 			}
-			if grip.DoubleClicked() {
+			if grip.DoubleClicked() && a.prefs.SidebarBarHeight != 0 {
 				a.prefs.SidebarBarHeight = 0
 				a.savePrefs()
+				c.After(0)
 			}
 		},
 	})
@@ -468,7 +469,7 @@ func (a *App) floatingGrips(c *ui.Context, x, y, w, h float32) {
 		grip := ui.Box(c.Key(key)).Absolute().Left(x+12).Top(gy).Size(w-24, edge).
 			Cursor(ui.CursorResizeNS).Role(ui.RoleSplitter).Label(label)
 		resizeGrip(c, grip, true, ui.Center, false)
-		_, dy, held := grip.Dragged()
+		dy, held := grip.DividerDrag(true)
 		if !held {
 			continue
 		}

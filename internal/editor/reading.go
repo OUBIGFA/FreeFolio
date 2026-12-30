@@ -26,7 +26,7 @@ func (e *Editor) SetReadOnly(on bool) {
 	e.dragID = ""
 	e.dragging = false
 	e.pendingGap = nil
-	e.resizing = nil
+	e.pressedResizer, e.resizing = nil, nil
 	e.tableWidthDrag = tableWidthDrag{}
 	e.tableWidthFocus = ""
 	e.imageResize = imageResize{}

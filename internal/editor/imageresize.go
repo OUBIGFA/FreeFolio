@@ -42,7 +42,7 @@ func (e *Editor) imageHandles(c *ui.Context, r row, focused bool) {
 		if h.FocusVisible() {
 			h.Border(2, c.Theme().Accent)
 		}
-		if dx, _, held := h.Dragged(); held {
+		if dx, held := h.DividerDrag(false); held {
 			if e.imageResize.id != id {
 				e.imageResize = imageResize{id, rect.W}
 			}

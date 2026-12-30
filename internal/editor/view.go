@@ -141,10 +141,10 @@ type Editor struct {
 	lastInput                                      time.Time
 	dragID                                         string
 	dropIndex                                      int
-	resizing                                       *columnHandle
+	pressedResizer, resizing                       *columnHandle
 	tableWidthDrag                                 tableWidthDrag
 	tableWidthFocus                                string
-	resizeX                                        float32
+	resizeStartX, resizeX                          float32
 	menuOpen                                       bool
 	menuID                                         string
 	menuSub                                        string
@@ -3051,19 +3051,23 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 		for ri := range e.resizers {
 			resize := *e.indexedResizer(ri)
 			if math.Abs(float64(ev.X-resize.x)) < 5 && ev.Y >= resize.y && ev.Y <= resize.y+resize.h {
+				e.pressedResizer, e.resizing = nil, nil
+				e.resizeMoved = false
 				if ev.Clicks >= 2 && resize.col >= 0 && resize.col+1 < len(resize.widths) {
+					if resize.widths[resize.col] == resize.widths[resize.col+1] {
+						return true
+					}
 					widths := append([]float32(nil), resize.widths...)
 					half := (widths[resize.col] + widths[resize.col+1]) * 0.5
 					widths[resize.col], widths[resize.col+1] = half, half
 					e.Engine.SetWidths(resize.id, widths)
-					e.resizing = nil
-					e.resizeMoved = false
 					return true
 				}
+				// Keep the grab offset without previewing or fixing automatic
+				// widths until the pointer actually moves across the seam.
 				value := resize
-				e.resizing = &value
-				e.resizeX = ev.X
-				e.resizeMoved = false
+				e.pressedResizer = &value
+				e.resizeStartX = ev.X
 				return true
 			}
 		}
@@ -3083,22 +3087,28 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 	if e.tableDragPointer(ev) {
 		return true
 	}
-	if e.resizing != nil {
+	if r := e.pressedResizer; r != nil {
 		if ev.Kind == ui.InputPointerMove {
-			e.resizeX = ev.X
-			if abs32(ev.X-e.resizing.x) > 8 {
+			dx := ev.X - e.resizeStartX
+			if dx != 0 {
+				e.resizing = r
+			}
+			e.resizeX = r.x + dx
+			if abs32(dx) > 8 {
 				e.resizeMoved = true
 			}
 			return true
 		}
 		if ev.Kind == ui.InputPointerUp {
-			r := e.resizing
-			widths := append([]float32(nil), r.widths...)
-			delta, _ := clampedResizeDelta(r, e.resizeX, e.resizeMoved)
-			widths[r.col] += delta
-			widths[r.col+1] -= delta
-			e.Engine.SetWidths(r.id, widths)
-			e.resizing = nil
+			if e.resizing != nil && !ev.Canceled {
+				if delta, _ := clampedResizeDelta(r, e.resizeX, e.resizeMoved); delta != 0 {
+					widths := append([]float32(nil), r.widths...)
+					widths[r.col] += delta
+					widths[r.col+1] -= delta
+					e.Engine.SetWidths(r.id, widths)
+				}
+			}
+			e.pressedResizer, e.resizing = nil, nil
 			e.resizeMoved = false
 			return true
 		}

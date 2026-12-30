@@ -232,7 +232,7 @@ func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, 
 		}
 	}
 	ob.host.resizerTipAt(c, h, hint, horizontal, leading)
-	return resizeGripOpacity(h, false)
+	return resizeGripOpacity(h, horizontal, false)
 }
 
 func (ob *qaState) resizeOneBot(c *ui.Context, h ui.Element, docked float32, horizontal, leading bool) {
@@ -250,10 +250,10 @@ func (ob *qaState) resizeOneBot(c *ui.Context, h ui.Element, docked float32, hor
 		ob.resizing = true
 		c.After(0)
 	}
-	dx, dy, held := h.Dragged()
-	delta, back, forward := dx, ui.KeyLeft, ui.KeyRight
+	delta, held := h.DividerDrag(horizontal)
+	back, forward := ui.KeyLeft, ui.KeyRight
 	if horizontal {
-		delta, back, forward = dy, ui.KeyUp, ui.KeyDown
+		back, forward = ui.KeyUp, ui.KeyDown
 	}
 	if held {
 		if !ob.dragging {
@@ -268,9 +268,11 @@ func (ob *qaState) resizeOneBot(c *ui.Context, h ui.Element, docked float32, hor
 	}
 	switch {
 	case h.DoubleClicked() || h.Shortcut(0, ui.KeyEnter):
-		set(qaWidth)
-		ob.dragWidth = ob.oneBotExtent(c, docked)
-		ob.host.savePrefs()
+		if p := ob.host.preferences(); p.OneBotWidth != 0 {
+			p.OneBotWidth = 0
+			ob.resizing = true
+			ob.host.savePrefs()
+		}
 	case h.Shortcut(0, back):
 		set(ob.oneBotExtent(c, docked) - direction*10)
 		ob.host.savePrefs()
@@ -321,28 +323,22 @@ func (ob *qaState) resizeOneBotComposer(c *ui.Context, grip ui.Element, hasRefs 
 		return oneBotComposerMinHeight
 	}
 	p := ob.host.preferences()
-	_, dy, held := grip.Dragged()
+	dy, held := grip.DividerDrag(true)
 	_, _, ended := grip.DragEnded()
 	if held {
 		if !ob.composerDragging {
 			ob.composerDragging = true
-			ob.composerDragMoved = false
 			ob.composerDragH = currentH()
 		}
 		if dy != 0 {
-			ob.composerDragMoved = true
 			ob.composerDragH -= dy
 			p.OneBotComposerHeight = clamp(ob.composerDragH)
+			c.After(0)
 		}
-		c.After(0)
 	}
-	if ended || (!held && ob.composerDragging) {
-		moved := ob.composerDragMoved
+	if ob.composerDragging && (ended || !held) {
 		ob.composerDragging = false
-		ob.composerDragMoved = false
-		if moved {
-			ob.host.savePrefs()
-		}
+		ob.host.savePrefs()
 	}
 	switch {
 	case grip.DoubleClicked() || grip.Shortcut(0, ui.KeyEnter):
@@ -351,7 +347,6 @@ func (ob *qaState) resizeOneBotComposer(c *ui.Context, grip ui.Element, hasRefs 
 			ob.host.savePrefs()
 		}
 		ob.composerDragging = false
-		ob.composerDragMoved = false
 	case grip.Shortcut(0, ui.KeyUp):
 		p.OneBotComposerHeight = clamp(currentH() + oneBotComposerKeyStep)
 		ob.host.savePrefs()

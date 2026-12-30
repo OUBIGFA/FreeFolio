@@ -356,8 +356,18 @@ func TestOneBotResizeKeyboardResetAndWindowBounds(t *testing.T) {
 	if a.qa.shown > a.winW-docked-200 {
 		t.Fatal("document squeezed out", a.qa.shown, a.winW, a.sidebarW())
 	}
+	edge, ok := tt.Find("调整 OneBot 宽度")
+	if !ok {
+		t.Fatal("missing divider in narrow window")
+	}
+	x, y := edge.X+edge.W/2, edge.Y+edge.H/2
+	tt.Press(x, y)
+	tt.Frame()
+	tt.Move(x, y+12)
+	tt.Release(x, y+12)
+	settle(tt)
 	if a.prefs.OneBotWidth != 800 {
-		t.Fatal("temporary window constraint overwrote preferred width")
+		t.Fatal("moving along the divider saved the temporarily constrained width")
 	}
 	tt.SetSize(1600, 900)
 	settle(tt)

@@ -612,8 +612,8 @@ func (e *Editor) databaseControls(c *ui.Context, o Options) {
 			} else {
 				grip.Background(e.page.CodeBorder)
 			}
-			_, dragDY, pressed := grip.Dragged()
-			if pressed {
+			dragDY, dragging := grip.DividerDrag(true)
+			if dragging {
 				if e.dbDragID != id {
 					e.dbDragID = id
 					e.dbDragStartH = box.H

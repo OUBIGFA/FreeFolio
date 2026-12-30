@@ -131,7 +131,7 @@ func (e *Editor) tableWidthControls(c *ui.Context) {
 					p.Fill(ui.Rect{X: rect.X + 3, Y: rect.Y + 4, W: 2, H: max(0, rect.H-8)}, color, 1)
 				})
 			}
-			if dx, _, held := h.Dragged(); held {
+			if dx, held := h.DividerDrag(false); held {
 				if !active {
 					e.tableWidthDrag = tableWidthDrag{id: d.id, width: d.rect.W, autoWidth: autoWidth, widths: widths,
 						minWidth: e.bodyWidth(), maxWidth: e.width - 160}
@@ -155,11 +155,6 @@ func (e *Editor) tableWidthControls(c *ui.Context) {
 				e.ready = false
 			}
 			if h.PressCanceled() && e.tableWidthDrag.id == d.id {
-				e.tableWidthDrag = tableWidthDrag{}
-				e.ready = false
-			}
-			// DragEnded excludes a stationary click; clear that capture too.
-			if h.Clicked() && e.tableWidthDrag.id == d.id {
 				e.tableWidthDrag = tableWidthDrag{}
 				e.ready = false
 			}
