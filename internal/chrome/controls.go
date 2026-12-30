@@ -22,6 +22,42 @@ func Well(dark bool) ui.Color {
 	return ui.Hex("#F4F4F6")
 }
 
+// ClampFloatingRect leaves the panel header within reach after a drag or resize.
+func ClampFloatingRect(left, top, panelW, panelH, areaW, areaH float32) (float32, float32) {
+	if areaW <= 0 || areaH <= 0 || panelW <= 0 || panelH <= 0 {
+		return left, top
+	}
+	keepX := min(float32(120), panelW)
+	minLeft := keepX - panelW
+	maxLeft := areaW - keepX
+	if minLeft > maxLeft {
+		minLeft, maxLeft = 0, 0
+	}
+	minTop := float32(8)
+	maxTop := max(minTop, areaH-48)
+	left = max(minLeft, min(maxLeft, left))
+	top = max(minTop, min(maxTop, top))
+	return left, top
+}
+
+// PositionFloatingPanel moves the layout, keeping text untransformed. Opposite
+// margins preserve the panel's size and its original left or right anchor.
+func PositionFloatingPanel(panel ui.Element, area ui.Rect, dx, dy *float32) {
+	previous := ui.Local(panel, "drag-offset", func() ui.Point { return ui.Point{} })
+	if *dx == 0 && *dy == 0 {
+		*previous = ui.Point{}
+		return
+	}
+	if r := panel.LayoutBounds(); r.W > 0 && r.H > 0 {
+		// LayoutBounds already includes the previous frame's margins.
+		x, y := r.X-area.X-previous.X, r.Y-area.Y-previous.Y
+		left, top := ClampFloatingRect(x+*dx, y+*dy, r.W, r.H, area.W, area.H)
+		*dx, *dy = left-x, top-y
+	}
+	panel.Margin(*dy, -*dx, -*dy, *dx)
+	*previous = ui.Point{X: *dx, Y: *dy}
+}
+
 // ChoiceGap separates neighboring interactive fills, including the scrollbar track.
 const ChoiceGap = 4
 

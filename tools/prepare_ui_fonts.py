@@ -7,6 +7,7 @@ import shutil
 import sys
 
 from fontTools import subset
+from fontTools.otlLib.builder import buildStatTable
 from fontTools.ttLib.tables import otTables
 
 
@@ -25,19 +26,43 @@ def chinese():
     return points
 
 
+WEIGHTS = {'Regular': 400, 'Medium': 500, 'SemiBold': 600}
+
+
 def ensure_stat_weight(font, weight_name):
-    if 'STAT' not in font:
-        return
+    # Verify the source face before repairing metadata. Never relabel a
+    # Regular outline as SemiBold, or treat a variable font as a static face.
+    face = font['name'].getDebugName(6)
+    if 'fvar' in font or not face or face.split('-')[-1] != weight_name:
+        raise ValueError(f'Expected a static {weight_name} face, got {face}')
+    if 'OS/2' not in font:
+        raise ValueError(f'{face} lacks the OS/2 metrics table')
+    weight_value = WEIGHTS[weight_name]
+    font['OS/2'].usWeightClass = weight_value
+    if 'STAT' not in font or not font['STAT'].table.DesignAxisRecord:
+        buildStatTable(font, [dict(tag='wght', name='Weight')])
     stat = font['STAT'].table
-    if not stat.DesignAxisRecord or not stat.AxisValueArray:
-        return
-    wght_index = next((idx for idx, axis in enumerate(stat.DesignAxisRecord.Axis) if axis.AxisTag == 'wght'), None)
+    axes = stat.DesignAxisRecord.Axis
+    wght_index = next((i for i, axis in enumerate(axes) if axis.AxisTag == 'wght'), None)
     if wght_index is None:
-        return
+        axis = otTables.AxisRecord()
+        axis.AxisTag = 'wght'
+        axis.AxisNameID = font['name'].addName('Weight')
+        axis.AxisOrdering = wght_index = len(axes)
+        axes.append(axis)
+        stat.DesignAxisCount = len(axes)
+    if stat.AxisValueArray is None:
+        stat.AxisValueArray = otTables.AxisValueArray()
+        stat.AxisValueArray.AxisValue = []
     values = stat.AxisValueArray.AxisValue
-    if any(getattr(av, 'AxisIndex', None) == wght_index for av in values):
+    weights = [v for v in values if getattr(v, 'AxisIndex', None) == wght_index]
+    for value in values:
+        for record in getattr(value, 'AxisValueRecord', ()):
+            if record.AxisIndex == wght_index:
+                record.Value = weight_value
+    if len(weights) == 1 and getattr(weights[0], 'NominalValue', getattr(weights[0], 'Value', None)) == weight_value:
         return
-    weight_value = float(font['OS/2'].usWeightClass)
+    values[:] = [v for v in values if v not in weights]
     av = otTables.AxisValue()
     av.Format = 1
     av.AxisIndex = wght_index
@@ -60,7 +85,7 @@ def prepare(downloads):
         ('Noto_Sans_SC', 'NotoSansSC', chinese()),
     ]:
         shutil.copyfile(downloads / folder / 'OFL.txt', TARGET / (face + '-OFL.txt'))
-        for weight in ('Regular', 'Medium', 'SemiBold'):
+        for weight in WEIGHTS:
             source = downloads / folder / 'static' / f'{face}-{weight}.ttf'
             dest = TARGET / source.name
             options = subset.Options()

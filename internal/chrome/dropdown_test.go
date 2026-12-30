@@ -90,6 +90,59 @@ func TestMenuButtonSubmenuGapAndSelection(t *testing.T) {
 	}
 }
 
+func TestSubmenuScrollAndFlip(t *testing.T) {
+	for _, tc := range []struct{ x, limit float32 }{{30, 0}, {520, 0}, {520, 96}, {835, 0}} {
+		x := tc.x
+		selected := -1
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(16, 0, 0, x).AlignItems(ui.Start).Children(func() {
+				MenuButton(c, "Sort", func(menu *ui.Menu) {
+					if tc.limit > 0 {
+						menu.MaxWidth(tc.limit)
+					}
+					menu.Submenu("Order", func(sub *ui.Menu) {
+						for i := range 16 {
+							if sub.Item(fmt.Sprintf("Item %d", i)).Subtitle("Full description").Chosen() {
+								selected = i
+							}
+						}
+					})
+				})
+			})
+		}, 960, 280)
+		defer tt.Close()
+		tt.Frame()
+		if err := tt.Click("Sort"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Key(0, ui.KeyDown)
+		tt.Key(0, ui.KeyRight)
+		tt.Advance(300 * time.Millisecond)
+		parent, ok := tt.AccessByRole(ui.RoleMenu, "")
+		child, open := tt.AccessByRole(ui.RoleMenu, "Order")
+		a, b := parent.Bounds, child.Bounds
+		if tc.limit > 0 && b.W > tc.limit {
+			t.Fatalf("submenu width %g exceeds inherited limit %g", b.W, tc.limit)
+		}
+		gap := max(b.X-a.X-a.W, a.X-b.X-b.W)
+		if !ok || !open || gap < 4 || gap > 6 {
+			t.Fatalf("button at %g: gap %g, parent %v child %v", x, gap, a, b)
+		}
+		for range 15 {
+			tt.Key(0, ui.KeyDown)
+		}
+		tt.Advance(300 * time.Millisecond)
+		r, found := tt.Find("Item 15")
+		if !found || r.X < b.X || r.X+r.W > b.X+b.W || r.Y < b.Y || r.Y+r.H > b.Y+b.H {
+			t.Fatalf("button at %g: last row %v outside %v", x, r, b)
+		}
+		tt.Key(0, ui.KeyEnter)
+		if selected != 15 {
+			t.Fatalf("button at %g: selected %d", x, selected)
+		}
+	}
+}
+
 func TestDropdownSurface(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, kind := range []string{"menu", "select", "combobox"} {

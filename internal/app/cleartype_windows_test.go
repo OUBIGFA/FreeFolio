@@ -1,14 +1,140 @@
 package app
 
 import (
+	"fmt"
 	"image"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
+
+func TestClearTypeNoteListMenu(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		for _, scale := range []float32{1, 1.25, 1.5} {
+			t.Run(fmt.Sprintf("dark=%t/scale=%g", dark, scale), func(t *testing.T) {
+				a, tt := newTestApp(t)
+				a.prefs.Appearance = "light"
+				if dark {
+					a.prefs.Appearance = "dark"
+				}
+				a.prefs.SidebarLeft = !dark
+				tt.SetSize(1600, 850)
+				tt.SetScale(scale)
+				settle(tt)
+				if err := tt.Click("列表选项"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Advance(300 * time.Millisecond)
+				trigger, ok := tt.AccessByRole(ui.RoleMenuItem, "排序方式")
+				if !ok {
+					t.Fatal("missing sort submenu trigger")
+				}
+				sort := trigger.Bounds
+				tt.Move(sort.X+sort.W/2, sort.Y+sort.H/2)
+				tt.Advance(400 * time.Millisecond)
+				tt.Frame()
+				img := tt.Image()
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+					writePNG(t, filepath.Join(dir, fmt.Sprintf("note-menu-%t-%g.png", dark, scale)), img)
+				}
+				for _, label := range []string{"紧凑列表", "手动排序", "最早修改", "标题 Z–A"} {
+					r, ok := tt.Find(label)
+					if !ok {
+						t.Fatalf("missing menu row %q", label)
+					}
+					// Exclude the check column and border. Only sample resting rows.
+					r.X += 26
+					r.W -= 30
+					checkNeutralText(t, img, label, r, scale)
+				}
+				r, ok := tt.Find("最早修改")
+				if !ok {
+					t.Fatal("missing sort option")
+				}
+				tt.Move(r.X+r.W/2, r.Y+r.H/2)
+				tt.Advance(300 * time.Millisecond)
+				tt.Frame()
+				r.X += 26
+				r.W -= 30
+				checkNeutralText(t, tt.Image(), "hovered sort option", r, scale)
+			})
+		}
+	}
+}
+
+// Only sample neutral ink on neutral surfaces. A checkmark or an accent
+// highlight can produce color even if DirectWrite used grayscale glyphs.
+func checkNeutralText(t *testing.T, img image.Image, label string, r ui.Rect, scale float32) {
+	t.Helper()
+	n, d := regionSubpixelChromaCount(img, r, scale)
+	if n < 12 || d < 24 {
+		t.Errorf("%s: lost ClearType at %v (colored pixels=%d, max difference=%d)", label, r, n, d)
+	}
+}
+
+func TestClearTypeOffsetPanels(t *testing.T) {
+	const scale = 1.25
+	t.Run("splitter hint", func(t *testing.T) {
+		_, tt := titleBarTestApp(t, "normal", 1240, windowsTitleBar)
+		tt.SetScale(scale)
+		settle(tt)
+		line, ok := tt.Find("调整侧边栏宽度")
+		if !ok {
+			t.Fatal("missing splitter")
+		}
+		tt.Move(line.X+line.W/2, 260)
+		settle(tt)
+		tip, ok := tt.Find("拖动调整宽度；双击恢复默认，默认宽度时双击展开到最宽")
+		if !ok {
+			t.Fatal("missing splitter hint")
+		}
+		checkNeutralText(t, tt.Image(), "splitter hint", tip, scale)
+	})
+	t.Run("combobox", func(t *testing.T) {
+		value := "Apple"
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Column(c).Fill().Padding(32).AlignItems(ui.Start).Children(func() {
+				chrome.Combobox(c, &value, []string{"Apple", "Orange", "Pear"}, 144, "")
+			})
+		}, 360, 280)
+		defer tt.Close()
+		tt.SetScale(scale)
+		for range 2 {
+			tt.Frame()
+			tt.ClickAt(56, 46)
+			settle(tt)
+			r, ok := tt.Find("Orange")
+			if !ok {
+				t.Fatal("combobox did not open")
+			}
+			checkNeutralText(t, tt.Image(), "combobox", r, scale)
+			tt.Key(0, ui.KeyEscape)
+		}
+	})
+	t.Run("dragged dialog", func(t *testing.T) {
+		a, tt := newTestApp(t)
+		tt.SetScale(scale)
+		tt.SetSize(1200, 820)
+		a.workflows.open = true
+		settle(tt)
+		r, ok := tt.Find("自定义常用入口")
+		if !ok {
+			t.Fatal("missing dialog title")
+		}
+		dragAppTester(tt, r.X+24, r.Y+r.H/2, r.X+90, r.Y+r.H/2+50)
+		settle(tt)
+		moved, ok := tt.Find("自定义常用入口")
+		if !ok || moved.X-r.X != 66 || moved.Y-r.Y != 50 {
+			t.Fatalf("dialog drifted from drag position: %v -> %v", r, moved)
+		}
+		checkNeutralText(t, tt.Image(), "dragged dialog", moved, scale)
+	})
+}
 
 func regionSubpixelChromaCount(img image.Image, r ui.Rect, scale float32) (chromaPixels, maxDiff int) {
 	b := img.Bounds()

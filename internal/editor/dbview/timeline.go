@@ -470,8 +470,8 @@ func renderTimelineHeaderRow(
 		})
 
 		if showTable && leftW > 0 {
-			frozen := ui.Row(c.Key("tl-fz-head")).Absolute().Left(0).Top(0).Bottom(0).Width(leftW).
-				Translate(scrollX, 0).Background(pal.HeaderBg).AlignItems(ui.Center).
+			frozen := ui.Row(c.Key("tl-fz-head")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(leftW).
+				Background(pal.HeaderBg).AlignItems(ui.Center).
 				Padding(0, 0, 0, 20).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border)
 			frozen.Children(func() {
 				ui.Icon(c, iconPropTitle).FontSize(12).TextColor(pal.TextMuted)
@@ -775,8 +775,8 @@ func renderTimelineRecordRow(
 
 		// Frozen left table row.
 		if showTable && leftW > 0 {
-			fz := ui.Row(c.Key("tlfz:"+rec.ID)).Absolute().Left(0).Top(0).Bottom(0).Width(leftW).
-				Translate(scrollX, 0).Background(rowBg).AlignItems(ui.Center).
+			fz := ui.Row(c.Key("tlfz:"+rec.ID)).Absolute().Left(scrollX).Top(0).Bottom(0).Width(leftW).
+				Background(rowBg).AlignItems(ui.Center).
 				Padding(0, 12, 0, 20).Gap(8).BorderWidth(0, 1, 0, 0).BorderColor(pal.Border).
 				Cursor(ui.CursorPointer)
 			attachRecordContextMenu(fz, st, rec, opts)

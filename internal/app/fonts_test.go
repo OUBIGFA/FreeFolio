@@ -99,6 +99,21 @@ func TestFontPreviewCancelAndCommit(t *testing.T) {
 	a.fonts.closeFontPicker()
 }
 
+func TestInterfaceFontUsesAvailableWeights(t *testing.T) {
+	a, _ := newTestApp(t)
+	for value, want := range map[int]int{0: 400, 400: 400, 500: 500, 600: 600, 700: 600} {
+		a.prefs.InterfaceFontWeight = value
+		if got := a.fonts.interfaceRenderWeight(); got != want {
+			t.Errorf("default UI weight %d rendered at %d, want %d", value, got, want)
+		}
+	}
+	a.prefs.InterfaceFont = "OPPOSans"
+	a.prefs.InterfaceFontWeight = 700
+	if got := a.fonts.interfaceRenderWeight(); got != 700 {
+		t.Fatalf("user font weight changed to %d", got)
+	}
+}
+
 func TestFontWeightPreviewCancelAndCommit(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.fonts.loaded = true

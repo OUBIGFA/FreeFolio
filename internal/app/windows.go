@@ -189,10 +189,11 @@ func (a *App) backToMain(w *docWindow) {
 // over the page.
 func (a *App) windowView(c *ui.Context, w *docWindow) {
 	paper := documentTheme(a.paperDark)
+	paper.Font = a.fonts.interfaceFont()
 	c.SetTheme(paper)
 	t := c.Theme()
 	d := w.doc
-	c.Root().Background(paper.Background)
+	c.Root().Background(paper.Background).Font(paper.Font).FontWeight(a.fonts.interfaceRenderWeight())
 	for _, u := range w.undos {
 		c.AddToast(u)
 	}
@@ -206,7 +207,6 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 		return
 	}
 	if w.sticky {
-		c.Root().Font(a.fonts.interfaceFont()).FontWeight(a.fonts.interfaceRenderWeight())
 		if a.autosaveEnabled() {
 			d.autosaveWith(c, a.asyncPost())
 		}

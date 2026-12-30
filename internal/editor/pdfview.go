@@ -1187,7 +1187,7 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 						tab.Background(pg.Hover)
 					}
 					fg := t.TextMuted
-					weight := 450
+					weight := 400
 					if active {
 						fg = t.Accent
 						weight = 600
@@ -1236,7 +1236,7 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 						weight := 400
 						if active {
 							fg = t.Accent
-							weight = 550
+							weight = 600
 						}
 						row.Children(func() {
 							ui.Text(c, item.title).FontSize(13).FontWeight(weight).TextColor(fg).
@@ -1304,7 +1304,7 @@ func (v *PDFViewer) sidebarView(c *ui.Context, t *ui.Theme, pg Page, invalidate 
 							}
 						})
 						numFg := t.TextMuted
-						numWeight := 450
+						numWeight := 400
 						if active {
 							numFg = t.Accent
 							numWeight = 600
@@ -1456,7 +1456,7 @@ func (v *PDFViewer) floatingIslandView(c *ui.Context, t *ui.Theme, pg Page, avai
 				}
 				pagePill.Children(func() {
 					ui.Text(c, fmt.Sprintf("%d / %d", v.CurrentPage+1, cnt)).
-						FontSize(12.5).FontWeight(550).TextColor(t.Text).NoWrap()
+						FontSize(12.5).FontWeight(600).TextColor(t.Text).NoWrap()
 				})
 				if pagePill.Clicked() {
 					v.PageInputOpen = true

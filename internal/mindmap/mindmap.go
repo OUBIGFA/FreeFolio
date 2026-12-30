@@ -77,7 +77,7 @@ type node struct {
 
 func labelFont(t *ui.Theme, i int, items []Item) (float32, int) {
 	if i == len(items) {
-		return t.FontSize + 3, 650
+		return t.FontSize + 3, 600
 	}
 	if items[i].Depth == 0 {
 		return t.FontSize, 600
@@ -828,7 +828,7 @@ func fold(c *ui.Context, s *State, id string, nd node, ox, oy float32, branch bo
 	}
 	b.Children(func() {
 		ui.Box(c).Size(pillW, pillH).Radius(pillH / 2).Center().Background(color).Children(func() {
-			ui.Text(c, fmt.Sprint(count)).FontSize(max(9, t.FontSize-3.5)).Bold().TextColor(t.Background).NoWrap()
+			ui.Text(c, fmt.Sprint(count)).FontSize(max(9, t.FontSize-3.5)).FontWeight(600).TextColor(t.Background).NoWrap()
 		})
 	})
 }

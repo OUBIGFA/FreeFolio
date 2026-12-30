@@ -26,9 +26,10 @@ type menuRun struct {
 	selectItem func(menuChoice)
 }
 type Menu struct {
-	native *n.Menu
-	run    *menuRun
-	items  []*MenuItem
+	native   *n.Menu
+	run      *menuRun
+	items    []*MenuItem
+	maxWidth float32
 }
 
 func (m *Menu) track(item *n.MenuItem, label string) *MenuItem {
@@ -38,14 +39,15 @@ func (m *Menu) track(item *n.MenuItem, label string) *MenuItem {
 }
 
 type MenuItem struct {
-	native          *n.MenuItem
-	chosen, mark    bool
-	label, shortcut string
-	sub             *Menu
+	native                    *n.MenuItem
+	chosen, mark              bool
+	label, shortcut, subtitle string
+	sub                       *Menu
 }
 
 func (m *Menu) MaxWidth(w float32) *Menu {
 	if m.native != nil {
+		m.maxWidth = w
 		m.native.MaxWidth(w)
 	}
 	return m
@@ -73,7 +75,7 @@ func (m *Menu) Submenu(label string, fn func(*Menu)) *MenuItem {
 		fn(&Menu{run: m.run})
 		return &MenuItem{}
 	}
-	child := &Menu{run: m.run}
+	child := &Menu{run: m.run, maxWidth: m.maxWidth}
 	item := m.track(m.native.Submenu(label, func(sub *n.Menu) { child.native = sub; fn(child) }), label)
 	item.sub = child
 	return item
@@ -104,6 +106,7 @@ func (i *MenuItem) Checked(b bool) *MenuItem {
 }
 func (i *MenuItem) Subtitle(v string) *MenuItem {
 	if i.native != nil {
+		i.subtitle = v
 		i.native.Subtitle(v)
 	}
 	return i
@@ -159,6 +162,9 @@ func (m *Menu) measure(c *Context) float32 {
 	var w, marks float32
 	for _, i := range m.items {
 		row := text(i.label)
+		if i.subtitle != "" {
+			row = max(row, c.ShapeText(i.subtitle, s.FontSize(c.Theme().FontSize-1), 0).Width)
+		}
 		if i.mark {
 			marks = 20
 		}
@@ -170,7 +176,11 @@ func (m *Menu) measure(c *Context) float32 {
 		}
 		w = max(w, row)
 	}
-	return w + 26 + marks
+	w += 26 + marks
+	if m.maxWidth > 0 {
+		w = min(w, m.maxWidth)
+	}
+	return w
 }
 
 // The native submenu opens two pixels past the row, three pixels inside
@@ -201,11 +211,15 @@ func (m *Menu) place(c *Context, x, width, dir, w float32) {
 		if side < 0 && left < subWidth+8 || side > 0 && right < subWidth+8 {
 			side = native
 		}
-		if side == native {
-			sub.native.Style(s.Translate(8*side, 0))
-		} else {
-			sub.native.Style(s.Translate((w+2)*side, 0), s.TranslatePercent(100*side, 0))
+		dx := 8 * side
+		if side != native {
+			dx = (w + 2 + subWidth) * side
 		}
+		// MyGo positions the layer root itself, so an inset cannot move it.
+		// Lay each row out at its final X and cancel the panel transform on
+		// the row. This keeps hit bounds and clears the transform for text.
+		sub.native.Style(s.Translate(dx, 0))
+		sub.native.ItemStyle(s.Left(dx), s.Translate(-dx, 0))
 		next := x + w + 5
 		if side < 0 {
 			next = x - subWidth - 5
@@ -253,6 +267,13 @@ func (e Element) PopoverMenuButton(fn func(*Menu), opts ...PopoverMenuButtonOpti
 		x.PopoverMenuButton(e.nativeMenu, opt)
 	})
 	return e
+}
+
+// OffsetLayer keeps the panel's own opaque background and text together
+// when the native popup anchor needs a visual offset. MyGo rasterizes a
+// cached layer before translating it, retaining subpixel text at rest.
+func (e Element) OffsetLayer(dx, dy float32) Element {
+	return e.once(func(el n.Element) { el.Cache() }).Translate(dx, dy)
 }
 
 func Overlay(c *Context, fn func()) {

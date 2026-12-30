@@ -464,6 +464,7 @@ func (a *App) fileView(c *ui.Context) {
 	a.paperDark = base.Dark
 	a.look = lookOf(space.NewTheme(0), a.paperDark)
 	t := spaceTheme(base, a.look)
+	t.Font = a.fonts.interfaceFont()
 	c.SetTheme(t)
 	a.syncWatches()
 	if a.autosaveEnabled() {

@@ -122,10 +122,15 @@ func (fs *fontState) interfaceRenderWeight() int {
 	if fs.open && fs.targetUI && fs.previewing {
 		family = fs.preview
 	}
-	if fs.resolveFace(family, fs.interfaceWeight()) != family {
+	weight := fs.interfaceWeight()
+	if family == "" {
+		// Older preferences may request a weight outside the embedded set.
+		return min(600, max(400, (weight+50)/100*100))
+	}
+	if fs.resolveFace(family, weight) != family {
 		return 400
 	}
-	return fs.interfaceWeight()
+	return weight
 }
 func normalizedFontWeight(weight int) int {
 	if weight < 1 || weight > 1000 {

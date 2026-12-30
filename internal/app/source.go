@@ -857,11 +857,11 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 		if f.open && len(f.matches) > 0 {
 			var matchRanges []ui.TextRange
 			for i, m := range f.matches {
+				match := ui.TextRange{Start: m[0], End: m[1], Color: t.Accent, Weight: 500}
 				if i == f.current {
-					matchRanges = append(matchRanges, ui.TextRange{Start: m[0], End: m[1], Color: t.Accent, Weight: 700})
-				} else {
-					matchRanges = append(matchRanges, ui.TextRange{Start: m[0], End: m[1], Color: t.Accent, Weight: 600})
+					match.Weight = 600
 				}
+				matchRanges = append(matchRanges, match)
 			}
 			ta.TextRanges(matchRanges...)
 		}

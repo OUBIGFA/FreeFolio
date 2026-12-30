@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/solar"
@@ -84,38 +85,6 @@ func floatingDragArea(c *ui.Context, key string, state *floatingPopupState, anch
 	drag.Children(content)
 }
 
-func clampFloatingRect(left, top, panelW, panelH, areaW, areaH float32) (float32, float32) {
-	if areaW <= 0 || areaH <= 0 || panelW <= 0 || panelH <= 0 {
-		return left, top
-	}
-	keepX := min(float32(120), panelW)
-	minLeft := keepX - panelW
-	maxLeft := areaW - keepX
-	if minLeft > maxLeft {
-		minLeft, maxLeft = 0, 0
-	}
-	minTop := float32(8)
-	maxTop := max(minTop, areaH-48)
-	left = max(minLeft, min(maxLeft, left))
-	top = max(minTop, min(maxTop, top))
-	return left, top
-}
-
-func clampFloatingOffset(panel ui.Element, state *floatingPopupState, area ui.Rect) {
-	if state.dx == 0 && state.dy == 0 {
-		return
-	}
-	base := panel.LayoutBounds()
-	if base.W <= 0 || base.H <= 0 || area.W <= 0 || area.H <= 0 {
-		return
-	}
-	relX := base.X - area.X + state.dx
-	relY := base.Y - area.Y + state.dy
-	left, top := clampFloatingRect(relX, relY, base.W, base.H, area.W, area.H)
-	state.dx = left - (base.X - area.X)
-	state.dy = top - (base.Y - area.Y)
-}
-
 // floatingBoardPanel lets whiteboard side panels (AI node bar and tool/help
 // panels) drag freely by their header and stay open when pinned.
 func floatingBoardPanel(c *ui.Context, panel ui.Element, area ui.Rect, state *floatingPopupState, fn func(drag func(key string, content func()), togglePin func())) ui.Element {
@@ -132,10 +101,7 @@ func floatingBoardPanel(c *ui.Context, panel ui.Element, area ui.Rect, state *fl
 		winW, winH := c.Size()
 		area = ui.Rect{W: winW, H: winH}
 	}
-	clampFloatingOffset(panel, state, area)
-	if state.dx != 0 || state.dy != 0 {
-		panel.Translate(state.dx, state.dy)
-	}
+	chrome.PositionFloatingPanel(panel, area, &state.dx, &state.dy)
 	return panel
 }
 
@@ -174,10 +140,7 @@ func floatingDialog(c *ui.Context, key string, open *bool, state *floatingPopupS
 			panel.Children(func() {
 				fn(back, panel, drag)
 			})
-			clampFloatingOffset(panel, state, winArea)
-			if state.dx != 0 || state.dy != 0 {
-				panel.Translate(state.dx, state.dy)
-			}
+			chrome.PositionFloatingPanel(panel, winArea, &state.dx, &state.dy)
 		})
 	})
 	if !*open {
@@ -233,12 +196,8 @@ func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, open *b
 			if panelH <= 0 {
 				panelH = 200
 			}
-			state.x, state.y = clampFloatingRect(state.x, state.y, panelW, panelH, winW, winH)
-			if wasPlaced {
-				panel.Absolute().Left(state.x).Top(state.y)
-			} else if prevBounds.W > 0 {
-				panel.Translate(state.x-prevBounds.X, state.y-prevBounds.Y)
-			}
+			state.x, state.y = chrome.ClampFloatingRect(state.x, state.y, panelW, panelH, winW, winH)
+			panel.Absolute().Left(state.x).Top(state.y)
 		}
 		if !state.pinned && (panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside()) {
 			*open = false

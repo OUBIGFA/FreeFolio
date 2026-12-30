@@ -26,6 +26,9 @@ func TestEmbeddedUIFontsHaveSTATWeightMatchingOS2(t *testing.T) {
 			t.Fatal(err)
 		}
 		tables := sfntTables(t, entry.Name(), data)
+		if _, variable := tables["fvar"]; variable {
+			t.Fatalf("%s: expected a static face", entry.Name())
+		}
 		os2, ok := tables["OS/2"]
 		if !ok || len(os2) < 6 {
 			t.Fatalf("%s: missing OS/2 table", entry.Name())
@@ -36,15 +39,10 @@ func TestEmbeddedUIFontsHaveSTATWeightMatchingOS2(t *testing.T) {
 			t.Fatalf("%s: missing STAT table", entry.Name())
 		}
 		wghts := statWeightValues(t, entry.Name(), stat)
-		matched := false
-		for _, val := range wghts {
-			if val == float64(weightClass) {
-				matched = true
-				break
-			}
-		}
-		if !matched {
-			t.Fatalf("%s: STAT wght axis values %v do not contain OS/2 usWeightClass %d", entry.Name(), wghts, weightClass)
+		_, style, _ := strings.Cut(strings.TrimSuffix(entry.Name(), ".ttf"), "-")
+		want := map[string]uint16{"Regular": 400, "Medium": 500, "SemiBold": 600}[style]
+		if want == 0 || weightClass != want || len(wghts) != 1 || wghts[0] != float64(want) {
+			t.Fatalf("%s: STAT wght %v, OS/2 usWeightClass %d, want %d", entry.Name(), wghts, weightClass, want)
 		}
 		checked++
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
@@ -48,28 +49,6 @@ func modalDragArea(c *ui.Context, key string, state *appFloatingState, content f
 	drag.Children(content)
 }
 
-func clampAppFloatingOffset(panel ui.Element, state *appFloatingState, areaW, areaH float32) {
-	if state.dx == 0 && state.dy == 0 || areaW <= 0 || areaH <= 0 {
-		return
-	}
-	base := panel.LayoutBounds()
-	if base.W <= 0 || base.H <= 0 {
-		return
-	}
-	keepX := min(float32(120), base.W)
-	minLeft := keepX - base.W
-	maxLeft := areaW - keepX
-	if minLeft > maxLeft {
-		minLeft, maxLeft = 0, 0
-	}
-	minTop := float32(8)
-	maxTop := max(minTop, areaH-48)
-	left := max(minLeft, min(maxLeft, base.X+state.dx))
-	top := max(minTop, min(maxTop, base.Y+state.dy))
-	state.dx = left - base.X
-	state.dy = top - base.Y
-}
-
 // floatingModal renders an app dialog that can always be dragged by its header
 // and pinned to stay open without blocking the window behind it.
 func floatingModal(c *ui.Context, key string, open *bool, state *appFloatingState, fn func(backdrop, panel ui.Element, drag func(string, func()), pin func(string))) (ui.Element, bool) {
@@ -108,10 +87,7 @@ func floatingModal(c *ui.Context, key string, open *bool, state *appFloatingStat
 			panel.Children(func() {
 				fn(back, panel, drag, pin)
 			})
-			clampAppFloatingOffset(panel, state, winW, winH)
-			if state.dx != 0 || state.dy != 0 {
-				panel.Translate(state.dx, state.dy)
-			}
+			chrome.PositionFloatingPanel(panel, ui.Rect{W: winW, H: winH}, &state.dx, &state.dy)
 		})
 	})
 	if !*open {

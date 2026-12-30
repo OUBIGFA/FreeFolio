@@ -478,7 +478,7 @@ func (a *App) resizerTipAt(c *ui.Context, h ui.Element, hint string, horizontal,
 		} else {
 			tip.AttachTo(h, ui.AnchorLeft, ui.AnchorRight).MarginEnd(8)
 		}
-		tip.Translate(0, y-(r.Y+r.H/2))
+		tip.OffsetLayer(0, y-(r.Y+r.H/2))
 	})
 }
 

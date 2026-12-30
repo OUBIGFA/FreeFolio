@@ -399,12 +399,14 @@ func (e *Editor) findBox(c *ui.Context) {
 				run   func()
 			}{{i18n.T("替换"), e.replaceCurrent}, {i18n.T("全部替换"), e.replaceAll}} {
 				el := ui.ButtonBase(c.Key("find:"+b.label)).Height(28).Width(80).Radius(8).Border(1, t.Border).Center().Label(b.label).KeepFocus().Cursor(ui.CursorPointer)
+				ink := t.Text
 				if len(f.matches) == 0 {
-					el.Disabled(true).Opacity(.4)
+					el.Disabled(true).DimDisabled(false).BorderColor(t.Border.Alpha(.4))
+					ink = ink.Alpha(.4)
 				} else if el.Hovered() {
 					el.Background(pg.Hover)
 				}
-				el.Children(func() { ui.Text(c, b.label).FontSize(13).TextColor(t.Text) })
+				el.Children(func() { ui.Text(c, b.label).FontSize(13).TextColor(ink) })
 				if el.Clicked() {
 					b.run()
 				}

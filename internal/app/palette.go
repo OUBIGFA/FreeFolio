@@ -1195,9 +1195,6 @@ func (a *App) paletteView(c *ui.Context) {
 					} else if i != p.index && row.Hovered() {
 						row.Background(t.Text.Alpha(0.06))
 					}
-					if act.faded {
-						row.Opacity(.55)
-					}
 					if i == p.index && p.reveal {
 						row.ScrollIntoView()
 					}
@@ -1214,6 +1211,11 @@ func (a *App) paletteView(c *ui.Context) {
 						if act.danger {
 							iconInk = t.Danger
 						}
+						hintInk := t.TextMuted
+						if act.faded {
+							row.TextColor(t.Text.Alpha(.55))
+							iconInk, hintInk = iconInk.Alpha(.55), hintInk.Alpha(.55)
+						}
 						ui.Icon(c, paletteKindIcon(act.kind)).FontSize(14).TextColor(iconInk).Shrink(0).Label(act.kind)
 						if act.snippet == "" {
 							title := ui.Text(c, act.title).FontSize(13).FontWeight(500).Grow(1).SingleLine().MinWidth(0)
@@ -1225,7 +1227,7 @@ func (a *App) paletteView(c *ui.Context) {
 								return
 							}
 							if hint != "" {
-								ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+								ui.Text(c, hint).FontSize(12).TextColor(hintInk).SingleLine().Shrink(1).MinWidth(0)
 							}
 							return
 						}
@@ -1235,7 +1237,7 @@ func (a *App) paletteView(c *ui.Context) {
 							ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 								ui.Text(c, act.title).FontSize(13).FontWeight(500).Grow(1).SingleLine().MinWidth(0)
 								if hint != "" {
-									ui.Text(c, hint).FontSize(12).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
+									ui.Text(c, hint).FontSize(12).TextColor(hintInk).SingleLine().Shrink(1).MinWidth(0)
 								}
 							})
 							s, m := act.snippet, act.match

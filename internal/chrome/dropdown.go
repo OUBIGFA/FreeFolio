@@ -160,7 +160,7 @@ func Combobox(c *ui.Context, selected *string, options []string, width float32, 
 			input.SetTextSelection(0, len(*draft))
 		}
 		box.Popup(func(panel ui.Element) {
-			panel.MinWidth(width).Translate(-11, 7)
+			panel.MinWidth(width).OffsetLayer(-11, 7)
 			if box.Filtering() {
 				query := strings.ToLower(strings.TrimSpace(*draft))
 				var prefix, other []string

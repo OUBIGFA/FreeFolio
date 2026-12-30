@@ -38,7 +38,6 @@ func (e Element) Attach(at Anchor, self Anchor) Element { return e.style(s.Attac
 func (e Element) Background(c Color) Element            { return e.style(s.Background(c)) }
 func (e Element) Basis(v float32) Element               { return e.style(s.Basis(length(v))) }
 func (e Element) Baseline(y float32) Element            { return e.apply(func(x n.Element) { x.Baseline(y) }) }
-func (e Element) Bold() Element                         { return e.style(s.FontWeight(s.Bold)) }
 func (e Element) Border(width float32, c Color) Element {
 	return e.style(s.BorderWidth(width), s.BorderColor(c))
 }

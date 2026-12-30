@@ -43,6 +43,7 @@ type versionsHost interface {
 	paperIsDark() bool
 	preferences() *prefs.Prefs
 	currentLook() spaceLook
+	interfaceFont() string
 	window() *mygo.Window
 }
 
@@ -359,7 +360,9 @@ func (v *versionsPanel) view(c *ui.Context) {
 		return
 	}
 	t := spaceTheme(c.Theme(), v.host.currentLook())
+	t.Font = v.host.interfaceFont()
 	c.SetTheme(t)
+	c.Root().Background(t.Background)
 	w, _ := c.Size()
 	bar := v.host.titleBar(c)
 	if c.Shortcut(0, ui.KeyEscape) {

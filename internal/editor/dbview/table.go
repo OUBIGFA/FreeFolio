@@ -304,8 +304,8 @@ func renderTableHeaderRow(
 		})
 
 		// Frozen left gutter + first column header.
-		frozen := ui.Row(c.Key("frozen-head")).Absolute().Left(0).Top(0).Bottom(0).Width(frozenW).
-			Translate(scrollX, 0).Background(be.headerBg).AlignItems(ui.Stretch)
+		frozen := ui.Row(c.Key("frozen-head")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(frozenW).
+			Background(be.headerBg).AlignItems(ui.Stretch)
 		if scrollX > 0.5 {
 			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border)
 		}
@@ -666,8 +666,8 @@ func renderTableGroupHeaderRow(
 		BorderWidth(0, 0, 1, 0).BorderColor(be.rowBorder).
 		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
 	row.Children(func() {
-		inner := ui.Row(c.Key("gh-in")).Absolute().Left(0).Top(0).Bottom(0).Width(420).
-			Translate(scrollX, 0).Padding(0, 20).Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer)
+		inner := ui.Row(c.Key("gh-in")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(420).
+			Padding(0, 20).Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		if inner.Hovered() {
 			row.Background(be.rowHover)
 		}
@@ -697,7 +697,7 @@ func renderEmptyTableRow(
 	row := ui.Box(c.Key("table-empty")).Width(contentW).Padding(56, 24).
 		Background(be.cardBg).BorderWidth(0, 0, 1, 0).BorderColor(be.rowBorder)
 	row.Children(func() {
-		ui.Row(c).Translate(scrollX, 0).Center().Children(func() {
+		ui.Row(c).Left(scrollX).Center().Children(func() {
 			ui.Text(c, i18n.T("暂无记录")).FontSize(13.5).TextColor(pal.TextMuted)
 		})
 	})
@@ -889,8 +889,8 @@ func renderRecordRow(
 		})
 
 		// Frozen gutter + Title cell.
-		frozen := ui.Row(c.Key("fz")).Absolute().Left(0).Top(0).Bottom(0).Width(frozenW).
-			Translate(scrollX, 0).Background(rowBg).AlignItems(ui.Stretch)
+		frozen := ui.Row(c.Key("fz")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(frozenW).
+			Background(rowBg).AlignItems(ui.Stretch)
 		if !tinted {
 			frozen.Transition(ui.ElementTransition{Duration: 140 * time.Millisecond, Colors: true})
 		}
@@ -1034,8 +1034,8 @@ func renderTableFooterRow(
 			ui.Box(c).Width(tableAddColW).Shrink(0)
 		})
 
-		frozen := ui.Row(c.Key("frozen-foot")).Absolute().Left(0).Top(0).Bottom(0).Width(frozenW).
-			Translate(scrollX, 0).Background(be.footerBg).AlignItems(ui.Stretch)
+		frozen := ui.Row(c.Key("frozen-foot")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(frozenW).
+			Background(be.footerBg).AlignItems(ui.Stretch)
 		if scrollX > 0.5 {
 			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border)
 		}
