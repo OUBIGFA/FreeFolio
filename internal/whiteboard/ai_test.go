@@ -41,9 +41,11 @@ func textCard(s *Scene, text string) *Element {
 func TestAINodeRoundTripKeepsOtherCustomData(t *testing.T) {
 	e := NewAINode(AIImage, 10, 20)
 	n := AINodeOf(e)
-	if n == nil || n.Role != AIImage || e.W != 380 {
-		t.Fatalf("%+v", n)
+	if n == nil || n.Role != AIImage || e.W != 432 || e.H != 552 {
+		t.Fatalf("new image node %gx%g: %+v", e.W, e.H, n)
 	}
+	// Existing boards must keep their original card dimensions on save.
+	e.W, e.H = 380, 528
 	e.CustomData = json.RawMessage(`{"other":{"keep":true},"freefolioAI":{"v":1,"role":"text"}}`)
 	n = AINodeOf(e)
 	n.Instruction = "总结"
@@ -65,6 +67,9 @@ func TestAINodeRoundTripKeepsOtherCustomData(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := AINodeOf(back.Elements[0])
+	if card := back.Elements[0]; card.W != 380 || card.H != 528 {
+		t.Fatalf("resized existing card to %gx%g", card.W, card.H)
+	}
 	if got.Instruction != "总结" || got.Output().Text != "a" || got.Runs != 1 || got.Outputs[1].Run != 1 {
 		t.Fatalf("%+v", got)
 	}

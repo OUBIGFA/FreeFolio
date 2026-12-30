@@ -74,7 +74,7 @@ func (b *Board) nativeControls(o BoardOptions, n *whiteboard.AINode) []localreso
 
 // Advanced controls use bounded pages of flat columns. No setting is clipped
 // or hidden in a scroll area on a small window; keyboard focus stays available.
-func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
+func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool, width float32) {
 	controls := b.nativeControls(o, n)
 	openClare := n.Role == whiteboard.AIRetopo && n.Model == "openclare"
 	inherited := map[string]any{}
@@ -93,9 +93,9 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 	for key, value := range n.Params.Native {
 		effectiveValues[key] = value
 	}
-	winW, winH := c.Size()
-	columns := max(1, min(3, int((winW-48)/260)))
-	rows := max(1, int((winH-210)/70))
+	_, winH := c.Size()
+	columns := max(1, min(3, int((width-52)/280)))
+	rows := max(1, int((winH-210)/80))
 	if openClare {
 		rows = max(1, int((winH-210)/96))
 	}
@@ -121,15 +121,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 	aiSettingsCard(c, o.Theme, "native-card", func() {
 		aiCardHeader(c, o.Theme, "模型参数", func() {
 			ui.Row(c.Key("native-navigation")).Gap(8).AlignItems(ui.Center).Children(func() {
-				if pages > 1 {
-					if aiGhostAction(c, o.Theme, "native-previous", "上一页", nil, s.parameterPage == 0).Clicked() {
-						s.parameterPage--
-					}
-					ui.Text(c, fmt.Sprintf("%d / %d", s.parameterPage+1, pages)).FontSize(12).FontFeatures("tnum").TextColor(boardChromeFor(o.Theme).muted)
-					if aiGhostAction(c, o.Theme, "native-next", "下一页", nil, s.parameterPage == pages-1).Clicked() {
-						s.parameterPage++
-					}
-				}
+				aiSettingsPager(c, o.Theme, &s.parameterPage, pages)
 				if aiGhostAction(c, o.Theme, "native-reset", "恢复模型参数默认值", iconRefreshCW, disabled).Clicked() {
 					if openClare {
 						b.setOpenClareSetting(o, id, "", nil)
@@ -150,7 +142,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 				if first >= last {
 					break
 				}
-				ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).MinWidth(0).Gap(12).Children(func() {
+				ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).Basis(0).MinWidth(0).Gap(12).Children(func() {
 					for _, field := range controls[first:last] {
 						fieldDisabled := disabled || !field.Enabled(effectiveValues)
 						value, exists := n.Params.Native[field.Key]

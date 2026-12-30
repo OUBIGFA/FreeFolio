@@ -48,10 +48,11 @@ type MediaRequest struct {
 	Mask   *ContentPart
 	// Size is OpenAI's "WxH"/"auto" or a Gemini tier from GeminiImageSizes;
 	// AspectRatio ("16:9") is what Gemini and Veo take. Empty uses defaults.
-	Size, AspectRatio string
-	Count             int
-	Quality           string
-	Seconds           int
+	Size, AspectRatio                    string
+	Count                                int
+	Quality                              string
+	Background, OutputFormat, Complexity string
+	Seconds                              int
 	// Extra is sent as additional body fields, for a service's own options.
 	Extra map[string]any
 }
@@ -117,6 +118,24 @@ func (s Settings) GenerateMedia(ctx context.Context, req MediaRequest, progress 
 	}
 	if err := s.Check(); err != nil {
 		return MediaResult{}, err
+	}
+	if req.Kind == MediaImage {
+		opts := ImageOptions(s.Protocol, s.Vendor, s.Model, s.Capabilities)
+		if req.Quality != "" && !slices.Contains(opts.Quality, req.Quality) {
+			return MediaResult{}, fmt.Errorf("%s: unsupported image quality %q", s.Model, req.Quality)
+		}
+		if req.Background != "" && (!opts.Background || req.Background != "transparent" && req.Background != "opaque") {
+			return MediaResult{}, fmt.Errorf("%s: unsupported image background %q", s.Model, req.Background)
+		}
+		if req.OutputFormat != "" && (!opts.Format || !slices.Contains([]string{"png", "jpeg", "webp"}, req.OutputFormat)) {
+			return MediaResult{}, fmt.Errorf("%s: unsupported image format %q", s.Model, req.OutputFormat)
+		}
+		if req.Complexity != "" && (!opts.Complexity || !slices.Contains([]string{"low", "medium", "high"}, req.Complexity)) {
+			return MediaResult{}, fmt.Errorf("%s: unsupported image complexity %q", s.Model, req.Complexity)
+		}
+		if req.Background == "transparent" && req.OutputFormat == "jpeg" {
+			return MediaResult{}, errors.New("transparent backgrounds require PNG or WebP")
+		}
 	}
 	req.Count = max(1, min(req.Count, 4))
 	keys := []string{s.APIKey}
@@ -365,6 +384,53 @@ func extraInto(body map[string]any, extra map[string]any) {
 	}
 }
 
+func (req MediaRequest) openAIImageOptions(dst map[string]any) {
+	for key, value := range map[string]string{
+		"size": req.Size, "quality": req.Quality, "background": req.Background,
+		"output_format": req.OutputFormat, "complexity": req.Complexity,
+	} {
+		if value != "" {
+			dst[key] = value
+		}
+	}
+}
+
+// Grok edits require JSON data URIs instead of multipart files.
+func (s Settings) grokImages(ctx context.Context, req MediaRequest) (map[string]any, error) {
+	if req.Mask != nil || len(req.Images) > 5 {
+		return nil, errors.New("Grok accepts up to five reference images and no edit mask")
+	}
+	body := map[string]any{"model": s.Model, "prompt": req.Prompt, "n": req.Count}
+	if req.Size != "" && req.Size != "auto" {
+		body["resolution"] = strings.ToLower(req.Size)
+	}
+	if req.AspectRatio != "" {
+		body["aspect_ratio"] = req.AspectRatio
+	}
+	if req.Quality != "" {
+		body["quality"] = req.Quality
+	}
+	endpoint := "/images/generations"
+	if len(req.Images) > 0 {
+		endpoint = "/images/edits"
+		images := make([]map[string]string, 0, len(req.Images))
+		for _, part := range req.Images {
+			mime, data, err := dataPart(part)
+			if err != nil {
+				return nil, err
+			}
+			images = append(images, map[string]string{"type": "image_url", "url": "data:" + mime + ";base64," + data})
+		}
+		if len(images) == 1 {
+			body["image"] = images[0]
+		} else {
+			body["images"] = images
+		}
+	}
+	extraInto(body, req.Extra)
+	return s.postJSON(ctx, s.base()+endpoint, body)
+}
+
 // openAIImages uses /images/generations, or /images/edits when the request
 // has source images (several as image[], a mask as mask), per OpenAI's API.
 func (s Settings) openAIImages(ctx context.Context, req MediaRequest) (MediaResult, error) {
@@ -429,31 +495,23 @@ func requiredImageFormat(err error) string {
 }
 
 func (s Settings) requestImages(ctx context.Context, req MediaRequest, format string) (map[string]any, error) {
+	if s.Vendor == "xai" {
+		return s.grokImages(ctx, req)
+	}
+	body := map[string]any{"model": s.Model, "prompt": req.Prompt, "n": req.Count}
+	req.openAIImageOptions(body)
+	if format != "" {
+		body["response_format"] = format
+	}
 	if len(req.Images) == 0 {
-		body := map[string]any{"model": s.Model, "prompt": req.Prompt, "n": req.Count}
-		if req.Size != "" {
-			body["size"] = req.Size
-		}
-		if req.Quality != "" {
-			body["quality"] = req.Quality
-		}
-		if format != "" {
-			body["response_format"] = format
-		}
 		extraInto(body, req.Extra)
 		return s.postJSON(ctx, s.base()+"/images/generations", body)
 	}
 	var buf bytes.Buffer
 	w := multipart.NewWriter(&buf)
-	fields := map[string]string{"model": s.Model, "prompt": req.Prompt, "n": strconv.Itoa(req.Count)}
-	if req.Size != "" {
-		fields["size"] = req.Size
-	}
-	if req.Quality != "" {
-		fields["quality"] = req.Quality
-	}
-	if format != "" {
-		fields["response_format"] = format
+	fields := make(map[string]string, len(body))
+	for k, v := range body {
+		fields[k] = fmt.Sprint(v)
 	}
 	for k, v := range req.Extra {
 		if _, taken := fields[k]; !taken {
@@ -532,12 +590,7 @@ func (s Settings) responsesImage(ctx context.Context, req MediaRequest) (MediaRe
 		content = append(content, map[string]any{"type": "input_image", "image_url": "data:" + mime + ";base64," + data})
 	}
 	tool := map[string]any{"type": "image_generation"}
-	if req.Size != "" {
-		tool["size"] = req.Size
-	}
-	if req.Quality != "" {
-		tool["quality"] = req.Quality
-	}
+	req.openAIImageOptions(tool)
 	if req.Mask != nil {
 		mime, data, err := dataPart(*req.Mask)
 		if err != nil {
@@ -590,8 +643,28 @@ func (s Settings) chatImage(ctx context.Context, req MediaRequest) (MediaResult,
 		content = append(content, map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:" + mime + ";base64," + data}})
 	}
 	body := map[string]any{"model": s.Model, "messages": []any{map[string]any{"role": "user", "content": content}}, "modalities": []string{"image", "text"}, "stream": false}
+	if req.Mask != nil {
+		return MediaResult{}, errors.New("OpenRouter chat image generation does not accept an edit mask")
+	}
+	config := map[string]any{}
+	extraInto(config, object(req.Extra["image_config"]))
 	if req.AspectRatio != "" {
-		body["image_config"] = map[string]any{"aspect_ratio": req.AspectRatio}
+		config["aspect_ratio"] = req.AspectRatio
+	}
+	if req.Size != "" && req.Size != "auto" {
+		config["image_size"] = req.Size
+	}
+	if req.Quality != "" {
+		if ImageOptions(s.Protocol, s.Vendor, s.Model, s.Capabilities).Thinking {
+			reasoning := map[string]any{"effort": req.Quality}
+			extraInto(reasoning, object(req.Extra["reasoning"]))
+			body["reasoning"] = reasoning
+		} else {
+			config["quality"] = req.Quality
+		}
+	}
+	if len(config) > 0 {
+		body["image_config"] = config
 	}
 	extraInto(body, req.Extra)
 	res, err := s.postJSON(ctx, s.base()+"/chat/completions", body)
@@ -632,10 +705,7 @@ const GeminiNanoBanana3 = "gemini-nano-banana-3"
 // GeminiImageSizes lists the imageConfig.imageSize tiers a Gemini image
 // model accepts, per Google's model pages.
 func GeminiImageSizes(model string) []string {
-	if strings.TrimPrefix(model, "models/") == GeminiNanoBanana3 {
-		return []string{"1K", "2K", "4K", "8K"}
-	}
-	return []string{"1K", "2K", "4K"}
+	return geminiImageControls(model, Capabilities{}).Tiers
 }
 
 // DefaultImageSizing returns the provider/model's documented text-to-image
@@ -650,13 +720,16 @@ func DefaultImageSizing(protocol, vendor, model string) (size, aspect string) {
 		if strings.HasPrefix(id, "imagen") {
 			return "1024x1024", aspect
 		}
-		if sizes := GeminiImageSizes(id); len(sizes) > 0 {
-			return sizes[0], aspect
-		}
 		return "1K", aspect
 	case Responses:
 		return "auto", aspect
 	case Media, Chat:
+		if vendor == "xai" {
+			return "1K", "auto"
+		}
+		if protocol == Chat && vendor == "openrouter" {
+			return "1K", aspect
+		}
 		if strings.HasPrefix(id, "gpt-image-") {
 			return "auto", aspect
 		}
@@ -753,12 +826,26 @@ func (s Settings) geminiImage(ctx context.Context, req MediaRequest) (MediaResul
 	switch {
 	case req.Size == "", req.Size == "auto":
 	case slices.Contains(sizes, req.Size):
-		imageConfig["imageSize"] = req.Size
+		if len(sizes) > 1 {
+			imageConfig["imageSize"] = req.Size
+		}
 	default:
 		return MediaResult{}, fmt.Errorf("Gemini image size must be %s; use aspect ratio to set the shape", strings.Join(sizes, ", "))
 	}
 	if req.AspectRatio != "" {
+		if !slices.Contains(geminiImageControls(s.Model, s.Capabilities).Ratios, req.AspectRatio) {
+			return MediaResult{}, fmt.Errorf("unsupported Gemini aspect ratio %q", req.AspectRatio)
+		}
 		imageConfig["aspectRatio"] = req.AspectRatio
+	}
+	if req.Background != "" {
+		imageConfig["background"] = strings.ToUpper(req.Background)
+	}
+	if req.Quality != "" {
+		thinking := map[string]any{"thinkingLevel": strings.ToUpper(req.Quality)}
+		extraInto(thinking, object(req.Extra["thinkingConfig"]))
+		delete(thinking, "thinkingBudget")
+		config["thinkingConfig"] = thinking
 	}
 	if len(imageConfig) > 0 {
 		config["imageConfig"] = imageConfig

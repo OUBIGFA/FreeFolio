@@ -807,39 +807,10 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 		zoom = 1
 	}
 	trig.Border(1, borderCol).Children(func() {
-		ui.Text(c, shown).FontSize(11.5).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
+		ui.Text(c, shown).FontSize(12.5).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 		boardScaledIcon(c, iconChevron, 12, st.muted, zoom)
 	})
-	sel.Popup(func(panel ui.Element) {
-		theme := o.Theme
-		if theme == nil {
-			theme = c.Theme()
-		}
-		chrome.DropdownPanel(panel, theme).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(140).MaxHeight(320)
-		ui.Scroll(c.Key("inline-sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).Gap(chrome.ChoiceGap).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
-			for i, val := range values {
-				itemText := val
-				if i < len(labels) {
-					itemText = labels[i]
-				}
-				isCurrent := val == selected
-				item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).WidthPercent(100).Label(itemText)
-				if item.Highlighted() {
-					item.Background(st.hover)
-				}
-				item.Children(func() {
-					weight := 400
-					if isCurrent {
-						weight = 600
-					}
-					ui.Text(c, itemText).FontSize(13).FontWeight(weight).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
-					if isCurrent {
-						ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
-					}
-				})
-			}
-		})
-	})
+	aiChoiceMenu(c, sel, key, selected, values, labels, o.Theme)
 	if selected != before && !disabled {
 		return selected, true
 	}
@@ -1092,7 +1063,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					if !effective.AcceptsPrompt() {
 						empty := ""
 						note := i18n.T("当前模式无需提示词")
-						chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+						chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(12.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
 					} else if src != "" {
 						// Linked: the upstream text is the instruction. The
 						// field shows the source, never the hidden own value.
@@ -1115,7 +1086,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						}
 						// Match the reserved area, including the text area's native minimum.
 						ui.Box(c.Key("ai-inline-field-" + id)).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Shrink(0).Children(func() {
-							el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12).Fill().MinHeight(0).Disabled(disabled).Label(label)
+							el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(13).Fill().MinHeight(0).Disabled(disabled).Label(label)
 							if el.Hovered() {
 								s.hoverTextArea = true
 							}
@@ -1341,51 +1312,7 @@ func (b *Board) aiInlineParams(c *ui.Context, o BoardOptions, id string, n *whit
 			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
 		}
 	case whiteboard.AIImage:
-		hasImageInput := b.Scene.AIHasImageInput(id)
-		aspectVals, aspectLabels, curAspect := aiImageAspectChoices(o, n, true, hasImageInput)
-		// "Follow input" is the longest ratio label; keep it readable instead
-		// of letting the size control squeeze it to its first character.
-		ratioMinW, ratioGrow := float32(58), float32(0.95)
-		if hasImageInput {
-			ratioMinW, ratioGrow = 96, 1.35
-		}
-		ui.Row(c.Key(key("ratio-control"))).Grow(ratioGrow).MinWidth(ratioMinW).Children(func() {
-			if v, ok := b.aiInlineSelect(c, o, key("ratio"), i18n.T("画幅比例"), curAspect, aspectVals, aspectLabels, disabled); ok {
-				set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
-			}
-		})
-		values, labels, curSize, nativeSize := aiImageSizeChoices(o, n, true, hasImageInput)
-		size := ui.Row(c.Key(key("size-control"))).Grow(1).MinWidth(0)
-		if !nativeSize {
-			// Pixel dimensions need room for both axes and the dropdown arrow.
-			// The four minimums together fit the default 356 DIP content width.
-			size.Grow(1.55).MinWidth(108)
-		}
-		size.Children(func() {
-			if v, ok := b.aiInlineSelect(c, o, key("size"), i18n.T("尺寸"), curSize, values, labels, disabled); ok {
-				set(func(p *whiteboard.AIParams) {
-					p.Size = v
-					if nativeSize {
-						p.Quality = ""
-					}
-				})
-			}
-		})
-		count := strconv.Itoa(max(1, p.Count))
-		ui.Row(c.Key(key("count-control"))).Grow(0.75).MinWidth(48).Children(func() {
-			if v, ok := b.aiInlineSelect(c, o, key("count"), i18n.T("数量"), count, []string{"1", "2", "3", "4"}, []string{"×1", "×2", "×3", "×4"}, disabled); ok {
-				k, _ := strconv.Atoi(v)
-				set(func(p *whiteboard.AIParams) { p.Count = k })
-			}
-		})
-		if nativeSize || strings.HasPrefix(n.Connection, "comfyui") {
-			return
-		}
-		ui.Row(c.Key(key("quality-control"))).Grow(1.05).MinWidth(56).Children(func() {
-			if v, ok := b.aiInlineSelect(c, o, key("quality"), i18n.T("质量"), p.Quality, []string{"", "low", "medium", "high"}, translated("质量", "低", "中", "高"), disabled); ok {
-				set(func(p *whiteboard.AIParams) { p.Quality = v })
-			}
-		})
+		b.aiImageFields(c, o, id, n, 0, disabled)
 	case whiteboard.AIVideo:
 		secs := strconv.Itoa(p.Seconds)
 		if v, ok := b.aiInlineSelect(c, o, key("seconds"), i18n.T("时长"), secs, []string{"0", "4", "5", "8", "10", "12"}, []string{i18n.T("时长"), "4s", "5s", "8s", "10s", "12s"}, disabled); ok {

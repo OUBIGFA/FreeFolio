@@ -377,7 +377,7 @@ func TestImageNodeUsesProviderResolutionControls(t *testing.T) {
 	for _, compact := range []bool{false, true} {
 		t.Run(fmt.Sprint(compact), func(t *testing.T) {
 			b := NewBoard(nil)
-			model := BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", ImageSizes: []string{"1K", "2K", "4K"}}
+			model := BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", Image: agent.ImageOptions(agent.Gemini, "google", "gemini-3-pro-image", agent.Capabilities{})}
 			o := BoardOptions{AI: &BoardAI{Models: func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{model} }, Default: func(whiteboard.AIRole) BoardAIModel { return model }}}
 			id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{}, o)
 			tt := ui.NewTester(func(c *ui.Context) {
@@ -416,7 +416,7 @@ func TestImageNodeUsesProviderResolutionControls(t *testing.T) {
 
 func TestNewImageNodeDefaultsToInputResolution(t *testing.T) {
 	for _, sizes := range [][]string{nil, {"1K", "2K", "4K"}} {
-		model := BoardAIModel{Connection: "test", Model: "image", ImageSizes: sizes}
+		model := BoardAIModel{Connection: "test", Model: "image", Image: agent.ImageControls{Tiers: sizes}}
 		o := BoardOptions{AI: &BoardAI{Default: func(whiteboard.AIRole) BoardAIModel { return model }}}
 		board := NewBoard(whiteboard.NewScene())
 		id := board.AddAINode(whiteboard.AIImage, whiteboard.Point{}, o)
@@ -948,21 +948,23 @@ func TestBoardAIUpscaleNodeConnectsAndRuns(t *testing.T) {
 }
 
 func TestSwitchingModelDropsUnsupportedImageTier(t *testing.T) {
-	nb3 := BoardAIModel{Connection: "google", Model: "gemini-nano-banana-3", ImageSizes: []string{"1K", "2K", "4K", "8K"}}
-	pro := BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", ImageSizes: []string{"1K", "2K", "4K"}}
+	nb3 := BoardAIModel{Connection: "google", Model: "gemini-nano-banana-3", Image: agent.ImageOptions(agent.Gemini, "google", agent.GeminiNanoBanana3, agent.Capabilities{})}
+	pro := BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", Image: agent.ImageOptions(agent.Gemini, "google", "gemini-3-pro-image", agent.Capabilities{})}
 	o := BoardOptions{AI: &BoardAI{Models: func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{nb3, pro} }, Default: func(whiteboard.AIRole) BoardAIModel { return nb3 }}}
 	for size, want := range map[string]string{"8K": "", "2K": "2K"} {
 		b := NewBoard(whiteboard.NewScene())
 		id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{}, o)
 		el := b.Scene.ElementByID(id)
 		n := whiteboard.AINodeOf(el)
-		n.Params.Size = size
+		n.Params.Size, n.Params.AspectRatio = size, "1:8"
+		n.Params.Quality, n.Params.ImageBackground = "high", "transparent"
 		if err := whiteboard.SetAINode(el, n); err != nil {
 			t.Fatal(err)
 		}
 		b.chooseAIModel(o, id, n, pro)
-		if got := whiteboard.AINodeOf(b.Scene.ElementByID(id)).Params.Size; got != want {
-			t.Fatalf("%s after switch = %q, want %q", size, got, want)
+		got := whiteboard.AINodeOf(b.Scene.ElementByID(id)).Params
+		if got.Size != want || got.AspectRatio != "" || got.Quality != "" || got.ImageBackground != "" {
+			t.Fatalf("switch from %s to Pro: want size %q and no unsupported options, got %+v", size, want, got)
 		}
 	}
 }
@@ -976,7 +978,7 @@ func TestImageNodeDefaultsToProviderWithoutInputAndFollowsInputWhenConnected(t *
 	}{
 		{
 			name:       "gemini native default",
-			model:      BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", ImageSizes: []string{"1K", "2K", "4K"}, DefaultSize: "1K", DefaultAspectRatio: "1:1"},
+			model:      BoardAIModel{Connection: "google", Model: "gemini-3-pro-image", Image: agent.ImageOptions(agent.Gemini, "google", "gemini-3-pro-image", agent.Capabilities{}), DefaultSize: "1K", DefaultAspectRatio: "1:1"},
 			wantSize:   "1K",
 			wantAspect: "1:1",
 		},

@@ -15,7 +15,8 @@ func TestNativeParameterEditUndoAndLock(t *testing.T) {
 	b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Connection = "comfyui-zimage"; n.Model = "z-image-int8" })
 	tt := ui.NewTester(func(c *ui.Context) {
 		o.Theme = c.Theme()
-		b.aiNativeParameterFields(c, o, id, whiteboard.AINodeOf(b.Scene.ElementByID(id)), b.ReadOnly)
+		width, _ := c.Size()
+		b.aiNativeParameterFields(c, o, id, whiteboard.AINodeOf(b.Scene.ElementByID(id)), b.ReadOnly, width)
 	}, 900, 700)
 	tt.Frame()
 	found := false
@@ -84,6 +85,7 @@ func TestAdvancedParameterPagesFitSmallWindows(t *testing.T) {
 						t.Fatal("parameter panel disappeared")
 					}
 					r := group.Bounds
+					checkAISettingsBounds(t, tt, size[0], size[1])
 					if r.X < 0 || r.Y < 0 || r.X+r.W > float32(size[0])+1 || r.Y+r.H > float32(size[1])+1 {
 						t.Fatalf("page %d exceeds window: %v", page, r)
 					}
@@ -113,7 +115,8 @@ func TestNativeTextParameterUndoRefreshesVisibleValue(t *testing.T) {
 	})
 	tt := ui.NewTester(func(c *ui.Context) {
 		o.Theme = c.Theme()
-		b.aiNativeParameterFields(c, o, id, whiteboard.AINodeOf(b.Scene.ElementByID(id)), false)
+		width, _ := c.Size()
+		b.aiNativeParameterFields(c, o, id, whiteboard.AINodeOf(b.Scene.ElementByID(id)), false, width)
 	}, 1200, 900)
 	tt.Frame()
 	for _, field := range tt.AccessAll() {
@@ -150,7 +153,8 @@ func TestSpeechSamplingControlsRequireSampling(t *testing.T) {
 	b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Connection = "comfyui-media"; n.Model = "qwen3-tts" })
 	tt := ui.NewTester(func(c *ui.Context) {
 		o.Theme = c.Theme()
-		b.aiNativeParameterFields(c, o, id, whiteboard.AINodeOf(b.Scene.ElementByID(id)), false)
+		width, _ := c.Size()
+		b.aiNativeParameterFields(c, o, id, whiteboard.AINodeOf(b.Scene.ElementByID(id)), false, width)
 	}, 1200, 1200)
 	tt.Frame()
 	check := func(want bool) {

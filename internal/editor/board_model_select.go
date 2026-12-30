@@ -82,9 +82,9 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 	if n.Model == "" {
 		label = i18n.T("选择模型")
 	}
-	textSize := float32(12.5)
+	textSize := float32(13)
 	if height <= 26 {
-		textSize = 11.5
+		textSize = 12.5
 	}
 	content := func(m BoardAIModel, text string) {
 		ui.Box(c).Size(8, 8).Radius(999).Background(m.sourceColor()).Shrink(0)
@@ -112,12 +112,17 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 		if theme == nil {
 			theme = c.Theme()
 		}
-		chrome.DropdownPanel(panel, theme).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(300).MaxHeight(360)
-		ui.Scroll(c.Key("model-options")).MaxHeight(340).WidthPercent(100).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
+		var width float32
+		for _, m := range models {
+			w, _ := c.MeasureText(0, ui.Span{Text: m.sourceLabel(n.Role), Size: textSize})
+			width = max(width, w)
+		}
+		maxH, padding := aiMenuPanel(c, panel, trig, theme, width, true)
+		ui.Scroll(c.Key("model-options")).MinHeight(0).MaxHeight(maxH).WidthPercent(100).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
 			for _, m := range models {
 				val := m.Connection + "\x00" + m.Model
 				isCurrent := val == current
-				item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).Label(m.sourceLabel(n.Role)).WidthPercent(100).Disabled(m.NeedsDownload || m.Unavailable != "").Tooltip(m.Unavailable)
+				item := sel.Item(val).Padding(padding, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).Label(m.sourceLabel(n.Role)).WidthPercent(100).Disabled(m.NeedsDownload || m.Unavailable != "").Tooltip(m.Unavailable)
 				if item.Highlighted() {
 					item.Background(st.hover)
 				}

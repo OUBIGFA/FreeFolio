@@ -745,11 +745,22 @@ func ParseCatalog(data []byte, vendor string) ([]ModelInfo, error) {
 	for _, info := range aliasCandidates {
 		out = append(out, info)
 	}
-	// models.dev has no Nano Banana 3 record yet. Use Google's model page
-	// for that exact ID only; a models.dev record takes over once published.
-	if vendor == "google" && !slices.ContainsFunc(out, func(m ModelInfo) bool { return m.ID == GeminiNanoBanana3 }) {
-		c := Capabilities{Tools: Unsupported, Reasoning: Supported, StructuredOutput: Unsupported, Input: []string{"text", "image", "video"}, Output: []string{"text", "image"}, Context: 131072, MaxOutput: 65536, Efforts: []string{"minimal", "medium", "high"}}
-		out = append(out, ModelInfo{ID: GeminiNanoBanana3, Name: "Nano Banana 3", Capabilities: c, Source: "https://ai.google.dev/gemini-api/docs/models/gemini-nano-banana-3", Updated: "2026-12"})
+	// Fall back to Google's model cards only for exact IDs missing from the catalog.
+	if vendor == "google" {
+		for _, model := range []struct {
+			id, name  string
+			maxOutput int
+			input     []string
+		}{
+			{GeminiNanoBanana3, "Nano Banana 3", 65536, []string{"text", "image", "video"}},
+			{GeminiNanoBanana21, "Nano Banana 2.1", 32768, []string{"text", "image", "video", "pdf"}},
+		} {
+			if slices.ContainsFunc(out, func(m ModelInfo) bool { return m.ID == model.id }) {
+				continue
+			}
+			c := Capabilities{Tools: Unsupported, Reasoning: Supported, StructuredOutput: Unsupported, Input: model.input, Output: []string{"text", "image"}, Context: 131072, MaxOutput: model.maxOutput, Efforts: geminiImageControls(model.id, Capabilities{}).Quality}
+			out = append(out, ModelInfo{ID: model.id, Name: model.name, Capabilities: c, Source: "https://ai.google.dev/gemini-api/docs/models/" + model.id, Updated: "2026-12"})
+		}
 	}
 	return normalizeModels(out), nil
 }

@@ -85,7 +85,7 @@ func TestGeminiCatalogFeedsWhiteboardAndOneBotImages(t *testing.T) {
 	d := a.doc
 	o := a.boardOptionsWith(nil, d)
 	choices := o.AI.Models(whiteboard.AIImage)
-	if len(choices) < 1 || strings.Join(choices[0].ImageSizes, ",") != "1K,2K,4K" {
+	if len(choices) < 1 || strings.Join(choices[0].Image.Tiers, ",") != "1K,2K,4K" {
 		t.Fatalf("image choices: %+v", choices)
 	}
 	id := d.board.AddAINode(whiteboard.AIImage, whiteboard.Point{0, 0}, o)

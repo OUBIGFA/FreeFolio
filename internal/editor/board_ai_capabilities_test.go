@@ -31,6 +31,139 @@ func TestBoardAIModelLabelsDistinguishSources(t *testing.T) {
 	}
 }
 
+func TestBoardImageQualityControls(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	for _, tc := range []struct {
+		lang, protocol, model string
+		w, h                  int
+	}{
+		{"zh-Hans", agent.Gemini, agent.GeminiNanoBanana3, 1000, 760},
+		{"en", agent.Gemini, agent.GeminiNanoBanana3, 640, 420},
+		{"en", agent.Media, "gpt-image-2.6-sunburst", 1000, 760},
+		{"zh-Hans", agent.Media, "gpt-image-2.6-sunburst", 640, 420},
+	} {
+		t.Run(tc.lang+tc.model, func(t *testing.T) {
+			i18n.SetLanguage(tc.lang)
+			b := NewBoard(nil)
+			defer b.Close()
+			m := BoardAIModel{Connection: "provider", Model: tc.model, Name: tc.model}
+			m.Image = agent.ImageOptions(tc.protocol, "", tc.model, agent.Capabilities{})
+			m.DefaultSize, m.DefaultAspectRatio = agent.DefaultImageSizing(tc.protocol, "", tc.model)
+			o := (&fakeAI{}).options(t)
+			o.AI.Models = func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{m} }
+			o.AI.Default = func(whiteboard.AIRole) BoardAIModel { return m }
+			tt := ui.NewTester(func(c *ui.Context) {
+				if tc.lang == "en" {
+					c.SetTheme(ui.DarkTheme())
+				}
+				BoardView(c, b, o)
+			}, tc.w, tc.h)
+			if tc.lang == "en" {
+				tt.SetScale(1.25)
+			}
+			tt.Frame()
+			id := b.AddAINode(whiteboard.AIImage, b.viewCenter(), o)
+			tt.Frame()
+			tt.Advance(time.Second)
+			shot := func(part string) {
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+					saveSnapshot(t, tt, filepath.Join(dir, tc.lang+"-"+tc.model+"-"+part+".png"))
+				}
+			}
+			field := func(label string) {
+				t.Helper()
+				f, ok := tt.AccessByRole(ui.RolePopUpButton, i18n.T(label))
+				if !ok || f.Disabled {
+					t.Fatalf("no active %s: %v", label, tt.Texts())
+				}
+				tt.ClickAt(f.Bounds.X+f.Bounds.W/2, f.Bounds.Y+f.Bounds.H/2)
+				tt.Advance(time.Second)
+			}
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(i18n.T(label)); err != nil {
+					t.Fatalf("click %s: %v %v", label, err, tt.Texts())
+				}
+				tt.Advance(time.Second)
+			}
+			label, level, size := "质量", "最高", "1536×864"
+			if m.Image.Thinking {
+				label, level, size = "质量（推理强度）", "高", "2K"
+			}
+			field(label)
+			shot("choices")
+			click(level)
+			field("尺寸")
+			click(size)
+			get := func() whiteboard.AIParams { return whiteboard.AINodeOf(b.Scene.ElementByID(id)).Params }
+			if p := get(); p.Quality != m.Image.Quality[len(m.Image.Quality)-1] || p.Size != strings.ReplaceAll(size, "×", "x") {
+				t.Fatalf("lost quality or size: %+v", p)
+			}
+			if !b.Undo() || get().Size != "" || get().Quality == "" {
+				t.Fatal("size and quality are not independently undoable")
+			}
+			tt.Frame()
+			shot("card")
+			if m.Image.Thinking {
+				field("画幅比例")
+				first, ok := tt.Find("16:9")
+				if !ok {
+					t.Fatal("missing aspect ratio")
+				}
+				tt.Scroll(first.X+12, first.Y+8, 0, 960)
+				tt.Advance(time.Second)
+				shot("scrolled")
+				last, ok := tt.Find("1:8")
+				if !ok || last.Y < 6 || last.Y+last.H > float32(tc.h)-6 {
+					t.Fatalf("last ratio outside the menu: %v", last)
+				}
+				click("1:8")
+				if get().AspectRatio != "1:8" || get().Quality != "high" {
+					t.Fatal("last aspect was not usable")
+				}
+			}
+			click("全部设置")
+			shot("settings")
+			placement, ok := tt.AccessByRole(ui.RoleSwitch, i18n.T("完成后自动铺开到白板"))
+			if !ok || placement.Bounds.Y+placement.Bounds.H > float32(tc.h)-8 {
+				t.Errorf("placement clipped: %v", placement.Bounds)
+			}
+			if !tt.HasText(i18n.T(level)) || !tt.HasText(i18n.T("背景")) {
+				t.Fatalf("missing settings: %v", tt.Texts())
+			}
+			bg, ok := tt.AccessByRole(ui.RolePopUpButton, i18n.T("背景"))
+			if !ok || bg.Bounds.W < 144 || bg.Bounds.H < aiFieldHeight {
+				t.Fatalf("background field too small: %v", bg.Bounds)
+			}
+			tt.ClickAt(placement.Bounds.X+55, placement.Bounds.Y+placement.Bounds.H/2)
+			tt.Frame()
+			if !get().AutoSpread || !b.Undo() || get().AutoSpread {
+				t.Fatal("clicking the placement caption should toggle one undoable switch")
+			}
+			tt.Frame()
+			field("背景")
+			click("透明")
+			raw, err := json.Marshal(b.Scene)
+			var reopened whiteboard.Scene
+			if err != nil || json.Unmarshal(raw, &reopened) != nil {
+				t.Fatal("cannot reopen scene")
+			}
+			p := whiteboard.AINodeOf(reopened.ElementByID(id)).Params
+			if p.ImageBackground != "transparent" || p.Quality != get().Quality || p.Quality == "" {
+				t.Fatalf("lost options: %+v", p)
+			}
+			b.ai.panel = false
+			for _, readOnly := range []bool{true, false} {
+				o.ReadOnly, b.Scene.ElementByID(id).Locked = readOnly, !readOnly
+				tt.Frame()
+				if f, ok := tt.AccessByRole(ui.RolePopUpButton, i18n.T(label)); ok && !f.Disabled {
+					t.Fatalf("quality editable while protected: readOnly=%v", readOnly)
+				}
+			}
+		})
+	}
+}
+
 func TestBoardModelingUsesSharedModelLabels(t *testing.T) {
 	for _, role := range []whiteboard.AIRole{whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D} {
 		for _, model := range []BoardAIModel{

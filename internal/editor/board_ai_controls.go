@@ -60,15 +60,15 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 
 // aiCardSpacing returns vertical/horizontal padding and internal gap tuned to
 // the current viewport height so every control stays visible without scrolling.
-func aiCardSpacing(c *ui.Context) (padV, padH, gap float32, compact bool) {
-	_, winH := c.Size()
+func aiCardSpacing(c *ui.Context) (padV, padH, gap float32) {
+	winW, winH := c.Size()
 	switch {
 	case winH < 600:
-		return 8, 12, 8, true
-	case winH < 760:
-		return 12, 12, 8, false
+		return 8, 12, 8
+	case winH < 760 || winW < 900:
+		return 12, 14, 10
 	default:
-		return 12, 12, 12, false
+		return 16, 20, 16
 	}
 }
 
@@ -76,8 +76,8 @@ func aiCardSpacing(c *ui.Context) (padV, padH, gap float32, compact bool) {
 // inspector canvas, eliminating nested borders and raw flat form walls.
 func aiSettingsCard(c *ui.Context, theme *ui.Theme, key string, fill func()) {
 	ins := aiInspectorColors(theme)
-	padV, padH, gap, _ := aiCardSpacing(c)
-	ui.Column(c.Key(key)).Grow(1).MinWidth(0).Background(ins.cardBg).Radius(8).Padding(padV, padH).Gap(gap).Children(fill)
+	padV, padH, gap := aiCardSpacing(c)
+	ui.Column(c.Key(key)).WidthPercent(100).MinWidth(0).Background(ins.cardBg).Radius(8).Padding(padV, padH).Gap(gap).Children(fill)
 }
 
 func aiCardHeader(c *ui.Context, theme *ui.Theme, title string, action func()) {
@@ -103,11 +103,18 @@ func aiGhostAction(c *ui.Context, theme *ui.Theme, key, label string, icon *ui.S
 	if disabled {
 		fg = st.muted.Alpha(0.45)
 	}
+	w, _ := c.Size()
+	iconOnly := icon == iconRefreshCW && w < 1060
+	if iconOnly {
+		btn.Tooltip(i18n.T(label))
+	}
 	btn.Children(func() {
 		if icon != nil {
 			ui.Icon(c, icon).FontSize(12).TextColor(fg).Shrink(0)
 		}
-		ui.Text(c, i18n.T(label)).FontSize(11.5).FontWeight(500).TextColor(fg).SingleLine()
+		if !iconOnly {
+			ui.Text(c, i18n.T(label)).FontSize(12).FontWeight(500).TextColor(fg).SingleLine()
+		}
 	})
 	return btn
 }
@@ -141,37 +148,18 @@ func aiWarnStrip(c *ui.Context, theme *ui.Theme, text string) {
 	})
 }
 
-// aiSwitchRow renders a native toggle switch aligned on one horizontal row,
-// replacing clunky "关闭 / 开启" dropdowns and raw checkboxes.
-func aiSwitchRow(c *ui.Context, theme *ui.Theme, key, label string, value bool, disabled bool) (bool, bool) {
-	st := boardChromeFor(theme)
+// Keep the caption in the same hit target as its switch.
+func aiSwitchRow(c *ui.Context, _ *ui.Theme, key, label string, value bool, disabled bool) (bool, bool) {
 	v := value
-	_, winH := c.Size()
-	minH := float32(28)
-	if winH < 600 {
-		minH = 24
-	}
-	changed := false
-	ui.Row(c.Key("sw-row-" + key)).WidthPercent(100).MinHeight(minH).Gap(12).AlignItems(ui.Center).Children(func() {
-		fg := st.text
-		if disabled {
-			fg = st.muted
-		}
-		ui.Text(c, i18n.T(label)).FontSize(13).TextColor(fg).Grow(1).MinWidth(0)
-		sw := ui.Switch(c.Key("sw-"+key), &v).Disabled(disabled).Label(i18n.T(label)).Shrink(0)
-		changed = sw.Changed()
-	})
-	if disabled {
-		return value, false
-	}
-	return v, changed || v != value
+	sw := ui.LabeledSwitch(c.Key("sw-"+key), &v, i18n.T(label)).WidthPercent(100).MinHeight(24).Disabled(disabled)
+	return v, !disabled && (sw.Changed() || v != value)
 }
 
 // aiSegmentedChoice renders a single-click segmented pill selector for short
 // 2–4 item enumerations (e.g. geometry mode, voxel tier, texture resolution).
 func aiSegmentedChoice(c *ui.Context, theme *ui.Theme, key, label, current string, values, labels []string, disabled bool) string {
 	winW, winH := c.Size()
-	if winW < 760 || winH < 600 {
+	if winW < 900 || winH < 600 {
 		return aiSelectControl(c, theme, key, label, current, values, labels, disabled)
 	}
 	ins := aiInspectorColors(theme)
@@ -218,9 +206,72 @@ func aiSegmentedChoice(c *ui.Context, theme *ui.Theme, key, label, current strin
 	return next
 }
 
+// The native popup may open above or below the trigger. Fit the scroll
+// viewport on the longer side, including the anchor gap and the edge inset.
+func aiMenuPanel(c *ui.Context, panel, trigger ui.Element, theme *ui.Theme, textWidth float32, sourceMark bool) (height, padding float32) {
+	winW, winH := c.Size()
+	r := trigger.Bounds()
+	height = min(320, max(60, max(r.Y, winH-r.Y-r.H)-20))
+	padding = 8
+	if height < 240 {
+		padding = 4
+	}
+	// Two panel insets, row padding, selection mark, scrollbar and its gap.
+	w := textWidth + 10 + 24 + 8 + 14 + scrollbarGutter + chrome.ChoiceGap
+	if sourceMark {
+		w += 16
+	}
+	chrome.DropdownPanel(panel, theme).Padding(4).Radius(8).Width(min(max(0, winW-24), w)).MaxHeight(height)
+	return height - 10, padding
+}
+
+// Both inline and settings pickers use the same list, including the space
+// reserved for the check mark. Only measure choices while the menu is open.
+func aiChoiceMenu(c *ui.Context, sel *ui.SelectParts[string], key, selected string, values, labels []string, theme *ui.Theme) {
+	sel.Popup(func(panel ui.Element) {
+		st := boardChromeFor(theme)
+		label := func(i int) string {
+			if i < len(labels) {
+				return labels[i]
+			}
+			return values[i]
+		}
+		var width float32
+		for i := range values {
+			w, _ := c.MeasureText(0, ui.Span{Text: label(i), Size: 13, Weight: 600})
+			width = max(width, w)
+		}
+		height, padding := aiMenuPanel(c, panel, sel.Trigger, theme, width, false)
+		ui.Scroll(c.Key("choices-" + key)).MinHeight(0).MaxHeight(height).WidthPercent(100).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
+			for i, val := range values {
+				text := label(i)
+				item := sel.Item(val).Padding(padding, 12).Gap(8).Radius(6).Justify(ui.Start).AlignItems(ui.Center).WidthPercent(100).Label(text)
+				if item.Highlighted() {
+					item.Background(st.hover)
+				}
+				item.Children(func() {
+					weight := 400
+					if val == selected {
+						weight = 600
+					}
+					ui.Text(c, text).FontSize(13).FontWeight(weight).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+					if val == selected {
+						ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
+					}
+				})
+			}
+		})
+	})
+}
+
 // aiSelectControl renders a refined SelectBase dropdown matching the inspector
 // palette while preserving RolePopUpButton accessibility and keyboard support.
 func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string, values, labels []string, disabled bool) string {
+	_, height := c.Size()
+	return aiSelectField(c, theme, key, label, current, values, labels, disabled, height < 600)
+}
+
+func aiSelectField(c *ui.Context, theme *ui.Theme, key, label, current string, values, labels []string, disabled, compact bool) string {
 	ins := aiInspectorColors(theme)
 	st := ins.chrome
 	shown := current
@@ -235,13 +286,14 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 	}
 	selected := current
 	before := selected
-	aiField(c, "field-"+key, label, func(compact bool) {
+	aiFieldLayout(c, "field-"+key, label, compact, func(compact bool) {
 		h := float32(aiFieldHeight)
-		if compact {
-			h = 28
-		}
 		sel := ui.SelectBase(c.Key("board-ai-"+key), &selected)
-		trig := sel.Trigger.Height(h).Padding(0, 12).Gap(8).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled).Label(i18n.T(label)).Value(shown)
+		pad, gap := float32(12), float32(8)
+		if compact {
+			pad, gap = 8, 4
+		}
+		trig := sel.Trigger.Height(h).MinWidth(0).Padding(0, pad).Gap(gap).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled).Label(i18n.T(label)).Value(shown)
 		tooltipIfTruncated(trig, shown)
 		if compact {
 			trig.WidthPercent(55)
@@ -263,32 +315,7 @@ func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string,
 			ui.Text(c, shown).FontSize(13).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
 		})
-		sel.Popup(func(panel ui.Element) {
-			chrome.DropdownPanel(panel, c.Theme()).Margin(6, 0, 0, 0).Padding(4).Gap(4).Radius(8).MinWidth(180).MaxHeight(320)
-			ui.Scroll(c.Key("sel-scroll-" + key)).MaxHeight(310).WidthPercent(100).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Gap(chrome.ChoiceGap).Children(func() {
-				for i, val := range values {
-					itemText := val
-					if i < len(labels) {
-						itemText = labels[i]
-					}
-					isCurrent := val == selected
-					item := sel.Item(val).Padding(8, 12).Gap(8).Radius(8).Justify(ui.Start).AlignItems(ui.Center).WidthPercent(100).Label(itemText)
-					if item.Highlighted() {
-						item.Background(st.hover)
-					}
-					item.Children(func() {
-						weight := 400
-						if isCurrent {
-							weight = 600
-						}
-						ui.Text(c, itemText).FontSize(13).FontWeight(weight).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
-						if isCurrent {
-							ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
-						}
-					})
-				}
-			})
-		})
+		aiChoiceMenu(c, sel, key, selected, values, labels, theme)
 	})
 	if selected != before && !disabled {
 		return selected
@@ -388,7 +415,7 @@ func aiNumberControl(c *ui.Context, theme *ui.Theme, key, label string, value, l
 				*text = format(cur)
 			}
 			winW, winH := c.Size()
-			tight := winW < 760 && winH < 600
+			tight := winH < 600 && winW < 1000
 
 			if seed && !disabled && !tight {
 				if cur >= 0 {
@@ -461,7 +488,7 @@ func aiNumberControl(c *ui.Context, theme *ui.Theme, key, label string, value, l
 	} else {
 		aiField(c, "number-"+key, label, func(compact bool) {
 			if compact {
-				renderStepper(55, 0, 28)
+				renderStepper(48, 0, 28)
 			} else {
 				renderStepper(100, 0, aiFieldHeight)
 			}

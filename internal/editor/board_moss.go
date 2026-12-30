@@ -57,11 +57,11 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 		}
 		return
 	}
+	aiPropSection(c, o, "语音设置")
 	if v := aiParamChoice(c, o, "moss-voice", "音色", voice, voices, voices, voiceDisabled); v != voice {
 		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Speaker = v })
 	}
-	aiPropSection(c, o, "语音设置")
-	aiField(c, "moss-ref", "参考音频", func(bool) {
+	aiFieldLayout(c, "moss-ref", "参考音频", false, func(bool) {
 		if n.LinkAt("reference") != "" {
 			ui.Text(c, i18n.T("使用已连接的参考音频")).FontSize(12)
 			return
@@ -83,7 +83,9 @@ func (b *Board) aiMossFields(c *ui.Context, o BoardOptions, id string, n *whiteb
 			ui.Text(c, i18n.T("参考音频支持 WAV、FLAC、MP3，最长 60 秒；长文本自动分段")).FontSize(12).TextColor(o.Theme.TextMuted)
 		})
 	})
-	b.aiVoiceLibrary(c, o, id, n, disabled)
+	if _, height := c.Size(); height >= 800 {
+		b.aiVoiceLibrary(c, o, id, n, disabled)
+	}
 	b.aiLocalSeed(c, o, id, n, disabled)
 }
 
@@ -96,7 +98,7 @@ func (b *Board) aiVoiceLibrary(c *ui.Context, o BoardOptions, id string, n *whit
 	}
 	s := b.aiState()
 	voices := o.AI.Voices()
-	aiField(c, "voice-library", "音色库", func(bool) {
+	aiFieldLayout(c, "voice-library", "音色库", false, func(bool) {
 		ui.Column(c).Gap(8).WidthPercent(100).Children(func() {
 			if len(voices) == 0 {
 				ui.Text(c, i18n.T("还没有保存的音色，选择参考音频后可保存到音色库")).FontSize(12).TextColor(o.Theme.TextMuted)

@@ -264,9 +264,7 @@ func (wa *whiteboardAIFeature) boardAIModels(role whiteboard.AIRole) (out []edit
 				item.Local = c.Protocol == agent.Ollama && agent.IsLocal(c.BaseURL)
 				if role == whiteboard.AIImage {
 					item.DefaultSize, item.DefaultAspectRatio = agent.DefaultImageSizing(protocol, c.Vendor, m.ID)
-					if c.Protocol == agent.Gemini && !strings.HasPrefix(strings.TrimPrefix(m.ID, "models/"), "imagen") {
-						item.ImageSizes = agent.GeminiImageSizes(m.ID)
-					}
+					item.Image = agent.ImageOptions(protocol, c.Vendor, m.ID, m.Capabilities)
 				}
 				out = append(out, item)
 			}
@@ -934,7 +932,8 @@ func (wa *whiteboardAIFeature) boardAIRunner(d *document) (*editor.BoardAIRunner
 			kind = agent.MediaVideo
 		}
 		p := job.Node.Params
-		req := agent.MediaRequest{Kind: kind, Prompt: job.Prompt, Size: p.Size, AspectRatio: p.AspectRatio, Count: p.Count, Quality: p.Quality, Seconds: p.Seconds, Extra: p.Extra}
+		req := agent.MediaRequest{Kind: kind, Prompt: job.Prompt, Size: p.Size, AspectRatio: p.AspectRatio, Count: p.Count, Quality: p.Quality, Seconds: p.Seconds, Extra: p.Extra,
+			Background: p.ImageBackground, OutputFormat: p.ImageFormat, Complexity: p.ImageComplexity}
 		if err := boardReferenceImageSize(s, &req, job.Images); err != nil {
 			return nil, err
 		}
@@ -1065,8 +1064,8 @@ func (wa *whiteboardAIFeature) chatImageTool(d *document) *agent.Tool {
 	s := wa.connectionSettings(c, m.Model, keyring.ActiveKeys())
 	rel := d.rel
 	sizeHelp := "size is WxH or auto."
-	if len(m.ImageSizes) > 0 {
-		sizeHelp = "size is " + strings.Join(m.ImageSizes, ", ") + "; aspect_ratio sets the shape, for example 16:9. Omit either for the model default."
+	if len(m.Image.Tiers) > 0 {
+		sizeHelp = "size is " + strings.Join(m.Image.Tiers, ", ") + "; aspect_ratio sets the shape, for example 16:9. Omit either for the model default."
 	}
 	return &agent.Tool{
 		Spec:    agent.ToolSpec{Name: "generate_image", Description: "Generate a picture with the user's image model (" + m.Model + ") and save it beside the open document " + rel + ". Returns a Markdown image reference relative to that document, which the edit tools can insert. " + sizeHelp, Parameters: schema(`"prompt":{"type":"string"},"size":{"type":"string"},"aspect_ratio":{"type":"string"}`, "prompt")},

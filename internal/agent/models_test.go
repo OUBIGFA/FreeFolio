@@ -55,11 +55,11 @@ func TestModelCatalogDoesNotInventUnknownCapabilities(t *testing.T) {
 
 func TestModelCatalogAddsNanoBanana3UntilModelsDevListsIt(t *testing.T) {
 	models, err := ParseCatalog([]byte(`{"google":{"models":{}}}`), "google")
-	if err != nil || len(models) != 1 || models[0].ID != GeminiNanoBanana3 || !SupportsMedia(Gemini, "google", models[0].Capabilities, MediaImage) {
+	if err != nil || len(models) != 2 || models[0].ID != GeminiNanoBanana21 || models[1].ID != GeminiNanoBanana3 || !SupportsMedia(Gemini, "google", models[1].Capabilities, MediaImage) || models[0].Capabilities.MaxOutput != 32768 {
 		t.Fatalf("Nano Banana 3 missing: %+v, %v", models, err)
 	}
 	models, err = ParseCatalog([]byte(`{"google":{"models":{"gemini-nano-banana-3":{"type":"image","name":"listed","modalities":{"output":["text","image"]}}}}}`), "google")
-	if err != nil || len(models) != 1 || models[0].Source != "https://models.dev" {
+	if err != nil || len(models) != 2 || models[1].ID != GeminiNanoBanana3 || models[1].Source != "https://models.dev" {
 		t.Fatalf("models.dev record did not take over: %+v, %v", models, err)
 	}
 	if models, _ := ParseCatalog([]byte(`{"openai":{"models":{}}}`), "openai"); len(models) != 0 {
@@ -158,12 +158,12 @@ func TestModelCatalogKeepsGeminiImageModels(t *testing.T) {
 		"embedding":{"id":"embedding","type":"embedding","modalities":{"output":["embedding"]}}
 	}}}`)
 	models, err := ParseCatalog(data, "google")
-	// Nano Banana 3 comes from Google's model page while models.dev lacks it.
-	if err != nil || len(models) != 3 {
+	// Google supplies two missing image model cards.
+	if err != nil || len(models) != 4 {
 		t.Fatalf("image catalog entries lost: %+v, %v", models, err)
 	}
 	for _, m := range models {
-		if got := SupportsMedia(Gemini, "google", m.Capabilities, MediaImage); got != (m.ID == "gemini-3-pro-image" || m.ID == GeminiNanoBanana3) {
+		if got := SupportsMedia(Gemini, "google", m.Capabilities, MediaImage); got != (m.ID == "gemini-3-pro-image" || m.ID == GeminiNanoBanana3 || m.ID == GeminiNanoBanana21) {
 			t.Fatalf("wrong image capability: %+v", m)
 		}
 	}

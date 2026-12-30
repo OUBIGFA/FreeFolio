@@ -140,6 +140,9 @@ type AIParams struct {
 	Size            string         `json:"size,omitempty"`
 	AspectRatio     string         `json:"aspectRatio,omitempty"`
 	Quality         string         `json:"quality,omitempty"`
+	ImageBackground string         `json:"imageBackground,omitempty"`
+	ImageFormat     string         `json:"imageFormat,omitempty"`
+	ImageComplexity string         `json:"imageComplexity,omitempty"`
 	Count           int            `json:"count,omitempty"`
 	Seconds         int            `json:"seconds,omitempty"`
 	Lyrics          string         `json:"lyrics,omitempty"`
@@ -484,8 +487,10 @@ func AINodeSize(role AIRole) (float64, float64) {
 		return 340, 368
 	case AICompare:
 		return 420, 380
-	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
-		return 380, 528
+	case AIImage:
+		return 432, 552
+	case AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
+		return 400, 544
 	case AI3D, AIBob3D, AIThree3D, AISculta3D:
 		return 380, 528
 	case AI3DInput:
@@ -493,9 +498,9 @@ func AINodeSize(role AIRole) (float64, float64) {
 	case AIRetopo:
 		return 360, 420
 	case AIVideo, AIAudio:
-		return 380, 480
+		return 400, 496
 	case AIText, AIPromptRefine:
-		return 350, 448
+		return 380, 464
 	case AIConcat:
 		return 310, 280
 	}

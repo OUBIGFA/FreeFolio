@@ -66,9 +66,22 @@ func aiTextGrip(c *ui.Context, key string, theme *ui.Theme, sideways bool) (dx, 
 // session, by key; the caller styles the returned field.
 func (b *Board) aiPanelTextArea(c *ui.Context, key string, value *string, preferred float32, theme *ui.Theme) ui.Element {
 	s := b.aiState()
-	h, ok := s.fieldHeights[key]
-	if !ok {
-		h = aiSettingsTextHeight(c, preferred)
+	// A saved drag height must not push other fields out of a smaller window.
+	// Constrain the displayed height only, so expanding the window restores it.
+	_, height := c.Size()
+	initial := aiSettingsTextHeight(c, preferred)
+	limit := initial + max(0, height-600)/2
+	if height < 600 {
+		limit = initial + max(0, height-420)/2
+	}
+	if key == "board-ai-text" {
+		// A plain text node has neither a model bar nor a run footer.
+		limit = max(aiPanelTextMin, height-180)
+		initial = min(preferred, limit)
+	}
+	h := initial
+	if saved, ok := s.fieldHeights[key]; ok {
+		h = min(saved, limit)
 	}
 	var area ui.Element
 	ui.Box(c.Key(key + "-box")).WidthPercent(100).Height(h).Shrink(0).Children(func() {
@@ -82,7 +95,7 @@ func (b *Board) aiPanelTextArea(c *ui.Context, key string, value *string, prefer
 			if s.fieldHeights == nil {
 				s.fieldHeights = map[string]float32{}
 			}
-			s.fieldHeights[key] = min(max(h+dy, aiPanelTextMin), aiPanelTextMax)
+			s.fieldHeights[key] = min(max(h+dy, aiPanelTextMin), aiPanelTextMax, limit)
 			c.After(0)
 		}
 	})

@@ -113,11 +113,10 @@ type BoardAIModel struct {
 	Unavailable   string
 	Description   string
 	BaseModel     string
-	// ImageSizes overrides pixel dimensions with the provider's native options.
-	ImageSizes []string
+	Image         agent.ImageControls
 	// DefaultSize and DefaultAspectRatio declare the provider/model's
 	// text-to-image defaults when no input image is connected. Empty values
-	// fall back to universal defaults (ImageSizes[0] or 1024x1024, and 1:1).
+	// fall back to universal defaults (Image.Tiers[0] or 1024x1024, and 1:1).
 	DefaultSize        string
 	DefaultAspectRatio string
 }
@@ -254,7 +253,7 @@ type boardAIState struct {
 	picker *aiPicker
 	// panel shows the selected node's full settings beside the board.
 	panel                 bool
-	parameterView         bool
+	settingsView          int
 	parameterPage         int
 	nativeText            map[string]*string
 	settingsAnchor        ui.Element

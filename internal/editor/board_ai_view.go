@@ -732,11 +732,6 @@ func (b *Board) aiCanvasNodeList(c *ui.Context, o BoardOptions, nodes []*whitebo
 	}
 }
 
-// aiChoice is a labeled select over values; it returns the chosen value.
-func aiChoice(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string) string {
-	return aiChoiceControl(c, o, key, label, current, values, labels, false)
-}
-
 func aiChoiceControl(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
 	return aiSelectControl(c, o.Theme, key, label, current, values, labels, disabled)
 }
@@ -764,10 +759,14 @@ const aiFieldHeight = 28
 // aiField lays out one field: the label over the control, or, in a window
 // too short for that, the label beside it (compact).
 func aiField(c *ui.Context, key, label string, control func(compact bool)) {
-	t := c.Theme()
 	_, height := c.Size()
-	if height < 600 {
-		ui.Row(c.Key(key)).WidthPercent(100).Gap(12).AlignItems(ui.Center).Children(func() {
+	aiFieldLayout(c, key, label, height < 600, control)
+}
+
+func aiFieldLayout(c *ui.Context, key, label string, compact bool, control func(bool)) {
+	t := c.Theme()
+	if compact {
+		ui.Row(c.Key(key)).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T(label)).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			control(true)
 		})
@@ -819,7 +818,7 @@ func (b *Board) aiProperties(c *ui.Context, o BoardOptions) {
 	if s.edit != e.ID {
 		b.flushAIEdit()
 		s.edit = e.ID
-		s.parameterView = false
+		s.settingsView = aiCommonView
 		s.nativeText = nil
 		extra := ""
 		if len(n.Params.Extra) > 0 {
@@ -861,7 +860,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 		ui.Text(c, i18n.T("支持 GLB、OBJ 和 STL；结果不含 UV 与贴图")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIPrompt:
 		aiPropSection(c, o, "文字内容")
-		area := b.aiPanelTextArea(c, "board-ai-instruction", &b.ai.buf.instruction, 140, o.Theme).Placeholder(i18n.T("输入提示词或文本")).Label(i18n.T("文字内容"))
+		area := b.aiPanelTextArea(c, "board-ai-text", &b.ai.buf.instruction, 260, o.Theme).Disabled(b.ReadOnly || e.Locked).Placeholder(i18n.T("输入提示词或文本")).Label(i18n.T("文字内容"))
 		if s.focusInstruction {
 			area.Focus()
 			s.focusInstruction = false
@@ -871,7 +870,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 		}
 	case whiteboard.AINote:
 		aiPropSection(c, o, "引用笔记")
-		if chrome.TextInput(c.Key("board-ai-note"), &b.ai.buf.note).Placeholder(i18n.T("文档名称")).WidthPercent(100).Changed() {
+		if chrome.TextInput(c.Key("board-ai-note"), &b.ai.buf.note).Disabled(b.ReadOnly || e.Locked).Placeholder(i18n.T("文档名称")).WidthPercent(100).Changed() {
 			edit(func(n *whiteboard.AINode) { n.Note = strings.Trim(strings.TrimSpace(b.ai.buf.note), "[]") })
 		}
 		if o.WikiSuggest != nil && strings.TrimSpace(b.ai.buf.note) != "" {
@@ -879,7 +878,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 				if i >= 5 {
 					break
 				}
-				if chrome.Button(c.Key("sug-"+name), name).Clicked() {
+				if chrome.Button(c.Key("sug-"+name), name).Disabled(b.ReadOnly || e.Locked).Clicked() {
 					b.ai.buf.note = name
 					edit(func(n *whiteboard.AINode) { n.Note = name })
 				}
@@ -891,7 +890,7 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	case whiteboard.AIConcat:
 		aiPropSection(c, o, "拼接模板")
 		ui.Text(c, i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(12).TextColor(o.Theme.TextMuted)
-		if b.aiPanelTextArea(c, "board-ai-template", &b.ai.buf.template, 88, o.Theme).Changed() {
+		if b.aiPanelTextArea(c, "board-ai-template", &b.ai.buf.template, 88, o.Theme).Disabled(b.ReadOnly || e.Locked).Changed() {
 			edit(func(n *whiteboard.AINode) { n.Params.Template = b.ai.buf.template })
 		}
 	}
@@ -910,13 +909,24 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 			// disabled and shows the source, as ComfyUI's widget inputs.
 			value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
 		}
-		area := b.aiPanelTextArea(c, "board-ai-instruction", value, 104, o.Theme).Placeholder(placeholder).Disabled(unsupported || linked != "" || b.ReadOnly || e.Locked).Label(i18n.T("指令")).Description(placeholder)
+		_, height := c.Size()
+		preferred := min(float32(320), height*.28)
+		if n.Role == whiteboard.AIAudio || len(n.Links) > 0 {
+			preferred = 128
+		}
+		if unsupported || linked != "" {
+			preferred = 52
+		}
+		area := b.aiPanelTextArea(c, "board-ai-instruction", value, preferred, o.Theme).Placeholder(placeholder).Disabled(unsupported || linked != "" || b.ReadOnly || e.Locked).Label(i18n.T("指令")).Description(placeholder)
 		if s.focusInstruction && !unsupported && linked == "" && !b.ReadOnly && !e.Locked {
 			area.Focus()
 			s.focusInstruction = false
 		}
 		if area.Changed() {
 			b.setAINodeText(o, id, b.ai.buf.instruction)
+		}
+		if (n.Role == whiteboard.AIImage || n.Role == whiteboard.AIVideo) && aiHasExtraParams(b.Scene.AIInputNode(n)) {
+			b.aiExtraParams(c, o, id, b.ReadOnly || e.Locked)
 		}
 	}
 }
@@ -946,102 +956,9 @@ func aiImageModelSpec(o BoardOptions, n *whiteboard.AINode) (BoardAIModel, bool)
 	return BoardAIModel{}, false
 }
 
-// aiImageDefaults resolves the text-to-image default size and aspect ratio for
-// n's provider/model, falling back to universal defaults (ImageSizes[0] or
-// 1024x1024, and 1:1) when the provider does not declare specific values.
-func aiImageDefaults(o BoardOptions, n *whiteboard.AINode) (defaultSize, defaultAspect string, nativeSize bool) {
-	if n != nil && n.Connection == "comfyui-ming" {
-		return "2048x2048", "1:1", false
-	}
-	m, ok := aiImageModelSpec(o, n)
-	defaultAspect = cmpOr(m.DefaultAspectRatio, "1:1")
-	if ok && len(m.ImageSizes) > 0 {
-		return cmpOr(m.DefaultSize, m.ImageSizes[0]), defaultAspect, true
-	}
-	return cmpOr(m.DefaultSize, "1024x1024"), defaultAspect, false
-}
-
-// aiImageSizeChoices shares provider-specific resolutions between the card
-// and its settings panel; stored values remain the provider's API values.
-// "Follow input image" is offered and defaulted only when an image input is
-// connected; text-to-image uses the provider/model default or universal default.
-func aiImageSizeChoices(o BoardOptions, n *whiteboard.AINode, compact, hasImageInput bool) (values, labels []string, current string, nativeSize bool) {
-	defaultSize, _, nativeSize := aiImageDefaults(o, n)
-	current = n.Params.Size
-	if !hasImageInput {
-		current = cmpOr(current, defaultSize)
-	}
-	if n.Connection == "comfyui-ming" {
-		values = []string{"1024x1024", "2048x2048", "2560x1440", "1440x2560"}
-		labels = []string{"1024×1024", "2048×2048", "2560×1440", "1440×2560"}
-		if hasImageInput {
-			values = append([]string{""}, values...)
-			labels = append([]string{i18n.T("跟随输入图")}, labels...)
-		}
-		return values, labels, current, false
-	}
-	if m, ok := aiImageModelSpec(o, n); ok && len(m.ImageSizes) > 0 {
-		values = append([]string(nil), m.ImageSizes...)
-		labels = append([]string(nil), m.ImageSizes...)
-		if hasImageInput {
-			values = append([]string{""}, values...)
-			labels = append([]string{i18n.T("跟随输入图")}, labels...)
-		}
-		return values, labels, current, true
-	}
-	if compact {
-		values = []string{"1024x1024", "1536x1024", "1024x1536"}
-		labels = []string{"1024×1024", "1536×1024", "1024×1536"}
-		if defaultSize == "auto" || current == "auto" {
-			values = append([]string{"auto"}, values...)
-			labels = append([]string{i18n.T("自动")}, labels...)
-		}
-		if hasImageInput {
-			values = append([]string{""}, values...)
-			labels = append([]string{i18n.T("跟随输入图")}, labels...)
-		}
-		return values, labels, current, false
-	}
-	values = []string{"1024x1024", "1536x1024", "1024x1536", "1792x1024", "1024x1792"}
-	labels = translated("1024×1024 方形", "1536×1024 横向", "1024×1536 纵向", "1792×1024 宽屏", "1024×1792 竖屏")
-	if !strings.HasPrefix(n.Connection, "comfyui") || current == "auto" {
-		values = append([]string{"auto"}, values...)
-		labels = append([]string{i18n.T("自动")}, labels...)
-	}
-	if hasImageInput {
-		values = append([]string{""}, values...)
-		labels = append([]string{i18n.T("跟随输入图")}, labels...)
-	}
-	return values, labels, current, false
-}
-
-// aiImageAspectChoices returns the aspect-ratio selector values, labels, and
-// active value for an AIImage node. Only nodes with a connected image input
-// expose and default to "follow input image".
-func aiImageAspectChoices(o BoardOptions, n *whiteboard.AINode, compact, hasImageInput bool) (values, labels []string, current string) {
-	_, defaultAspect, _ := aiImageDefaults(o, n)
-	if compact {
-		values = []string{"1:1", "16:9", "9:16", "4:3", "3:4"}
-	} else {
-		values = []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"}
-	}
-	current = n.Params.AspectRatio
-	if !hasImageInput {
-		current = cmpOr(current, defaultAspect)
-	}
-	if current != "" && !slices.Contains(values, current) {
-		values = append(values, current)
-	}
-	labels = append([]string(nil), values...)
-	if hasImageInput {
-		values = append([]string{""}, values...)
-		labels = append([]string{i18n.T("跟随输入图")}, labels...)
-	}
-	return values, labels, current
-}
-
 func (b *Board) aiParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
-	b.aiMainParamsFields(c, o, id, n)
+	w, _ := c.Size()
+	b.aiMainParamsFields(c, o, id, n, w)
 	b.aiLyricsField(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
 	b.aiComfySamplingParams(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
 	b.aiPlacementField(c, o, id, n)
@@ -1054,58 +971,61 @@ func (b *Board) aiPlacementField(c *ui.Context, o BoardOptions, id string, n *wh
 		return
 	}
 	aiPropSection(c, o, "结果放置")
-	value := strconv.FormatBool(n.Params.AutoSpread)
-	if v := aiChoiceControl(c, o, "auto-spread", "完成后自动铺开到白板", value, []string{"false", "true"}, translated("关闭", "开启"), b.ReadOnly || b.Scene.ElementByID(id).Locked); v != value {
-		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.AutoSpread = v == "true" })
+	if v, changed := aiSwitchRow(c, o.Theme, "auto-spread", "完成后自动铺开到白板", n.Params.AutoSpread, b.ReadOnly || b.Scene.ElementByID(id).Locked); changed {
+		b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.AutoSpread = v })
 	}
 }
 
-func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
+func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, fieldWidth float32) {
 	n = b.Scene.AIInputNode(n)
+	disabled := b.ReadOnly || b.Scene.ElementByID(id).Locked
 	if n.Role == whiteboard.AI3D {
-		b.ai3DFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		b.ai3DFields(c, o, id, n, disabled, false)
 		return
 	}
 	if n.Role == whiteboard.AIThree3D {
-		b.aiThreeFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		b.aiThreeFields(c, o, id, n, disabled, false)
 		return
 	}
 	if n.Role == whiteboard.AISculta3D {
-		b.aiScultaFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false, false)
+		b.aiScultaFields(c, o, id, n, disabled, false, false)
 		return
 	}
 	if n.Role == whiteboard.AIBob3D {
-		b.aiBobFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		b.aiBobFields(c, o, id, n, disabled, false)
 		return
 	}
 	if n.Role == whiteboard.AIRetopo {
-		b.aiRemeshFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked, false)
+		b.aiRemeshFields(c, o, id, n, disabled, false)
 		return
 	}
 	if n.Connection == "local-moss" {
-		b.aiMossFields(c, o, id, n, false, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		b.aiMossFields(c, o, id, n, false, disabled)
 		return
 	}
 	if n.Connection == "comfyui-svg" {
-		b.aiSVGFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		b.aiSVGFields(c, o, id, n, disabled)
 		return
 	}
 	if n.Connection == "comfyui-media" {
 		aiPropSection(c, o, "生成参数")
-		b.aiLocalMediaFields(c, o, id, n, false, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		b.aiLocalMediaFields(c, o, id, n, false, disabled)
 		return
 	}
 	set := func(fn func(*whiteboard.AIParams)) {
 		b.updateAINode(o, id, func(n *whiteboard.AINode) { fn(&n.Params) })
 	}
 	p := n.Params
+	choice := func(key, label, current string, values, labels []string) string {
+		return aiChoiceControl(c, o, key, label, current, values, labels, disabled)
+	}
 	if n.Params.LoRAStrength != nil {
-		ui.Row(c.Key("lora-strength-prop")).Height(28).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked) })
+		ui.Row(c.Key("lora-strength-prop")).Height(28).Gap(8).AlignItems(ui.Center).Children(func() { b.aiLoRAStrength(c, o, id, n, disabled) })
 		trigger := "true"
 		if p.LoRAAutoTrigger != nil && !*p.LoRAAutoTrigger {
 			trigger = "false"
 		}
-		if v := aiChoiceControl(c, o, "lora-trigger", "自动添加 LoRA 触发词", trigger, []string{"true", "false"}, translated("开启", "关闭"), b.ReadOnly || b.Scene.ElementByID(id).Locked); v != trigger {
+		if v := aiChoiceControl(c, o, "lora-trigger", "自动添加 LoRA 触发词", trigger, []string{"true", "false"}, translated("开启", "关闭"), disabled); v != trigger {
 			value := v == "true"
 			set(func(p *whiteboard.AIParams) { p.LoRAAutoTrigger = &value })
 		}
@@ -1113,220 +1033,185 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	}
 	switch n.Role {
 	case whiteboard.AILayers:
-		b.aiLayerFields(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
+		b.aiLayerFields(c, o, id, n, disabled)
 		return
 	case whiteboard.AIEnhance:
 		return
 	case whiteboard.AIText:
-		b.aiPresetRow(c, o, id)
+		b.aiPresetRow(c, o, id, disabled)
 		aiPropDivider(c, o)
 		aiPropSection(c, o, "输出方式")
-		if v := aiChoice(c, o, "write", "结果写到", p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签")); v != p.Write {
+		if v := choice("write", "结果写到", p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签")); v != p.Write {
 			set(func(p *whiteboard.AIParams) { p.Write = v })
 		}
 	case whiteboard.AIPromptRefine:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "提示词优化")
 		mode := cmpOr(p.RefineMode, "image-prompt")
-		if v := aiChoice(c, o, "refine", "优化方向", mode, []string{"image-prompt", "video-prompt", "img2prompt", "en-prompt", "detail"}, translated("绘图提示词", "视频提示词", "图生提示词", "中译英提示词", "细节强化")); v != mode {
+		if v := choice("refine", "优化方向", mode, []string{"image-prompt", "video-prompt", "img2prompt", "en-prompt", "detail"}, translated("绘图提示词", "视频提示词", "图生提示词", "中译英提示词", "细节强化")); v != mode {
 			set(func(p *whiteboard.AIParams) { p.RefineMode = v })
 		}
 	case whiteboard.AIOutpaint:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "扩图参数")
 		dir := cmpOr(p.OutpaintDirection, "all")
-		if v := aiChoice(c, o, "outpaint-dir", "扩展方向", dir, []string{"all", "horizontal", "vertical", "left", "right", "up", "down"}, translated("四周扩展", "左右扩展", "上下扩展", "向左扩展", "向右扩展", "向上扩展", "向下扩展")); v != dir {
+		if v := choice("outpaint-dir", "扩展方向", dir, []string{"all", "horizontal", "vertical", "left", "right", "up", "down"}, translated("四周扩展", "左右扩展", "上下扩展", "向左扩展", "向右扩展", "向上扩展", "向下扩展")); v != dir {
 			set(func(p *whiteboard.AIParams) { p.OutpaintDirection = v })
 		}
 		pct := p.OutpaintRatio
 		if pct <= 0 {
 			pct = 25
 		}
-		if v := aiChoice(c, o, "outpaint-pct", "扩展幅度", strconv.Itoa(pct), []string{"15", "25", "40", "60"}, []string{"15%", "25%", "40%", "60%"}); v != strconv.Itoa(pct) {
+		if v := choice("outpaint-pct", "扩展幅度", strconv.Itoa(pct), []string{"15", "25", "40", "60"}, []string{"15%", "25%", "40%", "60%"}); v != strconv.Itoa(pct) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.OutpaintRatio = k })
 		}
 	case whiteboard.AIReframe:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "改比例设置")
 		mode := cmpOr(p.ReframeMode, "ai")
-		if v := aiChoice(c, o, "reframe-mode", "改比例方式", mode, []string{"ai", "crop", "pad", "blur-pad"}, translated("AI 扩画", "居中裁切", "白边填充", "模糊填充")); v != mode {
+		if v := choice("reframe-mode", "改比例方式", mode, []string{"ai", "crop", "pad", "blur-pad"}, translated("AI 扩画", "居中裁切", "白边填充", "模糊填充")); v != mode {
 			set(func(p *whiteboard.AIParams) { p.ReframeMode = v })
 		}
 		ratio := cmpOr(p.AspectRatio, "16:9")
-		if v := aiChoice(c, o, "reframe-ratio", "目标比例", ratio, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}); v != ratio {
+		if v := choice("reframe-ratio", "目标比例", ratio, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}, []string{"1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3", "21:9"}); v != ratio {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 		}
 	case whiteboard.AICrop:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "裁剪设置")
-		if v := aiChoice(c, o, "crop-ratio", "裁剪比例", p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("自由"), "1:1", "16:9", "9:16", "4:3", "3:4"}); v != p.AspectRatio {
+		if v := choice("crop-ratio", "裁剪比例", p.AspectRatio, []string{"", "1:1", "16:9", "9:16", "4:3", "3:4"}, []string{i18n.T("自由"), "1:1", "16:9", "9:16", "4:3", "3:4"}); v != p.AspectRatio {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 		}
 		anchor := cmpOr(p.CropAnchor, "center")
-		if v := aiChoice(c, o, "crop-anchor", "对齐", anchor, []string{"center", "top", "bottom", "left", "right"}, translated("居中", "靠上", "靠下", "靠左", "靠右")); v != anchor {
+		if v := choice("crop-anchor", "对齐", anchor, []string{"center", "top", "bottom", "left", "right"}, translated("居中", "靠上", "靠下", "靠左", "靠右")); v != anchor {
 			set(func(p *whiteboard.AIParams) { p.CropAnchor = v })
 		}
-		if v := aiChoice(c, o, "crop-inset", "裁边", strconv.Itoa(p.CropInset), []string{"0", "5", "10", "15", "20", "30"}, []string{"0%", "5%", "10%", "15%", "20%", "30%"}); v != strconv.Itoa(p.CropInset) {
+		if v := choice("crop-inset", "裁边", strconv.Itoa(p.CropInset), []string{"0", "5", "10", "15", "20", "30"}, []string{"0%", "5%", "10%", "15%", "20%", "30%"}); v != strconv.Itoa(p.CropInset) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.CropInset = k })
 		}
 	case whiteboard.AIResize:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "尺寸设置")
 		sz := cmpOr(p.Size, "1024")
-		if v := aiChoice(c, o, "resize-size", "目标尺寸", sz, []string{"512", "768", "1024", "1536", "2048", "1280x720", "720x1280", "1920x1080"}, []string{"512", "768", "1024", "1536", "2048", "1280×720", "720×1280", "1920×1080"}); v != sz {
+		if v := choice("resize-size", "目标尺寸", sz, []string{"512", "768", "1024", "1536", "2048", "1280x720", "720x1280", "1920x1080"}, []string{"512", "768", "1024", "1536", "2048", "1280×720", "720×1280", "1920×1080"}); v != sz {
 			set(func(p *whiteboard.AIParams) { p.Size = v })
 		}
 		mode := cmpOr(p.ResizeMode, "long-edge")
-		if v := aiChoice(c, o, "resize-mode", "缩放方式", mode, []string{"long-edge", "fit", "cover"}, translated("按长边", "等比适配", "居中裁满")); v != mode {
+		if v := choice("resize-mode", "缩放方式", mode, []string{"long-edge", "fit", "cover"}, translated("按长边", "等比适配", "居中裁满")); v != mode {
 			set(func(p *whiteboard.AIParams) { p.ResizeMode = v })
 		}
 	case whiteboard.AIAdjust:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "调色与滤镜")
-		if v := aiChoice(c, o, "filter", "滤镜", p.FilterPreset, []string{"", "bw", "warm", "cool", "film", "invert", "blur"}, translated("原图", "黑白", "暖色调", "冷色调", "胶片", "反色", "柔焦模糊")); v != p.FilterPreset {
+		if v := choice("filter", "滤镜", p.FilterPreset, []string{"", "bw", "warm", "cool", "film", "invert", "blur"}, translated("原图", "黑白", "暖色调", "冷色调", "胶片", "反色", "柔焦模糊")); v != p.FilterPreset {
 			set(func(p *whiteboard.AIParams) { p.FilterPreset = v })
 		}
-		if v := aiChoice(c, o, "bright", "亮度", strconv.Itoa(p.Brightness), []string{"-40", "-20", "0", "20", "40"}, []string{"-40", "-20", "0", "+20", "+40"}); v != strconv.Itoa(p.Brightness) {
+		if v := choice("bright", "亮度", strconv.Itoa(p.Brightness), []string{"-40", "-20", "0", "20", "40"}, []string{"-40", "-20", "0", "+20", "+40"}); v != strconv.Itoa(p.Brightness) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Brightness = k })
 		}
-		if v := aiChoice(c, o, "contrast", "对比度", strconv.Itoa(p.Contrast), []string{"-40", "-20", "0", "20", "40"}, []string{"-40", "-20", "0", "+20", "+40"}); v != strconv.Itoa(p.Contrast) {
+		if v := choice("contrast", "对比度", strconv.Itoa(p.Contrast), []string{"-40", "-20", "0", "20", "40"}, []string{"-40", "-20", "0", "+20", "+40"}); v != strconv.Itoa(p.Contrast) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Contrast = k })
 		}
-		if v := aiChoice(c, o, "saturation", "饱和度", strconv.Itoa(p.Saturation), []string{"-100", "-50", "0", "25", "50"}, []string{"-100", "-50", "0", "+25", "+50"}); v != strconv.Itoa(p.Saturation) {
+		if v := choice("saturation", "饱和度", strconv.Itoa(p.Saturation), []string{"-100", "-50", "0", "25", "50"}, []string{"-100", "-50", "0", "+25", "+50"}); v != strconv.Itoa(p.Saturation) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Saturation = k })
 		}
 	case whiteboard.AIComposite:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "合成设置")
 		layout := cmpOr(p.CompositeLayout, "horizontal")
-		if v := aiChoice(c, o, "comp-layout", "排布方式", layout, []string{"horizontal", "vertical", "grid", "overlay"}, translated("横向拼接", "纵向拼接", "网格拼图", "图层叠加")); v != layout {
+		if v := choice("comp-layout", "排布方式", layout, []string{"horizontal", "vertical", "grid", "overlay"}, translated("横向拼接", "纵向拼接", "网格拼图", "图层叠加")); v != layout {
 			set(func(p *whiteboard.AIParams) { p.CompositeLayout = v })
 		}
-		if v := aiChoice(c, o, "comp-gap", "间距", strconv.Itoa(p.CompositeGap), []string{"0", "8", "16", "24"}, []string{"0 px", "8 px", "16 px", "24 px"}); v != strconv.Itoa(p.CompositeGap) {
+		if v := choice("comp-gap", "间距", strconv.Itoa(p.CompositeGap), []string{"0", "8", "16", "24"}, []string{"0 px", "8 px", "16 px", "24 px"}); v != strconv.Itoa(p.CompositeGap) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.CompositeGap = k })
 		}
-		if v := aiChoice(c, o, "comp-bg", "背景", p.CompositeBg, []string{"", "white", "black"}, translated("透明", "白色", "黑色")); v != p.CompositeBg {
+		if v := choice("comp-bg", "背景", p.CompositeBg, []string{"", "white", "black"}, translated("透明", "白色", "黑色")); v != p.CompositeBg {
 			set(func(p *whiteboard.AIParams) { p.CompositeBg = v })
 		}
 	case whiteboard.AIImage:
-		hasImageInput := b.Scene.AIHasImageInput(id)
-		values, labels, curSize, nativeSize := aiImageSizeChoices(o, n, false, hasImageInput)
-		aspectVals, aspectLabels, curAspect := aiImageAspectChoices(o, n, false, hasImageInput)
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "生成参数")
-		ui.Row(c.Key("img-row-1")).Gap(12).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				if v := aiChoice(c, o, "size", "尺寸", curSize, values, labels); v != curSize {
-					set(func(p *whiteboard.AIParams) {
-						p.Size = v
-						if nativeSize {
-							p.Quality = ""
-						}
-					})
-				}
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				if v := aiChoice(c, o, "aspect", "画幅比例", curAspect, aspectVals, aspectLabels); v != curAspect {
-					set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
-				}
-			})
-		})
-		ui.Row(c.Key("img-row-2")).Gap(12).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				count := strconv.Itoa(max(1, p.Count))
-				if v := aiChoice(c, o, "count", "数量", count, []string{"1", "2", "3", "4"}, []string{"1", "2", "3", "4"}); v != count {
-					k, _ := strconv.Atoi(v)
-					set(func(p *whiteboard.AIParams) { p.Count = k })
-				}
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				if nativeSize || strings.HasPrefix(n.Connection, "comfyui") {
-					return
-				}
-				if v := aiChoice(c, o, "quality", "质量", p.Quality, []string{"", "low", "medium", "high", "standard", "hd"}, translated("服务默认", "低", "中", "高", "标准", "高清")); v != p.Quality {
-					set(func(p *whiteboard.AIParams) { p.Quality = v })
-				}
-			})
-		})
+		b.aiImageFields(c, o, id, n, fieldWidth, disabled)
 	case whiteboard.AIUpscale:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "放大设置")
 		scale := strconv.Itoa(aiUpscaleFactor(p.Scale))
-		if v := aiChoice(c, o, "upscale", "放大倍数", scale, []string{"2", "4"}, []string{"2×", "4×"}); v != scale {
+		if v := choice("upscale", "放大倍数", scale, []string{"2", "4"}, []string{"2×", "4×"}); v != scale {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.Scale = k })
 		}
 	case whiteboard.AICompare:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "对比设置")
 		mode := b.aiCompareMode(b.Scene.ElementByID(id), n)
-		if v := aiChoice(c, o, "cmp-mode", "对比模式", mode, compareModeValues, translated(compareModeLabels...)); v != mode {
+		if v := choice("cmp-mode", "对比模式", mode, compareModeValues, translated(compareModeLabels...)); v != mode {
 			b.setCompareMode(o, b.Scene.ElementByID(id), v)
 		}
 		bg := b.aiCompareBg(b.Scene.ElementByID(id), n)
-		if v := aiChoice(c, o, "cmp-bg", "对比背景", bg, compareBgValues, translated(compareBgLabels...)); v != bg {
+		if v := choice("cmp-bg", "对比背景", bg, compareBgValues, translated(compareBgLabels...)); v != bg {
 			b.setCompareBg(o, b.Scene.ElementByID(id), v)
 		}
-		if !b.ReadOnly && !b.Scene.ElementByID(id).Locked && chrome.Button(c.Key("cmp-swap"), i18n.T("交换图片 A 与图片 B")).Clicked() {
+		if !disabled && chrome.Button(c.Key("cmp-swap"), i18n.T("交换图片 A 与图片 B")).Clicked() {
 			b.swapCompareInputs(o, b.Scene.ElementByID(id))
 		}
 	case whiteboard.AIVideo:
-		aiPropDivider(c, o)
 		aiPropSection(c, o, "生成参数")
-		ui.Row(c.Key("vid-row-1")).Gap(12).Children(func() {
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				secs := strconv.Itoa(p.Seconds)
-				if v := aiChoice(c, o, "seconds", "时长", secs, []string{"0", "4", "5", "8", "10", "12"}, translated("服务默认", "4 秒", "5 秒", "8 秒", "10 秒", "12 秒")); v != secs {
-					k, _ := strconv.Atoi(v)
-					set(func(p *whiteboard.AIParams) { p.Seconds = k })
-				}
-			})
-			ui.Column(c).Grow(1).MinWidth(0).Gap(8).Children(func() {
-				if v := aiChoice(c, o, "vsize", "分辨率", p.Size, []string{"", "1280x720", "720x1280", "1792x1024", "1024x1792"}, translated("服务默认", "1280×720 横向", "720×1280 竖向", "1792×1024 横向高清", "1024×1792 竖向高清")); v != p.Size {
-					set(func(p *whiteboard.AIParams) { p.Size = v })
-				}
-			})
-		})
-		if v := aiChoice(c, o, "vaspect", "画幅比例（Veo）", p.AspectRatio, []string{"", "16:9", "9:16"}, []string{i18n.T("服务默认"), "16:9", "9:16"}); v != p.AspectRatio {
+		secs := strconv.Itoa(p.Seconds)
+		if v := choice("seconds", "时长", secs, []string{"0", "4", "5", "8", "10", "12"}, translated("服务默认", "4 秒", "5 秒", "8 秒", "10 秒", "12 秒")); v != secs {
+			k, _ := strconv.Atoi(v)
+			set(func(p *whiteboard.AIParams) { p.Seconds = k })
+		}
+
+		if v := choice("vsize", "分辨率", p.Size, []string{"", "1280x720", "720x1280", "1792x1024", "1024x1792"}, translated("服务默认", "1280×720 横向", "720×1280 竖向", "1792×1024 横向高清", "1024×1792 竖向高清")); v != p.Size {
+			set(func(p *whiteboard.AIParams) { p.Size = v })
+		}
+		if v := choice("vaspect", "画幅比例（Veo）", p.AspectRatio, []string{"", "16:9", "9:16"}, []string{i18n.T("服务默认"), "16:9", "9:16"}); v != p.AspectRatio {
 			set(func(p *whiteboard.AIParams) { p.AspectRatio = v })
 		}
 	default:
 		return
 	}
-	if n.Role == whiteboard.AIText || n.Role == whiteboard.AIPromptRefine || n.Role == whiteboard.AICrop || n.Role == whiteboard.AIResize || n.Role == whiteboard.AIAdjust || n.Role == whiteboard.AIComposite || (n.Role == whiteboard.AIReframe && n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai") || strings.HasPrefix(n.Connection, "comfyui") || n.Connection == "local" || n.Connection == "local-ncnn" {
-		return
-	}
-	// Services add options of their own; they pass through as given, as
-	// Vibe-Workflow renders each model's own input schema.
-	ui.Text(c, i18n.T("附加参数（JSON，可选）")).FontSize(13).TextColor(o.Theme.TextMuted)
-	if chrome.TextInput(c.Key("board-ai-extra"), &b.ai.buf.extra).Placeholder(`{"style": "vivid"}`).WidthPercent(100).Height(aiFieldHeight).Changed() {
-		raw := strings.TrimSpace(b.ai.buf.extra)
-		var extra map[string]any
-		b.ai.extraErr = ""
-		if raw != "" {
-			if err := json.Unmarshal([]byte(raw), &extra); err != nil {
-				b.ai.extraErr = i18n.T("不是有效的 JSON 对象")
-				return
-			}
-		}
-		b.editAINode(o, id, func(n *whiteboard.AINode) { n.Params.Extra = extra })
-	}
-	if b.ai.extraErr != "" {
-		ui.Text(c, b.ai.extraErr).FontSize(12).TextColor(o.Theme.Danger)
+	if n.Role != whiteboard.AIImage && n.Role != whiteboard.AIVideo && aiHasExtraParams(n) {
+		b.aiExtraParams(c, o, id, disabled)
 	}
 }
 
-func (b *Board) aiPresetRow(c *ui.Context, o BoardOptions, id string) {
-	ui.Text(c, i18n.T("常用指令")).FontSize(13).TextColor(o.Theme.TextMuted)
+func aiHasExtraParams(n *whiteboard.AINode) bool {
+	switch n.Role {
+	case whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
+		return false
+	case whiteboard.AIReframe:
+		if n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai" {
+			return false
+		}
+	}
+	return !strings.HasPrefix(n.Connection, "comfyui") && !strings.HasPrefix(n.Connection, "local")
+}
+
+// Services accept their own JSON options in addition to the visible fields.
+func (b *Board) aiExtraParams(c *ui.Context, o BoardOptions, id string, disabled bool) {
+	ui.Column(c.Key("extra-options")).WidthPercent(100).Gap(6).Children(func() {
+		ui.Text(c, i18n.T("附加参数（JSON，可选）")).FontSize(13).TextColor(o.Theme.TextMuted)
+		if chrome.TextInput(c.Key("board-ai-extra"), &b.ai.buf.extra).Placeholder(`{"style": "vivid"}`).WidthPercent(100).Height(aiFieldHeight).Disabled(disabled).Changed() {
+			raw := strings.TrimSpace(b.ai.buf.extra)
+			var extra map[string]any
+			b.ai.extraErr = ""
+			if raw != "" {
+				if err := json.Unmarshal([]byte(raw), &extra); err != nil {
+					b.ai.extraErr = i18n.T("不是有效的 JSON 对象")
+				}
+			}
+			if b.ai.extraErr == "" {
+				b.editAINode(o, id, func(n *whiteboard.AINode) { n.Params.Extra = extra })
+			}
+		}
+		if b.ai.extraErr != "" {
+			ui.Text(c, b.ai.extraErr).FontSize(12).TextColor(o.Theme.Danger)
+		}
+	})
+}
+
+func (b *Board) aiPresetRow(c *ui.Context, o BoardOptions, id string, disabled bool) {
+	aiPropSection(c, o, "常用指令")
 	ui.Row(c.Key("board-ai-presets")).Gap(8).Wrap().Children(func() {
 		for _, preset := range aiTextPresets {
-			chip := ui.ButtonBase(c.Key("preset-" + preset.label)).Height(28).PaddingX(12).Center().Radius(999).Background(o.Theme.Surface).Focusable().Label(i18n.T(preset.label))
+			chip := ui.ButtonBase(c.Key("preset-" + preset.label)).Height(28).PaddingX(12).Center().Radius(999).Background(o.Theme.Surface).Focusable().Disabled(disabled).Label(i18n.T(preset.label))
 			if chip.Hovered() {
 				chip.Background(o.Theme.SurfaceHover)
 			}
@@ -1381,7 +1266,6 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 	if out == nil {
 		return
 	}
-	aiPropDivider(c, o)
 	ui.Row(c).AlignItems(ui.Center).Children(func() {
 		aiPropSection(c, o, fmt.Sprintf(i18n.T("结果 %d/%d"), n.Current+1, len(n.Outputs)))
 		ui.Spacer(c)
@@ -1457,7 +1341,10 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 	if model.NeedsDownload || model.Unavailable != "" {
 		return
 	}
-	_, _, wasNative := aiImageDefaults(o, n)
+	var previous BoardAIModel
+	if n.Role == whiteboard.AIImage {
+		previous, _ = aiImageModelSpec(o, n)
+	}
 	b.updateAINode(o, id, func(node *whiteboard.AINode) {
 		if (node.Connection == "comfyui-media" || model.Connection == "comfyui-media") && (node.Connection != model.Connection || node.Model != model.Model) {
 			// Speech and music use different language codes; each model also
@@ -1494,15 +1381,8 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 		if node.Instruction == "" {
 			node.Instruction = model.Instruction
 		}
-		if node.Role == whiteboard.AIImage && wasNative != (len(model.ImageSizes) > 0) {
-			node.Params.Size, node.Params.Quality = "", ""
-		}
-		// A tier only some models offer (8K) falls back to the default.
-		if node.Role == whiteboard.AIImage && len(model.ImageSizes) > 0 && node.Params.Size != "" && !slices.Contains(model.ImageSizes, node.Params.Size) {
-			node.Params.Size = ""
-		}
-		if node.Role == whiteboard.AIImage && model.Connection == "comfyui-ming" && node.Params.Size != "" && !slices.Contains([]string{"1024x1024", "2048x2048", "2560x1440", "1440x2560"}, node.Params.Size) {
-			node.Params.Size = ""
+		if node.Role == whiteboard.AIImage {
+			resetImageOptions(&node.Params, previous, model)
 		}
 	})
 	if o.AI.Remember != nil {
@@ -1540,7 +1420,7 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 			s.panel = false
 		}
 		if settingsButton.Clicked() {
-			s.parameterView = false
+			s.settingsView = aiCommonView
 			s.parameterPage = 0
 			s.panel = !s.panel
 		}

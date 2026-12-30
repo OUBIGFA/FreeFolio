@@ -56,7 +56,10 @@ func TestAllSettingsPopupAnchorsToNode(t *testing.T) {
 	if !ok {
 		t.Fatal("settings popup missing")
 	}
-	if panel.Bounds.X < anchor.Bounds.X-50 || panel.Bounds.X > anchor.Bounds.X+60 {
+	// A wide form shifts left only far enough to keep its outer edge
+	// 12 DIP inside the window. The group lies inside a 1 DIP border.
+	wantX := min(anchor.Bounds.X+1, 1200-13-panel.Bounds.W)
+	if panel.Bounds.X < wantX-1 || panel.Bounds.X > wantX+1 {
 		t.Fatalf("settings detached from trigger: anchor=%v panel=%v", anchor.Bounds, panel.Bounds)
 	}
 	tt.Key(0, ui.KeyEscape)

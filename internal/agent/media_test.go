@@ -55,6 +55,144 @@ func TestGeminiImageNativeOptionsAndReferences(t *testing.T) {
 	}
 }
 
+func TestImageModelOptions(t *testing.T) {
+	for _, tc := range []struct {
+		id, tiers, levels string
+		ratios            int
+	}{
+		{"gemini-2.5-flash-image", "1K", "", 10},
+		{"gemini-3-pro-image-preview", "1K,2K,4K", "", 10},
+		{"models/gemini-3.1-flash-image-preview", "512,1K,2K,4K", "minimal,high", 14},
+		{"gemini-3.1-flash-lite-image", "1K", "minimal,high", 10},
+		{GeminiNanoBanana21, "1K,2K,4K", "minimal,medium,high", 14},
+		{GeminiNanoBanana3, "1K,2K,4K,8K", "minimal,medium,high", 14},
+	} {
+		opts := ImageOptions(Gemini, "google", tc.id, Capabilities{})
+		size, _ := DefaultImageSizing(Gemini, "google", tc.id)
+		if size != "1K" || strings.Join(opts.Tiers, ",") != tc.tiers || strings.Join(opts.Quality, ",") != tc.levels || len(opts.Ratios) != tc.ratios || opts.Background != (tc.id == GeminiNanoBanana3) {
+			t.Errorf("%s: options %+v, default %s", tc.id, opts, size)
+		}
+	}
+	for _, tc := range []struct{ protocol, vendor, id, levels string }{
+		{Media, "openai", "gpt-image-2", "low,medium,high"},
+		{Media, "openai", "gpt-image-2.6-flare", "low,medium,high,xhigh,max"},
+		{Responses, "openai", "gpt-5", "low,medium,high"},
+		{Chat, "xai", "grok-imagine-image-2.0", "low,medium"},
+		{Chat, "xai", "grok-imagine-image", ""},
+		{Gemini, "google", "imagen-4", ""},
+		{Media, "custom", "dall-e-3", "standard,hd"},
+	} {
+		opts := ImageOptions(tc.protocol, tc.vendor, tc.id, Capabilities{})
+		if strings.Join(opts.Quality, ",") != tc.levels {
+			t.Errorf("%s: %+v", tc.id, opts)
+		}
+	}
+}
+
+func TestGeminiImageThinkingAndBackground(t *testing.T) {
+	for _, tc := range []struct{ model, size, level, background string }{
+		{GeminiNanoBanana3, "8K", "high", "transparent"},
+		{GeminiNanoBanana21, "2K", "medium", ""},
+		{"gemini-3.1-flash-image", "512", "minimal", ""},
+		{"gemini-3.1-flash-lite-image", "1K", "high", ""},
+	} {
+		t.Run(tc.model, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				config := object(decodeBody(t, r)["generationConfig"])
+				img, thinking := object(config["imageConfig"]), object(config["thinkingConfig"])
+				wantSize := tc.size
+				if tc.size == "1K" {
+					wantSize = ""
+				}
+				if str(img["imageSize"]) != wantSize || img["aspectRatio"] != "4:5" || str(img["background"]) != strings.ToUpper(tc.background) || thinking["thinkingLevel"] != strings.ToUpper(tc.level) || thinking["includeThoughts"] != true || thinking["thinkingBudget"] != nil || config["quality"] != nil {
+					t.Errorf("wrong generateContent configuration: %v", config)
+				}
+				fmt.Fprintf(w, `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":%q}}]}}]}`, base64.StdEncoding.EncodeToString(pngBytes))
+			}))
+			defer srv.Close()
+			s := Settings{BaseURL: srv.URL, Protocol: Gemini, Model: "models/" + tc.model}
+			thinking := map[string]any{"includeThoughts": true, "thinkingBudget": 128, "thinkingLevel": "LOW"}
+			req := MediaRequest{Kind: MediaImage, Prompt: "flowers", Size: tc.size, Quality: tc.level, Background: tc.background, AspectRatio: "4:5", Extra: map[string]any{"thinkingConfig": thinking}}
+			if _, err := s.GenerateMedia(t.Context(), req, nil); err != nil || thinking["thinkingBudget"] != 128 || thinking["thinkingLevel"] != "LOW" {
+				t.Fatalf("request mutated or failed: %v %v", thinking, err)
+			}
+		})
+	}
+}
+
+func TestImageProviderRequests(t *testing.T) {
+	for _, route := range []string{"openrouter", "router-google", "grok", "grok-edit", "grok-merge", "gpt", "gpt-edit"} {
+		t.Run(route, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				data := base64.StdEncoding.EncodeToString(pngBytes)
+				if route == "gpt-edit" {
+					if err := r.ParseMultipartForm(1 << 20); err != nil || r.FormValue("quality") != "max" || r.FormValue("complexity") != "medium" || r.FormValue("output_format") != "webp" || r.FormValue("background") != "transparent" {
+						t.Errorf("GPT edit: %v %v", r.Form, err)
+					}
+				} else {
+					body := decodeBody(t, r)
+					switch route {
+					case "openrouter", "router-google":
+						config := object(body["image_config"])
+						if config["image_size"] != "2K" || config["aspect_ratio"] != "16:9" || config["seed"] != float64(7) {
+							t.Errorf("image_config: %v", config)
+						}
+						if route == "router-google" {
+							if object(body["reasoning"])["effort"] != "high" || config["quality"] != nil {
+								t.Errorf("reasoning: %v", body)
+							}
+						} else if config["quality"] != "high" {
+							t.Errorf("missing quality: %v", body)
+						}
+						fmt.Fprintf(w, `{"choices":[{"message":{"images":[{"image_url":{"url":"data:image/png;base64,%s"}}]}}]}`, data)
+						return
+					case "grok", "grok-edit", "grok-merge":
+						if body["size"] != nil || body["resolution"] != "2k" || body["quality"] != "medium" || body["aspect_ratio"] != "16:9" {
+							t.Errorf("Grok: %v", body)
+						}
+						if route != "grok" && r.URL.Path != "/images/edits" || route == "grok-edit" && object(body["image"])["url"] != pngPart().Data || route == "grok-merge" && len(array(body["images"])) != 2 {
+							t.Errorf("Grok references: %v", body)
+						}
+					case "gpt":
+						if body["complexity"] != "medium" || body["quality"] != "max" || body["background"] != "transparent" || body["output_format"] != "webp" || body["size"] != "1536x864" {
+							t.Errorf("GPT generation: %v", body)
+						}
+					}
+				}
+				fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, data)
+			}))
+			defer srv.Close()
+			s := Settings{BaseURL: srv.URL, Protocol: Chat, Vendor: "openrouter", Model: "image"}
+			req := MediaRequest{Kind: MediaImage, Prompt: "cat", Quality: "high", Size: "2K", AspectRatio: "16:9"}
+			switch route {
+			case "openrouter", "router-google":
+				req.Extra = map[string]any{"image_config": map[string]any{"seed": 7, "aspect_ratio": "1:1"}}
+				if route == "router-google" {
+					s.Model = "google/" + GeminiNanoBanana3
+					s.Capabilities.Efforts = []string{"high"}
+				}
+			case "grok", "grok-edit", "grok-merge":
+				s.Vendor, s.Model, req.Quality = "xai", "grok-imagine-image-2.0", "medium"
+				if route == "grok-edit" {
+					req.Images = []ContentPart{pngPart()}
+				}
+				if route == "grok-merge" {
+					req.Images = []ContentPart{pngPart(), pngPart()}
+				}
+			case "gpt", "gpt-edit":
+				s.Protocol, s.Vendor, s.Model = Media, "openai", "gpt-image-2.5-flare"
+				req.Size, req.AspectRatio, req.Quality, req.Complexity, req.Background, req.OutputFormat = "1536x864", "", "max", "medium", "transparent", "webp"
+				if route == "gpt-edit" {
+					req.Images = []ContentPart{pngPart()}
+				}
+			}
+			if out, err := s.GenerateMedia(t.Context(), req, nil); err != nil || len(out.Assets) != 1 {
+				t.Fatalf("generation: %v %v", out, err)
+			}
+		})
+	}
+}
+
 func TestGeminiImageReportsRefusal(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"candidates":[{"finishReason":"IMAGE_SAFETY","content":{"parts":[{"text":"Cannot generate this image."}]}}]}`)
@@ -73,6 +211,7 @@ func TestGeminiImageRejectsUnsupportedControls(t *testing.T) {
 	for _, req := range []MediaRequest{
 		{Kind: MediaImage, Prompt: "test", Size: "1024x1024"},
 		{Kind: MediaImage, Prompt: "test", Size: "8K"},
+		{Kind: MediaImage, Prompt: "test", AspectRatio: "8:1"},
 		{Kind: MediaImage, Prompt: "test", Images: []ContentPart{pngPart()}, Mask: &mask},
 	} {
 		_, err := s.GenerateMedia(context.Background(), req, nil)
@@ -271,14 +410,14 @@ func TestResponsesImageGenerationTool(t *testing.T) {
 		body := decodeBody(t, r)
 		tools := body["tools"].([]any)
 		input := body["input"].([]any)[0].(map[string]any)["content"].([]any)
-		if r.URL.Path != "/v1/responses" || tools[0].(map[string]any)["type"] != "image_generation" || len(input) != 2 {
+		if r.URL.Path != "/v1/responses" || tools[0].(map[string]any)["type"] != "image_generation" || object(tools[0])["quality"] != "high" || object(tools[0])["output_format"] != "webp" || len(input) != 2 {
 			t.Fatalf("body %+v", body)
 		}
 		fmt.Fprintf(w, `{"output":[{"type":"image_generation_call","result":%q,"revised_prompt":"r"},{"type":"reasoning","summary":[{"text":"summary"}],"encrypted_content":"hidden"},{"type":"message","content":[{"type":"output_text","text":"done"}]}]}`, base64.StdEncoding.EncodeToString(pngBytes))
 	}))
 	defer srv.Close()
 	s := Settings{BaseURL: srv.URL + "/v1", Model: "gpt-5", APIKey: "k", Protocol: Responses}
-	out, err := s.GenerateMedia(context.Background(), MediaRequest{Kind: MediaImage, Prompt: "p", Images: []ContentPart{pngPart()}}, nil)
+	out, err := s.GenerateMedia(context.Background(), MediaRequest{Kind: MediaImage, Prompt: "p", Quality: "high", OutputFormat: "webp", Images: []ContentPart{pngPart()}}, nil)
 	if err != nil || len(out.Assets) != 1 || out.Text != "done" || out.Reasoning != "summary" || out.Assets[0].RevisedPrompt != "r" {
 		t.Fatalf("%+v %v", out, err)
 	}
