@@ -52,6 +52,9 @@ func (ob *qaState) oneBotMidRunChoicePanel(c *ui.Context, s *qaSession) {
 	if !ob.pendingMidRunOpen || ob.pendingMidRun == nil {
 		return
 	}
+	if s != nil && ob.pendingMidRun.spaceID != "" && ob.pendingMidRun.spaceID != s.spaceID {
+		return
+	}
 	if s == nil || (!s.running() && !s.compacting) {
 		// The active turn already finished before the user picked: send now.
 		msg := *ob.pendingMidRun
@@ -326,6 +329,26 @@ func (ob *qaState) oneBotSlashPanel(c *ui.Context, s *qaSession) {
 				ob.focusInput = true
 			},
 		})
+	}
+	if ob.customCommandsSpace == sp.ID {
+		for _, cc := range ob.customCommands {
+			custom := cc
+			label := custom.Description
+			if label == "" {
+				label = custom.Name
+			}
+			commands = append(commands, oneBotSlashItem{
+				cmd:   "/" + custom.Name,
+				label: label,
+				desc:  custom.Description,
+				icon:  iconFile,
+				run: func(*ui.Context) {
+					ob.input = "/" + custom.Name + " "
+					ob.slashOpen = false
+					ob.focusInput = true
+				},
+			})
+		}
 	}
 	filter := ""
 	if strings.HasPrefix(ob.input, "/") {

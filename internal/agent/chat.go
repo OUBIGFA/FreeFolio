@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // ChatCompletions is a service speaking OpenAI's Chat Completions format,
@@ -33,6 +34,16 @@ type ChatCompletions struct {
 	Parameters      Parameters
 	Capabilities    Capabilities
 	Vendor          string
+}
+
+func (c *ChatCompletions) WithoutReasoning() Provider {
+	if c == nil || (c.Parameters.Reasoning == "" && c.Parameters.ThinkingBudget == 0) {
+		return nil
+	}
+	cp := *c
+	cp.Parameters.Reasoning = ""
+	cp.Parameters.ThinkingBudget = 0
+	return &cp
 }
 
 type chatMessage struct {
@@ -228,6 +239,7 @@ func (c *ChatCompletions) Complete(ctx context.Context, req Request, onDelta fun
 			}
 		}
 	}
+	applyGatewayChatCacheControl(body, c.Vendor, c.BaseURL, c.Model)
 	payload, err = json.Marshal(body)
 	if err != nil {
 		return Response{}, err
@@ -280,7 +292,12 @@ func apiError(res *http.Response, secrets ...string) error {
 		Error  json.RawMessage `json:"error"`
 		Detail string          `json:"detail"`
 	}
-	out := &APIError{Status: res.StatusCode, RequestID: res.Header.Get("x-request-id"), Shape: "text"}
+	out := &APIError{
+		Status:     res.StatusCode,
+		RequestID:  res.Header.Get("x-request-id"),
+		Shape:      "text",
+		RetryAfter: ParseRetryAfter(res.Header, time.Now()),
+	}
 	msg := strings.TrimSpace(string(data))
 	if json.Unmarshal(data, &body) == nil && len(body.Error) > 0 {
 		var e struct {

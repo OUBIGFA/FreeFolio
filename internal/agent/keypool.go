@@ -48,6 +48,16 @@ type keyPool struct {
 	keys     []string
 }
 
+func (p *keyPool) WithoutReasoning() Provider {
+	if p == nil || (p.settings.Parameters.Reasoning == "" && p.settings.Parameters.ThinkingBudget == 0) {
+		return nil
+	}
+	cp := *p
+	cp.settings.Parameters.Reasoning = ""
+	cp.settings.Parameters.ThinkingBudget = 0
+	return &cp
+}
+
 func (p *keyPool) Complete(ctx context.Context, req Request, onDelta func(Delta)) (Response, error) {
 	streamed := false
 	relay := func(d Delta) {

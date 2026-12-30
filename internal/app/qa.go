@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -144,30 +145,33 @@ type qaState struct {
 	historyConfirmClear bool
 	historyList         ui.ListState
 	// agentMode: "" (full execution), "plan" (plan-only, read-only), "direct" (auto-apply edits).
-	agentMode         string
-	slashOpen         bool
-	mentionOpen       bool
-	mentionQuery      string
-	mentionTab        int // 0: documents/nodes, 1: spaces
-	queueOpen         bool
-	editingQueueID    string
-	editingQueueTxt   string
-	pendingMidRun     *oneBotQueuedMessage
-	pendingMidRunOpen bool
-	renameJobs        map[string]*oneBotRenameJob
-	renameEpoch       uint64
-	renameEditID      string
-	renameEditText    string
-	renameEditFocused bool
-	renameActive      bool
-	loaderSeed        int
-	editFollow        bool
-	editCount         int
-	editNewPath       string
-	editDocumentsOpen bool
-	editDocQuery      string
-	open              bool
-	input             string
+	agentMode           string
+	slashOpen           bool
+	mentionOpen         bool
+	mentionQuery        string
+	mentionTab          int // 0: documents/nodes, 1: spaces
+	queueOpen           bool
+	todoOpen            bool
+	customCommands      []oneBotCustomCommand
+	customCommandsSpace string
+	editingQueueID      string
+	editingQueueTxt     string
+	pendingMidRun       *oneBotQueuedMessage
+	pendingMidRunOpen   bool
+	renameJobs          map[string]*oneBotRenameJob
+	renameEpoch         uint64
+	renameEditID        string
+	renameEditText      string
+	renameEditFocused   bool
+	renameActive        bool
+	loaderSeed          int
+	editFollow          bool
+	editCount           int
+	editNewPath         string
+	editDocumentsOpen   bool
+	editDocQuery        string
+	open                bool
+	input               string
 	// quotes are selections added to the input, sent with the next message.
 	quotes []oneBotQuote
 	// sessions are the conversations by space ID.
@@ -241,38 +245,45 @@ type qaState struct {
 
 // qaSession is one space's conversation.
 type qaSession struct {
-	assistantID   string
-	modelRef      *prefs.AIModelRef
-	id            string
-	title         string
-	titleSource   string
-	pinned        bool
-	spaceID       string
-	created       time.Time
-	updated       time.Time
-	deleted       bool
-	source        string
-	history       []agent.Message
-	activeHistory []agent.Message
-	contextStart  int
-	contextTokens int
-	cachedTokens  int
-	totalInput    int
-	totalOutput   int
-	compacting    bool
-	turns         []*qaTurn
-	queued        []oneBotQueuedMessage
-	steerMu       sync.Mutex
-	steering      []oneBotQueuedMessage
-	cancel        context.CancelFunc
-	list          ui.ListState
-	rows          []qaRow
-	rowState      []qaRowsState
-	preview       qaPreviewState
+	assistantID     string
+	modelRef        *prefs.AIModelRef
+	id              string
+	title           string
+	titleSource     string
+	pinned          bool
+	spaceID         string
+	created         time.Time
+	updated         time.Time
+	deleted         bool
+	source          string
+	history         []agent.Message
+	activeHistory   []agent.Message
+	contextStart    int
+	contextTokens   int
+	cachedTokens    int
+	totalInput      int
+	totalOutput     int
+	compacting      bool
+	turns           []*qaTurn
+	queued          []oneBotQueuedMessage
+	steerMu         sync.Mutex
+	steering        []oneBotQueuedMessage
+	runID           uint64
+	pendingQuestion *oneBotPendingQuestion
+	todos           []agent.TodoItem
+	suggestion      string
+	suggestGen      uint64
+	suggestCancel   context.CancelFunc
+	cancel          context.CancelFunc
+	list            ui.ListState
+	rows            []qaRow
+	rowState        []qaRowsState
+	preview         qaPreviewState
 }
 
 type oneBotQueuedMessage struct {
 	id           string
+	spaceID      string
 	planOnly     bool
 	review       bool
 	text         string
@@ -799,12 +810,16 @@ func (ob *qaState) askQA() {
 		return
 	}
 	sess := ob.qaSession(sp.ID)
+	sess.cancelSuggestion()
 	if sess.cancel != nil || sess.compacting {
 		if text == "" && (ob.editMode || len(ob.attachments) == 0 && len(ob.quotes) == 0) {
 			return
 		}
 		if ob.editMode {
 			return
+		}
+		if expanded, ok := ob.resolveCustomSlashCommand(sp, text); ok {
+			text = expanded
 		}
 		ob.input = ""
 		quotes := ob.quotes
@@ -814,6 +829,7 @@ func (ob *qaState) askQA() {
 		parts, badges, writableRels := splitOneBotAttachmentItems(items)
 		msg := oneBotQueuedMessage{
 			id:           model.NewID(),
+			spaceID:      sp.ID,
 			planOnly:     ob.agentMode == "plan",
 			review:       !ob.host.preferences().AI.Direct,
 			text:         text,
@@ -858,6 +874,11 @@ func (ob *qaState) askQA() {
 			ob.slashOpen = false
 			ob.compactOneBotContext(sp.ID)
 			return
+		}
+	}
+	if !ob.editMode {
+		if expanded, ok := ob.resolveCustomSlashCommand(sp, text); ok {
+			text = expanded
 		}
 	}
 	ob.slashOpen = false
@@ -993,6 +1014,9 @@ func (ob *qaState) dispatchMidRunMessage(sess *qaSession, msg oneBotQueuedMessag
 	if sess == nil {
 		return
 	}
+	if msg.spaceID == "" {
+		msg.spaceID = sess.spaceID
+	}
 	switch ob.host.preferences().AI.EffectiveRunningSendMode() {
 	case prefs.OneBotSendSteer:
 		ob.steerMidRunMessage(sess, msg)
@@ -1001,7 +1025,12 @@ func (ob *qaState) dispatchMidRunMessage(sess *qaSession, msg oneBotQueuedMessag
 	default:
 		// If a previous choice is still open, keep it in the queue so nothing is lost.
 		if ob.pendingMidRunOpen && ob.pendingMidRun != nil {
-			ob.queueMidRunMessage(sess, *ob.pendingMidRun)
+			prev := *ob.pendingMidRun
+			if prev.spaceID == "" || prev.spaceID == sess.spaceID {
+				ob.queueMidRunMessage(sess, prev)
+			} else if other := ob.sessions[prev.spaceID]; other != nil {
+				ob.queueMidRunMessage(other, prev)
+			}
 		}
 		copyMsg := msg
 		ob.pendingMidRun = &copyMsg
@@ -1152,6 +1181,10 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 	} else {
 		history = append([]agent.Message(nil), s.history[s.contextStart:]...)
 	}
+	s.cancelSuggestion()
+	s.cancelPendingQuestion()
+	s.runID++
+	runID := s.runID
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	deliver := func(f func()) { f() }
@@ -1222,8 +1255,14 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 		} else {
 			tools = append(tools, agent.WebTool())
 			tools = append(tools, references...)
+			tools = append(tools, ob.questionTool(ctx, s, runID, deliver))
+			tools = append(tools, ob.todoTool(ctx, s, runID, deliver))
+			tools = append(tools, ob.historySearchTool(spaceID, s.id))
 		}
 		system := agent.Prompt(agent.Context{Space: name, Overview: overview, Open: open, ScopedDoc: scopeDoc != "", SpaceAccess: wholeSpace, Now: now})
+		if spaceInstructions := loadSpaceInstructions(sp); spaceInstructions != "" {
+			system += "\n\nSpace instructions (.freefolio/instructions.md):\n" + spaceInstructions
+		}
 		if planOnly {
 			system += "\nPlan-only mode is active: inspect documents and outline a clear, concrete step-by-step plan. Do NOT modify files, create files, delete files, or mutate the whiteboard."
 		}
@@ -1266,6 +1305,10 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 				system += " Their files and folders may change as this space's do: pass the full local path to the edit and file tools."
 			}
 		}
+		toolOutputDir := ""
+		if settings.Capabilities.Tools != agent.Unsupported {
+			toolOutputDir = ob.oneBotToolOutputDir()
+		}
 		ag := &agent.Agent{
 			Provider:        provider,
 			System:          system,
@@ -1277,6 +1320,7 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 			MaxOutputTokens: effectiveMaxOutput(settings),
 			Compaction:      agent.CompactionConfig{Enabled: ob.host.preferences().AI.AutoCompact, ContextWindow: settings.Capabilities.Context, MaxOutputTokens: effectiveMaxOutput(settings)},
 			EnablePruneTool: settings.Capabilities.Tools != agent.Unsupported,
+			ToolOutputDir:   toolOutputDir,
 			DrainSteering: func() []agent.Message {
 				pending := s.drainSteering()
 				if len(pending) == 0 {
@@ -1298,7 +1342,7 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 				steps++
 			}
 			deliver(func() {
-				if ctx.Err() != nil {
+				if ctx.Err() != nil || s.runID != runID {
 					return
 				}
 				turn.apply(e)
@@ -1334,10 +1378,11 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 		}
 		deliver(func() {
 			defer ob.releaseOneBotHold(held)
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || s.runID != runID {
 				return
 			}
 			cancel()
+			s.cancelPendingQuestion()
 			if res.LastContextTokens > 0 {
 				s.contextTokens = res.LastContextTokens
 			}
@@ -1374,7 +1419,11 @@ func (ob *qaState) runQATurn(spaceID string, s *qaSession, turn *qaTurn, setting
 				if left := s.drainSteering(); len(left) > 0 {
 					s.queued = append(left, s.queued...)
 				}
-				ob.sendNextQueued(s)
+				if len(s.queued) > 0 {
+					ob.sendNextQueued(s)
+				} else if strings.TrimSpace(turn.answer) != "" {
+					ob.maybeGeneratePromptSuggestion(spaceID, s, settings)
+				}
 			}
 		})
 	}
@@ -1555,6 +1604,13 @@ func (ob *qaState) finishQAResult(s *qaSession, t *qaTurn, userMsg agent.Message
 	ob.saveOneBotConversation(s.spaceID, s)
 }
 
+func (ob *qaState) oneBotToolOutputDir() string {
+	if ob.host == nil || ob.host.appConfig().ConfigDir == "" {
+		return ""
+	}
+	return filepath.Join(ob.host.appConfig().ConfigDir, "onebot", "tool-outputs")
+}
+
 // stopQA stops the active space's question.
 func (ob *qaState) stopQA() {
 	sp := ob.qaActiveSpace()
@@ -1562,9 +1618,14 @@ func (ob *qaState) stopQA() {
 		return
 	}
 	s := ob.qaSession(sp.ID)
+	s.runID++
+	s.cancelPendingQuestion()
+	s.cancelSuggestion()
 	s.drainSteering()
-	ob.pendingMidRun = nil
-	ob.pendingMidRunOpen = false
+	if ob.pendingMidRun == nil || ob.pendingMidRun.spaceID == "" || ob.pendingMidRun.spaceID == s.spaceID {
+		ob.pendingMidRun = nil
+		ob.pendingMidRunOpen = false
+	}
 	if s.cancel != nil {
 		s.cancel()
 		s.cancel = nil
@@ -1994,9 +2055,14 @@ func (ob *qaState) clearQA() {
 		return
 	}
 	s := ob.qaSession(sp.ID)
+	s.runID++
+	s.cancelPendingQuestion()
+	s.cancelSuggestion()
 	s.drainSteering()
-	ob.pendingMidRun = nil
-	ob.pendingMidRunOpen = false
+	if ob.pendingMidRun == nil || ob.pendingMidRun.spaceID == "" || ob.pendingMidRun.spaceID == s.spaceID {
+		ob.pendingMidRun = nil
+		ob.pendingMidRunOpen = false
+	}
 	if s.cancel != nil {
 		s.cancel()
 	}
@@ -2195,6 +2261,31 @@ func stepMeta(call agent.ToolCall) qaStepMeta {
 		return qaStepMeta{verb: i18n.T("跨空间读取"), active: i18n.T("正在跨空间读取"), subject: args.Space, scope: args.Path}
 	case agent.ToolPruneContext:
 		return qaStepMeta{verb: i18n.T("整理上下文"), active: i18n.T("正在整理上下文")}
+	case agent.ToolReadOutput:
+		scope := ""
+		if args.Query != "" {
+			scope = "“" + args.Query + "”"
+		}
+		return qaStepMeta{verb: i18n.T("读取完整输出"), active: i18n.T("正在读取完整输出"), subject: args.ID, scope: scope}
+	case agent.ToolQuestion:
+		sub := ""
+		var qArgs struct {
+			Questions []struct {
+				Header string `json:"header"`
+			} `json:"questions"`
+		}
+		if json.Unmarshal([]byte(call.Args), &qArgs) == nil && len(qArgs.Questions) > 0 {
+			sub = strings.TrimSpace(qArgs.Questions[0].Header)
+		}
+		return qaStepMeta{verb: i18n.T("向你确认"), active: i18n.T("等待你的确认"), subject: sub}
+	case agent.ToolTodoWrite:
+		return qaStepMeta{verb: i18n.T("更新任务进度"), active: i18n.T("正在更新任务进度")}
+	case agent.ToolSearchHistory:
+		sub := ""
+		if args.Query != "" {
+			sub = "“" + args.Query + "”"
+		}
+		return qaStepMeta{verb: i18n.T("检索历史对话"), active: i18n.T("正在检索历史对话"), subject: sub}
 	case agent.ToolWebFetch:
 		return qaStepMeta{verb: i18n.T("读取网页"), active: i18n.T("正在读取网页"), subject: args.URL}
 	case agent.ToolSearch:

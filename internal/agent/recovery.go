@@ -7,7 +7,7 @@ import (
 
 var (
 	unpairedToolRe = regexp.MustCompile(`(?i)no tool output found|tool_use_id|tool_call_id|missing tool|without a corresponding|function_call_output`)
-	reasoningRejRe = regexp.MustCompile(`(?i)reasoning|encrypted|thinking|signature|thought`)
+	reasoningRejRe = regexp.MustCompile(`(?i)reasoning(?:_effort)?|encrypted|thinking(?:_budget|Config|Level)?|budget_tokens|signature|thought|\bthink\b`)
 	imageProcessRe = regexp.MustCompile("(?i)^could not process (?:the )?image[.!]?$")
 	imageRejRe     = regexp.MustCompile(`(?i)input_image image_url normalization error|\binvalid_image(?:_[a-z]+)?\b|\binvalid image\b|\bimage data\b.*\b(?:invalid|valid image|decode)\b|unsupported media|(?:image|vision|multimodal).*?(?:unsupported|not supported|not allowed|too large)|(?:unsupported|does not support|cannot accept).*?(?:image|vision|multimodal)`)
 )
@@ -131,10 +131,10 @@ func IsUnpairedToolError(err error) bool {
 	return ok && status == 400 && unpairedToolRe.MatchString(text)
 }
 
-// IsReasoningRejectedError reports whether err is a 400 rejecting prior reasoning/signature items.
+// IsReasoningRejectedError reports whether err is a 400/422 rejecting prior reasoning items or reasoning parameters.
 func IsReasoningRejectedError(err error) bool {
 	status, text, ok := apiErrorText(err)
-	return ok && status == 400 && reasoningRejRe.MatchString(text)
+	return ok && (status == 400 || status == 422) && reasoningRejRe.MatchString(text)
 }
 
 // IsImageRejectedError reports whether err is a 400/422 rejecting attached image input.

@@ -168,6 +168,8 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 	}
 	ui.Column(c.Key("composer-margin")).Padding(12, 16, 16, 16).Gap(8).Shrink(0).Children(func() {
 		ob.host.chatGPT().chatGPTUsageView(c)
+		ob.oneBotQuestionPanel(c, s)
+		ob.oneBotTodoPanel(c, s)
 		ob.oneBotMidRunChoicePanel(c, s)
 		ob.oneBotQueuePanel(c, s)
 		ob.oneBotSlashPanel(c, s)
@@ -300,7 +302,17 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				})
 			}
 			svc := c.Services()
-			in := ui.TextAreaBase(c.Key("qa-question"), &ob.input).Lines(1, 6).MinHeight(24).FontSize(14).Padding(4, 0).Label(i18n.T("问题")).Placeholder(i18n.T("发送消息，输入 / 指令或 @ 引用，或拖入附件")).OnTextKey(func(key ui.TextKey) bool {
+			placeholder := i18n.T("发送消息，输入 / 指令或 @ 引用，或拖入附件")
+			if ob.input == "" && !ob.editMode && s != nil && s.suggestion != "" && s.cancel == nil && !s.compacting {
+				placeholder = fmt.Sprintf(i18n.T("%s（按 Tab 填入）"), s.suggestion)
+			}
+			in := ui.TextAreaBase(c.Key("qa-question"), &ob.input).Lines(1, 6).MinHeight(24).FontSize(14).Padding(4, 0).Label(i18n.T("问题")).Placeholder(placeholder).OnTextKey(func(key ui.TextKey) bool {
+				if key.Key == ui.KeyTab && key.Mods == 0 && !ob.editMode && key.Text() == "" && s != nil && s.suggestion != "" && s.cancel == nil && !s.compacting {
+					ob.input = s.suggestion
+					s.suggestion = ""
+					key.SetText(ob.input)
+					return true
+				}
 				if key.Key == ui.KeyEscape && (ob.slashOpen || ob.mentionOpen) {
 					ob.slashOpen = false
 					ob.mentionOpen = false
@@ -334,7 +346,13 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				return false
 			})
 			if in.Changed() {
+				if ob.input != "" && s != nil {
+					s.cancelSuggestion()
+				}
 				if strings.HasPrefix(ob.input, "/") && !strings.ContainsAny(ob.input, " \t\n") {
+					if !ob.slashOpen {
+						ob.refreshOneBotCustomCommands(ob.qaActiveSpace())
+					}
 					ob.slashOpen = true
 					ob.mentionOpen = false
 				} else if ob.slashOpen && (!strings.HasPrefix(ob.input, "/") || strings.ContainsAny(ob.input, " \t\n")) {
@@ -436,6 +454,9 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 					}
 					if slashBtn.Clicked() {
 						ob.slashOpen = !ob.slashOpen
+						if ob.slashOpen {
+							ob.refreshOneBotCustomCommands(ob.qaActiveSpace())
+						}
 						ob.mentionOpen = false
 					}
 				})

@@ -35,6 +35,15 @@ func (p assistantProvider) Complete(ctx context.Context, req agent.Request, delt
 	return p.Provider.Complete(ctx, req, delta)
 }
 
+func (p assistantProvider) WithoutReasoning() agent.Provider {
+	if fp, ok := p.Provider.(agent.ReasoningFallbackProvider); ok {
+		if fb := fp.WithoutReasoning(); fb != nil {
+			return assistantProvider{fb, p.prompt}
+		}
+	}
+	return nil
+}
+
 var assistantIcons = []struct {
 	id, label string
 	icon      *ui.SVG

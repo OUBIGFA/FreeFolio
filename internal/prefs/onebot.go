@@ -47,6 +47,9 @@ type AI struct {
 	// between inserting (steering) and queueing, "steer" inserts directly into
 	// the running conversation, and "queue" appends to the follow-up queue.
 	RunningSendMode string `json:"runningSendMode,omitempty"`
+	// PromptSuggestions enables optional next-turn prompt suggestions after an
+	// assistant reply finishes; zero (false) keeps it off to avoid extra API calls.
+	PromptSuggestions bool `json:"promptSuggestions,omitempty"`
 }
 
 // OneBot mid-run delivery modes.

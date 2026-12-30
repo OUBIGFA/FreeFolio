@@ -90,7 +90,9 @@ import (
 // Version 49 adds OneBotOpen. Older preferences keep OneBot closed at startup.
 // Version 50 adds OneBotPosition. Older preferences keep using OneBotLeft.
 // Version 51 adds optional visual typesetting and wheel zoom preferences.
-const CurrentVersion = 51
+// Version 52 adds AI.PromptSuggestions; zero keeps opt-in follow-up prompt
+// suggestions disabled, so version 51 migrates unchanged.
+const CurrentVersion = 52
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,

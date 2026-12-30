@@ -2,7 +2,7 @@
 
 Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), MIT,
 Copyright (c) 2025 opencode.
-Pinned revision: `48847441809689c7e1362a3ac657a4d7a0034fa7`.
+Pinned revision: `f097493248a1db0b0d39f575f4ee5bbaa23d81b5`.
 
 OneBot uses native Go ports of OpenCode's actual file-edit algorithms and
 model-facing tool contracts. It does not require Node, Bun, a web view or the
@@ -18,6 +18,13 @@ OpenCode process. The copyright notice is retained in [LICENSE](LICENSE).
 | `packages/core/src/tool/plugin/write.ts` | `internal/agent/edit.go` | `write(path, content)` and preference for local edits |
 | `packages/core/test/patch.test.ts` | `internal/fileedit/testdata/opencode-patch.json` | 89 invocations recorded from the upstream tests and original parser/deriver |
 | `packages/core/test/tool-edit.test.ts` | `internal/fileedit/testdata/opencode-edit.json` | 36 matching fixtures executed against the upstream edit helpers, including one additional CJK/emoji fixture |
+| `packages/ai/src/cache-policy.ts` | `internal/agent/cache_policy.go` | Automatic Anthropic Messages and Claude/OpenRouter gateway prompt-caching breakpoints on system, tools, and recent turns |
+| `packages/core/src/model-retry.ts` | `internal/agent/retry.go` | `Retry-After` / `Retry-After-Ms` header parsing and jittered exponential backoff for 429/503 rate limits |
+| `packages/core/src/tool-output.ts` | `internal/agent/tool_output.go` | Oversized tool-output spillover to `onebot/tool-outputs/` and paginated `read_tool_output` read-back |
+| `packages/core/src/tool/plugin/question.ts` | `internal/agent/question.go`, `internal/app/onebot_enhancements.go` | Interactive `question` clarification tool with single/multi-select options and custom input |
+| `packages/core/src/tool/plugin/todo.ts` | `internal/agent/todo.go`, `internal/app/onebot_enhancements.go` | Multi-step `todowrite` progress checklist tool and collapsible task bar |
+| `packages/core/src/tool/plugin/session-search.ts` | `internal/agent/history_search.go`, `internal/app/onebot_enhancements.go` | Past-conversation `search_history` tool excluding the active session |
+| `packages/core/src/config/plugin/instruction.ts`, `packages/core/src/config/plugin/command.ts` | `internal/app/onebot_instructions.go` | Space-level `.freefolio/instructions.md` injection and custom Markdown `/` slash command templates (`$ARGUMENTS`) |
 
 `internal/fileedit/opencode_test.go` compares the Go implementation to these
 recorded upstream results. Tests need no network or JavaScript runtime. The

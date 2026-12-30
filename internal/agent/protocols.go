@@ -84,6 +84,16 @@ func (s Settings) wireProvider() Provider {
 
 type nativeProvider struct{ settings Settings }
 
+func (p *nativeProvider) WithoutReasoning() Provider {
+	if p == nil || (p.settings.Parameters.Reasoning == "" && p.settings.Parameters.ThinkingBudget == 0) {
+		return nil
+	}
+	cp := *p
+	cp.settings.Parameters.Reasoning = ""
+	cp.settings.Parameters.ThinkingBudget = 0
+	return &cp
+}
+
 func decodeNative(m Message, s Settings) []any {
 	if m.Source != s.Signature() || len(m.Native) == 0 {
 		return nil
@@ -354,6 +364,7 @@ func (p *nativeProvider) body(req Request) (map[string]any, string, error) {
 		if s.Parameters.Reasoning == "off" {
 			body["thinking"] = map[string]any{"type": "disabled"}
 		}
+		applyAnthropicCacheControl(body)
 		return body, base + "/messages", nil
 	case Gemini:
 		for _, t := range req.Tools {

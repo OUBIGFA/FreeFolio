@@ -79,14 +79,15 @@ type oneBotSavedStep struct {
 }
 
 type oneBotConversationSummary struct {
-	ID        string
-	SpaceID   string
-	Title     string
-	Preview   string
-	Pinned    bool
-	TurnCount int
-	Created   time.Time
-	Updated   time.Time
+	ID         string
+	SpaceID    string
+	Title      string
+	Preview    string
+	SearchText string
+	Pinned     bool
+	TurnCount  int
+	Created    time.Time
+	Updated    time.Time
 }
 
 var (
@@ -326,14 +327,15 @@ func (ob *qaState) saveOneBotConversation(spaceID string, s *qaSession) {
 		return
 	}
 	ob.upsertOneBotHistorySummary(oneBotConversationSummary{
-		ID:        conv.ID,
-		SpaceID:   conv.SpaceID,
-		Title:     conv.Title,
-		Preview:   conv.Preview,
-		Pinned:    conv.Pinned,
-		TurnCount: len(conv.Turns),
-		Created:   conv.Created,
-		Updated:   conv.Updated,
+		ID:         conv.ID,
+		SpaceID:    conv.SpaceID,
+		Title:      conv.Title,
+		Preview:    conv.Preview,
+		SearchText: buildOneBotSearchText(conv.Turns),
+		Pinned:     conv.Pinned,
+		TurnCount:  len(conv.Turns),
+		Created:    conv.Created,
+		Updated:    conv.Updated,
 	})
 }
 
@@ -370,14 +372,15 @@ func readOneBotConversationSummaries(dir string) ([]oneBotConversationSummary, e
 			updated = conv.Created
 		}
 		out = append(out, oneBotConversationSummary{
-			ID:        conv.ID,
-			SpaceID:   conv.SpaceID,
-			Title:     conv.Title,
-			Preview:   conv.Preview,
-			Pinned:    conv.Pinned,
-			TurnCount: len(conv.Turns),
-			Created:   conv.Created,
-			Updated:   updated,
+			ID:         conv.ID,
+			SpaceID:    conv.SpaceID,
+			Title:      conv.Title,
+			Preview:    conv.Preview,
+			SearchText: buildOneBotSearchText(conv.Turns),
+			Pinned:     conv.Pinned,
+			TurnCount:  len(conv.Turns),
+			Created:    conv.Created,
+			Updated:    updated,
 		})
 	}
 	sortOneBotSummaries(out)
@@ -487,6 +490,9 @@ func (ob *qaState) openOneBotConversation(spaceID, id string) {
 	}
 
 	// Preserve and stop the current conversation before switching.
+	cur.runID++
+	cur.cancelPendingQuestion()
+	cur.cancelSuggestion()
 	if cur.cancel != nil {
 		cur.cancel()
 		if len(cur.turns) > 0 && cur.turns[len(cur.turns)-1].running {
@@ -678,6 +684,9 @@ func (ob *qaState) clearOneBotConversations(spaceID string) {
 		deleted[id] = true
 	}
 	if cur := ob.sessions[spaceID]; cur != nil && (cur.id == "" || deleted[cur.id]) {
+		cur.runID++
+		cur.cancelPendingQuestion()
+		cur.cancelSuggestion()
 		if cur.cancel != nil {
 			cur.cancel()
 		}
@@ -779,7 +788,8 @@ func (ob *qaState) oneBotHistoryItems(spaceID, query string) (allCount int, filt
 			title = i18n.T("未命名对话")
 		}
 		spName := ob.oneBotSpaceTitle(item.SpaceID)
-		if strings.Contains(strings.ToLower(title), q) || strings.Contains(strings.ToLower(item.Preview), q) || strings.Contains(strings.ToLower(spName), q) {
+		corpus := title + "\n" + item.Preview + "\n" + spName + "\n" + item.SearchText
+		if matchAllQueryTerms(corpus, q) {
 			filtered = append(filtered, item)
 		}
 	}
@@ -1003,8 +1013,14 @@ func (ob *qaState) oneBotHistoryPanel(c *ui.Context, spaceID string, s *qaSessio
 							}
 							ui.Text(c, title).FontSize(13).FontWeight(500).SingleLine().Grow(1).MinWidth(0)
 						})
-						if item.Preview != "" {
-							ui.Text(c, item.Preview).FontSize(11.5).TextColor(t.TextMuted).SingleLine().MinWidth(0)
+						preview := item.Preview
+						if ob.historyQuery != "" {
+							if snip := extractHistoryMatchSnippet(item.SearchText, ob.historyQuery); snip != "" {
+								preview = snip
+							}
+						}
+						if preview != "" {
+							ui.Text(c, preview).FontSize(11.5).TextColor(t.TextMuted).SingleLine().MinWidth(0)
 						}
 						meta := fmt.Sprintf(i18n.T("%s · %d 轮对话"), item.Updated.Format(time.DateTime), item.TurnCount)
 						if ob.historyScope == 1 {

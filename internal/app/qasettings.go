@@ -99,6 +99,14 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 			}
 		})
 		settingsSeparator(c)
+		promptSuggest := ob.host.preferences().AI.PromptSuggestions
+		settingRow(c, "prompt-suggestions", i18n.T("下一步输入建议"), i18n.T("回答结束后在后台预测下一句追问，按 Tab 填入，会额外发起一次轻量模型请求"), func() {
+			if ui.Switch(c.Key("switch"), &promptSuggest).Label(i18n.T("下一步输入建议")).Changed() {
+				ob.host.preferences().AI.PromptSuggestions = promptSuggest
+				ob.host.savePrefs()
+			}
+		})
+		settingsSeparator(c)
 		settingRow(c, "running-send-mode", i18n.T("执行中发送行为"), i18n.T("任务执行期间发送新内容时的默认处理方式"), func() {
 			modes := []struct {
 				value string

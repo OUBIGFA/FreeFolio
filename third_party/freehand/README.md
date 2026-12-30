@@ -2,7 +2,7 @@
 
 Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), MIT,
 Copyright (c) Microsoft Corporation.
-Pinned revision: `fc3c049be17dd60fd3f0ce834dee93ab6b105dbf`.
+Pinned revision: `3650ace04a9d71e786bea5e60e77171f7be65fb5`.
 
 Compaction logic in Freehand is adapted from [badlogic/pi-mono](https://github.com/badlogic/pi-mono),
 MIT, Copyright (c) 2026 Earendil Inc. (retained in [PI-MONO-LICENSE](PI-MONO-LICENSE)).
@@ -16,6 +16,7 @@ the selected runtime capabilities below are adapted into native Go:
 | `src/freehand/runtime/compaction.py` | `internal/agent/compaction.go` | Cut-point selection preserving tool call/result pairs, structured summary prompts, overflow error matching, summary token-reduction check |
 | `src/freehand/runtime/agent.py` | `internal/agent/recovery.go`, `internal/agent/agent.go` | Dangling tool-pair repair, empty-reply retry, cross-model reasoning/image error stripping, controlled context pruning recovery, `prompt_cache_key` session hint |
 | `src/freehand/meter.py` | `internal/app/onebotmeter.go` | Context window occupancy, cached token reporting, and manual/auto compaction state |
+| `src/freehand/suggestions.py` | `internal/agent/suggest.go`, `internal/app/onebot_enhancements.go` | Opt-in lightweight next-turn prompt suggestion generator with single-line cleanup and Tab acceptance |
 
 The current revision distinguishes token overflow from attachment-size
 errors, preserves images on transient failures, and stops automatic retries

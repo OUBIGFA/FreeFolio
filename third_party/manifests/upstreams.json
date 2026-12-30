@@ -56,9 +56,9 @@
     },
     {
       "name": "OpenCode",
-      "purpose": "Native file editing tool algorithms, patch grammar and compatibility fixtures for OneBot and protocol-specific reasoning variants",
+      "purpose": "Native file editing tool algorithms, patch grammar, compatibility fixtures, prompt caching breakpoints, Retry-After backoff, tool-output spillover, interactive question/todo/history-search tools, space instructions/commands, and protocol-specific reasoning variants for OneBot",
       "sourceUrl": "https://github.com/anomalyco/opencode",
-      "revision": "48847441809689c7e1362a3ac657a4d7a0034fa7",
+      "revision": "f097493248a1db0b0d39f575f4ee5bbaa23d81b5",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/opencode/LICENSE",
       "trackedEvidence": [
@@ -118,6 +118,46 @@
           "path": "packages/ai/src/provider-error.ts",
           "sha256": "913638ad95e23160e1a9d1dbdc9e209b1bb4d7239e10e2ae09ed87644daf82cd",
           "destination": "internal/agent/protocols.go"
+        },
+        {
+          "path": "packages/ai/src/cache-policy.ts",
+          "sha256": "a5f2b52808fc2dd61f1ffa53454f63a1b2119053d1f3eea4b8fdfecb02ea45d2",
+          "destination": "internal/agent/cache_policy.go"
+        },
+        {
+          "path": "packages/core/src/model-retry.ts",
+          "sha256": "e737d4f0c240a783768b00edd73e3f16e25b3d69a7fb5a709bda0b4072141519",
+          "destination": "internal/agent/retry.go"
+        },
+        {
+          "path": "packages/core/src/tool-output.ts",
+          "sha256": "ce0693a679c312294047704d9ca875c815cbb883cccc1aad778eaa56a3dd53c2",
+          "destination": "internal/agent/tool_output.go"
+        },
+        {
+          "path": "packages/core/src/tool/plugin/question.ts",
+          "sha256": "dd14bd3564a6961d82f9c9b0f2707bcc89e3787d2aa1f2ca3b8c32ca2989545c",
+          "destination": "internal/agent/question.go"
+        },
+        {
+          "path": "packages/core/src/tool/plugin/todo.ts",
+          "sha256": "1be61ce085cea2bfdfd2ef41e5ebfd03cd03ebc10307ff2b029c9a2873cb0ae8",
+          "destination": "internal/agent/todo.go"
+        },
+        {
+          "path": "packages/core/src/tool/plugin/session-search.ts",
+          "sha256": "5c8f433998f4674409d2d863fb9a9339a79c26baa161bdf9ec79ff8b54aef2a5",
+          "destination": "internal/agent/history_search.go"
+        },
+        {
+          "path": "packages/core/src/config/plugin/instruction.ts",
+          "sha256": "7c93c20de2846d208e0e7bec9dfec3872ce1ba01b3ad6a6c2da5f3d95cb68c8f",
+          "destination": "internal/app/onebot_instructions.go"
+        },
+        {
+          "path": "packages/core/src/config/plugin/command.ts",
+          "sha256": "f615fa33843d45e12d1485f2821bf0b99135f359752ebaead038f2175d8d32d8",
+          "destination": "internal/app/onebot_instructions.go"
         }
       ]
     },
@@ -661,9 +701,9 @@
     },
     {
       "name": "Freehand",
-      "purpose": "Pure-Go compaction, context meter, and runtime fault-recovery patterns adapted for OneBot",
+      "purpose": "Pure-Go compaction, context meter, runtime fault-recovery, and opt-in next-turn prompt suggestion patterns adapted for OneBot",
       "sourceUrl": "https://github.com/microsoft/FreeHand",
-      "revision": "fc3c049be17dd60fd3f0ce834dee93ab6b105dbf",
+      "revision": "3650ace04a9d71e786bea5e60e77171f7be65fb5",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/freehand/LICENSE",
       "trackedEvidence": [
@@ -686,13 +726,18 @@
         },
         {
           "path": "src/freehand/runtime/agent.py",
-          "sha256": "0fbd05adb4d70b5c8eb61e3bdf1a049287b71e96a6fe9b22ead34fcba0900d34",
+          "sha256": "405e8ee755901d408b515c609c8bc258ea3aea1f33b9e9702fa9b83ec2510c1e",
           "destination": "internal/agent/recovery.go"
         },
         {
           "path": "src/freehand/meter.py",
           "sha256": "183e2430cb18c54da3ff584448fdd2c2922e8f2634176c8a47625ab1dc0f704e",
           "destination": "internal/app/onebotmeter.go"
+        },
+        {
+          "path": "src/freehand/suggestions.py",
+          "sha256": "9732451d5c30e12b08c0b3b4a5177bca3994a946b4a6cd4d911c03b02bce78bc",
+          "destination": "internal/agent/suggest.go"
         }
       ]
     }
@@ -809,6 +854,24 @@
       "sourceUrl": "https://github.com/Ciao1019/ArcMD",
       "revision": "247ca71e92be4200ff4fce86f9f69617b38e5811",
       "scope": "MIT. Native adaptations since a25af9b4 covering editor and database fixes, PDF fonts, links and moves, Mermaid, typography, tables, image and card editing, MDZip, structured toggles, navigation, mind maps, OneBot and bounded layout. See docs/upstream-2026-12-29.md."
+    },
+    {
+      "name": "OpenCode",
+      "sourceUrl": "https://github.com/anomalyco/opencode",
+      "revision": "f097493248a1db0b0d39f575f4ee5bbaa23d81b5",
+      "scope": "MIT. Adapted automatic prompt caching breakpoints, Retry-After rate-limit backoff, oversized tool-output spillover and paginated read_tool_output, interactive question clarification tool, todowrite multi-step checklist, search_history past-conversation tool, and space-level instructions.md plus custom Markdown slash commands for OneBot."
+    },
+    {
+      "name": "Freehand",
+      "sourceUrl": "https://github.com/microsoft/FreeHand",
+      "revision": "3650ace04a9d71e786bea5e60e77171f7be65fb5",
+      "scope": "MIT. Adapted opt-in next-turn prompt suggestions (src/freehand/suggestions.py) into internal/agent/suggest.go and OneBot composer Tab-fill, keeping the setting disabled by default."
+    },
+    {
+      "name": "OpenTV",
+      "sourceUrl": "https://github.com/nexu-io/opentv",
+      "revision": "5f24d3f4cc9ce211b54f8f5ab9b2f35368ca58e4",
+      "scope": "Apache-2.0. Adapted Agent execution edge-case hardening: automatic reasoning_effort fallback retry for unknown/custom models rejecting the parameter, and strict per-space isolation for mid-run send choices and stop/switch cancellation."
     }
   ],
   "maintainerCodeReuse": [

@@ -109,6 +109,13 @@ type Provider interface {
 	Complete(ctx context.Context, req Request, onDelta func(Delta)) (Response, error)
 }
 
+// ReasoningFallbackProvider is optionally implemented by providers that can
+// return a clone without explicit reasoning effort / thinking budget fields
+// when a custom or uncatalogued upstream model rejects those parameters.
+type ReasoningFallbackProvider interface {
+	WithoutReasoning() Provider
+}
+
 // Tool is a tool the model may call. Run returns the text the model reads;
 // an error is told to the model as the result, so it can try again.
 type Tool struct {
@@ -194,6 +201,10 @@ type Agent struct {
 	Compaction CompactionConfig
 	// EnablePruneTool exposes the controlled prune_context tool to the model.
 	EnablePruneTool bool
+	// ToolOutputDir, when non-empty, spills oversized tool results into
+	// private retention-cleaned files and exposes read_tool_output for
+	// paginated read-back instead of discarding truncated tails.
+	ToolOutputDir string
 	// SelfHeal enables overflow compaction, unpaired tool repair, and
 	// cross-model reasoning/image stripping on API rejection.
 	SelfHeal bool
@@ -273,8 +284,18 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 		}
 	}
 
-	toolsList := make([]Tool, 0, len(a.Tools)+1)
+	toolsList := make([]Tool, 0, len(a.Tools)+2)
 	toolsList = append(toolsList, a.Tools...)
+	hasReadOutput := false
+	for _, t := range toolsList {
+		if t.Spec.Name == ToolReadOutput {
+			hasReadOutput = true
+			break
+		}
+	}
+	if a.ToolOutputDir != "" && len(a.Tools) > 0 && !hasReadOutput {
+		toolsList = append(toolsList, readToolOutputTool(a.ToolOutputDir, a.toolResultLimit()))
+	}
 	specs := make([]ToolSpec, 0, len(toolsList)+1)
 	for _, t := range toolsList {
 		specs = append(specs, t.Spec)
@@ -301,8 +322,10 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 	}
 
 	var res RunResult
+	provider := a.Provider
 	overflowCompacted := false
 	pairsRepaired := false
+	reasoningParamsCleared := false
 	reasoningStripped := false
 	imagesStripped := false
 	emptyRetries := 0
@@ -322,7 +345,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 			th := CompactionThreshold(a.ContextWindow, compactionCfg)
 			if th > 0 && lastContextTokens >= th {
 				send(Event{Kind: Compacting, Text: "threshold"})
-				if compacted, change, cerr := CompactHistory(ctx, a.Provider, a.System, specs, active, compactionCfg, false); cerr == nil && change != nil {
+				if compacted, change, cerr := CompactHistory(ctx, provider, a.System, specs, active, compactionCfg, false); cerr == nil && change != nil {
 					active = compacted
 					replaced = true
 					lastContextTokens = change.TokensAfter
@@ -338,7 +361,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 			req.Messages = append(req.Messages, Message{Role: User, Text: "[You have used all your tool calls for this question. Answer now from what you have read, and say what you could not check.]"})
 		}
 
-		resp, err := a.complete(ctx, req, send)
+		resp, err := a.completeWith(ctx, provider, req, send)
 		if err != nil {
 			if resp.FinishReason != "" {
 				res.FinishReason = resp.FinishReason
@@ -407,7 +430,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 				if a.SelfHeal {
 					if !overflowCompacted && IsContextOverflow(err) {
 						send(Event{Kind: Compacting, Text: "overflow"})
-						if compacted, change, cerr := CompactHistory(ctx, a.Provider, a.System, specs, active, compactionCfg, true); cerr == nil && change != nil {
+						if compacted, change, cerr := CompactHistory(ctx, provider, a.System, specs, active, compactionCfg, true); cerr == nil && change != nil {
 							active = compacted
 							replaced = true
 							overflowCompacted = true
@@ -422,11 +445,27 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 						send(Event{Kind: Recovered, Text: "repaired_tool_pairs"})
 						continue
 					}
-					if !reasoningStripped && IsReasoningRejectedError(err) && StripReasoning(&active) > 0 {
-						reasoningStripped = true
-						replaced = true
-						send(Event{Kind: Recovered, Text: "stripped_reasoning"})
-						continue
+					if IsReasoningRejectedError(err) {
+						if !reasoningParamsCleared {
+							if fp, ok := provider.(ReasoningFallbackProvider); ok {
+								if fb := fp.WithoutReasoning(); fb != nil {
+									provider = fb
+									reasoningParamsCleared = true
+									if StripReasoning(&active) > 0 {
+										reasoningStripped = true
+										replaced = true
+									}
+									send(Event{Kind: Recovered, Text: "dropped_reasoning_params"})
+									continue
+								}
+							}
+						}
+						if !reasoningStripped && StripReasoning(&active) > 0 {
+							reasoningStripped = true
+							replaced = true
+							send(Event{Kind: Recovered, Text: "stripped_reasoning"})
+							continue
+						}
 					}
 					if !imagesStripped && IsImageRejectedError(err) && StripImages(&active) > 0 {
 						imagesStripped = true
@@ -523,7 +562,7 @@ func (a *Agent) RunSession(ctx context.Context, history []Message, emit func(Eve
 		for i, call := range msg.Calls {
 			run := func() {
 				send(Event{Kind: ToolStart, Call: call})
-				out, err := runToolWithLimit(ctx, byName, call, a.toolResultLimit())
+				out, err := runToolWithSpill(ctx, byName, call, a.toolResultLimit(), a.ToolOutputDir)
 				resMsg := Message{Role: ToolRole, CallID: call.ID, Text: out}
 				if err != nil {
 					resMsg.Text, resMsg.IsError = "Error: "+err.Error(), true
@@ -607,10 +646,14 @@ func (a *Agent) toolResultLimit() int {
 }
 
 func runTool(ctx context.Context, tools map[string]Tool, call ToolCall) (string, error) {
-	return runToolWithLimit(ctx, tools, call, maxToolResult)
+	return runToolWithSpill(ctx, tools, call, maxToolResult, "")
 }
 
 func runToolWithLimit(ctx context.Context, tools map[string]Tool, call ToolCall, limit int) (string, error) {
+	return runToolWithSpill(ctx, tools, call, limit, "")
+}
+
+func runToolWithSpill(ctx context.Context, tools map[string]Tool, call ToolCall, limit int, outputDir string) (string, error) {
 	t, ok := tools[call.Name]
 	if !ok {
 		return "", fmt.Errorf("there is no tool named %q", call.Name)
@@ -630,7 +673,11 @@ func runToolWithLimit(ctx context.Context, tools map[string]Tool, call ToolCall,
 		limit = maxToolResult
 	}
 	if len(out) > limit {
-		out = truncateUTF8(out, limit) + "\n(result cut; ask for less)"
+		if outputDir != "" && call.Name != ToolReadOutput {
+			out = spillToolOutput(outputDir, out, limit)
+		} else {
+			out = truncateUTF8(out, limit) + "\n(result cut; ask for less)"
+		}
 	}
 	return out, nil
 }
@@ -648,14 +695,14 @@ func truncateUTF8(s string, maxBytes int) string {
 	return s[:maxBytes]
 }
 
-// complete sends one step, again when it fails in a way worth retrying
+// completeWith sends one step, again when it fails in a way worth retrying
 // and nothing of the reply was shown yet.
-func (a *Agent) complete(ctx context.Context, req Request, send func(Event)) (Response, error) {
+func (a *Agent) completeWith(ctx context.Context, provider Provider, req Request, send func(Event)) (Response, error) {
 	for attempt := 0; ; attempt++ {
 		streamed := false
 		streamedText := false
 		var partialText, partialReasoning strings.Builder
-		resp, err := a.Provider.Complete(ctx, req, func(d Delta) {
+		resp, err := provider.Complete(ctx, req, func(d Delta) {
 			if d.Reasoning != "" {
 				streamed = true
 				partialReasoning.WriteString(d.Reasoning)
@@ -685,19 +732,21 @@ func (a *Agent) complete(ctx context.Context, req Request, send func(Event)) (Re
 			return resp, err
 		}
 		send(Event{Kind: Retrying, Text: err.Error()})
-		wait := a.Wait
-		if wait == nil {
-			wait = backoff
+		if a.Wait != nil {
+			if err := a.Wait(ctx, attempt); err != nil {
+				return Response{}, err
+			}
+			continue
 		}
-		if err := wait(ctx, attempt); err != nil {
+		if err := waitWithDelay(ctx, RetryDelay(attempt, err)); err != nil {
 			return Response{}, err
 		}
 	}
 }
 
-func backoff(ctx context.Context, attempt int) error {
+func waitWithDelay(ctx context.Context, d time.Duration) error {
 	select {
-	case <-time.After(time.Duration(1<<attempt) * time.Second):
+	case <-time.After(d):
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
@@ -770,6 +819,7 @@ type APIError struct {
 	Message                       string
 	Code, Param, RequestID, Shape string
 	Protocol                      string
+	RetryAfter                    time.Duration
 }
 
 func (e *APIError) Error() string {
