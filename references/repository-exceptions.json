@@ -13,48 +13,48 @@
       "reason": "README preview of the current FreeFolio native UI showing reading and travel records in an English database table",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 68939,
-      "sha256": "863bc6687042686c880f2973100d33d70aad92a989bea205fbfa3629e8c813d8"
+      "bytes": 77961,
+      "sha256": "5788b896b614e0eeac06e986c8678fb81a335c9cfe3c431e5093010a73f0d62d"
     },
     {
       "path": "assets/FreeFolio-database.png",
       "reason": "README preview of the current FreeFolio native UI showing reading and travel records in a database table",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 66785,
-      "sha256": "f03f529c0f10d94ea18196bcc7ea8fc36f49b245f17dc18095639ffcf03864bd"
+      "bytes": 77460,
+      "sha256": "657515551f6c41d06514cf22985a512f72181fa5d80ef509946b7247422014d6"
     },
     {
       "path": "assets/FreeFolio-filemode.en.png",
       "reason": "README preview of the current FreeFolio native UI showing English document in file browsing mode with its outline",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 41127,
-      "sha256": "e79cef6358355372a7da91904cac7b4e1a47981ee573f75c9210305134357095"
+      "bytes": 44163,
+      "sha256": "852cf2c1831b5dd026241f5bb41edd399547d84b19f0ce3db8de2108dd97efc7"
     },
     {
       "path": "assets/FreeFolio-filemode.png",
       "reason": "README preview of the current FreeFolio native UI showing file browsing mode with a multi-section document and outline",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 39378,
-      "sha256": "763fc6fc702eed16543254262fd99e8ea9464f01b7816d57281fc66f89e56a85"
+      "bytes": 43042,
+      "sha256": "de311efc863981ae76f5868668b8f2290bcffe0fef5a39b3ca50d580b8e0c838"
     },
     {
       "path": "assets/FreeFolio-home.en.png",
-      "reason": "README preview of the current FreeFolio native UI showing English note editor, note list, and space folders",
+      "reason": "README preview of the current FreeFolio native UI showing English note editor, favorite documents, and space folders",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 58533,
-      "sha256": "f87b74d4aa6f925fd56742928d195ecd858e35a7ddac0cdbd9d47ee4dc1cf66d"
+      "bytes": 63215,
+      "sha256": "8f0a2a545cb121d291ff419b55a5027f15222a121503cc15391bd130fc2710bf"
     },
     {
       "path": "assets/FreeFolio-home.png",
-      "reason": "README preview of the current FreeFolio native UI showing main workspace with a note editor, note list, and space folders",
+      "reason": "README preview of the current FreeFolio native UI showing main workspace with a note editor, favorite documents, and space folders",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 59699,
-      "sha256": "c724789edbaef1a69c6a6f498bf286d42c8e9cf6ae81495c9148b15f3d080048"
+      "bytes": 68252,
+      "sha256": "d9c2b7417749db326a227a4f23046cc7dab7acea5ae8d434c38b7598a9b52286"
     },
     {
       "path": "assets/FreeFolio-logo.png",
@@ -69,80 +69,80 @@
       "reason": "README preview of the current FreeFolio native UI showing English PDF highlight and text annotation controls",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 80682,
-      "sha256": "0e89036a81618f7d3004a5424709c83e324083dd2ab71e1d8391eaec700e0789"
+      "bytes": 113265,
+      "sha256": "b3e2fbf7d33ce17d7292ac9121b13e6a29b7450522d64898038888b2d5d0b5ef"
     },
     {
       "path": "assets/FreeFolio-pdf-review.png",
       "reason": "README preview of the current FreeFolio native UI showing PDF text highlight and text annotation controls",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 76672,
-      "sha256": "c9c46fa279cbd6c9215034011326c864e260c52eb88456b166b42f79febe0a35"
+      "bytes": 97588,
+      "sha256": "89c23d2456743f9e1b58585ec58e303fa53359a3b05b3242d6f33fbe5efde85c"
     },
     {
       "path": "assets/FreeFolio-settings.en.png",
       "reason": "README preview of the current FreeFolio native UI showing English appearance preview, theme, language, and sidebar settings",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 81691,
-      "sha256": "1d0e16e7eb7afe240c2b6c0868509a21e08c20b0aa5a44524b67be7413e28161"
+      "bytes": 88684,
+      "sha256": "7d3149e1c82673920c5256b923257e2163584230027da40800181d907820197f"
     },
     {
       "path": "assets/FreeFolio-settings.png",
       "reason": "README preview of the current FreeFolio native UI showing appearance preview, theme, language, and sidebar settings",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 81869,
-      "sha256": "0259595ffb15586bdbef6be5d5297b1b457aa3523ede635b078fde9fa2d72f4f"
+      "bytes": 85015,
+      "sha256": "f279a34cdc0669cd0116a5423038efc383383c5c5d3ba365c19e3b059155d69f"
     },
     {
       "path": "assets/FreeFolio-space-create.en.png",
       "reason": "README preview of the current FreeFolio native UI showing space created by dropping a folder onto the English space bar plus button",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 48144,
-      "sha256": "4ea334cc6b51853d6916f586cd7d73cb9a6e8d1274fb2e65f35a888cc7b88c2f"
+      "bytes": 54653,
+      "sha256": "5521b10fa138b8e5fc497b1d0def327f69586b849c65c3c1c9560580e90eba6c"
     },
     {
       "path": "assets/FreeFolio-space-create.png",
       "reason": "README preview of the current FreeFolio native UI showing space created by dropping an existing folder onto the space bar plus button",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 47957,
-      "sha256": "cc1e270678917c339e5d291330b14010c3ec1f6cfa4c6e88520a758ec2e01136"
+      "bytes": 54233,
+      "sha256": "9cfbfe6c71b413b2b2e52b195e2c4b5a96ae2b55cdb0b363dc6ac7ae581f0a31"
     },
     {
       "path": "assets/FreeFolio-whiteboard.en.png",
       "reason": "README preview of the current FreeFolio native UI showing whiteboard AI prompt and image generation nodes in English",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 90981,
-      "sha256": "9bf08ed03d2936291d225565212b5e4642b552e6bd7b9ce6e4a3332321554d69"
+      "bytes": 99020,
+      "sha256": "64fb39270e3f82d0eb798a093510ad1afff6a21fb34468aed573d070d2a0908c"
     },
     {
       "path": "assets/FreeFolio-whiteboard.png",
       "reason": "README preview of the current FreeFolio native UI showing whiteboard AI prompt and image generation nodes",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 91106,
-      "sha256": "ee81eb9aae6f5d65e85a74b173c2c2efbbed0b55296bcd1b6a3a690063922a55"
+      "bytes": 105298,
+      "sha256": "85355fbe2ba644cc450e1237e739dea19ada8ed529c0067ccab51adc009d7ec4"
     },
     {
       "path": "assets/FreeFolio-writing.en.png",
-      "reason": "README preview of the current FreeFolio native UI showing English note with headings, lists, and a table",
+      "reason": "README preview of the current FreeFolio native UI showing English note with headings, lists, a table, and a code block",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 61606,
-      "sha256": "3bb35d7f2e6a3718f24d7e2e00a4023f43ec29cdee56a60a3733f5531a05dc2f"
+      "bytes": 63645,
+      "sha256": "6279622a150eb5609bde490906c33a476daf591ca43992aaee12b96bd2cb714f"
     },
     {
       "path": "assets/FreeFolio-writing.png",
       "reason": "README preview of the current FreeFolio native UI showing note writing with headings, a task list, a table, and a code block",
       "source": "Maintainer-supplied screenshot of FreeFolio native UI (OUBIGFA/FreeFolio)",
       "license": "MIT",
-      "bytes": 62577,
-      "sha256": "da1ad6bce8eac18e1eb112de782db7542802e864c2dccdc9cbae3a7070e4b9cd"
+      "bytes": 63507,
+      "sha256": "b6829942312ce58e6eebd0a710311f6929cd55c91206842591f079b8fad71ab5"
     },
     {
       "path": "resources/icon.icns",

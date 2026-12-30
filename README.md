@@ -18,7 +18,7 @@
 
 | 拖入文件夹，直接创建空间 | 在一个窗口中阅读和整理笔记 |
 | --- | --- |
-| [<img src="assets/FreeFolio-space-create.png" width="100%" alt="把电脑中的旅行计划文件夹拖到空间栏加号后，FreeFolio 显示已创建的旅行计划空间">](assets/FreeFolio-space-create.png) | [<img src="assets/FreeFolio-home.png" width="100%" alt="FreeFolio 笔记编辑区、笔记列表和空间文件夹">](assets/FreeFolio-home.png) |
+| [<img src="assets/FreeFolio-space-create.png" width="100%" alt="把电脑中的文件夹拖到空间栏加号后，FreeFolio 显示已创建的周末旅行空间">](assets/FreeFolio-space-create.png) | [<img src="assets/FreeFolio-home.png" width="100%" alt="FreeFolio 笔记编辑区、收藏文档和空间文件夹">](assets/FreeFolio-home.png) |
 | 把现有文件夹拖到空间栏的 **+**，其中的文件保留在原处 | 在笔记、列表和文件夹之间切换 |
 
 | 白板 AI 节点连接提示词与图片生成 | 在表格中整理阅读和旅行记录 |
@@ -34,7 +34,7 @@
 | 编辑笔记和格式化内容 | 调整界面外观 |
 | --- | --- |
 | [<img src="assets/FreeFolio-writing.png" width="100%" alt="FreeFolio 中包含标题、清单、表格和代码块的笔记">](assets/FreeFolio-writing.png) | [<img src="assets/FreeFolio-settings.png" width="100%" alt="FreeFolio 外观预览、主题、语言和侧边栏设置">](assets/FreeFolio-settings.png) |
-| 编写长文并加入列表、表格和公式 | 预览主题、语言、字体和侧边栏位置 |
+| 编写长文并加入列表、表格和代码 | 预览主题、语言、字体和侧边栏位置 |
 
 ## 项目说明
 

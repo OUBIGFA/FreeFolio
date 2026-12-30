@@ -18,7 +18,7 @@
 
 | Drop a folder to create a space | Read and organize notes in one window |
 | --- | --- |
-| [<img src="assets/FreeFolio-space-create.en.png" width="100%" alt="A Travel Plans folder dropped on the space bar plus button to create a Travel Plans space">](assets/FreeFolio-space-create.en.png) | [<img src="assets/FreeFolio-home.en.png" width="100%" alt="FreeFolio note editor, note list, and space folders">](assets/FreeFolio-home.en.png) |
+| [<img src="assets/FreeFolio-space-create.en.png" width="100%" alt="A folder dropped on the space bar plus button to create a Weekend Trip space">](assets/FreeFolio-space-create.en.png) | [<img src="assets/FreeFolio-home.en.png" width="100%" alt="FreeFolio note editor, favorite documents, and space folders">](assets/FreeFolio-home.en.png) |
 | Drop a folder onto **+**. Its files stay in place. | Switch between notes, lists, and folders. |
 
 | Connect prompts and image generation on a whiteboard | Organize reading and travel notes in a table |
@@ -33,8 +33,8 @@
 
 | Write and format notes | Choose how FreeFolio looks |
 | --- | --- |
-| [<img src="assets/FreeFolio-writing.en.png" width="100%" alt="A FreeFolio note with headings, lists, and a table">](assets/FreeFolio-writing.en.png) | [<img src="assets/FreeFolio-settings.en.png" width="100%" alt="The FreeFolio appearance preview, theme, language, and sidebar settings">](assets/FreeFolio-settings.en.png) |
-| Write with headings, lists, tables, and formulas. | Preview themes, languages, fonts, and sidebar positions. |
+| [<img src="assets/FreeFolio-writing.en.png" width="100%" alt="A FreeFolio note with headings, lists, a table, and a code block">](assets/FreeFolio-writing.en.png) | [<img src="assets/FreeFolio-settings.en.png" width="100%" alt="The FreeFolio appearance preview, theme, language, and sidebar settings">](assets/FreeFolio-settings.en.png) |
+| Write with headings, lists, tables, and code. | Preview themes, languages, fonts, and sidebar positions. |
 
 ## About FreeFolio
 
