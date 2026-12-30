@@ -1318,7 +1318,7 @@ func (a *App) recentDocuments(c *ui.Context, sp *space.Space, height float32, ac
 	t := c.Theme()
 	ui.Column(c.Key("space-home-recent")).WidthPercent(100).Gap(recentHeaderGap).Children(func() {
 		ui.Row(c).WidthPercent(100).AlignItems(ui.Center).Gap(12).Children(func() {
-			ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, 4)
+			ui.Text(c, i18n.T("最近打开")).FontSize(15).FontWeight(600).TextColor(t.Text).Grow(1).Padding(0, 0, 0, quietTextInset)
 			if quietTextButton(c, "clear-recents", i18n.T("清空最近打开")).Clicked() {
 				spaceID, spaceName := sp.ID, sp.Name
 				prevRecent := slices.Clone(a.state.Recent)
@@ -1345,15 +1345,16 @@ func (a *App) recentDocuments(c *ui.Context, sp *space.Space, height float32, ac
 				})
 			}
 		})
-		ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).Background(t.Surface).Radius(panelRadius).Padding(recentListInset).Clip().Children(func() {
+		ui.Column(c.Key("space-home-recent-list")).WidthPercent(100).PaddingY(recentListInset).Children(func() {
 			shown := recent[:min(limit, len(recent))]
 			prevFilled := false
 			for i, entry := range shown {
 				var sep ui.Element
 				if i > 0 {
-					sep = ui.Box(c.Key("sep:"+entry.rel)).Height(1).Shrink(0).Margin(0, 12)
+					sep = ui.Box(c.Key("sep:"+entry.rel)).Height(1).Shrink(0).Margin(0, quietTextInset)
 				}
-				button := ui.ButtonBase(c.Key(entry.rel)).Height(recentRowHeight).PaddingX(12).Gap(12).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel)
+				button := ui.ButtonBase(c.Key(entry.rel)).Height(recentRowHeight).PaddingX(quietTextInset).Gap(12).
+					Justify(ui.Start).AlignItems(ui.Center).Radius(controlRadius).Label(i18n.T("继续打开：") + entry.rel)
 				tooltipIfTruncated(button, entry.rel)
 				filled := false
 				if button.Pressed() {
@@ -1368,9 +1369,7 @@ func (a *App) recentDocuments(c *ui.Context, sp *space.Space, height float32, ac
 				}
 				prevFilled = filled
 				button.Children(func() {
-					ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-						ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted)
-					})
+					ui.Icon(c, iconFileSimple).FontSize(16).TextColor(t.TextMuted).Shrink(0)
 					ui.Text(c, vault.Title(entry.rel)).FontSize(14).TextColor(t.Text).Grow(1).MinWidth(0).SingleLine()
 					if dir := path.Dir(entry.rel); dir != "." {
 						ui.Text(c, strings.ReplaceAll(dir, "/", " / ")).FontSize(13).TextColor(t.TextMuted).SingleLine().Shrink(1).MinWidth(0)
@@ -1382,7 +1381,7 @@ func (a *App) recentDocuments(c *ui.Context, sp *space.Space, height float32, ac
 				}
 			}
 			if len(recent) > limit {
-				sep := ui.Box(c.Key("sep:more")).Height(1).Shrink(0).Margin(0, 12)
+				sep := ui.Box(c.Key("sep:more")).Height(1).Shrink(0).Margin(0, quietTextInset)
 				if !prevFilled {
 					sep.Background(t.Border.Alpha(0.6))
 				}

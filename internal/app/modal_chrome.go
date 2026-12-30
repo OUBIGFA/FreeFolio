@@ -77,9 +77,11 @@ func modalBanner(c *ui.Context, key, text, tone string, action func()) {
 	})
 }
 
+const quietTextInset = 8
+
 func quietTextButton(c *ui.Context, key, label string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, 8).Radius(controlRadius).
+	b := ui.ButtonBase(c.Key(key)).Height(28).Padding(0, quietTextInset).Radius(controlRadius).
 		AlignItems(ui.Center).Justify(ui.Center).Focusable().Cursor(ui.CursorPointer).Label(label)
 	ink := t.TextMuted
 	if b.Pressed() {

@@ -227,8 +227,30 @@ func TestWorkspaceHomeRecentHierarchyAndAlignment(t *testing.T) {
 	if diff := btnCenter - rowCenter; diff < -2 || diff > 2 {
 		t.Errorf("hero buttons are not centered over the recent list: heroCenter=%.1f rowCenter=%.1f", btnCenter, rowCenter)
 	}
-	if offset := (heading.X + 4) - firstRow.X; offset < -2 || offset > 2 {
-		t.Errorf("recent heading is not left-aligned with rows: headingX=%.1f rowX=%.1f", heading.X, firstRow.X)
+	clearBtn, hasClear := tester.Find("清空最近打开")
+	nested, hasNested := tester.Find("继续打开：Journal/Ideas.md")
+	if !hasClear || !hasNested {
+		t.Fatal("missing clear action or recent row with a folder")
+	}
+	// Compare visible ink, not the padded hit areas of the buttons.
+	frame := tester.Image()
+	x0, x1 := int(heading.X), int(clearBtn.X+clearBtn.W)
+	inkEdges := func(r ui.Rect) (int, int) {
+		left, right := x1, x0
+		bg := frame.RGBAAt((x0+x1)/2, int(r.Y)+2)
+		for y := int(r.Y) + 2; y < int(r.Y+r.H)-2; y++ {
+			for x := x0; x < x1; x++ {
+				if frame.RGBAAt(x, y) != bg {
+					left, right = min(left, x), max(right, x)
+				}
+			}
+		}
+		return left, right
+	}
+	left, right := inkEdges(clearBtn)
+	icon, folder := inkEdges(nested)
+	if left >= right || icon >= folder || absInt(icon-left) > 2 || absInt(folder-right) > 2 {
+		t.Errorf("recent icon and folder [%d,%d] do not align with the header [%d,%d]", icon, folder, left, right)
 	}
 	heroToRecent := heading.Y - (newDocBtn.Y + newDocBtn.H)
 	headingToRow := firstRow.Y - (heading.Y + heading.H)
@@ -355,10 +377,13 @@ func TestWorkspaceHomeRecentHoverHidesAdjacentSeparators(t *testing.T) {
 				t.Fatal("missing overflow ellipsis row")
 			}
 
-			// Card surface sample from inside the first row while not hovered.
+			// Resting rows blend into the home page in both themes.
 			restImg := tester.Image()
 			sampleX := int(rows[0].X + rows[0].W/2)
-			surface := restImg.RGBAAt(sampleX, int(rows[0].Y+rows[0].H/2))
+			surface := restImg.RGBAAt(sampleX, int(rows[0].Y)-8)
+			if got := restImg.RGBAAt(sampleX, int(rows[0].Y+rows[0].H/2)); got != surface {
+				t.Errorf("recent list has a separate fill: row=%v page=%v", got, surface)
+			}
 
 			sepY := func(i int) int {
 				// Separator sits in the 1px gap immediately above row i+1 (or moreRow for i==9).
@@ -376,6 +401,9 @@ func TestWorkspaceHomeRecentHoverHidesAdjacentSeparators(t *testing.T) {
 				tester.Move(rows[hoverIdx].X+rows[hoverIdx].W/2, rows[hoverIdx].Y+rows[hoverIdx].H/2)
 				tester.Frame()
 				img := tester.Image()
+				if img.RGBAAt(sampleX, int(rows[hoverIdx].Y+rows[hoverIdx].H/2)) == surface {
+					t.Fatalf("hovering row %d did not highlight it", hoverIdx)
+				}
 				for i := range 10 {
 					r, ok := tester.Find(fmt.Sprintf("继续打开：Notes/Hover %02d.md", 11-i))
 					if !ok || r.Y != rows[i].Y {
