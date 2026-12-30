@@ -58,7 +58,7 @@
       "name": "OpenCode",
       "purpose": "Native file editing tool algorithms, patch grammar, compatibility fixtures, prompt caching breakpoints, Retry-After backoff, tool-output spillover, interactive question/todo/history-search tools, space instructions/commands, and protocol-specific reasoning variants for OneBot",
       "sourceUrl": "https://github.com/anomalyco/opencode",
-      "revision": "f097493248a1db0b0d39f575f4ee5bbaa23d81b5",
+      "revision": "78a551cdc8634ef20c00c9a7271d1d6f6b88ed5a",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/opencode/LICENSE",
       "trackedEvidence": [
@@ -703,7 +703,7 @@
       "name": "Freehand",
       "purpose": "Pure-Go compaction, context meter, runtime fault-recovery, and opt-in next-turn prompt suggestion patterns adapted for OneBot",
       "sourceUrl": "https://github.com/microsoft/FreeHand",
-      "revision": "3650ace04a9d71e786bea5e60e77171f7be65fb5",
+      "revision": "9ef36e8c3b9f79ff91e0cc395f684f984e93724d",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/freehand/LICENSE",
       "trackedEvidence": [

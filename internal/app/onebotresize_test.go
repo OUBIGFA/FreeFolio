@@ -486,6 +486,70 @@ func TestOneBotEmptyHeaderBindsNoticeAbovePresets(t *testing.T) {
 	}
 }
 
+func TestOneBotComposerGripOnTopEdge(t *testing.T) {
+	for _, pos := range []string{"right", "left", "top", "bottom"} {
+		t.Run(pos, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			setupOneBot(a, "key")
+			a.prefs.OneBotPosition = pos
+			a.prefs.OneBotWidth = 380
+			a.qa.open = true
+			a.qa.input = "未发送"
+			tt.SetSize(1280, 850)
+			tt.SetDark(pos == "left" || pos == "bottom")
+			settle(tt)
+
+			// Only the middle of the straight border should change on hover.
+			checkGrip := func(visible bool) ui.Rect {
+				t.Helper()
+				r, ok := tt.Find("调整输入框高度")
+				if !ok || r.H != 12 {
+					t.Fatalf("unexpected resize area: %+v", r)
+				}
+				img := tt.Image()
+				x, y := int(r.X+r.W/2), int(r.Y+r.H/2)
+				for _, dx := range []int{-20, -16, 0, 16, 20} {
+					want := visible && dx >= -16 && dx <= 16
+					if marked := img.RGBAAt(x+dx, y) != img.RGBAAt(x+32, y); marked != want {
+						t.Fatalf("grip at %+v, offset %d: marked=%v, want %v", r, dx, marked, want)
+					}
+				}
+				return r
+			}
+			r := checkGrip(false)
+			field, ok := tt.Find("问题")
+			if !ok || abs32(field.Y-(r.Y+r.H/2)-11) > 0.1 {
+				t.Fatalf("grip is not centered on the top border: %+v, input %+v", r, field)
+			}
+			x, y := r.X+20, r.Y+r.H/2
+			tt.Move(x, y)
+			tt.Frame()
+			checkGrip(true)
+			if hovered, _ := tt.Find("问题"); hovered != field || tt.Cursor() != ui.CursorResizeNS {
+				t.Fatalf("hover moved input or missed top edge: %+v -> %+v, cursor %v", field, hovered, tt.Cursor())
+			}
+			tt.Move(x, y-8)
+			tt.Frame()
+			checkGrip(false)
+
+			// Keep the mark while dragging, even outside the width of the card.
+			tt.Press(x, y)
+			tt.Move(r.X-12, y-32)
+			tt.Frame()
+			moved := checkGrip(true)
+			if abs32(moved.Y-r.Y+32) > 1 {
+				t.Fatalf("grip did not follow the pointer: %+v -> %+v", r, moved)
+			}
+			tt.Release(r.X-12, y-32)
+			tt.Frame()
+			checkGrip(false)
+			if a.qa.input != "未发送" {
+				t.Fatalf("drag changed draft: %q", a.qa.input)
+			}
+		})
+	}
+}
+
 func TestOneBotComposerTopDragResizePersistsAndResets(t *testing.T) {
 	a, tt := newTestApp(t)
 	setupOneBot(a, "key")
@@ -502,22 +566,7 @@ func TestOneBotComposerTopDragResizePersistsAndResets(t *testing.T) {
 		t.Fatal("missing composer input field")
 	}
 	gx, gy := grip.Bounds.X+grip.Bounds.W/2, grip.Bounds.Y+grip.Bounds.H/2
-	if grip.Bounds.Y+grip.Bounds.H > fieldBefore.Y {
-		t.Fatalf("composer grip overlaps input field: grip=%+v field=%+v", grip.Bounds, fieldBefore)
-	}
-
-	// Hover switches to vertical resize cursor and highlights the top edge.
-	restPixel := tt.Image().RGBAAt(int(gx), int(grip.Bounds.Y+grip.Bounds.H/2))
 	tt.Move(gx, gy)
-	tt.Frame()
-	tt.Advance(resizeGripFade)
-	tt.Frame()
-	if tt.Cursor() != ui.CursorResizeNS {
-		t.Fatalf("cursor on composer top edge: %v", tt.Cursor())
-	}
-	if hoverPixel := tt.Image().RGBAAt(int(gx), int(grip.Bounds.Y+grip.Bounds.H/2)); hoverPixel == restPixel {
-		t.Fatalf("hovering composer top edge did not highlight the grip: %v", hoverPixel)
-	}
 
 	// A plain click without dragging keeps automatic sizing untouched.
 	tt.Press(gx, gy)

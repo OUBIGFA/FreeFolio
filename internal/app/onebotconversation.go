@@ -174,11 +174,12 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 		ob.oneBotQueuePanel(c, s)
 		ob.oneBotSlashPanel(c, s)
 		ob.oneBotMentionPanel(c)
-		composer := ui.Column(c.Key("composer")).Radius(dialogRadius).Border(1, t.Border).Background(field(t)).Padding(10, 12, 8, 12).Gap(8)
+		const border = 1
+		composer := ui.Column(c.Key("composer")).Radius(dialogRadius).Border(border, t.Border).Background(field(t)).Padding(10, 12, 8, 12).Gap(8)
 		if ob.dropHover {
-			composer.Border(1, t.Accent).Background(t.Accent.Alpha(0.08).Over(field(t)))
+			composer.BorderColor(t.Accent).Background(t.Accent.Alpha(0.08).Over(field(t)))
 		} else if composer.FocusWithin() {
-			composer.Border(1, t.Accent.Alpha(0.8))
+			composer.BorderColor(t.Accent.Alpha(0.8))
 		}
 		composer.Children(func() {
 			docRel := ""
@@ -199,10 +200,16 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 			hasModeChip := ob.agentMode == "plan" || ob.host.preferences().AI.Direct
 			hasRefs := hasModeChip || docRel != "" || hasEditContext || hasBoardSel || len(ob.quotes) > 0 || len(ob.attachments) > 0
 			resizeHint := i18n.T("拖动调整高度；双击恢复默认；方向键微调")
-			grip := ui.Box(c.Key("composer-resizer")).Absolute().Left(dialogRadius).Right(dialogRadius).Top(-oneBotComposerGripHeight / 2).Height(oneBotComposerGripHeight).
+			// Absolute offsets start inside the border. Center the hit area on the outer edge.
+			grip := ui.Box(c.Key("composer-resizer")).Absolute().Left(dialogRadius - border).Right(dialogRadius - border).
+				Top(-oneBotComposerGripHeight/2 - border).Height(oneBotComposerGripHeight).
 				Cursor(ui.CursorResizeNS).Focusable().Role(ui.RoleSplitter).
 				Label(i18n.T("调整输入框高度")).Description(resizeHint).Tooltip(resizeHint)
-			resizeGrip(c, grip, true, ui.Center, false)
+			if grip.Hovered() || grip.Pressed() || grip.FocusVisible() {
+				grip.Center().Children(func() {
+					ui.Box(c.Key("grip-mark")).IgnoreInput(true).Size(36, 3).Radius(2).Background(t.Accent.Alpha(0.85))
+				})
+			}
 			ob.resizeOneBotComposer(c, grip, hasRefs)
 			if ob.dropHover {
 				ui.Row(c.Key("drop-hint")).Gap(8).Padding(8, 12).Radius(8).AlignItems(ui.Center).

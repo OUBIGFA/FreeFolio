@@ -61,6 +61,19 @@ func TestAISettingsPopupDragPinAndOutsideDismiss(t *testing.T) {
 	if !b.ai.settingsPopup.pinned {
 		t.Fatal("settings popup did not enter pinned state")
 	}
+	// A pinned popup stays in place even if the canvas behind it moves.
+	panX, panY, zoom := b.PanX, b.PanY, b.Zoom
+	tt.Wheel(afterDrag.X+20, afterDrag.Y+20, 0, 40)
+	tt.HoldModifiers(ui.Ctrl)
+	tt.Scroll(afterDrag.X+20, afterDrag.Y+20, 0, 24)
+	tt.HoldModifiers(0)
+	if b.PanX != panX || b.PanY != panY || b.Zoom != zoom {
+		t.Fatalf("scroll over pinned settings moved canvas: (%v, %v, %v) -> (%v, %v, %v)", panX, panY, zoom, b.PanX, b.PanY, b.Zoom)
+	}
+	tt.Scroll(10, 200, 0, 24)
+	if b.PanY == panY {
+		t.Fatal("pinned settings blocked scrolling outside the popup")
+	}
 	tt.ClickAt(10, 10)
 	tt.Frame()
 	if !b.ai.panel {

@@ -14,7 +14,7 @@ const (
 	modelListMinWidth        = 240
 	oneBotComposerMinHeight  = 24
 	oneBotComposerKeyStep    = 16
-	oneBotComposerGripHeight = 9
+	oneBotComposerGripHeight = 12
 )
 
 func oneBotResizeCorner(c *ui.Context, handle ui.Element, label string) (dx, dy float32, held, reset bool) {

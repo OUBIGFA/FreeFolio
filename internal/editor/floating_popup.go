@@ -159,6 +159,8 @@ func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, open *b
 	ui.Overlay(c.Key(key), func() {
 		panel = ui.Box(c.Key(key + ":panel")).Role(ui.RolePopup)
 		panel.Clicked()
+		// Keep wheel events not handled by the fields from panning or zooming the canvas.
+		panel.HandleInput(func(ev ui.InputEvent) bool { return ev.Kind == ui.InputScroll })
 		prevBounds := panel.Bounds()
 		wasPlaced := state.placed
 		if wasPlaced {
