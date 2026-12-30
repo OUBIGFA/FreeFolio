@@ -322,6 +322,7 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		b.ai.barFocus = b.ai.bar
 	}
 	if b.AIRunning() {
+		b.ai.staleOpen = false
 		stop := ui.ButtonBase(c.Key("board-ai-stop")).Size(boardToolSize, boardToolSize).Center().Radius(6).Background(st.dangerSoft).Focusable().Label(i18n.T("停止全部运行")).Tooltip(i18n.T("停止全部运行"))
 		stop.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
@@ -342,18 +343,113 @@ func (b *Board) aiToolbar(c *ui.Context, o BoardOptions) {
 		if has && boardIconButton(c, "board-ai-run-all", "player-play", i18n.T("全部运行"), false).Clicked() {
 			b.RunAI(nil, false, false, o)
 		}
-		if stale := b.Scene.AIStaleNodeIDs(); len(stale) > 0 {
-			label := fmt.Sprintf(i18n.T("更新过期 (%d)"), len(stale))
-			btn := boardFlatButton(c, "board-ai-run-stale", label, false, st).Height(28).PaddingX(8).
-				Tooltip(i18n.T("重新运行上游已变更的过期节点"))
-			if btn.Clicked() {
-				b.RunAIStale(o)
-			}
-		}
+		b.aiStaleMenu(c, o, st)
 	}
 	if b.hasAIRunTraces() && boardFlatButton(c, "board-ai-run-log", i18n.T("运行记录"), b.ai.runDrawerOpen, st).Height(28).PaddingX(8).Clicked() {
 		b.ai.runDrawerOpen = !b.ai.runDrawerOpen
 	}
+}
+
+const aiStaleRowH = 48
+
+func (b *Board) aiStaleMenu(c *ui.Context, o BoardOptions, st boardChrome) {
+	ids := b.Scene.AIStaleNodeIDs()
+	if len(ids) == 0 {
+		b.ai.staleOpen = false
+		return
+	}
+	label := fmt.Sprintf(i18n.T("更新过期 (%d)"), len(ids))
+	btn := boardFlatButton(c, "board-ai-run-stale", label, b.ai.staleOpen, st).Height(28).
+		Expanded(b.ai.staleOpen).Tooltip(i18n.T("查看过期节点，定位或清除标记"))
+	if btn.Clicked() {
+		b.ai.staleOpen = !b.ai.staleOpen
+		if b.ai.staleOpen && len(ids) == 1 {
+			b.RevealElement(ids[0])
+		}
+	}
+	if !b.ai.staleOpen {
+		return
+	}
+	ui.Overlay(c.Key("board-ai-stale-overlay"), func() {
+		ui.PopoverBase(c.Key("board-ai-stale"), btn, &b.ai.staleOpen, func(panel ui.Element) {
+			winW, winH := c.Size()
+			r := btn.Bounds()
+			const gap, inset, headerH, headerGap = 12, 8, 26, 6
+			maxH := max(96, winH-r.Y-r.H-2*gap)
+			listH := maxH - (2*(inset+1) + headerH + headerGap)
+			width := float32(0)
+			editable := 0
+			for _, id := range ids {
+				e := b.Scene.ElementByID(id)
+				if !e.Locked {
+					editable++
+				}
+				w, _ := c.MeasureText(0, ui.Span{Text: b.aiSourceName(e), Size: 13, Weight: 500})
+				width = max(width, w)
+			}
+			chrome.DropdownPanel(panel, o.Theme).AttachTo(btn, ui.AnchorBottomRight, ui.AnchorTopRight).
+				AnchorGap(gap).Width(min(winW-2*gap, max(312, min(420, width+120)))).
+				MaxHeight(maxH).Padding(inset).Gap(headerGap).Radius(8).Role(ui.RoleDialog).Label(i18n.T("过期节点"))
+			panel.Children(func() {
+				ui.Row(c.Key("stale-actions")).WidthPercent(100).Height(headerH).AlignItems(ui.Center).Gap(4).Shrink(0).Children(func() {
+					ui.Text(c, i18n.T("过期节点")).FontSize(13).FontWeight(600).TextColor(st.text).MarginStart(8).Grow(1).MinWidth(0).SingleLine()
+					if editable > 1 && boardFlatButton(c, "clear-all", i18n.T("全部清除"), false, st).
+						Tooltip(i18n.T("只清除未锁定节点的过期标记，保留生成结果")).Clicked() {
+						b.clearAIStale(ids, o)
+					}
+					if editable > 0 && boardFlatButton(c, "rerun", fmt.Sprintf(i18n.T("重新生成 (%d)"), editable), false, st).
+						Tooltip(i18n.T("重新运行上游已变更的过期节点")).Clicked() {
+						b.ai.staleOpen = false
+						b.RunAIStale(o)
+					}
+				})
+				list := ui.Scroll(c.Key("stale-list")).WidthPercent(100).MaxHeight(listH).MinHeight(0).Gap(chrome.ChoiceGap)
+				if float32(len(ids))*(aiStaleRowH+chrome.ChoiceGap)-chrome.ChoiceGap > listH {
+					list.PaddingEnd(scrollbarGutter + chrome.ChoiceGap)
+				}
+				list.Children(func() {
+					for _, id := range ids {
+						b.aiStaleRow(c, o, st, id)
+					}
+				})
+			})
+		})
+	})
+}
+
+func (b *Board) aiStaleRow(c *ui.Context, o BoardOptions, st boardChrome, id string) {
+	e := b.Scene.ElementByID(id)
+	n := b.aiNode(e)
+	title := b.aiSourceName(e)
+	row := ui.Row(c.Key(id)).WidthPercent(100).Height(aiStaleRowH).Shrink(0).Gap(4).PaddingEnd(8).Radius(6).AlignItems(ui.Center)
+	if row.Hovered() {
+		row.Background(st.hover)
+	} else if b.Selected[id] {
+		row.Background(st.activeBg)
+	}
+	row.Children(func() {
+		locate := ui.ButtonBase(c.Key("locate")).Grow(1).MinWidth(0).HeightPercent(100).PaddingX(8).Gap(8).
+			Justify(ui.Start).AlignItems(ui.Center).Focusable().Label(fmt.Sprintf(i18n.T("定位到「%s」"), title)).Tooltip(i18n.T("定位节点"))
+		locate.Children(func() {
+			aiItemBadge(c, aiRoleIcons[n.Role], aiRoleTone(n.Role), o.Theme.Dark)
+			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
+				tooltipIfTruncated(ui.Text(c, title).FontSize(13).FontWeight(500).TextColor(st.text).SingleLine(), title)
+				detail, _, _ := strings.Cut(strings.TrimSpace(n.Instruction), "\n")
+				ui.Text(c, cmpOr(detail, cmpOr(n.Model, i18n.T(aiNodeRoleName(n))))).FontSize(11.5).TextColor(st.muted).SingleLine()
+			})
+		})
+		if locate.Clicked() {
+			b.ai.staleOpen = false
+			b.RevealElement(id)
+			b.RequestFocus = true
+		}
+		if e.Locked {
+			ui.Text(c, i18n.T("已锁定")).FontSize(12).TextColor(st.muted).NoWrap()
+		} else if boardFlatButton(c, "clear", i18n.T("清除"), false, st).Label(fmt.Sprintf(i18n.T("清除「%s」的过期标记"), title)).
+			Tooltip(i18n.T("只清除过期标记，保留生成结果")).Clicked() {
+			b.clearAIStale([]string{id}, o)
+		}
+	})
 }
 
 type aiBarItem struct {
@@ -1730,7 +1826,7 @@ func (b *Board) aiContextMenu(m *ui.Menu, o BoardOptions) {
 	if len(nodes) > 0 && m.Item(i18n.T("运行所选 AI 节点")).Chosen() {
 		b.RunAI(nodes, false, false, o)
 	}
-	if stale := b.Scene.AIStaleNodeIDs(); len(stale) > 0 && m.Item(fmt.Sprintf(i18n.T("重新生成过期节点 (%d)"), len(stale))).Chosen() {
+	if stale := b.editableAIStaleIDs(); len(stale) > 0 && m.Item(fmt.Sprintf(i18n.T("重新生成过期节点 (%d)"), len(stale))).Chosen() {
 		b.RunAIStale(o)
 	}
 	if m.Item(i18n.T("运行全部 AI 节点")).Chosen() {

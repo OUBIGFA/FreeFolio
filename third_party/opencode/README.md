@@ -2,7 +2,7 @@
 
 Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), MIT,
 Copyright (c) 2025 opencode.
-Pinned revision: `8bbf65c9992a07bd24ac99d7e7c4733f7e76c2bf`.
+Pinned revision: `cb87d0b1a50c5ebd87b065a3f1d08d341545ce99`.
 
 OneBot uses native Go ports of OpenCode's actual file-edit algorithms and
 model-facing tool contracts. It does not require Node, Bun, a web view or the
@@ -43,6 +43,8 @@ See `internal/fileedit/opencode_test.go` and `internal/agent/service_boundary_te
 
 ## Native host adaptations
 
+- Missing or ambiguous matches produce an error before any edit is staged for
+  review. FreeFolio retains its workspace checks and local approval flow.
 - Tool mutations are applied to an isolated snapshot. User acceptance or the
   selected direct-edit mode commits through FreeFolio's document engine, history
   checkpoint and atomic save. Tool output states that files are not yet saved.

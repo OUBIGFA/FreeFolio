@@ -533,6 +533,13 @@ func (e Element) AttachTo(target Element, at, self Anchor) Element {
 	e.place = placement(at, self)
 	return e
 }
+
+// AnchorGap sets the space between an attached panel and its trigger, including when flipped.
+func (e Element) AnchorGap(gap float32) Element {
+	e.place.Offset = gap
+	return e
+}
+
 func placement(at, self Anchor) n.Placement {
 	ax, ay := at.Fractions()
 	sx, sy := self.Fractions()

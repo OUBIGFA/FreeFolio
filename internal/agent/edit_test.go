@@ -42,6 +42,9 @@ func TestOpenCodeToolsStageExactEditsAndReadUpdatedContent(t *testing.T) {
 
 func TestOpenCodeToolsRejectOutOfScopeAndPreparePatchAtomically(t *testing.T) {
 	w, _ := NewEditWorkspace([]EditFile{{"a.md", "old\n"}, {"b.md", "second\n"}}, nil)
+	if _, err := runEditTool(t, w, "edit", `{"path":"a.md","oldString":"missing","newString":"new"}`); err == nil || len(w.Changes()) != 0 {
+		t.Fatal("unmatched edit should fail without staging a review")
+	}
 	for _, path := range []string{"../secret.md", "other.md", "C:/secret.md"} {
 		args, _ := json.Marshal(map[string]string{"path": path, "content": "bad"})
 		if _, err := runEditTool(t, w, "write", string(args)); err == nil {

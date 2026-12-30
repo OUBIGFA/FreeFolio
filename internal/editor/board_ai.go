@@ -220,6 +220,7 @@ type boardAINodeBuffer struct {
 
 type boardAIState struct {
 	bar, barFocus bool
+	staleOpen     bool
 	barTab        int // 0: add node catalog, 1: active canvas node list (OpenTV NodeListDrawer)
 	query         string
 	listQuery     string
@@ -1876,9 +1877,38 @@ func (b *Board) RunAIDownstream(id string, force bool, o BoardOptions) {
 	b.RunAI(targets, false, force, o)
 }
 
-// RunAIStale re-runs every stale AI node on the board with its current inputs.
+// Locked nodes can be located, but keep their output and stale marker.
+func (b *Board) editableAIStaleIDs() []string {
+	return slices.DeleteFunc(b.Scene.AIStaleNodeIDs(), func(id string) bool {
+		return b.Scene.ElementByID(id).Locked || b.AINodeRunning(id)
+	})
+}
+
+// Clear only the marker, leaving the original input hash and result history
+// intact. A batch is one undo step and does not invalidate downstream nodes.
+func (b *Board) clearAIStale(ids []string, o BoardOptions) {
+	b.edit(o, func() {
+		for _, id := range ids {
+			e := b.Scene.ElementByID(id)
+			n := whiteboard.AINodeOf(e)
+			if n == nil || !n.Stale || len(n.Outputs) == 0 || e.Locked || b.AINodeRunning(id) {
+				continue
+			}
+			n.Stale, n.StaleReason = false, ""
+			if err := whiteboard.SetAINode(e, n); err != nil {
+				b.err = err
+				return
+			}
+		}
+	})
+	if len(b.Scene.AIStaleNodeIDs()) == 0 {
+		b.ai.staleOpen = false
+	}
+}
+
+// RunAIStale re-runs editable stale AI nodes with their current inputs.
 func (b *Board) RunAIStale(o BoardOptions) {
-	stale := b.Scene.AIStaleNodeIDs()
+	stale := b.editableAIStaleIDs()
 	if len(stale) == 0 {
 		return
 	}
