@@ -259,3 +259,326 @@ func ReadOrEmpty(t *testing.T, root, rel string, v Version) string {
 	}
 	return s
 }
+
+func TestVersionsThatStayHaveNoLimit(t *testing.T) {
+	root, rel := t.TempDir(), "a.md"
+	record := func(content string, at time.Time, keep bool) {
+		t.Helper()
+		if err := Record(root, rel, content, at, keep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.Local)
+	const sessions = 3 * Keep
+	dir := filepath.Join(root, filepath.FromSlash(Dir), rel)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := range sessions {
+		at = at.Add(Gap)
+		if err := os.WriteFile(filepath.Join(dir, at.Format(stamp)+"~.md"), fmt.Append(nil, "session ", i), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func() (stay, others int) {
+		vs, _ := List(root, rel)
+		for _, v := range vs {
+			if v.Kept {
+				stay++
+			} else {
+				others++
+			}
+		}
+		return stay, others
+	}
+	record("the first save", at.Add(Gap), false)
+	if stay, others := count(); stay != sessions || others != 1 {
+		t.Fatalf("%d versions of %d that stay, and %d", stay, sessions, others)
+	}
+	for i := range Keep + 2 {
+		at = at.Add(2 * Gap)
+		record(fmt.Sprint("save ", i), at, false)
+	}
+	if stay, others := count(); stay != sessions || others != Keep {
+		t.Fatalf("%d versions of %d that stay, and %d, want %d", stay, sessions, others, Keep)
+	}
+}
+
+func TestManyReplacedVersionsLeaveTheOthers(t *testing.T) {
+	root, rel := t.TempDir(), "a.md"
+	at := time.Date(2026, 1, 1, 9, 0, 0, 0, time.Local)
+	retain := func(content string, later time.Duration) {
+		t.Helper()
+		at = at.Add(later)
+		if err := Retain(root, rel, content, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range Keep {
+		at = at.Add(24 * time.Hour)
+		if err := Record(root, rel, fmt.Sprint("day ", i), at, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retain("opened", 24*time.Hour)
+	retain("the user's", 2*time.Minute)
+	for i := range 2 * Keep {
+		retain(fmt.Sprint("agent ", i), time.Second)
+	}
+	has := map[string]bool{}
+	vs, _ := List(root, rel)
+	for _, v := range vs {
+		has[ReadOrEmpty(t, root, rel, v)] = true
+	}
+	if len(vs) != Keep+1+Keep+1 { // the days, what was opened, and the last one
+		t.Errorf("%d versions", len(vs))
+	}
+	for _, want := range []string{"day 0", "opened", "the user's", fmt.Sprint("agent ", 2*Keep-1), fmt.Sprint("agent ", 2*Keep-Keep/2)} {
+		if !has[want] {
+			t.Errorf("%q is gone", want)
+		}
+	}
+}
+
+func TestRecordKeepsTheOrder(t *testing.T) {
+	root, rel := t.TempDir(), "a.md"
+	now := time.Date(2026, 1, 1, 9, 0, 0, 0, time.Local)
+	for _, step := range []struct {
+		content string
+		at      time.Time
+		keep    bool
+	}{
+		{"mine", now, false},
+		{"an older file", now.Add(-48 * time.Hour), true},
+		{"written in that", now.Add(time.Minute), false},
+	} {
+		if err := Record(root, rel, step.content, step.at, step.keep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []string
+	vs, _ := List(root, rel)
+	for _, v := range vs {
+		got = append(got, ReadOrEmpty(t, root, rel, v))
+	}
+	if want := []string{"written in that", "an older file", "mine"}; !slices.Equal(got, want) {
+		t.Fatalf("versions %q, want %q", got, want)
+	}
+}
+
+func TestDiffOfALongText(t *testing.T) {
+	var a, b []string
+	for i := range 3000 {
+		a, b = append(a, fmt.Sprintf("paragraph %d", i), ""), append(b, fmt.Sprintf("paragraph %d", i), "")
+		if i%150 == 75 {
+			b[len(b)-2] += " changed"
+		}
+	}
+	b = append(b[:4000:4000], append([]string{"new", ""}, b[4000:]...)...)
+	var was, now []string
+	count := map[Op]int{}
+	for _, l := range Diff(a, b) {
+		count[l.Op]++
+		if l.Op != Added {
+			was = append(was, l.Text)
+		}
+		if l.Op != Removed {
+			now = append(now, l.Text)
+		}
+	}
+	if !slices.Equal(was, a) || !slices.Equal(now, b) {
+		t.Error("the difference does not turn one text into the other")
+	}
+	if count[Removed] != 20 || count[Added] != 22 {
+		t.Errorf("removed %d, added %d", count[Removed], count[Added])
+	}
+
+	// Lines in another order, or with none in common.
+	back := slices.Clone(a)
+	slices.Reverse(back)
+	for _, b := range [][]string{back, slices.Repeat([]string{"x"}, 5000)} {
+		was, now = nil, nil
+		for _, l := range Diff(a, b) {
+			if l.Op != Added {
+				was = append(was, l.Text)
+			}
+			if l.Op != Removed {
+				now = append(now, l.Text)
+			}
+		}
+		if !slices.Equal(was, a) || !slices.Equal(now, b) {
+			t.Error("the difference does not turn one text into the other")
+		}
+	}
+}
+
+func TestRecordKeepsWhatTheLastVersionHolds(t *testing.T) {
+	root, rel := t.TempDir(), "a.md"
+	start := time.Date(2026, 1, 1, 9, 0, 0, 0, time.Local)
+	record := func(minute int, content string, keep bool) {
+		t.Helper()
+		if err := Record(root, rel, content, start.Add(time.Duration(minute)*time.Minute), keep); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range 60 {
+		record(i, fmt.Sprint("minute ", i), false)
+	}
+	record(60, "minute 59", true)
+	record(61, "other", false)
+	vs, _ := List(root, rel)
+	if len(vs) != 2 || ReadOrEmpty(t, root, rel, vs[1]) != "minute 59" || !vs[1].Kept || !vs[1].Time.Equal(start.Add(59*time.Minute)) {
+		t.Fatalf("versions %+v", vs)
+	}
+}
+
+func TestRetain(t *testing.T) {
+	root, rel := t.TempDir(), "Tasks.db.md"
+	t0 := time.Date(2026, 11, 8, 9, 0, 0, 0, time.Local)
+	for i, step := range []struct {
+		content string
+		retain  bool
+		want    []string
+	}{
+		{"v1", true, []string{"v1"}},
+		{"v2", false, []string{"v2", "v1"}},
+		{"v2", true, []string{"v2", "v1"}},
+		{"v2", true, []string{"v2", "v1"}},
+		{"v3", false, []string{"v3", "v2", "v1"}},
+		{"unsaved", true, []string{"unsaved", "v3", "v2", "v1"}},
+		{"v4", false, []string{"v4", "unsaved", "v3", "v2", "v1"}},
+	} {
+		at, err := t0.Add(time.Duration(i)*time.Second), error(nil)
+		if step.retain {
+			err = Retain(root, rel, step.content, at)
+		} else {
+			err = Record(root, rel, step.content, at, false)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		versions, err := List(root, rel)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, v := range versions {
+			got = append(got, ReadOrEmpty(t, root, rel, v))
+		}
+		if !slices.Equal(got, step.want) {
+			t.Fatalf("step %d: versions %q, want %q", i, got, step.want)
+		}
+	}
+}
+
+func TestKeepLimitOfShortSessions(t *testing.T) {
+	root, rel := t.TempDir(), "a.md"
+	at := time.Date(2026, 1, 1, 9, 0, 0, 0, time.Local)
+	content := ""
+	session := func(next string, later time.Duration) {
+		t.Helper()
+		at = at.Add(later)
+		if content != "" {
+			if err := Record(root, rel, content, at, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		content = next
+		if err := Record(root, rel, content, at.Add(time.Second), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const days, visits = 40, 150
+	for i := range days {
+		session(fmt.Sprint("day ", i), 24*time.Hour)
+	}
+	for i := range visits {
+		session(fmt.Sprint("visit ", i), time.Minute)
+	}
+	vs, _ := List(root, rel)
+	// Nothing comes after the last visit yet, so it is one more.
+	if len(vs) != days+Keep+1 {
+		t.Fatalf("%d versions, want %d", len(vs), days+Keep+1)
+	}
+	has := map[string]bool{}
+	for _, v := range vs {
+		has[ReadOrEmpty(t, root, rel, v)] = true
+	}
+	for i := range days {
+		if day := fmt.Sprint("day ", i); !has[day] {
+			t.Errorf("%s is gone", day)
+		}
+	}
+	for i := visits - Keep/2; i < visits; i++ {
+		if visit := fmt.Sprint("visit ", i); !has[visit] {
+			t.Errorf("%s is gone", visit)
+		}
+	}
+}
+
+func TestBeginWithTheLastVersion(t *testing.T) {
+	root, rel := t.TempDir(), "a.md"
+	was, at := "", time.Date(2026, 1, 1, 9, 0, 0, 0, time.Local)
+	session := func(text string, now time.Time) {
+		t.Helper()
+		if err := Begin(root, rel, was, at, now); err != nil {
+			t.Fatal(err)
+		}
+		if err := Record(root, rel, text, now, false); err != nil {
+			t.Fatal(err)
+		}
+		was, at = text, now
+	}
+	for i := range Keep + 30 {
+		session(fmt.Sprint("day ", i), at.Add(24*time.Hour))
+	}
+	vs, _ := List(root, rel)
+	if len(vs) != Keep+1 || vs[0].Kept || !vs[Keep].Kept || ReadOrEmpty(t, root, rel, vs[Keep]) != "" {
+		t.Fatalf("%d versions, the first %+v, want %d and what was there before", len(vs), vs[len(vs)-1], Keep)
+	}
+	session("soon after", at.Add(time.Minute))
+	if vs, _ = List(root, rel); !vs[1].Kept || ReadOrEmpty(t, root, rel, vs[1]) != fmt.Sprint("day ", Keep+29) {
+		t.Fatalf("what a session replaced soon after the last is gone: %+v", vs[1])
+	}
+}
+
+func TestMoveToANameUsedBefore(t *testing.T) {
+	root := t.TempDir()
+	at := time.Date(2026, 1, 2, 10, 0, 0, 0, time.Local)
+	for rel, text := range map[string]string{"Plan.md": "the deleted one", "Draft.md": "mine"} {
+		if err := Record(root, rel, text, at, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := SaveMilestone(root, "Draft.md", "mine, too", "Ready", at.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Move(root, "Draft.md", "Plan.md"); err != nil {
+		t.Fatal(err)
+	}
+	vs, err := List(root, "Plan.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var texts []string
+	for _, v := range vs {
+		text, err := Read(root, "Plan.md", v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts = append(texts, v.Label+":"+text)
+	}
+	slices.Sort(texts)
+	if want := []string{":mine", ":the deleted one", "Ready:mine, too"}; !slices.Equal(texts, want) {
+		t.Errorf("Plan.md has %q", texts)
+	}
+	if vs, _ := List(root, "Draft.md"); len(vs) != 0 {
+		t.Errorf("%d versions are left at the old name", len(vs))
+	}
+	if err := Move(root, "Plan.md", "Plan.md"); err != nil {
+		t.Fatal(err)
+	}
+	if vs, _ := List(root, "Plan.md"); len(vs) != 3 {
+		t.Errorf("%d versions are left after a rename to the same name", len(vs))
+	}
+}

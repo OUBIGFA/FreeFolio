@@ -381,7 +381,10 @@ func (d *document) dirty() bool {
 	if d.isPDF() {
 		return d.pdf.HasMarks()
 	}
-	if d.loadErr != nil || d.boardLoading || d.isMDZ() || d.converted {
+	if d.isMDZ() {
+		return d.mdz.dirty()
+	}
+	if d.loadErr != nil || d.boardLoading || d.converted {
 		return false
 	}
 	if d.board != nil {
@@ -588,6 +591,7 @@ func (d *document) applyBaselineState(runs map[string][16]byte, skeleton [32]byt
 }
 
 type asyncSaveResult struct {
+	mdz              *mdzSaved
 	pdf              *pdfMarkResult
 	whiteboard       bool
 	text             string
@@ -624,7 +628,10 @@ func (d *document) changed() bool {
 	if d.isPDF() {
 		return d.pdf.HasMarks()
 	}
-	if d.isMDZ() || d.converted {
+	if d.isMDZ() {
+		return d.mdz.dirty()
+	}
+	if d.converted {
 		return false
 	}
 	if d.board != nil {
@@ -759,6 +766,10 @@ func (d *document) waitAsyncSave() {
 func (d *document) applyAsyncSave(res asyncSaveResult) {
 	d.saving = false
 	d.saveDone = nil
+	if res.mdz != nil {
+		d.applyPackage(res.mdz)
+		return
+	}
 	if res.pdf != nil {
 		d.finishPDFMarks(res.pdf)
 		return
@@ -915,7 +926,7 @@ func (d *document) write(force bool) error {
 		}
 	}
 	if d.isMDZ() {
-		return nil
+		return d.savePackage(force, nil)
 	}
 	if d.isDatabase() {
 		return d.writeDatabase(force)
@@ -1080,7 +1091,7 @@ func (d *document) viewKey() string {
 }
 
 func (d *document) autosaveWith(c *ui.Context, post func(func())) {
-	if d.isPDF() || d.isMDZ() || d.converted {
+	if d.isPDF() || d.converted {
 		return
 	}
 	d.pollAsyncSave()
@@ -1105,6 +1116,10 @@ func (d *document) autosaveWith(c *ui.Context, post func(func())) {
 }
 
 func (d *document) startAsyncAutosave(post func(func())) {
+	if d.isMDZ() {
+		d.savePackage(false, post)
+		return
+	}
 	if d.loadErr != nil {
 		return
 	}
@@ -1768,6 +1783,7 @@ func (d *document) close() {
 	}
 	d.closed.Store(true)
 	if d.mdz != nil {
+		d.waitAsyncSave()
 		d.mdz.close()
 	}
 	d.releaseSourcePreview()

@@ -129,8 +129,14 @@ func (e *Engine) MoveBlocks(ids []string, to int) {
 // down (1) past the block (or folded section) beside them, reporting whether
 // any block moved.
 func (e *Engine) ShiftBlocks(ids []string, delta int) bool {
+	if delta == 0 || len(ids) == 0 {
+		return false
+	}
 	set := e.topSet(ids)
-	if len(set) == 0 || delta == 0 {
+	if len(set) == 0 {
+		if len(ids) == 1 {
+			return e.shiftChildBlock(ids[0], delta)
+		}
 		return false
 	}
 	bands := siblingBands(e.Doc.Blocks, e.IsFolded)
@@ -150,22 +156,57 @@ func (e *Engine) ShiftBlocks(ids []string, delta int) bool {
 	return true
 }
 
+func (e *Engine) shiftChildBlock(id string, delta int) bool {
+	parent, index := e.find(id)
+	if parent == nil || parent == &e.Doc.Blocks || enclosingToggle(e.Doc.Blocks, parent) == nil {
+		return false
+	}
+	bands := siblingBands(*parent, e.IsFolded)
+	left, right, ok := adjacentBands(bands, index, index, delta)
+	if !ok {
+		return false
+	}
+	e.Edit(func() {
+		*parent = swapAdjacentSlices(*parent, left.start, left.end, right.end)
+		e.FocusBlock(id)
+	})
+	return true
+}
+
 // SetBlocksKind turns the text blocks among ids into kind (at level, for a
 // heading). Tables, columns, images, rules and formulas stay what they are.
 func (e *Engine) SetBlocksKind(ids []string, kind string, level int) {
 	// Only the blocks named: what a folded one hides keeps its kind.
-	set := e.exactSet(ids)
 	e.Edit(func() {
-		for _, i := range set {
+		if groupsParagraphs(kind) {
+			want := make(map[string]bool, len(ids))
+			for _, id := range ids {
+				want[id] = true
+			}
+			leaves := e.Doc.Leaves()
+			selected := leaves[:0]
+			for _, leaf := range leaves {
+				if leaf.Parent == &e.Doc.Blocks && want[leaf.Block.ID] {
+					selected = append(selected, leaf)
+				}
+			}
+			e.groupParagraphs(selected, kind)
+			return
+		}
+		var targets []*Block
+		for _, i := range e.exactSet(ids) {
 			b := e.Doc.Blocks[i]
+			if len(b.Children) != 0 && b.Kind != "toggle" {
+				continue
+			}
 			switch b.Kind {
 			case "paragraph", "heading", "quote", "bullet", "numbered", "task", "code", "callout", "toggle":
 			default:
 				continue
 			}
-			if kind == "code" && b.Kind == "callout" || kind == "callout" && b.Kind == "code" {
-				continue
-			}
+			targets = append(targets, b)
+		}
+		for _, b := range targets {
 			e.setBlockKind(b, kind, level)
 			if kind != "heading" {
 				b.Level = 0

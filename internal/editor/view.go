@@ -20,6 +20,7 @@ import (
 )
 
 type layoutPageKey struct {
+	typesetting                  Typesetting
 	has                          bool
 	page                         Page
 	fontSize, lineHeight, column float32
@@ -37,7 +38,7 @@ func sameLayoutPageKey(a, b layoutPageKey) bool {
 	return a.has == b.has &&
 		a.fontSize == b.fontSize &&
 		a.lineHeight == b.lineHeight &&
-		a.fontFamily == b.fontFamily &&
+		a.fontFamily == b.fontFamily && a.typesetting == b.typesetting &&
 		a.fontWeight == b.fontWeight &&
 		a.column == b.column &&
 		a.zoom == b.zoom &&
@@ -56,6 +57,8 @@ const (
 )
 
 type Editor struct {
+	typesetting      Typesetting
+	noWheelZoom      bool
 	calc             inlineCalc
 	langSearch       string
 	langFocus        bool
@@ -121,6 +124,7 @@ type Editor struct {
 	embedEdit                                      struct{ id, draft string }
 	blurStage                                      uint8
 	imageViewer                                    imageViewer
+	pictureEdit                                    pictureEdit
 	width, height, viewport, padding, rightPadding float32
 	cacheRevision                                  uint64
 	resizePending                                  bool
@@ -146,7 +150,10 @@ type Editor struct {
 	menuSub                                        string
 	menuScroll                                     ui.ScrollState
 	toolbarMenuOpen                                bool
-	tableSel                                       tableSelection
+	tableSel, tableHint                            tableSelection
+	escapes                                        liveEscapes
+	laidEscapeLine                                 escapeLine
+	laidEscape                                     bool
 	cellFillOpen, cellFillOpened                   bool
 	foldButtons                                    []foldButton
 	revealKey                                      [2]uint64
@@ -173,39 +180,45 @@ type Editor struct {
 	pasteImage func([]byte)
 	// contentEnd is the bottom of the last block; laidBlank whether the
 	// layout left room for the starter.
-	contentEnd                float32
-	laidBlank                 bool
-	dropFiles                 func([]string, int)
-	fileOver                  float32
-	fileDragInside            bool
-	slashOpen                 bool
-	slashQuery                string
-	slashIndex                int
-	slashDismissed            [2]string
-	slashReveal               bool
-	slashScroll               ui.ScrollState
-	linkOpen                  bool
-	linkURL                   string
-	linkText                  string
-	linkRange                 ui.TextInputRange
-	linkOpened                bool
-	pendingLink               linkSpan
-	pendingLinkDown           ui.Point
-	pendingGap                *gap
-	pendingGapDown            ui.Point
-	inlineEditing, laidInline string
-	notes                     map[string]noteTarget
-	noteReturn                int
-	noteHasReturn             bool
-	noteOriginID              string
-	noteOriginOffset          int
-	readingSize, readingLine  float32
-	pageZoom                  float32
-	onZoom                    func(float32)
-	zoomWheelAccum            float32
-	fontFamily                string
-	fontWeight                int
-	openLink                  func(string)
+	contentEnd                        float32
+	laidBlank                         bool
+	dropFiles                         func([]string, int)
+	fileOver                          float32
+	fileDragInside                    bool
+	slashOpen                         bool
+	slashQuery                        string
+	slashIndex                        int
+	slashDismissed                    [2]string
+	slashReveal                       bool
+	slashScroll                       ui.ScrollState
+	linkOpen                          bool
+	linkURL                           string
+	linkText                          string
+	linkMode                          int
+	linkSummary, linkRaw, linkDecoded string
+	emojiQuery, colorDraft            string
+	emojiSuggest                      func(string) []EmojiItem
+	colorPresets                      [4][2]string
+	saveColor                         func(int, [2]string)
+	linkRange                         ui.TextInputRange
+	linkOpened                        bool
+	pendingLink                       linkSpan
+	pendingLinkDown                   ui.Point
+	pendingGap                        *gap
+	pendingGapDown                    ui.Point
+	inlineEditing, laidInline         string
+	notes                             map[string]noteTarget
+	noteReturn                        int
+	noteHasReturn                     bool
+	noteOriginID                      string
+	noteOriginOffset                  int
+	readingSize, readingLine          float32
+	pageZoom                          float32
+	onZoom                            func(float32)
+	zoomWheelAccum                    float32
+	fontFamily                        string
+	fontWeight                        int
+	openLink                          func(string)
 	// openVideo is the host's, and video the one playing (video.go).
 	openVideo                                    func(string) (*ui.VideoPlayer, error)
 	video                                        videoState
@@ -364,6 +377,7 @@ type Editor struct {
 	tableDrag       tableRowDrag
 	tableColDrag    tableColDrag
 	resizeMoved     bool
+	lastShapeY      float32
 	scrollGlide     scrollGlideState
 	scrollTrip      scrollTrip
 	unfoldPending   bool
@@ -421,9 +435,11 @@ type row struct {
 // decoration is what the page draws behind its text: the fill of a code
 // block or callout, the bar of a quote, a table's cells.
 type decoration struct {
-	kind   string
-	rect   ui.Rect
-	header bool
+	gridStyle    string
+	hasHeaderRow bool
+	kind         string
+	rect         ui.Rect
+	header       bool
 	// table is the whole table a cell belongs to, which clips its header's
 	// fill to the table's rounded corners; right and below draw the cell's
 	// inner rules, so neighbouring cells share one hairline.
@@ -632,6 +648,9 @@ const (
 // Keep exact, immutable inputs instead of JSON-encoding every paragraph on
 // each resize frame. Runs are copied only when the shape actually changes.
 type shapeStyle struct {
+	escapeLine                             escapeLine
+	escapeHint                             int
+	typesetting                            Typesetting
 	font                                   ui.Font
 	align, kind, language, revealed, notes string
 	checked, header, noWrap                bool
@@ -646,6 +665,8 @@ type cachedShape struct {
 }
 
 type Options struct {
+	Typesetting                        Typesetting
+	NoWheelZoom                        bool
 	NoCodeAutoFormat, DecodePastedURLs bool
 	Minimap                            bool
 	OutlineLeft                        bool
@@ -699,7 +720,10 @@ type Options struct {
 	// CropImage, when set, lets a picture be cropped: the host keeps the
 	// part r, in the picture's pixels, as a new file and points the
 	// picture id at it.
-	CropImage func(id, url string, r image.Rectangle)
+	CropImage    func(id, url string, r image.Rectangle)
+	ReadPicture  func(string) ([]byte, error)
+	SavePicture  func(string, string, []byte) error
+	CheckPicture func(string, func(bool, error))
 	// Attach, when set, lets the slash menu insert images: the host picks
 	// them and inserts them at the caret.
 	Attach func()
@@ -729,8 +753,10 @@ type Options struct {
 	EmojiSuggest func(typed string) []EmojiItem
 	// AutoSpace puts a space between Chinese and Latin letters or digits
 	// as they are typed next to each other.
-	AutoSpace   bool
-	PreviewWiki func(name string) WikiPreview
+	AutoSpace    bool
+	ColorPresets [4][2]string
+	SaveColor    func(int, [2]string)
+	PreviewWiki  func(name string) WikiPreview
 	// Footer, when set, draws below the document, in the page's text
 	// column: the host's backlinks.
 	Footer func(c *ui.Context)
@@ -804,8 +830,11 @@ func FromOwnedDocument(doc *document.Document) *Editor {
 
 func newEditorWithBuffer(buf *Buffer) *Editor {
 	// The color button starts out as a yellow highlighter.
-	return &Editor{Buffer: buf, cache: make(map[string]cachedShape), images: make(map[string]ImageResource), dropIndex: -1, lastAnnotation: "wavy",
+	e := &Editor{Buffer: buf, cache: make(map[string]cachedShape), images: make(map[string]ImageResource), dropIndex: -1, lastAnnotation: "wavy",
 		wiki: wikiState{dismissed: -1}, complete: completion{dismissed: -1}}
+	buf.Engine.CaptureTableLine = e.captureTableLine
+	buf.Engine.OnChange = e.trackLiveEscapes
+	return e
 }
 func (e *Editor) ReplaceText(r *ui.TextInputRange, text string) {
 	if e.ReadOnly {
@@ -818,6 +847,11 @@ func (e *Editor) ReplaceText(r *ui.TextInputRange, text string) {
 		return
 	}
 	e.readOnlySpace = false
+	typedEscape := text == "\\" && e.caretCommit(r)
+	if e.insideEscape() && e.caretCommit(r) && !strings.ContainsAny(text, "\r\n") {
+		e.editEscape(text, text != "")
+		return
+	}
 	e.editImageCaption()
 	e.clearBlocks()
 	if e.autoSpace {
@@ -839,6 +873,9 @@ func (e *Editor) ReplaceText(r *ui.TextInputRange, text string) {
 	e.advanceInlineFill()
 	e.reveal, e.vertical = true, false
 	leaf := e.Engine.LeafAt(e.Caret)
+	if typedEscape && !literalBlock(leaf.Block.Kind) && !e.CurrentStyle().Code && !e.CurrentStyle().Kbd {
+		e.startEscape(leaf)
+	}
 	if e.isSlashDismissed(leaf.Block.ID) && (!strings.HasPrefix(leaf.Block.Text(), "/") || (text == "/" && leaf.Block.Text() == "/")) {
 		e.clearSlashDismissed(leaf.Block.ID)
 	}
@@ -873,6 +910,8 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		e.windowResize.pending = true
 		o.Resizing = true
 	}
+	e.emojiSuggest, e.colorPresets, e.saveColor = o.EmojiSuggest, o.ColorPresets, o.SaveColor
+	e.typesetting, e.noWheelZoom = o.Typesetting, o.NoWheelZoom
 	e.noAutoPair, e.autoSpace, e.codeNoWrap, e.noWideTables = o.NoAutoPair, o.AutoSpace, o.CodeNoWrap, o.NoWideTables
 	if e.ReadOnly {
 		o.Attach = nil
@@ -987,8 +1026,8 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		if e.reveal && e.viewport > 0 {
 			r, _, ok := e.BoundsForRange(ui.TextInputRange{Start: e.Caret, End: e.Caret})
 			if ok {
-				if r.Y < e.Scroll.Y+20 {
-					e.glideScrollTo(c, max(0, r.Y-20), 0.042)
+				if margin := e.tableCaretMargin(); r.Y < e.Scroll.Y+margin {
+					e.glideScrollTo(c, max(0, r.Y-margin), 0.042)
 				} else if r.Y+r.H > e.Scroll.Y+e.viewport-32 {
 					e.glideScrollTo(c, max(0, r.Y+r.H-e.viewport+32), 0.042)
 				}
@@ -1192,6 +1231,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	}
 	if !o.Preview {
 		e.imagePreview(c)
+		e.pictureEditor(c, o)
 		e.mermaidPreview(c)
 		e.cropView(c)
 	}
@@ -1280,7 +1320,7 @@ func (e *Editor) zoomFactor() float32 {
 // own zoom controls (image lightbox, Mermaid viewer, or interactive embedded
 // PDF/book/whiteboard) is open.
 func (e *Editor) HasZoomModal() bool {
-	return e.imageViewer.open || e.mermaidViewer.open || e.activeBoard != ""
+	return e.pictureEdit.open || e.imageViewer.open || e.mermaidViewer.open || e.activeBoard != ""
 }
 
 func (e *Editor) layout(o Options) {
@@ -1290,8 +1330,11 @@ func (e *Editor) layout(o Options) {
 	e.fontWeight = o.FontWeight
 	e.pageZoom = clampPageZoom(o.Zoom)
 	z := e.zoomFactor()
+	line := e.activeEscapeLine()
+	escapeChanged := line != e.laidEscapeLine || e.laidEscape != e.showingEscape()
+	e.laidEscapeLine, e.laidEscape = line, e.showingEscape()
 	defer func() { e.laidInline = e.inlineEditing }()
-	pageKey := layoutPageKey{
+	pageKey := layoutPageKey{typesetting: o.Typesetting,
 		has:            true,
 		zoom:           z,
 		fullWidth:      o.FullWidth,
@@ -1322,6 +1365,7 @@ func (e *Editor) layout(o Options) {
 	fmKey := e.frontmatterLayoutState(o)
 	propsKey := e.propsKey()
 	bodySame := !finishResize && !refreshResize && !o.Resizing && e.ready && e.width == o.Width && e.cacheTheme == *o.Theme && pageSame && e.laidMath == e.mathEditing && e.laidMermaid == e.mermaidEditing && e.laidHTML == e.htmlEditing && e.laidFindKey == findKey && e.laidInline == e.inlineEditing
+	bodySame = bodySame && !escapeChanged
 	same := bodySame && e.laidFM == fmKey && e.laidProps == propsKey
 	if same && e.cacheRevision == e.Revision() {
 		return
@@ -1697,16 +1741,26 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 		if e.printing && b.Kind == "raw" && isHTMLCommentBlock(b.Text()) {
 			return 0
 		}
-		if b.Kind == "blockquote" {
+		if b.IsQuoteContainer() {
 			top := y
+			inset := float32(16)
+			if b.Kind == "callout" {
+				inset = 40
+				y += 8
+			}
 			counters = nil
 			for _, child := range b.Children {
 				if hidden[child.ID] == "" {
-					y += blockLayout(child, x+16, y, max(24, w-16))
+					y += blockLayout(child, x+inset, y, max(24, w-inset))
 				}
 			}
 			counters = nil
-			e.decorations = append(e.decorations, decoration{kind: "quote", id: b.ID, ownerID: b.ID, rect: ui.Rect{X: x, Y: top, W: w, H: y - top}})
+			kind := "quote"
+			if b.Kind == "callout" {
+				kind = "callout"
+				y += 8
+			}
+			e.decorations = append(e.decorations, decoration{kind: kind, label: b.Emoji, tone: b.Color, id: b.ID, ownerID: b.ID, rect: ui.Rect{X: x, Y: top, W: w, H: y - top}})
 			return y - top
 		}
 		if b.Kind == "columns" {
@@ -1755,7 +1809,7 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 				_, oldHeight := cached.layout.Size()
 				offscreen := y+top+oldHeight+bottom < winTop || y > winBottom
 				if offscreen {
-					if o.Resizing {
+					if o.Resizing && !e.resizeBatch {
 						e.resizePending = true
 						laid = cached.layout
 					} else {
@@ -1889,6 +1943,13 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 			}
 			e.decorations = append(e.decorations, d)
 		}
+		if b.Kind == "toggle" && (e.printing || !e.IsFolded(b)) {
+			for _, child := range b.Children {
+				if hidden[child.ID] == "" {
+					total += blockLayout(child, x+20, y+total, max(24, w-20))
+				}
+			}
+		}
 		return total
 	}
 	return blockLayout
@@ -1966,6 +2027,16 @@ func (e *Editor) BoundsForRange(r ui.TextInputRange) (ui.Rect, ui.TextInputRange
 		return rect, ui.TextInputRange{Start: row.leaf.Start, End: row.leaf.Start}, true
 	}
 	rect := row.layout.Caret(local)
+	if len(row.layout.slashes) > 0 && row.leaf.Start+local == e.Caret && e.insideEscape() {
+		rect = row.layout.TextLayout.Caret(row.layout.visual(local, false) + 1)
+	}
+	if row.tableHeader {
+		if d, ok := e.tableDecoration(row.leaf.Owner); ok && row.rect.Y == d.rect.Y {
+			if top, height := e.stickyTableTop(d); height > 0 {
+				rect.Y += top - d.rect.Y
+			}
+		}
+	}
 	rect.X += row.x
 	rect.Y += row.y
 	rect.H = max(20, rect.H)
@@ -1978,6 +2049,7 @@ func (e *Editor) IndexForPoint(point ui.Point) (int, bool) {
 	if len(e.rows) == 0 {
 		return 0, false
 	}
+	point.Y = e.headerSourceY(point.X, point.Y)
 	best := e.ensureRow(e.rowSpace.nearest(point))
 	if (best.picture != nil && !e.captionVisible(best.leaf.Block)) || best.mermaidHidden || best.dbEmbed {
 		return best.leaf.Start, true
@@ -2043,7 +2115,7 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 	}
 	plan := e.currentDragPlan()
 	if !e.printing {
-		rowSlack := float32(40)
+		rowSlack := float32(virtualPaintSlack)
 		if e.motion.moving || plan.active || e.tableDrag.active || e.tableColDrag.active {
 			rowSlack = 200
 		}
@@ -2148,14 +2220,19 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 					tb := d.table
 					tb.X += bounds.X
 					tb.Y += bounds.Y + e.ownerVisualDY(d.ownerID)
-					if d.header {
+					if d.header || d.gridStyle == document.TableStyleStriped && d.rowIdx%2 == 1 {
 						p.Clip(tb, 8, func() { p.Fill(r, e.page.TableHeader, 0) })
 					}
 					if fill, ok := e.page.CellFills[d.tone]; ok {
 						p.Clip(tb, 8, func() { p.Fill(r, fill, 0) })
 					}
 				case "table":
-					p.Stroke(r, e.page.TableLine, 8, 1)
+					if d.gridStyle == document.TableStyleHorizontal || d.gridStyle == document.TableStyleThreeLine {
+						p.Line(r.X, r.Y, r.X+r.W, r.Y, 1.5, e.page.TableLine)
+						p.Line(r.X, r.Y+r.H, r.X+r.W, r.Y+r.H, 1.5, e.page.TableLine)
+					} else {
+						p.Stroke(r, e.page.TableLine, 8, 1)
+					}
 				}
 			}
 			if ceiling, clipped := e.unfoldClipBottom(d.ownerID); clipped {
@@ -2180,10 +2257,10 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 			r := d.rect
 			r.X += bounds.X + ddx
 			r.Y += bounds.Y + ddy
-			if d.right {
+			if d.right && d.gridStyle != document.TableStyleHorizontal && d.gridStyle != document.TableStyleThreeLine {
 				p.Line(r.X+r.W, r.Y, r.X+r.W, r.Y+r.H, 1, e.page.TableLine)
 			}
-			if d.below {
+			if d.below && (d.gridStyle != document.TableStyleThreeLine || d.rowIdx == 0) {
 				p.Line(r.X, r.Y+r.H, r.X+r.W, r.Y+r.H, 1, e.page.TableLine)
 			}
 		}
@@ -2218,7 +2295,7 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 	}
 	e.openReveal.order = nil
 	selection := e.Selection().Range
-	rowSlack := float32(40)
+	rowSlack := float32(virtualPaintSlack)
 	if e.motion.moving || plan.active || e.tableDrag.active || e.tableColDrag.active {
 		rowSlack = 200
 	}
@@ -2364,6 +2441,7 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 		paintDecorationPass(true)
 		paintRowPass(true)
 	}
+	e.paintTableHeaders(p, bounds, t)
 	e.paintDim(p, bounds, t)
 	if e.printing {
 		return
@@ -2962,6 +3040,9 @@ func (e *Editor) structuralPointer(ev ui.InputEvent) bool {
 	if ev.Kind == ui.InputPointerDown && ev.Button == 0 {
 		e.commitFrontmatterEdit()
 		e.closeHeader()
+		if ev.Mods&(ui.Shift|ui.Cmd|ui.Ctrl) != 0 && e.extendTableSelection(ev) {
+			return true
+		}
 		if e.hoverControl(ev.X, ev.Y) {
 			return true
 		}

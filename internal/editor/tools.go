@@ -252,7 +252,25 @@ func (e *Editor) emojiGrid(c *ui.Context, id string, done func()) {
 		e.RequestFocus = true
 		done()
 	}
+	chrome.TextInput(c.Key("emoji-search"), &e.emojiQuery).Placeholder(i18n.T("搜索表情")).Height(28)
 	items := append([]string{""}, calloutEmoji...)
+	if q := strings.TrimSpace(e.emojiQuery); q != "" {
+		items = items[:1]
+		if e.emojiSuggest != nil {
+			for _, entry := range e.emojiSuggest(q) {
+				if len(items) >= 49 {
+					break
+				}
+				items = append(items, entry.Emoji)
+			}
+		}
+		for _, emoji := range calloutEmoji {
+			if emoji == q {
+				items = []string{"", emoji}
+				break
+			}
+		}
+	}
 	ui.Column(c).Gap(4).Children(func() {
 		for row := 0; row < len(items); row += 8 {
 			ui.Row(c.Key(row)).Justify(ui.SpaceBetween).Children(func() {
@@ -327,6 +345,7 @@ func (e *Editor) OpenBlockMenu(id, sub string) {
 func (e *Editor) OpenColorPicker(id string) {
 	for _, d := range e.decorations {
 		if d.kind == "callout" && d.id == id {
+			e.emojiQuery = ""
 			e.colorOpen, e.colorID, e.colorAt = true, id, calloutIconRect(d)
 		}
 	}
@@ -538,7 +557,7 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 	t := c.Theme()
 	e.slashMenu(c, surface)
 	// Keep the selection controls mounted while a dropdown takes keyboard focus.
-	showSelection := e.focused || e.toolbarMenuOpen || c.PopoverMenuOpen()
+	showSelection := e.focused || e.colorPanel || e.toolbarMenuOpen || c.PopoverMenuOpen()
 	e.toolbarMenuOpen = false
 	e.selectionBar(c, surface, o, showSelection)
 	e.markBar(c, surface)
@@ -551,9 +570,9 @@ func (e *Editor) popups(c *ui.Context, surface ui.Element, o Options) {
 			W: e.colorAt.W,
 			H: e.colorAt.H,
 		}
-		x, y, maxH := placeMenu(anchor, 230, 220, 6, windowW, windowH)
+		x, y, maxH := placeMenu(anchor, 264, 280, 6, windowW, windowH)
 		ui.Overlay(c, func() {
-			panel := ui.Column(c.Key("callout-colors")).Absolute().Left(x).Top(y).Width(230)
+			panel := ui.Column(c.Key("callout-colors")).Absolute().Left(x).Top(y).Width(264)
 			menuPanel(c, panel).Children(func() {
 				ui.Scroll(c.Key("callout-colors-scroll")).MaxHeight(max(72, maxH-2)).Children(func() {
 					ui.Column(c).Padding(16).Gap(8).Children(func() {
@@ -683,6 +702,19 @@ func (e *Editor) tableLineItems(m *ui.Menu, cell *document.Block) {
 			run(change)
 		}
 	}
+	if m.Item(i18n.T("标题行")).Checked(!table.NoHeader).Chosen() {
+		run(func() { e.Engine.SetTableHeader(table.ID, table.NoHeader) })
+	}
+	if m.Item(i18n.T("标题列")).Checked(table.HeaderCol).Chosen() {
+		run(func() { e.Engine.SetTableHeaderCol(table.ID, !table.HeaderCol) })
+	}
+	for i, name := range []string{i18n.T("网格表"), i18n.T("横线表"), i18n.T("三线表"), i18n.T("隔行底色")} {
+		style := document.TableStyles[i]
+		if m.Item(name).Checked(table.TableStyle == style).Chosen() {
+			run(func() { e.Engine.SetTableStyle(table.ID, style) })
+		}
+	}
+	m.Separator()
 	item(i18n.T("在上方插入行"), false, func() { e.Engine.TableInsert(table.ID, true, row) })
 	item(i18n.T("在下方插入行"), false, func() { e.Engine.TableInsert(table.ID, true, row+1) })
 	item(i18n.T("在左侧插入列"), false, func() { e.Engine.TableInsert(table.ID, false, col) })

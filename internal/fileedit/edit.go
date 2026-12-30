@@ -71,7 +71,7 @@ func Edit(source, oldString, newString string, replaceAll bool) (string, int, er
 		return "", 0, fmt.Errorf("Could not find oldString. It must match exactly, including whitespace and indentation.%s", hint)
 	}
 	if len(matches) > 1 && !replaceAll {
-		return "", 0, fmt.Errorf("Found %d matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to replace every occurrence.", len(matches))
+		return "", 0, fmt.Errorf("Found %d matches for oldString, but expected exactly one. Add more surrounding context to make oldString unique, or set replaceAll to true to replace every occurrence.\n\n%s", len(matches), matchHint(original, matches))
 	}
 	var result strings.Builder
 	result.Grow(len(source))
@@ -301,6 +301,57 @@ func alignLines(before, after []string) ([]int, error) {
 	return result, nil
 }
 
+func matchHint(source []rune, matches []match) string {
+	var out strings.Builder
+	out.WriteString("Matches:")
+	line, start, last, count, total := 1, 0, 0, 0, 0
+	flush := func() {
+		if count == 0 || total > 5 {
+			return
+		}
+		end := start
+		for end < len(source) && source[end] != '\n' {
+			end++
+		}
+		s := []rune(strings.TrimSpace(string(source[start:end])))
+		if len(s) > 120 {
+			s = append(s[:120], '…')
+		}
+		fmt.Fprintf(&out, "\n%d: %s", line, string(s))
+		if count > 1 {
+			fmt.Fprintf(&out, " (%d matches)", count)
+		}
+	}
+	for _, m := range matches {
+		at := m.start
+		for at < m.end && (source[at] == '\r' || source[at] == '\n') {
+			at++
+		}
+		if at == m.end {
+			at = m.start
+		}
+		for ; last < at; last++ {
+			if source[last] == '\n' {
+				flush()
+				count = 0
+				line++
+				start = last + 1
+			}
+		}
+		if count == 0 {
+			total++
+		}
+		count++
+	}
+	flush()
+	if total == 6 {
+		out.WriteString("\n... and 1 more line")
+	} else if total > 6 {
+		fmt.Fprintf(&out, "\n... and %d more lines", total-5)
+	}
+	return out.String()
+}
+
 func missHint(source, oldString, newString string) string {
 	view := strings.ReplaceAll(source, "\r\n", "\n")
 	replacement := strings.ReplaceAll(newString, "\r\n", "\n")
@@ -348,19 +399,66 @@ func missHint(source, oldString, newString string) string {
 		}
 	}
 	if count == 0 || count*2 < wanted {
-		return ""
+		if search[len(search)-1] == "" {
+			search = search[:len(search)-1]
+		}
+		if len(search) == 0 || len(search) > 3 {
+			return ""
+		}
+		needle := []rune(key(strings.Join(search, " ")))
+		if len(needle) < 6 || len(needle) > 400 || !distinct(string(needle)) {
+			return ""
+		}
+		// Similarity changes only the hint. Never silently apply a near match.
+		pairs := make(map[[2]rune]int)
+		for i := 1; i < len(needle); i++ {
+			pairs[[2]rune{needle[i-1], needle[i]}]++
+		}
+		best, score := -1, 0.6
+		seen := make(map[[2]rune]int)
+		for i := 0; i+len(search) <= min(len(lines), 20000); i++ {
+			candidate := []rune(key(strings.Join(lines[i:i+len(search)], " ")))
+			if len(candidate) > 400 || len(candidate)*5 < len(needle)*2 || len(candidate)*2 > len(needle)*5 {
+				continue
+			}
+			clear(seen)
+			shared := 0
+			for j := 1; j < len(candidate); j++ {
+				p := [2]rune{candidate[j-1], candidate[j]}
+				if seen[p] < pairs[p] {
+					seen[p]++
+					shared++
+				}
+			}
+			sim := float64(2*shared) / float64(len(needle)+len(candidate)-2)
+			if sim > score || best < 0 && sim == score {
+				best, score = i, sim
+			}
+		}
+		if best < 0 {
+			return ""
+		}
+		return hintLines(lines, best, best+len(search))
 	}
-	var matched []int
-	for off, s := range search {
-		i := start + off
-		if k := key(s); k != "" && i >= 0 && i < len(lines) && key(lines[i]) == k {
-			matched = append(matched, i)
+	first, last := 0, len(search)-1
+	for key(search[first]) == "" {
+		first++
+	}
+	for key(search[last]) == "" {
+		last--
+	}
+	from, to := max(0, start+first), min(len(lines), start+last+1)
+	for i := first; i <= last; i++ {
+		pos := start + i
+		if pos < from || pos >= to || normalize(strings.TrimRightFunc(lines[pos], jsSpace)) != normalize(strings.TrimRightFunc(search[i], jsSpace)) {
+			from = max(from, min(pos-3, to-12))
+			break
 		}
 	}
-	if len(matched) == 0 {
-		return ""
-	}
-	from, to := matched[0], min(matched[len(matched)-1]+1, matched[0]+12)
+	return hintLines(lines, from, min(from+12, to))
+}
+
+func hintLines(lines []string, from, to int) string {
 	out := []string{"The closest lines in the file:"}
 	for i := from; i < to; i++ {
 		s := []rune(lines[i])

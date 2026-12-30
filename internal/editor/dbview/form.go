@@ -117,10 +117,25 @@ func ensureFormDraftState(st *State, view database.ViewConfig, db *database.Data
 	if st.FormViewID == view.ID {
 		return
 	}
+	if st.formInputs == nil {
+		st.formInputs = make(map[string]formInputs)
+	}
+	if st.FormViewID != "" {
+		st.formInputs[st.FormViewID] = formInputs{st.FormDraft, st.FormTextDrafts, st.FormDateEndDrafts, st.FormErrors}
+	}
 	st.FormViewID = view.ID
 	st.FormSubmittedTitle = ""
 	st.FormLastRecordID = ""
-	resetFormInputs(st, view.Form, db)
+	if previous, ok := st.formInputs[view.ID]; ok {
+		st.FormDraft, st.FormTextDrafts, st.FormDateEndDrafts, st.FormErrors = previous.values, previous.text, previous.dates, previous.errors
+		delete(st.formInputs, view.ID)
+	} else {
+		st.FormDraft = map[string]database.Value{}
+		st.FormTextDrafts = map[string]*string{}
+		st.FormDateEndDrafts = map[string]*string{}
+		st.FormErrors = map[string]string{}
+		resetFormInputs(st, view.Form, db)
+	}
 	if view.Form != nil {
 		st.FormTitleDraft = view.Form.Title
 		st.FormDescDraft = view.Form.Description
@@ -776,4 +791,10 @@ func renderFormBuilderCard(
 			})
 		}
 	})
+}
+
+type formInputs struct {
+	values      map[string]database.Value
+	text, dates map[string]*string
+	errors      map[string]string
 }

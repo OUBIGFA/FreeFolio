@@ -25,12 +25,15 @@ type Archive struct {
 	allFiles []string             // sorted stored paths of all non-directory entries
 	pages    []string             // sorted stored paths of all .md/.markdown entries
 
-	manifest   *Manifest
-	mode       string
-	entryPoint string
-	coverPath  string
-	warnings   []string
-	closed     bool
+	manifest       *Manifest
+	rawManifest    []byte
+	hasManifest    bool
+	skippedEntries []string
+	mode           string
+	entryPoint     string
+	coverPath      string
+	warnings       []string
+	closed         bool
 }
 
 // scopedZipFile backs zip.Reader without keeping a persistent OS file handle
@@ -39,6 +42,22 @@ type Archive struct {
 type scopedZipFile struct {
 	path string
 	cur  *os.File // guarded by Archive.mu (or single-goroutine Open)
+}
+
+func (s *scopedZipFile) withOpen(fn func() error) error {
+	if s.cur != nil {
+		return fn()
+	}
+	f, err := os.Open(s.path)
+	if err != nil {
+		return err
+	}
+	s.cur = f
+	defer func() {
+		s.cur = nil
+		_ = f.Close()
+	}()
+	return fn()
 }
 
 func (s *scopedZipFile) withFile(fn func() ([]byte, error)) ([]byte, error) {
@@ -157,10 +176,12 @@ func buildArchive(zr *zip.Reader, src *scopedZipFile) (*Archive, error) {
 		// file/directory conflict checks because it never becomes an entry.
 		mode := f.Mode()
 		if mode&fs.ModeSymlink != 0 {
+			arc.skippedEntries = append(arc.skippedEntries, f.Name)
 			arc.warnings = append(arc.warnings, fmt.Sprintf("skipped symbolic link entry %q", f.Name))
 			continue
 		}
 		if mode&(fs.ModeDevice|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeCharDevice|fs.ModeIrregular) != 0 {
+			arc.skippedEntries = append(arc.skippedEntries, f.Name)
 			arc.warnings = append(arc.warnings, fmt.Sprintf("skipped special file entry %q", f.Name))
 			continue
 		}
@@ -240,6 +261,8 @@ func buildArchive(zr *zip.Reader, src *scopedZipFile) (*Archive, error) {
 			return nil, err
 		}
 		arc.manifest = m
+		arc.rawManifest = slices.Clone(raw)
+		arc.hasManifest = true
 		arc.warnings = append(arc.warnings, warnings...)
 		if m.Mode != "" {
 			arc.mode = m.Mode
@@ -379,6 +402,33 @@ func (a *Archive) Warnings() []string {
 		return nil
 	}
 	return slices.Clone(a.warnings)
+}
+
+// HasManifest reports whether the opened archive contained a root manifest.json.
+func (a *Archive) HasManifest() bool {
+	return a != nil && a.hasManifest
+}
+
+// RawManifest returns a copy of the original manifest.json bytes, or nil if absent.
+func (a *Archive) RawManifest() []byte {
+	if a == nil || !a.hasManifest {
+		return nil
+	}
+	return slices.Clone(a.rawManifest)
+}
+
+// SkippedEntries returns paths of symbolic links or special filesystem entries
+// that were skipped on read and will be preserved unchanged on Modify unless
+// explicitly deleted (Spec §13.1, §14.1).
+func (a *Archive) SkippedEntries() []string {
+	if a == nil || len(a.skippedEntries) == 0 {
+		return nil
+	}
+	return slices.Clone(a.skippedEntries)
+}
+
+func isSkippedEntryMode(mode fs.FileMode) bool {
+	return mode&(fs.ModeSymlink|fs.ModeDevice|fs.ModeNamedPipe|fs.ModeSocket|fs.ModeCharDevice|fs.ModeIrregular) != 0
 }
 
 // Title returns a display title derived from manifest.title, the entry point

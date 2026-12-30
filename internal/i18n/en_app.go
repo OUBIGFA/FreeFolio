@@ -1347,7 +1347,6 @@ var enApp = map[string]string{
 	"该链接指向归档外部文件，已按安全策略拦截":                "Blocked link pointing outside the archive",
 	"归档中找不到该文件（大小写敏感，是否指 %s？）":            "File not found in archive (case-sensitive; did you mean %s?)",
 	"归档中找不到双链文档「%s」":                      "Wiki link \"%s\" not found in archive",
-	"MDZip 归档为只读 · 点击右上角「解包另存为文档」即可编辑":    "MDZip archive is read-only · Click \"Unpack to Document\" in the top-right to edit",
 	"移除元数据":                               "Remove Frontmatter",
 	"未导入不支持的文件：%s":                        "Skipped unsupported files: %s",
 	"安装 Skill 失败；%v":                      "Could not install skill: %v",

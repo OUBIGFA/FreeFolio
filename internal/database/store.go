@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
@@ -48,6 +50,7 @@ type Store struct {
 	mu               sync.RWMutex
 	spaceRoot        string
 	dbRel            string
+	file             string // as it was read
 	db               *Database
 	propMap          map[string]Property
 	records          []*Record
@@ -57,12 +60,20 @@ type Store struct {
 	extCache         map[string]extDBCacheEntry
 	relationResolver RelationResolver
 	relationSyncer   RelationSyncer
+	guard            RecordGuard
+	refused          []*Record                   // which the running operation left as they are
+	settled          *Record                     // whose document the running operation does not change, so that it may be locked
+	entered          map[*Record]map[string]bool // the properties whose values are not in the documents yet
+	relinked         []relinkedCell              // the two-way relations that the running operation changed
+	renamed          []map[string]string         // what followRowsLocked found in the running operation
+	held             map[string][]*Record        // while several operations tell other databases together: what takers found
 	revision         uint64
 	computedRev      uint64
 	computedDay      string
 	history          *History
 	cacheMu          sync.RWMutex
 	queryCache       map[queryCacheKey]*QueryResult
+	rowTitles        map[string]map[string]string // of other databases, see LinkTitle
 }
 
 // Open reads the .db.md database file at dbRel under spaceRoot, parses its
@@ -72,16 +83,29 @@ func Open(spaceRoot, dbRel string, live []LiveDoc) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	return OpenText(spaceRoot, dbRel, text, live)
+}
+
+// OpenText is Open for the text that the caller has read from the file.
+func OpenText(spaceRoot, dbRel, text string, live []LiveDoc) (*Store, error) {
 	db, err := DecodeDatabaseMarkdown(text)
 	if err != nil {
 		return nil, err
 	}
-	st := NewStore(spaceRoot, dbRel, db)
+	st := NewStoreOf(text, spaceRoot, dbRel, db)
 	st.MarkSourceText(text)
 	if _, err := st.Refresh(live); err != nil {
 		return nil, err
 	}
 	return st, nil
+}
+
+// NewStoreOf is NewStore for a database that was read from text. What else
+// stands in that file stays when the store encodes it.
+func NewStoreOf(text, spaceRoot, dbRel string, db *Database) *Store {
+	st := NewStore(spaceRoot, dbRel, db)
+	st.file = text
+	return st
 }
 
 // MarkSourceText records the file bytes last read or successfully saved.
@@ -138,6 +162,7 @@ func NewStore(spaceRoot, dbRel string, db *Database) *Store {
 		byPath:     make(map[string]*Record),
 		fileCache:  make(map[string]fileStatCacheEntry),
 		extCache:   make(map[string]extDBCacheEntry),
+		entered:    make(map[*Record]map[string]bool),
 		revision:   1,
 		history:    &History{},
 		queryCache: make(map[queryCacheKey]*QueryResult),
@@ -147,6 +172,29 @@ func NewStore(spaceRoot, dbRel string, db *Database) *Store {
 		st.syncInlineIndexLocked()
 	}
 	return st
+}
+
+// Fork returns another store with what s holds now. A change of one of them
+// does not reach the other, nor its file.
+func (s *Store) Fork() *Store {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	fork := NewStoreOf(s.file, s.spaceRoot, s.dbRel, s.db)
+	fork.relationResolver = s.relationResolver
+	if s.isInlineLocked() {
+		return fork // its records are in the schema
+	}
+	for _, r := range s.records {
+		if r = r.Clone(); r == nil {
+			continue
+		}
+		fork.records = append(fork.records, r)
+		fork.byID[r.ID] = r
+		if r.Path != "" {
+			fork.byPath[r.Path] = r
+		}
+	}
+	return fork
 }
 
 // Database returns a deep copy of the current Database schema.
@@ -269,6 +317,7 @@ func (s *Store) bumpRevisionLocked() {
 	s.revision++
 	s.cacheMu.Lock()
 	clear(s.queryCache)
+	clear(s.rowTitles)
 	s.cacheMu.Unlock()
 }
 
@@ -473,6 +522,7 @@ func (s *Store) Refresh(live []LiveDoc) (bool, error) {
 	}
 
 	s.fileCache = nextFileCache
+	clear(s.entered) // the records are as their documents again
 	if !changed {
 		return false, nil
 	}
@@ -529,12 +579,24 @@ type cellDelta struct {
 	recordID string
 	propID   string
 	path     string
-	isTitle  bool
-	oldTitle string
-	newTitle string
-	hadOld   bool
-	oldVal   Value
-	newVal   Value
+	schema   bool // the property changed: the record shows it, its document may stay
+	fill     bool // undoing it leaves the other side alone, which had its links before
+	auto     bool // see RelationDelta.Auto
+	since    int  // the moves in History that the links know, if more than those before the step
+	// done is whether the change is made. It stays so when the record cannot change
+	// as the step is undone, and then doing the step again leaves two-way relations
+	// of that record alone.
+	done bool
+	// undone is whether that of a two-way relation was undone before, when the cell
+	// had some links and was left with others.
+	undone    bool
+	had, left []string
+	isTitle   bool
+	oldTitle  string
+	newTitle  string
+	hadOld    bool
+	oldVal    Value
+	newVal    Value
 }
 
 // SetCell updates a single property cell on recordID, pushes an undo step, and
@@ -545,35 +607,75 @@ func (s *Store) SetCell(recordID, propID string, val Value) ([]string, error) {
 
 // SetCellsBatch updates multiple property cells atomically as one undo step.
 func (s *Store) SetCellsBatch(edits []CellEdit) ([]string, error) {
-	return s.setCellsBatchInternal(edits, true)
+	return s.setCellsBatchInternal(edits, true, false, true)
 }
 
-func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]string, error) {
+func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations, fill, undoable bool) ([]string, error) {
 	if len(edits) == 0 {
 		return nil, nil
 	}
+	var takers map[string][]*Record
+	if syncRelations {
+		takers = s.takers(edits)
+	}
 
 	s.mu.Lock()
+	deltas, err := s.planCellsLocked(s.takeOverLocked(edits, nil, takers), syncRelations, fill)
+	if err != nil {
+		s.unlock()
+		return nil, err
+	}
+
+	if len(deltas) == 0 {
+		if len(s.refused) > 0 {
+			s.bumpRevisionLocked() // the views show what stays instead of what was entered
+		}
+		s.unlock()
+		return nil, nil
+	}
+
+	affected := s.applyCellDeltasLocked(deltas, true)
+	if undoable {
+		s.history.push(historyStep{
+			label: "edit cells",
+			undo: func(st *Store) []string {
+				return st.applyCellDeltasLocked(deltas, false)
+			},
+			redo: func(st *Store) []string {
+				return st.applyCellDeltasLocked(deltas, true)
+			},
+		})
+	}
+	s.bumpRevisionLocked()
+	if syncRelations {
+		s.unlockAndSync()
+	} else {
+		s.relinked = nil
+		s.unlock()
+	}
+	return affected, nil
+}
+
+// planCellsLocked is what edits change, with the links back that relations of
+// the database with itself get for them.
+func (s *Store) planCellsLocked(edits []CellEdit, syncRelations, fill bool) ([]cellDelta, error) {
 	var deltas []cellDelta
 	editedKey := map[string]bool{}
 	for _, ed := range edits {
 		editedKey[ed.RecordID+"\x00"+ed.PropID] = true
 	}
-	var extSyncs []pendingExternalRelationSync
+	linkedBack := map[string]int{} // where the other sides of relations with s itself are in deltas
 
 	for _, ed := range edits {
 		rec := s.byID[ed.RecordID]
 		if rec == nil {
-			s.mu.Unlock()
 			return nil, fmt.Errorf("database: record %q not found", ed.RecordID)
 		}
 		prop, ok := s.propMap[ed.PropID]
 		if !ok {
-			s.mu.Unlock()
 			return nil, fmt.Errorf("database: property %q not found", ed.PropID)
 		}
 		if prop.Type == PropCreatedTime || prop.Type == PropEditedTime || prop.Type == PropRollup || prop.Type == PropFormula {
-			s.mu.Unlock()
 			return nil, fmt.Errorf("database: property %q (%s) is read-only", prop.ID, prop.Type)
 		}
 		if rec.Props == nil {
@@ -584,6 +686,10 @@ func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]s
 			newTitle := coerced.Text
 			oldVal, hadOld := rec.Props[prop.ID]
 			if newTitle == rec.Title && (!s.isInlineLocked() || oldVal.Equal(coerced)) {
+				continue
+			}
+			if s.readOnlyLocked(rec) {
+				s.refuseLocked(rec)
 				continue
 			}
 			deltas = append(deltas, cellDelta{
@@ -605,10 +711,15 @@ func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]s
 		if oldVal.Equal(coerced) && (!coerced.IsEmpty() || !hadOld) {
 			continue
 		}
+		if s.readOnlyLocked(rec) {
+			s.refuseLocked(rec)
+			continue
+		}
 		deltas = append(deltas, cellDelta{
 			recordID: rec.ID,
 			propID:   prop.ID,
 			path:     rec.Path,
+			fill:     fill,
 			hadOld:   hadOld,
 			oldVal:   oldVal.Clone(),
 			newVal:   coerced.Clone(),
@@ -617,9 +728,9 @@ func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]s
 		if syncRelations && prop.Type == PropRelation && prop.Relation != nil && prop.Relation.SyncedPropID != "" {
 			addTargets, removeTargets := diffStringSets(oldVal.List, coerced.List)
 			if len(addTargets) > 0 || len(removeTargets) > 0 {
-				sourceRef := RecordLinkRef(rec)
+				sourceRef := LinkRef(s.records, rec)
 				if s.isSelfTargetLocked(prop.Relation.TargetDB) {
-					if syncedProp, hasSP := s.propMap[prop.Relation.SyncedPropID]; hasSP && syncedProp.Type == PropRelation && sourceRef != "" {
+					if syncedProp, hasSP := s.propMap[prop.Relation.SyncedPropID]; hasSP && isOtherSide(s.spaceRoot, s.dbRel, syncedProp, s.dbRel, prop.ID) && sourceRef != "" {
 						queueSelfDelta := func(targetRef string, add bool) {
 							tr := MatchRelationRecord(s.records, targetRef)
 							if tr == nil || editedKey[tr.ID+"\x00"+syncedProp.ID] {
@@ -627,6 +738,10 @@ func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]s
 							}
 							tOld, tHadOld := tr.Props[syncedProp.ID]
 							tCur := slices.Clone(tr.ValueFor(syncedProp).List)
+							at, again := linkedBack[tr.ID+"\x00"+syncedProp.ID]
+							if again {
+								tCur = slices.Clone(deltas[at].newVal.List)
+							}
 							hasIdx := slices.IndexFunc(tCur, func(x string) bool { return strings.EqualFold(x, sourceRef) })
 							if add {
 								if hasIdx >= 0 {
@@ -644,10 +759,18 @@ func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]s
 								tCur = slices.Delete(tCur, hasIdx, hasIdx+1)
 							}
 							tNew := ListValue(tCur...)
+							if again {
+								deltas[at].newVal = tNew
+								return
+							}
 							if tOld.Equal(tNew) && (!tNew.IsEmpty() || !tHadOld) {
 								return
 							}
-							editedKey[tr.ID+"\x00"+syncedProp.ID] = true
+							if s.readOnlyLocked(tr) {
+								s.refuseLocked(tr)
+								return
+							}
+							linkedBack[tr.ID+"\x00"+syncedProp.ID] = len(deltas)
 							deltas = append(deltas, cellDelta{
 								recordID: tr.ID,
 								propID:   syncedProp.ID,
@@ -664,69 +787,74 @@ func (s *Store) setCellsBatchInternal(edits []CellEdit, syncRelations bool) ([]s
 							queueSelfDelta(t, false)
 						}
 					}
-				} else if sourceRef != "" {
-					extSyncs = append(extSyncs, pendingExternalRelationSync{
-						targetDB:      prop.Relation.TargetDB,
-						syncedPropID:  prop.Relation.SyncedPropID,
-						sourceRef:     sourceRef,
-						addTargets:    addTargets,
-						removeTargets: removeTargets,
-					})
 				}
 			}
 		}
 	}
 
-	if len(deltas) == 0 {
-		s.mu.Unlock()
-		return nil, nil
-	}
-
-	affected := s.applyCellDeltasLocked(deltas, true)
-	s.history.push(historyStep{
-		label: "edit cells",
-		undo: func(st *Store) []string {
-			return st.applyCellDeltasLocked(deltas, false)
-		},
-		redo: func(st *Store) []string {
-			return st.applyCellDeltasLocked(deltas, true)
-		},
+	// The links among the edits, new and former, are by the titles from before.
+	slices.SortStableFunc(deltas, func(a, b cellDelta) int {
+		switch {
+		case a.isTitle == b.isTitle:
+			return 0
+		case a.isTitle:
+			return 1
+		}
+		return -1
 	})
-	s.bumpRevisionLocked()
-	s.mu.Unlock()
-
-	if len(extSyncs) > 0 {
-		s.runExternalRelationSync(extSyncs)
-	}
-	return affected, nil
+	return deltas, nil
 }
 
 func (s *Store) isInlineLocked() bool {
 	return s.db != nil && s.db.Source.Type == SourceInline
 }
 
+// applyCellDeltasLocked is a step of the history done, undone or done again.
+// Records that are read-only by then stay as they are, and so do their links the
+// next time, when the others go back to what they were.
 func (s *Store) applyCellDeltasLocked(deltas []cellDelta, redo bool) []string {
 	var paths []string
 	seenPath := map[string]bool{}
-	var iter []cellDelta
-	if redo {
-		iter = deltas
-	} else {
-		iter = make([]cellDelta, len(deltas))
-		for i := range deltas {
-			iter[i] = deltas[len(deltas)-1-i]
+	var titles []rowTitle
+	for i := range deltas {
+		d := &deltas[i]
+		if !redo {
+			d = &deltas[len(deltas)-1-i]
 		}
-	}
-
-	for _, d := range iter {
-		rec := s.byID[d.recordID]
+		if !d.isTitle {
+			s.followRowsLocked(titles)
+			titles = nil
+		} else if titles == nil {
+			titles = s.rowTitlesLocked()
+		}
+		rec := s.byID[s.history.now(d.recordID)]
 		if rec == nil {
 			continue
 		}
+		twoWay := !d.schema && s.propMap[d.propID].goesBothWays()
+		if twoWay && d.done == redo {
+			continue
+		}
+		readOnly := s.readOnlyLocked(rec)
+		if readOnly && !d.schema {
+			s.refuseLocked(rec)
+			continue
+		}
+		d.done = redo
 		if rec.Props == nil {
 			rec.Props = make(map[string]Value)
 		}
-		if d.isTitle {
+		if twoWay {
+			links := slices.Clone(rec.Props[d.propID].List)
+			if !d.fill {
+				s.relinked = append(s.relinked, relinkedCell{rec: rec, propID: d.propID, was: links, auto: d.auto})
+			}
+			if val := s.relinkLocked(d, links, redo); val.IsEmpty() {
+				delete(rec.Props, d.propID)
+			} else {
+				rec.Props[d.propID] = val
+			}
+		} else if d.isTitle {
 			if redo {
 				rec.Title = d.newTitle
 				if d.newVal.IsEmpty() {
@@ -761,13 +889,60 @@ func (s *Store) applyCellDeltasLocked(deltas []cellDelta, redo bool) []string {
 			cached := s.fileCache[rec.Path]
 			cached.record = nil // Invalidate parsed values while retaining the write baseline
 			s.fileCache[rec.Path] = cached
-			if !seenPath[rec.Path] {
+			if !readOnly {
+				s.enterLocked(rec, d.propID)
+			}
+			if !readOnly && !seenPath[rec.Path] {
 				seenPath[rec.Path] = true
 				paths = append(paths, rec.Path)
 			}
 		}
 	}
+	s.followRowsLocked(titles)
+	for i := range s.relinked {
+		if c := &s.relinked[i]; c.ref == "" {
+			c.ref = LinkRef(s.records, c.rec)
+		}
+	}
 	return paths
+}
+
+// relinkLocked is what the cell of d, a change of a two-way relation, gets in
+// place of links when d is done, undone or done again. Links that came or went
+// without a step, as those of a record that is deleted or restored do, stay as
+// they are. So undoing d may change less than d did, and then doing it again
+// takes back only that.
+func (s *Store) relinkLocked(d *cellDelta, links []string, redo bool) Value {
+	since := max(s.history.since, d.since)
+	for _, list := range []*[]string{&d.oldVal.List, &d.newVal.List, &d.had, &d.left} {
+		*list = s.history.linksNow(d.propID, *list, since)
+	}
+	d.since = len(s.history.moved)
+	from, to := d.oldVal.List, d.newVal.List
+	switch {
+	case !redo:
+		from, to = to, from
+		d.undone, d.had = true, links
+		defer func() { d.left = to }()
+	case d.undone:
+		from, to = d.left, d.had
+	}
+	if slices.Equal(links, from) {
+		return ListValue(slices.Clone(to)...)
+	}
+	add, remove := diffStringSets(from, to)
+	in := func(list []string) func(string) bool {
+		return func(link string) bool {
+			return slices.ContainsFunc(list, func(x string) bool { return strings.EqualFold(x, link) })
+		}
+	}
+	add = slices.DeleteFunc(add, in(links))
+	to = slices.DeleteFunc(slices.Clone(links), in(remove))
+	if len(add) > 0 && s.propMap[d.propID].Relation.LimitOne {
+		to = nil
+	}
+	to = append(to, add...)
+	return ListValue(slices.Clone(to)...)
 }
 
 // --- Record Lifecycle ---
@@ -775,8 +950,9 @@ func (s *Store) applyCellDeltasLocked(deltas []cellDelta, redo bool) []string {
 // CreateRecord creates a new record either as an inline row or as an exclusive
 // Markdown file in the resolved source directory, auto-assigning UniqueIDs.
 func (s *Store) CreateRecord(title string, initialProps map[string]Value, body string) (*Record, error) {
+	takers := s.takers(cellEdits(initialProps))
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndSync()
 
 	if s.db == nil {
 		return nil, errors.New("database: nil schema")
@@ -815,15 +991,16 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 			p.UniqueID = &UniqueIDConfig{Next: 1}
 		}
 		oldNext := p.UniqueID.Next
-		seq := oldNext
-		if seq <= 0 {
-			seq = 1
+		// A record that came from another device has a number already that this
+		// database may not know of yet.
+		used := map[string]bool{}
+		for _, r := range s.records {
+			if r != nil {
+				used[r.Props[p.ID].Text] = true
+			}
 		}
-		idStr := fmt.Sprintf("%s%d", p.UniqueID.Prefix, seq)
-		if p.UniqueID.Prefix != "" && !strings.HasSuffix(p.UniqueID.Prefix, "-") {
-			idStr = fmt.Sprintf("%s-%d", p.UniqueID.Prefix, seq)
-		}
-		props[p.ID] = TextValue(idStr)
+		seq := p.UniqueID.free(used)
+		props[p.ID] = TextValue(p.UniqueID.number(seq))
 		p.UniqueID.Next = seq + 1
 		bumps = append(bumps, uidBump{propIdx: i, oldNext: oldNext, newNext: seq + 1})
 	}
@@ -846,10 +1023,15 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 		s.db.InlineRows = append(s.db.InlineRows, rec)
 		s.syncInlineIndexLocked()
 
+		links := s.takeLinksLocked(rec)
 		recSnap := rec.Clone()
+		linked := s.linkBackLocked(links, takers)
+		var later []cellDelta // the links that it got without a step
 		s.history.push(historyStep{
 			label: "create record",
 			undo: func(st *Store) []string {
+				st.applyCellDeltasLocked(linked, false)
+				later = st.unlinkLocked(st.byID[recSnap.ID])
 				if idx < len(st.db.InlineRows) {
 					st.db.InlineRows = slices.Delete(st.db.InlineRows, idx, idx+1)
 				}
@@ -872,6 +1054,8 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 				}
 				st.rebuildPropMap()
 				st.syncInlineIndexLocked()
+				st.applyCellDeltasLocked(later, false)
+				st.applyCellDeltasLocked(linked, true)
 				return nil
 			},
 		})
@@ -936,12 +1120,38 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 	s.records = append(s.records, rec)
 	s.byID[rec.ID] = rec
 	s.byPath[rec.Path] = rec
+	// The links of the record can be undone, but not the file.
+	s.history.push(historyStep{
+		label:   "create record",
+		blocked: UndoBlockedCreateRecord,
+	})
+	if linked := s.linkBackLocked(s.takeLinksLocked(rec), takers); len(linked) > 0 {
+		s.history.push(historyStep{
+			label: "link new record",
+			undo:  func(st *Store) []string { return st.applyCellDeltasLocked(linked, false) },
+			redo:  func(st *Store) []string { return st.applyCellDeltasLocked(linked, true) },
+		})
+	}
+	delete(s.entered, rec) // its document has everything
 	s.fileCache[rel] = fileStatCacheEntry{
 		contentDigest: sha256.Sum256([]byte(content)),
 		size:          fiSize,
 		modTime:       fiMod,
 		schemaSig:     s.schemaSigLocked(),
 		record:        rec,
+	}
+	// Pin newly created file-backed records to the end of unsorted views so
+	// subsequent Refresh reloads never reshuffle them into the middle by filename.
+	if s.db != nil {
+		for vi := range s.db.Views {
+			v := &s.db.Views[vi]
+			if len(v.Sorts) > 0 {
+				continue
+			}
+			if s.db.Source.Type == SourceFolder || len(v.ManualOrder) > 0 {
+				v.ManualOrder = SpliceManualOrder(v.ManualOrder, s.records, rec.ID, "", "")
+			}
+		}
 	}
 	s.bumpRevisionLocked()
 	return rec, nil
@@ -950,9 +1160,12 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 // DeleteRecord removes recordID from the database index (and InlineRows when inline).
 // For file-backed databases it never deletes disk files directly; it returns the
 // space-relative backing path so the caller can move it safely to Trash.
+//
+// The other sides of its two-way relations no longer link to the record. Where
+// they are records of this database too, Unwritten has their documents.
 func (s *Store) DeleteRecord(recordID string) (backingPath string, err error) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	defer s.unlockAndSync()
 
 	rec := s.byID[recordID]
 	if rec == nil {
@@ -970,18 +1183,34 @@ func (s *Store) DeleteRecord(recordID string) (backingPath string, err error) {
 		if idx < 0 {
 			return "", fmt.Errorf("database: record %q not found", recordID)
 		}
+		unlinked := s.unlinkLocked(rec)
 		removed := s.db.InlineRows[idx].Clone()
+		titles := s.rowTitlesLocked()
 		s.db.InlineRows = slices.Delete(s.db.InlineRows, idx, idx+1)
 		s.syncInlineIndexLocked()
+		s.followRowsLocked(titles)
 		s.history.push(historyStep{
 			label: "delete record",
+			rows:  []string{recordID},
 			undo: func(st *Store) []string {
 				pos := min(idx, len(st.db.InlineRows))
-				st.db.InlineRows = slices.Insert(st.db.InlineRows, pos, removed.Clone())
+				titles, back := st.rowTitlesLocked(), removed.Clone()
+				props := back.Props
+				back.Props = nil // its own links are right as they were
+				st.db.InlineRows = slices.Insert(st.db.InlineRows, pos, back)
 				st.syncInlineIndexLocked()
+				st.followRowsLocked(titles)
+				back.Props = props
+				st.applyCellDeltasLocked(unlinked, false)
 				return nil
 			},
 			redo: func(st *Store) []string {
+				// The row may have links by now that it got without a step.
+				if row := st.byID[recordID]; row != nil {
+					unlinked, removed = st.unlinkLocked(row), row.Clone()
+					st.history.entries[st.history.pos-1].moved = len(st.history.moved)
+				}
+				titles := st.rowTitlesLocked()
 				if idx < len(st.db.InlineRows) && st.db.InlineRows[idx].ID == removed.ID {
 					st.db.InlineRows = slices.Delete(st.db.InlineRows, idx, idx+1)
 				} else {
@@ -993,6 +1222,7 @@ func (s *Store) DeleteRecord(recordID string) (backingPath string, err error) {
 					}
 				}
 				st.syncInlineIndexLocked()
+				st.followRowsLocked(titles)
 				return nil
 			},
 		})
@@ -1001,6 +1231,8 @@ func (s *Store) DeleteRecord(recordID string) (backingPath string, err error) {
 	}
 
 	backingPath = rec.Path
+	s.unlinkLocked(rec)
+	delete(s.entered, rec)
 	for i, r := range s.records {
 		if r.ID == recordID {
 			s.records = slices.Delete(s.records, i, i+1)
@@ -1012,89 +1244,104 @@ func (s *Store) DeleteRecord(recordID string) (backingPath string, err error) {
 		delete(s.byPath, backingPath)
 		delete(s.fileCache, backingPath)
 	}
+	if s.db != nil {
+		for vi := range s.db.Views {
+			if mo := s.db.Views[vi].ManualOrder; len(mo) > 0 {
+				s.db.Views[vi].ManualOrder = slices.DeleteFunc(slices.Clone(mo), func(id string) bool {
+					return id == recordID
+				})
+			}
+		}
+	}
+	s.history.push(historyStep{
+		label:   "delete record",
+		blocked: UndoBlockedDeleteRecord,
+		gone:    []goneRecord{{recordID, len(s.history.moved)}},
+	})
 	s.bumpRevisionLocked()
 	return backingPath, nil
 }
 
-// RenameRecordPath updates indexed path, manual view orders, and relation values
-// when a backing record file is renamed or moved.
-func (s *Store) RenameRecordPath(oldRel, newRel string) {
+// DeleteRecords is DeleteRecord for each of recordIDs, except that other
+// databases hear of it once: the file of one that is not open is read and
+// written each time. It returns the backing paths of the records that are gone.
+func (s *Store) DeleteRecords(recordIDs []string) (backingPaths []string) {
+	defer s.holdRelationSyncs()()
+	for _, id := range recordIDs {
+		if rel, err := s.DeleteRecord(id); err == nil && rel != "" {
+			backingPaths = append(backingPaths, rel)
+		}
+	}
+	return backingPaths
+}
+
+// Edits are the values that were entered into a record and are not in its
+// document yet.
+type Edits struct {
+	Title   string // "" where it stays
+	schema  []Property
+	props   map[string]Value
+	entered []string
+}
+
+// Apply writes the values into the frontmatter of the document. The others in
+// it stay as they are.
+func (e Edits) Apply(fm *FrontmatterDoc) { WritePropsToFrontmatter(e.schema, fm, e.props) }
+
+// TakeEdits returns the edits of recordID for the caller to write into the
+// document. The store does not hold them after that.
+func (s *Store) TakeEdits(recordID string) Edits {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-
-	oldRel = filepath.ToSlash(oldRel)
-	newRel = filepath.ToSlash(newRel)
-	if oldRel == "" || newRel == "" || oldRel == newRel {
-		return
+	rec := s.byID[recordID]
+	if len(s.entered[rec]) == 0 {
+		return Edits{}
 	}
-
-	changed := false
-	if rec, ok := s.byPath[oldRel]; ok {
-		delete(s.byPath, oldRel)
-		if rec.ID == oldRel {
-			delete(s.byID, oldRel)
-			rec.ID = newRel
-			s.byID[newRel] = rec
+	edits := Edits{props: map[string]Value{}}
+	for _, prop := range s.db.Properties {
+		switch {
+		case !s.entered[rec][prop.ID]:
+			continue
+		case prop.Type == PropTitle:
+			edits.Title = rec.Title
+		default:
+			edits.schema = append(edits.schema, prop.Clone())
+			edits.props[prop.ID] = rec.Props[prop.ID].Clone()
 		}
-		rec.Path = newRel
-		s.byPath[newRel] = rec
-		if ce, okc := s.fileCache[oldRel]; okc {
-			delete(s.fileCache, oldRel)
-			s.fileCache[newRel] = ce
-		}
-		changed = true
+		edits.entered = append(edits.entered, prop.ID)
 	}
+	delete(s.entered, rec)
+	return edits
+}
 
-	if s.db != nil {
-		for vi := range s.db.Views {
-			mo := s.db.Views[vi].ManualOrder
-			for i, id := range mo {
-				if id == oldRel {
-					mo[i] = newRel
-					changed = true
-				}
-			}
-		}
-
-		oldTitle := vault.Title(oldRel)
-		newTitle := vault.Title(newRel)
-		for _, p := range s.db.Properties {
-			if p.Type != PropRelation {
-				continue
-			}
-			for _, rec := range s.records {
-				v, ok := rec.Props[p.ID]
-				if !ok || len(v.List) == 0 {
-					continue
-				}
-				updated := false
-				nextList := slices.Clone(v.List)
-				for i, target := range nextList {
-					switch {
-					case target == oldRel:
-						nextList[i] = newRel
-						updated = true
-					case !strings.Contains(target, "/") && strings.EqualFold(target, oldTitle) && oldTitle != newTitle:
-						nextList[i] = newTitle
-						updated = true
-					}
-				}
-				if updated {
-					rec.Props[p.ID] = ListValue(nextList...)
-					changed = true
-				}
-			}
-		}
+func (s *Store) enterLocked(rec *Record, propIDs ...string) {
+	if s.entered[rec] == nil {
+		s.entered[rec] = map[string]bool{}
 	}
-
-	if changed {
-		s.bumpRevisionLocked()
+	for _, id := range propIDs {
+		s.entered[rec][id] = true
 	}
 }
 
-// FlushRecord writes recordID's current property values back into its backing
-// .md file's YAML frontmatter while leaving the document body untouched.
-func (s *Store) FlushRecord(recordID string) error {
+// Unwritten are the paths of the records with values that are not in their
+// documents yet and may go there.
+func (s *Store) Unwritten() []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var paths []string
+	for rec, props := range s.entered {
+		if len(props) > 0 && rec.Path != "" && s.byPath[rec.Path] == rec && !s.readOnlyLocked(rec) {
+			paths = append(paths, rec.Path)
+		}
+	}
+	slices.Sort(paths)
+	return paths
+}
+
+// FlushRecord writes what was entered into recordID into its backing .md file.
+// The rest of the file stays: others may have written it since it was read,
+// which Refresh shows then.
+func (s *Store) FlushRecord(recordID string) (err error) {
 	s.mu.RLock()
 	rec := s.byID[recordID]
 	if rec == nil {
@@ -1107,18 +1354,20 @@ func (s *Store) FlushRecord(recordID string) error {
 	}
 	rel := rec.Path
 	expected, known := s.fileCache[rel]
-	recTitle := rec.Title
-	props := make(map[string]Value, len(rec.Props))
-	for k, v := range rec.Props {
-		props[k] = v.Clone()
-	}
-	schema := make([]Property, len(s.db.Properties))
-	for i, p := range s.db.Properties {
-		schema[i] = p.Clone()
-	}
 	schemaSig := s.schemaSigLocked()
 	s.mu.RUnlock()
-
+	edits := s.TakeEdits(recordID)
+	if len(edits.entered) == 0 {
+		return nil
+	}
+	defer func() {
+		if err != nil {
+			s.mu.Lock()
+			s.enterLocked(rec, edits.entered...)
+			s.mu.Unlock()
+		}
+	}()
+	defer fsutil.Exclusive()()
 	diskText, err := vault.Read(s.spaceRoot, rel)
 	if err != nil {
 		return err
@@ -1126,10 +1375,7 @@ func (s *Store) FlushRecord(recordID string) error {
 	if known && expected.contentDigest != ([32]byte{}) && sha256.Sum256([]byte(diskText)) != expected.contentDigest {
 		return fmt.Errorf("database: %s changed outside the database; reload before saving", rel)
 	}
-	updated := ApplyFrontmatter(diskText, func(fm *FrontmatterDoc) {
-		WritePropsToFrontmatter(schema, fm, props)
-	})
-	updated = syncMarkdownH1(updated, rel, recTitle)
+	updated := syncMarkdownH1(ApplyFrontmatter(diskText, edits.Apply), rel, edits.Title)
 	if updated == diskText {
 		return nil
 	}
@@ -1171,6 +1417,7 @@ func (s *Store) InvalidateComputed() {
 	s.computedRev = 0
 	s.cacheMu.Lock()
 	clear(s.queryCache)
+	clear(s.rowTitles)
 	s.cacheMu.Unlock()
 }
 
@@ -1252,12 +1499,13 @@ func (s *Store) ensureComputed(now time.Time) {
 }
 
 // EncodeMarkdown serializes the database schema and its active view's GFM
-// snapshot table into the amphibious .db.md format.
+// snapshot table into the amphibious .db.md format, in the file that the store
+// was read from.
 func (s *Store) EncodeMarkdown(now time.Time) (string, error) {
 	s.ensureComputed(now)
 
 	s.mu.RLock()
-	db := s.db.Clone()
+	db, file := s.db.Clone(), s.file
 	dbDir := path.Dir(s.dbRel)
 	if dbDir == "." {
 		dbDir = ""
@@ -1268,7 +1516,28 @@ func (s *Store) EncodeMarkdown(now time.Time) (string, error) {
 	if db != nil {
 		snap = s.Query(db.ActiveView, QueryOptions{Now: now})
 	}
-	return EncodeDatabaseMarkdownRelative(dbDir, db, snap)
+	return encodeInto(file, dbDir, db, snap)
+}
+
+// RefreshSnapshot returns text, the database file dbRel, with its heading and
+// its table written anew from its schema and the records in the space.
+func RefreshSnapshot(spaceRoot, dbRel, text string, now time.Time) (string, error) {
+	db, err := DecodeDatabaseMarkdown(text)
+	if err != nil {
+		return "", err
+	}
+	store := NewStore(spaceRoot, dbRel, db)
+	if _, err := store.Refresh(nil); err != nil {
+		return "", err
+	}
+	fresh, err := store.EncodeMarkdown(now)
+	if err != nil {
+		return "", err
+	}
+	if strings.Contains(text, "\r\n") {
+		fresh = strings.ReplaceAll(fresh, "\n", "\r\n")
+	}
+	return withHeading(withSpanOf(text, fresh, snapshotSpan), db.Title), nil
 }
 
 // --- Schema & View Mutations ---
@@ -1394,6 +1663,7 @@ func (s *Store) UpdateProperty(prop Property) ([]string, error) {
 				recordID: rec.ID,
 				propID:   prop.ID,
 				path:     rec.Path,
+				schema:   true,
 				hadOld:   hadOld,
 				oldVal:   oldVal.Clone(),
 				newVal:   newVal.Clone(),
@@ -1466,6 +1736,7 @@ func (s *Store) DeleteProperty(propID string) ([]string, error) {
 				recordID: rec.ID,
 				propID:   propID,
 				path:     rec.Path,
+				schema:   true,
 				hadOld:   true,
 				oldVal:   oldVal.Clone(),
 				newVal:   EmptyValue(),
@@ -1716,8 +1987,12 @@ func (s *Store) SetManualOrder(viewID string, order []string) error {
 }
 
 // SetCellsAndManualOrder atomically applies cell edits and an optional manual
-// order update for viewID as a single undoable history step.
+// order update for viewID as a single undoable history step. A record that is
+// read-only stays where it is.
 func (s *Store) SetCellsAndManualOrder(edits []CellEdit, viewID string, order []string) ([]string, error) {
+	if slices.ContainsFunc(edits, func(ed CellEdit) bool { return s.RecordReadOnly(ed.RecordID) }) {
+		order = nil
+	}
 	if len(edits) == 0 {
 		if viewID == "" || len(order) == 0 {
 			return nil, nil
@@ -1753,26 +2028,18 @@ func (s *Store) SetCellsAndManualOrder(edits []CellEdit, viewID string, order []
 	}
 	if s.history.seq > prevSeq && s.history.pos > 0 {
 		s.db.Views[idx].ManualOrder = slices.Clone(newOrder)
-		cellStep := s.history.entries[s.history.pos-1]
-		s.history.entries[s.history.pos-1] = historyStep{
-			label: cellStep.label,
-			undo: func(st *Store) []string {
-				if st.db != nil {
-					if _, vi := st.db.ViewByID(viewID); vi >= 0 {
-						st.db.Views[vi].ManualOrder = slices.Clone(oldOrder)
-					}
-				}
-				return cellStep.undo(st)
-			},
-			redo: func(st *Store) []string {
-				paths := cellStep.redo(st)
-				if st.db != nil {
-					if _, vi := st.db.ViewByID(viewID); vi >= 0 {
-						st.db.Views[vi].ManualOrder = slices.Clone(newOrder)
-					}
-				}
-				return paths
-			},
+		// The step stays the one of the cells, which knows the moves before it.
+		step := &s.history.entries[s.history.pos-1]
+		undo, redo := step.undo, step.redo
+		step.undo = func(st *Store) []string {
+			paths := undo(st)
+			st.restoreOrderLocked(viewID, oldOrder)
+			return paths
+		}
+		step.redo = func(st *Store) []string {
+			paths := redo(st)
+			st.restoreOrderLocked(viewID, newOrder)
+			return paths
 		}
 	} else {
 		nextDB := s.db.CloneSchema()
@@ -1782,6 +2049,17 @@ func (s *Store) SetCellsAndManualOrder(edits []CellEdit, viewID string, order []
 	}
 	s.bumpRevisionLocked()
 	return affected, nil
+}
+
+// restoreOrderLocked goes with the cells that a step of the history restored.
+// It leaves the order alone when they are read-only and did not change.
+func (s *Store) restoreOrderLocked(viewID string, order []string) {
+	if s.db == nil || len(s.refused) > 0 {
+		return
+	}
+	if _, i := s.db.ViewByID(viewID); i >= 0 {
+		s.db.Views[i].ManualOrder = slices.Clone(order)
+	}
 }
 
 func (s *Store) commitViewsLocked(label string, nextViews []ViewConfig, nextActive string) {
@@ -1820,27 +2098,54 @@ func (s *Store) commitViewsLocked(label string, nextViews []ViewConfig, nextActi
 	s.bumpRevisionLocked()
 }
 
+// UndoBlockedMessage returns a localized explanation when Undo is stopped at a
+// file-backed record creation or deletion barrier, or "" when not blocked.
+func (s *Store) UndoBlockedMessage() string {
+	s.mu.RLock()
+	kind := s.history.UndoBlocked()
+	s.mu.RUnlock()
+	switch kind {
+	case UndoBlockedCreateRecord:
+		return i18n.T("新建记录无法撤销，请从行菜单移到废纸篓")
+	case UndoBlockedDeleteRecord:
+		return i18n.T("删除记录无法在此撤销，请从「最近删除」恢复")
+	default:
+		return ""
+	}
+}
+
 // Undo reverts the most recent recorded database mutation and returns affected backing paths.
 func (s *Store) Undo() ([]string, bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	paths, ok := s.history.undo(s)
+	var rows []string
 	if ok {
+		if len(paths) == 0 && len(s.refused) > 0 {
+			s.history.pos++ // the step stays for when its records can change again
+		} else {
+			step := &s.history.entries[s.history.pos]
+			paths, rows = append(paths, s.takeOverAgain(step)...), step.rows
+		}
 		s.bumpRevisionLocked()
 	}
+	s.unlockAndSync()
+	s.LinkBack(rows...)
 	return paths, ok
 }
 
 // Redo re-applies the most recently undone mutation and returns affected backing paths.
 func (s *Store) Redo() ([]string, bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-
 	paths, ok := s.history.redo(s)
 	if ok {
+		if len(paths) == 0 && len(s.refused) > 0 {
+			s.history.pos--
+		} else {
+			paths = append(paths, s.takeOverAgain(&s.history.entries[s.history.pos-1])...)
+		}
 		s.bumpRevisionLocked()
 	}
+	s.unlockAndSync()
 	return paths, ok
 }
 
@@ -1957,5 +2262,79 @@ func sanitizeViewBindingsForPropertyType(views []ViewConfig, prop Property) {
 		if v.Calendar != nil && v.Calendar.DatePropID == prop.ID {
 			v.Calendar.DatePropID = ""
 		}
+	}
+}
+
+func (s *Store) RenameRecordPath(oldRel, newRel string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	oldRel = filepath.ToSlash(oldRel)
+	newRel = filepath.ToSlash(newRel)
+	if oldRel == "" || newRel == "" || oldRel == newRel {
+		return
+	}
+
+	changed := false
+	if rec, ok := s.byPath[oldRel]; ok {
+		delete(s.byPath, oldRel)
+		if rec.ID == oldRel {
+			delete(s.byID, oldRel)
+			rec.ID = newRel
+			s.byID[newRel] = rec
+		}
+		rec.Path = newRel
+		s.byPath[newRel] = rec
+		if ce, okc := s.fileCache[oldRel]; okc {
+			delete(s.fileCache, oldRel)
+			s.fileCache[newRel] = ce
+		}
+		changed = true
+	}
+
+	if s.db != nil {
+		for vi := range s.db.Views {
+			mo := s.db.Views[vi].ManualOrder
+			for i, id := range mo {
+				if id == oldRel {
+					mo[i] = newRel
+					changed = true
+				}
+			}
+		}
+
+		oldTitle := vault.Title(oldRel)
+		newTitle := vault.Title(newRel)
+		for _, p := range s.db.Properties {
+			if p.Type != PropRelation {
+				continue
+			}
+			for _, rec := range s.records {
+				v, ok := rec.Props[p.ID]
+				if !ok || len(v.List) == 0 {
+					continue
+				}
+				updated := false
+				nextList := slices.Clone(v.List)
+				for i, target := range nextList {
+					switch {
+					case target == oldRel:
+						nextList[i] = newRel
+						updated = true
+					case !strings.Contains(target, "/") && strings.EqualFold(target, oldTitle) && oldTitle != newTitle:
+						nextList[i] = newTitle
+						updated = true
+					}
+				}
+				if updated {
+					rec.Props[p.ID] = ListValue(nextList...)
+					changed = true
+				}
+			}
+		}
+	}
+
+	if changed {
+		s.bumpRevisionLocked()
 	}
 }

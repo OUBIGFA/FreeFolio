@@ -50,6 +50,7 @@ func TestVirtualizedLayoutMillionCharMemoryAndNavigation(t *testing.T) {
 	runtime.GC()
 	var m1 runtime.MemStats
 	runtime.ReadMemStats(&m1)
+	t.Logf("live heap delta %.1f MB", float64(m1.HeapAlloc-m0.HeapAlloc)/(1024*1024))
 	if m1.HeapAlloc > m0.HeapAlloc && m1.HeapAlloc-m0.HeapAlloc > 45<<20 {
 		t.Fatalf("live heap delta too high for 1M-char document: %.1f MB", float64(m1.HeapAlloc-m0.HeapAlloc)/(1024*1024))
 	}
@@ -517,5 +518,31 @@ func BenchmarkDocumentViewport(b *testing.B) {
 				tt.Frame()
 			}
 		})
+	}
+}
+
+func TestScrollBoundsSpeculativeParagraphs(t *testing.T) {
+	e := New(strings.Repeat("短段 Title 与中文 $x^2$。\n\n", 1100))
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		View(c, e, Options{Width: w, Theme: c.Theme(), Typesetting: Typesetting{SmartWrap: true, VisualSpacing: true}})
+	}, 900, 650)
+	tt.Frame()
+	for _, row := range []int{430, 285} {
+		before := len(e.cache)
+		e.Scroll.Y = e.indexedRow(row).rect.Y
+		tt.Frame()
+		visible := 0
+		for i := range e.visibleRows(40) {
+			if e.indexedRow(i).layout == nil {
+				t.Fatalf("visible row %d not shaped", i)
+			}
+			visible++
+		}
+		extra := len(e.cache) - before - visible
+		t.Logf("target %d: %d visible, %d extra", row, visible, extra)
+		if extra > 3 {
+			t.Errorf("shaped %d extra paragraphs", extra)
+		}
 	}
 }

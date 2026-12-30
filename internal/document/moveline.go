@@ -346,7 +346,7 @@ func tableBodyBands(table *Block) []blockBand {
 				end = maxEnd[j]
 			}
 		}
-		if i > 0 {
+		if i > 0 || table.NoHeader {
 			bands = append(bands, blockBand{start: i, end: end})
 		}
 		i = end + 1

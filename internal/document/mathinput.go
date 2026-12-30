@@ -1,17 +1,24 @@
 package document
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
+
+func allowsDisplayMath(b *Block) bool {
+	for _, r := range b.Runs {
+		if r.Style.Code || r.Style.Kbd || r.Style.Link != "" || r.Style.NoMath {
+			return false
+		}
+	}
+	return true
+}
 
 // SingleLineDisplayMath extracts the formula from a single-line paragraph
 // fenced by $$ ... $$ on both sides (with at most 3 CommonMark leading spaces).
 func SingleLineDisplayMath(b *Block) (string, bool) {
-	if b == nil || b.Kind != "paragraph" {
+	if b == nil || b.Kind != "paragraph" || !allowsDisplayMath(b) {
 		return "", false
-	}
-	for _, r := range b.Runs {
-		if r.Style.Code || r.Style.Kbd || r.Style.Link != "" || r.Style.NoMath {
-			return "", false
-		}
 	}
 	raw := b.Text()
 	if strings.ContainsAny(raw, "\r\n\u2028") {
@@ -46,7 +53,7 @@ func (e *Engine) enterMath(leaf Leaf) bool {
 	source := b.Text()
 	if b.Kind == "paragraph" {
 		lead := len(source) - len(strings.TrimLeft(source, " "))
-		if lead <= 3 && strings.TrimRight(source[lead:], " \t") == "$$" {
+		if lead <= 3 && strings.TrimRight(source[lead:], " \t") == "$$" && allowsDisplayMath(b) {
 			e.Edit(func() {
 				b.Kind, b.Runs, b.Comments = "math", nil, nil
 				e.Anchor, e.Caret = leaf.Start, leaf.Start
@@ -97,7 +104,7 @@ func (e *Engine) enterMath(leaf Leaf) bool {
 
 // enterPipeTable compiles a single-line pipe header row such as
 // "| Port | Low | High" into a two-row table when Enter is pressed at its end.
-func (e *Engine) enterPipeTable(leaf Leaf) bool {
+func (e *Engine) enterPipeTable(leaf Leaf, escaped []int) bool {
 	if e.Anchor != e.Caret || e.Caret != leaf.End || e.CurrentStyle().Code || e.CurrentStyle().Kbd {
 		return false
 	}
@@ -113,7 +120,7 @@ func (e *Engine) enterPipeTable(leaf Leaf) bool {
 	if !strings.HasPrefix(trimmed, "|") {
 		return false
 	}
-	spans := splitPipeCellRanges(raw)
+	spans := splitPipeCellRanges(raw, escaped)
 	if len(spans) < 2 {
 		return false
 	}
@@ -148,18 +155,18 @@ func (e *Engine) enterPipeTable(leaf Leaf) bool {
 // splitPipeCellRanges returns trimmed UTF-16 [start, end) ranges for each cell
 // in a pipe row beginning with "|". A trailing "|" is optional when at least
 // two pipe delimiters are present.
-func splitPipeCellRanges(raw string) [][2]int {
+func splitPipeCellRanges(raw string, escaped []int) [][2]int {
 	lead := len(raw) - len(strings.TrimLeft(raw, " \t"))
-	if lead >= len(raw) || raw[lead] != '|' {
+	if lead >= len(raw) || raw[lead] != '|' || slices.Contains(escaped, lead) {
 		return nil
 	}
 	var pipes []int
 	for i := lead; i < len(raw); i++ {
-		if raw[i] == '\\' && i+1 < len(raw) {
+		if raw[i] == '\\' && i+1 < len(raw) && !slices.Contains(escaped, i) {
 			i++
 			continue
 		}
-		if raw[i] == '|' {
+		if raw[i] == '|' && !slices.Contains(escaped, i) {
 			pipes = append(pipes, i)
 		}
 	}
@@ -213,7 +220,7 @@ func isPipeRuleCell(s string) bool {
 
 // enterCodeFence converts a paragraph holding a fenced code header such as
 // "```go" or "```mermaid" into a code block when Enter is pressed at its end.
-func (e *Engine) enterCodeFence(leaf Leaf) bool {
+func (e *Engine) enterCodeFence(leaf Leaf, escaped []int) bool {
 	if e.Anchor != e.Caret || e.Caret != leaf.End || e.CurrentStyle().Code || e.CurrentStyle().Kbd {
 		return false
 	}
@@ -230,7 +237,7 @@ func (e *Engine) enterCodeFence(leaf Leaf) bool {
 		return false
 	}
 	rest := source[lead:]
-	if !strings.HasPrefix(rest, "```") {
+	if !strings.HasPrefix(rest, "```") || slices.ContainsFunc(escaped, func(i int) bool { return i >= lead && i < lead+3 }) {
 		return false
 	}
 	lang := strings.TrimSpace(rest[3:])

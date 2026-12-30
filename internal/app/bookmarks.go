@@ -109,7 +109,7 @@ func (bk *bookmarkFeature) marksOf(d *document) map[string]string {
 		blk := topBlock(d, b.Block)
 		if blk == nil && !mk.bound && b.Excerpt != "" {
 			for _, x := range d.ed.Doc.Blocks {
-				if _, taken := m[x.ID]; !taken && st.BookmarkIndex(b.Space, b.Path, x.ID) < 0 && editor.BlockExcerpt(x) == b.Excerpt {
+				if _, taken := m[x.ID]; !taken && st.BookmarkIndex(b.Space, b.Path, x.ID) < 0 && editor.MatchesBlockExcerpt(x, b.Excerpt) {
 					blk, b.Block, rebound = x, x.ID, true
 					break
 				}

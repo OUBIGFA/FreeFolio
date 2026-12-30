@@ -2,7 +2,7 @@
 
 Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), MIT,
 Copyright (c) 2025 opencode.
-Pinned revision: `60a91937b26045a0e92259927d321f72e201271a`.
+Pinned revision: `48847441809689c7e1362a3ac657a4d7a0034fa7`.
 
 OneBot uses native Go ports of OpenCode's actual file-edit algorithms and
 model-facing tool contracts. It does not require Node, Bun, a web view or the
@@ -28,6 +28,11 @@ Unicode for fallback context matching, and avoids unnecessary line alignment
 for uniform line endings. The Go port retains its mixed-ending safeguards.
 The models.dev v2 reasoning adapter reads declared support, effort, budget
 and toggle metadata alongside the earlier reasoning options.
+
+The current source also informs nearby line suggestions for a failed edit and
+input-window and spending-limit errors from `packages/ai/src/provider-error.ts`. Suggestions never
+authorize a replacement. The recorded fixtures remain the compatibility baseline.
+See `internal/fileedit/opencode_test.go` and `internal/agent/service_boundary_test.go`.
 
 ## Native host adaptations
 
@@ -70,4 +75,4 @@ MyGo controls; no React/Solid component or web runtime is included.
 
 ## Reasoning options
 
-OneBot and the whiteboard use a native Go adaptation of the provider variants in [packages/core/src/variant.ts](https://github.com/anomalyco/opencode/blob/60a91937b26045a0e92259927d321f72e201271a/packages/core/src/variant.ts). The adapter distinguishes effort levels, token budgets and on/off controls. Account and model metadata take precedence. The implementation and provider payload tests are in `internal/agent/reasoning*.go` and `internal/agent/node_parameters*.go`. The MIT license above applies to this source as well.
+OneBot and the whiteboard use a native Go adaptation of the provider variants in [packages/core/src/variant.ts](https://github.com/anomalyco/opencode/blob/48847441809689c7e1362a3ac657a4d7a0034fa7/packages/core/src/variant.ts). The adapter distinguishes effort levels, token budgets and on/off controls. Account and model metadata take precedence. The implementation and provider payload tests are in `internal/agent/reasoning*.go` and `internal/agent/node_parameters*.go`. The MIT license above applies to this source as well.

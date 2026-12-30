@@ -155,12 +155,8 @@ func (e *Editor) mermaidTextLayout(text string, size float32, bold bool, align i
 	return l
 }
 
-func (e *Editor) measureMermaid(text string, size float32, bold bool) (w, h float32) {
-	if text == "" {
-		return 0, size * 1.3
-	}
-	l := e.mermaidTextLayout(text, size, bold, 0, 0)
-	return l.Size()
+func (e *Editor) measureMermaid(text string, size float32, bold bool) (float32, float32) {
+	return MeasureMermaidLabel(text, size, bold)
 }
 
 func (e *Editor) diagram(id, lang, src string) mermaidShape {
@@ -525,10 +521,7 @@ func (e *Editor) paintMermaidDiagram(p *ui.Painter, diag mermaid.Diagram, ox, oy
 			pill := ui.Rect{X: lx - 4, Y: ly - 1, W: lb.W + 8, H: lb.H + 2}
 			p.Fill(pill, t.Background.Alpha(0.92), 4)
 		}
-		tl := e.mermaidTextLayout(lb.Text, lb.Size, lb.Bold, lb.Align, max(8, lb.W))
-		_, th := tl.Size()
-		drawY := ly + (lb.H-th)/2
-		p.TextLayout(tl, lx, drawY, fg)
+		PaintMermaidLabel(p, lb, ox, oy, fg, t.Danger)
 	}
 }
 

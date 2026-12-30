@@ -4,6 +4,7 @@ import (
 	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
@@ -15,7 +16,7 @@ const (
 	virtualizeTextThreshold = 120_000
 	maxCachedShapes         = 768
 	cacheTrimHysteresis     = 128
-	virtualOverscanMin      = 1200
+	virtualPaintSlack       = 40
 	maxMaterializePasses    = 64
 )
 
@@ -91,8 +92,7 @@ func (e *Editor) virtualWindow() (top, bottom float32) {
 	if vp <= 0 {
 		vp = 900
 	}
-	overscan := max(float32(virtualOverscanMin), vp)
-	return e.Scroll.Y - overscan, e.Scroll.Y + vp + overscan
+	return e.Scroll.Y - virtualPaintSlack, e.Scroll.Y + vp + virtualPaintSlack
 }
 
 func (e *Editor) nextCacheClock() uint64 {
@@ -498,7 +498,7 @@ func (e *Editor) tableSpanWidths(b *document.Block, pageW, bodyW float32, widths
 				}
 			}
 		}
-	} else if !cw.allEmpty {
+	} else if !cw.allEmpty && slices.ContainsFunc(cw.mathNeed, func(n float32) bool { return n > 0 }) {
 		sumNat := float32(0)
 		for _, v := range cw.nat {
 			sumNat += v
@@ -594,13 +594,13 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 						x:            colEdges[ci] + padX,
 						y:            rect.Y + padY,
 						size:         14 * z,
-						tableHeader:  ri == 0,
+						tableHeader:  ri == 0 && !b.NoHeader || ci == 0 && b.HeaderCol,
 					})
-					cells = append(cells, decoration{kind: "cell", rect: rect, table: table, header: ri == 0, right: ci+spanCols < cols, below: ri+spanRows < nrows, tone: cell.Background, id: cell.ID, ownerID: b.ID, rowIdx: ri, colIdx: ci})
+					cells = append(cells, decoration{kind: "cell", rect: rect, table: table, header: ri == 0 && !b.NoHeader || ci == 0 && b.HeaderCol, gridStyle: b.TableStyle, right: ci+spanCols < cols, below: ri+spanRows < nrows, tone: cell.Background, id: cell.ID, ownerID: b.ID, rowIdx: ri, colIdx: ci})
 				}
 			}
 			e.decorations = append(e.decorations, cells...)
-			e.decorations = append(e.decorations, decoration{kind: "table", rect: table, id: b.ID, ownerID: b.ID, cols: colEdges, rows: rowEdges})
+			e.decorations = append(e.decorations, decoration{kind: "table", hasHeaderRow: !b.NoHeader, gridStyle: b.TableStyle, rect: table, id: b.ID, ownerID: b.ID, cols: colEdges, rows: rowEdges})
 			cx := x
 			for col := 0; col < cols-1; col++ {
 				cx += widths[col]
@@ -620,8 +620,8 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 	heights := make([]float32, nrows)
 	rowTop := top
 	for ri, tr := range b.Children {
-		heights[ri] = minRow
-		*header = ri == 0
+		heights[ri] = max(minRow, tr.RowHeight*e.zoomFactor())
+		*header = ri == 0 && !b.NoHeader
 		*cellTop = rowTop
 		for ci, cell := range tr.Children {
 			if ci >= cols || covered[cell] {
@@ -631,6 +631,7 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 			spanCols, spanRows = min(spanCols, cols-ci), min(spanRows, nrows-ri)
 			cw := colEdges[ci+spanCols] - colEdges[ci]
 			index := len(e.rows)
+			*header = ri == 0 && !b.NoHeader || ci == 0 && b.HeaderCol
 			h := blockLayout(cell, colEdges[ci]+padX, 0, max(24, cw-2*padX)) + extra
 			if len(e.rows) <= index {
 				continue
@@ -671,14 +672,14 @@ func (e *Editor) layoutTable(b *document.Block, x, y, w float32, canDefer bool, 
 			r.y += max(0, rect.H-sp.h)
 		}
 		r.rect = rect
-		cells = append(cells, decoration{kind: "cell", rect: rect, header: sp.r == 0, right: sp.c+sp.cols < cols, below: sp.r+sp.rows < nrows, tone: sp.cell.Background, id: sp.cell.ID, ownerID: b.ID, rowIdx: sp.r, colIdx: sp.c})
+		cells = append(cells, decoration{kind: "cell", rect: rect, header: sp.r == 0 && !b.NoHeader || sp.c == 0 && b.HeaderCol, gridStyle: b.TableStyle, right: sp.c+sp.cols < cols, below: sp.r+sp.rows < nrows, tone: sp.cell.Background, id: sp.cell.ID, ownerID: b.ID, rowIdx: sp.r, colIdx: sp.c})
 	}
 	table := ui.Rect{X: x, Y: top, W: w, H: y - top}
 	for _, d := range cells {
 		d.table = table
 		e.decorations = append(e.decorations, d)
 	}
-	e.decorations = append(e.decorations, decoration{kind: "table", rect: table, id: b.ID, ownerID: b.ID, cols: colEdges, rows: rowEdges})
+	e.decorations = append(e.decorations, decoration{kind: "table", hasHeaderRow: !b.NoHeader, gridStyle: b.TableStyle, rect: table, id: b.ID, ownerID: b.ID, cols: colEdges, rows: rowEdges})
 	cx := x
 	for col := 0; col < cols-1; col++ {
 		cx += widths[col]
@@ -777,7 +778,8 @@ func (e *Editor) blockShapeKey(b *document.Block, font ui.Font, header bool) sha
 	if b.Kind == "code" {
 		lang = b.Language
 	}
-	return shapeStyle{font: font, align: b.Align, kind: b.Kind, language: lang, revealed: revealed, notes: e.noteKey(), checked: b.Checked, header: header, noWrap: e.isCodeNoWrap(b)}
+	return shapeStyle{typesetting: e.typesetting, font: font, align: b.Align, kind: b.Kind, language: lang, revealed: revealed, notes: e.noteKey(), checked: b.Checked, header: header, noWrap: e.isCodeNoWrap(b),
+		escapeLine: e.blockEscapeLine(b), escapeHint: e.escapeHint(b)}
 }
 
 func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme *ui.Theme) []ui.Span {
@@ -821,6 +823,11 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 			span.Color = pg.InlineText
 		}
 		if style.Link != "" {
+			if style.Web.Display().Card {
+				span.Background = theme.Accent.Alpha(.12)
+				span.Weight = 500
+				span.Radius = 5
+			}
 			span.Color, span.Underline, span.DecorationColor = theme.Accent, style.Underline, theme.Accent.Alpha(.35)
 		}
 		if c, ok := pg.TextColors[style.Color]; ok {
@@ -836,6 +843,14 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 				base = font.Size
 			}
 			span.Size = base * style.Size
+		}
+		if !style.Kbd && style.Background != "" {
+			if c, ok := pg.Highlights[style.Background]; ok {
+				span.Background = c
+			} else if c, ok := document.ParseInlineHex(style.Background); ok {
+				span.Background = chartColor(c)
+			}
+			span.Radius = 2
 		}
 		if c, ok := pg.Highlights[style.Highlight]; ok && !style.Kbd {
 			span.Background, span.Radius = c, 2
@@ -867,6 +882,9 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 func (e *Editor) shapeBlock(b *document.Block, key shapeStyle, shapeWidth float32, theme *ui.Theme) cachedShape {
 	font := key.font
 	spans := e.blockSpans(b, font, key.header, theme)
+	if key.escapeHint > 0 {
+		spans = e.tintEscape(spans, key.escapeHint)
+	}
 	align := ui.Start
 	switch b.Align {
 	case "center":
@@ -914,7 +932,7 @@ func (e *Editor) defaultBlockAlign(b *document.Block) string {
 		return "center"
 	}
 	if b.Kind == "cell" && e.Doc != nil {
-		if _, row, _, ok := e.Doc.CellAt(b.ID); ok && row == 0 {
+		if table, row, col, ok := e.Doc.CellAt(b.ID); ok && (row == 0 && !table.NoHeader || col == 0 && table.HeaderCol) {
 			return "center"
 		}
 	}
@@ -1094,6 +1112,46 @@ func (e *Editor) materializeViewport(o Options) {
 	}
 	winTop, winBottom := e.virtualWindow()
 	e.trimShapeCache(winTop, winBottom)
+	if e.Scroll.Y != e.lastShapeY && !o.Resizing && !e.resizePending && e.viewport > 0 {
+		e.warmParagraphs(e.Scroll.Y < e.lastShapeY, winTop, winBottom)
+	}
+	e.lastShapeY = e.Scroll.Y
+}
+
+// Native scrolling advances independently of editor input. Warm in the
+// observed direction without shifting the viewport or laying out whole tables.
+func (e *Editor) warmParagraphs(up bool, top, bottom float32) {
+	const ahead = 400
+	if up {
+		bottom = top
+		top -= ahead
+	} else {
+		top = bottom
+		bottom += ahead
+	}
+	started := time.Now()
+	indices := e.collectUnshapedRows(top, bottom, false)
+	if up {
+		slices.Reverse(indices)
+	}
+	warmed := 0
+	for _, idx := range indices {
+		if len(e.cache) >= maxCachedShapes+cacheTrimHysteresis || warmed >= 3 || warmed > 0 && time.Since(started) >= 750*time.Microsecond {
+			break
+		}
+		r := e.indexedRow(idx)
+		b := r.leaf.Block
+		if b == nil || b.Kind != "paragraph" || r.leaf.End-r.leaf.Start > 1024 {
+			continue
+		}
+		if _, exists := e.cache[b.ID]; exists || slices.ContainsFunc(b.Runs, document.Run.IsImage) {
+			continue
+		}
+		m := e.blockMetrics(b, r.rect.W, r.tableHeader)
+		key := e.blockShapeKey(b, m.font, r.tableHeader)
+		e.cache[b.ID] = e.shapeBlock(b, key, m.shapeWidth, &e.cacheTheme)
+		warmed++
+	}
 }
 
 // ensureVisibleShaped shapes any deferred rows inside [Scroll.Y-slack, Scroll.Y+viewport+slack]

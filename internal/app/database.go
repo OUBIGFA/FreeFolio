@@ -258,13 +258,20 @@ func (df *databaseFeature) liveDocsForSpace(sp *space.Space) []database.LiveDoc 
 		if !vault.IsMarkdown(res.rel) {
 			continue
 		}
-		if !res.dirty() && !(df.dbPeek.open && df.dbPeek.doc == res) && res != df.host.activeDocument() {
+		dirty := res.dirty()
+		if !dirty && !(df.dbPeek.open && df.dbPeek.doc == res) && res != df.host.activeDocument() {
 			continue
+		}
+		// A clean preview inherits the file's timestamp. Treating each
+		// refresh as an edit moves rows sorted by last modification.
+		var updated time.Time
+		if dirty {
+			updated = now
 		}
 		out = append(out, database.LiveDoc{
 			Path:      filepath.ToSlash(res.rel),
 			Text:      res.text(),
-			UpdatedAt: now,
+			UpdatedAt: updated,
 		})
 	}
 	return out
@@ -399,11 +406,13 @@ func (h *appRelationHost) ResolveDatabase(spaceRoot, targetDB string) (*database
 	return extStore.Database(), extStore.Records(), nil
 }
 
-func (h *appRelationHost) SyncExternalRelation(spaceRoot, targetDB, syncedPropID, sourceRef string, addTargets, removeTargets []string) ([]string, error) {
+func (h *appRelationHost) SyncExternalRelation(spaceRoot, targetDB, syncedPropID string, deltas ...database.RelationDelta) ([]string, error) {
 	if extStore, extDoc, _ := h.findOpenStore(targetDB); extStore != nil {
-		affected, err := extStore.ApplySymmetricRelationDelta(syncedPropID, sourceRef, addTargets, removeTargets)
+		affected, err := extStore.ApplySymmetricRelationDelta(syncedPropID, deltas...)
 		if err == nil && len(affected) > 0 {
-			h.app.databases.flushDatabaseEditsToDocs(h.sp, extDoc, extStore, affected)
+			if err := h.app.databases.flushDatabaseEditsToDocs(h.sp, extDoc, extStore, affected); err != nil {
+				return nil, err
+			}
 			h.app.databases.refreshOpenDatabasesExcept(h.sp.ID, h.src, extStore)
 		}
 		return affected, err
@@ -416,15 +425,22 @@ func (h *appRelationHost) SyncExternalRelation(spaceRoot, targetDB, syncedPropID
 	if err != nil {
 		return nil, err
 	}
-	affected, err := extStore.ApplySymmetricRelationDelta(syncedPropID, sourceRef, addTargets, removeTargets)
+	affected, err := extStore.ApplySymmetricRelationDelta(syncedPropID, deltas...)
 	if err == nil {
 		if len(affected) > 0 {
-			h.app.databases.flushDatabaseEditsToDocs(h.sp, nil, extStore, affected)
+			if err := h.app.databases.flushDatabaseEditsToDocs(h.sp, nil, extStore, affected); err != nil {
+				return nil, err
+			}
 		}
 		if !h.sp.IsExternal() {
 			if encoded, encErr := extStore.EncodeMarkdown(time.Now()); encErr == nil {
 				if disk, rErr := readFile(h.sp, targetRel); rErr == nil && disk != encoded {
-					_ = writeFile(h.sp, targetRel, encoded)
+					if err := extStore.CheckSourceText(disk); err != nil {
+						return nil, err
+					}
+					if err := writeFile(h.sp, targetRel, encoded); err != nil {
+						return nil, err
+					}
 				}
 			}
 		}
@@ -437,7 +453,9 @@ func (df *databaseFeature) syncDatabaseEditsToDocs(sp *space.Space, dbDoc *docum
 	if sp == nil || store == nil {
 		return
 	}
-	df.flushDatabaseEditsToDocs(sp, dbDoc, store, affectedPaths)
+	if err := df.flushDatabaseEditsToDocs(sp, dbDoc, store, affectedPaths); err != nil {
+		return
+	}
 	df.refreshOpenDatabases(sp.ID)
 	df.host.refreshSearch()
 }
@@ -559,57 +577,13 @@ func (df *databaseFeature) followDatabaseRecordMove(sp *space.Space, from, to st
 	df.invalidatePageDBCache(sp.ID)
 
 	if vault.IsDatabase(from) && vault.IsDatabase(to) {
-		oldDir := strings.TrimSuffix(from, vault.ExtDatabase)
-		newDir := strings.TrimSuffix(to, vault.ExtDatabase)
-		if oldDir != "" && newDir != "" && oldDir != newDir {
-			if fullOld, err := resolveFile(sp, oldDir); err == nil {
-				if info, serr := os.Stat(fullOld); serr == nil && info.IsDir() {
-					if fullNew, nerr := resolveFile(sp, newDir); nerr == nil {
-						if _, existErr := os.Stat(fullNew); errors.Is(existErr, fs.ErrNotExist) {
-							df.host.releasePDFHandles(sp, oldDir)
-							var movedDir string
-							var mvErr error
-							if parentDir(oldDir) == parentDir(newDir) {
-								movedDir, mvErr = vault.Rename(sp.Root, oldDir, path.Base(newDir))
-							} else {
-								movedDir, mvErr = vault.Move(sp.Root, oldDir, parentDir(newDir))
-							}
-							if mvErr == nil && movedDir != "" {
-								df.host.spaces().Renamed(sp.ID, oldDir, movedDir)
-								df.followOpenDocMove(sp, oldDir, movedDir)
-								df.host.followCopied(sp.ID, oldDir, sp.ID, movedDir)
-								df.host.saveState()
-							} else {
-								df.host.reopenResidentPDFs(sp, oldDir)
-							}
-						}
-					}
-				}
+		oldDir, newDir := vault.RecordsDir(from), vault.RecordsDir(to)
+		if p, err := resolveFile(sp, newDir); err == nil {
+			if info, err := os.Stat(p); err == nil && info.IsDir() {
+				df.host.spaces().Renamed(sp.ID, oldDir, newDir)
+				df.followOpenDocMove(sp, oldDir, newDir)
+				df.host.followCopied(sp.ID, oldDir, sp.ID, newDir)
 			}
-		}
-		for _, res := range df.host.residentDocuments() {
-			if res != nil && res.space == sp && res.isDatabase() && res.rel == to {
-				db := res.dbView.Store.Database()
-				oldTitle := vault.Title(from)
-				newTitle := vault.Title(to)
-				if db != nil && db.Title == oldTitle && newTitle != "" && newTitle != db.Title {
-					_ = res.dbView.Store.SetTitle(newTitle)
-				}
-				spaceRoot, dbRel := databaseSpaceRoot(sp, to)
-				fresh := database.NewStore(spaceRoot, dbRel, res.dbView.Store.Database())
-				_, _ = fresh.Refresh(df.liveDocsForSpace(sp))
-				res.dbView.Store = fresh
-				res.dbDirtySnapshot = true
-			}
-		}
-		return
-	}
-
-	for _, res := range df.host.residentDocuments() {
-		if res != nil && res.space == sp && res.loadErr == nil && res.isDatabase() {
-			res.dbView.Store.RenameRecordPath(from, to)
-			_, _ = res.dbView.Store.Refresh(df.liveDocsForSpace(sp))
-			res.dbDirtySnapshot = true
 		}
 	}
 	if df.dbPeek.open && df.dbPeek.dbDoc != nil && df.dbPeek.dbDoc.space == sp && df.dbPeek.doc != nil && under(df.dbPeek.doc.rel, from) {

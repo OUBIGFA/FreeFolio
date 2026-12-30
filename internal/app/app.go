@@ -27,7 +27,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
-	"github.com/OUBIGFA/FreeFolio/internal/history"
+
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/search"
@@ -1795,7 +1795,7 @@ func (a *App) followTitle() {
 		if i > 1 {
 			want = fmt.Sprintf("%s %d", title, i)
 		}
-		sources := a.links.renameSources(sp, d.rel)
+
 		to, err := renameFile(sp, d.rel, want)
 		if errors.Is(err, vault.ErrExists) {
 			continue
@@ -1811,9 +1811,7 @@ func (a *App) followTitle() {
 		d.named, d.namedFor = vault.Title(to), title
 		if to != from {
 			a.moved(sp, from, to)
-			if !isUntitled(name) {
-				a.links.relink(name, vault.Title(to), sources)
-			}
+
 		}
 		if d.source {
 			d.sourceFocusPending = true
@@ -1912,7 +1910,7 @@ func (a *App) finishRename(openDuplicate bool) {
 		rel = renaming.rel
 		final = rel
 	}
-	sources := a.links.renameSources(sp, rel)
+
 	a.releasePDFHandles(sp, rel)
 	var to string
 	var err error
@@ -1929,9 +1927,6 @@ func (a *App) finishRename(openDuplicate bool) {
 	final = to
 	if to != rel {
 		a.moved(sp, rel, to)
-		if vault.IsDocument(rel) {
-			a.links.relink(vault.Title(rel), vault.Title(to), sources)
-		}
 	} else {
 		a.reopenResidentPDFs(sp, rel)
 	}
@@ -1993,7 +1988,7 @@ func (a *App) moved(sp *space.Space, from, to string) {
 		a.files.marks.Renamed(sp.ID, from, to)
 		return
 	}
-	_ = history.Move(sp.Root, from, to)
+	a.links.followMove(sp, from, to)
 	a.state.Renamed(sp.ID, from, to)
 	a.stickies.moved(sp.ID, from, to)
 	if a.dragGrab.active && a.dragGrab.space == sp.ID && a.dragGrab.rel == from {

@@ -6,6 +6,7 @@ import (
 )
 
 // testStyle colors shapes, paths and labels by role, as the editor does.
+func styleForTest(p Palette) Style { s := testStyle(); s.Palette = p; return s }
 func testStyle() Style {
 	return Style{
 		Paper: "#ffffff",
@@ -32,7 +33,9 @@ func TestExportSVGDrawsFlowchart(t *testing.T) {
 		`viewBox="0 0 `,
 		`role="img"`,
 		`aria-label="Diagram"`,
-		`font-family="` + FontFamily + `,`,
+		// Segoe UI leads because it is what FontFamily measures with on Windows,
+		// where browsers may resolve system-ui to a wider localized font.
+		`font-family="'Segoe UI', ` + FontFamily + `,`,
 		`<rect x="0" y="0" width="`,
 		`fill="#ffffff"/>`,
 		`>开始</text>`,

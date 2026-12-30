@@ -202,6 +202,38 @@ func TestBookmarkMarkdownFindsBlockByExcerpt(t *testing.T) {
 	}
 }
 
+func TestBookmarkEmbedSummariesAndLegacyReopen(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"![[卡片/方法.md]]", "卡片 · 方法"},
+		{"![[笔记/计划.md#本周]]", "计划 · 本周"},
+		{"![[草稿/路线.excalidraw.svg]]", "白板 · 路线"},
+		{"![[草稿/路线.excalidraw]]", "白板 · 路线"},
+		{editor.FormatDatabaseEmbed(editor.DatabaseEmbedSpec{Target: "计划/工作.db.md"}, "snapshot"), "内嵌数据库 · 工作"},
+		{"![](docs/manual.pdf#page=2)", "PDF · manual.pdf"},
+		{"![](images/cover.png)", "图片 · cover.png"},
+	} {
+		b := editor.ImportMarkdown(tc.src + "\n").Blocks[0]
+		if got := editor.BlockExcerpt(b); got != tc.want {
+			t.Errorf("excerpt of %s (%s) = %q, want %q", tc.src, b.Kind, got, tc.want)
+		}
+	}
+	a, tt := newTestApp(t)
+	tt.Frame()
+	const file = "Reading.md"
+	if err := vault.Write(root(a), file, "# Reading\n\n![[笔记/计划.md#本周]]\n"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.state.AddBookmark(space.Bookmark{Space: a.state.ActiveSpace().ID, Path: file, Block: "old-id",
+		Excerpt: "图片 · 计划.md#本周", Label: "周会"})
+	a.open(file)
+	tt.Frame()
+	b := a.doc.ed.Doc.Blocks[1]
+	if got := a.bookmarks.marksOf(a.doc)[b.ID]; got != "周会" || a.doc.dirty() {
+		t.Fatalf("legacy bookmark after reopening: %q, dirty=%v", got, a.doc.dirty())
+	}
+}
+
 func TestBookmarkRenameInOutline(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(2000, 760) // room for the outline beside the page

@@ -834,3 +834,567 @@ func TestCloneSchemaAndSchemaSnapshotOmitInlineRows(t *testing.T) {
 		t.Fatalf("expected Store.Database() to still include InlineRows, got %d", len(fresh.InlineRows))
 	}
 }
+
+func TestStoreFollowFolderOfRecords(t *testing.T) {
+	db := NewDefault("Tasks", SourceConfig{Type: SourceFolder, Recursive: true})
+	db.Properties = append(db.Properties, Property{ID: "p_rel", Key: "rel", Name: "Rel", Type: PropRelation})
+	db.Views[0].ManualOrder = []string{"Tasks/sub/B.md", "Tasks/A.md", "Tasks 2/C.md"}
+
+	st := NewStore("", "Tasks.db.md", db)
+	recA := &Record{ID: "Tasks/A.md", Path: "Tasks/A.md", Title: "A", Props: map[string]Value{"p_rel": ListValue("Tasks/sub/B.md", "Tasks", "Tasks 2/C.md")}}
+	recB := &Record{ID: "Tasks/sub/B.md", Path: "Tasks/sub/B.md", Title: "B", Props: map[string]Value{}}
+	recC := &Record{ID: "Tasks 2/C.md", Path: "Tasks 2/C.md", Title: "C", Props: map[string]Value{}}
+	st.records = []*Record{recA, recB, recC}
+	st.byID = map[string]*Record{recA.ID: recA, recB.ID: recB, recC.ID: recC}
+	st.byPath = map[string]*Record{recA.Path: recA, recB.Path: recB, recC.Path: recC}
+
+	st.Follow("", Moved{Moves: vault.Moves{{From: "Tasks", To: "Plan"}}})
+	for from, to := range map[string]string{"Tasks/A.md": "Plan/A.md", "Tasks/sub/B.md": "Plan/sub/B.md", "Tasks 2/C.md": "Tasks 2/C.md"} {
+		if st.Record(to) == nil || st.RecordByPath(to) == nil || from != to && (st.Record(from) != nil || st.RecordByPath(from) != nil) {
+			t.Errorf("%s is not at %s", from, to)
+		}
+	}
+	if got := st.Database().Views[0].ManualOrder; !slices.Equal(got, []string{"Plan/sub/B.md", "Plan/A.md", "Tasks 2/C.md"}) {
+		t.Errorf("ManualOrder = %v", got)
+	}
+	// The name of a record that is the folder's too stays.
+	if got := recA.Props["p_rel"].List; !slices.Equal(got, []string{"Plan/sub/B.md", "Tasks", "Tasks 2/C.md"}) {
+		t.Errorf("relation links = %v", got)
+	}
+}
+
+func TestRefreshSnapshotKeepsLineEndings(t *testing.T) {
+	db := NewDefault("Tasks", SourceConfig{Type: SourceInline})
+	db.InlineRows = []*Record{{ID: "1", Title: "Report"}}
+	want := encoded(t, db)
+	for _, le := range []string{"\n", "\r\n"} {
+		old := strings.Replace(strings.ReplaceAll(want, "\n", le), "| Report |", "| Old |", 1)
+		got, err := RefreshSnapshot(t.TempDir(), "Tasks.db.md", old, time.Now())
+		if err != nil || got == old || got != strings.ReplaceAll(want, "\n", le) {
+			t.Errorf("with %q: %v\n%q", le, err, got)
+		}
+	}
+}
+
+func TestUnsortedQueryPreservesInsertionOrderOnCreateAndRename(t *testing.T) {
+	now := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+
+	t.Run("inline database", func(t *testing.T) {
+		db := NewDefault("InlineOrder", SourceConfig{Type: SourceInline})
+		db.InlineRows = []*Record{
+			{ID: "r1", Title: "上线前检查", Props: map[string]Value{}},
+			{ID: "r2", Title: "功能优化", Props: map[string]Value{}},
+			{ID: "r3", Title: "需求评审", Props: map[string]Value{}},
+		}
+		st := NewStore("", "inline.db.md", db)
+		viewID := db.ActiveView
+
+		u1, err := st.CreateRecord("未命名记录", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u2, err := st.CreateRecord("未命名记录", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := st.Query(viewID, QueryOptions{Now: now})
+		want := []string{"r1", "r2", "r3", u1.ID, u2.ID}
+		if got := rowIDs(res.Rows); !slices.Equal(got, want) {
+			t.Fatalf("unsorted inline create order = %v, want %v", got, want)
+		}
+
+		// Renaming u1 must not cause it to jump to a different position.
+		if _, err := st.SetCell(u1.ID, "prop_title", TextValue("AAA 置顶字符")); err != nil {
+			t.Fatal(err)
+		}
+		res = st.Query(viewID, QueryOptions{Now: now})
+		if got := rowIDs(res.Rows); !slices.Equal(got, want) {
+			t.Fatalf("order jumped after rename = %v, want %v", got, want)
+		}
+
+		// With an explicit ManualOrder set, newly created rows append after ManualOrder in creation order.
+		if err := st.SetManualOrder(viewID, []string{"r3", "r1", "r2"}); err != nil {
+			t.Fatal(err)
+		}
+		u3, err := st.CreateRecord("未命名记录", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res = st.Query(viewID, QueryOptions{Now: now})
+		wantManual := []string{"r3", "r1", "r2", u1.ID, u2.ID, u3.ID}
+		if got := rowIDs(res.Rows); !slices.Equal(got, wantManual) {
+			t.Fatalf("order with manualOrder + new records = %v, want %v", got, wantManual)
+		}
+
+		// Explicit sort rules continue to sort alphabetically.
+		sorted := st.Query(viewID, QueryOptions{
+			Now:        now,
+			AdHocSorts: []SortRule{{PropertyID: "prop_title", Desc: false}},
+		})
+		if sorted.Rows[0].ID != u1.ID {
+			t.Fatalf("expected explicit title asc sort to place AAA first, got %q (%q)", sorted.Rows[0].ID, sorted.Rows[0].Title)
+		}
+	})
+
+	t.Run("folder database persists bottom order across refresh and reopen", func(t *testing.T) {
+		root := t.TempDir()
+		db := NewDefault("FolderOrder", SourceConfig{Type: SourceFolder})
+		raw, err := EncodeDatabaseMarkdown(db, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := vault.Write(root, "FolderOrder.db.md", raw); err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range []struct{ file, title string }{
+			{"a.md", "需求评审"},
+			{"b.md", "上线前检查"},
+			{"c.md", "功能优化"},
+		} {
+			if err := vault.Write(root, filepath.ToSlash(filepath.Join("FolderOrder", item.file)), "# "+item.title+"\n"); err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		st, err := Open(root, "FolderOrder.db.md", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		viewID := st.SchemaSnapshot().ActiveView
+		baseIDs := rowIDs(st.Query(viewID, QueryOptions{Now: now}).Rows)
+		if len(baseIDs) != 3 {
+			t.Fatalf("expected 3 baseline rows, got %v", baseIDs)
+		}
+
+		u1, err := st.CreateRecord("未命名记录", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		u2, err := st.CreateRecord("未命名记录", nil, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := append(slices.Clone(baseIDs), u1.ID, u2.ID)
+		if got := rowIDs(st.Query(viewID, QueryOptions{Now: now}).Rows); !slices.Equal(got, want) {
+			t.Fatalf("folder create order = %v, want %v", got, want)
+		}
+
+		// Rename u1 title, flush, persist schema, Refresh, and reopen from disk.
+		if _, err := st.SetCell(u1.ID, "prop_title", TextValue("AAA 接口压测")); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.FlushRecord(u1.ID); err != nil {
+			t.Fatal(err)
+		}
+		encoded, err := EncodeDatabaseMarkdown(st.Database(), st.Query(viewID, QueryOptions{Now: now}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := vault.Write(root, "FolderOrder.db.md", encoded); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.Refresh(nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := rowIDs(st.Query(viewID, QueryOptions{Now: now}).Rows); !slices.Equal(got, want) {
+			t.Fatalf("order after Refresh = %v, want %v", got, want)
+		}
+
+		reopened, err := Open(root, "FolderOrder.db.md", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := rowIDs(reopened.Query(viewID, QueryOptions{Now: now}).Rows); !slices.Equal(got, want) {
+			t.Fatalf("order after Reopen = %v, want %v", got, want)
+		}
+
+		// Deleting u1 prunes it cleanly from ManualOrder.
+		if _, err := reopened.DeleteRecord(u1.ID); err != nil {
+			t.Fatal(err)
+		}
+		wantAfterDel := append(slices.Clone(baseIDs), u2.ID)
+		if got := rowIDs(reopened.Query(viewID, QueryOptions{Now: now}).Rows); !slices.Equal(got, wantAfterDel) {
+			t.Fatalf("order after DeleteRecord = %v, want %v", got, wantAfterDel)
+		}
+	})
+}
+
+func TestStoreFollowRecord(t *testing.T) {
+	db := NewDefault("Tasks", SourceConfig{Type: SourceFolder})
+	db.Properties = append(db.Properties, Property{ID: "p_rel", Key: "rel", Name: "Rel", Type: PropRelation})
+	db.Views[0].ManualOrder = []string{"Tasks/A.md", "Tasks/B.md"}
+
+	st := NewStore("", "Tasks.db.md", db)
+	recA := &Record{ID: "Tasks/A.md", Path: "Tasks/A.md", Title: "A", Props: map[string]Value{}}
+	recB := &Record{ID: "Tasks/B.md", Path: "Tasks/B.md", Title: "B", Props: map[string]Value{"p_rel": ListValue("Tasks/A.md", "A")}}
+	st.records = []*Record{recA, recB}
+	st.byID = map[string]*Record{recA.ID: recA, recB.ID: recB}
+	st.byPath = map[string]*Record{recA.Path: recA, recB.Path: recB}
+
+	st.Follow("", Moved{Moves: vault.Moves{{From: "Tasks/A.md", To: "Tasks/Alpha.md"}}})
+	if st.Record("Tasks/Alpha.md") == nil || st.Record("Tasks/A.md") != nil {
+		t.Fatal("record ID/path map not updated")
+	}
+	if !slices.Equal(st.Database().Views[0].ManualOrder, []string{"Tasks/Alpha.md", "Tasks/B.md"}) {
+		t.Fatalf("ManualOrder = %v", st.Database().Views[0].ManualOrder)
+	}
+	if got := recB.Props["p_rel"].List; !slices.Equal(got, []string{"Tasks/Alpha.md", "Alpha"}) {
+		t.Fatalf("relation links = %v, want [Tasks/Alpha.md Alpha]", got)
+	}
+}
+
+func TestTwoWayRelationKeepsTheOtherFile(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, text string) {
+		t.Helper()
+		if err := vault.Write(root, rel, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tasks := NewDefault("Tasks", SourceConfig{Type: SourceFolder})
+	plain, err := EncodeDatabaseMarkdown(tasks, &QueryResult{Rows: []*Record{{Title: "Alpha", Path: "Tasks/alpha.md"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const yaml, note = "---\naliases: [Work]\n---\n\n", "\n## Mine\n\nWritten by hand.\n"
+	write("Tasks.db.md", yaml+plain+note)
+	write("Tasks/alpha.md", "# Alpha\n")
+	plan := NewDefault("Plan", SourceConfig{Type: SourceFolder})
+	plan.Properties = append(plan.Properties, Property{ID: "p_tasks", Key: "tasks", Name: "Tasks", Type: PropRelation, Relation: &RelationConfig{TargetDB: "Tasks.db.md"}})
+	st := NewStore(root, "Plan.db.md", plan)
+
+	setup := func() Property {
+		t.Helper()
+		back, err := st.SetupTwoWayRelation("p_tasks", "Tasks.db.md", "Plans")
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, err := vault.Read(root, "Tasks.db.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(text, yaml+"# Tasks\n") || !strings.HasSuffix(text, note) || !strings.Contains(SnapshotMarkdown(text), "[Alpha](Tasks/alpha.md)") {
+			t.Fatalf("the file is\n%s", text)
+		}
+		db, err := DecodeDatabaseMarkdown(text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		prop, at := db.PropertyByID(back)
+		if at < 0 || prop.Relation == nil || prop.Relation.TargetDB != "Plan.db.md" || prop.Relation.SyncedPropID != "p_tasks" {
+			t.Fatalf("the column for the way back is %+v", prop)
+		}
+		return *prop
+	}
+	prop := setup()
+
+	prop.Relation.LimitOne = true
+	other, err := Open(root, "Tasks.db.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := other.UpdateProperty(prop); err != nil {
+		t.Fatal(err)
+	}
+	text, err := other.EncodeMarkdown(time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("Tasks.db.md", text)
+	if got := setup(); got.ID != prop.ID || !got.Relation.LimitOne {
+		t.Errorf("the column is %+v %+v now", got, got.Relation)
+	}
+}
+
+func TestNullRowsAreNoRows(t *testing.T) {
+	db := NewDefault("Tasks", SourceConfig{Type: SourceInline})
+	db.InlineRows = []*Record{nil, {ID: "r1", Title: "One"}, nil, {ID: "r2", Title: "Two"}, nil}
+	text, err := EncodeDatabaseMarkdown(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(text, "null") != 3 {
+		t.Fatalf("the file has no null rows:\n%s", text)
+	}
+	for name, do := range map[string]func(t *testing.T, st *Store) error{
+		"set": func(t *testing.T, st *Store) error {
+			_, err := st.SetCell("r2", "prop_title", TextValue("Three"))
+			return err
+		},
+		"create": func(t *testing.T, st *Store) error {
+			_, err := st.CreateRecord("Three", nil, "")
+			return err
+		},
+		"delete": func(t *testing.T, st *Store) error {
+			_, err := st.DeleteRecord("r1")
+			return err
+		},
+		"follow": func(t *testing.T, st *Store) error {
+			st.db.Follow("Tasks.db.md", tasksToPlan)
+			return nil
+		},
+		"delete a column": func(t *testing.T, st *Store) error {
+			_, err := st.DeleteProperty("prop_status")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, err := OpenText(t.TempDir(), "Tasks.db.md", text, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			check := func() {
+				t.Helper()
+				rows := len(st.Records())
+				if res := st.Query(db.ActiveView, QueryOptions{Search: "T"}); slices.Contains(res.Rows, nil) {
+					t.Error("a view has an empty row")
+				}
+				if now := st.Database(); slices.Contains(now.InlineRows, nil) || len(now.InlineRows) != rows || slices.Contains(st.Records(), nil) {
+					t.Errorf("%d records, and in the file %v", rows, now.InlineRows)
+				}
+				if text, err := st.EncodeMarkdown(time.Now()); err != nil || strings.Contains(text, "null") {
+					t.Errorf("encoded: %v\n%s", err, text)
+				}
+			}
+			check()
+			if err := do(t, st); err != nil {
+				t.Fatal(err)
+			}
+			check()
+			for st.History().CanUndo() {
+				st.Undo()
+				check()
+			}
+			for st.History().CanRedo() {
+				st.Redo()
+				check()
+			}
+		})
+	}
+}
+
+func TestForkIsApart(t *testing.T) {
+	for _, source := range []SourceType{SourceInline, SourceFolder} {
+		t.Run(string(source), func(t *testing.T) {
+			root := t.TempDir()
+			st := NewStore(root, "任务.db.md", NewDefault("任务", SourceConfig{Type: source}))
+			for _, name := range []string{"甲", "乙"} {
+				if _, err := st.CreateRecord(name, map[string]Value{"prop_status": TextValue("未开始")}, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			titles := func(s *Store) (out []string) {
+				for _, r := range s.Query("", QueryOptions{}).Rows {
+					out = append(out, r.Title+" "+r.Props["prop_status"].Text)
+				}
+				return out
+			}
+			was, rev := titles(st), st.Revision()
+
+			fork := st.Fork()
+			if got := titles(fork); len(got) != 2 || !slices.Equal(got, was) {
+				t.Fatalf("the fork has %q, not %q", got, was)
+			}
+			view := fork.Database().Views[0]
+			view.Sorts = []SortRule{{PropertyID: "prop_title", Desc: was[0] < was[1]}}
+			if err := fork.UpdateView(view); err != nil {
+				t.Fatal(err)
+			}
+			first := fork.Records()[0].ID
+			if _, err := fork.SetCell(first, "prop_status", TextValue("已完成")); err != nil {
+				t.Fatal(err)
+			}
+			if got := titles(fork); slices.Equal(got, was) {
+				t.Fatal("nothing changed in the fork")
+			}
+			if got := titles(st); !slices.Equal(got, was) || st.Revision() != rev || len(st.Database().Views[0].Sorts) != 0 {
+				t.Fatalf("the store changed with its fork: %q", got)
+			}
+			if fork.Record(first) == st.Record(first) {
+				t.Fatal("both have the same record")
+			}
+		})
+	}
+}
+
+func TestKeysOfNewColumns(t *testing.T) {
+	root := t.TempDir()
+	st := NewStore(root, "Tasks.db.md", NewDefault("Tasks", SourceConfig{Type: SourceFolder}))
+	add := func(name string, typ PropertyType) Property {
+		t.Helper()
+		p := Property{ID: "p_" + name, Key: UniquePropertyKey(st.Database(), name), Name: name, Type: typ}
+		if _, dup := st.Database().propertyNamed(p.Key); dup >= 0 {
+			t.Fatalf("the key %q of %s is taken", p.Key, name)
+		}
+		if typ == PropDate {
+			p.Date = &DateConfig{EndKey: p.Key + "_end"}
+		}
+		if err := st.AddProperty(p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	for _, c := range []struct {
+		name, key string
+		typ       PropertyType
+		value     Value
+	}{
+		{"负责人", "负责人", PropText, TextValue("张三")},
+		{"截止日期", "截止日期", PropDate, DateRangeValue("2026-12-01", "2026-12-05", false)},
+		{"Q4 预算（元）", "q4_预算元", PropNumber, NumberValue(3)},
+		{"Größe", "größe", PropMultiSelect, ListValue("a", "b")},
+		{"Due Date", "due_date", PropText, TextValue("later")},
+		{"date", "date_2", PropText, TextValue("again")},
+	} {
+		if p := add(c.name, c.typ); p.Key != c.key {
+			t.Fatalf("the key of %s is %q", c.name, p.Key)
+		}
+		rec, err := st.CreateRecord(c.name, map[string]Value{"p_" + c.name: c.value}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if text, err := vault.Read(root, rec.Path); err != nil || !strings.Contains(text, c.key+":") {
+			t.Fatalf("the record has %q, %v", text, err)
+		}
+		again := NewStore(root, "Tasks.db.md", st.Database())
+		if _, err := again.Refresh(nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := again.RecordByPath(rec.Path).Props["p_"+c.name]; !got.Equal(c.value) {
+			t.Fatalf("%s is read as %+v", c.name, got)
+		}
+	}
+	if a, b := add("🎯", PropText), add("🚀", PropText); a.Key == "" || strings.TrimSuffix(b.Key, "_2") == a.Key {
+		t.Fatalf("the keys of names without letters are %q and %q", a.Key, b.Key)
+	}
+}
+
+func TestFileBackedCreateAndDeleteRecordBlockUndo(t *testing.T) {
+	root := t.TempDir()
+	db := NewDefault("旅行计划", SourceConfig{Type: SourceFolder})
+	rawDB, err := EncodeDatabaseMarkdown(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root, "旅行计划.db.md", rawDB); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root, "旅行计划/酒店.md", "---\nstatus: 未开始\ndate: 2026-12-20\n---\n\n# 酒店\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := vault.Write(root, "旅行计划/机票.md", "---\nstatus: 未开始\ndate: 2026-12-21\n---\n\n# 机票\n"); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := Open(root, "旅行计划.db.md", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Edit a record's date range (like stretching a Gantt bar).
+	if _, err := st.SetCell("旅行计划/酒店.md", "prop_date", DateRangeValue("2026-12-20", "2026-12-25", false)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Create a new file-backed record.
+	created, err := st.CreateRecord("新记录", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Undo must NOT skip CreateRecord and revert the earlier date edit.
+	if paths, ok := st.Undo(); ok || len(paths) > 0 {
+		t.Fatalf("Undo after file-backed CreateRecord unexpectedly succeeded (ok=%v paths=%v)", ok, paths)
+	}
+	if msg := st.UndoBlockedMessage(); !strings.Contains(msg, "新建记录") {
+		t.Fatalf("expected create-record undo barrier message, got %q", msg)
+	}
+	if got := st.Record("旅行计划/酒店.md").Props["prop_date"].Date.End; got != "2026-12-25" {
+		t.Fatalf("earlier date edit was silently reverted: end=%q, want 2026-12-25", got)
+	}
+	// A second Undo must still stay blocked.
+	if paths, ok := st.Undo(); ok || len(paths) > 0 {
+		t.Fatalf("second Undo past CreateRecord barrier unexpectedly succeeded (ok=%v paths=%v)", ok, paths)
+	}
+
+	// 4. Subsequent edits after CreateRecord can still be undone and redone up to the barrier.
+	if _, err := st.SetCell(created.ID, "prop_status", TextValue("进行中")); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.Undo(); !ok {
+		t.Fatal("expected Undo to revert edit made after CreateRecord")
+	}
+	if got := st.Record(created.ID).Props["prop_status"].Text; got != "" {
+		t.Fatalf("post-create edit not reverted: status=%q", got)
+	}
+	if _, ok := st.Redo(); !ok {
+		t.Fatal("expected Redo to restore edit made after CreateRecord")
+	}
+	if got := st.Record(created.ID).Props["prop_status"].Text; got != "进行中" {
+		t.Fatalf("post-create edit not redone: status=%q", got)
+	}
+	if _, ok := st.Undo(); !ok {
+		t.Fatal("expected Undo to revert redone edit")
+	}
+	if _, ok := st.Undo(); ok {
+		t.Fatal("Undo must stop again at CreateRecord barrier")
+	}
+
+	// 5. Edit another record, then DeleteRecord: Undo must NOT revert the earlier edit.
+	if _, err := st.SetCell("旅行计划/酒店.md", "prop_status", TextValue("已完成")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DeleteRecord("旅行计划/机票.md"); err != nil {
+		t.Fatal(err)
+	}
+	if paths, ok := st.Undo(); ok || len(paths) > 0 {
+		t.Fatalf("Undo after file-backed DeleteRecord unexpectedly succeeded (ok=%v paths=%v)", ok, paths)
+	}
+	if msg := st.UndoBlockedMessage(); !strings.Contains(msg, "最近删除") {
+		t.Fatalf("expected delete-record undo barrier message, got %q", msg)
+	}
+	if got := st.Record("旅行计划/酒店.md").Props["prop_status"].Text; got != "已完成" {
+		t.Fatalf("earlier status edit was silently reverted after DeleteRecord: status=%q, want 已完成", got)
+	}
+
+	// 6. Consecutive barriers coalesce instead of multiplying entries.
+	lenBefore := st.History().Len()
+	if _, err := st.DeleteRecord(created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.History().Len(); got != lenBefore {
+		t.Fatalf("consecutive delete barriers did not coalesce: len %d -> %d", lenBefore, got)
+	}
+}
+
+func TestColumnWithTheOldNameOfAnother(t *testing.T) {
+	db := NewDefault("Tasks", SourceConfig{Type: SourceInline})
+	db.Properties = append(db.Properties,
+		Property{ID: "p_old", Key: "负责人", Name: "经办人", Type: PropText},
+		Property{ID: "p_new", Key: "负责人_2", Name: "负责人", Type: PropText})
+	st := NewStore(t.TempDir(), "Tasks.db.md", db)
+	rec, err := st.CreateRecord("One", map[string]Value{"p_old": TextValue("old"), "p_new": TextValue("new")}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for expr, want := range map[string]string{`prop("负责人")`: "new", `prop("经办人")`: "old", `prop("负责人_2")`: "new", `prop("p_old")`: "old"} {
+		if got := EvaluateFormula(st, rec, expr, time.Now()); got.PlainString() != want {
+			t.Errorf("%s is %q, want %q", expr, got.PlainString(), want)
+		}
+	}
+	if _, err := ImportCSVIntoStore(st, strings.NewReader("名称,负责人\nTwo,Ann\n")); err != nil {
+		t.Fatal(err)
+	}
+	if recs := st.Records(); recs[len(recs)-1].Props["p_new"].Text != "Ann" {
+		t.Errorf("the imported row has %+v", recs[len(recs)-1].Props)
+	}
+}
+
+func encoded(t *testing.T, db *Database) string {
+	t.Helper()
+	text, err := EncodeDatabaseMarkdown(db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text
+}

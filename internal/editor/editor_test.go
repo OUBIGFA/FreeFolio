@@ -956,7 +956,7 @@ func TestTextColorsAndExport(t *testing.T) {
 	red, blue := "red", "light-blue"
 	e.Engine.SetTextColor(&red, &blue)
 	r := e.Doc.Blocks[0].Runs[1]
-	if r.Text != "world" || r.Style.Color != "red" || r.Style.Highlight != "light-blue" {
+	if r.Text != "world" || r.Style.Color != "red" || r.Style.Background != "light-blue" {
 		t.Fatal("colors", e.Doc.Blocks[0].Runs)
 	}
 	// Colors preserve rich styles in Markdown without splitting outer marks.
@@ -969,13 +969,13 @@ func TestTextColorsAndExport(t *testing.T) {
 	round := ImportMarkdown(md)
 	if len(round.Blocks[0].Runs) != 2 || !round.Blocks[0].Runs[0].Style.Bold ||
 		!round.Blocks[0].Runs[1].Style.Bold || round.Blocks[0].Runs[1].Style.Color != "red" ||
-		round.Blocks[0].Runs[1].Style.Highlight != "light-blue" {
+		round.Blocks[0].Runs[1].Style.Background != "light-blue" {
 		t.Fatalf("roundtrip %+v", round.Blocks[0].Runs)
 	}
 	none := ""
 	e.Engine.SetTextColor(&none, &none)
 	for _, r := range e.Doc.Blocks[0].Runs {
-		if r.Style.Color != "" || r.Style.Highlight != "" {
+		if r.Style.Color != "" || r.Style.Background != "" {
 			t.Fatal("reset", r.Style)
 		}
 	}

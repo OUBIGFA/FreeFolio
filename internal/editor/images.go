@@ -606,6 +606,7 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 			}
 			local := f.resource.Local
 			status.ContextMenu(func(m *ui.Menu) {
+				menuAction(m, i18n.T("图片路径"), func() { e.editPicture(id, src, false, o) })
 				if !e.ReadOnly && o.ReplaceImage != nil {
 					menuAction(m, i18n.T("重新选择图片"), func() { o.ReplaceImage(id, src) })
 				}
@@ -702,6 +703,10 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 		}
 		picture.ContextMenu(func(m *ui.Menu) {
 			menuAction(m, i18n.T("放大查看"), open)
+			menuAction(m, i18n.T("图片路径"), func() { e.editPicture(id, src, false, o) })
+			if !e.ReadOnly && o.ReadPicture != nil && o.SavePicture != nil && f.resource.Local && len(f.resource.Frames) == 0 {
+				menuAction(m, i18n.T("标注图片"), func() { e.editPicture(id, src, true, o) })
+			}
 			if !e.ReadOnly {
 				e.imageRowMenu(m, id)
 				menuAction(m, i18n.T("编辑图片说明"), func() {
@@ -723,6 +728,13 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 		// The zoom button, as the handles, waits for the user to choose the
 		// picture: a click, or the keyboard's focus on it.
 		if (e.imageChosenAt(id) || picture.FocusVisible()) && r.W >= 100 && r.H >= 56 {
+			if r.W >= 156 {
+				srcBtn := e.imageButton(c.Key(key+":path"), "</>", ui.Rect{X: r.X + r.W - 132, Y: r.Y + 8, W: 42, H: 28})
+				srcBtn.Label(i18n.T("图片路径")).Tooltip(i18n.T("图片路径")).Background(e.page.Popover)
+				if srcBtn.Clicked() {
+					e.editPicture(id, src, false, o)
+				}
+			}
 			button := e.imageButton(c.Key(key+":zoom"), i18n.T("放大查看"), ui.Rect{X: r.X + r.W - 82, Y: r.Y + 8, W: 74, H: 28})
 			button.Background(e.page.Popover)
 			if button.Clicked() {

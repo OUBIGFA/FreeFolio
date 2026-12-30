@@ -342,22 +342,15 @@ func mermaidSVG(src string, theme HTMLTheme) (string, bool) {
 		return "", false
 	}
 	alt := diagramTitle(diagram.Kind)
-	light := mermaid.ExportSVG(diagram, exportMermaidStyle(theme.Light), alt)
-	dark := mermaid.ExportSVG(diagram, exportMermaidStyle(theme.Dark), alt)
+	light := mermaid.ExportSVGWith(diagram, exportMermaidStyle(theme.Light), alt, renderMermaidSVGLabel)
+	dark := mermaid.ExportSVGWith(diagram, exportMermaidStyle(theme.Dark), alt, renderMermaidSVGLabel)
 	return `<span class="freefolio-diagram-light">` + light + `</span><span class="freefolio-diagram-dark">` + dark + `</span>`, true
 }
 
 // exportMermaidMeasure measures a label with the system font the exported
 // page shows, so the boxes and their text agree.
-func exportMermaidMeasure(text string, size float32, bold bool) (w, h float32) {
-	if text == "" {
-		return 0, size * 1.3
-	}
-	weight := 400
-	if bold {
-		weight = 600
-	}
-	return ui.ShapeText(text, ui.Font{Family: mermaid.FontFamily, Size: size, Weight: weight}, 0).Size()
+func exportMermaidMeasure(text string, size float32, bold bool) (float32, float32) {
+	return MeasureMermaidLabel(text, size, bold)
 }
 
 // exportMermaidStyle colors an exported diagram with the editor's own
@@ -366,8 +359,10 @@ func exportMermaidStyle(style HTMLStyle) mermaid.Style {
 	t := style.Theme
 	pg := pageOf(style.Page, t)
 	blue, yellow := mermaidBlueCallout(pg), pg.Callouts["yellow"]
+	fill, line, _ := mermaidShapeColors(mermaid.ShapeOp{Role: mermaid.RoleNode}, t, pg, blue, yellow)
 	return mermaid.Style{
-		Paper: htmlColor(t.Background),
+		Palette: mermaid.Palette{Paper: htmlColor(t.Background), NodeFill: htmlColor(fill), NodeBorder: htmlColor(line), Card: htmlColor(fill), CardLine: htmlColor(line), Edge: htmlColor(pg.Caption), Text: htmlColor(t.Text), Caption: htmlColor(pg.Caption), ContainerFill: htmlColor(fill), ContainerBorder: htmlColor(line)},
+		Paper:   htmlColor(t.Background),
 		Shape: func(s mermaid.ShapeOp) (string, string, float64) {
 			fill, border, w := mermaidShapeColors(s, t, pg, blue, yellow)
 			return htmlColor(fill), htmlColor(border), float64(w)

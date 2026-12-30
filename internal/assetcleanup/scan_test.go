@@ -9,6 +9,30 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
+func TestPictureReferencesExcludeCurrentAndIncludeOtherSpaces(t *testing.T) {
+	root, other := t.TempDir(), t.TempDir()
+	current := filepath.Join(root, "note.md")
+	const name = "图 1.png"
+	if err := os.WriteFile(current, []byte("![](图%201.png)"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Root: root, ReferenceRoots: []string{other}}
+	assert := func(want bool) {
+		t.Helper()
+		if got, err := ReferencedElsewhere(req, current, name); err != nil || got != want {
+			t.Fatalf("other references = %v, %v, want %v", got, err, want)
+		}
+	}
+	assert(false)
+	req.Live = []string{"![](../assets/图%201.png)"}
+	assert(true)
+	req.Live = nil
+	if err := os.WriteFile(filepath.Join(other, "card.md"), []byte("![](assets/图%201.png)"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	assert(true)
+}
+
 func TestScanKeepsHistoryTrashLooseAndLiveReferences(t *testing.T) {
 	root, backup := t.TempDir(), t.TempDir()
 	write := func(p, s string) {

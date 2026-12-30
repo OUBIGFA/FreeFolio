@@ -130,6 +130,7 @@ var enDatabase = map[string]string{
 	"添加排序":     "Add sort",
 	"清空排序":     "Clear sorts",
 	"不分组":      "None",
+	"取消分组":     "Ungroup",
 	"分组依据":     "Group by",
 	"分组属性":     "Group property",
 	"状态分组方式":   "Group status by",

@@ -21,7 +21,7 @@ FreeFolio 的 AI 同时支持问答和文档编辑。选区操作与侧栏对话
 
 ## 2. 方案选择与最终约束
 
-按用户 2026-11-20 的纠正，文件编辑工具直接移植成熟开源实现。采用 MIT 的 [OpenCode](https://github.com/anomalyco/opencode/tree/60a91937b26045a0e92259927d321f72e201271a)，固定提交、保留许可证和来源哈希。原生 Go 移植其 `edit` 匹配算法、`patch` 解析与应用算法、`read / edit / write / patch` 工具接口。不能以自定义 JSON 修改协议替代这些工具。
+按用户 2026-11-20 的纠正，文件编辑工具直接移植成熟开源实现。采用 MIT 的 [OpenCode](https://github.com/anomalyco/opencode/tree/48847441809689c7e1362a3ac657a4d7a0034fa7)，固定提交、保留许可证和来源哈希。原生 Go 移植其 `edit` 匹配算法、`patch` 解析与应用算法、`read / edit / write / patch` 工具接口。不能以自定义 JSON 修改协议替代这些工具。
 
 FreeFolio 只承担必要的宿主连接：选区/文档范围、快照、富文本映射、审阅、撤销、持久恢复及原子保存。来源和具体差异见 [OpenCode 移植记录](../third_party/opencode/README.md)。
 

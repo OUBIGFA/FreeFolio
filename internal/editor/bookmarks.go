@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"github.com/OUBIGFA/FreeFolio/internal/solar"
 	"strings"
 	"time"
 	"unicode"
@@ -10,7 +9,9 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/solar"
 	"github.com/OUBIGFA/FreeFolio/internal/tex"
+	"github.com/OUBIGFA/FreeFolio/internal/wiki"
 )
 
 // Bookmarks mark top-level blocks the reader wants to come back to. The
@@ -66,6 +67,77 @@ type bookmarkState struct {
 // start of its text on one line, or what kind of block it is when it has
 // no text, as an image, a table without words or a rule.
 func BlockExcerpt(b *document.Block) string {
+	if title := embeddedBlockExcerpt(b); title != "" {
+		return title
+	}
+	return plainBlockExcerpt(b)
+}
+
+func embeddedBlockExcerpt(b *document.Block) string {
+	if b.Kind == "raw" {
+		if spec, _, ok := ParseDatabaseEmbed(b.Text()); ok {
+			return embedExcerpt(i18n.T("内嵌数据库"), spec.Target, ".db.md")
+		}
+	}
+	if isWhiteboardBlock(b) {
+		return i18n.T("白板")
+	}
+	ref := ""
+	switch b.Kind {
+	case "image":
+		ref = b.URL
+	case "paragraph":
+		// Some wiki embeds remain Markdown paragraphs in FreeFolio.
+		if len(b.Runs) > 0 && strings.HasPrefix(b.Runs[0].Text, "![[") && !b.Runs[0].Style.Code {
+			if raw, ok := strings.CutSuffix(b.Text()[3:], "]]"); ok && !strings.ContainsAny(raw, "[]\r\n") {
+				ref = raw
+			}
+		}
+	}
+	if ref != "" {
+		if target, ok := wiki.ParseCardRef(ref); ok {
+			return embedExcerpt(i18n.T("卡片"), target, ".md")
+		}
+		if target, heading, ok := wiki.ParseSectionRef(ref); ok {
+			return embedExcerpt("", target, ".md") + " · " + heading
+		}
+		src, _, _ := strings.Cut(ref, "#")
+		src, _, _ = strings.Cut(src, "?")
+		if isWhiteboardURL(src) {
+			return embedExcerpt(i18n.T("白板"), src, ".excalidraw.svg", ".excalidraw")
+		}
+		if IsPDFURL(src) {
+			return "PDF · " + imageName(src)
+		}
+	}
+	return ""
+}
+
+func embedExcerpt(kind, target string, suffixes ...string) string {
+	target = strings.ReplaceAll(target, `\`, "/")
+	name := strings.TrimSpace(target[strings.LastIndexByte(target, '/')+1:])
+	for _, suffix := range suffixes {
+		if len(name) > len(suffix) && strings.EqualFold(name[len(name)-len(suffix):], suffix) {
+			name = name[:len(name)-len(suffix)]
+			break
+		}
+	}
+	if name == "" {
+		return kind
+	}
+	if kind == "" {
+		return name
+	}
+	return kind + " · " + name
+}
+
+// MatchesBlockExcerpt also recognizes bookmarks saved before embeds had
+// readable summaries. Markdown assigns new block IDs on every open.
+func MatchesBlockExcerpt(b *document.Block, saved string) bool {
+	return saved != "" && (embeddedBlockExcerpt(b) == saved || plainBlockExcerpt(b) == saved)
+}
+
+func plainBlockExcerpt(b *document.Block) string {
 	var text strings.Builder
 	var walk func(*document.Block)
 	walk = func(b *document.Block) {

@@ -19,6 +19,8 @@ var ErrIncomplete = errors.New("the model did not finish the response")
 
 func completionError(reason string) error {
 	switch reason {
+	case "model_context_window_exceeded", "context_window_exceeded", "context_length_exceeded":
+		return fmt.Errorf("%w: %s", ErrIncomplete, reason)
 	case "length", "max_tokens", "MAX_TOKENS":
 		return fmt.Errorf("%w: output limit reached", ErrIncomplete)
 	case "content_filter", "refusal", "SAFETY", "RECITATION", "blocked":

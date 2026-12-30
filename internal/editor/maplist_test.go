@@ -18,8 +18,8 @@ func TestMapListCodePlacement(t *testing.T) {
 		{"separate", "- 转换为其他Python对象：\n  - 多少啊\n\n" + fence + "\n\n- dfas", []int{0, 1, 0, 0}},
 		{"indented child", "- Outer\n  - Inner\n\n    " + strings.ReplaceAll(fence, "\n", "\n    ") + "\n\n- Tail", []int{0, 1, 2, 0}},
 		{"indented outer", "- Outer\n  - Inner\n\n  " + strings.ReplaceAll(fence, "\n", "\n  ") + "\n\n- Tail", []int{0, 1, 1, 0}},
-		{"empty item", "- `pd.read_csv(data_file)`\n-\n```python\ninputs, outputs = data.iloc[:, 0:2], data.iloc[:, 2]\ninputs = inputs.fillna(inputs.mean())\n```\n\n\n", []int{0, 0}},
-		{"nested empty item", "- Outer\n  - Inner\n  -\n" + fence + "\n\n- Tail", []int{0, 1, 1, 0}},
+		{"empty item", "- `pd.read_csv(data_file)`\n-\n```python\ninputs, outputs = data.iloc[:, 0:2], data.iloc[:, 2]\ninputs = inputs.fillna(inputs.mean())\n```\n\n\n", []int{0, 0, 0}},
+		{"nested empty item", "- Outer\n  - Inner\n  -\n" + fence + "\n\n- Tail", []int{0, 1, 1, 1, 0}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			d := ImportMarkdown(tc.source)

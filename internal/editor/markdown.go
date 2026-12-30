@@ -162,6 +162,9 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 					}
 				}
 				b.Runs, b.Comments = importResolvedBlockInlines(parsed, index, in, document.Style{}, "\u2028")
+				if !forSearch && strings.Contains(text[node.Start:node.End], "\\") {
+					b.MarkdownEscapes = importEscapeOffsets(blockInlineSource(parsed, index), b.Text())
+				}
 				// A paragraph of tags alone, as an anchor <a id="x"></a>, says
 				// nothing to read: it stays the HTML it is, shown as Obsidian
 				// shows it, rather than an empty paragraph, which reads as a
@@ -203,20 +206,33 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 				}
 				children := blocks(index, "quote", depth)
 				if color, emoji, align, ok := alertMetadata(children); ok {
-					for _, child := range children {
-						child.Kind, child.Color, child.Emoji = "callout", color, emoji
-						if align != "" {
-							child.Align = align
-						}
-					}
 					if len(children) > 1 && children[0].Text() == "" {
 						if len(children[0].Comments) > 0 {
 							children[1].Comments = document.MergeComments(children[0].Comments, 0, children[1].Comments)
 						}
 						children = children[1:]
 					}
+					for _, child := range children {
+						if child.Kind == "quote" && child.Indent == depth {
+							child.Kind = "paragraph"
+						}
+					}
+					if len(children) == 1 && children[0].Kind == "paragraph" {
+						child := children[0]
+						child.Kind, child.Color, child.Emoji = "callout", color, emoji
+						if align != "" {
+							child.Align = align
+						}
+						out = append(out, child)
+					} else {
+						for _, child := range children {
+							child.Indent = max(0, child.Indent-depth)
+						}
+						out = append(out, &document.Block{ID: b.ID, Kind: "callout", Emoji: emoji, Color: color, Align: align, Children: children})
+					}
+				} else {
+					out = append(out, quotedBlocks(children, b.ID, depth)...)
 				}
-				out = append(out, quotedBlocks(children, b.ID, depth)...)
 				if !forSearch && parent == 0 && len(out) > startCount {
 					if resolvedEnd, ok := resolveContainerSpanEnd(parsed, index, node.End); ok {
 						for k := startCount; k < len(out); k++ {
@@ -252,6 +268,11 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 					// The last source item can be empty and therefore absent from out.
 					tailItem = document.ListPlacement{Depth: d, Item: it.Next == item+1}
 					children := blocks(item, itemKind, d)
+					if len(children) == 0 {
+						empty := document.NewBlock(itemKind, "")
+						empty.Indent = d
+						children = []*document.Block{empty}
+					}
 					for j, child := range children {
 						if j > 0 && child.Kind == "math" {
 							child.Indent = max(child.Indent, min(12, d+1))
@@ -1414,7 +1435,14 @@ func (a *runAccumulator) finish() []document.Run {
 	if len(a.runs) == 0 {
 		return nil
 	}
-	return slices.Clip(a.runs)
+	// A parsed token need not produce a separate styled run. Clipping
+	// capacity alone keeps the unused backing storage alive for the document.
+	if cap(a.runs) > len(a.runs) {
+		compact := make([]document.Run, len(a.runs))
+		copy(compact, a.runs)
+		return compact
+	}
+	return a.runs
 }
 
 func needsDollarMathRescue(in []parser.Inline) bool {
@@ -2303,13 +2331,7 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 	}
 	switch b.Kind {
 	case "toggle":
-		var body []*document.Block
-		for i+consumed < len(blocks) && blocks[i+consumed].Kind != "heading" && blocks[i+consumed].Indent > b.Indent {
-			inner := *blocks[i+consumed]
-			inner.Indent -= b.Indent + 1
-			body = append(body, &inner)
-			consumed++
-		}
+		body := b.Children
 		open := "<details>"
 		if !b.Folded {
 			open = "<details open>"
@@ -2387,6 +2409,9 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 				attrs = append(attrs, `data-align="`+align+`"`)
 			}
 			prefix = "<span " + strings.Join(attrs, " ") + "></span>"
+		}
+		if len(b.Children) > 0 {
+			inline = strings.TrimSuffix(renderMarkdownBlockList(b.Children), "\n")
 		}
 		name := alertNames[b.Color]
 		if name == "" {
@@ -2520,11 +2545,14 @@ func semanticAlign(b *document.Block) string {
 }
 
 func isSimpleMarkdownTable(b *document.Block) bool {
-	if len(b.Widths) != 0 || len(b.Children) == 0 {
+	if len(b.Widths) != 0 || b.TableWidth > 0 || b.NoHeader || b.HeaderCol || b.TableStyle != "" || len(b.Children) == 0 {
 		return false
 	}
 	head := b.Children[0].Children
 	for r, row := range b.Children {
+		if row.RowHeight > 0 {
+			return false
+		}
 		for c, cell := range row.Children {
 			if cell.ColSpan > 1 || cell.RowSpan > 1 || cell.VAlign != "" || cell.Background != "" {
 				return false
@@ -2572,7 +2600,27 @@ func exportPipeTable(b *document.Block) string {
 
 func exportRichHTMLTable(b *document.Block) string {
 	var out strings.Builder
-	out.WriteString("<table>\n")
+	hasHeader := document.TableHasHeader(b)
+	hasHeaderCol := document.TableHasHeaderCol(b)
+	tableStyle := document.NormalizeTableStyle(b.TableStyle)
+	var tblAttrs []string
+	if b.TableWidth > 0 {
+		tblAttrs = append(tblAttrs, fmt.Sprintf(`style="width:%.0fpx"`, b.TableWidth))
+	}
+	if !hasHeader {
+		tblAttrs = append(tblAttrs, `data-header="false"`)
+	}
+	if hasHeaderCol {
+		tblAttrs = append(tblAttrs, `data-header-col="true"`)
+	}
+	if tableStyle != "" {
+		tblAttrs = append(tblAttrs, `data-style="`+tableStyle+`"`)
+	}
+	if len(tblAttrs) > 0 {
+		out.WriteString("<table " + strings.Join(tblAttrs, " ") + ">\n")
+	} else {
+		out.WriteString("<table>\n")
+	}
 	if len(b.Widths) > 0 {
 		out.WriteString("<colgroup>")
 		for _, w := range b.Widths {
@@ -2587,16 +2635,23 @@ func exportRichHTMLTable(b *document.Block) string {
 		} else if i == 1 {
 			out.WriteString("<tbody>\n")
 		}
-		out.WriteString("<tr>")
-		for _, cell := range row.Children {
+		if row.RowHeight > 0 {
+			fmt.Fprintf(&out, `<tr style="height:%.0fpx">`, row.RowHeight)
+		} else {
+			out.WriteString("<tr>")
+		}
+		for j, cell := range row.Children {
 			if covered[cell] {
 				continue
 			}
-			tag := "td"
-			if i == 0 {
-				tag = "th"
-			}
 			var attrs []string
+			tag := "td"
+			if hasHeader && i == 0 {
+				tag = "th"
+			} else if hasHeaderCol && j == 0 {
+				tag = "th"
+				attrs = append(attrs, `scope="row"`)
+			}
 			cols, rows := document.Span(cell)
 			if cols > 1 {
 				attrs = append(attrs, fmt.Sprintf(`colspan="%d"`, cols))
@@ -2753,7 +2808,7 @@ func chooseOuterMarkdownMark(runs []document.Run, i int) (kind, val string, end 
 		j := i + 1
 		for j < len(runs) {
 			ok2, v2 := hasHTMLMark(runs[j].Style, k)
-			if !ok2 || v2 != v {
+			if !ok2 || v2 != v || k == "link" && runs[j].Style.Web != runs[i].Style.Web {
 				break
 			}
 			j++
@@ -2813,7 +2868,9 @@ func renderMarkdownRuns(runs []document.Run, before, after rune, literalContext 
 		var chunk string
 		switch kind {
 		case "link":
-			if auto, ok := autolinkOf(sub, val); ok {
+			if r.Style.Web != (document.WebLink{}) && safeHTMLURL(val) {
+				chunk = renderHTMLRunSlice(runs[i:j], true)
+			} else if auto, ok := autolinkOf(sub, val); ok {
 				chunk = auto
 			} else {
 				chunk = fmt.Sprintf("[%s](%s)", inner, val)
@@ -3036,7 +3093,15 @@ func escapeMarkdownPlain(s string) string {
 		r, n := utf8.DecodeRuneInString(s[i:])
 		switch r {
 		case '\\':
-			b.WriteString(`\\`)
+			// A lone backslash before a letter or digit is already literal
+			// in Markdown. Keep escaping runs and segment ends, where the
+			// next byte on disk may be a formatting delimiter or newline.
+			next, _ := utf8.DecodeRuneInString(s[i+n:])
+			if (i == 0 || s[i-1] != '\\') && (unicode.IsLetter(next) || unicode.IsDigit(next)) {
+				b.WriteByte('\\')
+			} else {
+				b.WriteString(`\\`)
+			}
 		case '*':
 			b.WriteString(`\*`)
 		case '[':
@@ -3048,7 +3113,7 @@ func escapeMarkdownPlain(s string) string {
 		case '<':
 			b.WriteString("&lt;")
 		case '~':
-			if tildes {
+			if tildes && !betweenAlphanumerics(s, i) {
 				b.WriteString(`\~`)
 			} else {
 				b.WriteByte('~')
@@ -3627,18 +3692,26 @@ func importDetails(blocks []*document.Block, spanStart, spanEnd map[*document.Bl
 	}
 	var out []*document.Block
 	var open []openToggle
+	add := func(b *document.Block) {
+		if len(open) == 0 {
+			out = append(out, b)
+		} else {
+			p := open[len(open)-1].block
+			p.Children = append(p.Children, b)
+		}
+	}
 	for _, b := range blocks {
 		if b.Kind == "raw" {
 			if m := detailsOpen.FindStringSubmatch(b.Text()); m != nil {
 				t := document.NewBlock("toggle", "")
 				t.Runs, t.Comments = parseInlineHTMLFragment(strings.TrimSpace(m[2]))
-				t.Indent = len(open)
+				t.Indent = b.Indent
 				t.Folded = m[1] == ""
 				if spanStart != nil {
 					spanStart[t] = spanStart[b]
 					spanEnd[t] = -1
 				}
-				out = append(out, t)
+				add(t)
 				open = append(open, openToggle{block: t, openB: b})
 				continue
 			}
@@ -3651,10 +3724,10 @@ func importDetails(blocks []*document.Block, spanStart, spanEnd map[*document.Bl
 				continue
 			}
 		}
-		if len(open) > 0 {
-			b.Indent = min(12, b.Indent+len(open))
-		}
-		out = append(out, b)
+		add(b)
+	}
+	if len(open) != 0 {
+		return blocks
 	}
 	return out
 }
@@ -3766,9 +3839,15 @@ func fnvMixStyle(h uint64, st document.Style) uint64 {
 	h = fnvMixByte(h, flags)
 	h = fnvMixString(h, st.Script)
 	h = fnvMixString(h, st.Link)
+	if st.Web.Display().Card {
+		h = fnvMixByte(h, 1)
+	}
+	h = fnvMixString(h, st.Web.Display().Summary)
+	h = fnvMixString(h, st.Web.Display().Label)
 	h = fnvMixString(h, st.Color)
 	h = fnvMixUint32(h, math.Float32bits(st.Size))
 	h = fnvMixString(h, st.Highlight)
+	h = fnvMixString(h, st.Background)
 	h = fnvMixString(h, st.Annotation)
 	return fnvMixString(h, st.AnnotationColor)
 }
@@ -3811,6 +3890,27 @@ func blockSemanticHash(b *document.Block) uint64 {
 		}
 		h = fnvMixUint32(h, math.Float32bits(w))
 	}
+	tblW := b.TableWidth
+	if tblW == 0 {
+		tblW = 0
+	}
+	h = fnvMixUint32(h, math.Float32bits(tblW))
+	if b.NoHeader {
+		h = fnvMixByte(h, 1)
+	} else {
+		h = fnvMixByte(h, 0)
+	}
+	if b.HeaderCol {
+		h = fnvMixByte(h, 1)
+	} else {
+		h = fnvMixByte(h, 0)
+	}
+	h = fnvMixString(h, b.TableStyle)
+	rowH := b.RowHeight
+	if rowH == 0 {
+		rowH = 0
+	}
+	h = fnvMixUint32(h, math.Float32bits(rowH))
 	h = hashNormalizedRuns(h, b.Runs)
 	h = fnvMixUint64(h, uint64(len(b.Comments)))
 	for _, c := range b.Comments {
@@ -4069,4 +4169,10 @@ func stripSyntheticSpanPrefix(in []parser.Inline) []parser.Inline {
 		return out
 	}
 	return in
+}
+
+func betweenAlphanumerics(s string, i int) bool {
+	prev, _ := utf8.DecodeLastRuneInString(s[:i])
+	next, _ := utf8.DecodeRuneInString(s[i+1:])
+	return (unicode.IsLetter(prev) || unicode.IsDigit(prev)) && (unicode.IsLetter(next) || unicode.IsDigit(next))
 }

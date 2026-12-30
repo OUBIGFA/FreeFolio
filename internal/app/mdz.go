@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"image/png"
@@ -72,6 +73,8 @@ type mdzState struct {
 	mediaPDF   *editor.PDFViewer
 	mediaPath  string
 
+	saved       map[string]uint64
+	digest      [32]byte
 	archive     *mdz.Archive
 	loadErr     error
 	pages       []string
@@ -158,7 +161,11 @@ func (m *mdzState) activeEditor() *editor.Editor {
 		doc.Cover = relativeArchiveURL(m.currentPage, m.archive.CoverPath())
 	}
 	ed := editor.FromOwnedDocument(doc)
-	ed.ReadOnly = true
+	ed.ReadOnly = m.loadErr != nil
+	if m.saved == nil {
+		m.saved = make(map[string]uint64)
+	}
+	m.saved[m.currentPage] = ed.Revision()
 	m.putEditor(m.currentPage, ed)
 	return ed
 }
@@ -176,12 +183,19 @@ func (m *mdzState) putEditor(pagePath string, ed *editor.Editor) {
 	}
 	m.editors[pagePath] = ed
 	m.touchEditor(pagePath)
-	for len(m.editors) > maxCachedMDZEditors && len(m.editorOrder) > 0 {
-		oldest := m.editorOrder[0]
-		m.editorOrder = m.editorOrder[1:]
-		if oldest == m.currentPage {
+	m.trimEditors()
+}
+
+// A dirty page stays in the LRU until its own revision reaches disk.
+func (m *mdzState) trimEditors() {
+	for i := 0; len(m.editors) > maxCachedMDZEditors && i < len(m.editorOrder); {
+		oldest := m.editorOrder[i]
+		if oldest == m.currentPage || m.pageDirty(oldest) {
+			i++
 			continue
 		}
+		m.editorOrder = slices.Delete(m.editorOrder, i, i+1)
+		delete(m.saved, oldest)
 		if oldEd, ok := m.editors[oldest]; ok {
 			if oldEd != nil {
 				oldEd.ClearImages()
@@ -290,14 +304,19 @@ func openMDZDocument(sp *space.Space, rel, diskStamp string) *document {
 			d.diskText = fmt.Sprintf("mdz:%d:%d", d.mdzModNano, d.mdzSize)
 		}
 	}
-	arc, openErr := mdz.Open(full)
+	data, openErr := os.ReadFile(full)
+	if openErr != nil {
+		d.mdz = &mdzState{loadErr: openErr}
+		return d
+	}
+	arc, openErr := mdz.OpenBytes(data)
 	if openErr != nil && !errors.Is(openErr, mdz.ErrEntryPointUnresolved) {
 		d.mdz = &mdzState{loadErr: openErr}
 		return d
 	}
 	pages := orderedMDZPages(arc)
 	m := &mdzState{
-		archive:     arc,
+		archive: arc, digest: sha256.Sum256(data),
 		loadErr:     openErr,
 		pages:       pages,
 		sidebarOpen: len(pages) > 1 || (arc != nil && arc.Mode() == mdz.ModeProject),
@@ -605,13 +624,14 @@ func (mz *mdzFeature) mdzEditorOptions(c *ui.Context, width float32, focus, show
 		}
 		opts.DocTitle = title
 	}
-	// Read-only archive: disable every mutating or disk-writing callback.
+	// Package pages must never write attachments into the surrounding space.
 	opts.Attach = nil
 	opts.DropFiles = nil
 	opts.PasteImage = nil
 	opts.ReplaceImage = nil
 	opts.RevealImage = nil
 	opts.CropImage = nil
+	opts.ReadPicture, opts.SavePicture = nil, nil
 	opts.PickCover = nil
 	opts.Footer = nil
 	opts.Bookmarks = nil
@@ -632,7 +652,7 @@ func (mz *mdzFeature) mdzEditorOptions(c *ui.Context, width float32, focus, show
 
 	// Wire purely in-memory archive resource loaders and safe link navigation.
 	opts.DirectLinks = true
-	opts.ReadOnlyNotice = i18n.T("MDZip 归档为只读 · 点击右上角「解包另存为文档」即可编辑")
+
 	opts.LoadImage = func(u string) editor.ImageResource { return mz.mdzLoadImage(d, u) }
 
 	opts.OpenLink = func(u string) { mz.mdzOpenLink(d, u) }

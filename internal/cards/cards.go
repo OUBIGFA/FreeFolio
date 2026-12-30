@@ -11,8 +11,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +47,20 @@ const (
 	SourceDoc  = "doc"
 	SourceURL  = "url"
 )
+
+// Cover display modes.
+const (
+	CoverFitCover   = "cover"   // Default framed crop using CoverX/CoverY.
+	CoverFitContain = "contain" // Full uncropped cover scaled within the card's max cover height.
+)
+
+// NormalizeCoverFit returns CoverFitContain for "contain" and "" otherwise.
+func NormalizeCoverFit(raw string) string {
+	if strings.EqualFold(strings.TrimSpace(raw), CoverFitContain) {
+		return CoverFitContain
+	}
+	return ""
+}
 
 // AllKinds lists the canonical card kinds in UI display order.
 var AllKinds = []string{KindText, KindQuote, KindImage, KindMixed, KindLink}
@@ -123,7 +139,12 @@ type Card struct {
 	Modified   time.Time
 	Body       string
 	Excerpt    string
-	CoverImage string
+	Cover      string  // Explicit cover image URL chosen from Body images (empty = auto first image).
+	CoverImage string  // Effective cover image URL resolved from Cover and Body.
+	ImageCount int     // Distinct image references found in Body (for "+N 图" badges).
+	CoverFit   string  // "" / "cover" (framed crop) or "contain" (full uncropped fit).
+	CoverX     float64 // Horizontal cover focal offset in [-1, 1] (0 = centered).
+	CoverY     float64 // Vertical cover focal offset in [-1, 1] (0 = centered).
 	ExtraYAML  string
 	ParseError string
 	digest     [sha256.Size]byte // Original file bytes, including unrecognized metadata.
@@ -138,6 +159,11 @@ func (c Card) SourceSpaceID() string {
 		return c.Source.SpaceID
 	}
 	return c.SpaceID
+}
+
+// IsCoverContain reports whether the card's cover should fit completely without cropping.
+func (c Card) IsCoverContain() bool {
+	return NormalizeCoverFit(c.CoverFit) == CoverFitContain
 }
 
 // NewID generates a compact random hex identifier for a knowledge card.
@@ -280,7 +306,15 @@ func Parse(rel, content string, modTime time.Time) Card {
 	if c.ID == "" {
 		c.ID = stableFallbackID(cleanRel)
 	}
-	c.CoverImage = FirstImage(c.Body)
+	c.CoverFit = NormalizeCoverFit(c.CoverFit)
+	c.CoverX = ClampCoverOffset(c.CoverX)
+	c.CoverY = ClampCoverOffset(c.CoverY)
+	imgs := AllImages(c.Body)
+	c.ImageCount = len(imgs)
+	c.CoverImage = resolveCoverFrom(c.Cover, imgs)
+	if c.Cover != "" && c.Cover != c.CoverImage {
+		c.Cover = ""
+	}
 	c.Excerpt = PlainExcerpt(c.Body, 240)
 	c.Tags = normalizeTags(c.Tags)
 	return c
@@ -335,6 +369,21 @@ func Format(c Card) string {
 	}
 	if !c.Created.IsZero() {
 		b.WriteString("created: " + c.Created.Format(time.RFC3339) + "\n")
+	}
+	resolvedCover := ResolveCover(c.Cover, c.Body)
+	if c.Cover != "" && c.Cover == resolvedCover {
+		b.WriteString("cover: " + yamlScalar(c.Cover) + "\n")
+	}
+	if resolvedCover != "" {
+		if NormalizeCoverFit(c.CoverFit) == CoverFitContain {
+			b.WriteString("cover-fit: " + CoverFitContain + "\n")
+		}
+		if cx := ClampCoverOffset(c.CoverX); cx != 0 {
+			b.WriteString("cover-x: " + formatCoverOffset(cx) + "\n")
+		}
+		if cy := ClampCoverOffset(c.CoverY); cy != 0 {
+			b.WriteString("cover-y: " + formatCoverOffset(cy) + "\n")
+		}
 	}
 	if extra := strings.TrimSpace(c.ExtraYAML); extra != "" {
 		b.WriteString(extra + "\n")
@@ -503,6 +552,18 @@ func parseFrontmatterFields(fm string, c *Card) {
 					break
 				}
 			}
+		case "cover":
+			c.Cover = unquoteYAML(val)
+		case "cover-fit", "coverfit":
+			c.CoverFit = NormalizeCoverFit(unquoteYAML(val))
+		case "cover-x", "coverx":
+			if f, err := strconv.ParseFloat(unquoteYAML(val), 64); err == nil {
+				c.CoverX = ClampCoverOffset(f)
+			}
+		case "cover-y", "covery":
+			if f, err := strconv.ParseFloat(unquoteYAML(val), 64); err == nil {
+				c.CoverY = ClampCoverOffset(f)
+			}
 		default:
 			extra = append(extra, line)
 		}
@@ -629,23 +690,101 @@ var (
 	reHTMLTag   = regexp.MustCompile(`<[^>]+>`)
 )
 
-// FirstImage returns the first image reference found in body, if any.
-func FirstImage(body string) string {
-	if m := reMDImage.FindStringSubmatch(body); len(m) > 1 {
-		return strings.Trim(m[1], "<>")
+// ClampCoverOffset clamps a cover focal offset to [-1, 1] and rounds away
+// sub-thousandth floating-point noise.
+func ClampCoverOffset(v float64) float64 {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0
 	}
-	if m := reWikiImage.FindStringSubmatch(body); len(m) > 1 {
-		target := strings.TrimSpace(m[1])
-		ext := strings.ToLower(path.Ext(target))
-		switch ext {
-		case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif", ".heic":
-			return target
+	v = min(max(v, -1), 1)
+	v = math.Round(v*1000) / 1000
+	if math.Abs(v) < 0.001 {
+		return 0
+	}
+	return v
+}
+
+func formatCoverOffset(v float64) string {
+	return strconv.FormatFloat(ClampCoverOffset(v), 'f', -1, 64)
+}
+
+func isImageExt(target string) bool {
+	ext := strings.ToLower(path.Ext(target))
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".avif", ".heic":
+		return true
+	}
+	return false
+}
+
+// AllImages returns every distinct image reference found in body in order of
+// first appearance.
+func AllImages(body string) []string {
+	type hit struct {
+		pos int
+		url string
+	}
+	var hits []hit
+	for _, m := range reMDImage.FindAllStringSubmatchIndex(body, -1) {
+		if len(m) >= 4 {
+			u := strings.Trim(body[m[2]:m[3]], "<>")
+			if u != "" {
+				hits = append(hits, hit{pos: m[0], url: u})
+			}
 		}
 	}
-	if m := reHTMLImage.FindStringSubmatch(body); len(m) > 1 {
-		return strings.TrimSpace(m[1])
+	for _, m := range reWikiImage.FindAllStringSubmatchIndex(body, -1) {
+		if len(m) >= 4 {
+			target := strings.TrimSpace(body[m[2]:m[3]])
+			if target != "" && isImageExt(target) {
+				hits = append(hits, hit{pos: m[0], url: target})
+			}
+		}
 	}
-	return ""
+	for _, m := range reHTMLImage.FindAllStringSubmatchIndex(body, -1) {
+		if len(m) >= 4 {
+			u := strings.TrimSpace(body[m[2]:m[3]])
+			if u != "" {
+				hits = append(hits, hit{pos: m[0], url: u})
+			}
+		}
+	}
+	slices.SortStableFunc(hits, func(a, b hit) int { return a.pos - b.pos })
+	seen := make(map[string]bool, len(hits))
+	out := make([]string, 0, len(hits))
+	for _, h := range hits {
+		if seen[h.url] {
+			continue
+		}
+		seen[h.url] = true
+		out = append(out, h.url)
+	}
+	return out
+}
+
+// ResolveCover chooses the active cover image for a card: explicit when it
+// still appears among the body's images, otherwise the first image in body.
+func ResolveCover(explicit, body string) string {
+	return resolveCoverFrom(explicit, AllImages(body))
+}
+
+func resolveCoverFrom(explicit string, imgs []string) string {
+	if len(imgs) == 0 {
+		return ""
+	}
+	if explicit != "" && slices.Contains(imgs, explicit) {
+		return explicit
+	}
+	return imgs[0]
+}
+
+// FirstImage returns the first image reference found in body, if any.
+func FirstImage(body string) string {
+	imgs := AllImages(body)
+	if len(imgs) == 0 {
+		return ""
+	}
+	return imgs[0]
 }
 
 func stripMarkdownImages(body string) string {

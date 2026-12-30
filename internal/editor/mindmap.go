@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -31,38 +32,44 @@ const (
 // MindMap is a navigable projection of one editor. Geometry, scroll and folds
 // belong to the view; the document engine owns all text and selection.
 type MindMap struct {
-	gestureChanged  bool
-	movingUntil     time.Time
-	moving          bool
-	layers          map[*mapBody]bool
-	layoutRevision  uint64
-	wrapWidth       float32
-	importSource    string
-	importHints     map[string]document.ListPlacement
-	docTitle        string
-	rootEmpty       bool
-	caret           int
-	caretOwner      string
-	selected        string
-	focusID         string
-	locatePending   bool
-	foldInitialized bool
-	fitRequested    bool
-	tree            mindmap.State
-	panX, panY      float32
-	viewW, viewH    float32
-	zoom            float32
-	autoFit         bool
-	doc             *document.Document
-	revision        uint64
-	theme           ui.Theme
-	style           layoutPageKey
-	title           mindmap.Item
-	items           []mindmap.Item
-	itemIndex       map[string]int
-	ownerMap        map[string]string
-	bodies          map[string]*mapBody
-	cache           map[string]*cachedMapBlock
+	finding, focusSearch bool
+	query, lastQuery     string
+	matches              []string
+	hits                 map[string]bool
+	match                int
+	viewport             ui.Rect
+	gestureChanged       bool
+	movingUntil          time.Time
+	moving               bool
+	layers               map[*mapBody]bool
+	layoutRevision       uint64
+	wrapWidth            float32
+	importSource         string
+	importHints          map[string]document.ListPlacement
+	docTitle             string
+	rootEmpty            bool
+	caret                int
+	caretOwner           string
+	selected             string
+	focusID              string
+	locatePending        bool
+	foldInitialized      bool
+	fitRequested         bool
+	tree                 mindmap.State
+	panX, panY           float32
+	viewW, viewH         float32
+	zoom                 float32
+	autoFit              bool
+	doc                  *document.Document
+	revision             uint64
+	theme                ui.Theme
+	style                layoutPageKey
+	title                mindmap.Item
+	items                []mindmap.Item
+	itemIndex            map[string]int
+	ownerMap             map[string]string
+	bodies               map[string]*mapBody
+	cache                map[string]*cachedMapBlock
 }
 
 type cachedMapBlock struct {
@@ -1197,6 +1204,10 @@ func (m *MindMap) pan(dx, dy float32) {
 	m.gestureChanged = true
 	m.autoFit = false
 	m.fitRequested = false
+	if m.viewport.W > 0 && m.tree.Width > 0 {
+		delta := m.tree.Pan(ui.Rect{X: -m.panX, Y: -m.panY, W: m.viewport.W, H: m.viewport.H}, m.zoom, dx, dy)
+		dx, dy = delta.X, delta.Y
+	}
 	m.panX += dx
 	m.panY += dy
 }
@@ -1313,6 +1324,9 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 	}
 	m.wrapWidth = max(80, min(35*14, float32(math.Floor(float64((width-12)*share)))))
 	m.sync(e, o)
+	if c.Shortcut(ui.Cmd, ui.KeyF) {
+		m.finding, m.focusSearch = true, true
+	}
 	caretOwner := e.Engine.LeafAt(e.Caret).Owner
 	if mapped, ok := m.ownerMap[caretOwner]; ok {
 		caretOwner = mapped
@@ -1343,6 +1357,56 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 			p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, t.Border.Alpha(.45))
 		})
 		controls.Children(func() {
+			if m.finding {
+				in := chrome.TextInput(c.Key("node-search"), &m.query).Label(i18n.T("搜索节点")).Placeholder(i18n.T("搜索节点")).Height(26).Grow(1).MinWidth(0)
+				if m.focusSearch {
+					in.Focus()
+					m.focusSearch = false
+				}
+				changed := m.query != m.lastQuery
+				if changed {
+					m.lastQuery = m.query
+					m.matches = nil
+					m.hits = map[string]bool{}
+					m.match = 0
+					q := strings.ToLower(strings.TrimSpace(m.query))
+					if q != "" {
+						for _, it := range append([]mindmap.Item{m.title}, m.items...) {
+							title := it.Text
+							if b := e.Engine.BlockByID(it.ID); b != nil {
+								title = b.Text()
+							}
+							if strings.Contains(strings.ToLower(title), q) {
+								m.matches = append(m.matches, it.ID)
+								m.hits[it.ID] = true
+							}
+						}
+					}
+				}
+				if len(m.matches) > 0 {
+					prev := chrome.Button(c, "‹").Label(i18n.T("上一个")).Clicked()
+					next := chrome.Button(c, "›").Label(i18n.T("下一个")).Clicked() || in.Submitted()
+					if prev || next || changed {
+						if prev {
+							m.match = (m.match + len(m.matches) - 1) % len(m.matches)
+						} else if next {
+							m.match = (m.match + 1) % len(m.matches)
+						}
+						id = m.matches[m.match]
+						m.selected = id
+						m.tree.UnfoldAncestors(m.items, id)
+						locate = true
+						c.After(0)
+					}
+					ui.Text(c, fmt.Sprintf("%d/%d", m.match+1, len(m.matches))).FontSize(12)
+				}
+				if chrome.Button(c, "×").Label(i18n.T("关闭")).Clicked() || in.Shortcut(0, ui.KeyEscape) {
+					m.finding = false
+					m.hits = nil
+					m.lastQuery = ""
+				}
+				return
+			}
 			if width >= 320 {
 				ui.Text(c, i18n.T("思维导图")).Grow(1).MinWidth(0).SingleLine().FontSize(12).FontWeight(500).TextColor(t.TextMuted)
 			} else {
@@ -1447,7 +1511,30 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 		preparedThisFrame := 0
 		moreToPrepare := false
 		sc.Children(func() {
+			m.viewport = v
 			tree := mindmap.View(c.Key("map-tree"), &m.tree, m.title, m.items, mindmap.Options{
+				Highlights: m.hits,
+				Moved:      func(dx, dy float32) { m.autoFit = false; m.panX -= dx * m.zoom; m.panY -= dy * m.zoom },
+				OnNodeKey: func(id string, ev ui.InputEvent) bool {
+					if m.nodeEdit(e, id, ev) {
+						return true
+					}
+					if ev.Mods == ui.Cmd && ev.Key == ui.KeyF {
+						m.finding, m.focusSearch = true, true
+						return true
+					}
+					if ev.Mods == ui.Cmd && ev.Key == ui.KeySlash {
+						m.tree.Hold(id)
+						m.tree.SetFolded(id, !m.tree.IsFolded(id))
+						return true
+					}
+					if ev.Mods == 0 && ev.Key == ui.KeyF2 {
+						e.FocusBlock(id)
+						e.RequestFocus = true
+						return true
+					}
+					return false
+				},
 				LayoutRevision: m.layoutRevision, Colors: colors, MaxWidth: m.wrapWidth, Locate: locate, BothSides: bothSides, Zoom: m.zoom, Selected: id, FocusID: focusID, Reveal: reveal, Pan: m.pan,
 				Visible: ui.Rect{X: -m.panX, Y: -m.panY, W: v.W, H: v.H},
 				Prepare: func(i int) bool {

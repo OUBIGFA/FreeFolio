@@ -332,7 +332,7 @@ func dateCellPopover(
 			}
 		})
 
-		if _, changed := dateinput.Calendar(c.Key("date-cal"), &st.EditDateCursor, now); changed {
+		if picked, _ := dateinput.Calendar(c.Key("date-cal"), &st.EditDateCursor, now); picked {
 			target := &st.EditDateStart
 			if st.EditDateHasEnd && st.EditDateEditingEnd {
 				target = &st.EditDateEnd

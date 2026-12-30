@@ -89,7 +89,8 @@ import (
 // Version 48 adds OneBotLeft. Older preferences keep OneBot on the right.
 // Version 49 adds OneBotOpen. Older preferences keep OneBot closed at startup.
 // Version 50 adds OneBotPosition. Older preferences keep using OneBotLeft.
-const CurrentVersion = 50
+// Version 51 adds optional visual typesetting and wheel zoom preferences.
+const CurrentVersion = 51
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -233,7 +234,13 @@ type Prefs struct {
 	// saved with the save shortcut or confirmed when a document closes.
 	NoAutosave bool `json:"noAutosave,omitempty"`
 	// AutoSpace puts a space between Chinese and Latin text as it is typed.
-	AutoSpace bool `json:"autoSpace,omitempty"`
+	ColorPresets  [4][2]string `json:"colorPresets,omitzero"`
+	AutoSpace     bool         `json:"autoSpace,omitempty"`
+	VisualSpacing bool         `json:"visualSpacing,omitempty"`
+	FirstIndent   bool         `json:"firstIndent,omitempty"`
+	JustifyText   bool         `json:"justifyText,omitempty"`
+	SmartWrap     bool         `json:"smartWrap,omitempty"`
+	NoWheelZoom   bool         `json:"noWheelZoom,omitempty"`
 	// CodeNoWrap disables soft wrapping in code blocks by default so long
 	// lines scroll horizontally instead.
 	CodeNoWrap bool `json:"codeNoWrap,omitempty"`

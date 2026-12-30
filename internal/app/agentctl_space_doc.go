@@ -1530,7 +1530,7 @@ func (a *App) ctlDocOrganize(raw []byte) (any, error) {
 		if a.isLiveWindow() && !a.flush() {
 			return nil, errors.New(i18n.T("请先保存文档并解决文件冲突"))
 		}
-		sources := a.links.renameSources(sp, rel)
+
 		a.releasePDFHandles(sp, rel)
 		to, renErr := renameFile(sp, rel, newName)
 		if renErr != nil {
@@ -1542,9 +1542,7 @@ func (a *App) ctlDocOrganize(raw []byte) (any, error) {
 			if vault.IsWhiteboard(rel) || vault.IsPDF(rel) {
 				a.relinkAttachments(sp, map[string]string{rel: to})
 			}
-			if vault.IsDocument(rel) {
-				a.links.relink(vault.Title(rel), vault.Title(to), sources)
-			}
+
 		} else {
 			a.reopenResidentPDFs(sp, rel)
 		}

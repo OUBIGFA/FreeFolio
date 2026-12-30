@@ -13,7 +13,30 @@ import (
 // any UI toolkit, like the rest of internal/mermaid. Every field must be
 // set. Adapted from ArcMD 8f593e5, whose fixed palette knew only flowcharts
 // and sequence diagrams; FreeFolio also draws gantt charts, pies and charts.
+type Palette struct {
+	// Text colors node labels and messages; Caption colors container titles,
+	// edge labels and lines.
+	Text, Caption string
+	// Paper is the picture's background, behind pills and inside hollow
+	// markers.
+	Paper string
+	// Node colors a regular node; Container a subgraph or fragment box;
+	// Keyword the fragment's alt/loop tab.
+	NodeFill, NodeBorder           string
+	ContainerFill, ContainerBorder string
+	KeywordFill, KeywordBorder     string
+	// Actor colors participants, Note colors notes, and Activation the bar
+	// showing a participant busy.
+	ActorFill, ActorBorder           string
+	NoteFill, NoteBorder             string
+	ActivationFill, ActivationBorder string
+	// Card and Edge color flowchart nodes and lines, and Tones their
+	// subgraphs. These are optional.
+	Card, CardLine, Edge string
+	Tones                []TonePalette
+}
 type Style struct {
+	Palette Palette
 	// Paper is the picture's background, behind pills and inside hollow
 	// markers.
 	Paper string
@@ -35,7 +58,7 @@ const FontFamily = "system-ui"
 
 // svgFontStack is what the picture declares: the measured family first, then
 // the page's fallbacks.
-const svgFontStack = FontFamily + `, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif`
+const svgFontStack = `'Segoe UI', ` + FontFamily + `, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif`
 
 // svgPadding keeps glyphs that measure a little narrower than the browser's
 // font inside the picture.
@@ -46,6 +69,9 @@ const svgPadding = 4
 // order matches the editor: containers behind edges, edges behind nodes,
 // labels on top. Every Palette field is a CSS color and must be set.
 func ExportSVG(d Diagram, st Style, alt string) string {
+	return ExportSVGWith(d, st, alt, nil)
+}
+func ExportSVGWith(d Diagram, st Style, alt string, renderLabel func(LabelOp, Style) (string, bool)) string {
 	w, h := d.W, d.H
 	if w <= 0 {
 		w = 1
@@ -63,20 +89,30 @@ func ExportSVG(d Diagram, st Style, alt string) string {
 		math.Ceil(float64(w)), math.Ceil(float64(h)), w, h, aria, svgFontStack)
 	fmt.Fprintf(&b, `<rect x="0" y="0" width="%.2f" height="%.2f" fill="%s"/>`, w, h, st.Paper)
 	fmt.Fprintf(&b, `<g transform="translate(%.1f,%.1f)">`, float32(svgPadding), float32(svgPadding))
-	for _, s := range d.Shapes {
-		if st.Back(s) {
-			writeShape(&b, s, st)
+	if len(d.Ops) > 0 {
+		writeFlowchart(&b, d.Ops, st.Palette)
+	} else {
+		for _, s := range d.Shapes {
+			if st.Back(s) {
+				writeShape(&b, s, st)
+			}
 		}
-	}
-	for _, p := range d.Paths {
-		writePath(&b, p, st)
-	}
-	for _, s := range d.Shapes {
-		if !st.Back(s) {
-			writeShape(&b, s, st)
+		for _, p := range d.Paths {
+			writePath(&b, p, st)
+		}
+		for _, s := range d.Shapes {
+			if !st.Back(s) {
+				writeShape(&b, s, st)
+			}
 		}
 	}
 	for _, l := range d.Labels {
+		if renderLabel != nil {
+			if v, ok := renderLabel(l, st); ok {
+				b.WriteString(v)
+				continue
+			}
+		}
 		writeLabel(&b, l, st)
 	}
 	b.WriteString("</g></svg>")

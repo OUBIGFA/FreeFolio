@@ -467,7 +467,7 @@ func TestTextColorsMigrateValidateAndUndo(t *testing.T) {
 	red, marker := "red", "light-yellow"
 	e.SetTextColor(&red, &marker)
 	runs := e.Doc.Blocks[0].Runs
-	if len(runs) != 2 || runs[1].Style.Color != "red" || runs[1].Style.Highlight != "light-yellow" || runs[0].Style.Color != "" {
+	if len(runs) != 2 || runs[1].Style.Color != "red" || runs[1].Style.Background != "light-yellow" || runs[0].Style.Color != "" {
 		t.Fatal("color", runs)
 	}
 	encoded, err := e.Doc.Encode()
@@ -480,7 +480,7 @@ func TestTextColorsMigrateValidateAndUndo(t *testing.T) {
 	}
 	none := ""
 	e.SetTextColor(&none, nil)
-	if r := e.Doc.Blocks[0].Runs[1]; r.Style.Color != "" || r.Style.Highlight != "light-yellow" {
+	if r := e.Doc.Blocks[0].Runs[1]; r.Style.Color != "" || r.Style.Background != "light-yellow" {
 		t.Fatal("clear color only", r.Style)
 	}
 	e.Undo()
@@ -919,5 +919,66 @@ func TestRemoveBlockWhiteboardAndColumns(t *testing.T) {
 	}
 	if err := e.Doc.Validate(); err != nil {
 		t.Fatalf("Validate after multi-block Replace from image: %v", err)
+	}
+}
+
+func TestInlineColorBackgroundVersion(t *testing.T) {
+	const old = `{"format":"arcmd","version":15,"blocks":[{"id":"a","kind":"paragraph","runs":[{"text":"x","style":{"highlight":"light-blue"}}]}]}`
+	doc, err := Decode(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := doc.Blocks[0].Runs[0].Style; st.Highlight != "light-blue" || st.Background != "" || doc.Version != CurrentVersion {
+		t.Fatal(st, doc.Version)
+	}
+	if _, err := Decode(strings.Replace(old, "highlight", "background", 1)); err == nil {
+		t.Fatal("旧版本接受了文字背景色")
+	}
+	doc.Blocks[0].Runs[0].Style.Background = "unknown"
+	if doc.Validate() == nil {
+		t.Fatal("接受了无效背景色")
+	}
+}
+
+func TestCustomInlineColorFileVersion(t *testing.T) {
+	d := New()
+	table := Table(2, 2)
+	d.Blocks = []*Block{table}
+	cell := table.Children[1].Children[1]
+	cell.Runs = []Run{{Text: "Text"}}
+	for _, style := range []Style{{Color: "#7A0D00"}, {Background: "#FFCC9978"}} {
+		cell.Runs[0].Style = style
+		for _, header := range []bool{false, true} {
+			table.HeaderCol = header
+			data, err := d.EncodeFile()
+			if err != nil || !strings.Contains(data, `"version": 19`) {
+				t.Fatalf("custom color should require v19: %v, %s", err, data)
+			}
+			got, err := Decode(data)
+			if err != nil || !SameDocument(got, d) {
+				t.Fatal("custom color round trip", err)
+			}
+			if _, err := Decode(strings.Replace(data, `"version": 19`, `"version": 18`, 1)); err == nil {
+				t.Fatal("v18 accepted a custom color")
+			}
+		}
+	}
+	cell.Runs[0].Style = Style{Color: "red"}
+	data, err := d.EncodeFile()
+	if err != nil || !strings.Contains(data, `"version": 18`) {
+		t.Fatal("v18 table unexpectedly requires v19", err, data)
+	}
+}
+
+func TestInlineHexValidation(t *testing.T) {
+	for _, s := range []string{"#7a0D00", "#12345600", "#123456FF"} {
+		if !ValidInlineColor(s, TextColors) || !ValidInlineColor(s, TextHighlights) {
+			t.Fatal(s)
+		}
+	}
+	for _, s := range []string{"", "#abc", "123456", "#1234567", "#123456zz", "#123456;", "#123456\"x"} {
+		if ValidInlineColor(s, TextColors) || ValidInlineColor(s, TextHighlights) {
+			t.Fatal(s)
+		}
 	}
 }

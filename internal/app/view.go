@@ -582,6 +582,10 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.openSettings(tabGeneral)
 	case a.pressed(c, "trash"):
 		a.trashView.toggle()
+	case a.pressed(c, "reveal-file"):
+		if d := a.doc; d != nil {
+			a.revealIn(d.space, d.rel)
+		}
 	case a.pressed(c, "file-mode"):
 		a.returnToFileMode()
 	case a.pressed(c, "mindmap"):

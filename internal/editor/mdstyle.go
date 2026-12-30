@@ -77,10 +77,10 @@ func validStyleName(name string, allowed []string) bool {
 // as either a standard <mark> element or a <span> with both inline CSS (for
 // external Markdown viewers) and lossless data-* attributes (for FreeFolio).
 func spanTagAndAttrs(s document.Style) (tag, attrs string) {
-	if s.Color == "" && s.Highlight == "light-yellow" && s.Annotation == "" && s.Size == 0 {
+	if s.Background == "" && s.Color == "" && s.Highlight == "light-yellow" && s.Annotation == "" && s.Size == 0 {
 		return "mark", ""
 	}
-	if s.Color == "" && s.Highlight == "" && s.Annotation == "" && s.Size == 0 {
+	if s.Background == "" && s.Color == "" && s.Highlight == "" && s.Annotation == "" && s.Size == 0 {
 		return "", ""
 	}
 	var css []string
@@ -88,11 +88,20 @@ func spanTagAndAttrs(s document.Style) (tag, attrs string) {
 	if hex := textColorHex[s.Color]; hex != "" {
 		css = append(css, "color:"+hex)
 		data = append(data, `data-color="`+s.Color+`"`)
-	} else if document.IsHexColor(s.Color) {
+	} else if _, ok := document.ParseInlineHex(s.Color); ok {
+		data = append(data, `data-color="`+s.Color+`"`)
 		css = append(css, "color:"+s.Color)
 	}
 	if s.Size != 0 {
 		css = append(css, "font-size:"+strconv.FormatFloat(float64(s.Size), 'f', -1, 32)+"em")
+	}
+	if s.Background != "" && document.ValidInlineColor(s.Background, document.TextHighlights) {
+		hex := highlightHex[s.Background]
+		if hex == "" {
+			hex = s.Background
+		}
+		css = append(css, "background-color:"+hex)
+		data = append(data, `data-background="`+s.Background+`"`)
 	}
 	if hex := highlightHex[s.Highlight]; hex != "" {
 		css = append(css, "background-color:"+hex)
@@ -334,8 +343,11 @@ func applyNodeRichStyle(n *xhtml.Node, style document.Style) document.Style {
 			style.Color = c
 		}
 	}
-	if c := attr(n, "data-color"); validStyleName(c, document.TextColors) {
+	if c := attr(n, "data-color"); document.ValidInlineColor(c, document.TextColors) {
 		style.Color = c
+	}
+	if bg := attr(n, "data-background"); document.ValidInlineColor(bg, document.TextHighlights) {
+		style.Background = bg
 	}
 	if h := attr(n, "data-highlight"); validStyleName(h, document.TextHighlights) {
 		style.Highlight = h
@@ -364,7 +376,7 @@ func applyNodeRichStyle(n *xhtml.Node, style document.Style) document.Style {
 	} else if n.DataAtom == atom.Font && attr(n, "size") != "" {
 		style.Size = textSizeOf(fontTagSize(attr(n, "size"), 16) / 16)
 	}
-	if style.Highlight == "" {
+	if style.Background == "" && style.Highlight == "" {
 		bg := props["background-color"]
 		if bg == "" {
 			bg = props["background"]
@@ -439,7 +451,7 @@ func renderHTMLRunSlice(runs []document.Run, preserveNoMath bool) string {
 		j := i + 1
 		for j < len(runs) {
 			k2, v2 := hasHTMLMark(runs[j].Style, kind)
-			if !k2 || v2 != val {
+			if !k2 || v2 != val || kind == "link" && runs[j].Style.Web != r.Style.Web {
 				break
 			}
 			j++
@@ -452,7 +464,7 @@ func renderHTMLRunSlice(runs []document.Run, preserveNoMath bool) string {
 		switch kind {
 		case "link":
 			if safeHTMLURL(val) {
-				out.WriteString(`<a href="` + html.EscapeString(val) + `">` + inner + "</a>")
+				out.WriteString(`<a href="` + html.EscapeString(val) + `"` + webAttrs(r.Style.Web) + `>` + inner + "</a>")
 			} else {
 				out.WriteString(inner)
 			}
@@ -497,8 +509,8 @@ func outerHTMLMark(s document.Style) (kind, val string) {
 		return "underline", "1"
 	case s.Script != "":
 		return "script", s.Script
-	case s.Color != "" || s.Highlight != "" || s.Annotation != "" || s.Size != 0:
-		return "span", fmt.Sprintf("%s|%s|%s|%s|%g", s.Color, s.Highlight, s.Annotation, s.AnnotationColor, s.Size)
+	case s.Color != "" || s.Background != "" || s.Highlight != "" || s.Annotation != "" || s.Size != 0:
+		return "span", fmt.Sprintf("%s|%s|%s|%s|%s|%g", s.Color, s.Background, s.Highlight, s.Annotation, s.AnnotationColor, s.Size)
 	}
 	return "", ""
 }
@@ -520,8 +532,8 @@ func hasHTMLMark(s document.Style, kind string) (bool, string) {
 	case "script":
 		return s.Script != "", s.Script
 	case "span":
-		on := s.Color != "" || s.Highlight != "" || s.Annotation != "" || s.Size != 0
-		return on, fmt.Sprintf("%s|%s|%s|%s|%g", s.Color, s.Highlight, s.Annotation, s.AnnotationColor, s.Size)
+		on := s.Color != "" || s.Background != "" || s.Highlight != "" || s.Annotation != "" || s.Size != 0
+		return on, fmt.Sprintf("%s|%s|%s|%s|%s|%g", s.Color, s.Background, s.Highlight, s.Annotation, s.AnnotationColor, s.Size)
 	}
 	return false, ""
 }
@@ -530,6 +542,7 @@ func clearHTMLMark(r document.Run, kind string) document.Run {
 	switch kind {
 	case "link":
 		r.Style.Link = ""
+		r.Style.Web = document.WebLink{}
 	case "kbd":
 		r.Style.Kbd = false
 	case "bold":
@@ -543,7 +556,7 @@ func clearHTMLMark(r document.Run, kind string) document.Run {
 	case "script":
 		r.Style.Script = ""
 	case "span":
-		r.Style.Color, r.Style.Highlight, r.Style.Size = "", "", 0
+		r.Style.Color, r.Style.Background, r.Style.Highlight, r.Style.Size = "", "", "", 0
 		r.Style.Annotation, r.Style.AnnotationColor = "", ""
 	}
 	return r
@@ -767,6 +780,7 @@ func applyElementTagStyle(n *xhtml.Node, style document.Style) document.Style {
 	case atom.A:
 		if href := attr(n, "href"); href != "" && !strings.HasPrefix(strings.ToLower(strings.TrimSpace(href)), "javascript:") {
 			style.Link = href
+			style.Web = readLinkDisplay(n, href).WebLink()
 		}
 	}
 	return style
@@ -922,4 +936,15 @@ func buildHTMLImgTag(img document.InlineImage) string {
 	}
 	out.WriteString(">")
 	return out.String()
+}
+
+func webAttrs(web document.WebLink) string {
+	v := web.Display()
+	if v.Card {
+		return ` data-arcmd-link-view="card" data-arcmd-summary="` + html.EscapeString(v.Summary) + `"`
+	}
+	if v.Label != "" {
+		return ` data-arcmd-link-view="url" data-arcmd-label="` + html.EscapeString(v.Label) + `"`
+	}
+	return ""
 }

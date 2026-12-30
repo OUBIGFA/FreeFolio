@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
@@ -169,17 +170,17 @@ func TestExportAndOpenMDZRoundTrip(t *testing.T) {
 	}
 	_ = arc.Close()
 
-	// Open the exported document and verify read-only rendering and asset decoding.
+	// Open the exported document and verify page rendering and asset decoding.
 	a.open("Architecture.mdz")
 	settle(tt)
 	if a.doc == nil || !a.doc.isMDZ() || !a.doc.mdz.hasActivePage() {
 		t.Fatalf("expected active MDZ document")
 	}
 	if a.doc.dirty() {
-		t.Fatalf("MDZ document should never be dirty")
+		t.Fatalf("fresh MDZ document should be clean")
 	}
-	if ed := a.doc.mdz.activeEditor(); ed == nil || !ed.ReadOnly {
-		t.Fatalf("MDZ active editor must be ReadOnly")
+	if ed := a.doc.mdz.activeEditor(); ed == nil || ed.ReadOnly {
+		t.Fatalf("MDZ page should be editable")
 	}
 	imgRes := a.mdzFiles.mdzLoadImage(a.doc, "assets/Diagram.png")
 	if imgRes.Bitmap == nil || imgRes.Problem != 0 {
@@ -832,4 +833,105 @@ func makeBookSnapshotPNG(t testing.TB, w, h int, top, body, accent color.RGBA) [
 		t.Fatalf("png.Encode: %v", err)
 	}
 	return buf.Bytes()
+}
+
+func TestMDZPageEditsAndConflict(t *testing.T) {
+	a, _ := newTestApp(t)
+	sp := a.state.ActiveSpace()
+	full := filepath.Join(sp.Root, "Edit.mdz")
+	original := buildTestProjectMDZ(t)
+	if err := os.WriteFile(full, original, 0644); err != nil {
+		t.Fatal(err)
+	}
+	d := openMDZDocument(sp, "Edit.mdz", "")
+	defer d.mdz.close()
+	m := d.mdz
+	image, err := m.archive.ReadFile("images/diagram.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"index.md", "guide/setup.md"} {
+		m.openPage(p, false, "")
+		ed := m.activeEditor()
+		ed.SetSelection(0, 0)
+		ed.Engine.Replace(0, 0, "Changed")
+	}
+	if !d.dirty() {
+		t.Fatal("missing edits")
+	}
+	if err := d.save(); err != nil || d.dirty() {
+		t.Fatal(err, d.dirty())
+	}
+	saved := openMDZDocument(sp, "Edit.mdz", "")
+	defer saved.mdz.close()
+	for _, p := range []string{"index.md", "guide/setup.md"} {
+		s, err := saved.mdz.archive.ReadMarkdown(p)
+		if err != nil || !strings.Contains(s, "Changed") {
+			t.Fatal(p, err, s)
+		}
+	}
+	if data, err := saved.mdz.archive.ReadFile("images/diagram.png"); err != nil || !bytes.Equal(data, image) {
+		t.Fatal("changed attachment", err)
+	}
+	m.activeEditor().Engine.Replace(0, 0, "Pending")
+	if err := os.WriteFile(full, original, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.save(); !errors.Is(err, errConflict) || !d.dirty() {
+		t.Fatal("missing conflict", err)
+	}
+	if data, err := os.ReadFile(full); err != nil || !bytes.Equal(data, original) {
+		t.Fatal("external archive overwritten", err)
+	}
+}
+
+func TestMDZSaveDuringEditAndCachePressure(t *testing.T) {
+	a, _ := newTestApp(t)
+	sp := a.state.ActiveSpace()
+	var files []mdz.File
+	for i := 0; i < maxCachedMDZEditors+3; i++ {
+		files = append(files, mdz.File{Path: fmt.Sprintf("p%d.md", i), Data: []byte("Initial\n")})
+	}
+	raw, err := mdz.Build(mdz.WriteOptions{Manifest: mdz.Manifest{Mode: mdz.ModeProject, EntryPoint: "p0.md"}, Files: files})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(sp.Root, "Book.mdz"), raw, 0644); err != nil {
+		t.Fatal(err)
+	}
+	d := openMDZDocument(sp, "Book.mdz", "")
+	defer d.close()
+	m := d.mdz
+	for _, f := range files {
+		if !m.openPage(f.Path, false, "") {
+			t.Fatal(f.Path, m.loadErr)
+		}
+		m.activeEditor().Engine.Replace(0, 0, "Saved ")
+	}
+	first := m.editors["p0.md"]
+	if first == nil || !d.changed() {
+		t.Fatal("pending page evicted")
+	}
+	done := make(chan func(), 1)
+	d.startAsyncAutosave(func(f func()) { done <- f })
+	first.Engine.Replace(0, 0, "Later ")
+	(<-done)()
+	if d.saveErr != nil || !d.dirty() || m.editors["p0.md"] != first || len(m.editors) > maxCachedMDZEditors {
+		t.Fatal(d.saveErr, len(m.editors), d.dirty())
+	}
+	if err = d.save(); err != nil || d.dirty() {
+		t.Fatal(err, d.dirty())
+	}
+	reopened := openMDZDocument(sp, "Book.mdz", "")
+	defer reopened.close()
+	for i, f := range files {
+		got, err := reopened.mdz.archive.ReadMarkdown(f.Path)
+		want := "Saved Initial"
+		if i == 0 {
+			want = "Later " + want
+		}
+		if err != nil || strings.TrimSpace(got) != want {
+			t.Fatalf("%s: %q %v", f.Path, got, err)
+		}
+	}
 }

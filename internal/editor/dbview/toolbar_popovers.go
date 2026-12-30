@@ -13,16 +13,17 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
 
-func saveViewAndNotify(st *State, view database.ViewConfig, opts Options) {
+func saveViewAndNotify(st *State, view database.ViewConfig, opts Options) bool {
 	if err := st.Store.UpdateView(view); err != nil {
 		if opts.OnNotify != nil {
 			opts.OnNotify(err.Error())
 		}
-		return
+		return false
 	}
 	if opts.OnChanged != nil {
 		opts.OnChanged(nil)
 	}
+	return true
 }
 
 func filterPopover(
@@ -445,6 +446,18 @@ func groupPopover(
 	pal Palette,
 ) {
 	styledPopover(c, "pop-group", anchor, &st.GroupOpen, pal, func() {
+		ungroup := func() {
+			var id string
+			grid := &st.gridInput
+			if view.Type == database.ViewTable && st.FocusRow >= 0 && st.FocusRow < len(grid.recordItemIndices) {
+				id = grid.items[grid.recordItemIndices[st.FocusRow]].record.ID
+			}
+			view.Group = nil
+			if saveViewAndNotify(st, view, opts) {
+				st.GroupOpen = false
+				st.refocusRecord = id
+			}
+		}
 		grp := view.Group.Clone()
 		curName := i18n.T("不分组")
 		var curProp *database.Property
@@ -470,8 +483,7 @@ func groupPopover(
 			})
 			chrome.Menu(c, btn, func(m *ui.Menu) {
 				if m.Item(i18n.T("不分组")).Checked(curProp == nil).Chosen() {
-					view.Group = nil
-					saveViewAndNotify(st, view, opts)
+					ungroup()
 				}
 				m.Separator()
 				for _, p := range db.Properties {
@@ -580,6 +592,9 @@ func groupPopover(
 						saveViewAndNotify(st, view, opts)
 					}
 				})
+				if chrome.Button(c.Key("ungroup"), i18n.T("取消分组")).Clicked() {
+					ungroup()
+				}
 			}
 		})
 	})

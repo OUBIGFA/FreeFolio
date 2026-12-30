@@ -984,7 +984,7 @@ func wrapLabelText(text string, size, maxW float32, measure MeasureFunc) string 
 	if w <= maxW {
 		return text
 	}
-	words := strings.Fields(text)
+	words := splitWordsPreservingMath(text)
 	if len(words) <= 1 {
 		return text
 	}

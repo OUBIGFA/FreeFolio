@@ -67,8 +67,16 @@ type State struct {
 	TitleDraft        string
 	TitleFocusPending bool
 
-	FocusRow int
-	FocusCol int
+	tableIME           tableIMEState
+	gridInput          tableIMEClient
+	tableCellHandles   map[tableCellKey]ui.Element
+	focusedCellRect    ui.Rect
+	focusedCellRectKey tableCellKey
+	EditCaretEnd       bool
+	imeCompose         tableIMEPreview
+	FocusRow           int
+	FocusCol           int
+	refocusRecord      string
 
 	Editing          bool
 	EditRecordID     string
@@ -174,6 +182,7 @@ type State struct {
 	FormScroll          ui.ScrollState
 	FormEditMode        bool
 	FormViewID          string
+	formInputs          map[string]formInputs
 	FormDraft           map[string]database.Value
 	FormTextDrafts      map[string]*string
 	FormDateEndDrafts   map[string]*string
@@ -291,6 +300,7 @@ func (s *State) SetActiveView(viewID string) {
 	s.CancelEdit()
 	s.CloseToolbarPopovers()
 	s.FocusRow, s.FocusCol = -1, -1
+	s.refocusRecord = ""
 	s.FormSubmittedTitle = ""
 	s.calZeroWidthRetriedKey = ""
 	s.compactCategories = false
@@ -332,6 +342,7 @@ func (s *State) CloseToolbarPopovers() {
 
 // OpenPropertyConfig opens the configuration popover for prop.
 func (s *State) OpenPropertyConfig(prop database.Property) {
+	s.clearTableIME()
 	s.CloseToolbarPopovers()
 	s.EditPopoverOpen = false
 	s.EditPropOpen = true
@@ -346,6 +357,7 @@ func (s *State) OpenPropertyConfig(prop database.Property) {
 
 // StartEditCell opens inline text editing for (recordID, propID).
 func (s *State) StartEditCell(recordID, propID, initial string) {
+	s.clearTableIME()
 	s.CloseToolbarPopovers()
 	s.EditPopoverOpen = false
 	s.ActivePopoverRecordID = ""
@@ -394,6 +406,8 @@ func (s *State) OpenCellPopover(rec *database.Record, prop database.Property, no
 
 // CancelEdit aborts any active inline text edit or cell popover without saving.
 func (s *State) CancelEdit() {
+	s.clearTableIME()
+	s.EditCaretEnd = false
 	s.Editing = false
 	s.EditRecordID = ""
 	s.EditPropID = ""
@@ -436,6 +450,7 @@ func (s *State) CommitTextEdit(opts Options) {
 	}
 	affected, err := s.Store.SetCell(recID, propID, val)
 	if err != nil {
+		s.StartEditCell(recID, propID, raw)
 		if opts.OnNotify != nil {
 			opts.OnNotify(err.Error())
 		}
@@ -494,4 +509,15 @@ func toggleStringInSlice(xs []string, item string) []string {
 		return slices.Delete(xs, i, i+1)
 	}
 	return append(xs, item)
+}
+
+func (s *State) syncTableIMEPreview() { s.imeCompose = s.tableIME.preview() }
+func (s *State) clearTableIME()       { s.tableIME.reset(); s.syncTableIMEPreview() }
+func (s *State) commitTableIMEOnBlur(opts Options) {
+	m := s.tableIME
+	s.clearTableIME()
+	if m.committed != "" && !opts.ReadOnly {
+		s.StartEditCell(m.recordID, m.propID, m.committed)
+		s.CommitTextEdit(opts)
+	}
 }

@@ -602,6 +602,14 @@ func (a *App) runPaletteAction(act action) {
 }
 
 func (a *App) replaceReferences(old, replacement *document) {
+	// Keep the document's own source layout across reloads. Rebuild the
+	// preview and its line map from the replacement text, never the old draft.
+	if old != nil && replacement != nil && old.source && replacement.source &&
+		old.space == replacement.space && old.rel == replacement.rel {
+		replacement.splitInitialized, replacement.sourceSplit = old.splitInitialized, old.sourceSplit
+		replacement.sourceSplitFrac, replacement.sourceSplitVFrac = old.sourceSplitFrac, old.sourceSplitVFrac
+		replacement.previewScroll.X, replacement.previewScroll.Y = old.previewScroll.X, old.previewScroll.Y
+	}
 	for _, parent := range a.residentDocuments() {
 		if parent.boardOverlay == old && old != nil {
 			parent.boardOverlay = replacement

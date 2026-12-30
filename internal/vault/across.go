@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -17,35 +18,11 @@ import (
 // original stays for the caller to move to the trash, as FreeFolio never
 // deletes a user's files itself.
 func MoveTo(from, rel, to, dir string) (dest string, copied bool, err error) {
-	src, err := Resolve(from, rel)
+	moves, copied, err := moveAllTo(from, MovesIn(from, rel, path.Join(dir, path.Base(rel))), to)
 	if err != nil {
 		return "", false, err
 	}
-	fi, err := os.Lstat(src)
-	if err != nil {
-		return "", false, err
-	}
-	dstParent, err := resolveTargetDir(to, dir)
-	if err != nil {
-		return "", false, err
-	}
-	if fi.IsDir() && sameOrInsideDir(src, dstParent) {
-		return "", false, errors.New("vault: a folder can't move into itself")
-	}
-	dest, dst, err := freeName(to, dir, path.Base(rel), fi.IsDir())
-	if err != nil {
-		return "", false, err
-	}
-	if err := os.Rename(src, dst); err == nil {
-		return dest, false, nil
-	} else if !crossDevice(err) {
-		return "", false, err
-	}
-	if err := copyTree(src, dst); err != nil {
-		os.RemoveAll(dst) // only what this call made
-		return "", false, err
-	}
-	return dest, true, nil
+	return moves[0].To, copied, nil
 }
 
 // freeName is the first unused path for name in the folder dir of the vault
@@ -89,4 +66,92 @@ func crossDevice(err error) bool {
 // Symbolic links are skipped rather than followed out of the vault.
 func copyTree(src, dst string) error {
 	return walkCopy(src, dst, false)
+}
+
+func moveAllTo(from string, moves Moves, to string) (done Moves, copied bool, err error) {
+	src := make([]string, len(moves))
+	exts := make([]string, len(moves))
+	for i, m := range moves {
+		if src[i], err = Resolve(from, m.From); err != nil {
+			return nil, false, err
+		}
+		fi, err := os.Lstat(src[i])
+		if err != nil {
+			return nil, false, err
+		}
+		dir := path.Dir(m.To)
+		if dir == "." {
+			dir = ""
+		}
+		dstParent, err := resolveTargetDir(to, dir)
+		if err != nil {
+			return nil, false, err
+		}
+		if !fi.IsDir() {
+			exts[i] = FileExt(m.To)
+		} else if sameOrInsideDir(src[i], dstParent) {
+			return nil, false, errors.New("vault: a folder can't move into itself")
+		}
+	}
+	done, dst, err := freeNames(to, moves, exts)
+	if err != nil {
+		return nil, false, err
+	}
+	copied, err = moveOrCopy(src, dst)
+	if err != nil {
+		return nil, false, err
+	}
+	return done, copied, nil
+}
+
+func freeNames(root string, moves Moves, exts []string) (Moves, []string, error) {
+	done := slices.Clone(moves)
+	dst := make([]string, len(moves))
+next:
+	for n := 1; n < 1000; n++ {
+		for i, m := range moves {
+			if n > 1 {
+				done[i].To = fmt.Sprintf("%s %d%s", strings.TrimSuffix(m.To, exts[i]), n, exts[i])
+			}
+			var err error
+			if dst[i], err = Resolve(root, done[i].To); err != nil {
+				return nil, nil, err
+			}
+			if _, err := os.Lstat(dst[i]); err == nil {
+				continue next
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return nil, nil, err
+			}
+		}
+		return done, dst, nil
+	}
+	return nil, nil, errors.New("vault: too many files with that name")
+}
+
+func moveOrCopy(src, dst []string) (copied bool, err error) {
+	for i := range src {
+		err := os.Rename(src[i], dst[i])
+		if err == nil {
+			continue
+		}
+		across := crossDevice(err)
+		for j := range i {
+			if backErr := os.Rename(dst[j], src[j]); backErr != nil {
+				return false, errors.Join(err, backErr)
+			}
+		}
+		if !across {
+			return false, err
+		}
+		for j := range src {
+			if err := copyTree(src[j], dst[j]); err != nil {
+				for _, made := range dst[:j+1] {
+					os.RemoveAll(made) // only what this call made
+				}
+				return false, err
+			}
+		}
+		return true, nil
+	}
+	return false, nil
 }

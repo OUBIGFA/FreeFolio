@@ -112,6 +112,9 @@ var (
 	notionRelSuffixRe    = regexp.MustCompile(`\s*\(https?://(?:www\.)?notion\.so/[^\s)]*\)\s*$`)
 	notionUUIDSuffixRe   = regexp.MustCompile(`(?i)\s+[0-9a-f]{32}$`)
 	mdLocalLinkRe        = regexp.MustCompile(`(!?\[[^\]]*\])\(([^()\r\n]+)\)|(!\[\[)([^\]\r\n]+)(\]\])`)
+	decimalCommaRe       = regexp.MustCompile(`^[+-]?(\d*|[1-9]\d{0,2}(\.\d{3})+),\d+([eE][+-]?\d+)?$`) // 1,5 or 1.234,56, and 1,234 as well
+	thousandsCommaRe     = regexp.MustCompile(`^[+-]?[1-9]\d{0,2},\d{3}$`)                              // 1,234
+	thousandsPointRe     = regexp.MustCompile(`^[+-]?[1-9]\d{0,2}(\.\d{3})+$`)                          // 1.234 or 1.234.567
 	importDateLayouts    = []string{"2006-01-02", "2006/01/02", "Jan 2, 2006", "January 2, 2006", "2006年1月2日", "2006-1-2"}
 	importDateTimeLayout = []string{
 		time.RFC3339Nano,
@@ -178,12 +181,13 @@ func InferPropertyType(header string, values []string, isFirst bool) Property {
 	currency := ""
 	hasPercent := false
 	hasCommas := false
+	numbers := withDecimalPoints(nonEmpty)
 
-	for _, s := range nonEmpty {
+	for i, s := range nonEmpty {
 		if _, ok := parseImportBool(s); !ok {
 			allBool = false
 		}
-		if _, fmtKind, usedComma, ok := parseImportNumber(s); !ok {
+		if _, fmtKind, usedComma, ok := parseImportNumber(numbers[i]); !ok {
 			allNum = false
 		} else {
 			if fmtKind == "percent" {
@@ -239,23 +243,39 @@ func InferPropertyType(header string, values []string, isFirst bool) Property {
 		return prop
 	}
 
-	hasCommaTag := false
+	hasComma := false
+	hasMultiline := false
 	for _, s := range nonEmpty {
 		if strings.Contains(s, ",") {
-			hasCommaTag = true
-			break
+			hasComma = true
+		}
+		if strings.ContainsAny(s, "\r\n") {
+			hasMultiline = true
 		}
 	}
 	isStatusHeader := containsAnyWord(lowHeader, "status", "状态", "stage", "阶段", "state", "进度")
-	isTagHeader := containsAnyWord(lowHeader, "tag", "tags", "标签", "multi", "category", "分类", "label")
+	isTagHeader := !isStatusHeader && containsAnyWord(lowHeader, "tag", "tags", "标签", "multi", "category", "分类", "label")
+	isTextHeader := containsAnyWord(lowHeader,
+		"note", "notes", "remark", "remarks", "comment", "comments",
+		"desc", "description", "detail", "details", "summary", "memo", "body", "content", "text",
+		"备注", "说明", "描述", "详情", "摘要", "评论", "内容", "正文", "笔记",
+	)
 
-	if hasCommaTag || isTagHeader {
+	if isTagHeader && !isTextHeader && !hasMultiline {
 		seen := map[string]bool{}
 		var opts []SelectOption
+		tooLong := false
 		for _, s := range nonEmpty {
 			for _, part := range strings.Split(s, ",") {
 				tok := strings.TrimSpace(part)
-				if tok == "" || seen[strings.ToLower(tok)] || len([]rune(tok)) > 48 {
+				if tok == "" {
+					continue
+				}
+				if len([]rune(tok)) > 48 {
+					tooLong = true
+					break
+				}
+				if seen[strings.ToLower(tok)] {
 					continue
 				}
 				seen[strings.ToLower(tok)] = true
@@ -265,9 +285,12 @@ func InferPropertyType(header string, values []string, isFirst bool) Property {
 					Color: OptionColors[1+(len(opts)%(len(OptionColors)-1))],
 				})
 			}
+			if tooLong {
+				break
+			}
 		}
-		if len(opts) > 0 && len(opts) <= 24 {
-			if hasCommaTag || strings.Contains(lowHeader, "tag") || strings.Contains(lowHeader, "标签") || strings.Contains(lowHeader, "multi") {
+		if !tooLong && len(opts) > 0 && len(opts) <= 24 {
+			if hasComma || strings.Contains(lowHeader, "tag") || strings.Contains(lowHeader, "标签") || strings.Contains(lowHeader, "multi") {
 				prop.Type = PropMultiSelect
 				prop.Width = 170
 			} else {
@@ -280,7 +303,7 @@ func InferPropertyType(header string, values []string, isFirst bool) Property {
 	}
 
 	distinct := uniqueOrderedTokens(nonEmpty)
-	if len(distinct) > 0 && (isStatusHeader || (len(distinct) <= 12 && (len(nonEmpty) >= 2 && (len(distinct)*2 <= len(nonEmpty) || len(distinct) <= 6)))) {
+	if len(distinct) > 0 && (isStatusHeader || (!isTextHeader && !hasMultiline && !hasComma && len(distinct) <= 12 && len(nonEmpty) >= 2 && len(distinct)*2 <= len(nonEmpty))) {
 		maxLen := 0
 		for _, tok := range distinct {
 			if n := len([]rune(tok)); n > maxLen {
@@ -391,7 +414,9 @@ func ImportCSVIntoStore(s *Store, r io.Reader) (CSVImportResult, error) {
 		return res, err
 	}
 	res.AddedProperties = added
+	convertDecimalCommas(rows, props, colMap)
 
+	defer s.holdRelationSyncs()() // one write for all rows
 	for _, row := range rows {
 		title := ""
 		cellProps := make(map[string]Value, len(props))
@@ -450,7 +475,8 @@ func ImportCSVAsNewDatabase(spaceRoot, targetDir, title string, r io.Reader) (st
 		title = "导入数据库"
 	}
 
-	db, _ := buildInferredDatabaseFromCSV(title, headers, rows)
+	db, colMap := buildInferredDatabaseFromCSV(title, headers, rows)
+	convertDecimalCommas(rows, db.Properties, colMap)
 	placeholder, err := EncodeDatabaseMarkdownRelative(targetDir, db, nil)
 	if err != nil {
 		return "", res, err
@@ -560,7 +586,8 @@ func ImportNotionDir(spaceRoot, targetDir, srcDir string) (NotionImportResult, e
 			rowIndex = indexNotionMarkdownFiles(rowDir, claimedMDs)
 		}
 
-		db, _ := buildInferredDatabaseFromCSV(cleanTitle, headers, rows)
+		db, colMap := buildInferredDatabaseFromCSV(cleanTitle, headers, rows)
+		convertDecimalCommas(rows, db.Properties, colMap)
 		placeholder, encErr := EncodeDatabaseMarkdownRelative(targetDir, db, nil)
 		if encErr != nil {
 			continue
@@ -786,7 +813,7 @@ func buildInferredDatabaseFromCSV(title string, headers []string, rows [][]strin
 			}
 		}
 		p := InferPropertyType(h, vals, i == 0)
-		baseKey := uniqueSchemaPropKey(&Database{Properties: props}, p.Name)
+		baseKey := UniquePropertyKey(&Database{Properties: props}, p.Name)
 		if p.Type == PropTitle {
 			baseKey = "title"
 		}
@@ -876,16 +903,6 @@ func alignCSVColumnsToStore(s *Store, headers []string, rows [][]string) ([]Prop
 	colMap := make([]int, len(headers))
 	added := 0
 
-	findProp := func(name string) int {
-		low := strings.ToLower(strings.TrimSpace(name))
-		for i, p := range s.Database().Properties {
-			if strings.ToLower(p.Name) == low || strings.ToLower(p.Key) == low {
-				return i
-			}
-		}
-		return -1
-	}
-
 	for i, h := range headers {
 		trimmed := strings.TrimSpace(h)
 		if trimmed == "" {
@@ -905,7 +922,7 @@ func alignCSVColumnsToStore(s *Store, headers []string, rows [][]string) ([]Prop
 				continue
 			}
 		}
-		if idx := findProp(trimmed); idx >= 0 {
+		if _, idx := s.Database().propertyNamed(trimmed); idx >= 0 {
 			colMap[i] = idx
 			continue
 		}
@@ -916,7 +933,7 @@ func alignCSVColumnsToStore(s *Store, headers []string, rows [][]string) ([]Prop
 			}
 		}
 		inferred := InferPropertyType(trimmed, vals, false)
-		inferred.Key = uniqueSchemaPropKey(s.Database(), trimmed)
+		inferred.Key = UniquePropertyKey(s.Database(), trimmed)
 		if err := s.AddProperty(inferred); err != nil {
 			colMap[i] = -1
 			continue
@@ -957,6 +974,61 @@ func parseImportBool(s string) (bool, bool) {
 		return false, true
 	}
 	return false, false
+}
+
+// convertDecimalCommas turns the decimal commas in the number columns of rows
+// into points, because parseImportNumber drops every comma. Other columns keep
+// their text.
+func convertDecimalCommas(rows [][]string, props []Property, colMap []int) {
+	for col, at := range colMap {
+		if at < 0 || props[at].Type != PropNumber {
+			continue
+		}
+		var cells []string
+		for _, row := range rows {
+			if col < len(row) {
+				cells = append(cells, row[col])
+			}
+		}
+		cells = withDecimalPoints(cells)
+		for _, row := range rows {
+			if col < len(row) {
+				row[col], cells = cells[0], cells[1:]
+			}
+		}
+	}
+}
+
+// withDecimalPoints returns the cells of a CSV column with its decimal commas
+// turned into points: "1,5" becomes "1.5" and "1.234,56" becomes "1,234.56".
+//
+// "1,234" can mean either, so the whole column decides: if one of its commas
+// cannot separate thousands, as in "1,5", "0,125" or "1234,567", a single comma
+// is a decimal one everywhere in the column. Numbers like "1,234,567" and
+// "1,000.50" can only be read one way and stay as they are. "1.234" counts as
+// thousands only beside a number such as "1.234,56".
+func withDecimalPoints(cells []string) []string {
+	numbers := make([]string, len(cells)) // the cells without currency and percent signs
+	decimalCommas, thousandsPoints := false, false
+	for i, cell := range cells {
+		n := strings.TrimFunc(cell, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("$¥€£%", r) })
+		numbers[i] = n
+		if decimalCommaRe.MatchString(n) && !thousandsCommaRe.MatchString(n) {
+			decimalCommas = true
+			thousandsPoints = thousandsPoints || strings.Contains(n, ".")
+		}
+	}
+	if !decimalCommas {
+		return cells
+	}
+	swap := strings.NewReplacer(",", ".", ".", ",")
+	out := slices.Clone(cells)
+	for i, n := range numbers {
+		if decimalCommaRe.MatchString(n) || thousandsPoints && thousandsPointRe.MatchString(n) {
+			out[i] = swap.Replace(cells[i])
+		}
+	}
+	return out
 }
 
 func parseImportNumber(s string) (val float64, fmtKind string, usedComma bool, ok bool) {

@@ -3,6 +3,7 @@ package cards
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -23,13 +24,16 @@ type SpaceRef struct {
 }
 
 type cachedFile struct {
+	root    string
 	modTime time.Time
 	size    int64
 	card    Card
 }
 
-// Index maintains an incremental, mtime-cached view of all knowledge cards
-// across one or more spaces.
+// Index maintains an incremental, mtime-cached snapshot of all knowledge cards
+// across one or more spaces. RefreshSnapshot, WithSaved, and WithoutRel treat
+// existing snapshots as immutable so background refreshes can run safely while
+// the UI reads the previous snapshot.
 type Index struct {
 	files map[string]cachedFile // key: spaceID + "\x00" + relPath
 	cards []Card
@@ -43,11 +47,30 @@ func NewIndex() *Index {
 // Refresh scans each space's "卡片/" directory, re-parsing only files whose
 // modification time or size changed, and removes entries for deleted files.
 func (idx *Index) Refresh(spaces []SpaceRef) {
-	if idx.files == nil {
-		idx.files = map[string]cachedFile{}
+	next, _ := RefreshSnapshot(idx, spaces)
+	if next != nil && next != idx {
+		idx.files = next.files
+		idx.cards = next.cards
 	}
-	seen := make(map[string]bool)
-	var all []Card
+}
+
+// RefreshSnapshot scans spaces incrementally and returns a fresh immutable
+// Index snapshot without mutating prev. changed reports visible changes. A scan that only
+// verifies the stamp of a local save can return a new index with changed=false.
+func RefreshSnapshot(prev *Index, spaces []SpaceRef) (*Index, bool) {
+	return RefreshSnapshotForced(prev, spaces, nil, false)
+}
+
+// RefreshSnapshotForced behaves like RefreshSnapshot and forces a disk re-read
+// for any entry whose key (spaceID + "\x00" + relPath) appears in forceKeys, or
+// for every file when forceAll is true. This guarantees same-size external
+// rewrites reported by a file watcher are never masked by unchanged metadata.
+func RefreshSnapshotForced(prev *Index, spaces []SpaceRef, forceKeys map[string]bool, forceAll bool) (*Index, bool) {
+	if prev == nil {
+		prev = NewIndex()
+	}
+	nextFiles := make(map[string]cachedFile, len(prev.files))
+	changed, verified := false, false
 
 	for _, sp := range spaces {
 		if strings.TrimSpace(sp.Root) == "" {
@@ -75,10 +98,15 @@ func (idx *Index) Refresh(spaces []SpaceRef) {
 			}
 			rel := DirName + "/" + ent.Name()
 			key := sp.ID + "\x00" + rel
-			seen[key] = true
 
-			cached, ok := idx.files[key]
-			if !ok || !cached.modTime.Equal(info.ModTime()) || cached.size != info.Size() {
+			cached, ok := prev.files[key]
+			forced := forceAll || forceKeys[key]
+			sameDisk := ok && !forced &&
+				!cached.modTime.IsZero() &&
+				cached.root == sp.Root &&
+				cached.modTime.Equal(info.ModTime()) &&
+				cached.size == info.Size()
+			if !sameDisk {
 				raw, err := os.ReadFile(filepath.Join(dir, ent.Name()))
 				if err != nil {
 					continue
@@ -86,22 +114,47 @@ func (idx *Index) Refresh(spaces []SpaceRef) {
 				card := Parse(rel, string(raw), info.ModTime())
 				card.SpaceID = sp.ID
 				card.SpaceName = sp.Name
-				cached = cachedFile{modTime: info.ModTime(), size: info.Size(), card: card}
-				idx.files[key] = cached
+				old := cached
+				cached = cachedFile{
+					root:    sp.Root,
+					modTime: info.ModTime(),
+					size:    info.Size(),
+					card:    card,
+				}
+				if !ok || cached.card.digest != old.card.digest ||
+					cached.card.SpaceName != old.card.SpaceName ||
+					cached.root != old.root ||
+					!cached.modTime.Equal(old.card.Modified) {
+					changed = true
+				} else {
+					// The UI already published this save. Retain its verified
+					// disk stamp without waking or remounting card views.
+					verified = verified || old.modTime.IsZero() || cached.size != old.size
+				}
 			} else if cached.card.SpaceName != sp.Name {
 				cached.card.SpaceName = sp.Name
-				idx.files[key] = cached
+				changed = true
 			}
-			all = append(all, cached.card)
+			nextFiles[key] = cached
 		}
 	}
-
-	for key := range idx.files {
-		if !seen[key] {
-			delete(idx.files, key)
-		}
+	changed = changed || len(nextFiles) != len(prev.files)
+	if !changed && !verified {
+		return prev, false
 	}
+	return indexFromFiles(nextFiles), changed
+}
 
+func indexFromFiles(files map[string]cachedFile) *Index {
+	all := make([]Card, 0, len(files))
+	for _, f := range files {
+		all = append(all, f.card)
+	}
+	sortCardsNewestFirst(all)
+	return &Index{files: files, cards: all}
+}
+
+func sortCardsNewestFirst(all []Card) {
 	slices.SortFunc(all, func(a, b Card) int {
 		at, bt := cardSortTime(a), cardSortTime(b)
 		if bt.After(at) {
@@ -110,9 +163,14 @@ func (idx *Index) Refresh(spaces []SpaceRef) {
 		if at.After(bt) {
 			return -1
 		}
-		return strings.Compare(a.Title, b.Title)
+		if cmp := strings.Compare(a.Title, b.Title); cmp != 0 {
+			return cmp
+		}
+		if cmp := strings.Compare(a.SpaceID, b.SpaceID); cmp != 0 {
+			return cmp
+		}
+		return strings.Compare(a.RelPath, b.RelPath)
 	})
-	idx.cards = all
 }
 
 func cardSortTime(c Card) time.Time {
@@ -122,7 +180,7 @@ func cardSortTime(c Card) time.Time {
 	return c.Modified
 }
 
-// All returns all indexed cards sorted newest first.
+// All returns a read-only view of all indexed cards sorted newest first.
 func (idx *Index) All() []Card {
 	return idx.cards
 }
@@ -283,9 +341,60 @@ func (idx *Index) FindByID(id string) (Card, bool) {
 	return Card{}, false
 }
 
+// UpdateSaved replaces one indexed file after an in-place save. The next
+// scan verifies the disk stamp without re-reading the other spaces on click.
+func (idx *Index) UpdateSaved(c Card) bool {
+	key := c.SpaceID + "\x00" + c.RelPath
+	for i, old := range idx.cards {
+		if old.SpaceID == c.SpaceID && old.RelPath == c.RelPath && old.ID == c.ID {
+			idx.cards[i] = c
+			idx.files[key] = cachedFile{root: idx.files[key].root, card: c}
+			return true
+		}
+	}
+	return false
+}
+
+// WithSaved returns a fresh immutable Index snapshot containing saved (and
+// removing oldRel when renamed). Existing snapshots remain untouched so
+// background refreshes can run concurrently without data races.
+func (idx *Index) WithSaved(saved Card, oldRel, root string) *Index {
+	var files map[string]cachedFile
+	if idx != nil {
+		files = maps.Clone(idx.files)
+	}
+	if files == nil {
+		files = make(map[string]cachedFile)
+	}
+	if oldRel != "" {
+		delete(files, saved.SpaceID+"\x00"+oldRel)
+	}
+	// Verify the file on the next scan. A fresh stat could belong to
+	// another writer that replaced the file immediately after Save.
+	files[saved.SpaceID+"\x00"+saved.RelPath] = cachedFile{root: root, card: saved}
+	return indexFromFiles(files)
+}
+
+// WithoutRel removes a card without changing any readers' snapshots.
+func (idx *Index) WithoutRel(spaceID, rel string) *Index {
+	if idx == nil {
+		return nil
+	}
+	key := spaceID + "\x00" + rel
+	if _, ok := idx.files[key]; !ok {
+		return idx
+	}
+	files := maps.Clone(idx.files)
+	delete(files, key)
+	return indexFromFiles(files)
+}
+
 // FindByRel returns the card matching spaceID and space-relative path.
 func (idx *Index) FindByRel(spaceID, rel string) (Card, bool) {
 	clean := strings.TrimPrefix(path.Clean(strings.ReplaceAll(rel, `\`, "/")), "/")
+	if f, ok := idx.files[spaceID+"\x00"+clean]; ok {
+		return f.card, true
+	}
 	for _, c := range idx.cards {
 		if (spaceID == "" || c.SpaceID == spaceID) && strings.EqualFold(c.RelPath, clean) {
 			return c, true
@@ -332,7 +441,7 @@ func Save(spaceRoot string, c Card) (saved Card, oldRel string, err error) {
 			return Card{}, "", err
 		}
 		original := Parse(oldRel, string(raw), time.Time{})
-		if original.ID != c.ID {
+		if original.ID != c.ID || c.digest != ([32]byte{}) && !c.MatchesContent(string(raw)) {
 			return Card{}, "", fmt.Errorf("card at %q has changed", oldRel)
 		}
 		// A numbered filename may be the result of a title collision. Editing

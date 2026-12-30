@@ -1747,6 +1747,10 @@ func (a *App) listMenu(m *ui.Menu, sp *space.Space) {
 	}
 	a.templateMenu(m, "")
 	a.sortMenu(m, sp)
+	if m.Item(i18n.T("折叠全部文件夹")).Disabled(len(sp.Expanded) == 0).Chosen() {
+		sp.Expanded = nil
+		a.saveState()
+	}
 	if m.Item(i18n.T("今日笔记")).Shortcut(ui.Cmd|ui.Alt, ui.KeyT).Chosen() {
 		a.openDaily()
 	}

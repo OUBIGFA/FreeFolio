@@ -799,6 +799,7 @@ func Retryable(err error) bool {
 			"subscription_sharing_invalid_user", "chatpass_v2_scope_not_authorized",
 			"chatpass_v2_invalid_authorization_context", "insufficient_quota", "credit_balance_exhausted",
 			"quota_exceeded", "usage_limit_reached", "billing_hard_limit_reached", "invalid_api_key",
+			"contract_spend_limit_reached", "enforced_spend_limit_reached",
 			"authentication_error", "permission_error", "invalid_request_error", "context_length_exceeded",
 			"model_not_found", "content_policy_violation", "invalid_prompt", "reasoning_deadline_exceeded":
 			return false

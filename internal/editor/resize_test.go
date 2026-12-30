@@ -149,6 +149,29 @@ func TestRapidWindowResizeBoundsWorkAndUsesLatestWidth(t *testing.T) {
 	}
 }
 
+func TestCaretGlidesAfterBatchedResize(t *testing.T) {
+	e, tt := newTester(strings.Repeat("Paragraph with enough words for the caret to travel.\n\n", 600))
+	focus(e, tt)
+	e.SetSelection(0, 0)
+	tt.Frame()
+	tt.SetSize(550, 640)
+	tt.Advance(windowResizeQuiet + time.Millisecond)
+	for frame := 0; frame < 100 && e.resizePending; frame++ {
+		tt.Advance(8 * time.Millisecond)
+	}
+	tt.Advance(250 * time.Millisecond)
+	if e.resizePending || e.windowResize.pending {
+		t.Fatal("window resize still suppresses motion")
+	}
+	start := e.motion.caret.current.X
+	e.SetSelection(5, 5)
+	tt.Frame()
+	tt.Advance(24 * time.Millisecond)
+	if g := e.motion.caret; g.current.X <= start || g.current.X >= g.target.X {
+		t.Fatalf("caret jumped after resize: %v -> %v -> %v", start, g.current.X, g.target.X)
+	}
+}
+
 func TestWindowResizeBatchesPreserveTableAnchor(t *testing.T) {
 	var source strings.Builder
 	for i := range 100 {

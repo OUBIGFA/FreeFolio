@@ -241,3 +241,58 @@ func TestQASnapshot(t *testing.T) {
 		})
 	}
 }
+
+const qaFormulaExample = "变量 $x^2$ 与 $y$。\n\n$$\n\\frac{a+b}{2}\n$$\n\n> 保留引用\n\n| 月份 | 产量 | 成本 | 运费 | 总计 |\n|---|---|---|---|---|\n| 五月 | 42 | 30 | 10 | 40 |\n"
+
+func TestQAMathAndQuotedTable(t *testing.T) {
+	var v qaTurnView
+	v.parse(qaFormulaExample, false)
+	if len(v.blocks) != 5 || v.blocks[2].kind != qaQuote || !v.blocks[3].header || len(v.blocks[4].cells) != 5 {
+		t.Fatalf("blocks: %+v", v.blocks)
+	}
+	header, body := v.blocks[3].table, v.blocks[4].table
+	body.scroll.X = 93
+	body.sync()
+	header.sync()
+	if header.scroll.X != 93 {
+		t.Fatal("table heading did not follow horizontal scroll")
+	}
+	var text string
+	for _, b := range v.blocks[:2] {
+		for _, r := range b.runs {
+			text += r.text
+		}
+	}
+	if !strings.Contains(text, "$x^2$") || !strings.Contains(text, "$$\\frac{a+b}{2}$$") {
+		t.Fatal(text)
+	}
+}
+
+func TestAdoptionWritingSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render writing tools")
+	for _, name := range []string{"paper", "night", "narrow"} {
+		a, tt := newTestApp(t)
+		tt.SetSize(1250, 770)
+		if name == "night" {
+			tt.SetDark(true)
+		}
+		if name == "narrow" {
+			tt.SetSize(810, 625)
+			i18n.SetLanguage("en")
+			t.Cleanup(func() { i18n.SetLanguage("zh-Hans") })
+		}
+		a.doc.ed = editor.New("# 读书笔记\n\n## 本月的学习计划\n\n记录 Project 进度与公式 $x^2$，按周整理。\n\n| 时间 | 主题 | 进度 |\n|---|---|---|\n| 周一 | 读书 | 3 章 |\n| 周二 | 练习 | 6 题 |\n")
+		a.prefs.VisualSpacing = true
+		a.qa.toggleQA()
+		tt.Frame()
+		tt.Advance(slide)
+		s := a.qa.qaSession(a.state.ActiveSpace().ID)
+		turn := &qaTurn{question: "说明计算方法", answer: qaFormulaExample}
+		turn.stream.sync(turn.answer, tt.Now())
+		s.turns = []*qaTurn{turn}
+		tt.Frame()
+		tt.Advance(time.Second)
+		tt.Frame()
+		savePNG(t, filepath.Join(dir, "writing-"+name+".png"), tt)
+	}
+}

@@ -79,6 +79,39 @@ func TestWatchReloadsCleanDocument(t *testing.T) {
 	}
 }
 
+func TestWatchPreservesSourceSplit(t *testing.T) {
+	a, tt, w := watchApp(t)
+	tt.SetSize(1240, 820)
+	const rel = "Reading.md"
+	body := strings.Repeat("A paragraph to read.\n\n", 90)
+	if err := vault.Write(root(a), rel, "# Reading\n\n"+body); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open(rel)
+	a.doc.openMode("split")
+	settle(tt)
+	d := a.doc
+	d.sourceSplitFrac = .4
+	d.previewScroll.Y = d.sourceLines.Top(42)
+	settle(tt)
+	y := d.previewScroll.Y
+	if d.sourcePreviewEd == nil || y <= 0 || a.prefs.SourceSplit {
+		t.Fatal("need a scrolled split opened independently of the default")
+	}
+	if err := vault.Write(root(a), rel, "# Revised\n\n"+body); err != nil {
+		t.Fatal(err)
+	}
+	w.fire(t, a, tt, written(rel))
+	settle(tt)
+	d = a.doc
+	if !d.sourceSplit || d.sourcePreviewEd == nil || d.sourceSplitFrac != .4 ||
+		!strings.HasPrefix(d.preview, "# Revised") || !strings.Contains(d.sourcePreviewEd.Text(), "Revised") ||
+		d.previewScroll.Y != y || d.sourcePreviewEd.Scroll.Y <= 0 || d.dirty() || d.conflict {
+		t.Fatalf("split=%v fraction=%v source scroll=%v (was %v) preview=%v", d.sourceSplit, d.sourceSplitFrac, d.previewScroll.Y, y, d.sourcePreviewEd != nil)
+	}
+}
+
 // Unsaved edits are never overwritten by, nor overwrite, a change elsewhere
 // until the user chooses.
 func TestWatchGuardsUnsavedEdits(t *testing.T) {

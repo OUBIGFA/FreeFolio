@@ -27,10 +27,12 @@ const (
 
 // tableSelection is a selected row or column of a table.
 type tableSelection struct {
-	id    string
-	rows  bool
-	index int
-	ok    bool
+	multi        *tableLineSet
+	withoutCaret bool
+	id           string
+	rows         bool
+	index        int
+	ok           bool
 }
 
 type tableRowDrag struct {
@@ -93,6 +95,7 @@ func (e *Editor) barsShown(d decoration) bool {
 // tableStripAt reports whether x, y is on table d's pins or bars, where
 // tableControl acts.
 func (e *Editor) tableStripAt(d decoration, x, y float32) bool {
+	d.rect.Y, _ = e.stickyTableTop(d)
 	if len(d.cols) < 2 || !e.barsShown(d) {
 		return false
 	}
@@ -112,6 +115,7 @@ func (e *Editor) tableStripAt(d decoration, x, y float32) bool {
 
 // hoveredPin is the boundary pin under the pointer, if any.
 func (e *Editor) hoveredPin(d decoration) (cols bool, k int, ok bool) {
+	d.rect.Y, _ = e.stickyTableTop(d)
 	p := e.pointer
 	if !e.pointerInside || e.selecting() || e.tableDrag.holding || e.tableColDrag.holding || e.resizing != nil {
 		return false, 0, false
@@ -475,19 +479,22 @@ func (e *Editor) paintTables(p *ui.Painter, bounds ui.Rect) {
 		// The selected line's cells, red while its delete is under the
 		// pointer.
 		if sel.ok && sel.id == d.id {
-			var r ui.Rect
-			if sel.rows && sel.index < len(d.rows)-1 {
-				ry := e.tableRowVisualDY(d.id, sel.index)
-				r = ui.Rect{X: d.rect.X, Y: d.rows[sel.index] + ry, W: d.rect.W, H: d.rows[sel.index+1] - d.rows[sel.index]}
-			} else if !sel.rows && sel.index < len(d.cols)-1 {
-				cx := e.tableColVisualDX(d.id, sel.index)
-				r = ui.Rect{X: d.cols[sel.index] + cx, Y: d.rect.Y, W: d.cols[sel.index+1] - d.cols[sel.index], H: d.rect.H}
+			for _, idx := range sel.indices() {
+				sel.index = idx
+				var r ui.Rect
+				if sel.rows && sel.index < len(d.rows)-1 {
+					ry := e.tableRowVisualDY(d.id, sel.index)
+					r = ui.Rect{X: d.rect.X, Y: d.rows[sel.index] + ry, W: d.rect.W, H: d.rows[sel.index+1] - d.rows[sel.index]}
+				} else if !sel.rows && sel.index < len(d.cols)-1 {
+					cx := e.tableColVisualDX(d.id, sel.index)
+					r = ui.Rect{X: d.cols[sel.index] + cx, Y: d.rect.Y, W: d.cols[sel.index+1] - d.cols[sel.index], H: d.rect.H}
+				}
+				fill := pg.CellSelected
+				if e.tableDanger {
+					fill = pg.DangerCell
+				}
+				p.Clip(offset(d.rect), 8, func() { p.Fill(offset(r), fill, 0) })
 			}
-			fill := pg.CellSelected
-			if e.tableDanger {
-				fill = pg.DangerCell
-			}
-			p.Clip(offset(d.rect), 8, func() { p.Fill(offset(r), fill, 0) })
 		}
 		if id, r, ok := e.cellRange(); ok && id == d.id {
 			cells := ui.Rect{X: d.cols[r.Col0], Y: d.rows[r.Row0], W: d.cols[r.Col1+1] - d.cols[r.Col0], H: d.rows[r.Row1+1] - d.rows[r.Row0]}
@@ -519,7 +526,9 @@ func (e *Editor) paintTables(p *ui.Painter, bounds ui.Rect) {
 			e.paintColumnResizePreview(p, bounds, d, ownerDY)
 		}
 		if cols, k, ok := e.hoveredPin(d); ok {
-			r := offset(pin(d, cols, k))
+			bar := d
+			bar.rect.Y, _ = e.stickyTableTop(d)
+			r := offset(pin(bar, cols, k))
 			// Under the pointer only, in neutral ink: hover adds no accent.
 			slot := ui.Rect{X: bounds.X + d.rect.X, Y: r.Y + 4, W: d.rect.W, H: 8}
 			if cols {
@@ -571,6 +580,7 @@ func (e *Editor) paintColumnResizePreview(p *ui.Painter, bounds ui.Rect, d decor
 
 // tableControl runs a press on table d's pins or bars.
 func (e *Editor) tableControl(d decoration, x, y float32) bool {
+	d.rect.Y, _ = e.stickyTableTop(d)
 	if len(d.cols) < 2 || !e.barsShown(d) {
 		return false
 	}
@@ -623,10 +633,10 @@ func (e *Editor) SelectTableLine(id string, rows bool, index int) {
 // deleteTableLine deletes the selected row or column.
 func (e *Editor) deleteTableLine() {
 	sel := e.tableSel
+	e.Engine.TableDeleteLines(sel.id, sel.rows, sel.indices())
 	e.tableSel, e.tableDanger = tableSelection{}, false
-	e.Engine.TableDelete(sel.id, sel.rows, sel.index)
 	e.sync()
-	e.RequestFocus, e.reveal = true, true
+	e.RequestFocus, e.reveal = true, false
 }
 
 // cellRange is the rectangle of cells a text selection spans when it
@@ -802,11 +812,25 @@ func (e *Editor) tableToolbar(c *ui.Context, surface ui.Element, showSelection b
 					last = len(d.rows) - 2
 				}
 				if m.Item(copyLabel).Chosen() {
-					e.Engine.DuplicateTableLine(id, rows, at)
+					e.Engine.Edit(func() {
+						for i := len(sel.indices()) - 1; i >= 0; i-- {
+							e.Engine.DuplicateTableLine(id, rows, sel.indices()[i])
+						}
+					})
 					done()
 				}
 				if m.Item(clearLabel).Chosen() {
-					e.Engine.ClearCells(id, lines)
+					e.Engine.Edit(func() {
+						for _, k := range sel.indices() {
+							r := lines
+							if rows {
+								r.Row0, r.Row1 = k, k
+							} else {
+								r.Col0, r.Col1 = k, k
+							}
+							e.Engine.ClearCells(id, r)
+						}
+					})
 					done()
 				}
 				m.Separator()

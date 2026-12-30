@@ -500,6 +500,10 @@ func (a *App) fileView(c *ui.Context) {
 			a.stepFileTab(1)
 		case c.Shortcut(ui.Ctrl|ui.Shift, ui.KeyTab):
 			a.stepFileTab(-1)
+		case a.pressed(c, "reveal-file"):
+			if d := a.doc; d != nil {
+				a.revealIn(d.space, d.rel)
+			}
 		case a.pressed(c, "file-mode"):
 			a.leaveFileMode()
 		case a.pressed(c, "split-add"):

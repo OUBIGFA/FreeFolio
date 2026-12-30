@@ -2,7 +2,7 @@
 
 Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), MIT,
 Copyright (c) Microsoft Corporation.
-Pinned revision: `fbdbc26fd92b05710768b5c36816b0434ad325c1`.
+Pinned revision: `fc3c049be17dd60fd3f0ce834dee93ab6b105dbf`.
 
 Compaction logic in Freehand is adapted from [badlogic/pi-mono](https://github.com/badlogic/pi-mono),
 MIT, Copyright (c) 2026 Earendil Inc. (retained in [PI-MONO-LICENSE](PI-MONO-LICENSE)).
@@ -20,6 +20,8 @@ the selected runtime capabilities below are adapted into native Go:
 The current revision distinguishes token overflow from attachment-size
 errors, preserves images on transient failures, and stops automatic retries
 on explicit provider quota, billing, authorization and request failures.
+Compaction and metering are unchanged. For additional provider error codes,
+see the [OpenCode source mapping](../opencode/README.md).
 
 ## Excluded upstream components
 

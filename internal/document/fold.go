@@ -3,9 +3,9 @@ package document
 import "strings"
 
 // Folding: a folded heading hides what follows it up to the next
-// heading of its level or above; a folded list item or toggle hides the
-// blocks after it indented deeper, which for a toggle are its content; a
-// folded code block collapses its own body without hiding sibling blocks.
+// heading of its level or above; a folded list item hides the blocks after it
+// indented deeper; a folded toggle hides its Children; a folded code block
+// collapses its own body without hiding sibling blocks.
 // A toggle has an authored default and a per-editor disclosure state. Other
 // foldable blocks save their current state. Folding is outside undo history.
 
@@ -50,9 +50,7 @@ func foldReach(blocks []*Block, i int) int {
 				return n
 			}
 		case b.Kind == "toggle":
-			if next.Indent <= b.Indent {
-				return n
-			}
+			return 0
 		default:
 			return 0
 		}
@@ -66,10 +64,14 @@ func siblingLists(d *Document) [][]*Block {
 	out := [][]*Block{d.Blocks}
 	for i := 0; i < len(out); i++ {
 		for _, b := range out[i] {
-			switch b.Kind {
-			case "blockquote":
+			switch {
+			case b.IsQuoteContainer():
 				out = append(out, b.Children)
-			case "columns":
+			case b.Kind == "toggle":
+				if len(b.Children) > 0 {
+					out = append(out, b.Children)
+				}
+			case b.Kind == "columns":
 				for _, column := range b.Children {
 					out = append(out, column.Children)
 				}
@@ -131,7 +133,11 @@ func (d *Document) hiddenBlocks(isFolded func(*Block) bool) map[string]string {
 	for _, list := range siblingLists(d) {
 		for i := 0; i < len(list); i++ {
 			b := list[i]
-			if !isFolded(b) {
+			if hidden[b.ID] != "" || !isFolded(b) {
+				continue
+			}
+			if b.Kind == "toggle" {
+				hide(b.Children, b.ID)
 				continue
 			}
 			n := foldReach(list, i)

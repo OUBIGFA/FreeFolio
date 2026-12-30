@@ -7,6 +7,7 @@ package search
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -85,6 +86,7 @@ type Index struct {
 }
 
 type linkIndex struct {
+	pages     wiki.Catalog
 	once      sync.Once
 	byTarget  map[string][]int
 	pos       map[key]int
@@ -93,10 +95,12 @@ type linkIndex struct {
 
 func (li *linkIndex) ensure(order []key, entries map[key]*entry) {
 	li.once.Do(func() {
+		li.pages = make(wiki.Catalog)
 		li.byTarget = make(map[string][]int)
 		li.pos = make(map[key]int, len(order))
 		for i, k := range order {
 			li.pos[k] = i
+			li.pages.Add(wiki.Page{Space: k.space, Path: k.path, Title: vault.Title(k.path)})
 			e := entries[k]
 			if e == nil {
 				continue
@@ -106,7 +110,7 @@ func (li *linkIndex) ensure(order []key, entries map[key]*entry) {
 				continue
 			}
 			for _, target := range e.links {
-				norm := strings.ToLower(strings.TrimSpace(target))
+				norm := wiki.Key(path.Base(strings.TrimSpace(target)))
 				if norm == "" {
 					continue
 				}
@@ -146,7 +150,7 @@ func extractEntryMeta(text string) (links, tags []string) {
 
 func entryHasLink(links []string, name string) bool {
 	for _, target := range links {
-		if wiki.Same(target, name) {
+		if wiki.Same(path.Base(target), name) {
 			return true
 		}
 	}
@@ -1090,13 +1094,32 @@ func (ix *Index) TextOf(space, path string) (string, bool) {
 // snippet is the line of the first link, Match the link in it.
 func (ix *Index) Backlinks(name string, self Live, live *Live) []Hit {
 	var hits []Hit
+	var pages []wiki.Page
+	if ix != nil && ix.links != nil {
+		ix.links.ensure(ix.order, ix.entries)
+		pages = slices.Clone(ix.links.pages.Candidates(name))
+		pages = append(pages, ix.links.pages.Candidates(self.Path)...)
+	} else if ix != nil {
+		for _, k := range ix.order {
+			pages = append(pages, wiki.Page{Space: k.space, Path: k.path, Title: vault.Title(k.path)})
+		}
+	}
+	if ix != nil {
+		for _, k := range ix.extra {
+			pages = append(pages, wiki.Page{Space: k.space, Path: k.path, Title: vault.Title(k.path)})
+		}
+	}
+	if live != nil {
+		pages = append(pages, wiki.Page{Space: live.Space, Path: live.Path, Title: vault.Title(live.Path)})
+	}
+	pages = append(pages, wiki.Page{Space: self.Space, Path: self.Path, Title: name})
 	scanText := func(space, path, text string) {
 		if space == self.Space && path == self.Path || !strings.Contains(text, "[[") {
 			return
 		}
 		count, first, n := 0, -1, 0
 		for _, l := range wiki.Links(text) {
-			if wiki.Same(l.Target, name) {
+			if p, ok := wiki.Resolve(pages, space, path, l.Target); ok && p.Space == self.Space && p.Path == self.Path {
 				if first < 0 {
 					first, n = utf8.RuneCountInString(text[:l.Start]), utf8.RuneCountInString(text[l.Start:l.End])
 				}
@@ -1133,7 +1156,7 @@ func (ix *Index) Backlinks(name string, self Live, live *Live) []Hit {
 				return
 			}
 			if e.metaReady {
-				if !entryHasLink(e.links, name) {
+				if !entryHasLink(e.links, name) && !entryHasLink(e.links, path.Base(self.Path)) {
 					return
 				}
 			}
@@ -1150,8 +1173,10 @@ func (ix *Index) Backlinks(name string, self Live, live *Live) []Hit {
 		}
 		if ix.links != nil && len(ix.order) > 0 {
 			ix.links.ensure(ix.order, ix.entries)
-			norm := strings.ToLower(strings.TrimSpace(name))
+			norm := wiki.Key(name)
+
 			var candidates []int
+			candidates = append(candidates, ix.links.byTarget[wiki.Key(path.Base(self.Path))]...)
 			if norm != "" {
 				candidates = append(candidates, ix.links.byTarget[norm]...)
 			}

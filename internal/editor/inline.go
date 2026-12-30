@@ -46,6 +46,7 @@ type inlineObject struct {
 	hasErr            bool
 	// picture is an inline image's bitmap, nil while it loads or when it
 	// cannot show, which label then names.
+	imgH     float32
 	picture  *ui.Bitmap
 	image    bool
 	deferred bool // Request pixels when this object's row first enters the viewport.
@@ -53,9 +54,19 @@ type inlineObject struct {
 	video string
 }
 
+// imageBounds is where the picture of o shows in a text at x, y.
+func (o *inlineObject) imageBounds(x, y float32) ui.Rect {
+	padY := float32(0)
+	if o.imgH >= 20 && o.rect.H > o.imgH {
+		padY = (o.rect.H - o.imgH) / 2
+	}
+	return ui.Rect{X: x + o.rect.X, Y: y + o.rect.Y + padY, W: o.rect.W, H: max(1, o.rect.H-2*padY)}
+}
+
 type textLayout struct {
 	*ui.TextLayout
 	objects    []inlineObject
+	slashes    []escapeStop
 	imageLines []imageLineOffset
 	textBands  []imageLineOffset // Contiguous bands of glyphs with the same horizontal offset.
 }
@@ -122,7 +133,18 @@ func isLineBreakAt(s string, i int) bool {
 	return s[i] == '\n' || strings.HasPrefix(s[i:], "\u2028")
 }
 
+// Dollar closers cannot follow whitespace or precede a digit. Callers
+// check neighboring dollars separately since those may be literal runs.
+func canCloseInlineDollar(s string, at int) bool {
+	prev, _ := utf8.DecodeLastRuneInString(s[:at])
+	return !unicode.IsSpace(prev) && (at+1 == len(s) || s[at+1] < '0' || s[at+1] > '9')
+}
+
 func scanInlineTokens(s string, disallowed func(int) bool) []inlineToken {
+	// A protected dollar (for example, from \$) cannot form a $$ fence.
+	dollarAt := func(i int) bool {
+		return i >= 0 && i < len(s) && s[i] == '$' && (disallowed == nil || !disallowed(i))
+	}
 	var out []inlineToken
 	for i := 0; i < len(s); {
 		if disallowed != nil && disallowed(i) {
@@ -163,7 +185,7 @@ func scanInlineTokens(s string, disallowed func(int) bool) []inlineToken {
 				}
 			}
 		}
-		if s[i] != '$' || i+1 >= len(s) || s[i+1] == '$' || i > 0 && s[i-1] == '$' {
+		if s[i] != '$' || i+1 >= len(s) || dollarAt(i+1) || dollarAt(i-1) {
 			i++
 			continue
 		}
@@ -193,8 +215,7 @@ func scanInlineTokens(s string, disallowed func(int) bool) []inlineToken {
 			i++
 			continue
 		}
-		last, _ := utf8.DecodeLastRuneInString(s[i+1 : z])
-		if z == i+1 || unicode.IsSpace(last) || z+1 < len(s) && (s[z+1] >= '0' && s[z+1] <= '9' || s[z+1] == '$') {
+		if z == i+1 || !canCloseInlineDollar(s, z) || dollarAt(z+1) {
 			i++
 			continue
 		}
@@ -487,11 +508,29 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 		}
 		offset += n
 	}
+
 	sort.Slice(l.objects, func(i, j int) bool { return l.objects[i].start < l.objects[j].start })
 	var visible []ui.Span
 	pos, delta := 0, 0
+	markers := e.escapeMarkers(b, text)
+	appendText := func(end int) {
+		for len(markers) > 0 && markers[0] < end {
+			at := markers[0]
+			markers = markers[1:]
+			if at < pos { // Inside an inline object.
+				continue
+			}
+			visible = append(visible, sliceSpans(spans, pos, at)...)
+			visible = append(visible, ui.Span{Text: `\`, Color: e.page.Placeholder})
+			l.slashes = append(l.slashes, escapeStop{at, at - delta})
+			pos = at
+			delta--
+		}
+		visible = append(visible, sliceSpans(spans, pos, end)...)
+	}
 	for i := range l.objects {
 		o := &l.objects[i]
+		appendText(o.start)
 		o.index = o.start - delta
 		span := ui.Span{Text: "\ufffc"}
 		if o.image {
@@ -521,12 +560,12 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 				span.ObjectDescent = max(0, h-base-shift)
 			}
 		}
-		visible = append(visible, sliceSpans(spans, pos, o.start)...)
+
 		visible = append(visible, span)
 		pos = o.end
 		delta += o.end - o.start - 1
 	}
-	visible = append(visible, sliceSpans(spans, pos, document.Len(text))...)
+	appendText(document.Len(text))
 	if len(visible) == 0 {
 		visible = spans
 	}
@@ -552,6 +591,19 @@ func (e *Editor) shapeInline(b *document.Block, spans []ui.Span, font ui.Font, s
 		shape.Align = ui.Center
 	}
 	visible = e.shapeTabsAndCodeIndent(b, visible, font, shape)
+	if b.Kind != "code" && b.Kind != "raw" && b.Kind != "math" {
+		visible, font = readingSpans(visible, font, e.typesetting.VisualSpacing)
+		if b.Kind == "paragraph" && shape.Align == ui.Start {
+			shape.Justify = e.typesetting.Justify
+			if e.typesetting.FirstIndent {
+				shape.Indent = 2 * font.Size
+			}
+			shape.Pretty = e.typesetting.SmartWrap && !e.Composing() && len(text) < 8192
+		}
+		if b.Kind == "heading" {
+			shape.Balance = e.typesetting.SmartWrap
+		}
+	}
 	l.TextLayout = ui.ShapeRichTextWith(visible, font, shape)
 	for _, o := range l.TextLayout.Objects() {
 		for i := range l.objects {
@@ -861,7 +913,10 @@ func (e *Editor) shapeTabsAndCodeIndent(b *document.Block, spans []ui.Span, base
 				}
 				firstPiece = false
 				if leading {
-					tabSpan.Text = "\u00a0"
+					// No line breaks after this character, so a long token stays
+					// beside its indent. It must not be whitespace: before text
+					// Pango gives that the width of a space instead.
+					tabSpan.Text = "\u2011"
 				} else {
 					tabSpan.Text = "\ufffc"
 				}
@@ -902,7 +957,7 @@ func (l *textLayout) visual(at int, end bool) int {
 		}
 		delta += o.end - o.start - 1
 	}
-	return at - delta
+	return at - delta + sort.Search(len(l.slashes), func(i int) bool { return l.slashes[i].offset >= at })
 }
 
 func (l *textLayout) model(at int) int {
@@ -913,7 +968,7 @@ func (l *textLayout) model(at int) int {
 		}
 		delta += o.end - o.start - 1
 	}
-	return at + delta
+	return at + delta - sort.Search(len(l.slashes), func(i int) bool { return l.slashes[i].index >= at })
 }
 
 func (l *textLayout) Caret(at int) ui.Rect {
@@ -957,7 +1012,12 @@ func (l *textLayout) NextBoundary(at int) int {
 			}
 		}
 	}
-	return l.model(l.TextLayout.NextBoundary(l.visual(at, false)))
+	visual := l.visual(at, false)
+	next := l.TextLayout.NextBoundary(visual)
+	if next > visual && l.model(next) == at {
+		next = l.TextLayout.NextBoundary(next)
+	}
+	return l.model(next)
 }
 
 func (l *textLayout) PreviousBoundary(at int) int {
@@ -1255,54 +1315,69 @@ func (e *Editor) collectNotes() {
 		return
 	}
 	e.notesDoc, e.notesRevision = e.Doc, e.Revision()
-	e.noteRefs, e.noteOrder = nil, nil
+	e.notes, e.noteOrder, e.noteRefs = findNotes(e.Doc)
 	e.notesKey = ""
-	e.notes = map[string]noteTarget{}
-	if !e.Doc.HasKind("footnote") {
+	if len(e.notes) > 0 {
+		e.numberNotes()
+	}
+}
+
+// findNotes returns the footnotes of doc by their labels, the labels in the
+// order of the definitions, and what refers to them.
+func findNotes(doc *document.Document) (notes map[string]noteTarget, order []string, refs []noteReferences) {
+	notes = map[string]noteTarget{}
+	if !doc.HasKind("footnote") {
 		// Only references to a definition are numbered, so a page without
 		// one has nothing to number: skip the pass over all its text,
 		// which every keystroke on a long page would otherwise pay.
-		return
+		return notes, nil, nil
 	}
-	leaves := e.Doc.Leaves()
+	leaves := doc.Leaves()
 	for _, l := range leaves {
 		if l.Block.Kind == "footnote" {
-			if _, exists := e.notes[l.Block.NoteLabel]; !exists {
-				e.notes[l.Block.NoteLabel] = noteTarget{start: l.Start, id: l.Block.ID}
-				e.noteOrder = append(e.noteOrder, l.Block.NoteLabel)
+			if _, exists := notes[l.Block.NoteLabel]; !exists {
+				notes[l.Block.NoteLabel] = noteTarget{start: l.Start, id: l.Block.ID}
+				order = append(order, l.Block.NoteLabel)
 			}
 		}
 	}
 	for _, l := range leaves {
 		if labels := referencedNotes(l.Block, l.Block.Text()); len(labels) > 0 {
-			e.noteRefs = append(e.noteRefs, noteReferences{l.Block.ID, l.Start, labels})
+			refs = append(refs, noteReferences{l.Block.ID, l.Start, labels})
 		}
 	}
-	e.numberNotes()
+	return notes, order, refs
 }
 
 func (e *Editor) numberNotes() {
-	for label, note := range e.notes {
+	numberNotes(e.notes, e.noteOrder, e.noteRefs)
+
+	e.notesKey = e.buildNoteKey()
+}
+
+// numberNotes numbers notes as they are referred to, then those without a
+// reference in order.
+func numberNotes(notes map[string]noteTarget, order []string, refs []noteReferences) {
+	for label, note := range notes {
 		note.number = 0
-		e.notes[label] = note
+		notes[label] = note
 	}
 	n := 0
 	assign := func(label string) {
-		if note, ok := e.notes[label]; ok && note.number == 0 {
+		if note, ok := notes[label]; ok && note.number == 0 {
 			n++
 			note.number = n
-			e.notes[label] = note
+			notes[label] = note
 		}
 	}
-	for _, refs := range e.noteRefs {
+	for _, refs := range refs {
 		for _, label := range refs.labels {
 			assign(label)
 		}
 	}
-	for _, label := range e.noteOrder {
+	for _, label := range order {
 		assign(label)
 	}
-	e.notesKey = e.buildNoteKey()
 }
 
 func (e *Editor) noteKey() string { return e.notesKey }
@@ -1327,7 +1402,7 @@ func (e *Editor) FollowFootnote() bool {
 	for _, t := range inlineTokensInBlock(l.Block, s) {
 		a, z := l.Start+document.Len(s[:t.start]), l.Start+document.Len(s[:t.end])
 		if t.note != "" && e.Caret >= a && e.Caret <= z {
-			if n, ok := e.notes[t.note]; ok {
+			if n, ok := e.notes[t.note]; ok && n.id != "" {
 				e.noteReturn, e.noteHasReturn = e.Caret, true
 				e.noteOriginID, e.noteOriginOffset = l.Block.ID, e.Caret-l.Start
 				e.FocusBlock(n.id)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"image"
+	"os"
 	"strings"
 	"time"
 
@@ -267,8 +268,10 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		FontWeight:       a.fonts.bodyRenderWeight(),
 		Column:           a.prefs.Column(),
 		NoAutoPair:       a.prefs.NoAutoPair,
-		AutoSpace:        a.prefs.AutoSpace,
-		CodeNoWrap:       a.prefs.CodeNoWrap, NoCodeAutoFormat: a.prefs.NoCodeAutoFormat, DecodePastedURLs: a.prefs.DecodePastedURLs,
+		AutoSpace:        a.prefs.AutoSpace, ColorPresets: a.prefs.ColorPresets, SaveColor: func(i int, p [2]string) { a.prefs.ColorPresets[i] = p; a.savePrefs() },
+		Typesetting: editor.Typesetting{VisualSpacing: a.prefs.VisualSpacing && !a.prefs.AutoSpace, FirstIndent: a.prefs.FirstIndent, Justify: a.prefs.JustifyText, SmartWrap: a.prefs.SmartWrap},
+		NoWheelZoom: a.prefs.NoWheelZoom,
+		CodeNoWrap:  a.prefs.CodeNoWrap, NoCodeAutoFormat: a.prefs.NoCodeAutoFormat, DecodePastedURLs: a.prefs.DecodePastedURLs,
 		CopyPlainText:   a.prefs.CopyPlainText,
 		NoWideTables:    a.prefs.NoWideTables,
 		EmojiSuggest:    suggestEmoji,
@@ -286,11 +289,22 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		OpenVideo:       openVideo,
 		ReplaceImage:    func(id, url string) { a.pickReplacementImage(d, id, url) },
 		RevealImage:     func(url string) { a.revealImage(d, url) },
-		CropImage:       func(id, url string, r image.Rectangle) { a.cropImage(d, id, url, r) },
-		OpenLink:        func(url string) { a.navigateInPane(d, func() { a.followLink(url) }) },
-		OpenWiki:        func(name string) { a.navigateInPane(d, func() { a.links.openWiki(name) }) },
-		OpenTag:         func(tag string) { run(func() { a.links.openTag(tag) }) },
-		PreviewWiki:     func(name string) editor.WikiPreview { return a.links.previewWikiFor(d, name) },
+		ReadPicture: func(src string) ([]byte, error) {
+			full, err := d.localImage(src)
+			if err != nil {
+				return nil, err
+			}
+			return os.ReadFile(full)
+		},
+		SavePicture: func(id, src string, data []byte) error { return a.savePictureCopy(d, id, src, data) },
+		CheckPicture: func(src string, done func(bool, error)) {
+			a.checkPictureReferences(d.space.ID, d.rel, src, done)
+		},
+		CropImage:   func(id, url string, r image.Rectangle) { a.cropImage(d, id, url, r) },
+		OpenLink:    func(url string) { a.navigateInPane(d, func() { a.followLink(url) }) },
+		OpenWiki:    func(name string) { a.navigateInPane(d, func() { a.links.openWiki(name) }) },
+		OpenTag:     func(tag string) { run(func() { a.links.openTag(tag) }) },
+		PreviewWiki: func(name string) editor.WikiPreview { return a.links.previewWikiFor(d, name) },
 		WikiSuggest: func(typed string) []editor.WikiItem {
 			if target, q, ok := strings.Cut(typed, "#"); ok {
 				return a.sections.headings(d, target, q)

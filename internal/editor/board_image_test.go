@@ -12,6 +12,56 @@ import (
 	"testing"
 )
 
+func TestPictureViewerCropAndReferenceCheck(t *testing.T) {
+	var raw bytes.Buffer
+	if err := png.Encode(&raw, image.NewNRGBA(image.Rect(0, 0, 120, 80))); err != nil {
+		t.Fatal(err)
+	}
+	var viewer PictureViewer
+	viewer.Open("first.png", raw.Bytes())
+	var complete func(bool, error)
+	var saved []byte
+	tt := ui.NewTester(func(c *ui.Context) {
+		viewer.View(c, func(_, _ string, data []byte) error {
+			saved = data
+			return nil
+		}, func(_ string, done func(bool, error)) { complete = done })
+	}, 770, 570)
+	tt.Frame()
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(label, err, tt.Texts())
+		}
+	}
+	click("检查其他引用")
+	if complete == nil {
+		t.Fatal("reference check never started")
+	}
+	viewer.Open("second.png", raw.Bytes())
+	complete(true, nil)
+	tt.Frame()
+	edit := &viewer.editor.pictureEdit
+	if edit.references != nil {
+		t.Fatal("previous result applied to another picture")
+	}
+	click("裁剪")
+	if edit.cropper == nil {
+		t.Fatal("missing crop controls")
+	}
+	frame := &edit.cropper.cropper
+	frame.resize(0, 20, 10)
+	tt.Frame()
+	click("裁剪")
+	tt.Frame()
+	click("向右旋转")
+	click("另存为新附件")
+	cfg, err := png.DecodeConfig(bytes.NewReader(saved))
+	if err != nil || cfg.Width != 70 || cfg.Height != 100 {
+		t.Fatalf("cropped and rotated picture: %+v, %v", cfg, err)
+	}
+}
+
 func TestImageViewerFitsBeforeFirstPaint(t *testing.T) {
 	var data bytes.Buffer
 	if err := png.Encode(&data, image.NewRGBA(image.Rect(0, 0, 1600, 1000))); err != nil {

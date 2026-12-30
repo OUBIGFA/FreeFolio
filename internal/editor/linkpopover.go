@@ -57,7 +57,7 @@ func (e *Editor) pointInTextRange(x, y float32, start, end int) bool {
 	if r == nil || r.leaf.Block == nil || r.layout == nil || start < r.leaf.Start || end > r.leaf.End {
 		return false
 	}
-	px, py := x-r.x, y-r.y
+	px, py := x-r.x, e.headerSourceY(x, y)-r.y
 	if _, _, _, _, scrollX, noWrap := e.codeScrollFor(*r); noWrap {
 		px += scrollX
 	}
@@ -97,7 +97,7 @@ func (e *Editor) openLinkSpan(span linkSpan) {
 	e.linkRange = r
 	e.SetSelection(r.Start, r.End)
 	e.linkText = e.slice(r.Start, r.End)
-	e.linkURL = span.url
+	e.initLinkView(span.url)
 	e.linkOpen, e.linkOpened = true, false
 	e.linkRevision = e.Revision()
 	e.linkHover = linkHoverState{scroll: e.Scroll.Y}
@@ -119,7 +119,7 @@ func (e *Editor) EditLink() {
 	e.linkRange = r
 	e.SetSelection(r.Start, r.End)
 	e.linkText = e.slice(r.Start, r.End)
-	e.linkURL = e.CurrentStyle().Link
+	e.initLinkView(e.CurrentStyle().Link)
 	e.linkOpen, e.linkOpened = true, false
 	e.linkRevision = e.Revision()
 }
@@ -131,7 +131,20 @@ func (e *Editor) applyLink(remove bool) {
 	}
 	r := e.linkRange
 	label := e.linkText
-	address := strings.TrimSpace(e.linkURL)
+	address := e.linkDestination()
+	var display document.LinkDisplay
+	if !remove && webURL(address) {
+		switch e.linkMode {
+		case 0:
+			if label != address {
+				display.Label = label
+			}
+			label = address
+		case 2:
+			display.Card = true
+			display.Summary = strings.Join(strings.Fields(e.linkSummary), " ")
+		}
+	}
 	if label == "" {
 		label = address
 	}
@@ -147,7 +160,7 @@ func (e *Editor) applyLink(remove bool) {
 		if remove {
 			address = ""
 		}
-		e.Engine.SetLink(address)
+		e.Engine.SetLinkView(address, display)
 	})
 	e.sync()
 	e.linkOpen = false
@@ -242,7 +255,7 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 	w, h := c.Size()
 	pw := min(float32(352), w-24)
 	anchor := ui.Rect{X: b.X + r.X, Y: b.Y + r.Y, W: r.W, H: r.H}
-	x, y := placeFloatingCard(anchor, pw, 224, w, h)
+	x, y := placeFloatingCard(anchor, pw, 328, w, h)
 	ui.Overlay(c, func() {
 		back := ui.ButtonBase(c.Key("link-outside")).Absolute().Left(0).Top(0).Size(w, h).KeepFocus().Label(i18n.T("关闭链接编辑"))
 		if back.Clicked() {
@@ -287,7 +300,23 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 						apply = true
 					}
 				})
-				if !safeHTMLURL(e.linkURL) {
+				if webURL(e.linkDestination()) {
+					ui.Row(c).Gap(6).Children(func() {
+						for i, label := range []string{i18n.T("网址"), i18n.T("标题"), i18n.T("卡片")} {
+							b := chrome.Button(c.Key(i), label).AccessSelected(e.linkMode == i)
+							if i == e.linkMode {
+								b.Background(e.page.TurnActive)
+							}
+							if b.Clicked() {
+								e.linkMode = i
+							}
+						}
+					})
+					if e.linkMode == 2 {
+						chrome.TextInput(c.Key("link-summary"), &e.linkSummary).Placeholder(i18n.T("摘要"))
+					}
+				}
+				if !safeHTMLURL(e.linkDestination()) {
 					ui.Text(c, i18n.T("请输入有效的链接地址")).FontSize(12).TextColor(t.Danger)
 				}
 			})
@@ -297,10 +326,10 @@ func (e *Editor) linkPopover(c *ui.Context, surface ui.Element) {
 					e.applyLink(true)
 				}
 				ui.Spacer(c)
-				if e.linkQuietAction(c, "open-link", iconArrowUpRight, i18n.T("打开链接"), false, false, e.linkURL == "" || !safeHTMLURL(e.linkURL)).Clicked() && e.openLink != nil {
-					e.openLink(e.linkURL)
+				if e.linkQuietAction(c, "open-link", iconArrowUpRight, i18n.T("打开链接"), false, false, e.linkURL == "" || !safeHTMLURL(e.linkDestination())).Clicked() && e.openLink != nil {
+					e.openLink(e.linkDestination())
 				}
-				if chrome.PrimaryButton(c.Key("apply-link"), i18n.T("应用链接")).Height(28).FontSize(12).Disabled(!safeHTMLURL(e.linkURL)).Clicked() {
+				if chrome.PrimaryButton(c.Key("apply-link"), i18n.T("应用链接")).Height(28).FontSize(12).Disabled(!safeHTMLURL(e.linkDestination())).Clicked() {
 					apply = true
 				}
 			})
@@ -427,6 +456,14 @@ func (e *Editor) linkHoverPreview(c *ui.Context, surface ui.Element) {
 						}
 					}
 				})
+				if r := e.rowAt(span.start); r != nil {
+					for _, run := range r.leaf.Block.Runs {
+						if v := run.Style.Web.Display(); run.Style.Link == span.url && v.Card && v.Summary != "" {
+							ui.Text(c, v.Summary).FontSize(13).MaxLines(3)
+							break
+						}
+					}
+				}
 				ui.Text(c, span.url).FontSize(12).LineHeight(1.45).TextColor(t.TextMuted).MaxLines(2)
 			})
 			ui.Box(c).Height(1).Background(e.page.MathBorder.Alpha(0.7))
@@ -699,4 +736,34 @@ func (e *Editor) footnotePreview(c *ui.Context, surface ui.Element) {
 			})
 		})
 	})
+}
+
+func (e *Editor) initLinkView(raw string) {
+	e.linkMode = 1
+	e.linkSummary = ""
+	e.linkRaw = raw
+	e.linkURL = raw
+	if webURL(raw) {
+		if s, err := url.PathUnescape(raw); err == nil && !strings.ContainsAny(s, "\r\n\x00") {
+			e.linkURL = s
+		}
+		if raw == e.linkText {
+			e.linkMode = 0
+		}
+		v := e.CurrentStyle().Web.Display()
+		if v.Label != "" {
+			e.linkText = v.Label
+		}
+		if v.Card {
+			e.linkMode = 2
+			e.linkSummary = v.Summary
+		}
+	}
+	e.linkDecoded = e.linkURL
+}
+func (e *Editor) linkDestination() string {
+	if e.linkURL == e.linkDecoded {
+		return e.linkRaw
+	}
+	return strings.TrimSpace(e.linkURL)
 }

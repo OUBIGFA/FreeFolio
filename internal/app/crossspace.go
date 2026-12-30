@@ -4,6 +4,9 @@ import (
 	"path"
 	"time"
 
+	"github.com/OUBIGFA/FreeFolio/internal/database"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
+
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -131,10 +134,12 @@ func (a *App) moveAcross(fromID, rel, toID, dir string) string {
 		a.notify("移动 %s 到「%s」失败；%v", path.Base(rel), dst.Name, err)
 		return ""
 	}
+	moved := true
 	if copied {
 		// Another disk: the copy is there; the original goes to the trash.
 		if p, err := resolveFile(src, rel); err == nil {
 			if err := a.trashItem(p); err != nil {
+				moved = false
 				a.notify("已复制 %s 到「%s」，但未能将原件移到废纸篓；%v", path.Base(rel), dst.Name, err)
 			}
 		}
@@ -146,6 +151,9 @@ func (a *App) moveAcross(fromID, rel, toID, dir string) string {
 			return ""
 		}
 		return to
+	}
+	if !src.IsExternal() && moved {
+		a.links.followReferences(src, dst, database.Moved{Moves: vault.MovesIn(dst.Root, to, rel).Back()})
 	}
 	a.state.MovedAcross(fromID, rel, toID, to)
 	if a.dragGrab.active && a.dragGrab.space == fromID && a.dragGrab.rel == rel {

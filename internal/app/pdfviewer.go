@@ -129,7 +129,7 @@ func (a *App) pdfOptionsFor(c *ui.Context, d *document) editor.PDFOptions {
 		sp, rel := d.space, d.rel
 		revealFn = func() { a.revealIn(sp, rel) }
 	}
-	opts := editor.PDFOptions{
+	opts := editor.PDFOptions{NoWheelZoom: a.prefs.NoWheelZoom,
 		Theme:      c.Theme(),
 		Page:       pageStyle(a.paperDark),
 		Title:      d.title(),

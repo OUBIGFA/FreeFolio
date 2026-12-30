@@ -90,7 +90,7 @@ var (
 	ErrChatGPTSignIn = errors.New("sign in with ChatGPT first")
 )
 
-// IsLocal reports an address on this computer, which may use plain http
+// IsLocal accepts loopback and literal private IP addresses, which may use HTTP
 // and needs no key.
 func IsLocal(base string) bool {
 	u, err := url.Parse(strings.TrimSpace(base))
@@ -102,11 +102,11 @@ func IsLocal(base string) bool {
 		return true
 	}
 	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 // Check reports why the settings cannot be used, or nil. Documents go to
-// the service, so only https leaves this computer.
+// the service, so public endpoints require HTTPS.
 func (s Settings) Check() error {
 	if err := s.CheckService(); err != nil {
 		return err

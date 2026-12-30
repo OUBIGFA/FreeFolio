@@ -25,6 +25,10 @@ func TestFlushRecordRejectsExternalReplacement(t *testing.T) {
 	if err := s.FlushRecord("Tasks/Entry.md"); err == nil {
 		t.Fatal("stale property update overwrote an external edit")
 	}
+	pending := s.TakeEdits("Tasks/Entry.md")
+	if len(pending.entered) != 1 || pending.props["prop_status"].Text != "已完成" {
+		t.Fatal("conflict lost the unsaved status", pending)
+	}
 	got, err := vault.Read(root, "Tasks/Entry.md")
 	if err != nil || got != external {
 		t.Fatalf("external file changed: %q %v", got, err)

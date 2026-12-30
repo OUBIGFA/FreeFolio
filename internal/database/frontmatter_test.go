@@ -245,3 +245,44 @@ func TestFrontmatterRecordMappingDateRangesAndRelations(t *testing.T) {
 		t.Fatalf("round-trip p_done = %+v", rec2.Props["p_done"])
 	}
 }
+
+func TestEnteredLinkReadsLikeItsDocument(t *testing.T) {
+	prop := Property{ID: "p", Key: "goals", Type: PropRelation}
+	for entered, want := range map[string]string{
+		"[[Goals/h]]":               "Goals/h",
+		" [[Goals/h|H]] ":           "Goals/h",
+		"[[Goals/h#Aim]]":           "Goals/h",
+		"[[Goals/h#Aim|H]]":         "Goals/h",
+		"[[[x] done]]":              "[x] done",
+		"Goals/h":                   "Goals/h",
+		"Sprint #1":                 "Sprint #1",
+		"[[Goals/g]], [[Goals/h]]":  "[[Goals/g]], [[Goals/h]]",
+		"see [[Goals/h]] and so on": "see [[Goals/h]] and so on",
+	} {
+		for _, v := range []Value{ListValue(entered), TextValue(entered)} {
+			if got := CoerceValue(prop, v).List; !slices.Equal(got, []string{want}) {
+				t.Errorf("%q is %q, not %q", entered, got, want)
+			}
+		}
+	}
+}
+
+func TestRelationsToNamesWithSigns(t *testing.T) {
+	schema := []Property{{ID: "one", Key: "one", Type: PropRelation, Relation: &RelationConfig{TargetDB: "Goals.db.md", LimitOne: true}}, {ID: "all", Key: "all", Type: PropRelation, Relation: &RelationConfig{TargetDB: "Goals.db.md"}}}
+	for _, name := range []string{"plain", "Sprint #1", "#1", "C#", "Goals/C#", "now | later", `a "b" #c`, "x: #y"} {
+		fm := &FrontmatterDoc{}
+		WritePropsToFrontmatter(schema, fm, map[string]Value{"one": ListValue(name), "all": ListValue(name, "other")})
+		text := "---\n" + fm.Format() + "\n---\n\n# T\n"
+		props := ExtractRecordFromMarkdown(schema, "T.md", text, time.Time{}, time.Time{}).Props
+		if one, all := props["one"].List, props["all"].List; !slices.Equal(one, []string{name}) || !slices.Equal(all, []string{name, "other"}) {
+			t.Errorf("%q is read as %q and %q from\n%s", name, one, all, text)
+		}
+		if name == "plain" && !strings.Contains(text, "[[plain]]") {
+			t.Errorf("no link in\n%s", text)
+		}
+	}
+	byHand := "---\nall:\n  - \"[[g|the goal]]\"\n  - \"[[Goals/h#Plan]]\"\n---\n"
+	if got := ExtractRecordFromMarkdown(schema, "T.md", byHand, time.Time{}, time.Time{}).Props["all"].List; !slices.Equal(got, []string{"g", "Goals/h"}) {
+		t.Errorf("the links lead to %q", got)
+	}
+}

@@ -97,7 +97,7 @@ func TestExportHTMLPageRendersMermaidDiagrams(t *testing.T) {
 	if !strings.Contains(out, `<span class="freefolio-diagram-dark"><svg`) {
 		t.Fatalf("mermaid diagram has no dark picture:\n%s", out)
 	}
-	if !strings.Contains(out, `font-family="`+mermaid.FontFamily+`,`) {
+	if !strings.Contains(out, `font-family="'Segoe UI', `+mermaid.FontFamily+`,`) {
 		t.Fatalf("diagram does not declare the measured font family:\n%s", out)
 	}
 	if strings.Contains(out, "language-mermaid") {

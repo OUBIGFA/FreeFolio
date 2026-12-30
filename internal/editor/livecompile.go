@@ -14,6 +14,7 @@ import (
 // smartRollback remembers the most recent automatic typography or inline
 // Markdown compilation so an immediate Backspace restores the literal text.
 type smartRollback struct {
+	escape       bool
 	literalStyle document.Style
 	prevComments []document.InlineComment
 	rev          uint64
@@ -40,7 +41,7 @@ type mathFenceRollback struct {
 // live inline Markdown compilation (**bold**, *italic*, ~~strike~~, ~strike~,
 // `code`) when typing single characters at a collapsed caret in prose.
 func (e *Editor) trySmartInput(r *ui.TextInputRange, text string) bool {
-	if r != nil || e.mark != nil || e.ReadOnly || e.noAutoPair {
+	if e.mark != nil || e.ReadOnly {
 		return false
 	}
 	if e.Anchor != e.Caret || utf8.RuneCountInString(text) != 1 {
@@ -79,8 +80,14 @@ func (e *Editor) trySmartInput(r *ui.TextInputRange, text string) bool {
 
 	switch text {
 	case "-":
+		if hasEscape(l.Block, bytePos-1, bytePos) {
+			return false
+		}
 		return e.trySmartDash(l, lineBefore)
 	case ".":
+		if hasEscape(l.Block, bytePos-2, bytePos) {
+			return false
+		}
 		return e.trySmartEllipsis(l, lineBefore)
 	case "*", "~", "`":
 		return e.tryLiveInlineMarkdown(l, raw, lineStartByte, bytePos, text)
@@ -166,7 +173,7 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 		if strings.HasSuffix(line, "`") {
 			return false
 		}
-		openIdx = findInlineOpener(line, "`")
+		openIdx = findInlineOpener(line, "`", func(i, j int) bool { return hasEscape(l.Block, lineStartByte+i, lineStartByte+j) })
 		if openIdx >= 0 {
 			inner := line[openIdx+1:]
 			if inner == "" || strings.Contains(inner, "`") {
@@ -180,18 +187,18 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 		switch {
 		case strings.HasSuffix(line, "**") && !strings.HasSuffix(line, "***"):
 			prefix := line[:len(line)-2]
-			openIdx = findInlineOpener(prefix, "***")
+			openIdx = findInlineOpener(prefix, "***", func(i, j int) bool { return hasEscape(l.Block, lineStartByte+i, lineStartByte+j) })
 			if openIdx >= 0 {
 				delim, mark = "***", "bold+italic"
 			}
 		case strings.HasSuffix(line, "*") && !strings.HasSuffix(line, "**"):
 			prefix := line[:len(line)-1]
-			openIdx = findInlineOpener(prefix, "**")
+			openIdx = findInlineOpener(prefix, "**", func(i, j int) bool { return hasEscape(l.Block, lineStartByte+i, lineStartByte+j) })
 			if openIdx >= 0 {
 				delim, mark = "**", "bold"
 			}
 		default:
-			openIdx = findInlineOpener(line, "*")
+			openIdx = findInlineOpener(line, "*", func(i, j int) bool { return hasEscape(l.Block, lineStartByte+i, lineStartByte+j) })
 			if openIdx >= 0 {
 				delim, mark = "*", "italic"
 			}
@@ -200,12 +207,12 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 	case "~":
 		if strings.HasSuffix(line, "~") && !strings.HasSuffix(line, "~~") {
 			prefix := line[:len(line)-1]
-			openIdx = findInlineOpener(prefix, "~~")
+			openIdx = findInlineOpener(prefix, "~~", func(i, j int) bool { return hasEscape(l.Block, lineStartByte+i, lineStartByte+j) })
 			if openIdx >= 0 {
 				delim, mark = "~~", "strike"
 			}
 		} else if !strings.HasSuffix(line, "~") {
-			openIdx = findInlineOpener(line, "~")
+			openIdx = findInlineOpener(line, "~", func(i, j int) bool { return hasEscape(l.Block, lineStartByte+i, lineStartByte+j) })
 			if openIdx >= 0 {
 				delim, mark = "~", "strike"
 			}
@@ -227,7 +234,7 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 		switch ch {
 		case "`":
 			if !strings.HasSuffix(line, "`") && !strings.HasPrefix(after, "`") {
-				if c := findInlineCloser(after, "`"); c > 0 && !strings.Contains(after[:c], "`") {
+				if c := findInlineCloser(after, "`", func(i int) bool { return hasEscape(l.Block, caretByte+i, caretByte+i+len("`")) }); c > 0 && !strings.Contains(after[:c], "`") {
 					delim, mark, openStartByte, closeOff, forward = "`", "code", caretByte, c, true
 				}
 			}
@@ -241,7 +248,7 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 				delim, mark, openStartByte = "*", "italic", caretByte
 			}
 			if delim != "" && !strings.HasPrefix(after, "*") && !(openStartByte > lineStartByte && (raw[openStartByte-1] == '*' || raw[openStartByte-1] == '\\')) {
-				if c := findInlineCloser(after, delim); c > 0 {
+				if c := findInlineCloser(after, delim, func(i int) bool { return hasEscape(l.Block, caretByte+i, caretByte+i+len(delim)) }); c > 0 {
 					closeOff, forward = c, true
 				}
 			}
@@ -253,7 +260,7 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 				delim, mark, openStartByte = "~", "strike", caretByte
 			}
 			if delim != "" && !strings.HasPrefix(after, "~") && !(openStartByte > lineStartByte && (raw[openStartByte-1] == '~' || raw[openStartByte-1] == '\\')) {
-				if c := findInlineCloser(after, delim); c > 0 {
+				if c := findInlineCloser(after, delim, func(i int) bool { return hasEscape(l.Block, caretByte+i, caretByte+i+len(delim)) }); c > 0 {
 					closeOff, forward = c, true
 				}
 			}
@@ -362,14 +369,14 @@ func (e *Editor) tryLiveInlineMarkdown(l document.Leaf, raw string, lineStartByt
 
 // findInlineCloser locates the leftmost exact delimiter run of delim in s
 // that is neither escaped nor part of a longer run of the same character.
-func findInlineCloser(s, delim string) int {
+func findInlineCloser(s, delim string, escaped func(int) bool) int {
 	ch := delim[0]
 	n := len(delim)
 	for i := 1; i+n <= len(s); i++ {
 		if s[i:i+n] != delim {
 			continue
 		}
-		if s[i-1] == ch || s[i-1] == '\\' {
+		if s[i-1] == ch || s[i-1] == '\\' || escaped(i) {
 			continue
 		}
 		if i+n < len(s) && s[i+n] == ch {
@@ -388,20 +395,22 @@ func findInlineCloser(s, delim string) int {
 
 // findInlineOpener locates the rightmost exact delimiter run of delim in s
 // that is neither escaped nor part of a longer run of the same character.
-func findInlineOpener(s, delim string) int {
+func findInlineOpener(s, delim string, escaped func(int, int) bool) int {
 	ch := delim[0]
 	n := len(delim)
 	for i := len(s) - n; i >= 0; i-- {
 		if s[i:i+n] != delim {
 			continue
 		}
-		if i > 0 && s[i-1] == ch {
+		// A literal star can sit directly beside a bold opener (\***x**).
+		// Do not reinterpret half of a suppressed pair as single emphasis.
+		if i > 0 && s[i-1] == ch && (n == 1 || !escaped(i-1, i)) {
 			continue
 		}
 		if i+n < len(s) && s[i+n] == ch {
 			continue
 		}
-		if i > 0 && s[i-1] == '\\' {
+		if i > 0 && s[i-1] == '\\' || escaped(i, i+n) {
 			continue
 		}
 		if ch != '`' && i+n < len(s) {
@@ -525,7 +534,9 @@ func (e *Editor) rollbackSmartInput() bool {
 	e.smartBack = smartRollback{}
 	rep := ui.TextInputRange{Start: sb.start, End: sb.end}
 	e.shiftPairs(rep, document.Len(sb.literal))
-	if sb.clearMark != "" {
+	if sb.escape {
+		e.restoreEscape(sb.start)
+	} else if sb.clearMark != "" {
 		runs := l.Block.Runs
 		plain := document.Run{Text: sb.literal, Style: sb.literalStyle}
 		nextRuns := append(append(document.SliceRuns(runs, 0, sb.start-l.Start), plain), document.SliceRuns(runs, sb.end-l.Start, l.End-l.Start)...)
@@ -950,6 +961,9 @@ func clearHTMLAddedStyle(base, added document.Style) document.Style {
 	if added.Script != "" {
 		base.Script = ""
 	}
+	if added.Background != "" {
+		base.Background = ""
+	}
 	if added.Highlight != "" {
 		base.Highlight = ""
 	}
@@ -962,6 +976,7 @@ func clearHTMLAddedStyle(base, added document.Style) document.Style {
 	}
 	if added.Link != "" {
 		base.Link = ""
+		base.Web = document.WebLink{}
 	}
 	return base
 }

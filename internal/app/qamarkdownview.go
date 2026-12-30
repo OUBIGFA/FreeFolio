@@ -10,6 +10,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/egoist/mygo/ui/markdown/parser"
 )
@@ -47,26 +48,33 @@ func (ob *qaState) qaAnswerBlock(c *ui.Context, spaceID string, s *qaSession, tu
 			text("text", b.runs, t.Text, 14).Shrink(1).MinWidth(0)
 		})
 	case qaTableRow:
-		row := ui.Row(c).Border(1, t.Border.Alpha(0.45))
-		if b.header {
-			row.Background(t.Text.Alpha(0.04)).FontWeight(600)
+		area := ui.ScrollHorizontal(c.Key("table-scroll")).MinWidth(0)
+		if b.table != nil {
+			b.table.sync()
+			area.TrackScroll(&b.table.scroll)
 		}
-		row.Children(func() {
-			for i, cell := range b.cells {
-				ui.Box(c.Key(i)).Grow(1).Basis(0).MinWidth(0).Padding(8, 16).Children(func() {
-					e := text("cell", cell.runs, t.Text, 14)
-					switch cell.align {
-					case parser.AlignCenter:
-						e.TextAlign(ui.Center)
-					case parser.AlignRight:
-						e.TextAlign(ui.End)
-					case parser.AlignNone:
-						if b.header {
-							e.TextAlign(ui.Center)
-						}
-					}
-				})
+		area.Children(func() {
+			row := ui.Row(c).MinWidth(float32(len(b.cells))*126).Grow(1).Border(1, t.Border.Alpha(0.45))
+			if b.header {
+				row.Background(t.Text.Alpha(0.04)).FontWeight(600)
 			}
+			row.Children(func() {
+				for i, cell := range b.cells {
+					ui.Box(c.Key(i)).Grow(1).Basis(0).MinWidth(0).Padding(8, 16).Children(func() {
+						e := text("cell", cell.runs, t.Text, 14)
+						switch cell.align {
+						case parser.AlignCenter:
+							e.TextAlign(ui.Center)
+						case parser.AlignRight:
+							e.TextAlign(ui.End)
+						case parser.AlignNone:
+							if b.header {
+								e.TextAlign(ui.Center)
+							}
+						}
+					})
+				}
+			})
 		})
 	default:
 		text("text", b.runs, t.Text, 14)
@@ -164,6 +172,29 @@ func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSessi
 				continue
 			}
 
+			if !run.code && run.url == "" && strings.Contains(run.text, "$") {
+				if formulas := mermaid.ScanMathSpans(run.text); len(formulas) > 0 {
+					pos := 0
+					plain := func(s string) {
+						if s != "" {
+							ui.RichText(c, ui.Span{Text: s, Color: ink, Weight: run.weight, Italic: run.italic, Strikethrough: run.strike})
+						}
+					}
+					for _, f := range formulas {
+						plain(run.text[pos:f.Start])
+						raw := run.text[f.Start:f.End]
+						w, h := editor.MeasureMermaidLabel(raw, fontSize, false)
+						ui.Box(c).Size(w+4, h+4).Baseline(h).Label(raw).Draw(func(p *ui.Painter, r ui.Rect) {
+							editor.PaintMermaidLabel(p, mermaid.LabelOp{Text: raw, Size: fontSize, W: w, H: h}, r.X+2, r.Y+2, ink, t.Danger)
+						})
+						pos = f.End
+					}
+					plain(run.text[pos:])
+					*index += qaRunChars(run)
+					runePos += utf8.RuneCountInString(run.text)
+					continue
+				}
+			}
 			base := ui.Span{Text: run.text, Weight: run.weight, Italic: run.italic, Strikethrough: run.strike, Color: ink}
 			if run.strike {
 				base.Color = t.TextMuted

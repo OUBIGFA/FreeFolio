@@ -12,7 +12,7 @@ import (
 
 // All document hosts must use the content-aware outline, even on cold open.
 func TestOutlineWideContentAcrossModes(t *testing.T) {
-	text := "# Wide document\n\n## Table\n\n| A | B | C | D |\n| --- | --- | --- | --- |\n|" + strings.Repeat(strings.Repeat("wide text ", 8)+"|", 4) + "\n\n## Notes\n\nBody text.\n"
+	text := "# Wide document\n\n## Table\n\n| A | B | C | D |\n| --- | --- | --- | --- |\n|" + strings.Repeat("$x^2$ "+strings.Repeat("wide text ", 8)+"|", 4) + "\n\n## Notes\n\nBody text.\n"
 	for _, mode := range []string{"space", "folded", "focus", "files", "split", "split-vertical", "window"} {
 		t.Run(mode, func(t *testing.T) {
 			a, tt := newTestApp(t)

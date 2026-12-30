@@ -25,6 +25,14 @@ import (
 // and measures the real caret with Editor.BoundsForRange.
 type imeClient struct{ e *Editor }
 
+// Restore the buffer first. AppKit can synchronously report a cleared mark.
+func (e *Editor) cancelPreedit() {
+	e.cancelComposition()
+	if e.focused {
+		dismissCanceledIME()
+	}
+}
+
 // MyGo asks the focused text client about native menu commands before
 // running them. Checking a menu item must not execute it or edit the text.
 func (c *imeClient) Command(name string, run bool) bool {

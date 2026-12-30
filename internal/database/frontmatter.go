@@ -830,16 +830,31 @@ func unwrapWikiTarget(s string) string {
 	return s
 }
 
+// bareLink is what a record reads from its document if that has s, for an s that
+// is one link in brackets.
+func bareLink(s string) string {
+	link := strings.TrimSpace(s)
+	if len(link) < 4 || !strings.HasPrefix(link, "[[") || strings.Index(link, "]]") < len(link)-3 {
+		return s
+	}
+	return unwrapWikiTarget(link)
+}
+
+// wrapWikiTarget is what unwrapWikiTarget reads as s: a link if one can hold s.
 func wrapWikiTarget(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return ""
 	}
-	if strings.HasPrefix(s, "[[") && strings.HasSuffix(s, "]]") {
+	if strings.HasPrefix(s, "[[") && strings.HasSuffix(s, "]]") || !fitsLink(s) {
 		return s
 	}
 	return "[[" + s + "]]"
 }
+
+// fitsLink reports whether [[name]] leads to the record with the name. A link
+// ends the name at a heading or an alias.
+func fitsLink(name string) bool { return !strings.ContainsAny(name, "#|") }
 
 // WritePropsToFrontmatter writes schema-defined property values back into fm,
 // deleting empty properties while leaving any non-schema frontmatter untouched.

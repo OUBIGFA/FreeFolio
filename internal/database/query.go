@@ -147,6 +147,14 @@ func (s *Store) Query(viewID string, opts QueryOptions) *QueryResult {
 	}
 
 	res := executeQuery(db, propMap, allRecords, view, rev, now, normSearch, opts)
+	if view != nil && view.Group != nil {
+		s.titleGroups(res.Groups, propMap[view.Group.PropertyID])
+		if view.Board != nil && view.Board.SubGroup != nil {
+			for _, g := range res.Groups {
+				s.titleGroups(g.SubGroups, propMap[view.Board.SubGroup.PropertyID])
+			}
+		}
+	}
 
 	if cacheable {
 		s.cacheMu.Lock()
@@ -161,6 +169,16 @@ func (s *Store) Query(viewID string, opts QueryOptions) *QueryResult {
 		s.cacheMu.Unlock()
 	}
 	return res
+}
+
+// titleGroups has the groups of the relation prop show the titles of rows that
+// they know by their IDs.
+func (s *Store) titleGroups(groups []RecordGroup, prop Property) {
+	for i := range groups {
+		if title := s.LinkTitle(prop, groups[i].Key); title != "" {
+			groups[i].Label = title
+		}
+	}
 }
 
 func executeQuery(
@@ -952,6 +970,9 @@ func sortRecords(rows []*Record, sorts []SortRule, manualOrder []string, propMap
 
 	n := len(rows)
 	k := len(activeSorts)
+	if k == 0 && manualRank == nil {
+		return
+	}
 	indices := make([]int, n)
 	for i := range indices {
 		indices[i] = i
@@ -989,14 +1010,15 @@ func sortRecords(rows []*Record, sorts []SortRule, manualOrder []string, propMap
 					return c
 				}
 			}
+			if c := compareCaseFold(rows[a].Title, rows[b].Title); c != 0 {
+				return c
+			}
+			return cmp.Compare(rows[a].ID, rows[b].ID)
 		}
 		if ranks != nil && ranks[a] != ranks[b] {
 			return cmp.Compare(ranks[a], ranks[b])
 		}
-		if c := compareCaseFold(rows[a].Title, rows[b].Title); c != 0 {
-			return c
-		}
-		return cmp.Compare(rows[a].ID, rows[b].ID)
+		return 0
 	})
 
 	sorted := make([]*Record, n)

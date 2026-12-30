@@ -39,7 +39,7 @@ func (e *Editor) upgradeEmptyDollarPair(l document.Leaf, pos int) bool {
 }
 
 func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
-	if e.noAutoPair || e.ReadOnly {
+	if e.ReadOnly {
 		e.pairs = nil
 		return false
 	}
@@ -58,8 +58,20 @@ func (e *Editor) pairInput(r *ui.TextInputRange, text string) bool {
 		e.pairs = nil
 		return false
 	}
-	if e.caretCommit(r) && e.tryFillInline(l, target, text) {
+	if e.caretCommit(r) && !e.inInlineMathAt(target.Start) && e.tryEscape(l, target, text) {
 		return true
+	}
+	if !e.noAutoPair && e.caretCommit(r) && e.tryFillInline(l, target, text) {
+		return true
+	}
+	if e.noAutoPair {
+		e.pairs = nil
+		// Manual Markdown delimiters still compile without inserting a closer.
+		if e.caretCommit(r) && !e.inImageDestination(target.Start, target.End) && e.trySmartInput(r, text) {
+			return true
+		}
+		e.smartBack = smartRollback{}
+		return false
 	}
 	inMath := e.inInlineMathAt(target.Start)
 	// An IME owns its preedit range. Pair only the final committed character,

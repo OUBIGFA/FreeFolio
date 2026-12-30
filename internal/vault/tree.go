@@ -199,7 +199,26 @@ var ErrExists = errors.New("vault: a file or folder with that name already exist
 // file keeps its extension when the new name has none of Markdown's. It
 // returns the new path.
 func Rename(root, rel, name string) (string, error) {
-	return MoveAndRename(root, rel, path.Dir(rel), name)
+	name = sanitize(name)
+	if name == "" {
+		return "", errors.New("vault: the name is empty")
+	}
+	src, err := Resolve(root, rel)
+	if err != nil {
+		return "", err
+	}
+	fi, err := os.Stat(src)
+	if err != nil {
+		return "", err
+	}
+	if !fi.IsDir() && !(IsMarkdown(rel) && IsMarkdown(name)) && !strings.EqualFold(FileExt(name), FileExt(rel)) {
+		name += FileExt(rel)
+	}
+	to := path.Join(path.Dir(rel), name)
+	if to == rel {
+		return rel, nil
+	}
+	return to, MoveAll(root, MovesIn(root, rel, to))
 }
 
 // MoveAndRename resolves the final name before moving so that a conflict
@@ -227,20 +246,25 @@ func MoveAndRename(root, rel, dir, name string) (string, error) {
 	if to == rel {
 		return rel, nil
 	}
-	return to, move(root, rel, to)
+	moves := MovesIn(root, rel, to)
+	if _, inside := moves.Path(dir); inside {
+		return "", errors.New("vault: a folder can't move into itself")
+	}
+	return to, MoveAll(root, moves)
 }
 
 // Move moves the file or folder at rel into the folder dir ("" for the
 // root) and returns its new path.
 func Move(root, rel, dir string) (string, error) {
-	if dir == rel || strings.HasPrefix(dir+"/", rel+"/") {
-		return "", errors.New("vault: a folder can't move into itself")
-	}
 	to := path.Join(dir, path.Base(rel))
 	if to == rel {
 		return rel, nil
 	}
-	return to, move(root, rel, to)
+	moves := MovesIn(root, rel, to)
+	if _, inside := moves.Path(dir); inside {
+		return "", errors.New("vault: a folder can't move into itself")
+	}
+	return to, MoveAll(root, moves)
 }
 
 func move(root, from, to string) error {
@@ -266,4 +290,20 @@ func move(root, from, to string) error {
 		return err
 	}
 	return os.Rename(src, dst)
+}
+
+func MoveAll(root string, moves Moves) error {
+	for i, m := range moves {
+		err := move(root, m.From, m.To)
+		if err == nil {
+			continue
+		}
+		for _, back := range moves[:i].Back() {
+			if backErr := move(root, back.From, back.To); backErr != nil {
+				err = errors.Join(err, backErr)
+			}
+		}
+		return err
+	}
+	return nil
 }

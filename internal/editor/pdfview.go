@@ -84,6 +84,7 @@ type flatPDFOutline struct {
 
 // PDFOptions configures PDFView rendering and host callbacks.
 type PDFOptions struct {
+	NoWheelZoom bool
 	Excerpt     func(page, rotation int, rect ui.Rect)
 	Theme       *ui.Theme
 	Page        Page
@@ -1060,7 +1061,7 @@ func (v *PDFViewer) paintPages(p *ui.Painter, bounds ui.Rect, viewH float32, t *
 }
 
 func (v *PDFViewer) handleViewportInput(ev ui.InputEvent, viewH float32, opts PDFOptions) bool {
-	if ev.Kind == ui.InputScroll && ev.Mods&ui.Cmd != 0 {
+	if ev.Kind == ui.InputScroll && !opts.NoWheelZoom && ev.Mods&ui.Cmd != 0 {
 		// ⌘ + wheel zooms smoothly.
 		base := v.effectiveZoom()
 		delta := float32(-ev.DY) * 0.0025

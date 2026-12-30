@@ -42,7 +42,7 @@ func (v *qaTurnView) parse(answer string, streaming bool) {
 		}
 	}
 	if v.doc == nil {
-		v.doc = parser.New(parser.GFM)
+		v.doc = parser.New(parser.GFM | parser.ExtMath | parser.ExtDollarMath)
 	}
 	v.doc.SetStreaming(streaming)
 	v.doc.Set(answer)
@@ -125,6 +125,12 @@ func (v *qaTurnView) parse(answer string, streaming bool) {
 					b.runs, b.partCount = qaMarkdownRuns(in)
 					b.partBase = 1
 				}
+			case parser.MathBlock:
+				b.text = strings.TrimSpace(v.doc.Lines(index))
+				b.runs = []qaRun{{text: "$$" + b.text + "$$"}}
+				if quoted {
+					b.kind = qaQuote
+				}
 			case parser.CodeBlock, parser.HTMLBlock:
 				b.kind, b.language = qaCodeBlock, node.Language()
 				b.text = v.doc.Lines(index)
@@ -134,9 +140,17 @@ func (v *qaTurnView) parse(answer string, streaming bool) {
 			case parser.ThematicBreak:
 				b.kind = qaRule
 			case parser.Table:
+				offset := new(float32)
 				for row := range v.doc.Children(index) {
 					rn := v.doc.Block(row)
 					tr := qaBlock{kind: qaTableRow, start: rn.Start, end: rn.End, header: rn.Header, partBase: 1}
+					if prior := old[tr.start].table; prior != nil {
+						*offset = *prior.offset
+						tr.table = prior
+						tr.table.offset = offset
+					} else {
+						tr.table = &qaTablePosition{offset: offset}
+					}
 					for cell := range v.doc.Children(row) {
 						align := parser.AlignNone
 						if len(tr.cells) < len(node.Align) {
@@ -259,6 +273,8 @@ func qaMarkdownRuns(in []parser.Inline) ([]qaRun, int) {
 			} else {
 				text := n.Text
 				switch n.Kind {
+				case parser.Math:
+					text = "$" + strings.TrimSpace(n.Text) + "$"
 				case parser.SoftBreak:
 					text = " "
 				case parser.LineBreak:

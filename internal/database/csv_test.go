@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/csv"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -241,4 +242,311 @@ func TestNotionZIPImportAndZipSlipProtection(t *testing.T) {
 	if _, err := database.ImportNotionZIP(symSpace, "", symZipPath); err == nil || !strings.Contains(err.Error(), "symlink") {
 		t.Fatalf("expected symlink zip entry to be rejected, got err=%v", err)
 	}
+}
+
+func TestCSVInferencePreservesCommaProseAndDetectsTagColumns(t *testing.T) {
+	t.Run("prose with commas stays text", func(t *testing.T) {
+		root := t.TempDir()
+		csvInput := strings.Join([]string{
+			"名称,备注,自由列",
+			"任务一,\"先订票,再订酒店\",\"先订票,再订酒店\"",
+			"任务二,\"带护照,身份证,充电器\",普通文字",
+			"任务三,\"妈妈说\"\"早点到\"\"\",普通文字",
+			"任务四,\"第一行\n第二行\",普通文字",
+			"任务五,没有逗号的一句话,普通文字",
+		}, "\n")
+
+		dbRel, res, err := database.ImportCSVAsNewDatabase(root, "", "备注导入", strings.NewReader(csvInput))
+		if err != nil {
+			t.Fatalf("ImportCSVAsNewDatabase: %v", err)
+		}
+		if res.CreatedRecords != 5 {
+			t.Fatalf("expected 5 records, got %+v", res)
+		}
+		store, err := database.Open(root, dbRel, nil)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		db := store.Database()
+		for _, colName := range []string{"备注", "自由列"} {
+			var found *database.Property
+			for i := range db.Properties {
+				if db.Properties[i].Name == colName {
+					found = &db.Properties[i]
+					break
+				}
+			}
+			if found == nil || found.Type != database.PropText {
+				t.Fatalf("column %q inferred as %+v, want PropText", colName, found)
+			}
+		}
+
+		var noteProp database.Property
+		for _, p := range db.Properties {
+			if p.Name == "备注" {
+				noteProp = p
+				break
+			}
+		}
+		gotByTitle := map[string]string{}
+		for _, rec := range store.Records() {
+			gotByTitle[rec.Title] = rec.ValueFor(noteProp).Text
+		}
+		wantByTitle := map[string]string{
+			"任务一": "先订票,再订酒店",
+			"任务二": "带护照,身份证,充电器",
+			"任务三": `妈妈说"早点到"`,
+			"任务四": "第一行\n第二行",
+			"任务五": "没有逗号的一句话",
+		}
+		for title, want := range wantByTitle {
+			if got := gotByTitle[title]; got != want {
+				t.Fatalf("record %q 备注 = %q, want %q", title, got, want)
+			}
+		}
+	})
+
+	t.Run("exported CSV round-trip keeps notes text and tags multi-select", func(t *testing.T) {
+		root := t.TempDir()
+		csvInput := strings.Join([]string{
+			"名称,状态,标签,优先级,备注",
+			"滑雪课,进行中,\"重要, 交通\",高,\"有,逗号\"",
+			"订机票,进行中,\"重要, 交通\",高,\"出发, 返程 \"\"直飞\"\"\"",
+			"酒店 B,进行中,灵感,中,\"有,逗号\"",
+			"机场接送,未开始,交通,低,普通文字",
+			"买保险,未开始,\"重要, 交通\",高,\"第一行\n第二行\"",
+			"打印行程单,未开始,灵感,中,普通文字",
+			"换外币,进行中,交通,低,\"有,逗号\"",
+		}, "\n")
+
+		dbRel, _, err := database.ImportCSVAsNewDatabase(root, "", "导出结果", strings.NewReader(csvInput))
+		if err != nil {
+			t.Fatalf("ImportCSVAsNewDatabase: %v", err)
+		}
+		store, err := database.Open(root, dbRel, nil)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		db := store.Database()
+		wantTypes := map[string]database.PropertyType{
+			"名称":  database.PropTitle,
+			"状态":  database.PropStatus,
+			"标签":  database.PropMultiSelect,
+			"优先级": database.PropSelect,
+			"备注":  database.PropText,
+		}
+		for name, want := range wantTypes {
+			var found *database.Property
+			for i := range db.Properties {
+				if db.Properties[i].Name == name {
+					found = &db.Properties[i]
+					break
+				}
+			}
+			if found == nil || found.Type != want {
+				t.Fatalf("column %q inferred as %+v, want %q", name, found, want)
+			}
+		}
+
+		var noteProp, tagProp database.Property
+		for _, p := range db.Properties {
+			if p.Name == "备注" {
+				noteProp = p
+			}
+			if p.Name == "标签" {
+				tagProp = p
+			}
+		}
+		for _, rec := range store.Records() {
+			if rec.Title == "滑雪课" {
+				if got := rec.ValueFor(noteProp).Text; got != "有,逗号" {
+					t.Fatalf("滑雪课 备注 = %q, want %q", got, "有,逗号")
+				}
+				tags := rec.ValueFor(tagProp).List
+				if len(tags) != 2 || tags[0] != "重要" || tags[1] != "交通" {
+					t.Fatalf("滑雪课 标签 = %v, want [重要 交通]", tags)
+				}
+			}
+			if rec.Title == "订机票" {
+				want := `出发, 返程 "直飞"`
+				if got := rec.ValueFor(noteProp).Text; got != want {
+					t.Fatalf("订机票 备注 = %q, want %q", got, want)
+				}
+			}
+		}
+	})
+
+	t.Run("InferPropertyType edge cases", func(t *testing.T) {
+		if p := database.InferPropertyType("Tags", []string{"Go, Rust", "Go", "Python"}, false); p.Type != database.PropMultiSelect {
+			t.Fatalf("Tags inferred as %q, want PropMultiSelect", p.Type)
+		}
+		if p := database.InferPropertyType("分类", []string{"工作, 紧急", "生活"}, false); p.Type != database.PropMultiSelect {
+			t.Fatalf("分类 with commas inferred as %q, want PropMultiSelect", p.Type)
+		}
+		if p := database.InferPropertyType("Stage", []string{"Plan", "Build", "Ship"}, false); p.Type != database.PropStatus {
+			t.Fatalf("Stage inferred as %q, want PropStatus", p.Type)
+		}
+		if p := database.InferPropertyType("说明", []string{"简单", "简单", "简单", "简单"}, false); p.Type != database.PropText {
+			t.Fatalf("说明 (text header) inferred as %q, want PropText", p.Type)
+		}
+		if p := database.InferPropertyType("句子", []string{"甲", "乙", "丙"}, false); p.Type != database.PropText {
+			t.Fatalf("all-unique 3-row column inferred as %q, want PropText", p.Type)
+		}
+	})
+}
+
+func TestCSVImportReadsDecimalCommas(t *testing.T) {
+	create := func(t *testing.T, root, input string) *database.Store {
+		t.Helper()
+		rel, _, err := database.ImportCSVAsNewDatabase(root, "", "Items", strings.NewReader(input))
+		if err != nil {
+			t.Fatalf("ImportCSVAsNewDatabase: %v", err)
+		}
+		store, err := database.Open(root, rel, nil)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		return store
+	}
+	importInto := func(existing string) func(*testing.T, string, string) *database.Store {
+		return func(t *testing.T, root, input string) *database.Store {
+			t.Helper()
+			store := create(t, root, existing)
+			if _, err := database.ImportCSVIntoStore(store, strings.NewReader(input)); err != nil {
+				t.Fatalf("ImportCSVIntoStore: %v", err)
+			}
+			return store
+		}
+	}
+	importNotion := func(t *testing.T, root, input string) *database.Store {
+		t.Helper()
+		src := t.TempDir()
+		if err := os.WriteFile(filepath.Join(src, "Items.csv"), []byte(input), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		res, err := database.ImportNotionDir(root, "", src)
+		if err != nil || len(res.Databases) != 1 {
+			t.Fatalf("ImportNotionDir: %+v, %v", res, err)
+		}
+		store, err := database.Open(root, res.Databases[0], nil)
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		return store
+	}
+
+	// weights imports cells as the column Weight. It returns the property and
+	// the imported values in the order of cells.
+	weights := func(t *testing.T, run func(*testing.T, string, string) *database.Store, cells []string) (database.Property, []database.Value) {
+		t.Helper()
+		var input bytes.Buffer
+		w := csv.NewWriter(&input)
+		_ = w.Write([]string{"Name", "Weight"})
+		for i, cell := range cells {
+			_ = w.Write([]string{fmt.Sprintf("Row %d", i), cell})
+		}
+		w.Flush()
+		store := run(t, t.TempDir(), input.String())
+
+		var prop database.Property
+		for _, p := range store.Database().Properties {
+			if p.Name == "Weight" {
+				prop = p
+			}
+		}
+		values := make([]database.Value, len(cells))
+		found := 0
+		for _, rec := range store.Records() {
+			var i int
+			if _, err := fmt.Sscanf(rec.Title, "Row %d", &i); err == nil {
+				values[i] = rec.ValueFor(prop)
+				found++
+			}
+		}
+		if found != len(cells) {
+			t.Fatalf("found %d imported records, want %d", found, len(cells))
+		}
+		return prop, values
+	}
+
+	paths := []struct {
+		name string
+		run  func(*testing.T, string, string) *database.Store
+	}{
+		{"new database", create},
+		{"existing number column", importInto("Name,Weight\nOld,7\n")},
+		{"column added to a database", importInto("Name\nOld\n")},
+		{"Notion export", importNotion},
+	}
+	for _, tc := range []struct {
+		name   string
+		cells  []string
+		want   []float64
+		format string
+	}{
+		// One comma that cannot separate thousands decides for the column.
+		{"decimal commas", []string{"1,5", "12,25", "0,125"}, []float64{1.5, 12.25, 0.125}, "number"},
+		{"three decimals after 1,5", []string{"1,5", "1,234", "-12,500", "7"}, []float64{1.5, 1.234, -12.5, 7}, "number"},
+		{"three decimals before 0,125", []string{"1,234", "0,125"}, []float64{1.234, 0.125}, "number"},
+		{"four digits before the comma", []string{"1234,567", "1,234"}, []float64{1234.567, 1.234}, "number"},
+		{"many decimals", []string{"3,14159", ",5", "1,5E+03"}, []float64{3.14159, 0.5, 1500}, "number"},
+		{"units", []string{"€1,50", "€ 1,234"}, []float64{1.5, 1.234}, "euro"},
+		{"percent", []string{"12,5%", "3,125\u00a0%"}, []float64{0.125, 0.03125}, "percent"},
+		// Commas that can only separate thousands do so in any column.
+		{"mixed", []string{"1,5", "1,234,567", "1,000.50", "2.5"}, []float64{1.5, 1234567, 1000.5, 2.5}, "number_with_commas"},
+
+		// Points can separate thousands once a decimal comma follows them.
+		{"thousands points", []string{"1.234,56", "1.234", "1.234.567,8", "0,5", "2.5"}, []float64{1234.56, 1234, 1234567.8, 0.5, 2.5}, "number_with_commas"},
+		{"decimal comma and point", []string{"1,5", "1.234"}, []float64{1.5, 1.234}, "number"},
+
+		// Without a decimal comma nothing changes.
+		{"only 1,234", []string{"1,234", "12,500", "-999,999"}, []float64{1234, 12500, -999999}, "number_with_commas"},
+		{"thousands", []string{"1,234", "1,234,567", "1,000.50", "1.234", "5"}, []float64{1234, 1234567, 1000.5, 1.234, 5}, "number_with_commas"},
+		{"lakhs", []string{"1,23,456", "1,234"}, []float64{123456, 1234}, "number_with_commas"},
+		{"dollars", []string{"$1,200", "$0.5"}, []float64{1200, 0.5}, "dollar"},
+		{"plain percent", []string{"12%", "1,234%"}, []float64{0.12, 12.34}, "percent"},
+	} {
+		for _, path := range paths {
+			t.Run(tc.name+"/"+path.name, func(t *testing.T) {
+				prop, values := weights(t, path.run, tc.cells)
+				if prop.Type != database.PropNumber || prop.Number == nil {
+					t.Fatalf("Weight inferred as %+v, want a number", prop)
+				}
+				if path.name != "existing number column" && prop.Number.Format != tc.format {
+					t.Errorf("format = %q, want %q", prop.Number.Format, tc.format)
+				}
+				for i, v := range values {
+					if v.Kind != database.ValNumber || v.Number != tc.want[i] {
+						t.Errorf("%q imported as %+v, want %v", tc.cells[i], v, tc.want[i])
+					}
+				}
+			})
+		}
+	}
+
+	t.Run("cells that are no numbers", func(t *testing.T) {
+		_, values := weights(t, importInto("Name,Weight\nOld,7\n"), []string{"n/a", "1,234", "1,5"})
+		if !values[0].IsEmpty() || values[1].Number != 1.234 || values[2].Number != 1.5 {
+			t.Fatalf("imported %+v, want an empty value, 1.234 and 1.5", values)
+		}
+	})
+	t.Run("text keeps its commas", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			run   func(*testing.T, string, string) *database.Store
+			cells []string
+		}{
+			"new column":           {create, []string{"1,5", "1.234,56", "2,5 or 3"}},
+			"existing text column": {importInto("Name,Weight\nOld,about 7\n"), []string{"1,5", "1.234,56", "1,234"}},
+		} {
+			prop, values := weights(t, tc.run, tc.cells)
+			if prop.Type != database.PropText {
+				t.Fatalf("%s: Weight inferred as %q, want text", name, prop.Type)
+			}
+			for i, v := range values {
+				if v.Text != tc.cells[i] {
+					t.Errorf("%s: %q imported as %q", name, tc.cells[i], v.Text)
+				}
+			}
+		}
+	})
 }

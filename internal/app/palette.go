@@ -528,6 +528,7 @@ func (a *App) actions() []action {
 	cmd(i18n.T("书签"), a.keyLabel("bookmarks"), a.bookmarks.openBookmarks)
 	cmd(i18n.T("本地 Agent 接入设置…"), "", func() { a.openSettings(tabAgents) })
 	cmd(i18n.T("安装本地 Agent Skill"), "", a.installAgentSkillsAction)
+	cmd(i18n.T("浏览全部命令"), ">", func() { a.openPalette(); a.palette.query = ">" })
 	cmd(i18n.T("按标签浏览"), "#", func() { a.openPalette(); a.palette.query = "#" })
 	if len(a.state.Spaces) > 1 {
 		cmd(i18n.T("下一个空间"), a.keyLabel("next-space"), func() { a.stepSpace(1) })
@@ -670,7 +671,7 @@ func (a *App) actions() []action {
 			cmd(i18n.T("导出 MDZip (.mdz)"), "", a.mdzFiles.exportMDZ)
 		}
 		cmd(i18n.T("在新窗口中打开当前文档"), "", func() { a.openInWindow(sp, rel) })
-		cmd(i18n.T("在文件管理器中显示文档"), "", func() { a.revealIn(sp, rel) })
+		cmd(i18n.T("在文件管理器中显示文档"), a.keyLabel("reveal-file"), func() { a.revealIn(sp, rel) })
 	}
 	cmd(i18n.T("自定义写作工具栏"), "", func() { a.palette.open = false; a.writing.open = true })
 	cmd(i18n.T("附件素材库"), "", func() { a.palette.open = false; a.assetBrowser.show() })

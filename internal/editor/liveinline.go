@@ -89,6 +89,7 @@ func (e *Editor) applyLiveInline(l document.Leaf, edit liveInlineEdit) bool {
 			s.Code, next.Code = true, false
 		case "link":
 			s.Link, next.Link = edit.link, ""
+			s.Web, next.Web = document.WebLink{}, document.WebLink{}
 		}
 	}
 	if edit.fill != "" {
@@ -188,7 +189,7 @@ func (e *Editor) canConvertInline(l document.Leaf, raw string, start, end int, l
 	}
 	line := before[strings.LastIndexByte(before, '\n')+1:]
 	a, z := document.Len(before), document.Len(raw[:end])
-	if inURLToken(line) || e.inOpenHTMLTag(l.Start+a, l.Start) || inUnclosedInlineCode(l, l.Start+a) ||
+	if inURLToken(line) || e.inOpenHTMLTag(l.Start+a, l.Start) || e.inUnclosedInlineCode(l, l.Start+a) ||
 		e.inImageDestination(l.Start+a, l.Start+z) {
 		return false
 	}
@@ -221,6 +222,9 @@ func (e *Editor) tryFillInline(l document.Leaf, target ui.TextInputRange, text s
 	}
 	open, close, mark, link := emptyInlinePair(raw[:a], raw[z:])
 	if mark == "" || text[0] == open[0] || text[len(text)-1] == close[0] {
+		return false
+	}
+	if hasEscape(l.Block, a-len(open), a) || hasEscape(l.Block, z, z+len(close)) {
 		return false
 	}
 	// Inserting a space between the stars at the start of a paragraph
@@ -269,7 +273,7 @@ func liveLinkDestination(close string) string {
 }
 
 func (e *Editor) compileTypedLink() {
-	if e.ReadOnly || e.noAutoPair || e.Composing() || e.Anchor != e.Caret {
+	if e.ReadOnly || e.Composing() || e.Anchor != e.Caret {
 		return
 	}
 	l := e.LeafAt(e.Caret)
@@ -370,7 +374,7 @@ func inURLToken(before string) bool {
 	return strings.Contains(before[start:], "://")
 }
 
-func inUnclosedInlineCode(l document.Leaf, pos int) bool {
+func (e *Editor) inUnclosedInlineCode(l document.Leaf, pos int) bool {
 	raw := l.Block.Text()
 	before := raw[:document.ByteOffset(raw, pos-l.Start)]
 	if !strings.Contains(before, "`") {
@@ -397,6 +401,10 @@ func inUnclosedInlineCode(l document.Leaf, pos int) bool {
 				i++
 			}
 		case '`':
+			if hasEscape(l.Block, i, i+1) {
+				i++
+				continue
+			}
 			end, closed := scanMarkdownBackticks(before, i)
 			if !closed && end == i+1 {
 				return !inOpenHTMLComment(before[:i]) && !inURLToken(before[start:i])

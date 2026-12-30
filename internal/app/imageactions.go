@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/egoist/mygo"
 )
@@ -145,4 +146,25 @@ func (a *App) cropImage(d *document, id, expected string, r image.Rectangle) {
 		}
 		d.ed.ReplaceImage(id, expected, rel)
 	})
+}
+
+// Always publish a new attachment. Other documents and cards can share the
+// original file, including documents outside this space.
+func (a *App) savePictureCopy(d *document, id, expected string, data []byte) error {
+	stale := errors.New(i18n.T("图片已变化，请重新打开"))
+	if d == nil || d.ed.ReadOnly || d.source || d.loadErr != nil || a.residentDocument(d.space.ID, d.rel) != d {
+		return stale
+	}
+	if b := d.ed.Engine.BlockByID(id); b == nil || b.URL != expected {
+		return stale
+	}
+	base := filepath.Base(expected)
+	rel, err := a.writeAssetFor(d, path.Dir(d.rel), strings.TrimSuffix(base, filepath.Ext(base))+i18n.T("-标注.png"), data)
+	if err != nil {
+		return err
+	}
+	if !d.ed.ReplaceImage(id, expected, rel) {
+		return stale
+	}
+	return nil
 }

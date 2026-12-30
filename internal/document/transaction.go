@@ -78,6 +78,10 @@ func (e *Engine) TryEdit(change func() error) (err error) {
 	}
 	e.notifyBeforeChange()
 	before := e.sharedCapture()
+	var line *TableLineFocus
+	if e.CaptureTableLine != nil {
+		line = e.CaptureTableLine()
+	}
 	version, revision := e.version, e.revision
 	textChange, readOnly := e.textChange, e.ReadOnly
 	undo, redo, group := e.undo, e.redo, e.lastEditGroup
@@ -105,7 +109,7 @@ func (e *Engine) TryEdit(change func() error) (err error) {
 	if SameDocument(before.Doc, e.Doc) {
 		return nil
 	}
-	id := e.recordUndo(historyEntry{state: before})
+	id := e.recordUndo(historyEntry{state: before, tableLine: line})
 	e.version++
 	e.revision++
 	e.recordPublished()

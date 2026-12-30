@@ -24,7 +24,7 @@ func (e *Editor) handleZoomInput(ev ui.InputEvent) bool {
 		}
 		return true
 	}
-	if ev.Kind == ui.InputScroll && ev.Mods&(ui.Cmd|ui.Ctrl) != 0 {
+	if ev.Kind == ui.InputScroll && !e.noWheelZoom && ev.Mods&(ui.Cmd|ui.Ctrl) != 0 {
 		delta := -ev.DY
 		if delta == 0 {
 			delta = ev.DX
@@ -132,7 +132,7 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 			}
 		}
 		if e.pendingGap == nil {
-			if ev.Mods&ui.Cmd != 0 || e.ReadOnly && e.directLinks {
+			if ev.Mods&ui.Cmd != 0 || e.directLinks {
 				if span, ok := e.linkAtPoint(ev.X, ev.Y, false); ok && open != nil {
 					open(span.url)
 					return true
@@ -172,6 +172,7 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 			e.SetSelection(e.Anchor, at)
 		} else {
 			e.SetSelection(at, at)
+			e.clickEscape(at, ev.X, ev.Y)
 		}
 		if ev.Clicks == 2 {
 			e.selectWord(at)
@@ -351,6 +352,9 @@ func (e *Editor) command(command string, read func() string, write func(string))
 
 func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) bool {
 	mods, key := ev.Mods, ev.Key
+	if key != ui.KeyEnter && key != ui.KeySpace {
+		e.escapes.retry = 0
+	}
 	e.readOnlySpace = false
 	for _, r := range e.reserved {
 		if r.Mods == mods && r.Key == key {
@@ -453,13 +457,20 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		return true
 	}
 	if _, composing := e.MarkedRange(); composing {
-		if key == ui.KeyEscape {
-			e.cancelComposition()
+		if key == ui.KeyEscape || (key == ui.KeyZ && mods == ui.Cmd && !e.ReadOnly) {
+			e.cancelPreedit()
 			return true
 		}
 		return false
 	}
 	cmd := e.boundCommand(mods, key)
+	if !e.ReadOnly && strings.HasPrefix(cmd, "inline-color-") {
+		slot := int(cmd[len(cmd)-1] - '1')
+		if slot >= 0 && slot < 4 {
+			e.applyPreset(slot)
+			return true
+		}
+	}
 	if cmd == "copy-plain" {
 		e.CopyAsPlainText()
 		return true
@@ -521,6 +532,9 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		direction := -1
 		if key == ui.KeyRight {
 			direction = 1
+		}
+		if mods == 0 && e.stepEscape(direction) {
+			return true
 		}
 		selection := e.Selection().Range
 		if !shift && !word && !line && selection.Start == selection.End {
@@ -605,6 +619,11 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 		e.UnmarkText()
 		e.refused = e.refused || e.ReadOnly
 		if !shift && mods == 0 && !e.ReadOnly {
+			if e.canRetryEscape() {
+				e.retryEscape(e.LeafAt(e.Caret), true)
+				e.reveal, e.vertical = true, false
+				return true
+			}
 			if e.consumeMathFenceEnter() || e.exitInlineMath() || e.cellEnter() {
 				e.vertical = false
 				return true
@@ -653,6 +672,17 @@ func (e *Editor) delete(direction int, word, line bool) {
 	if e.ReadOnly {
 		e.refused = true
 		return
+	}
+	if !word && !line && e.escapeAt(e.Caret) {
+		if (direction < 0) == e.insideEscape() {
+			e.editEscape("", false)
+			return
+		}
+		if direction > 0 {
+			e.editEscape("", true)
+			e.startEscape(e.LeafAt(e.Caret))
+			return
+		}
 	}
 	if direction < 0 && !word && !line && (e.rollbackSmartInput() || e.deletePair()) {
 		return

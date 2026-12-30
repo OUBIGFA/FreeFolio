@@ -158,13 +158,22 @@ func TestStoreSaveRefreshQueryAndSourceRename(t *testing.T) {
 		t.Fatalf("cards did not follow renamed source")
 	}
 
-	// Updating title renames the file and returns oldRel.
+	// A stale title edit must not undo the source move.
+	c1.Title = "元认知能力"
+	if _, _, err := Save(root, c1); err == nil {
+		t.Fatal("stale save overwrote moved source")
+	}
+	current, ok := idx.FindByRel("sp1", c1.RelPath)
+	if !ok || current.Source.Path != "电子书/认知觉醒.epub" {
+		t.Fatal("missing refreshed card", current)
+	}
+	c1 = current
 	c1.Title = "元认知能力"
 	updated, oldRel, err := Save(root, c1)
 	if err != nil {
 		t.Fatalf("rename save: %v", err)
 	}
-	if oldRel != c1.RelPath || updated.RelPath == oldRel {
+	if oldRel != c1.RelPath || updated.RelPath == oldRel || updated.Source.Path != c1.Source.Path {
 		t.Fatalf("expected rename from %q to %q", oldRel, updated.RelPath)
 	}
 	if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(oldRel))); !os.IsNotExist(err) {
@@ -217,5 +226,87 @@ func TestCardEmbedRefRoundTripsTitles(t *testing.T) {
 		if !wiki.IsCardEmbedRef(ref) || saved.Title != title || !vault.IsMarkdown(saved.RelPath) {
 			t.Errorf("title %q saved as %q has invalid embed %q", title, saved.RelPath, ref)
 		}
+	}
+}
+
+func TestCardCoverSelectionAndFocalPointRoundTrip(t *testing.T) {
+	body := "![first](assets/a.png)\n\n文字说明\n\n![[assets/b.jpg]]\n\n<img src=\"assets/c.webp\" />\n\n![dup](assets/a.png)"
+	imgs := AllImages(body)
+	if len(imgs) != 3 || imgs[0] != "assets/a.png" || imgs[1] != "assets/b.jpg" || imgs[2] != "assets/c.webp" {
+		t.Fatalf("AllImages = %v, want [assets/a.png assets/b.jpg assets/c.webp]", imgs)
+	}
+
+	root := t.TempDir()
+	saved, _, err := Save(root, Card{
+		Title:    "多图卡片",
+		Body:     body,
+		Cover:    "assets/b.jpg",
+		CoverFit: CoverFitContain,
+		CoverX:   0.45,
+		CoverY:   -0.65,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Cover != "assets/b.jpg" || saved.CoverImage != "assets/b.jpg" {
+		t.Fatalf("saved cover = (%q, %q), want assets/b.jpg", saved.Cover, saved.CoverImage)
+	}
+	if !saved.IsCoverContain() {
+		t.Fatalf("saved CoverFit = %q, want contain", saved.CoverFit)
+	}
+	if saved.CoverX != 0.45 || saved.CoverY != -0.65 {
+		t.Fatalf("saved focal = (%v, %v), want (0.45, -0.65)", saved.CoverX, saved.CoverY)
+	}
+
+	raw, err := vault.Read(root, saved.RelPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(raw, "cover-fit: contain") {
+		t.Fatalf("formatted YAML missing cover-fit: contain:\n%s", raw)
+	}
+	reparsed := Parse(saved.RelPath, raw, saved.Modified)
+	if reparsed.Cover != "assets/b.jpg" || reparsed.CoverImage != "assets/b.jpg" || !reparsed.IsCoverContain() || reparsed.CoverX != 0.45 || reparsed.CoverY != -0.65 {
+		t.Fatalf("round-trip mismatch: %+v", reparsed)
+	}
+
+	// Removing the explicit cover image from body falls back to the remaining first image.
+	reparsed.Body = "![first](assets/a.png)\n\n保留文字"
+	fallback := Parse(saved.RelPath, Format(reparsed), saved.Modified)
+	if fallback.Cover != "" || fallback.CoverImage != "assets/a.png" {
+		t.Fatalf("fallback cover = (%q, %q), want (\"\", assets/a.png)", fallback.Cover, fallback.CoverImage)
+	}
+
+	// Out-of-range offsets clamp to [-1, 1].
+	if ClampCoverOffset(2.5) != 1 || ClampCoverOffset(-3.1) != -1 || ClampCoverOffset(0.0001) != 0 {
+		t.Fatalf("ClampCoverOffset failed")
+	}
+}
+
+func TestIndexUpdateSaved(t *testing.T) {
+	root := t.TempDir()
+	c, _, err := Save(root, Card{Title: "One", SpaceID: "s", Body: "![](assets/one.png)"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := NewIndex()
+	spaces := []SpaceRef{{ID: "s", Root: root}}
+	idx.Refresh(spaces)
+	c.CoverFit = CoverFitContain
+	c, _, err = Save(root, c)
+	if err != nil || !idx.UpdateSaved(c) {
+		t.Fatalf("in-place save: %v", err)
+	}
+	other := c
+	other.ID = "unknown"
+	if idx.UpdateSaved(other) {
+		t.Fatal("replaced unrelated card")
+	}
+	for range 2 {
+		got, ok := idx.FindByRel("s", c.RelPath)
+		if !ok || !got.IsCoverContain() || !idx.Query(Filter{})[0].IsCoverContain() {
+			t.Fatalf("index out of sync: %+v", got)
+		}
+		idx.Refresh(spaces)
 	}
 }

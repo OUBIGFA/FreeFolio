@@ -4,6 +4,7 @@ package mindmap
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
@@ -29,6 +30,8 @@ type cachedLabel struct {
 }
 
 type State struct {
+	held            string
+	heldAt          ui.Point
 	layoutRevision  uint64
 	layoutBothSides bool
 	nodes           []node
@@ -42,6 +45,9 @@ type State struct {
 }
 
 type Options struct {
+	OnNodeKey      func(string, ui.InputEvent) bool
+	Highlights     map[string]bool
+	Moved          func(float32, float32)
 	LayoutRevision uint64     // nonzero while the caller can identify changes to content, theme and wrapping
 	Colors         []ui.Color // active FreeFolio space colors; the document theme supplies readable ink
 	MaxWidth       float32    // width ceiling in logical DIP, before zoom
@@ -464,6 +470,7 @@ func navVerticalTarget(nodes []node, items []Item, i, dir int) string {
 func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.Element {
 	if o.LayoutRevision == 0 || o.LayoutRevision != s.layoutRevision || s.layoutBothSides != o.BothSides || len(s.nodes) != len(items)+1 || (o.Reveal && s.hasClosedAncestor(items, o.Selected)) {
 		s.layout(c, rootItem, items, o)
+		s.followHeld(o.Moved)
 	}
 	t := c.Theme()
 	nodes, ox, oy := s.nodes, s.ox, s.oy
@@ -513,8 +520,12 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					p.Fill(ui.Rect{X: r.X + ox + nd.x, Y: r.Y + oy + nd.y, W: nd.w, H: nd.h}, ink, min(nd.h/2, 4))
 				}
 			} else if i < n && item.Depth > 0 && !item.Panel && visible(nd.x, nd.y+nd.h, nd.x+nd.w, nd.y+nd.h) {
-				x, y := r.X+ox+nd.x, r.Y+oy+nd.y+nd.h
-				p.Line(x, y, x+nd.w, y, .85, branchInk(t, o.Colors, nd.branch).Alpha(.42))
+				// In whole pixels of the display, for the painter moves both edges to
+				// them: a line not quite a pixel thick is not there in some places.
+				px := p.Scale()
+				h := max(1, float32(math.Round(float64(.85*px))))
+				y := float32(math.Round(float64((r.Y+oy+nd.y+nd.h)*px - h/2)))
+				p.Fill(ui.Rect{X: r.X + ox + nd.x, Y: y / px, W: nd.w, H: h / px}, branchInk(t, o.Colors, nd.branch).Alpha(.42), 0)
 			}
 			if i < n && s.closed[item.ID] {
 				return
@@ -541,18 +552,14 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					}
 					// Opaque polylines use MyGo's GPU segment renderer while
 					// retaining the cubic shape and its color on the canvas.
-					var curve [17][2]float32
-					for k := range curve {
-						u := float32(k) / float32(len(curve)-1)
-						v := 1 - u
-						blend := u * u * (3 - 2*u)
-						curve[k] = [2]float32{px0 + (px1-px0)*blend + 3*u*v*(v-u)*dx, py0 + (py1-py0)*blend - 3*u*v*rise}
-					}
+					from, to := [2]float32{px0, py0}, [2]float32{px1, py1}
+					var buf [32][2]float32
+					curve := appendCurve(append(buf[:0], from), from, [2]float32{px0 + dx, py0 - rise}, [2]float32{px1 - dx, py1 - rise}, to, .05/max(.1, z), 8)
 					width := float32(1.75)
 					if i < n {
 						width = 1.15
 					}
-					p.StrokePolyline(curve[:], width, t.Background.Mix(branchInk(t, o.Colors, kid.branch), .72))
+					p.StrokePolyline(curve, width, t.Background.Mix(branchInk(t, o.Colors, kid.branch), .72))
 				}
 				drawBranch(j)
 			}
@@ -635,6 +642,12 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 						el.Background(t.SurfaceHover)
 					}
 				}
+				if o.Highlights[item.ID] {
+					el.Background(t.Accent.Alpha(.18))
+				}
+				if o.OnNodeKey != nil {
+					el.HandleInput(func(ev ui.InputEvent) bool { return ev.Kind == ui.InputKeyDown && o.OnNodeKey(item.ID, ev) })
+				}
 				if selected {
 					if item.CodeBlock {
 						el.Border(1.25, branchInk(t, o.Colors, nd.branch).Alpha(.65))
@@ -653,6 +666,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					s.dragID = ""
 				}
 				if i < n && len(nd.kids) > 0 && el.Shortcut(0, ui.KeySpace) {
+					s.Hold(item.ID)
 					if s.closed[item.ID] {
 						delete(s.closed, item.ID)
 					} else {
@@ -805,6 +819,7 @@ func fold(c *ui.Context, s *State, id string, nd node, ox, oy float32, branch bo
 	b := ui.ButtonBase(c).Absolute().Left(cx-hitW/2).Top(cy-hitH/2).Size(hitW, hitH).
 		Justify(ui.Center).AlignItems(ui.Center).Label(tip).Tooltip(tip).Cursor(ui.CursorPointer)
 	if b.Clicked() {
+		s.Hold(id)
 		if closed {
 			delete(s.closed, id)
 		} else {
@@ -840,4 +855,275 @@ func branchInk(t *ui.Theme, colors []ui.Color, k int) ui.Color {
 		base = colors[k%len(colors)]
 	}
 	return t.Text.MixOklab(base, .73)
+}
+
+type extent struct{ from, to float32 }
+
+// eachPart calls f with the place in view v, across and down, of every shown node
+// and of the line to its parent. The view is in scaled diagram coordinates.
+func (s *State) eachPart(v ui.Rect, zoom float32, f func(part [2]extent)) {
+	place := func(x0, y0, x1, y1 float32) {
+		f([2]extent{{(s.ox+x0)*zoom - v.X, (s.ox+x1)*zoom - v.X}, {(s.oy+y0)*zoom - v.Y, (s.oy+y1)*zoom - v.Y}})
+	}
+	for i := range s.nodes {
+		nd := &s.nodes[i]
+		if !nd.shown {
+			continue
+		}
+		place(nd.x, nd.y, nd.x+nd.w, nd.y+nd.h)
+		if nd.parent < 0 {
+			continue
+		}
+		up := &s.nodes[nd.parent]
+		x0, x1 := up.x+up.w, nd.x
+		if nd.left {
+			x0, x1 = nd.x+nd.w, up.x
+		}
+		y0, y1 := up.y+up.h/2, nd.y+nd.h/2
+		place(x0, min(y0, y1), x1, max(y0, y1))
+	}
+}
+
+// intoView returns how far e must move to be in a view of the given size: all of
+// it, or enough to fill half the view.
+func intoView(e extent, view float32) float32 {
+	need := min(e.to-e.from, view/2)
+	return max(0, need-e.to) + min(0, view-need-e.from)
+}
+
+// Reach returns the shortest move of the map that puts a node or a line into view
+// v. It is zero while one is there.
+func (s *State) Reach(v ui.Rect, zoom float32) ui.Point {
+	var move ui.Point
+	shortest := float32(math.MaxFloat32)
+	s.eachPart(v, zoom, func(part [2]extent) {
+		d := ui.Point{X: intoView(part[0], v.W), Y: intoView(part[1], v.H)}
+		if far := d.X*d.X + d.Y*d.Y; far < shortest {
+			move, shortest = d, far
+		}
+	})
+	return move
+}
+
+// Pan returns how much of a move by dx, dy the map makes in view v. It stops when
+// the last part of the map on that way is about to leave the view. A gap with more
+// of the map behind it can be crossed.
+func (s *State) Pan(v ui.Rect, zoom, dx, dy float32) ui.Point {
+	view, move := [2]float32{v.W, v.H}, [2]float32{dx, dy}
+	for axis := range move {
+		// What the map has on this way, straight ahead and behind. The last move may
+		// have put a part right at the edge, give or take a rounding error.
+		way := extent{math.MaxFloat32, -math.MaxFloat32}
+		s.eachPart(v, zoom, func(part [2]extent) {
+			if off := intoView(part[1-axis], view[1-axis]); -.5 < off && off < .5 {
+				way.from, way.to = min(way.from, part[axis].from), max(way.to, part[axis].to)
+			}
+		})
+		if way.from > way.to {
+			way = [2]extent{{-v.X, s.Width*zoom - v.X}, {-v.Y, s.Height*zoom - v.Y}}[axis]
+		}
+		d := move[axis]
+		back := intoView(extent{way.from + d, way.to + d}, view[axis])
+		if d > 0 {
+			move[axis] = max(0, d+min(0, back))
+		} else {
+			move[axis] = min(0, d+max(0, back))
+		}
+		if axis == 0 {
+			v.X -= move[axis]
+		}
+	}
+	return ui.Point{X: move[0], Y: move[1]}
+}
+
+// invalidate notifies mounted maps after a change to the visible tree.
+func (s *State) invalidate() { s.layoutRevision = 0 }
+
+func (s *State) Hold(id string) {
+	if at, ok := s.place(id); ok {
+		s.held, s.heldAt = id, at
+	}
+}
+
+func (s *State) Held() bool { return s.held != "" }
+
+func (s *State) Release() { s.held = "" }
+
+func (s *State) followHeld(moved func(dx, dy float32)) {
+	if s.held == "" {
+		return
+	}
+	at, ok := s.place(s.held)
+	if !ok {
+		s.Release()
+		return
+	}
+	if moved != nil {
+		moved(at.X-s.heldAt.X, at.Y-s.heldAt.Y)
+	}
+	s.heldAt = at
+}
+
+func (s *State) place(id string) (ui.Point, bool) {
+	i, ok := s.nodeIndex[id]
+	if !ok || !s.nodes[i].shown {
+		return ui.Point{}, false
+	}
+	nd := &s.nodes[i]
+	at := ui.Point{X: s.ox + nd.x, Y: s.oy + nd.y + nd.h/2}
+	if nd.left {
+		at.X += nd.w
+	}
+	return at, true
+}
+
+func (s *State) HasChildren(id string) bool {
+	idx, ok := s.nodeIndex[id]
+	return ok && idx >= 0 && idx < len(s.nodes) && len(s.nodes[idx].kids) > 0
+}
+
+func (s *State) IsFolded(id string) bool {
+	return id != "" && s.closed[id]
+}
+
+func (s *State) SetFolded(id string, folded bool) {
+	if id == "" {
+		return
+	}
+	if folded {
+		if s.closed == nil {
+			s.closed = map[string]bool{}
+		}
+		if s.closed[id] {
+			return
+		}
+		s.closed[id] = true
+	} else {
+		if !s.closed[id] {
+			return
+		}
+		delete(s.closed, id)
+	}
+	s.Hold(id)
+	s.invalidate()
+}
+
+func (s *State) HasFoldableDescendant(id string) bool {
+	idx, ok := s.nodeIndex[id]
+	if !ok || idx < 0 || idx >= len(s.nodes) {
+		return false
+	}
+	var walk func(i int) bool
+	walk = func(i int) bool {
+		for _, k := range s.nodes[i].kids {
+			if len(s.nodes[k].kids) > 0 || walk(k) {
+				return true
+			}
+		}
+		return false
+	}
+	return walk(idx)
+}
+
+func (s *State) HasFoldedDescendant(items []Item, id string) bool {
+	if len(s.closed) == 0 {
+		return false
+	}
+	idx, ok := s.nodeIndex[id]
+	if !ok || idx < 0 || idx >= len(s.nodes) {
+		return false
+	}
+	n := len(items)
+	var walk func(i int) bool
+	walk = func(i int) bool {
+		for _, k := range s.nodes[i].kids {
+			if k < n && len(s.nodes[k].kids) > 0 && s.closed[items[k].ID] {
+				return true
+			}
+			if walk(k) {
+				return true
+			}
+		}
+		return false
+	}
+	return walk(idx)
+}
+
+func (s *State) FoldSubtree(items []Item, id string, folded bool) {
+	idx, ok := s.nodeIndex[id]
+	if !ok || idx < 0 || idx >= len(s.nodes) {
+		return
+	}
+	if folded && s.closed == nil {
+		s.closed = map[string]bool{}
+	}
+	n := len(items)
+	if !folded && idx < n {
+		delete(s.closed, items[idx].ID)
+	}
+	var walk func(i int)
+	walk = func(i int) {
+		for _, k := range s.nodes[i].kids {
+			if k < n && len(s.nodes[k].kids) > 0 {
+				if folded {
+					s.closed[items[k].ID] = true
+				} else {
+					delete(s.closed, items[k].ID)
+				}
+			}
+			walk(k)
+		}
+	}
+	walk(idx)
+	s.Hold(id)
+	s.invalidate()
+}
+
+func (s *State) ShowDepth(items []Item, maxDepth int) {
+	if maxDepth <= 0 {
+		s.UnfoldAll()
+		return
+	}
+	if s.closed == nil {
+		s.closed = map[string]bool{}
+	}
+	clear(s.closed)
+	s.CollapseBranches(items, maxDepth-1, "")
+}
+
+func (s *State) UnfoldAncestors(items []Item, id string) {
+	if len(s.closed) == 0 || id == "" {
+		return
+	}
+	idx, ok := s.nodeIndex[id]
+	if !ok || idx < 0 || idx >= len(s.nodes) {
+		return
+	}
+	n := len(items)
+	outermost := ""
+	for p := s.nodes[idx].parent; p >= 0 && p < len(s.nodes); p = s.nodes[p].parent {
+		if p < n && s.closed[items[p].ID] {
+			outermost = items[p].ID
+			delete(s.closed, outermost)
+		}
+	}
+	if outermost != "" {
+		s.Hold(outermost)
+		s.invalidate()
+	}
+}
+
+func appendCurve(points [][2]float32, a, b, c, d [2]float32, tol float32, depth int) [][2]float32 {
+	dx, dy := d[0]-a[0], d[1]-a[1]
+	off := max(float32(math.Abs(float64((b[0]-a[0])*dy-(b[1]-a[1])*dx))), float32(math.Abs(float64((c[0]-a[0])*dy-(c[1]-a[1])*dx))))
+	// A curve gets no further from its chord than 3/4 of the way to its controls.
+	if depth == 0 || .75*off <= tol*float32(math.Hypot(float64(dx), float64(dy))) {
+		return append(points, d)
+	}
+	mid := func(p, q [2]float32) [2]float32 { return [2]float32{(p[0] + q[0]) / 2, (p[1] + q[1]) / 2} }
+	ab, bc, cd := mid(a, b), mid(b, c), mid(c, d)
+	abc, bcd := mid(ab, bc), mid(bc, cd)
+	m := mid(abc, bcd)
+	points = appendCurve(points, a, ab, abc, m, tol, depth-1)
+	return appendCurve(points, m, bcd, cd, d, tol, depth-1)
 }

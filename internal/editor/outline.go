@@ -47,6 +47,7 @@ const (
 )
 
 type outlineState struct {
+	folded    map[string]bool
 	left      bool
 	rowHeight float32
 	open      bool // the host's choice, for outlineBeside
@@ -555,19 +556,41 @@ func (e *Editor) outlineList(c *ui.Context) {
 	// thousands of headings, and building each one every frame was most of
 	// a frame. Spacers keep the rows out of view taking their room.
 	s := &e.outlineState
+	var visible []int
+	count := len(e.outline)
+	if len(s.folded) > 0 {
+		skip := 0
+		for i, item := range e.outline {
+			if skip != 0 && item.level > skip {
+				continue
+			}
+			skip = 0
+			visible = append(visible, i)
+			if s.folded[item.id] {
+				skip = item.level
+			}
+		}
+		count = len(visible)
+	}
+	original := func(i int) int {
+		if visible != nil {
+			return visible[i]
+		}
+		return i
+	}
 	rowStep := s.rowHeight + outlineRowGap
-	from, to := 0, len(e.outline)
-	if len(e.outline) > outlineAll {
+	from, to := 0, count
+	if count > outlineAll {
 		// Y may be set past the end (the container clamps it as it lays
 		// out); MaxY is how far the last frame let it go.
 		y := max(0, min(s.list.Y, s.list.MaxY))
-		from = min(len(e.outline), max(0, int(y/rowStep)-outlineSpare))
-		to = min(len(e.outline), from+int(e.viewport/rowStep)+2*outlineSpare)
+		from = min(count, max(0, int(y/rowStep)-outlineSpare))
+		to = min(count, from+int(e.viewport/rowStep)+2*outlineSpare)
 	}
 	dragAt := -1
 	if s.dragging != "" {
-		for i, item := range e.outline {
-			if item.id == s.dragging {
+		for i := range count {
+			if e.outline[original(i)].id == s.dragging {
 				dragAt = i
 				break
 			}
@@ -588,8 +611,9 @@ func (e *Editor) outlineList(c *ui.Context) {
 				ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(a-cursor)*rowStep - outlineRowGap)
 			}
 			for i := a; i < z; i++ {
-				item := *e.indexedOutline(i)
-				on := i == active
+				idx := original(i)
+				item := *e.indexedOutline(idx)
+				on := idx == active
 				row := ui.ButtonBase(c.Key("outline:"+item.id)).Height(s.rowHeight).Radius(8).Justify(ui.Start).
 					Padding(0, 12, 0, 8+float32(min(item.level-top, 4))*outlineIndent).
 					Label(i18n.T("跳到 ") + item.text).KeepFocus().Cursor(ui.CursorPointer)
@@ -623,6 +647,25 @@ func (e *Editor) outlineList(c *ui.Context) {
 				}
 				row.Children(func() {
 					ui.Row(c).Grow(1).MinWidth(0).Justify(ui.Start).AlignItems(ui.Center).Children(func() {
+						if idx+1 < len(e.outline) && e.outline[idx+1].level > item.level {
+							mark, tip := "⌄", i18n.T("折叠子章节")
+							if s.folded[item.id] {
+								mark, tip = "›", i18n.T("展开子章节")
+							}
+							toggle := ui.ButtonBase(c.Key("fold:" + item.id)).Width(22).Height(s.rowHeight).KeepFocus().Label(tip)
+							toggle.Children(func() { ui.Text(c, mark).TextColor(t.TextMuted) })
+							if toggle.Clicked() {
+								if s.folded == nil {
+									s.folded = map[string]bool{}
+								}
+								if s.folded[item.id] {
+									delete(s.folded, item.id)
+								} else {
+									s.folded[item.id] = true
+								}
+								c.After(0)
+							}
+						}
 						if om := e.outlineMathRow(item, weight); om != nil {
 							ui.Box(c.Key("outline-math:" + item.id)).Height(s.rowHeight).MinWidth(0).Shrink(1).Grow(1).
 								Draw(func(p *ui.Painter, r ui.Rect) { e.paintOutlineMath(p, r, om, color, weight, t) })
@@ -644,8 +687,8 @@ func (e *Editor) outlineList(c *ui.Context) {
 		if dragAt >= to {
 			rows(dragAt, dragAt+1)
 		}
-		if cursor < len(e.outline) {
-			ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(len(e.outline)-cursor)*rowStep - outlineRowGap)
+		if cursor < count {
+			ui.Box(c.Key("outline-gap:" + strconv.Itoa(cursor))).Height(float32(count-cursor)*rowStep - outlineRowGap)
 		}
 		// Below the last heading: the end of the document.
 		end := ui.Box(c.Key("outline-end")).Height(16)

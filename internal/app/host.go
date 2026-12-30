@@ -891,13 +891,11 @@ func (a *App) oneBotMovePath(sp *space.Space, from, to string) (string, error) {
 			return "", err
 		}
 	}
-	var sources map[string]bool
+
 	var name string
 	if path.Base(from) != path.Base(to) {
 		name = path.Base(to)
-		if vault.IsDocument(from) {
-			sources = a.links.renameSources(sp, from)
-		}
+
 	}
 	var renamed string
 	var err error
@@ -917,9 +915,7 @@ func (a *App) oneBotMovePath(sp *space.Space, from, to string) (string, error) {
 		return from, err
 	}
 	a.moved(sp, from, renamed)
-	if sources != nil {
-		a.links.relink(vault.Title(from), vault.Title(renamed), sources)
-	}
+
 	return renamed, nil
 }
 

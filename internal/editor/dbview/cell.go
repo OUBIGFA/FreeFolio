@@ -117,6 +117,13 @@ func cellViewStyled(
 		})
 	}
 
+	if inTable && st.tableCellHandles != nil {
+		st.tableCellHandles[tableCellKey{recordID: rec.ID, propID: prop.ID}] = box
+		if p := st.imeCompose; p.active() && p.recordID == rec.ID && p.propID == prop.ID && !editingInline {
+			box.Children(func() { ui.Text(c, p.prefix+p.marked+p.suffix).FontSize(fontSize).TextColor(pal.Text).SingleLine() })
+			return out
+		}
+	}
 	val := rec.ValueFor(prop)
 
 	if editingInline && !opts.ReadOnly {
@@ -132,11 +139,20 @@ func cellViewStyled(
 				AutoFocus().Label(prop.Name)
 			if st.EditFocusPending {
 				in.Focus()
+				if st.EditCaretEnd {
+					n := ui.UTF16Len(st.EditText[:st.tableIME.start])
+					in.SetTextSelection(n, n)
+					st.EditCaretEnd = false
+				}
+				st.clearTableIME()
 				st.EditFocusPending = false
 			}
 			switch {
 			case in.Shortcut(0, ui.KeyEscape):
 				st.CancelEdit()
+				if inTable {
+					st.gridInput.tableArea.Focus()
+				}
 			case in.Shortcut(ui.Shift, ui.KeyTab):
 				st.CommitTextEdit(opts)
 				out.tabDir = -1
@@ -145,6 +161,9 @@ func cellViewStyled(
 				out.tabDir = 1
 			case in.Submitted():
 				st.CommitTextEdit(opts)
+				if inTable && !st.Editing {
+					st.gridInput.tableArea.Focus()
+				}
 			case st.EditWasFocused && !in.Focused():
 				st.CommitTextEdit(opts)
 			}

@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// ErrUnsupportedDiagram is returned when ParseAndLayout encounters a diagram
+// keyword that the native Mermaid renderer does not support yet.
+var ErrUnsupportedDiagram = errors.New("unsupported diagram")
+
 // MeasureFunc measures the rendered width and height (in DIPs) of text at the
 // given font size and weight.
 type MeasureFunc func(text string, size float32, bold bool) (w, h float32)
@@ -68,6 +72,7 @@ const (
 	ShapeStartState
 	ShapeEndState
 	ShapeBar
+	ShapeEntity
 )
 
 // EdgeKind selects solid, dashed, or thick stroke styling.
@@ -88,6 +93,10 @@ const (
 	MarkerOpenArrow
 	MarkerCircle
 	MarkerCross
+	MarkerEROne
+	MarkerERZeroOne
+	MarkerEROneMany
+	MarkerERZeroMany
 )
 
 // ShapeOp describes a vector shape in diagram coordinates.
@@ -116,6 +125,9 @@ type PathOp struct {
 	StartMarker MarkerKind
 	EndMarker   MarkerKind
 	Role        Role
+	// From and To are the shapes a flowchart edge connects, as 1-based
+	// indices into Diagram.Shapes; 0 means unknown.
+	From, To int
 	// Color and Width, when Color[3] > 0, draw a chart line exactly.
 	Color [4]uint8
 	Width float32
@@ -133,6 +145,13 @@ type LabelOp struct {
 	Align int // 0 center, -1 left, 1 right
 	Role  Role
 	Pill  bool
+	// Ink is the color of a flowchart label; zero leaves it to the role.
+	Ink Ink
+	// Shape and Path are 1-based indices of the shape or edge a flowchart
+	// label belongs to; 0 means none.
+	Shape, Path int
+	// Badge marks a key of an ER attribute. The box behind it is in Ops.
+	Badge bool
 	// Color, when Color[3] > 0, is the label's exact color.
 	Color [4]uint8
 }
@@ -145,6 +164,9 @@ type Diagram struct {
 	Shapes []ShapeOp
 	Paths  []PathOp
 	Labels []LabelOp
+	// Ops is the finished drawing of a flowchart or ER diagram, in painting
+	// order and without its labels. It is empty for the other kinds.
+	Ops []DrawOp
 }
 
 // ParseAndLayout parses Mermaid source and computes vector coordinates using measure.
@@ -152,8 +174,8 @@ func ParseAndLayout(src string, measure MeasureFunc) (Diagram, error) {
 	if measure == nil {
 		measure = defaultMeasure
 	}
-	body, fmTitle := stripFrontmatterAndDirectives(src)
-	cleanLines := cleanDiagramLines(body)
+	body, fmTitle, baseLine := stripFrontmatterAndDirectivesWithOffset(src)
+	cleanLines, lineNos := cleanDiagramLinesWithNumbers(body, baseLine)
 	if len(cleanLines) == 0 {
 		return Diagram{}, errors.New("empty diagram")
 	}
@@ -163,8 +185,31 @@ func ParseAndLayout(src string, measure MeasureFunc) (Diagram, error) {
 		return Diagram{}, errors.New("empty diagram")
 	}
 	kw := strings.ToLower(fields[0])
-	if kw == "timeline" {
+	switch kw {
+	case "timeline":
 		return layoutTimeline(cleanLines, fmTitle, measure)
+	case "erdiagram":
+		return layoutERDiagram(cleanLines, fmTitle, measure)
+	case "sankey", "sankey-beta":
+		return layoutSankey(cleanLines, lineNos, fmTitle, measure)
+	case "pie":
+		return layoutMermaidPie(splitStatementLines(cleanLines), measure)
+	case "quadrantchart":
+		return layoutQuadrant(cleanLines, lineNos, fmTitle, measure)
+	case "xychart", "xychart-beta":
+		return layoutXYChart(cleanLines, lineNos, fmTitle, measure)
+	case "gitgraph", "gitgraph:":
+		return layoutGitGraph(cleanLines, lineNos, fmTitle, extractGitMainBranch(src), measure)
+	case "mindmap":
+		return layoutMindmap(body, baseLine, fmTitle, measure)
+	case "gantt":
+		return layoutGantt(splitStatementLines(cleanLines), measure)
+	case "classdiagram", "classdiagram-v2":
+		return layoutClassDiagram(cleanLines, lineNos, fmTitle, measure)
+	case "journey":
+		return layoutJourney(cleanLines, lineNos, fmTitle, measure)
+	case "c4context", "c4container", "c4component", "c4dynamic", "c4deployment":
+		return layoutC4(cleanLines, lineNos, fmTitle, measure)
 	}
 	lines := splitStatementLines(cleanLines)
 	switch kw {
@@ -172,14 +217,10 @@ func ParseAndLayout(src string, measure MeasureFunc) (Diagram, error) {
 		return layoutFlowchart(lines, measure)
 	case "sequencediagram":
 		return layoutSequence(lines, measure)
-	case "gantt":
-		return layoutGantt(lines, measure)
-	case "pie":
-		return layoutMermaidPie(lines, measure)
 	case "statediagram-v2", "statediagram":
 		return layoutStateDiagram(lines, measure)
 	default:
-		return Diagram{}, fmt.Errorf("unsupported diagram %q", fields[0])
+		return Diagram{}, fmt.Errorf("%w %q", ErrUnsupportedDiagram, fields[0])
 	}
 }
 
@@ -206,16 +247,29 @@ func preprocessLines(src string) []string {
 }
 
 func stripFrontmatterAndDirectives(src string) (body string, fmTitle string) {
-	// Normalize Windows line endings, strip optional leading YAML frontmatter,
-	// and strip optional %%{init:...}%% blocks.
+	body, fmTitle, _ = stripFrontmatterAndDirectivesWithOffset(src)
+	return body, fmTitle
+}
+
+// stripFrontmatterAndDirectivesWithOffset strips optional leading YAML
+// frontmatter and %%{init:...}%% blocks while preserving newline counts so
+// caller line numbers stay aligned with the original source.
+func stripFrontmatterAndDirectivesWithOffset(src string) (body string, fmTitle string, baseLine int) {
+	baseLine = 1
 	src = strings.ReplaceAll(src, "\r\n", "\n")
 	src = strings.ReplaceAll(src, "\r", "\n")
 	if trimmed := strings.TrimLeft(src, " \t\n"); strings.HasPrefix(trimmed, "---\n") {
+		leadN := len(src) - len(trimmed)
 		rest := trimmed[4:]
 		if end := strings.Index(rest, "\n---"); end >= 0 {
 			after := rest[end+4:]
 			if after == "" || after[0] == '\n' {
 				fmTitle = extractFrontmatterTitle(rest[:end])
+				consumed := leadN + 4 + end + 4
+				if strings.HasPrefix(after, "\n") {
+					consumed++
+				}
+				baseLine += strings.Count(src[:consumed], "\n")
 				src = strings.TrimPrefix(after, "\n")
 			}
 		}
@@ -229,9 +283,12 @@ func stripFrontmatterAndDirectives(src string) (body string, fmTitle string) {
 		if end < 0 {
 			break
 		}
-		src = src[:start] + src[start+3+end+3:]
+		removed := src[start : start+3+end+3]
+		// Preserve newline count inside multi-line directives so later line numbers stay exact.
+		newlines := strings.Repeat("\n", strings.Count(removed, "\n"))
+		src = src[:start] + newlines + src[start+3+end+3:]
 	}
-	return src, fmTitle
+	return src, fmTitle, baseLine
 }
 
 func extractFrontmatterTitle(fm string) string {
@@ -252,16 +309,94 @@ func extractFrontmatterTitle(fm string) string {
 }
 
 func cleanDiagramLines(src string) []string {
+	lines, _ := cleanDiagramLinesWithNumbers(src, 1)
+	return lines
+}
+
+func cleanDiagramLinesWithNumbers(src string, baseLine int) ([]string, []int) {
 	rawLines := strings.Split(src, "\n")
 	var out []string
-	for _, ln := range rawLines {
+	var lineNos []int
+	for i := 0; i < len(rawLines); i++ {
+		startLine := baseLine + i
 		// Strip trailing %% comments when not inside quotes.
-		clean := strings.TrimSpace(stripLineComment(ln))
+		clean := strings.TrimSpace(stripLineComment(rawLines[i]))
+		if clean == "" {
+			continue
+		}
+		if needsLineContinuation(clean) {
+			joined := clean
+			foundClose := false
+			for j := i + 1; j < len(rawLines); j++ {
+				part := strings.TrimSpace(rawLines[j])
+				joined += "\n" + part
+				if !needsLineContinuation(joined) {
+					joined = strings.TrimSpace(stripLineComment(joined))
+					i = j
+					foundClose = true
+					break
+				}
+			}
+			if foundClose {
+				clean = joined
+			}
+		}
 		if clean != "" {
 			out = append(out, clean)
+			lineNos = append(lineNos, startLine)
 		}
 	}
-	return out
+	return out, lineNos
+}
+
+func needsLineContinuation(s string) bool {
+	inQuote := false
+	inMath := false
+	for i := 0; i < len(s); {
+		c := s[i]
+		if inQuote {
+			if c == '\\' && i+1 < len(s) {
+				i += 2
+				continue
+			}
+			if c == '"' {
+				inQuote = false
+			}
+			i++
+			continue
+		}
+		if inMath {
+			if c == '\\' && i+1 < len(s) {
+				i += 2
+				continue
+			}
+			if c == '$' && i+1 < len(s) && s[i+1] == '$' {
+				inMath = false
+				i += 2
+				continue
+			}
+			i++
+			continue
+		}
+		if c == '"' {
+			inQuote = true
+			i++
+			continue
+		}
+		if c == '$' && i+1 < len(s) && s[i+1] == '$' {
+			if i+2 < len(s) && s[i+2] == '$' {
+				for i < len(s) && s[i] == '$' {
+					i++
+				}
+				continue
+			}
+			inMath = true
+			i += 2
+			continue
+		}
+		i++
+	}
+	return inQuote || inMath
 }
 
 func splitStatementLines(cleanLines []string) []string {
@@ -324,6 +459,12 @@ func splitSemicolons(s string) []string {
 			inQuote = c
 			continue
 		}
+		if c == '$' {
+			if end := mathSpanEndAt(s, i); end > i {
+				i = end - 1
+				continue
+			}
+		}
 		switch c {
 		case '[', '(', '{':
 			depth++
@@ -347,6 +488,27 @@ func normalizeLabel(s string) string {
 	if len(s) >= 2 && s[0] == '"' && s[len(s)-1] == '"' {
 		s = s[1 : len(s)-1]
 	}
+	spans := ScanMathSpans(s)
+	if len(spans) == 0 {
+		return replaceLabelBreaks(s)
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	pos := 0
+	for _, sp := range spans {
+		if sp.Start > pos {
+			b.WriteString(replaceLabelBreaks(s[pos:sp.Start]))
+		}
+		b.WriteString(s[sp.Start:sp.End])
+		pos = sp.End
+	}
+	if pos < len(s) {
+		b.WriteString(replaceLabelBreaks(s[pos:]))
+	}
+	return b.String()
+}
+
+func replaceLabelBreaks(s string) string {
 	for _, br := range []string{"<br/>", "<br />", "<br>", "<BR/>", "<BR>", `\n`} {
 		s = strings.ReplaceAll(s, br, "\n")
 	}

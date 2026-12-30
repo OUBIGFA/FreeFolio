@@ -349,12 +349,15 @@ func (e *exporter) annotationHighlightHex(colorName string) string {
 	if c, ok := e.pal.Highlights["light-"+colorName]; ok {
 		return hexRGB(c)
 	}
+	return hexRGB(blendRGB(e.annotationRGB("highlight", colorName), e.paperRGB(), 0.36))
+}
+
+func (e *exporter) paperRGB() [3]uint8 {
 	paper := [3]uint8{0xFF, 0xFF, 0xFF}
 	if e.pal.Dark {
 		paper = [3]uint8{0x1F, 0x20, 0x23}
 	}
-	ink := e.annotationRGB("highlight", colorName)
-	return hexRGB(blendRGB(ink, paper, 0.36))
+	return paper
 }
 
 func (e *exporter) styleToRunProps(st document.Style, isWikiLink, inHyperlink bool, ctx inlineContext) runProps {
@@ -417,10 +420,21 @@ func (e *exporter) styleToRunProps(st document.Style, isWikiLink, inHyperlink bo
 		rp.shdFill = hexRGB(e.pal.CodeHeader)
 	}
 
-	if st.Highlight != "" {
-		if c, ok := e.pal.Highlights[st.Highlight]; ok {
-			rp.shdFill = hexRGB(c)
-		}
+	background := st.Highlight
+	if background == "" {
+		background = st.Background
+	}
+	// Word stores solid run colors. Flatten custom alpha against the visible fill.
+	fill := e.paperRGB()
+	if c, ok := e.pal.Highlights[background]; ok {
+		fill = c
+		rp.shdFill = hexRGB(fill)
+	} else if rgba, ok := document.ParseInlineHex(background); ok {
+		fill = blendRGB([3]uint8(rgba[:3]), fill, float64(rgba[3])/255)
+		rp.shdFill = hexRGB(fill)
+	}
+	if rgba, ok := document.ParseInlineHex(st.Color); ok {
+		rp.colorHex = hexRGB(blendRGB([3]uint8(rgba[:3]), fill, float64(rgba[3])/255))
 	}
 
 	// Apply all 12 hand-drawn Annotation marks respecting AnnotationColor
@@ -451,7 +465,7 @@ func (e *exporter) styleToRunProps(st document.Style, isWikiLink, inHyperlink bo
 				rp.colorHex = annotHex
 			}
 		case "highlight":
-			if st.Highlight == "" {
+			if background == "" {
 				rp.shdFill = e.annotationHighlightHex(st.AnnotationColor)
 			}
 		case "box":

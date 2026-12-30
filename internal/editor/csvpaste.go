@@ -50,9 +50,7 @@ func tabTable(text string) *document.Document {
 	if !ok {
 		return nil
 	}
-	doc := document.New()
-	doc.Blocks = []*document.Block{document.DelimitedTable(rows)}
-	return doc
+	return pastedDelimitedTable(rows)
 }
 
 // singleRowTabTable parses a single tab-separated row (two or more columns),
@@ -72,6 +70,15 @@ func singleRowTabTable(text string) *document.Document {
 	rows, err := r.ReadAll()
 	if err != nil || len(rows) != 1 || len(rows[0]) < 2 || len(rows[0]) > 64 {
 		return nil
+	}
+	return pastedDelimitedTable(rows)
+}
+
+func pastedDelimitedTable(rows [][]string) *document.Document {
+	for _, row := range rows {
+		for i, field := range row {
+			row[i] = pastedCellText(field)
+		}
 	}
 	doc := document.New()
 	doc.Blocks = []*document.Block{document.DelimitedTable(rows)}
@@ -100,8 +107,7 @@ func (e *Editor) PasteAsTable() bool {
 	for _, sep := range []rune{'\t', ',', ';'} {
 		if rows, ok := parseDelimited(text, sep, false); ok {
 			startID := e.Engine.LeafAt(e.Caret).Block.ID
-			doc := document.New()
-			doc.Blocks = []*document.Block{document.DelimitedTable(rows)}
+			doc := pastedDelimitedTable(rows)
 			e.UnmarkText()
 			e.Engine.Paste(doc)
 			e.sync()
@@ -111,4 +117,50 @@ func (e *Editor) PasteAsTable() bool {
 		}
 	}
 	return false
+}
+
+func pastedCellText(s string) string {
+	if !strings.Contains(s, `\(`) && !strings.Contains(s, `\[`) {
+		return s
+	}
+	var out strings.Builder
+	last := 0
+	for i := 0; i+1 < len(s); {
+		switch s[i] {
+		case '`':
+			i, _ = scanMarkdownBackticks(s, i)
+		case '$':
+			if z, ok := scanMarkdownInlineDollar(s, i); ok {
+				i = z + 1
+			} else {
+				i++
+			}
+		case '\\':
+			open := s[i+1]
+			i += 2
+			if open != '(' && open != '[' {
+				continue
+			}
+			k := findInlineBracketMathClose(s[i:], open)
+			if k < 0 {
+				continue
+			}
+			body := strings.TrimSpace(s[i : i+k])
+			if body != "" && !strings.ContainsAny(s[i:i+k], "\r\n\u2028") {
+				out.WriteString(s[last : i-2])
+				out.WriteByte('$')
+				out.WriteString(body)
+				out.WriteByte('$')
+				last = i + k + 2
+			}
+			i += k + 2
+		default:
+			i++
+		}
+	}
+	if last == 0 {
+		return s
+	}
+	out.WriteString(s[last:])
+	return out.String()
 }

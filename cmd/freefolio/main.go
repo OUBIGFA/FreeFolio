@@ -30,6 +30,9 @@ func main() {
 	}
 	cfg, err := app.DefaultConfig()
 	if err != nil {
+		if len(os.Args) == 1 {
+			showStartupError(err)
+		}
 		log.Fatal(err)
 	}
 	if home := os.Getenv("FREEFOLIO_HOME"); home != "" {
@@ -69,6 +72,7 @@ func main() {
 	wd, _ := os.Getwd()
 	release, handedOff, err := app.ClaimInstance(cfg, os.Args[1:], wd)
 	if err != nil {
+		showStartupError(err)
 		log.Fatal(err)
 	}
 	if handedOff {
@@ -91,9 +95,11 @@ func main() {
 	}
 	a, err := app.New(cfg)
 	if err != nil {
+		showStartupError(err)
 		log.Fatal(err)
 	}
 	if err := a.Run(); err != nil {
+		showStartupError(err)
 		log.Fatal(err)
 	}
 }

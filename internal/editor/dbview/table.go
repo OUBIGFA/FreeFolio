@@ -95,8 +95,31 @@ func tableView(
 	if tableArea.Clicked() {
 		tableArea.Focus()
 	}
+	// Removing a group can reorder records. Follow the record, not the old row.
+	if id := st.refocusRecord; id != "" && view.Group == nil {
+		st.refocusRecord = ""
+		for row, index := range recordItemIndices {
+			if items[index].record.ID == id {
+				st.FocusRow = row
+				st.RowScroll.ScrollIntoView(index)
+				tableArea.Focus()
+				break
+			}
+		}
+	}
 
-	canNav := tableArea.FocusWithin() && !c.FocusTakesText() &&
+	clear(st.tableCellHandles)
+	if st.tableCellHandles == nil {
+		st.tableCellHandles = make(map[tableCellKey]ui.Element)
+	}
+	// Keep one input client across frames so preedit survives a redraw.
+	st.gridInput = tableIMEClient{c: c, st: st, opts: opts, tableArea: tableArea, cols: cols, items: items, recordItemIndices: recordItemIndices}
+	if tableArea.Focused() && !opts.ReadOnly {
+		tableArea.HandleTextInput(&st.gridInput)
+	} else if !st.tableIME.handoffPending && st.tableIME.hasSession() {
+		st.commitTableIMEOnBlur(opts)
+	}
+	canNav := tableArea.FocusWithin() && (tableArea.Focused() || !c.FocusTakesText()) && !st.tableIME.hasMarked() &&
 		!st.Editing && !st.EditPopoverOpen && !st.FilterOpen && !st.SortOpen &&
 		!st.GroupOpen && !st.PropsOpen && !st.NewViewOpen && !st.AddPropOpen &&
 		!st.ColorRulesOpen && !st.TemplatesOpen && !st.EditPropOpen &&
@@ -227,7 +250,7 @@ func tableView(
 							case itemRecord:
 								rIdx := recIdxByID[it.record.ID]
 								tabDir := renderRecordRow(rc, st, &view, db, it, cols, frozenCol, rightCols, freezeFirst, frozenW, contentW, scrollX, rowH, rIdx, res, be, opts, pal)
-								if tabDir != 0 {
+								if tabDir != 0 && !st.Editing {
 									moveTableFocus(&st.FocusRow, &st.FocusCol, len(recordItemIndices), len(cols), tabDir)
 									if st.FocusRow >= 0 && st.FocusRow < len(recordItemIndices) {
 										st.RowScroll.ScrollIntoView(recordItemIndices[st.FocusRow])

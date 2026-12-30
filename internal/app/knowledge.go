@@ -25,6 +25,7 @@ type knowledgeHost interface {
 	spaces() *space.State
 	openAnywhere(string, string) bool
 	backgroundResult(func() func())
+	checkPictureReferences(string, string, string, func(bool, error))
 	preferences() *prefs.Prefs
 	savePrefs()
 	refreshTree()
@@ -44,6 +45,14 @@ type knowledgePanel struct {
 	anchor                                   comments.CommentAnchor
 	unsubscribe                              func()
 	generation                               int
+	list                                     ui.ListState
+	pair                                     *cards.Card
+	covers                                   map[string]editor.ImageResource
+	picture                                  editor.PictureViewer
+	activeCard                               cards.Card
+	previous                                 *cards.Index
+	filtered                                 []cards.Card
+	filter                                   string
 }
 
 func (k *knowledgePanel) begin(mode string, d *document) {
@@ -57,7 +66,12 @@ func (k *knowledgePanel) detach() {
 	}
 }
 func (k *knowledgePanel) showLibrary() {
+	prior := k.index
+	if prior == nil {
+		prior = k.previous
+	}
 	k.begin("library", k.host.activeDocument())
+	k.index = prior
 	var spaces []cards.SpaceRef
 	for _, sp := range k.host.spaces().Spaces {
 		if !sp.IsExternal() {
@@ -67,11 +81,11 @@ func (k *knowledgePanel) showLibrary() {
 	k.busy = true
 	gen := k.generation
 	k.host.backgroundResult(func() func() {
-		index := cards.NewIndex()
-		index.Refresh(spaces)
+		index, _ := cards.RefreshSnapshotForced(prior, spaces, nil, true)
 		return func() {
 			if gen == k.generation {
 				k.index = index
+				k.filtered = nil
 				k.busy = false
 			}
 		}
@@ -286,7 +300,7 @@ func (k *knowledgePanel) view(c *ui.Context) {
 	if !k.open {
 		if k.doc != nil || k.index != nil || k.busy {
 			k.detach()
-			*k = knowledgePanel{host: k.host, generation: k.generation + 1}
+			*k = knowledgePanel{host: k.host, previous: k.index, generation: k.generation + 1}
 		}
 		return
 	}
@@ -303,7 +317,7 @@ func (k *knowledgePanel) view(c *ui.Context) {
 			if k.problem != "" {
 				ui.Text(c, k.problem).FontSize(13).TextColor(c.Theme().Danger)
 			}
-			if k.busy {
+			if k.busy && (k.index == nil || k.mode != "library") {
 				ui.Text(c, i18n.T("正在处理…")).FontSize(13)
 				return
 			}
@@ -331,15 +345,32 @@ func (k *knowledgePanel) library(c *ui.Context) {
 	if k.index == nil {
 		return
 	}
-	list := k.index.Query(cards.Filter{Query: k.query})
+	if k.filtered == nil || k.filter != k.query {
+		k.filtered = k.index.Query(cards.Filter{Query: k.query})
+		k.filter = k.query
+		k.list = ui.ListState{}
+	}
+	list := k.filtered
+	if k.pair != nil {
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, i18n.T("配对卡片")+" · "+k.pair.Title).SingleLine().MinWidth(0).Grow(1)
+			if chrome.Button(c, i18n.T("取消配对")).Clicked() {
+				k.pair = nil
+			}
+		})
+	}
 	if len(list) == 0 {
 		ui.Text(c, i18n.T("没有匹配的卡片")).FontSize(13)
 		return
 	}
-	ui.Scroll(c.Key("cards")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).Gap(8).Children(func() {
-		for _, v := range list {
+	ui.List(c.Key("cards"), &k.list, len(list)).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter).ItemKey(func(i int) any { return cardKey(list[i]) }).Rows(func(item ui.ListRow) {
+		c, v := item.Context, list[item.Index]
+		ui.Column(c).PaddingBottom(8).Children(func() {
 			modalCard(c, "card-"+v.SpaceID+v.RelPath).Children(func() {
-				ui.Text(c, v.Title).FontSize(15).FontWeight(600)
+				ui.Text(c, v.Title).FontSize(15).FontWeight(600).SingleLine()
+				if v.CoverImage != "" && !isRemoteImage(v.CoverImage) {
+					k.cardCover(c, v)
+				}
 				ui.Text(c, v.Excerpt).FontSize(13).SingleLine().TextColor(c.Theme().TextMuted)
 				ui.Row(c).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Text(c, v.SpaceName).Grow(1).MinWidth(0).FontSize(12).SingleLine()
@@ -354,8 +385,15 @@ func (k *knowledgePanel) library(c *ui.Context) {
 						}
 					}
 					if k.doc != nil && k.doc.ed != nil && !k.doc.ed.ReadOnly && k.doc == k.host.activeDocument() && !k.doc.source && !k.doc.isPDF() && chrome.Button(c, i18n.T("引用")).Clicked() {
-						k.doc.ed.ReplaceText(nil, v.Body+"\n[["+v.SpaceID+"/"+v.RelPath+"]]")
+						if k.pair != nil && cardKey(v) != cardKey(*k.pair) {
+							k.doc.ed.InsertMarkdown(cardPairMarkdown(*k.pair, v))
+						} else {
+							k.doc.ed.ReplaceText(nil, v.Body+"\n[["+v.SpaceID+"/"+v.RelPath+"]]")
+						}
 						k.open = false
+					}
+					if k.doc != nil && k.doc.ed != nil && !k.doc.source && !k.doc.ed.ReadOnly && k.pair == nil && chrome.Button(c, i18n.T("配对")).Clicked() {
+						k.pair = &v
 					}
 					if chrome.Button(c, i18n.T("打开")).Clicked() {
 						k.open = false
@@ -363,7 +401,10 @@ func (k *knowledgePanel) library(c *ui.Context) {
 					}
 				})
 			})
-		}
+		})
+	})
+	k.picture.View(c, k.savePicture, func(src string, done func(bool, error)) {
+		k.host.checkPictureReferences(k.activeCard.SpaceID, k.activeCard.RelPath, src, done)
 	})
 }
 func (k *knowledgePanel) discussion(c *ui.Context) {
@@ -523,7 +564,11 @@ func (k *knowledgePanel) followMove(fromID, from, toID, to string) {
 		}
 	}
 	if !src.IsExternal() && !dst.IsExternal() {
-		if err := comments.MoveDir(src.Root, from, dst.Root, to); err != nil {
+		move := comments.MoveDir
+		if vault.IsDocument(from) {
+			move = comments.RenameDoc
+		}
+		if err := move(src.Root, from, dst.Root, to); err != nil {
 			k.host.notify("移动批注失败，%v", err)
 		}
 	}

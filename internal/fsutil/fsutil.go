@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 var linkFile = os.Link
@@ -112,4 +113,11 @@ func writeExclusiveFallback(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	return nil
+}
+
+var replacing sync.Mutex
+
+func Exclusive() (done func()) {
+	replacing.Lock()
+	return replacing.Unlock
 }

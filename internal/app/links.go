@@ -2,13 +2,14 @@ package app
 
 import (
 	"fmt"
-	"github.com/OUBIGFA/FreeFolio/internal/cards"
 	"maps"
 	"os"
 	"path"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/OUBIGFA/FreeFolio/internal/cards"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	model "github.com/OUBIGFA/FreeFolio/internal/document"
@@ -158,46 +159,30 @@ func (lk *linkFeature) findNamed(name string) (*space.Space, string, bool) {
 }
 
 func (lk *linkFeature) findNamedFrom(id, name string) (*space.Space, string, bool) {
+	source := ""
+	if d := lk.host.activeDocument(); d != nil && d.space.ID == id {
+		source = d.rel
+	}
+	return lk.resolveWiki(id, source, name)
+}
+func (lk *linkFeature) resolveWiki(id, source, name string) (*space.Space, string, bool) {
 	// Qualified card references carry the space ID to disambiguate identical titles.
 	if spaceID, rel, ok := strings.Cut(name, "/"); ok && path.Clean(rel) == rel && !strings.Contains(rel, "\\") && cards.IsCardPath(rel) && vault.IsMarkdown(rel) {
 		if sp := lk.host.spaces().Get(spaceID); sp != nil && !sp.IsExternal() {
 			return sp, rel, true
 		}
 	}
-	var candidates []place
+	var pages []wiki.Page
 	lk.eachDoc(func(sp *space.Space, n *vault.Node) bool {
-		if wiki.Same(n.Title(), name) {
-			candidates = append(candidates, place{sp.ID, n.Path})
+		if wiki.Same(n.Title(), path.Base(name)) || wiki.Same(path.Base(n.Path), path.Base(name)) {
+			pages = append(pages, wiki.Page{Space: sp.ID, Path: n.Path, Title: n.Title()})
 		}
 		return true
 	})
-	priority := func(spaceID string) int {
-		if spaceID == id {
-			return -1
-		}
-		return slices.IndexFunc(lk.host.spaces().Spaces, func(sp *space.Space) bool { return sp.ID == spaceID })
+	if p, ok := wiki.Resolve(pages, id, source, name); ok {
+		return lk.host.spaces().Get(p.Space), p.Path, true
 	}
-	slices.SortFunc(candidates, func(x, y place) int {
-		if d := priority(x.space) - priority(y.space); d != 0 {
-			return d
-		}
-		return strings.Compare(x.rel, y.rel)
-	})
-	if len(candidates) == 0 {
-		return nil, "", false
-	}
-	return lk.host.spaces().Get(candidates[0].space), candidates[0].rel, true
-}
-
-// renameSources captures resolution before the file name changes. Identical
-// labels in another space must keep referring to that space's own document.
-func (lk *linkFeature) renameSources(sp *space.Space, rel string) map[string]bool {
-	allowed := map[string]bool{}
-	for _, source := range lk.host.spaces().Spaces {
-		target, file, ok := lk.findNamedFrom(source.ID, vault.Title(rel))
-		allowed[source.ID] = ok && target == sp && file == rel
-	}
-	return allowed
+	return nil, "", false
 }
 
 // openWiki opens the document a [[link]] names, or makes it beside the
@@ -246,32 +231,40 @@ func (lk *linkFeature) wikiSuggestFor(d *document, typed string) []editor.WikiIt
 		score int
 	}
 	var out []scored
-	seen := map[string]bool{}
-	self := ""
-	if d != nil {
-		self = d.title()
-	}
+	var pages []wiki.Page
+	catalog := wiki.Catalog{}
 	lk.eachDoc(func(sp *space.Space, n *vault.Node) bool {
-		title := n.Title()
-		key := strings.ToLower(title)
-		if seen[key] || wiki.Same(title, self) && typed == "" {
-			return true
+		p := wiki.Page{Space: sp.ID, Path: n.Path, Title: n.Title()}
+		catalog.Add(p)
+		pages = append(pages, p)
+		return true
+	})
+	var source wiki.Page
+	if d != nil {
+		source = wiki.Page{Space: d.space.ID, Path: d.rel, Title: d.title()}
+	}
+	for _, p := range pages {
+		if p == source && typed == "" {
+			continue
+		}
+		title := p.Title
+		if candidates := catalog.Candidates(title); len(candidates) > 1 || strings.Contains(typed, "/") {
+			title = p.Reference(candidates, source.Space, source.Path)
 		}
 		s := 0
 		if typed != "" {
 			var ok bool
 			if s, ok = fuzzy.Score(typed, title); !ok {
-				return true
+				continue
 			}
 		}
-		seen[key] = true
+		sp := lk.host.spaces().Get(p.Space)
 		hint := sp.Name
-		if dir := path.Dir(n.Path); dir != "." {
+		if dir := path.Dir(p.Path); dir != "." {
 			hint += " / " + dir
 		}
 		out = append(out, scored{editor.WikiItem{Name: title, Hint: hint}, s})
-		return true
-	})
+	}
 	slices.SortStableFunc(out, func(x, y scored) int { return y.score - x.score })
 	items := make([]editor.WikiItem, 0, 8)
 	for _, s := range out[:min(len(out), 8)] {
@@ -506,58 +499,6 @@ func (lk *linkFeature) iconTitle(spaceID, rel string) string {
 	return icon + " " + title
 }
 
-// relink renames the links to the document titled from in every document
-// linking to it to to, the open one through its editor, and says how many
-// changed.
-func (lk *linkFeature) relink(from, to string, allowed map[string]bool) {
-	if wiki.Same(from, to) || from == "" || to == "" {
-		return
-	}
-	rename := func(s string) string {
-		out, _ := wiki.Rename(s, from, to)
-		return out
-	}
-	changed := 0
-	resident := map[place]bool{}
-	for _, d := range lk.host.residentDocuments() {
-		resident[place{d.space.ID, d.rel}] = true
-		if allowed[d.space.ID] && d.loadErr == nil && !d.isDatabase() && !d.isMDZ() && wiki.LinksTo(d.plainText(), from) && lk.host.mapDocumentText(d, rename) {
-			changed++
-		}
-	}
-	var files []place
-	lk.eachDoc(func(sp *space.Space, n *vault.Node) bool {
-		if allowed[sp.ID] {
-			files = append(files, place{sp.ID, n.Path})
-		}
-		return true
-	})
-	for _, file := range files {
-		if resident[file] || vault.IsDatabase(file.rel) || vault.IsMDZ(file.rel) || !vault.IsText(file.rel) {
-			continue
-		}
-		sp := lk.host.spaces().Get(file.space)
-		text, err := readFile(sp, file.rel)
-		if err != nil {
-			continue
-		}
-		d := openDocument(sp, file.rel, text, false)
-		if d.loadErr != nil || !wiki.LinksTo(d.plainText(), from) || !lk.host.mapDocumentText(d, rename) {
-			continue
-		}
-		if err := d.save(); err != nil {
-			lk.host.notify("更新 %s 的双链失败；%v", file.rel, err)
-			continue
-		}
-		changed++
-	}
-
-	if changed > 0 {
-		lk.host.refreshSearch()
-		lk.host.notify("已更新 %d 篇文档中指向「%s」的链接", changed, to)
-	}
-}
-
 // previewWikiFor resolves in the source note's space and prefers live editors,
 // so previews include unsaved changes without changing navigation or selection.
 func (lk *linkFeature) previewWikiFor(source *document, name string) editor.WikiPreview {
@@ -565,7 +506,7 @@ func (lk *linkFeature) previewWikiFor(source *document, name string) editor.Wiki
 	if source == nil {
 		return p
 	}
-	sp, rel, ok := lk.findNamedFrom(source.space.ID, name)
+	sp, rel, ok := lk.resolveWiki(source.space.ID, source.rel, name)
 	if !ok {
 		return p
 	}

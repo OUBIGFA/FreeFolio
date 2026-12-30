@@ -17,7 +17,7 @@ func TestOutlineCollapsesAroundVisibleWideTable(t *testing.T) {
 	for _, readOnly := range []bool{false, true} {
 		for _, column := range []float32{560, 820, 1100} {
 			t.Run(fmt.Sprintf("locked=%t/column=%g", readOnly, column), func(t *testing.T) {
-				table := "| A | B | C | D |\n| --- | --- | --- | --- |\n|" + strings.Repeat(strings.Repeat("wide text ", 8)+"|", 4) + "\n\n"
+				table := "| A | B | C | D |\n| --- | --- | --- | --- |\n|" + strings.Repeat("$x^2$ "+strings.Repeat("wide text ", 8)+"|", 4) + "\n\n"
 				e := New("# Title\n\n## Before\n\n" + strings.Repeat("Body text.\n\n", 30) + "## Table\n\n" + table + "## After\n\n" + strings.Repeat("More text.\n\n", 30))
 				e.ReadOnly = readOnly
 				open := true

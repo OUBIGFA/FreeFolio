@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"time"
 
@@ -57,7 +58,24 @@ const (
 	qaTableRow
 )
 
+// Table rows are separate virtual list items. Share only the horizontal
+// offset so each native scroll element retains its own lifetime.
+type qaTablePosition struct {
+	offset *float32
+	last   float32
+	scroll ui.ScrollState
+}
+
+func (p *qaTablePosition) sync() {
+	if p.scroll.X != p.last {
+		*p.offset = p.scroll.X
+	}
+	p.last = *p.offset
+	p.scroll.X = p.last
+}
+
 type qaBlock struct {
+	table      *qaTablePosition
 	diagram    *editor.DiagramPreview
 	showSource bool
 	kind       qaBlockKind

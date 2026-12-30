@@ -181,7 +181,7 @@ FreeFolio's path, size, duplicate and completeness checks remain mandatory. Free
 sync engine; no rclone executable, backend registry or module dependency is bundled.
 
 OneBot's `read/edit/write/patch` tools port the MIT OpenCode implementation at
-`60a91937b26045a0e92259927d321f72e201271a`. The exact matching and patch parser are
+`48847441809689c7e1362a3ac657a4d7a0034fa7`. The exact matching and patch parser are
 in `internal/fileedit`; provider-independent tool adapters are in
 `internal/agent/edit.go`. See [source mapping, compatibility fixtures and host
 adaptations](opencode/README.md) and [the MIT notice](opencode/LICENSE).

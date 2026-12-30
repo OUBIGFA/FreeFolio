@@ -6,6 +6,45 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
+func TestCancelPreeditKeepsUndoAndNextComposition(t *testing.T) {
+	for _, action := range []string{"escape", "undo", "menu", "system"} {
+		t.Run(action, func(t *testing.T) {
+			e, tt := newTester("甲")
+			focus(e, tt)
+			e.SetSelection(1, 1)
+			tt.Type("乙")
+			tt.Compose("bing", 4)
+			switch action {
+			case "escape":
+				// A native input method may handle Escape before the key
+				// reaches the editor. Exercise the editor fallback directly.
+				e.key(ui.InputEvent{Key: ui.KeyEscape}, nil, nil)
+			case "system":
+				tt.Compose("", 0)
+			case "undo":
+				tt.Key(ui.Cmd, ui.KeyZ)
+			case "menu":
+				if !tt.Command("undo") {
+					t.Fatal("undo unavailable during composition")
+				}
+			}
+			if e.Composing() || e.Text() != "甲乙" {
+				t.Fatalf("cancel left %q, composing=%v", e.Text(), e.Composing())
+			}
+			e.Undo()
+			if e.Text() != "甲" {
+				t.Fatal("composition changed undo history")
+			}
+			e.Redo()
+			tt.Compose("ding", 4)
+			tt.Type("丁")
+			if e.Text() != "甲乙丁" {
+				t.Fatal(e.Text())
+			}
+		})
+	}
+}
+
 func TestNativeSelectionUsesUTF16(t *testing.T) {
 	e, tt := newTester("甲😀乙")
 	defer tt.Close()

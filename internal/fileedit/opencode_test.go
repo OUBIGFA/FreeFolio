@@ -124,6 +124,20 @@ func TestOpenCodeEditCompatibility(t *testing.T) {
 	}
 }
 
+func TestEditHintsKeepAmbiguousAndNearMatchesReadOnly(t *testing.T) {
+	for _, tc := range []struct{ source, old, want, omit string }{
+		{"前言\r\n标题 标题\r\n\r\n尾声\r\n标题", "标题", "Matches:\n2: 标题 标题 (2 matches)\n5: 标题", "尾声"},
+		{"before\nproject target line\nprivate", "project targte line", "2: project target line", "private"},
+		{"first\nmiddle\nend\nprivate", "first\nchange\nend\n\n", "2: middle", "private"},
+		{"first\nmiddle\nend\nprivate", "xyz", "Could not find", "closest lines"},
+	} {
+		got, n, err := Edit(tc.source, tc.old, "updated", false)
+		if got != "" || n != 0 || err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), tc.omit) {
+			t.Fatalf("hint for %q: %q (%d) %v", tc.old, got, n, err)
+		}
+	}
+}
+
 func TestOpenCodeLargeUniformEditsSkipAlignmentMatrix(t *testing.T) {
 	for _, end := range []string{"\n", "\r\n"} {
 		old := strings.Repeat("原文"+end, 4100)

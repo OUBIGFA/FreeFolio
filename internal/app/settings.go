@@ -580,6 +580,16 @@ func (a *App) settingsWriting(c *ui.Context) {
 		settingsSeparator(c)
 		toggleRow(c, "auto-space", i18n.T("中英文之间自动加空格"), i18n.T("输入时在汉字与英文字母、数字之间加一个空格；代码与公式不受影响"), &a.prefs.AutoSpace, a.savePrefs)
 		settingsSeparator(c)
+		toggleRow(c, "visual-spacing", i18n.T("只在显示时增加中英文间距"), i18n.T("保留原文，输入时写入空格的设置优先"), &a.prefs.VisualSpacing, a.savePrefs)
+		settingsSeparator(c)
+		toggleRow(c, "first-indent", i18n.T("正文首行缩进"), "", &a.prefs.FirstIndent, a.savePrefs)
+		settingsSeparator(c)
+		toggleRow(c, "justify-text", i18n.T("正文两端对齐"), "", &a.prefs.JustifyText, a.savePrefs)
+		settingsSeparator(c)
+		toggleRow(c, "smart-wrap", i18n.T("智能断行"), "", &a.prefs.SmartWrap, a.savePrefs)
+		settingsSeparator(c)
+		toggleRow(c, "wheel-zoom", i18n.T("关闭 Ctrl 或 ⌘ 加滚轮缩放"), "", &a.prefs.NoWheelZoom, a.savePrefs)
+		settingsSeparator(c)
 		format := !a.prefs.NoCodeAutoFormat
 		toggleRow(c, "format-code", i18n.T("粘贴时自动格式化代码"), i18n.T("仅应用于支持格式化的代码块"), &format, nil)
 		if format == a.prefs.NoCodeAutoFormat {

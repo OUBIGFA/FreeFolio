@@ -100,7 +100,7 @@ func TestSectionRenameKeepsHeadingAndUndo(t *testing.T) {
 	sp := a.state.ActiveSpace()
 	d := openDocument(sp, "Target.md", "![[Source#Part|Label]]\n", false)
 	a.doc = d
-	a.links.relink("Source", "Renamed", map[string]bool{sp.ID: true})
+	a.links.followMove(sp, "Source.md", "Renamed.md")
 	if got := editor.ExportMarkdown(d.ed.Doc); !strings.Contains(got, "![[Renamed#Part|Label]]") {
 		t.Fatalf("reference did not follow rename: %s", got)
 	}

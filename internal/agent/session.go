@@ -42,6 +42,9 @@ func sessionHTTPClient(client *http.Client) *http.Client {
 	copy := *client
 	previous := copy.CheckRedirect
 	copy.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) > 0 && (!strings.EqualFold(req.URL.Host, via[0].URL.Host) || req.URL.Scheme != via[0].URL.Scheme || req.URL.User != nil) {
+			return http.ErrUseLastResponse
+		}
 		if openCodeSession(req.URL.String(), "check") == "" {
 			req.Header.Del("x-opencode-session")
 		}

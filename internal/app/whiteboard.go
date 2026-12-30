@@ -82,6 +82,13 @@ func (a *App) loadWhiteboardForView(d *document) {
 	}()
 }
 func (d *document) contentVersion() uint64 {
+	if d.isMDZ() {
+		var n uint64
+		for _, ed := range d.mdz.editors {
+			n += ed.Version()
+		}
+		return n
+	}
 	if d.board != nil {
 		return d.boardGen
 	}

@@ -12,7 +12,7 @@ import (
 func wideTableMD() string {
 	head := "| 梯队 | 项目名称 | GitHub 仓库 | 开源协议 | 核心技术栈 | 核心定位与亮点 | 对 FreeFolio 的复用/借鉴定位 | 合规与风险提示 |"
 	bar := "| --- | --- | --- | --- | --- | --- | --- | --- |"
-	row := "| 一 | Tersa | vercel-labs/tersa | MIT | Next.js, React 19, React Flow, TipTap | 极简 AI 节点画布，支持文本/图像/多模型路由串联 | 高借鉴：极简节点分层（输入/生成/转换）与节点内联参数区 | 仅借鉴交互与模型，Web 代码不可直接复用 |"
+	row := "| 一 | Tersa | vercel-labs/tersa | MIT | $x$ Next.js, React 19, React Flow, TipTap | 极简 AI 节点画布，支持文本/图像/多模型路由串联 | 高借鉴：极简节点分层（输入/生成/转换）与节点内联参数区 | 仅借鉴交互与模型，Web 代码不可直接复用 |"
 	return "# 对比\n\n" + strings.Join([]string{head, bar, row, row, row}, "\n") + "\n\n结尾段落"
 }
 

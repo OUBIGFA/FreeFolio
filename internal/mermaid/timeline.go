@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 type timelinePeriod struct {
@@ -460,6 +461,12 @@ func splitTimelineColons(s string) []string {
 			inQuote = true
 			continue
 		}
+		if c == '$' {
+			if end := mathSpanEndAt(s, i); end > i {
+				i = end - 1
+				continue
+			}
+		}
 		if c == ':' {
 			if i+2 < len(s) && s[i+1] == '/' && s[i+2] == '/' {
 				continue
@@ -492,7 +499,7 @@ func wrapTimelineText(text string, size float32, bold bool, maxW float32, measur
 	if maxW <= 0 || w <= maxW {
 		return text, w, h
 	}
-	paras := strings.Split(text, "\n")
+	paras := splitLinesOutsideMath(text)
 	var outLines []string
 	for _, para := range paras {
 		pw, _ := measure(para, size, bold)
@@ -517,6 +524,10 @@ func wrapTimelineText(text string, size float32, bold bool, maxW float32, measur
 				if tok == " " {
 					continue
 				}
+			}
+			if mathSpanEndAt(tok, 0) == len(tok) {
+				cur = tok
+				continue
 			}
 			if tw, _ := measure(tok, size, bold); tw <= maxW {
 				cur = tok
@@ -556,22 +567,34 @@ func tokenizeWrapUnits(s string) []string {
 		}
 	}
 	prevSpace := false
-	for _, r := range s {
+	for i := 0; i < len(s); {
+		if s[i] == '$' {
+			if end := mathSpanEndAt(s, i); end > i {
+				flushASCII()
+				prevSpace = false
+				tokens = append(tokens, s[i:end])
+				i = end
+				continue
+			}
+		}
+		r, n := utf8.DecodeRuneInString(s[i:])
 		if unicode.IsSpace(r) {
 			flushASCII()
 			if !prevSpace {
 				tokens = append(tokens, " ")
 				prevSpace = true
 			}
+			i += n
 			continue
 		}
 		prevSpace = false
 		if r >= 0x1100 {
 			flushASCII()
-			tokens = append(tokens, string(r))
+			tokens = append(tokens, s[i:i+n])
 		} else {
 			buf.WriteRune(r)
 		}
+		i += n
 	}
 	flushASCII()
 	return tokens

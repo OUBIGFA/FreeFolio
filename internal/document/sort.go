@@ -8,21 +8,26 @@ import (
 	"unicode"
 )
 
-// CanSortTable reports whether table id can be sorted: it has rows below
-// its header and no merged cells, which rows moving apart would break.
+// CanSortTable reports whether table id can be sorted: it has at least two
+// sortable rows (below its header, or all rows when header is disabled) and no
+// merged cells, which rows moving apart would break.
 func (d *Document) CanSortTable(id string) bool {
 	for _, b := range d.Blocks {
 		if b.ID == id && b.Kind == "table" {
-			return len(b.Children) > 2 && CoveredCells(b) == nil
+			minRows := 3
+			if b.NoHeader {
+				minRows = 2
+			}
+			return len(b.Children) >= minRows && CoveredCells(b) == nil
 		}
 	}
 	return false
 }
 
-// SortTable orders the rows of table id below its header by the text of
-// column col, as one step of the history: numbers by value, other text in
-// natural order (file 2 before file 10), ignoring case; empty cells last
-// either way. The sort is stable.
+// SortTable orders the sortable rows of table id by the text of column col,
+// as one step of the history: numbers by value, other text in natural order
+// (file 2 before file 10), ignoring case; empty cells last either way.
+// The sort is stable.
 func (e *Engine) SortTable(id string, col int, descending bool) {
 	if !e.Doc.CanSortTable(id) {
 		return
@@ -37,6 +42,9 @@ func (e *Engine) SortTable(id string, col int, descending bool) {
 			return
 		}
 		body := table.Children[1:]
+		if table.NoHeader {
+			body = table.Children
+		}
 		sort.SliceStable(body, func(i, j int) bool {
 			a, b := strings.TrimSpace(body[i].Children[col].Text()), strings.TrimSpace(body[j].Children[col].Text())
 			if (a == "") != (b == "") {

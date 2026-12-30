@@ -286,6 +286,7 @@ func apiError(res *http.Response, secrets ...string) error {
 		var e struct {
 			Message string          `json:"message"`
 			Code    json.RawMessage `json:"code"`
+			Details json.RawMessage `json:"details"`
 			Status  string          `json:"status"`
 			Param   string          `json:"param"`
 		}
@@ -301,6 +302,15 @@ func apiError(res *http.Response, secrets ...string) error {
 			if code == "" || (e.Status != "" && code == strconv.Itoa(res.StatusCode)) {
 				if e.Status != "" {
 					code = e.Status
+				}
+			}
+			var details struct {
+				Code string `json:"error_code"`
+			}
+			if res.StatusCode == http.StatusTooManyRequests && json.Unmarshal(e.Details, &details) == nil {
+				switch details.Code {
+				case "contract_spend_limit_reached", "enforced_spend_limit_reached":
+					code = details.Code
 				}
 			}
 			out.Code, out.Param, out.Shape = code, e.Param, "error"

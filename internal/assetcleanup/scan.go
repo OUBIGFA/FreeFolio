@@ -181,10 +181,33 @@ func Scan(req Request) ([]Candidate, error) {
 			}
 		}
 	}
+	req.Root = root
+	if err := walkReferences(req, "", check); err != nil {
+		return nil, err
+	}
+	out := slices.DeleteFunc(candidates, func(c Candidate) bool { return used[c.Path] })
+	slices.SortFunc(out, func(a, b Candidate) int { return strings.Compare(a.Path, b.Path) })
+	return out, nil
+}
+
+// ReferencedElsewhere also counts plain and encoded mentions of the same
+// filename. A negative result is not permission to overwrite an attachment.
+func ReferencedElsewhere(req Request, current, name string) (bool, error) {
+	found := false
+	err := walkReferences(req, current, func(text string) {
+		found = found || References(text, name)
+	})
+	return found, err
+}
+
+func walkReferences(req Request, current string, check func(string)) error {
 	for _, text := range req.Live {
 		check(text)
 	}
 	seen := map[string]bool{}
+	if current != "" {
+		seen[strings.ToLower(filepath.Clean(current))] = true
+	}
 	read := func(file string) error {
 		key := strings.ToLower(filepath.Clean(file))
 		if seen[key] {
@@ -225,11 +248,14 @@ func Scan(req Request) ([]Candidate, error) {
 		}
 		return nil
 	}
-	for _, dir := range append([]string{root}, req.ReferenceRoots...) {
+	for _, dir := range append([]string{req.Root}, req.ReferenceRoots...) {
+		if dir == "" {
+			continue
+		}
 		if _, e := os.Lstat(dir); errors.Is(e, os.ErrNotExist) {
 			continue
 		}
-		if e = filepath.WalkDir(dir, func(file string, d fs.DirEntry, e error) error {
+		if err := filepath.WalkDir(dir, func(file string, d fs.DirEntry, e error) error {
 			if e != nil {
 				return e
 			}
@@ -240,16 +266,14 @@ func Scan(req Request) ([]Candidate, error) {
 				return nil
 			}
 			return read(file)
-		}); e != nil {
-			return nil, e
+		}); err != nil {
+			return err
 		}
 	}
 	for _, file := range req.ReferenceFiles {
-		if e = read(file); e != nil {
-			return nil, e
+		if err := read(file); err != nil {
+			return err
 		}
 	}
-	out := slices.DeleteFunc(candidates, func(c Candidate) bool { return used[c.Path] })
-	slices.SortFunc(out, func(a, b Candidate) int { return strings.Compare(a.Path, b.Path) })
-	return out, nil
+	return nil
 }

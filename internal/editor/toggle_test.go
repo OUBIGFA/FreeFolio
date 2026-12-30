@@ -14,11 +14,11 @@ func TestToggleMarkdownRoundTrip(t *testing.T) {
 	for _, b := range doc.Blocks {
 		kinds = append(kinds, b.Kind)
 	}
-	if strings.Join(kinds, ",") != "heading,toggle,paragraph,bullet,paragraph" {
+	if strings.Join(kinds, ",") != "heading,toggle,paragraph" {
 		t.Fatal(kinds)
 	}
 	toggle := doc.Blocks[1]
-	if toggle.Text() != "更多 & 细节" || !toggle.Folded || doc.Blocks[2].Indent != 1 || doc.Blocks[3].Indent != 1 || doc.Blocks[4].Indent != 0 {
+	if toggle.Text() != "更多 & 细节" || !toggle.Folded || len(toggle.Children) != 2 || toggle.Children[0].Text() != "里面的话" || toggle.Children[1].Kind != "bullet" || doc.Blocks[2].Text() != "后面" {
 		t.Fatal("toggle content", toggle.Text(), toggle.Folded, doc.Blocks[2].Indent)
 	}
 	if err := doc.Validate(); err != nil {
@@ -29,7 +29,7 @@ func TestToggleMarkdownRoundTrip(t *testing.T) {
 		t.Fatal(md)
 	}
 	again := ImportMarkdown(md)
-	if len(again.Blocks) != len(doc.Blocks) || again.Blocks[1].Kind != "toggle" || again.Blocks[3].Indent != 1 {
+	if len(again.Blocks) != len(doc.Blocks) || again.Blocks[1].Kind != "toggle" || len(again.Blocks[1].Children) != 2 || again.Blocks[1].Children[1].Text() != "一项" {
 		t.Fatal("round trip", ExportMarkdown(again))
 	}
 }
@@ -44,13 +44,13 @@ func TestSlashToggleAndClickFolds(t *testing.T) {
 		t.Fatal("slash menu")
 	}
 	tt.Key(0, ui.KeyEnter)
-	if e.Doc.Blocks[1].Kind != "toggle" || len(e.Doc.Blocks) != 3 || e.Doc.Blocks[2].Indent != 1 {
+	if e.Doc.Blocks[1].Kind != "toggle" || len(e.Doc.Blocks) != 2 || len(e.Doc.Blocks[1].Children) != 1 {
 		t.Fatal("toggle with a line of content", blockTexts(e), len(e.Doc.Blocks))
 	}
 	tt.Type("标题")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("内容")
-	if e.Doc.Blocks[2].Text() != "内容" || e.Doc.Blocks[2].Indent != 1 {
+	if e.Doc.Blocks[1].Children[0].Text() != "内容" {
 		t.Fatal("writing inside", blockTexts(e))
 	}
 	tt.Frame()
@@ -65,7 +65,7 @@ func TestSlashToggleAndClickFolds(t *testing.T) {
 		t.Fatal("a toggle's triangle always shows")
 	}
 	tt.ClickAt(bounds.X+f.rect.X+8, bounds.Y+f.rect.Y+8)
-	if !e.IsFolded(e.Doc.Blocks[1]) || e.HiddenBlocks()[e.Doc.Blocks[2].ID] == "" {
+	if !e.IsFolded(e.Doc.Blocks[1]) || e.HiddenBlocks()[e.Doc.Blocks[1].Children[0].ID] == "" {
 		t.Fatal("clicking the triangle folds it")
 	}
 	tt.ClickAt(bounds.X+f.rect.X+8, bounds.Y+f.rect.Y+8)

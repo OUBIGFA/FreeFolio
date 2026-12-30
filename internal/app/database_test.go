@@ -190,6 +190,12 @@ func TestDatabasePeekTwoWaySyncAndFullPage(t *testing.T) {
 	if a.databases.dbPeek.propsExpanded || tt.HasText("添加属性") {
 		t.Fatalf("expected Side Peek properties collapsed by default, expanded=%v texts=%v", a.databases.dbPeek.propsExpanded, tt.Texts())
 	}
+	for range 2 {
+		a.databases.refreshOpenDatabases(a.state.ActiveSpace().ID)
+		if got := store.RecordByPath(rec.Path); got == nil || !got.UpdatedAt.Equal(rec.UpdatedAt) {
+			t.Fatalf("browsing the preview changed the record time: %+v", got)
+		}
+	}
 
 	// Live sync Peek H1 -> Database Table.
 	h1 := a.databases.dbPeek.doc.ed.Doc.Blocks[0]

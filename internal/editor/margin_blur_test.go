@@ -268,7 +268,7 @@ func TestSideMarginCursorWideTableAndBookmarks(t *testing.T) {
 		"",
 		"| Column Alpha Long | Column Beta Long | Column Gamma Long | Column Delta Long | Column Epsilon Long | Column Zeta Long |",
 		"|---|---|---|---|---|---|",
-		"| alpha value one | beta value two | gamma value three | delta value four | epsilon value five | zeta value six |",
+		"| $x^2$ alpha value one | beta value two | gamma value three | delta value four | epsilon value five | zeta value six |",
 	}, "\n")
 	e := New(md)
 	bookmarked := map[string]string{}

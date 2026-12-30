@@ -380,7 +380,7 @@ func TestTableWidthDragKeepsScrolledViewport(t *testing.T) {
 }
 
 func TestTableWidthDragKeepsViewportInsideTallTable(t *testing.T) {
-	table := "| A | B | C | D |\n| --- | --- | --- | --- |\n" + strings.Repeat("| Long table cell text for wrapping | Long table cell text for wrapping | Long table cell text for wrapping | Long table cell text for wrapping |\n", 60)
+	table := "| $x$ A | B | C | D |\n| --- | --- | --- | --- |\n" + strings.Repeat("| Long table cell text for wrapping | Long table cell text for wrapping | Long table cell text for wrapping | Long table cell text for wrapping |\n", 60)
 	e, tt := newWideTester(strings.Repeat("Before.\n\n", 40)+table+strings.Repeat("\n\nAfter.", 40), 1600, Options{})
 	d := firstTable(t, e)
 	focus(e, tt)
@@ -401,5 +401,14 @@ func TestTableWidthDragKeepsViewportInsideTallTable(t *testing.T) {
 	tt.Advance(time.Second)
 	if abs32(e.Scroll.Y-before) > 1 || len(e.blockByID(d.id).Widths) == 0 {
 		t.Fatalf("resizing a tall table lost the reading position: %v -> %v", before, e.Scroll.Y)
+	}
+}
+
+func TestPlainTextTableStaysInBodyColumn(t *testing.T) {
+	table := "| A | B | C | D |\n| --- | --- | --- | --- |\n|" + strings.Repeat(strings.Repeat("wide text ", 8)+"|", 4) + "\n"
+	e, _ := newWideTester(table, 1600, Options{})
+	r := firstTable(t, e).rect
+	if r.X < e.padding-1 || r.X+r.W > e.padding+e.bodyWidth()+1 || r.W <= 0 {
+		t.Fatalf("table %+v extends beyond prose %g..%g", r, e.padding, e.padding+e.bodyWidth())
 	}
 }

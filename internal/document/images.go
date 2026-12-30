@@ -37,6 +37,12 @@ func (e *Engine) inlineImageRunAt(at int) (string, int, Run, bool) {
 	return "", -1, Run{}, false
 }
 
+// InlineImageAt returns the image occupying the UTF-16 offset at.
+func (e *Engine) InlineImageAt(at int) (InlineImage, bool) {
+	_, _, r, ok := e.inlineImageRunAt(at)
+	return r.Image, ok
+}
+
 // SetBlockAlign updates the alignment of block id ("", "left", "center", or
 // "right") in a single undoable edit without moving the selection.
 func (e *Engine) SetBlockAlign(id, align string) bool {

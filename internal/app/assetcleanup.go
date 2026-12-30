@@ -25,9 +25,12 @@ type cleanupState struct {
 	err, message          string
 }
 
-func (a *App) cleanupLive() ([]string, error) {
+func (a *App) cleanupLive(except string) ([]string, error) {
 	var live []string
 	for _, d := range a.residentDocuments() {
+		if except != "" && d.fullPath() == except {
+			continue
+		}
 		if d.board != nil {
 			s, e := d.board.Scene.Encode()
 			if e != nil {
@@ -45,7 +48,7 @@ func (a *App) cleanupLive() ([]string, error) {
 	return live, nil
 }
 func (a *App) cleanupRequest(sp *space.Space) (assetcleanup.Request, error) {
-	live, err := a.cleanupLive()
+	live, err := a.cleanupLive("")
 	if err != nil {
 		return assetcleanup.Request{}, err
 	}
@@ -61,6 +64,41 @@ func (a *App) cleanupRequest(sp *space.Space) (assetcleanup.Request, error) {
 		}
 	}
 	return r, nil
+}
+
+// checkPictureReferences only runs on an explicit request in the viewer.
+// Include open edits, but never walk a loose file's containing directory.
+func (a *App) checkPictureReferences(spaceID, rel, src string, done func(bool, error)) {
+	sp := a.state.Get(spaceID)
+	if sp == nil {
+		done(false, os.ErrNotExist)
+		return
+	}
+	current, err := resolveFile(sp, rel)
+	if err != nil {
+		done(false, err)
+		return
+	}
+	live, err := a.cleanupLive(current)
+	if err != nil {
+		done(false, err)
+		return
+	}
+	req := assetcleanup.Request{Live: live}
+	for _, s := range a.state.Spaces {
+		if !s.IsExternal() {
+			req.ReferenceRoots = append(req.ReferenceRoots, s.Root)
+		}
+	}
+	imagePath, err := resolveSpaceImage(sp, rel, src)
+	if err != nil {
+		done(false, err)
+		return
+	}
+	a.backgroundResult(func() func() {
+		found, err := assetcleanup.ReferencedElsewhere(req, current, filepath.Base(imagePath))
+		return func() { done(found, err) }
+	})
 }
 
 // Saved loose-file references are read on the worker, never in View.
@@ -143,7 +181,7 @@ func (a *App) recycleUnusedAssets() {
 	// on the UI thread immediately before a confirmed attachment is recycled.
 	stillUnused := func(name string) bool {
 		check := func() bool {
-			live, err := a.cleanupLive()
+			live, err := a.cleanupLive("")
 			if err != nil {
 				return false
 			}

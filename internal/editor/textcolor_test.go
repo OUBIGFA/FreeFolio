@@ -33,11 +33,11 @@ func TestTextColorPanelSetsColorAndBackground(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := e.Doc.Blocks[0].Runs[1]
-	if r.Text != "colored" || r.Style.Color != "red" || r.Style.Highlight != "light-yellow" {
+	if r.Text != "colored" || r.Style.Color != "red" || r.Style.Background != "light-yellow" {
 		t.Fatalf("styled runs %+v", e.Doc.Blocks[0].Runs)
 	}
 	round := ImportMarkdown(ExportMarkdown(e.Doc))
-	if s := round.Blocks[0].Runs[1].Style; s.Color != "red" || s.Highlight != "light-yellow" {
+	if s := round.Blocks[0].Runs[1].Style; s.Color != "red" || s.Background != "light-yellow" {
 		t.Fatalf("Markdown lost the colors: %+v", round.Blocks[0].Runs)
 	}
 	// The defaults take each away; Escape closes the picker.
@@ -51,7 +51,7 @@ func TestTextColorPanelSetsColorAndBackground(t *testing.T) {
 	if err := tt.Click("默认背景"); err != nil {
 		t.Fatal(err)
 	}
-	if runs := e.Doc.Blocks[0].Runs; len(runs) != 1 || runs[0].Style.Color != "" || runs[0].Style.Highlight != "" {
+	if runs := e.Doc.Blocks[0].Runs; len(runs) != 1 || runs[0].Style.Color != "" || runs[0].Style.Background != "" {
 		t.Fatalf("defaults kept colors: %+v", runs)
 	}
 	tt.Frame()
