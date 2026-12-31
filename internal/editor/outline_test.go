@@ -106,6 +106,33 @@ func TestOutlineMotion(t *testing.T) {
 	}
 }
 
+func TestLongOutlineFollowsDocumentScroll(t *testing.T) {
+	var md strings.Builder
+	md.WriteString("# Title\n\n")
+	for i := 1; i <= 300; i++ {
+		fmt.Fprintf(&md, "## Heading %d\n\ntext\n\n", i)
+	}
+	e := New(md.String())
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		View(c, e, Options{Width: w, Theme: c.Theme(), Outline: true, SetOutline: func(bool) {}})
+	}, 1400, 650)
+	tt.Frame()
+	if e.outlineState.list.MaxY <= 0 {
+		t.Fatalf("expected a scrollable outline, maxY=%g", e.outlineState.list.MaxY)
+	}
+	start := e.outlineState.list.Y
+	e.Scroll.Y = e.outlineState.scrollMax
+	tt.Frame()
+	tt.Frame()
+	if e.outlineState.list.Y <= start {
+		t.Fatalf("outline did not follow the document to its end: %g -> %g", start, e.outlineState.list.Y)
+	}
+	if !tt.HasText("Heading 300") || tt.HasText("Heading 1") {
+		t.Fatalf("outline did not show its active end: %q", tt.Texts())
+	}
+}
+
 func TestOutlineMotionHermiteVelocity(t *testing.T) {
 	const (
 		from      = float32(10)

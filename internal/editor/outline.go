@@ -80,6 +80,10 @@ type outlineState struct {
 	// panelHovered is whether the pointer was over the floating panel in
 	// the last frame, which keeps the panel open as it leaves the rail.
 	panelHovered bool
+	// lastActiveID and followID keep the outline list near the section being
+	// read without taking over a manual scroll through the list.
+	lastActiveID string
+	followID     string
 
 	headingsDoc   *document.Document
 	headingsRev   uint64
@@ -630,6 +634,45 @@ func (e *Editor) outlineList(c *ui.Context) {
 		return i
 	}
 	rowStep := s.rowHeight + outlineRowGap
+	activeID := ""
+	if active >= 0 && active < len(e.outline) {
+		activeID = e.outline[active].id
+	}
+	if s.lastActiveID == "" {
+		s.lastActiveID = activeID
+	} else if activeID != "" && activeID != s.lastActiveID {
+		s.followID = activeID
+		s.lastActiveID = activeID
+	}
+	scroll := ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter + outlineRowGap).Gap(outlineRowGap).TrackScroll(&s.list)
+	if s.followID == activeID && activeID != "" {
+		activePos := -1
+		for i := 0; i < count; i++ {
+			if original(i) == active {
+				activePos = i
+				break
+			}
+		}
+		box := scroll.LayoutBounds()
+		// Wait until the scroll container has reported its viewport and content
+		// range. The next frame then applies the pending follow request.
+		if activePos >= 0 && box.H > 0 && (count <= outlineAll || s.list.MaxY > 0) {
+			y := min(max(s.list.Y, 0), s.list.MaxY)
+			top := float32(activePos) * rowStep
+			bottom := top + s.rowHeight
+			if top < y {
+				y = top
+			} else if bottom > y+box.H {
+				y = bottom - box.H
+			}
+			y = min(max(y, 0), s.list.MaxY)
+			if abs32(y-s.list.Y) > 0.5 {
+				s.list.Y = y
+				c.After(0)
+			}
+			s.followID = ""
+		}
+	}
 	from, to := 0, count
 	if count > outlineAll {
 		// Y may be set past the end (the container clamps it as it lays
@@ -649,7 +692,6 @@ func (e *Editor) outlineList(c *ui.Context) {
 	}
 	dragging := ""
 	var tail ui.Element
-	scroll := ui.Scroll(c.Key("outline-scroll")).Grow(1).MinHeight(0).PaddingEnd(scrollbarGutter + outlineRowGap).Gap(outlineRowGap).TrackScroll(&s.list)
 	scroll.Children(func() {
 		// Keep the offscreen drag source at its original keyed position, with
 		// spacers for everything between it and the visible rows.
