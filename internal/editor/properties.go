@@ -494,7 +494,9 @@ func (e *Editor) quietField(c *ui.Context, f ui.Element, focused bool, py, px fl
 	case focused:
 	case f.Hovered():
 		t := c.Theme()
-		f.Background(ui.Color{}).Border(0, ui.Color{}).Padding(py+1, px+1).Draw(func(p *ui.Painter, r ui.Rect) {
+		// Draw belongs to MyGo's text editor. Keep its text and caret painter
+		// installed when the hover outline appears and disappears.
+		f.Background(ui.Color{}).Border(0, ui.Color{}).Padding(py+1, px+1).DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Stroke(r, t.Border, t.Radius, 1)
 		})
 	default:
@@ -810,36 +812,29 @@ func (e *Editor) tagList(c *ui.Context, i int, p property) {
 	}
 }
 
-// tagChip shows a tag in a light pill; remove, when given, adds the ×
-// that takes it out. The line box leaves its glyphs low, so the pill's
-// padding is one DIP thinner on top: Chinese then sits centered and Latin
-// capitals within half a DIP of it (measured on the properties snapshot).
+// The label alone sizes the chip. The remove button floats over the corner
+// inside the gap between chips, so hovering cannot move or rewrap the text.
 func tagChip(c *ui.Context, text string, remove func()) ui.Element {
 	t := c.Theme()
-	end := float32(8)
-	if remove != nil {
-		end = 3
-	}
-	chip := ui.Row(c).AlignItems(ui.Center).Gap(4).Padding(4, end, 4, 8).Radius(8).Background(t.Text.Alpha(0.06)).MaxWidthPercent(100).Shrink(0)
+	chip := ui.Row(c).Center().Padding(4, 8).Radius(8).Background(t.Text.Alpha(0.06)).MaxWidthPercent(100).Shrink(0)
 	chip.Children(func() {
-		ui.Text(c, text).FontSize(13).TextColor(t.Text).MinWidth(0).Shrink(1).Wrap()
+		ui.Text(c, text).FontSize(13).TextColor(t.Text).TextAlign(ui.Center).MinWidth(0).Shrink(1).Wrap()
 		if remove == nil {
 			return
 		}
 		label := i18n.T("移除标签") + " " + text
-		x := ui.ButtonBase(c.Key("remove")).Size(14, 14).Radius(8).Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
-		if !chip.Hovered() && !chip.FocusWithin() {
-			x.Opacity(0)
-		}
-		x.Draw(func(p *ui.Painter, r ui.Rect) {
+		// Use the chip's 8 DIP inset and the 4 DIP gap, never the label.
+		x := ui.ButtonBase(c.Key("remove")).Absolute().Top(-4).Right(-4).Size(12, 12).Center().Radius(6).
+			Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
+		if chip.Hovered() || x.Hovered() || chip.FocusWithin() {
+			ink := t.TextMuted
 			if x.Hovered() {
-				p.Fill(r, t.Text.Alpha(0.10), r.H/2)
+				ink = t.Text
 			}
-			k := r.W * 0.32
-			var path ui.Path
-			path.MoveTo(r.X+k, r.Y+k).LineTo(r.X+r.W-k, r.Y+r.H-k).MoveTo(r.X+r.W-k, r.Y+k).LineTo(r.X+k, r.Y+r.H-k)
-			p.StrokePath(&path, 1.25, t.TextMuted)
-		})
+			x.Children(func() { ui.Icon(c, iconClose).FontSize(12).TextColor(ink) })
+		} else {
+			x.PassThrough() // Keep keyboard access without an invisible pointer target.
+		}
 		if x.Clicked() {
 			remove()
 		}

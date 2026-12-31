@@ -1,7 +1,9 @@
 package editor
 
 import (
+	"bytes"
 	"fmt"
+	"image"
 	"math"
 	"reflect"
 	"strings"
@@ -200,6 +202,7 @@ func TestPropertiesEditInPlace(t *testing.T) {
 	if !ok {
 		t.Fatal("no field for the title")
 	}
+	tt.Move(field.X+field.W/2, field.Y+field.H/2)
 	tt.ClickAt(field.X+field.W-4, field.Y+field.H/2)
 	tt.Frame()
 	tt.Type(" v2")
@@ -269,12 +272,87 @@ func TestTagListAddsAndRemoves(t *testing.T) {
 	if e.propsEdit.drafts["tags:tags"] != "" {
 		t.Fatalf("input kept %q", e.propsEdit.drafts["tags:tags"])
 	}
+	chip, ok := tt.Find("AI")
+	if !ok {
+		t.Fatal("missing added tag")
+	}
+	tt.Move(chip.X+chip.W/2, chip.Y+chip.H/2)
 	if err := tt.Click("移除标签 AI"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
 	if got := parseProperties(e.Doc.Frontmatter); strings.Join(got[0].values, "|") != "Design|prompt" {
 		t.Fatalf("tag not removed: %q", e.Doc.Frontmatter)
+	}
+}
+
+func TestTagChipCentersLabelAndFloatsRemoveButton(t *testing.T) {
+	for _, text := range []string{"i", "阅读", "Design", "一个需要换行显示的长标签"} {
+		t.Run(text, func(t *testing.T) {
+			removed := 0
+			tt := ui.NewTester(func(c *ui.Context) {
+				ui.Row(c).Width(126).Padding(12).AlignItems(ui.Center).Children(func() {
+					tagChip(c, text, func() { removed++ }).Label("chip")
+				})
+			}, 160, 130)
+			defer tt.Close()
+			tt.Frame()
+			chip, ok := tt.Find("chip")
+			label, found := tt.Find(text)
+			if !ok || !found || math.Abs(float64(chip.Center().X-label.Center().X)) > 0.5 ||
+				math.Abs(float64(chip.Center().Y-label.Center().Y)) > 0.5 {
+				t.Fatalf("label %+v not centered in chip %+v", label, chip)
+			}
+			if chip.W > 102.5 || math.Abs(float64(chip.W-label.W-16)) > 0.5 {
+				t.Fatalf("chip %+v exceeds its row or reserves space beyond label %+v and padding", chip, label)
+			}
+			rest := tt.Image()
+			tt.Move(label.Center().X, label.Center().Y)
+			x, ok := tt.Find("移除标签 " + text)
+			if !ok || x.X < label.X+label.W-0.5 || x.X >= chip.X+chip.W || x.Y >= label.Y ||
+				x.X+x.W > chip.X+chip.W+4.5 || x.Y < chip.Y-4.5 {
+				t.Fatalf("remove button %+v outside corner or over label %+v in %+v", x, label, chip)
+			}
+			if got, _ := tt.Find(text); got != label || bytes.Equal(rest.Pix, tt.Image().Pix) {
+				t.Fatalf("hover must reveal the button without moving the label: %+v -> %+v", label, got)
+			}
+			tt.Move(x.X+1, x.Y+1)
+			if bytes.Equal(rest.Pix, tt.Image().Pix) {
+				t.Fatal("remove button vanished while the pointer was over its outer corner")
+			}
+			tt.Move(0, 0)
+			if !bytes.Equal(rest.Pix, tt.Image().Pix) {
+				t.Fatal("chip did not return to its resting appearance")
+			}
+			tt.ClickAt(x.X+x.W-1, x.Y+1)
+			tt.Move(label.Center().X, label.Center().Y)
+			tt.ClickAt(label.X+label.W-1, label.Y+1)
+			if removed != 0 {
+				t.Fatal("clicking the empty gap or the label removed a tag")
+			}
+			tt.ClickAt(x.Center().X, x.Center().Y)
+			if removed != 1 {
+				t.Fatalf("corner click removed %d tags", removed)
+			}
+		})
+	}
+}
+
+func TestTagChipFocusRevealsRemoveButton(t *testing.T) {
+	removed := 0
+	tt := ui.NewTester(func(c *ui.Context) {
+		tagChip(c, "Reading", func() { removed++ })
+	}, 160, 80)
+	defer tt.Close()
+	tt.Frame()
+	rest := tt.Image()
+	tt.Key(0, ui.KeyTab)
+	if bytes.Equal(rest.Pix, tt.Image().Pix) {
+		t.Fatal("keyboard focus did not show the remove button")
+	}
+	tt.Key(0, ui.KeyEnter)
+	if removed != 1 {
+		t.Fatalf("keyboard removed %d tags, want 1", removed)
 	}
 }
 
@@ -295,6 +373,51 @@ func TestPropertyHoverKeepsGeometry(t *testing.T) {
 		}
 		tt.Move(0, 0)
 		tt.Frame()
+	}
+}
+
+func TestPropertyHoverKeepsText(t *testing.T) {
+	e, tt := newTester("---\ntitle: Reading notes\ncount: 123\nlink: https://example.org\nempty:\n---\n\nBody")
+	defer tt.Close()
+	tt.Advance(time.Second)
+	tt.Frame()
+	original := e.Doc.Frontmatter
+	// Only the border and row actions may change. A field can still be
+	// accessible and correctly sized even when it no longer paints text.
+	ink := func(img *image.RGBA, r ui.Rect) int {
+		box := image.Rect(int(r.X), int(r.Y), int(r.X+r.W), int(r.Y+r.H)).Inset(5)
+		bg := img.RGBAAt(box.Min.X, box.Min.Y)
+		n := 0
+		for y := box.Min.Y; y < box.Max.Y; y++ {
+			for x := box.Min.X; x < box.Max.X; x++ {
+				if img.RGBAAt(x, y) != bg {
+					n++
+				}
+			}
+		}
+		return n
+	}
+	before := tt.Image()
+	for _, label := range []string{"属性名", "title", "count", "link", "empty"} {
+		r, ok := tt.Find(label)
+		if !ok {
+			t.Fatalf("missing %q", label)
+		}
+		want := ink(before, r)
+		if want == 0 {
+			t.Fatalf("%q was blank before hover", label)
+		}
+		tt.Move(r.X+r.W/2, r.Y+r.H/2)
+		if got := ink(tt.Image(), r); got != want {
+			t.Errorf("%q ink on hover = %d pixels, want %d", label, got, want)
+		}
+		tt.Move(0, 0)
+		if got := ink(tt.Image(), r); got != want {
+			t.Errorf("%q ink after hover = %d pixels, want %d", label, got, want)
+		}
+	}
+	if e.Doc.Frontmatter != original {
+		t.Fatal("hover changed the note")
 	}
 }
 
