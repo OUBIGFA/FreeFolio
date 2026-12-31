@@ -1,6 +1,7 @@
 package prefs
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -85,21 +86,32 @@ func TestVersion32MigratesNoteListHiddenDefaultFalse(t *testing.T) {
 	}
 }
 
-func TestVersion33MigratesPropertiesCollapsedDefaultFalse(t *testing.T) {
+func TestVersion53DropsGlobalPropertyFoldAndKeepsReadingState(t *testing.T) {
 	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
-	if err := os.WriteFile(store.Path, []byte(`{"version":33,"noteListHidden":true}`), 0o600); err != nil {
+	const old = `{"version":53,"noteListHidden":true,"propertiesCollapsed":true,"reading":{"work/a.md":{"zoom":1.2,"locked":true}}}`
+	if err := os.WriteFile(store.Path, []byte(old), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	p, err := store.Load()
-	if err != nil || p.Version != CurrentVersion || !p.NoteListHidden || p.PropertiesCollapsed {
-		t.Fatalf("version 33 migrated: %+v, %v", p, err)
+	want := ReadingState{Zoom: 1.2, Locked: true}
+	if err != nil || p.Version != CurrentVersion || !p.NoteListHidden || p.Reading["work/a.md"] != want {
+		t.Fatalf("version 53 migrated: %+v, %v", p, err)
 	}
-	p.PropertiesCollapsed = true
+	want.PropertiesCollapsed = true
+	p.Reading["work/a.md"] = want
 	if err := store.Save(p); err != nil {
 		t.Fatal(err)
 	}
+	data, err := os.ReadFile(store.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil || fields["propertiesCollapsed"] != nil {
+		t.Fatalf("unexpected top-level property fold after migration: %s, %v", data, err)
+	}
 	reloaded, err := store.Load()
-	if err != nil || !reloaded.PropertiesCollapsed {
+	if err != nil || reloaded.Reading["work/a.md"] != want {
 		t.Fatalf("propertiesCollapsed round-trip failed: %+v, %v", reloaded, err)
 	}
 }

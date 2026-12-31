@@ -154,7 +154,10 @@ func savedDocumentLock(p *prefs.Prefs, spaceID, rel string) bool {
 }
 
 func (d *document) changeReading(p *prefs.Prefs, change func(*prefs.ReadingState)) bool {
-	key := d.readingKey()
+	return changeReadingAt(p, d.readingKey(), change)
+}
+
+func changeReadingAt(p *prefs.Prefs, key string, change func(*prefs.ReadingState)) bool {
 	if key == "" || p == nil {
 		return false
 	}

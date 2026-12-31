@@ -12,6 +12,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/editor/dbview"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 )
 
 // narrowWidth is the window width below which the sidebar folds away by
@@ -202,6 +203,25 @@ func (a *App) editorOptions(c *ui.Context, width float32, focus bool) editor.Opt
 	return a.editorOptionsFor(c, width, focus, a.doc)
 }
 
+func (d *document) propertyFoldKey() string {
+	key := d.readingKey()
+	if key == "" {
+		return ""
+	}
+	if d.space.IsExternal() {
+		// File browser tab names are assigned in opening order.
+		full := d.space.ExternalFiles[d.rel]
+		if full == "" {
+			return ""
+		}
+		key = d.space.ID + "/" + placeKey(full)
+	}
+	if d.isMDZ() && d.mdz.currentPage != "" {
+		key += "/" + d.mdz.currentPage
+	}
+	return key
+}
+
 func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *document) editor.Options {
 	run := func(fn func()) {
 		switch {
@@ -219,6 +239,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		store, _, _, _ := a.databases.owningDatabaseFor(d)
 		hasDB = store != nil
 	}
+	foldKey := d.propertyFoldKey()
 	options := editor.Options{
 		Zoom:            a.zoom.zoomFor(d),
 		OnZoom:          a.zoom.setPageZoom,
@@ -326,10 +347,9 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		OutlineDensity:   a.prefs.OutlineDensity,
 		Minimap:          a.prefs.Minimap,
 		SetOutline:       a.setOutline,
-		PropertiesFolded: a.prefs.PropertiesCollapsed,
+		PropertiesFolded: a.prefs.Reading[foldKey].PropertiesCollapsed,
 		SetPropertiesFolded: func(folded bool) {
-			if a.prefs.PropertiesCollapsed != folded {
-				a.prefs.PropertiesCollapsed = folded
+			if changeReadingAt(a.prefs, foldKey, func(s *prefs.ReadingState) { s.PropertiesCollapsed = folded }) {
 				a.savePrefsAsync()
 			}
 		},

@@ -777,8 +777,8 @@ type Options struct {
 	// it the page has no outline, as in thumbnails.
 	Outline    bool
 	SetOutline func(open bool)
-	// PropertiesFolded keeps the note properties section collapsed across
-	// documents and restarts when SetPropertiesFolded is provided.
+	// PropertiesFolded restores this document's note properties section
+	// when SetPropertiesFolded is provided.
 	PropertiesFolded    bool
 	SetPropertiesFolded func(folded bool)
 	// Bookmarks are the top-level blocks bookmarked, by ID, with the label

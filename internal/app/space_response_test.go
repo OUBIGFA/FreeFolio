@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
@@ -77,14 +78,15 @@ func TestAsyncPrefsSaveCoalescesAndOrdersBeforeSyncSave(t *testing.T) {
 	a, _ := newTestApp(t)
 	updates := make(chan func(), 8)
 	a.runAsync = func(fn func()) { updates <- fn }
-	a.prefs.PropertiesCollapsed = true
+	key := a.doc.readingKey()
+	a.doc.changeReading(a.prefs, func(s *prefs.ReadingState) { s.PropertiesCollapsed = true })
 	a.savePrefsAsync()
-	a.prefs.PropertiesCollapsed = false
+	a.doc.changeReading(a.prefs, func(s *prefs.ReadingState) { s.PropertiesCollapsed = false })
 	a.savePrefsAsync()
 	a.prefs.NoDim = true
 	a.savePrefs()
 	loaded, err := a.prefStore.Load()
-	if err != nil || loaded.PropertiesCollapsed || !loaded.NoDim {
+	if err != nil || loaded.Reading[key].PropertiesCollapsed || !loaded.NoDim {
 		t.Fatalf("prefs lost after async+sync save: %+v, %v", loaded, err)
 	}
 }

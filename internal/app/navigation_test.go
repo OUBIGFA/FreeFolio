@@ -898,36 +898,106 @@ func TestCollapsedSidebarShowsVerticalSpaceSwitcher(t *testing.T) {
 	}
 }
 
-// Collapsing note properties persists in prefs.json across restarts.
-func TestPropertiesCollapsedPersistsAcrossRestart(t *testing.T) {
+func TestPropertiesCollapsedPerFileAcrossRestart(t *testing.T) {
+	const note = "---\nauthor: Alice\n---\n\nBody\n"
+	for _, mode := range []string{"space", "files", "mdz"} {
+		t.Run(mode, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			first, second := "One.md", "Two.md"
+			switch mode {
+			case "files":
+				first = externalFile(t, "Same.md", note)
+				second = externalFile(t, "Same.md", note)
+			case "mdz":
+				data := makeCustomZIPForTest(t, map[string][]byte{first: []byte(note), second: []byte(note)}, false)
+				if err := os.WriteFile(filepath.Join(root(a), "Notes.mdz"), data, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				a.refreshTree()
+			default:
+				for _, rel := range []string{first, second} {
+					if err := vault.Write(root(a), rel, note); err != nil {
+						t.Fatal(err)
+					}
+				}
+				a.refreshTree()
+			}
+			check := func(path string, expanded bool) {
+				t.Helper()
+				switch mode {
+				case "files":
+					if !a.openSystemFile(path) {
+						t.Fatalf("could not open %s", path)
+					}
+				case "mdz":
+					if a.doc == nil || !a.doc.isMDZ() {
+						a.open("Notes.mdz")
+						t.Cleanup(a.doc.mdz.close)
+					}
+					if !a.doc.mdz.openPage(path, true, "") {
+						t.Fatalf("could not open page %s", path)
+					}
+				default:
+					a.open(path)
+				}
+				settle(tt)
+				if _, ok := tt.Find("笔记属性"); !ok || tt.HasText("author") != expanded {
+					t.Fatalf("%s: expected properties expanded=%v, got %v", path, expanded, tt.Texts())
+				}
+			}
+			toggle := func() {
+				t.Helper()
+				if err := tt.Click("笔记属性"); err != nil {
+					t.Fatal(err)
+				}
+				settle(tt)
+				if a.doc.dirty() {
+					t.Fatal("toggling properties marked the note as edited")
+				}
+			}
+			check(first, true)
+			toggle()
+			check(second, true)
+			toggle()
+			check(first, false)
+			toggle()
+			check(second, false)
+			check(first, true)
+			a.waitPrefsSave()
+			restarted, err := New(a.cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			a = restarted
+			tt = ui.NewTester(a.View, 1200, 760)
+			// Reverse the opening order so same-named tabs get different aliases.
+			check(second, false)
+			check(first, true)
+		})
+	}
+}
+
+func TestPropertiesCollapsedOnlyInOwningPane(t *testing.T) {
 	a, tt := newTestApp(t)
-	sp := a.state.ActiveSpace()
-	if err := writeNative(sp.Root, "WithProps.md", "---\nauthor: Alice\nstatus: draft\n---\n\n# With Props\n\nBody.\n"); err != nil {
-		t.Fatal(err)
+	tt.SetSize(1700, 850)
+	for _, name := range []string{"left", "right"} {
+		if err := vault.Write(root(a), name+".md", "---\n"+name+"Field: value\n---\n\nBody\n"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	a.refreshTree()
-	a.open("WithProps.md")
+	a.open("left.md")
+	a.openSplit(a.state.ActiveSpace(), "right.md", false, false)
 	settle(tt)
-	if a.prefs.PropertiesCollapsed {
-		t.Fatal("expected properties expanded by default")
+	if !tt.HasText("leftField") || !tt.HasText("rightField") {
+		t.Fatalf("expected both panes to show properties: %q", tt.Texts())
 	}
 	if err := tt.Click("笔记属性"); err != nil {
 		t.Fatal(err)
 	}
 	settle(tt)
-	if !a.prefs.PropertiesCollapsed {
-		t.Fatal("clicking properties toggle did not set PropertiesCollapsed")
-	}
-	saved, err := a.prefStore.Load()
-	if err != nil || !saved.PropertiesCollapsed {
-		t.Fatalf("PropertiesCollapsed not saved to prefs.json: %+v, %v", saved, err)
-	}
-	a2, err := New(a.cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !a2.prefs.PropertiesCollapsed {
-		t.Fatal("restarted app did not remember PropertiesCollapsed")
+	if tt.HasText("leftField") || !tt.HasText("rightField") {
+		t.Fatalf("folding the left pane affected the wrong note: %q", tt.Texts())
 	}
 }
 

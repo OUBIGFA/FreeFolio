@@ -94,7 +94,9 @@ import (
 // suggestions disabled, so version 51 migrates unchanged.
 // Version 53 adds OneBotComposerHeight; zero keeps automatic 1-to-6-line sizing,
 // so version 52 migrates unchanged.
-const CurrentVersion = 53
+// Version 54 stores property folds per document. The old global flag has
+// no file identity, so it is ignored and unrecorded notes start expanded.
+const CurrentVersion = 54
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -126,16 +128,18 @@ const (
 // settings offer them.
 var Appearances = []string{"", "light", "dark"}
 
-// Prefs are the preferences.
+// ReadingState holds the local reading preferences for one document.
 type ReadingState struct {
-	Fraction float32 `json:"fraction,omitempty"`
-	Page     int     `json:"page,omitempty"`
-	Zoom     float32 `json:"zoom,omitempty"`
-	Locked   bool    `json:"locked,omitempty"`
-	Block    int     `json:"block,omitempty"`
-	PDFZoom  float32 `json:"pdfZoom,omitempty"`
+	Fraction            float32 `json:"fraction,omitempty"`
+	Page                int     `json:"page,omitempty"`
+	Zoom                float32 `json:"zoom,omitempty"`
+	Locked              bool    `json:"locked,omitempty"`
+	Block               int     `json:"block,omitempty"`
+	PDFZoom             float32 `json:"pdfZoom,omitempty"`
+	PropertiesCollapsed bool    `json:"propertiesCollapsed,omitempty"`
 }
 
+// Prefs are the preferences.
 type Prefs struct {
 	DefaultDocumentZoom      float32                      `json:"defaultDocumentZoom,omitempty"`
 	Reading                  map[string]ReadingState      `json:"reading,omitempty"`
@@ -197,18 +201,17 @@ type Prefs struct {
 	SidebarBarHeight float32 `json:"sidebarBarHeight,omitempty"`
 	// FloatingSidebar pins the folded sidebar open as a floating panel;
 	// nil lets it peek out from the window's edge.
-	FloatingSidebar     *FloatingSidebar `json:"floatingSidebar,omitempty"`
-	NoteListWidth       float32          `json:"noteListWidth,omitempty"`
-	NoteListHidden      bool             `json:"noteListHidden,omitempty"`
-	NoteListCompact     bool             `json:"noteListCompact,omitempty"`
-	PropertiesCollapsed bool             `json:"propertiesCollapsed,omitempty"`
-	BackupDirectory     string           `json:"backupDirectory,omitempty"`
-	BackupSpace         string           `json:"backupSpace,omitempty"`
-	BackupDays          int              `json:"backupDays,omitempty"`
-	BackupKeep          int              `json:"backupKeep,omitempty"`
-	BackupEncrypted     bool             `json:"backupEncrypted,omitempty"`
-	BackupNext          string           `json:"backupNext,omitempty"`
-	OneBotLeft          bool             `json:"oneBotLeft,omitempty"`
+	FloatingSidebar *FloatingSidebar `json:"floatingSidebar,omitempty"`
+	NoteListWidth   float32          `json:"noteListWidth,omitempty"`
+	NoteListHidden  bool             `json:"noteListHidden,omitempty"`
+	NoteListCompact bool             `json:"noteListCompact,omitempty"`
+	BackupDirectory string           `json:"backupDirectory,omitempty"`
+	BackupSpace     string           `json:"backupSpace,omitempty"`
+	BackupDays      int              `json:"backupDays,omitempty"`
+	BackupKeep      int              `json:"backupKeep,omitempty"`
+	BackupEncrypted bool             `json:"backupEncrypted,omitempty"`
+	BackupNext      string           `json:"backupNext,omitempty"`
+	OneBotLeft      bool             `json:"oneBotLeft,omitempty"`
 	// OneBotPosition is "left", "right", "top" or "bottom". An empty value
 	// keeps the legacy OneBotLeft preference for older files.
 	OneBotPosition string `json:"oneBotPosition,omitempty"`
