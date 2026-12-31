@@ -360,7 +360,7 @@ func (a *App) actions() []action {
 		cmd(i18n.T("均分所有分屏"), "", a.equalSplit)
 		cmd(i18n.T("从分屏中分离"), "", a.separateSplit)
 	}
-	dir := a.currentDir()
+	dir := a.creationDir()
 	cmd(i18n.T("打开文件"), "", a.chooseExternalFiles)
 	cmd(i18n.T("在所有文档中查找和替换"), a.keyLabel("replace-all"), a.openReplaceAll)
 	if ext := a.state.Get(space.ExternalID); ext != nil && len(ext.ExternalFiles) > 0 {
@@ -376,8 +376,8 @@ func (a *App) actions() []action {
 		cmd(i18n.T("从 Notion 导出导入 (ZIP)…"), "", a.databases.pickAndImportNotionZIP)
 		cmd(i18n.T("从 Notion 导出导入 (文件夹)…"), "", a.databases.pickAndImportNotionFolder)
 		cmd(i18n.T("新建文件夹"), a.keyLabel("new-folder"), func() { a.newFolder(dir) })
-		if a.clipboard.canPasteInto(active, dir) {
-			cmd(i18n.T("粘贴到当前文件夹"), "", func() { a.clipboard.pasteInto(active, dir, "") })
+		if dest := a.currentDir(); a.clipboard.canPasteInto(active, dest) {
+			cmd(i18n.T("粘贴到当前文件夹"), "", func() { a.clipboard.pasteInto(active, dest, "") })
 		}
 		cmd(i18n.T("今日笔记"), a.keyLabel("daily"), a.openDaily)
 		for _, t := range a.spaceTemplates(a.state.ActiveSpace()) {
@@ -1099,7 +1099,7 @@ func (a *App) paletteView(c *ui.Context) {
 				}
 				if canQuickCreate {
 					p.open = false
-					a.newDocWithTitle(a.currentDir(), trimmed)
+					a.newDocWithTitle(a.creationDir(), trimmed)
 					return
 				}
 			}
@@ -1120,7 +1120,7 @@ func (a *App) paletteView(c *ui.Context) {
 							if canQuickCreate {
 								if chrome.PrimaryButton(c.Key("palette-quick-create"), fmt.Sprintf(i18n.T("新建文档「%s」"), trimmed)).Clicked() {
 									p.open = false
-									a.newDocWithTitle(a.currentDir(), trimmed)
+									a.newDocWithTitle(a.creationDir(), trimmed)
 								}
 							}
 							if hasFilters {

@@ -857,7 +857,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 			if sp.IsExternal() {
 				a.chooseExternalFiles()
 			} else {
-				a.openNewModal("")
+				a.openNewModal(a.creationDir())
 			}
 		}
 	})
@@ -1550,7 +1550,8 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 					a.navigation.selectFolder(".")
 				}
 				a.navigation.tagsMode = false
-				a.open(n.Path)
+				rel := n.Path
+				a.prepareNavigation(sp, rel, func() { a.open(rel) })
 			}
 		}
 	}
@@ -1730,14 +1731,15 @@ func (a *App) listMenu(m *ui.Menu, sp *space.Space) {
 		}
 		return
 	}
+	dir := a.creationDir()
 	if m.Item(i18n.T("新建文档")).Shortcut(ui.Cmd, ui.KeyN).Chosen() {
-		a.newDoc("")
+		a.newDoc(dir)
 	}
 	if m.Item(i18n.T("新建白板")).Shortcut(ui.Cmd|ui.Alt, ui.KeyB).Chosen() {
-		a.newWhiteboard("")
+		a.newWhiteboard(dir)
 	}
 	if a.menuKey(m.Item(i18n.T("新建数据库")), "new-database").Chosen() {
-		a.databases.newDatabase("")
+		a.databases.newDatabase(dir)
 	}
 	if a.menuKey(m.Item(i18n.T("新建便签")), "new-sticky").Chosen() {
 		a.stickies.add()
@@ -1745,7 +1747,7 @@ func (a *App) listMenu(m *ui.Menu, sp *space.Space) {
 	if a.menuKey(m.Item(i18n.T("空间便签")), "sticky-shelf").Chosen() {
 		a.stickies.show()
 	}
-	a.templateMenu(m, "")
+	a.templateMenu(m, dir)
 	a.sortMenu(m, sp)
 	if m.Item(i18n.T("折叠全部文件夹")).Disabled(len(sp.Expanded) == 0).Chosen() {
 		sp.Expanded = nil
@@ -1755,7 +1757,7 @@ func (a *App) listMenu(m *ui.Menu, sp *space.Space) {
 		a.openDaily()
 	}
 	if m.Item(i18n.T("新建文件夹")).Shortcut(ui.Cmd|ui.Shift, ui.KeyN).Chosen() {
-		a.newFolder("")
+		a.newFolder(dir)
 	}
 	if m.Item(a.clipboard.pasteMenuLabel()).Shortcut(ui.Cmd, ui.KeyV).Disabled(!a.clipboard.canPasteInto(sp, "")).Chosen() {
 		a.clipboard.pasteInto(sp, "", "")
@@ -2261,8 +2263,8 @@ func (a *App) spaceBarGlyph(c *ui.Context, emoji, symbol, image, name string, on
 	}
 }
 
-// newDocRow is the dashed slot right of the search that starts a page at
-// the root. A wide sidebar shows two buttons in it, a document and a
+// newDocRow starts a page in the selected folder from the dashed slot
+// beside search. A wide sidebar shows two buttons in it, a document and a
 // whiteboard, each icon carrying a plus; a narrow one has room for a single
 // "+" whose menu offers both. Spaces of outside files only open files.
 func (a *App) newDocRow(c *ui.Context, sp *space.Space, sideW float32, showNames bool) {
@@ -2277,7 +2279,7 @@ func (a *App) newDocRow(c *ui.Context, sp *space.Space, sideW float32, showNames
 	}
 	newDoc := func() {
 		a.newDocPulse = c.Now()
-		a.newDoc("")
+		a.newDoc(a.creationDir())
 	}
 	// Match the exact 28-DIP height of the search field beside it.
 	slot := func(row ui.Element) float32 {
@@ -2318,7 +2320,7 @@ func (a *App) newDocRow(c *ui.Context, sp *space.Space, sideW float32, showNames
 				newDoc()
 			}
 			if m.Item(i18n.T("新建白板")).Shortcut(ui.Cmd|ui.Alt, ui.KeyB).Chosen() {
-				a.newWhiteboard("")
+				a.newWhiteboard(a.creationDir())
 			}
 		})
 		return
@@ -2345,7 +2347,7 @@ func (a *App) newDocRow(c *ui.Context, sp *space.Space, sideW float32, showNames
 		}
 		ui.Box(c).Width(8).Shrink(0)
 		if part("new-board-row", iconBoardPlus, i18n.T("新建白板"), a.withKey(i18n.T("新建白板"), "new-board"), i18n.T("白板")).Clicked() {
-			a.newWhiteboard("")
+			a.newWhiteboard(a.creationDir())
 		}
 	})
 }

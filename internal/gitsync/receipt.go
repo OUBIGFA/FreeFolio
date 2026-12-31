@@ -9,16 +9,24 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
 
 type Receipt struct {
-	Version int
-	Checked time.Time
-	Files   map[string]string
-	Error   string
+	Version   int
+	Checked   time.Time
+	Files     map[string]string
+	Error     string
+	Conflicts []string `json:",omitempty"`
+}
+
+func writeHashPath(paths *strings.Builder, rel string) {
+	if strings.HasPrefix(rel, `"`) {
+		rel = `"` + strings.ReplaceAll(rel, `"`, `\"`) + `"`
+	}
+	paths.WriteString(rel)
+	paths.WriteByte('\n')
 }
 
 // ConfirmedFiles reads the remote branch tip, then compares each tracked
@@ -60,8 +68,7 @@ func (g *Git) ConfirmedFiles(ctx context.Context, root string, b Binding) (map[s
 		}
 		hash := sha256.Sum256(data)
 		candidates = append(candidates, candidate{rel, full, parts[2], hex.EncodeToString(hash[:])})
-		paths.WriteString(strconv.Quote(rel))
-		paths.WriteByte('\n')
+		writeHashPath(&paths, rel)
 	}
 	if len(candidates) == 0 {
 		return files, nil
@@ -95,8 +102,8 @@ func receiptPath(dir, root string, b Binding) string {
 	h := sha256.Sum256([]byte(root + "\x00" + b.URL + "\x00" + b.Branch))
 	return filepath.Join(dir, hex.EncodeToString(h[:16])+".receipt.json")
 }
-func SaveReceipt(dir, root string, b Binding, files map[string]string, runErr error) error {
-	r := Receipt{Version: 1, Checked: time.Now(), Files: files}
+func SaveReceipt(dir, root string, b Binding, files map[string]string, runErr error, conflicts ...string) error {
+	r := Receipt{Version: 1, Checked: time.Now(), Files: files, Conflicts: conflicts}
 	if runErr != nil {
 		r.Error = runErr.Error()
 	}

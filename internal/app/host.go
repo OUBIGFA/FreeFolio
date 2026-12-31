@@ -105,21 +105,24 @@ func (a *App) navigationCurrent() string {
 	return ""
 }
 func (a *App) navigationOpen(rel string) {
-	a.open(rel)
-	// List navigation keeps keyboard focus until the document is clicked.
-	if a.doc != nil {
-		if a.doc.ed != nil {
-			a.doc.ed.RequestFocus = false
+	sp := a.state.ActiveSpace()
+	a.prepareNavigation(sp, rel, func() {
+		a.open(rel)
+		// List navigation keeps keyboard focus until the document is clicked.
+		if a.isShown(sp, rel) {
+			if a.doc.ed != nil {
+				a.doc.ed.RequestFocus = false
+			}
+			if a.doc.dbView != nil {
+				a.doc.dbView.RequestFocus = false
+			}
 		}
-		if a.doc.dbView != nil {
-			a.doc.dbView.RequestFocus = false
-		}
-	}
+	})
 }
 
 func (a *App) navigationTitleBar(c *ui.Context) ui.TitleBar { return a.titleBar(c) }
 
-func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.currentDir()) }
+func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.creationDir()) }
 
 func (a *App) sidebarOnLeft() bool {
 	if a.floatingSidebarActive() {
@@ -241,7 +244,7 @@ func (a *App) navigationAction(id string) {
 	case "new-space":
 		a.newSpaceForm()
 	case "new":
-		a.newDoc("")
+		a.newDoc(a.creationDir())
 	case "new-sticky":
 		a.stickies.add()
 	case "templates":
@@ -273,6 +276,10 @@ func (a *App) navigationNewDoc(dir string) {
 	a.newDoc(dir)
 }
 func (a *App) navigationFocusDocument() {
+	if req := a.navigation.opening; req != nil {
+		req.focus = true
+		return
+	}
 	if a.doc != nil && a.doc.loadErr == nil && a.doc.ed != nil {
 		a.doc.ed.RequestFocus = true
 	}
@@ -660,6 +667,13 @@ func (a *App) documentSyncService(spaceID string) string {
 }
 
 func (a *App) syncReceiptsChanged() { a.docSync.next = time.Time{} }
+
+func (a *App) documentGitPlan(id string) string { return a.gitSync.gitPlanStatus(id) }
+
+func (a *App) openDocumentGitSettings(id string) {
+	a.gitSync.selected = id
+	a.openSettings(tabGit)
+}
 
 // trashBinDir is where deleted files keep their recovery copies.
 func (a *App) trashBinDir() string { return a.bin.Dir }

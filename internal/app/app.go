@@ -95,9 +95,10 @@ type spaceSession struct {
 	splitDeferred bool
 }
 
-type startupDocPrefetch struct {
+type documentPrefetch struct {
 	spaceID, rel, text string
 	err                error
+	loaded             *document
 }
 
 // App is FreeFolio's state.
@@ -427,8 +428,8 @@ type App struct {
 	// tour introduces the sidebar on the first run (tour.go).
 	tour tour
 	// launch is what waits for the window's first frame (launch.go).
-	launch          launch
-	startupPrefetch *startupDocPrefetch
+	launch   launch
+	prefetch *documentPrefetch
 
 	runAsync             func(func())
 	navDir               int
@@ -589,14 +590,14 @@ func New(cfg Config) (*App, error) {
 	}
 	a.recovery.prepare()
 	launchFiles := a.looseLaunchFiles(cfg.LaunchArgs, cfg.LaunchDir)
-	var prefetchCh chan startupDocPrefetch
+	var prefetchCh chan documentPrefetch
 	if sp := a.state.ActiveSpace(); len(launchFiles) == 0 && !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) && (sp.Split == nil || !sp.Split.Shown) {
 		lastRel := sp.LastOpen
 		spCopy := *sp
-		prefetchCh = make(chan startupDocPrefetch, 1)
+		prefetchCh = make(chan documentPrefetch, 1)
 		go func() {
 			text, readErr := readFile(&spCopy, lastRel)
-			prefetchCh <- startupDocPrefetch{spaceID: spCopy.ID, rel: lastRel, text: text, err: readErr}
+			prefetchCh <- documentPrefetch{spaceID: spCopy.ID, rel: lastRel, text: text, err: readErr}
 		}()
 	}
 	a.syncTree()
@@ -627,14 +628,14 @@ func New(cfg Config) (*App, error) {
 // at the space's home page. The first run opens its welcome page. prefetch,
 // when set, delivers the last document read in parallel with the rest of
 // the launch.
-func (a *App) resumeLaunchSpace(first bool, prefetch <-chan startupDocPrefetch) {
+func (a *App) resumeLaunchSpace(first bool, prefetch <-chan documentPrefetch) {
 	a.restoringStartup = true
 	if !a.recovery.blocked {
 		a.restoreSplits()
 	}
 	if prefetch != nil {
 		p := <-prefetch
-		a.startupPrefetch = &p
+		a.prefetch = &p
 	}
 	if sp := a.state.ActiveSpace(); !a.recovery.blocked && sp != nil && sp.LastOpen != "" && (first || !a.prefs.StartAtHome) {
 		at := sp.LastAt
@@ -644,7 +645,7 @@ func (a *App) resumeLaunchSpace(first bool, prefetch <-chan startupDocPrefetch) 
 	} else {
 		a.showSpaceHome()
 	}
-	a.startupPrefetch = nil
+	a.prefetch = nil
 	a.restoringStartup = false
 }
 
@@ -675,6 +676,7 @@ func (a *App) firstRun() error {
 // false, staying put, when a document cannot be saved. The space keeps
 // its last document and split for when the user goes back to them.
 func (a *App) showSpaceHome() bool {
+	a.navigation.cancelOpen()
 	if !a.leaveFileMode() || !a.leaveDocs(a.leavingCurrentDoc(), func() { a.showSpaceHome() }) {
 		return false
 	}
@@ -1352,13 +1354,14 @@ func (a *App) open(rel string) { a.openIn(a.state.ActiveSpace(), rel) }
 
 // openFavorite switches to the favorite's space and opens it there.
 func (a *App) openFavorite(f space.Favorite) {
-	if sp := a.state.Get(f.Space); sp != nil && a.canEnter(sp.Root) {
-		if a.files != nil && !a.leaveFileMode() {
+	sp := a.state.Get(f.Space)
+	a.prepareNavigation(sp, f.Path, func() {
+		if !a.canEnter(sp.Root) || !a.leaveFileMode() {
 			return
 		}
 		a.clearPicks("")
 		a.openAnywhere(sp.ID, f.Path)
-	}
+	})
 }
 
 // openIn shows the document at rel of the space sp, adding it to the
@@ -1384,6 +1387,7 @@ func (a *App) show(rel string) bool { return a.showIn(a.state.ActiveSpace(), rel
 // showIn shows the document at rel of the space sp: the active space, or
 // another space's document inside a split pane.
 func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
+	a.navigation.cancelOpen()
 	navChanged := false
 	defer func() {
 		if shown && !a.restoringStartup && a.files == nil && a.documentContext == 0 && a.doc != nil && a.doc.loadErr == nil && a.state.RememberOpen(sp.ID, rel) {
@@ -1436,10 +1440,12 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 	restoring := a.doc == nil && sp.LastOpen == rel
 	var text string
 	var err error
-	if p := a.startupPrefetch; p != nil && p.spaceID == sp.ID && p.rel == rel {
-		a.startupPrefetch = nil
+	p := a.prefetch
+	if p != nil && p.spaceID == sp.ID && p.rel == rel {
+		a.prefetch = nil
 		text, err = p.text, p.err
 	} else {
+		p = nil
 		text, err = readFile(sp, rel)
 	}
 	if err != nil {
@@ -1478,16 +1484,26 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 	}
 	prev := a.doc
 	if prev.rememberReading(a.prefs) {
-		a.savePrefs()
+		a.savePrefsAsync()
 	}
 	a.syncOpen() // the document left, if pinned, stays open
 	var cached *document
 	if restoring && active {
 		cached = a.session(sp.ID).doc
 	}
+	open := func(source bool) *document {
+		if p != nil && p.loaded != nil && p.loaded.source == source {
+			d := p.loaded
+			p.loaded = nil
+			d.space = sp
+			d.restoreReading(a.prefs)
+			return d
+		}
+		return a.openDocumentForView(sp, rel, text, source)
+	}
 	if resident := a.residentDocument(sp.ID, rel); resident != nil {
 		if !resident.dirty() && resident.diskText != text {
-			replacement := a.openDocumentForView(sp, rel, text, resident.source)
+			replacement := open(resident.source)
 			replacement.ed.Scroll = resident.ed.Scroll
 			if resident.isMDZ() && replacement.isMDZ() {
 				replacement.mdz.preserveFrom(resident.mdz)
@@ -1505,7 +1521,7 @@ func (a *App) showIn(sp *space.Space, rel string) (shown bool) {
 		a.doc = cached
 	} else {
 		preferSource := cached != nil && cached.rel == rel && cached.source
-		a.doc = a.openDocumentForView(sp, rel, text, preferSource)
+		a.doc = open(preferSource)
 	}
 	if a.doc.isDatabase() {
 		if (prev == nil || prev.space != sp || prev.rel != rel) && !sp.IsExternal() {
@@ -1611,6 +1627,22 @@ func (a *App) canGo(step int) bool {
 // goHistory goes back (-1) or forward (+1) in the history, switching space
 // where the document is in another.
 func (a *App) goHistory(step int) {
+	if !a.canGo(step) {
+		return
+	}
+	next := a.history[a.at+step]
+	if sp := a.state.Get(next.space); sp != nil {
+		a.prepareNavigation(sp, next.rel, func() {
+			if a.canGo(step) && a.history[a.at+step] == next {
+				a.followHistory(step)
+			}
+		})
+		return
+	}
+	a.followHistory(step)
+}
+
+func (a *App) followHistory(step int) {
 	if a.split != nil {
 		a.paneNavigation = true
 		defer func() { a.paneNavigation = false; a.syncSplit() }()
@@ -1632,7 +1664,9 @@ func (a *App) goHistory(step int) {
 			}
 			continue
 		}
-		a.switchSpaceOnly(p.space)
+		if sp != a.state.ActiveSpace() && !a.switchSpaceOnly(p.space) {
+			continue
+		}
 		if a.show(p.rel) {
 			a.navDir, a.navAt = step, time.Time{}
 			return
@@ -2004,6 +2038,7 @@ func (a *App) moved(sp *space.Space, from, to string) {
 // switchSpaceOnly makes the space with the ID active, without opening a
 // document.
 func (a *App) switchSpaceOnly(id string) bool {
+	a.navigation.cancelOpen()
 	if cur := a.state.ActiveSpace(); cur != nil && cur.ID == id {
 		return false
 	}
@@ -2014,6 +2049,9 @@ func (a *App) switchSpaceOnly(id string) bool {
 	a.finishSpaceEdit()
 	from := a.pagerShown(a.now)
 	if cur := a.state.ActiveSpace(); cur != nil {
+		if a.doc.rememberReading(a.prefs) {
+			a.savePrefsAsync()
+		}
 		a.session(cur.ID).doc = a.doc
 		a.session(cur.ID).splitShown = a.split != nil
 		// The strip shows the space being left as it slides away: keep

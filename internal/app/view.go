@@ -537,17 +537,17 @@ func (a *App) shortcuts(c *ui.Context) {
 	case a.pressed(c, "split-next"):
 		a.cyclePane()
 	case a.pressed(c, "new-doc"):
-		a.newDoc(a.currentDir())
+		a.newDoc(a.creationDir())
 	case a.pressed(c, "new-board"):
-		a.newWhiteboard(a.currentDir())
+		a.newWhiteboard(a.creationDir())
 	case a.pressed(c, "new-sticky"):
 		a.stickies.add()
 	case a.pressed(c, "sticky-shelf"):
 		a.stickies.show()
 	case a.pressed(c, "new-database"):
-		a.databases.newDatabase(a.currentDir())
+		a.databases.newDatabase(a.creationDir())
 	case a.pressed(c, "new-folder"):
-		a.newFolder(a.currentDir())
+		a.newFolder(a.creationDir())
 	case a.pressed(c, "daily"):
 		a.openDaily()
 	case a.pressed(c, "replace-all"):
@@ -631,7 +631,20 @@ func (a *App) readingShortcuts(c *ui.Context) {
 	}
 }
 
-// currentDir is the folder new documents go in: the open document's.
+// The selected folder belongs to the space, even when the list is hidden.
+// Only All folders has no target of its own.
+func (a *App) creationDir() string {
+	sp := a.state.ActiveSpace()
+	if sp == nil || sp.IsExternal() || sp.NoteListFolder == "." {
+		return ""
+	}
+	if sp.NoteListFolder != "" {
+		return sp.NoteListFolder
+	}
+	return a.currentDir()
+}
+
+// currentDir is the open document's folder, used for relative links and imports.
 func (a *App) currentDir() string {
 	if a.doc == nil || a.doc.space != a.state.ActiveSpace() {
 		return ""
@@ -1274,12 +1287,12 @@ func (a *App) emptyStateFor(c *ui.Context, activate func()) {
 					} else {
 						if chrome.PrimaryButton(c.Key("empty-new"), i18n.T("新建文档")).Tooltip(a.withKey(i18n.T("新建文档"), "new-doc")).Clicked() {
 							activate()
-							a.newDoc("")
+							a.newDoc(a.creationDir())
 						}
 						// A whiteboard is the other kind of page a space starts with.
 						if chrome.Button(c.Key("empty-board"), i18n.T("新建白板")).Tooltip(a.withKey(i18n.T("新建白板"), "new-board")).Clicked() {
 							activate()
-							a.newWhiteboard("")
+							a.newWhiteboard(a.creationDir())
 						}
 					}
 					if chrome.Button(c.Key("empty-palette"), i18n.T("命令栏")).Tooltip(a.withKey(i18n.T("命令栏"), "palette")).Clicked() {
@@ -1377,7 +1390,7 @@ func (a *App) recentDocuments(c *ui.Context, sp *space.Space, height float32, ac
 				})
 				if button.Clicked() {
 					activate()
-					a.openIn(sp, entry.rel)
+					a.prepareNavigation(sp, entry.rel, func() { a.openIn(sp, entry.rel) })
 				}
 			}
 			if len(recent) > limit {

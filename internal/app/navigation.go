@@ -70,6 +70,8 @@ type navigationHost interface {
 
 type navigationPanel struct {
 	host                                    navigationHost
+	opening                                 *navigationRequest
+	recentNotes                             [2]parsedNote
 	roomForThree, three, listMode, tagsMode bool
 	busy                                    bool
 	// loaded is set once a result for the space came in. Until then the list
@@ -146,6 +148,7 @@ func (p *navigationPanel) selectFolder(folder string) {
 	if sp == nil {
 		return
 	}
+	p.cancelOpen()
 	p.folder = folder
 	if sp.NoteListFolder != folder {
 		sp.NoteListFolder = folder

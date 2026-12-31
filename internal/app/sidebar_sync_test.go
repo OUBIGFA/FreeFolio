@@ -78,7 +78,8 @@ func TestSidebarSyncMenuShowsEnabledServices(t *testing.T) {
 	}
 }
 
-func TestSidebarSyncGitDiscoversChangesAndProtectsStaging(t *testing.T) {
+func newGitSyncTestRepository(t *testing.T) (*App, *ui.Tester, string, func(string, ...string) string) {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("Git is unavailable")
@@ -90,8 +91,8 @@ func TestSidebarSyncGitDiscoversChangesAndProtectsStaging(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(root(a)))
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	t.Cleanup(cancel)
 	run := func(dir string, args ...string) string {
 		t.Helper()
 		cmd := exec.CommandContext(ctx, git, args...)
@@ -122,6 +123,60 @@ func TestSidebarSyncGitDiscoversChangesAndProtectsStaging(t *testing.T) {
 	cfg := gs.gitSpaceConfig(a.state.Active)
 	cfg.Enabled, cfg.Mode = true, "push"
 	cfg.Binding = gitsync.Binding{Root: root(a), Remote: "origin", URL: address, Branch: "main"}
+	return a, tt, remote, run
+}
+
+func TestScheduledGitSyncRecoversAfterPushConfirmationFails(t *testing.T) {
+	a, tt, remote, run := newGitSyncTestRepository(t)
+	gs, id := &a.gitSync, a.state.Active
+	settle(tt)
+	cfg := gs.gitSpaceConfig(id)
+	cfg.Automatic, cfg.IntervalMinutes, cfg.RetryLimit = true, 120, 1
+	stale := *cfg
+	stale.IntervalMinutes = 1
+	gs.config.Spaces["missing"] = &stale
+	if !gs.saveGitSync() {
+		t.Fatal(gs.message)
+	}
+	sch := gs.schedules[id]
+	due := sch.Next
+	tt.Frame()
+	tt.Advance(119 * time.Minute)
+	stale.IntervalMinutes = 2
+	if gs.busy || !gs.saveGitSync() || gs.schedules[id].Next != due {
+		t.Fatal("another space displaced a pending sync")
+	}
+	if err := os.WriteFile(filepath.Join(root(a), "new.md"), []byte("scheduled edit"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FREEFOLIO_TEST_FAIL_UPLOAD_PACK", "1")
+	tt.Advance(due.Sub(a.now))
+	if !gs.busy {
+		t.Fatalf("missed interval: now=%v clock=%v due=%v schedule=%v", a.now, tt.Now(), due, sch.Next)
+	}
+	finishGitCreationWork(t, gs)
+	first := run(remote, "rev-parse", "main")
+	if !gs.failed || !strings.Contains(gs.message, "已推送，未能核对远端版本") || run(remote, "show", "main:new.md") != "scheduled edit" || !sch.Next.Equal(a.now.Add(time.Minute)) {
+		t.Fatal("expected an unverified push and a scheduled retry", gs.message, sch.Next, a.now)
+	}
+	a.docSync.show(a.doc)
+	settle(tt)
+	if !tt.HasText("尚未核实") || !strings.Contains(strings.Join(tt.Texts(), " "), "已推送，未能核对远端版本") {
+		t.Fatal(tt.Texts())
+	}
+	t.Setenv("FREEFOLIO_TEST_FAIL_UPLOAD_PACK", "")
+	tt.Advance(sch.Next.Sub(a.now))
+	finishGitCreationWork(t, gs)
+	settle(tt)
+	if gs.failed || run(remote, "rev-parse", "main") != first || !tt.HasText("当前版本已获远端确认") || strings.Contains(strings.Join(tt.Texts(), " "), "未能核对") || !sch.Next.Equal(due.Add(120*time.Minute)) {
+		t.Fatal("retry did not confirm the same commit and restore the plan", gs.message, tt.Texts(), sch.Next)
+	}
+}
+
+func TestSidebarSyncGitDiscoversChangesAndProtectsStaging(t *testing.T) {
+	a, tt, remote, run := newGitSyncTestRepository(t)
+	gs := &a.gitSync
+	cfg := gs.gitSpaceConfig(a.state.Active)
 	if !gs.saveGitSync() {
 		t.Fatal(gs.message)
 	}
@@ -190,6 +245,10 @@ func TestSidebarSyncGitTransport(t *testing.T) {
 	}
 	operation := "receive-pack"
 	if strings.HasPrefix(command, "git-upload-pack") {
+		if os.Getenv("FREEFOLIO_TEST_FAIL_UPLOAD_PACK") == "1" {
+			os.Stderr.WriteString("fatal: The requested URL returned error: 503\n")
+			os.Exit(1)
+		}
 		operation = "upload-pack"
 	}
 	cmd := exec.Command("git", operation, remote)

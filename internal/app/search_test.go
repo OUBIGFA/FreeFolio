@@ -315,6 +315,9 @@ func TestAsyncPaletteRefreshAndHistoryMicroGlide(t *testing.T) {
 	a.open("Welcome.md")
 	tt.Frame()
 	a.goHistory(-1)
+	for a.navigation.opening != nil {
+		awaitTreeUpdate(t, updates)()
+	}
 	tt.Frame()
 	if a.navDir != -1 {
 		t.Fatalf("expected back navigation micro-glide dir=-1, got %d", a.navDir)

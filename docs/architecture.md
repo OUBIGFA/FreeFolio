@@ -56,6 +56,21 @@ waits at most `startupSearchWait` (150 ms); past it the window shows the list
 loading and the deferred refresh takes the same read (`searchState.pending`).
 `lifecycle.log` records such a read.
 
+## Document navigation
+
+`internal/app/navigation_open.go` follows [MyGo's asynchronous data model](https://github.com/egoist/mygo/blob/edb201df44988dafcfac445b162a16f5b4fd3902/docs/ui/data.md).
+The worker reads the target through the vault and prepares the editor. The
+window applies only the current request, using the existing save, history and
+split checks. A matching file event during loading triggers a fresh read.
+Reading positions and navigation settings use the existing ordered background
+writes. Explicit saves and shutdown wait for these writes.
+
+The window keeps up to two immutable Markdown parses for files of at most
+1 MiB each. Reuse requires an exact match of space, path and freshly read
+contents. Every editor gets its own copy. The cache holds no editor, undo
+stack or bitmap. `BenchmarkNavigateLargeNote` measures window-thread work
+and time until the editor is ready, excluding rendering.
+
 ## Interface text
 
 `i18n.T` takes the Chinese message. Its English lives in one catalog per

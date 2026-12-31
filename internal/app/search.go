@@ -72,10 +72,16 @@ func (s *searchState) locateResult(a *App, p place) {
 	}
 	a.clearPicks("")
 	// An explicit locate may open database record folders too.
+	changed := false
 	for dir := path.Dir(p.rel); dir != "." && dir != "/"; dir = path.Dir(dir) {
-		a.doc.space.SetExpanded(dir, true)
+		if !a.doc.space.IsExpanded(dir) {
+			a.doc.space.SetExpanded(dir, true)
+			changed = true
+		}
 	}
-	a.saveState()
+	if changed {
+		a.saveNavigationState()
+	}
 	s.reveal = p
 	// The note list, where it shows, scrolls to the note too.
 	a.navigation.locate(p.rel)

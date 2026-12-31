@@ -699,14 +699,12 @@ func (a *App) pickPreview(c *ui.Context, rel string) {
 	sp := a.preview.shown.space
 	a.preview.refocus = false
 	a.closePreview(c.Now())
-	if sp == a.state.ActiveSpace() {
-		a.open(rel)
-	} else {
+	a.prepareNavigation(sp, rel, func() {
 		a.openIn(sp, rel)
-	}
-	if a.doc != nil {
-		a.doc.ed.RequestFocus = true
-	}
+		if a.isShown(sp, rel) {
+			a.doc.ed.RequestFocus = true
+		}
+	})
 }
 
 // docPreview is a document's card: its thumbnail on the paper, its name

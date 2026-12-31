@@ -27,6 +27,27 @@ func TestGitTransportFailuresKeepScheduledRetry(t *testing.T) {
 	}
 }
 
+func TestGitScheduleSeparatesRetryPauseAndNextPlan(t *testing.T) {
+	for _, tc := range []struct {
+		err     error
+		blocked bool
+		want    gitsync.ScheduleResult
+	}{
+		{nil, false, gitsync.SyncSucceeded},
+		{errors.New("Git push: RPC failed; The requested URL returned error: 403"), false, gitsync.WaitForNextPlan},
+		{context.Canceled, false, gitsync.WaitForNextPlan},
+		{errors.New("Git fetch: early EOF"), false, gitsync.RetrySync},
+		{&agent.APIError{Status: 503}, false, gitsync.RetrySync},
+		{&agent.APIError{Status: 429, Code: "insufficient_quota"}, false, gitsync.WaitForNextPlan},
+		{gitsync.ErrConflict, false, gitsync.PauseSync},
+		{errors.New("staged file network.md"), true, gitsync.PauseSync},
+	} {
+		if got := gitScheduleResult(tc.err, tc.blocked); got != tc.want {
+			t.Fatalf("%v: got %v, want %v", tc.err, got, tc.want)
+		}
+	}
+}
+
 func TestGitSaveSyncSwitchControlsDelay(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.gitSync.initGitSync()

@@ -137,88 +137,119 @@ func (c SpaceConfig) next(now time.Time) time.Time {
 	return now.Add(time.Duration(c.IntervalMinutes) * time.Minute)
 }
 
-// Schedule consumes startup only once and discards pending jobs on configuration
-// changes. The UI supplies its clock; no background timers or missed-job replay.
+// Schedule keeps periodic, save and retry deadlines independently.
 type Schedule struct {
-	planNext       time.Time
-	Next           time.Time
-	config         SpaceConfig
-	day            string
-	count, retries int
-	paused         bool
+	Next, planNext, saveNext, extraNext time.Time
+	config                              SpaceConfig
+	day                                 string
+	count, retries                      int
+	paused                              bool
 }
 
 func (s *Schedule) Configure(c *SpaceConfig, now time.Time, startup bool) {
-	s.config = *c
-	s.Next = time.Time{}
-	s.retries = 0
-	s.paused = false
+	*s = Schedule{config: *c, day: s.day, count: s.count}
 	if c.Enabled && c.Automatic {
-		s.Next = c.next(now)
-		s.planNext = s.Next
+		s.planNext = c.next(now)
 		if startup && c.OnStart {
-			s.Next = now.Add(2 * time.Second)
+			s.extraNext = now.Add(2 * time.Second)
+		}
+		s.selectNext(now)
+	}
+}
+
+func (s *Schedule) selectNext(now time.Time) {
+	s.Next = s.planNext
+	if s.config.DailyLimit > 0 && s.day == now.Format(time.DateOnly) && s.count >= s.config.DailyLimit {
+		s.extraNext, s.saveNext = time.Time{}, time.Time{}
+		s.retries = 0
+		if s.config.Plan == "daily" && s.planNext.Format(time.DateOnly) == s.day {
+			s.planNext = s.planNext.AddDate(0, 0, 1)
+			s.Next = s.planNext
+		}
+		return
+	}
+	for _, due := range []time.Time{s.saveNext, s.extraNext} {
+		if !due.IsZero() && due.Before(s.Next) {
+			s.Next = due
 		}
 	}
 }
+
 func (s *Schedule) Saved(now time.Time) {
 	if s.config.Enabled && s.config.Automatic && s.config.OnSave && !s.paused {
-		n := now.Add(time.Duration(s.config.SaveDelaySeconds) * time.Second)
-		s.Next = s.planNext
-		if s.Next.IsZero() || n.Before(s.Next) {
-			s.Next = n
-		}
+		s.saveNext = now.Add(time.Duration(s.config.SaveDelaySeconds) * time.Second)
+		s.selectNext(now)
 	}
 }
-func (s *Schedule) Ready(now time.Time) bool {
-	if s.day != now.Format("2006-01-02") {
-		s.day = now.Format("2006-01-02")
-		s.count = 0
+
+func (s *Schedule) Started(now time.Time) {
+	if !now.Before(s.planNext) {
+		s.retries = 0
 	}
-	return !s.paused && s.config.Enabled && s.config.Automatic && !s.Next.IsZero() && !now.Before(s.Next) && (s.config.DailyLimit == 0 || s.count < s.config.DailyLimit)
+	s.extraNext, s.saveNext = time.Time{}, time.Time{}
+}
+
+func (s *Schedule) Ready(now time.Time) bool {
+	next, ok := s.NextDue(now)
+	return ok && !now.Before(next)
 }
 
 // NextDue returns the earliest future time this schedule may become ready.
 func (s *Schedule) NextDue(now time.Time) (time.Time, bool) {
-	if s.day != now.Format("2006-01-02") {
-		s.day = now.Format("2006-01-02")
-		s.count = 0
-	}
 	if s.paused || !s.config.Enabled || !s.config.Automatic || s.Next.IsZero() {
 		return time.Time{}, false
 	}
-	if s.config.DailyLimit > 0 && s.count >= s.config.DailyLimit {
-		return time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location()), true
+	if s.config.DailyLimit > 0 && s.day == now.Format(time.DateOnly) && s.count >= s.config.DailyLimit {
+		midnight := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
+		if s.Next.Before(midnight) {
+			return midnight, true
+		}
 	}
 	return s.Next, true
 }
-func (s *Schedule) Finished(now time.Time, success, retryable bool) {
-	if s.day != now.Format("2006-01-02") {
-		s.day = now.Format("2006-01-02")
+
+type ScheduleResult int
+
+const (
+	SyncSucceeded ScheduleResult = iota
+	RetrySync
+	WaitForNextPlan
+	PauseSync
+)
+
+func (s *Schedule) Finished(now time.Time, result ScheduleResult) {
+	if s.day != now.Format(time.DateOnly) {
+		s.day = now.Format(time.DateOnly)
 		s.count = 0
 	}
 	s.count++
-	s.Next = s.config.next(now)
-	s.planNext = s.Next
-	if success {
-		s.retries = 0
-		return
+	s.extraNext = time.Time{}
+	if !s.planNext.After(now) {
+		s.planNext = s.config.next(now)
 	}
-	if !retryable {
+	if result == PauseSync {
 		s.paused = true
 		s.Next = time.Time{}
 		return
 	}
-	if s.retries < s.config.RetryLimit {
+	if result == RetrySync && s.retries < s.config.RetryLimit {
 		s.retries++
-		s.Next = now.Add(time.Duration(s.retries) * time.Minute)
+		s.extraNext = now.Add(time.Duration(s.retries) * time.Minute)
+	} else {
+		s.retries = 0
 	}
+	s.selectNext(now)
 }
+
+func (s *Schedule) Paused() bool { return s.paused }
 
 // Resume only future jobs after a user repairs the reason for a pause.
 func (s *Schedule) Resume(now time.Time) {
 	if s.paused {
 		s.Configure(&s.config, now, false)
+	} else if s.retries > 0 {
+		s.extraNext, s.retries = time.Time{}, 0
+		s.selectNext(now)
 	}
 }
 

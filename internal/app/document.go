@@ -192,7 +192,7 @@ func openDocument(sp *space.Space, rel, text string, preferSource bool) *documen
 	if vault.IsSource(rel) {
 		return openSourceDocument(sp, rel, text)
 	}
-	d := &document{space: sp, rel: rel, historyOff: sp.IsExternal() && sp.Root == "", diskText: text, source: preferSource}
+	d := newTextDocument(sp, rel, text, preferSource)
 	var doc *model.Document
 	if vault.IsWhiteboard(rel) {
 		doc = model.New()
@@ -208,10 +208,18 @@ func openDocument(sp *space.Space, rel, text string, preferSource bool) *documen
 	} else {
 		doc = editor.ImportMarkdown(text)
 	}
+	return d.initTextEditor(doc)
+}
+
+func newTextDocument(sp *space.Space, rel, text string, source bool) *document {
+	return &document{space: sp, rel: rel, historyOff: sp.IsExternal() && sp.Root == "", diskText: text, source: source}
+}
+
+func (d *document) initTextEditor(doc *model.Document) *document {
 	d.ed = editor.FromOwnedDocument(doc)
 	d.initLazyBaseline()
-	if preferSource {
-		d.initSourceBuffer(text, false)
+	if d.source {
+		d.initSourceBuffer(d.diskText, false)
 		d.sourceApplied = d.preview
 	}
 	return d

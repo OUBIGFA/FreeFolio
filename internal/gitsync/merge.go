@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -376,7 +375,7 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 		if missing {
 			continue
 		}
-		hashPaths.WriteString(strconv.Quote(path) + "\n")
+		writeHashPath(&hashPaths, path)
 		tracked = append(tracked, path)
 		backup := filepath.Join(p.Backup, filepath.FromSlash(path))
 		if e = os.MkdirAll(filepath.Dir(backup), 0700); e != nil {

@@ -22,6 +22,8 @@ type documentSyncHost interface {
 	activeDocument() *document
 	backgroundResult(func() func())
 	documentSyncService(spaceID string) string
+	documentGitPlan(id string) string
+	openDocumentGitSettings(id string)
 	openSettings(string)
 	sidebarSyncMenu(*ui.Menu)
 }
@@ -29,6 +31,7 @@ type documentSyncPanel struct {
 	host       documentSyncHost
 	open, busy bool
 	popup      appFloatingState
+	results    ui.ScrollState
 	forDoc     *document
 	forRel     string
 	rows       []syncStatusRow
@@ -38,6 +41,7 @@ type documentSyncPanel struct {
 type syncStatusRow struct {
 	service, state, hash string
 	checked              time.Time
+	problem              string
 }
 
 func receiptState(expected, confirmed string, conflict, skipped bool, runError string) string {
@@ -92,7 +96,7 @@ func (s *documentSyncPanel) refresh(d *document) {
 					problems = append(problems, e)
 					state = i18n.T("尚未核实")
 				}
-				rows = append(rows, syncStatusRow{cloudProviderName(provider), state, r.Files[rel], r.Checked})
+				rows = append(rows, syncStatusRow{service: cloudProviderName(provider), state: state, hash: r.Files[rel], checked: r.Checked})
 			}
 		}
 		git, err := gitsync.LoadConfig(cfg.ConfigDir)
@@ -100,17 +104,20 @@ func (s *documentSyncPanel) refresh(d *document) {
 			problems = append(problems, err)
 		} else if c := git.Spaces[sp.ID]; c != nil && c.Enabled {
 			r, e := gitsync.ReadReceipt(filepath.Join(cfg.ConfigDir, "git-sync-state"), sp.Root, c.Binding)
-			state := receiptState(hash, r.Files[rel], false, false, r.Error)
+			state := receiptState(hash, r.Files[rel], slices.Contains(r.Conflicts, rel), false, "")
+			problem := r.Error
 			if excluded, e := gitsync.ManagedExcluded(sp.Root, rel); e != nil {
 				problems = append(problems, e)
 			} else if excluded {
 				state = i18n.T("已排除同步")
+				problem = ""
 			}
 			if e != nil && !errors.Is(e, os.ErrNotExist) {
 				problems = append(problems, e)
 				state = i18n.T("尚未核实")
+				problem = ""
 			}
-			rows = append(rows, syncStatusRow{"GitHub", state, r.Files[rel], r.Checked})
+			rows = append(rows, syncStatusRow{service: "GitHub", state: state, hash: r.Files[rel], checked: r.Checked, problem: problem})
 		}
 		return func() {
 			s.busy = false
@@ -201,8 +208,9 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 	t := c.Theme()
 	w, h := c.Size()
 	styledFloatingModal(c, "document-sync-status", &s.open, &s.popup, func(drag func(string, func()), pin func(string)) {
-		ui.Column(c.Key("document-sync-body")).Width(min(464, max(240, w-88))).MaxHeight(max(220, h-88)).Gap(16).Children(func() {
-			ui.Row(c.Key("document-sync-head")).AlignItems(ui.Center).Gap(12).Children(func() {
+		width := min(740, max(240, w-64))
+		ui.Column(c.Key("document-sync-body")).Width(width).MaxHeight(max(220, h-64)).Gap(12).Children(func() {
+			ui.Row(c.Key("document-sync-head")).Shrink(0).AlignItems(ui.Center).Gap(12).Children(func() {
 				drag("document-sync-drag", func() {
 					ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
 						ui.Icon(c, iconDocSync).FontSize(17).TextColor(t.TextMuted)
@@ -244,61 +252,76 @@ func (s *documentSyncPanel) view(c *ui.Context) {
 			if s.forDoc != d || s.forRel != d.rel {
 				rows, problem = nil, ""
 			}
-			ui.Column(c.Key("document-sync-services")).Background(t.Surface).Radius(12).Clip().Children(func() {
-				switch {
-				case s.busy && rows == nil:
-					ui.Row(c.Key("document-sync-loading")).Padding(16, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Spinner(c).TextColor(t.Accent)
-						ui.Text(c, i18n.T("正在核实同步状态")).FontSize(13).TextColor(t.TextMuted)
-					})
-				case len(rows) > 0:
-					for i, row := range rows {
-						if i > 0 {
-							ui.Box(c).PaddingX(16).Children(func() { settingsSeparator(c) })
+			ui.Scroll(c.Key("document-sync-results")).MaxHeight(max(88, h-254)).MinHeight(0).
+				TrackScroll(&s.results).MarginEnd(-scrollbarGutter).Padding(0, scrollbarGutter, 4, 0).Gap(12).Children(func() {
+				ui.Column(c.Key("document-sync-services")).Shrink(0).Background(t.Surface).Radius(12).Clip().Children(func() {
+					switch {
+					case s.busy && rows == nil:
+						ui.Row(c.Key("document-sync-loading")).Padding(16, 16).Gap(12).AlignItems(ui.Center).Children(func() {
+							ui.Spinner(c).TextColor(t.Accent)
+							ui.Text(c, i18n.T("正在核实同步状态")).FontSize(13).TextColor(t.TextMuted)
+						})
+					case len(rows) > 0:
+						for i, row := range rows {
+							if i > 0 {
+								ui.Box(c).PaddingX(16).Children(func() { settingsSeparator(c) })
+							}
+							state := row.state
+							if row.service == active && state != i18n.T("已排除同步") {
+								state = i18n.T("正在同步")
+							} else if state == i18n.T("当前版本已获远端确认") && (d.dirty() || row.hash != "" && row.hash != hash) {
+								state = i18n.T("等待同步")
+							}
+							ui.Row(c.Key("service-"+row.service)).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
+								ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
+									ui.Icon(c, syncServiceIcon(row.service)).FontSize(16).TextColor(t.TextMuted)
+								})
+								ui.Column(c).Grow(1).MinWidth(0).MinHeight(42).Justify(ui.Center).Gap(4).Children(func() {
+									ui.Text(c, row.service).FontSize(14).FontWeight(500).SingleLine()
+									ui.Row(c).Wrap().Gap(12).Children(func() {
+										if !row.checked.IsZero() {
+											ui.Text(c, row.checked.Local().Format(time.DateTime)).FontSize(12).TextColor(t.TextMuted).SingleLine()
+										}
+										if row.service == "GitHub" && state != i18n.T("已排除同步") && state != i18n.T("正在同步") {
+											if plan := s.host.documentGitPlan(d.space.ID); plan != "" {
+												ui.Text(c, plan).FontSize(12).TextColor(t.TextMuted)
+											}
+										}
+									})
+								})
+								syncStatusBadge(c, state, syncStatusColor(t, state))
+							})
 						}
-						state := row.state
-						if row.service == active && state != i18n.T("已排除同步") {
-							state = i18n.T("正在同步")
-						} else if state == i18n.T("当前版本已获远端确认") && (d.dirty() || row.hash != "" && row.hash != hash) {
-							state = i18n.T("等待同步")
-						}
-						ui.Row(c.Key("service-"+row.service)).Padding(12, 16).Gap(12).AlignItems(ui.Center).Children(func() {
+					default:
+						ui.Row(c.Key("document-sync-empty")).Padding(16, 16).Gap(12).AlignItems(ui.Center).Children(func() {
 							ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-								ui.Icon(c, syncServiceIcon(row.service)).FontSize(16).TextColor(t.TextMuted)
+								ui.Icon(c, iconInfo).FontSize(16).TextColor(t.TextMuted)
 							})
-							ui.Column(c).Grow(1).MinWidth(0).MinHeight(42).Justify(ui.Center).Gap(4).Children(func() {
-								ui.Text(c, row.service).FontSize(14).FontWeight(500).SingleLine()
-								if !row.checked.IsZero() {
-									ui.Text(c, row.checked.Local().Format("2006-01-02 15:04:05")).FontSize(12).TextColor(t.TextMuted).SingleLine()
-								}
-							})
-							syncStatusBadge(c, state, syncStatusColor(t, state))
+							ui.Text(c, i18n.T("此空间未启用同步")).FontSize(13).TextColor(t.TextMuted)
 						})
 					}
-				default:
-					ui.Row(c.Key("document-sync-empty")).Padding(16, 16).Gap(12).AlignItems(ui.Center).Children(func() {
-						ui.Box(c).Size(24, 24).Shrink(0).Center().Children(func() {
-							ui.Icon(c, iconInfo).FontSize(16).TextColor(t.TextMuted)
-						})
-						ui.Text(c, i18n.T("此空间未启用同步")).FontSize(13).TextColor(t.TextMuted)
-					})
+				})
+				for _, row := range rows {
+					if row.problem != "" && row.service != active {
+						modalBanner(c, "document-sync-problem-"+row.service, row.service+" · "+row.problem, "danger", nil)
+					}
+				}
+				if problem != "" {
+					modalBanner(c, "document-sync-error", problem, "danger", nil)
 				}
 			})
-			if problem != "" {
-				modalBanner(c, "document-sync-error", problem, "danger", nil)
-			}
 			ui.Row(c.Key("document-sync-note")).Gap(8).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, iconInfo).FontSize(14).TextColor(t.TextMuted).Shrink(0)
 				ui.Text(c, i18n.T("远端确认不代表另一台设备已下载")).FontSize(12).TextColor(t.TextMuted).LineHeight(1.4).Grow(1).MinWidth(0)
 			})
-			ui.Row(c.Key("document-sync-actions")).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Row(c.Key("document-sync-actions")).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
 				if chrome.Button(c.Key("document-sync-cloud"), i18n.T("云端同步")).Clicked() {
 					s.open = false
 					s.host.openSettings(tabCloud)
 				}
 				if chrome.Button(c.Key("document-sync-git"), i18n.T("GitHub 同步")).Clicked() {
 					s.open = false
-					s.host.openSettings(tabGit)
+					s.host.openDocumentGitSettings(d.space.ID)
 				}
 				ui.Spacer(c)
 				label := i18n.T("立即同步")

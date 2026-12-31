@@ -835,11 +835,15 @@ func tagChip(c *ui.Context, text string, remove func()) ui.Element {
 		x := ui.ButtonBase(c.Key("remove")).Absolute().Top(-4).Right(-4).Size(12, 12).Center().Radius(6).
 			Label(label).Tooltip(label).KeepFocus().Cursor(ui.CursorPointer)
 		if chip.Hovered() || x.Hovered() || chip.FocusWithin() {
-			ink := t.TextMuted
+			fill := t.TextMuted
 			if x.Hovered() {
-				ink = t.Text
+				fill = t.Text
 			}
-			x.Children(func() { ui.Icon(c, iconClose).FontSize(12).TextColor(ink) })
+			x.Draw(func(p *ui.Painter, r ui.Rect) {
+				m := r.Center()
+				p.Fill(ui.Rect{X: m.X - 5, Y: m.Y - 5, W: 10, H: 10}, fill, 5)
+				p.Fill(ui.Rect{X: m.X - 3, Y: m.Y - 0.75, W: 6, H: 1.5}, t.Surface, 0.75)
+			})
 		} else {
 			x.PassThrough() // Keep keyboard access without an invisible pointer target.
 		}

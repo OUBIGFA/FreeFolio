@@ -2,11 +2,92 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
+
+func TestCreateInSelectedFolder(t *testing.T) {
+	for _, entry := range []string{"wide-note", "narrow-board", "quick-create", "shortcut", "home", "rail"} {
+		t.Run(entry, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			const dir = "Work/Project"
+			if err := writeNative(root(a), dir+"/Existing.md", "existing"); err != nil {
+				t.Fatal(err)
+			}
+			a.refreshTree()
+			a.open("Journal/Ideas.md")
+			a.jumpFolder(a.state.ActiveSpace(), dir, false)
+			if entry == "wide-note" {
+				a.prefs.SidebarWidth = 320
+			}
+			if entry == "home" {
+				a.showSpaceHome()
+			}
+			settle(tt)
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			switch entry {
+			case "wide-note":
+				click("新建文档")
+			case "narrow-board":
+				click("新建")
+				click("新建白板")
+			case "quick-create":
+				click("快速新建")
+				a.newModal.query = "New Plan"
+				tt.Frame()
+				click("新建白板「New Plan」")
+			case "shortcut":
+				tt.Key(ui.Cmd, ui.KeyN)
+			case "home":
+				click("新建白板")
+			case "rail":
+				a.navigationAction("new")
+			}
+			board := entry == "narrow-board" || entry == "home" || entry == "quick-create"
+			if a.doc == nil || parentDir(a.doc.rel) != dir || vault.IsWhiteboard(a.doc.rel) != board {
+				t.Fatalf("wrong destination or document type: %q", a.navigationCurrent())
+			}
+			if _, err := vault.Read(root(a), a.doc.rel); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(filepath.Join(root(a), filepath.Base(a.doc.rel))); !os.IsNotExist(err) {
+				t.Fatalf("unexpected root copy: %v", err)
+			}
+		})
+	}
+}
+
+func TestCreationDirScope(t *testing.T) {
+	a, _ := newTestApp(t)
+	a.open("Journal/Ideas.md")
+	for folder, want := range map[string]string{".": "", "": "Journal", "Other/Notes": "Other/Notes"} {
+		a.navigation.selectFolder(folder)
+		if got := a.creationDir(); got != want || a.currentDir() != "Journal" {
+			t.Fatalf("selection %q gave %q, want %q, document folder %q", folder, got, want, a.currentDir())
+		}
+	}
+	other := a.state.Add("Other", t.TempDir())
+	other.NoteListFolder = "Different"
+	a.switchSpace(other.ID)
+	if got := a.creationDir(); got != "Different" {
+		t.Fatalf("used previous space's selection before first frame: %q", got)
+	}
+	a.navigation.selectFolder("")
+	if got := a.creationDir(); got != "" {
+		t.Fatalf("all folders without a document: %q", got)
+	}
+}
 
 // The list selection must survive a restart even when the open document is
 // elsewhere, or no document has been opened in the selected folder.

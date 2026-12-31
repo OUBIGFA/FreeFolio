@@ -740,7 +740,7 @@ func (a *App) barFileArea(c *ui.Context, activeSpace *space.Space, items []barFi
 		if item.favorite {
 			a.openFavorite(space.Favorite{Space: item.space.ID, Path: item.rel})
 		} else {
-			a.open(item.rel)
+			a.prepareNavigation(item.space, item.rel, func() { a.open(item.rel) })
 		}
 	}
 	box.Children(func() {

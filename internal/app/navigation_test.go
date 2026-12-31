@@ -855,12 +855,23 @@ func TestRapidNoteListSwitchingDoesNotRescanOrBlock(t *testing.T) {
 	if ixBefore == nil {
 		t.Fatal("expected initial search index")
 	}
+	updates := make(chan func(), 24)
+	a.runAsync = func(fn func()) { updates <- fn }
 	for i := range 24 {
 		rel := fmt.Sprintf("Switch%d.md", i%6)
 		a.navigationOpen(rel)
 		if a.search.busy {
 			t.Fatalf("step %d: note switch unexpectedly triggered search rescan", i)
 		}
+	}
+	for a.navigation.opening != nil {
+		awaitTreeUpdate(t, updates)()
+		if a.search.busy {
+			t.Fatal("completing a note switch triggered a search rescan")
+		}
+	}
+	if a.doc == nil || a.doc.rel != "Switch5.md" {
+		t.Fatal("rapid switches did not display the last requested note")
 	}
 	if a.search.index != ixBefore {
 		t.Fatal("rapid note switches replaced search index")

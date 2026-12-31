@@ -29,6 +29,8 @@ type gitSyncHost interface {
 	clock() time.Time
 	cloudBusy() bool
 	syncReceiptsChanged()
+	autosaveEnabled() bool
+	flushDocs([]*document) bool
 	flushForTask() bool
 	openSettings(tab string)
 	preferences() *prefs.Prefs
@@ -206,8 +208,14 @@ func (gs *gitUIState) saveGitSync() bool {
 		return false
 	}
 	for id, c := range s.config.Spaces {
+		sch := s.schedules[id]
+		if sch != nil && s.saved[id] == *c {
+			continue
+		}
 		s.saved[id] = *c
-		sch := &gitsync.Schedule{}
+		if sch == nil {
+			sch = &gitsync.Schedule{}
+		}
 		sch.Configure(c, gs.host.clock(), false)
 		s.schedules[id] = sch
 	}
@@ -271,28 +279,39 @@ func (gs *gitUIState) gitTick(c *ui.Context) {
 	if !s.loaded || s.broken {
 		return
 	}
-	ids := make([]string, 0, len(s.schedules))
-	for id := range s.schedules {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
 	now := c.Now()
+	var first string
 	var due time.Time
-	for _, id := range ids {
-		sch := s.schedules[id]
-		if sch.Ready(now) {
-			gs.runGit(id, "sync", true)
-			c.After(50 * time.Millisecond)
-			return
+	for id, sch := range s.schedules {
+		next, ok := sch.NextDue(now)
+		if !ok || gs.host.spaces().Get(id) == nil {
+			continue
 		}
-		if next, ok := sch.NextDue(now); ok && (due.IsZero() || next.Before(due)) {
-			due = next
+		if due.IsZero() || next.Before(due) || next.Equal(due) && id < first {
+			due, first = next, id
 		}
+	}
+	if first != "" && !now.Before(due) {
+		gs.runGit(first, "sync", true)
+		c.After(50 * time.Millisecond)
+		return
 	}
 	if !due.IsZero() {
 		c.After(min(time.Minute, max(time.Second, due.Sub(now))))
 	}
 }
+func (gs *gitUIState) gitPlanStatus(id string) string {
+	if sch := gs.schedules[id]; sch != nil {
+		if sch.Paused() {
+			return i18n.T("自动同步已暂停，处理后请手动同步一次")
+		}
+		if next, ok := sch.NextDue(gs.host.clock()); ok {
+			return fmt.Sprintf(i18n.T("下次同步：%s"), next.Format(time.DateTime))
+		}
+	}
+	return ""
+}
+
 func (gs *gitUIState) gitSaved(d *document) {
 	if !d.justSaved {
 		return
@@ -561,7 +580,27 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 		}
 		return
 	}
-	if action != "diff" && action != "generate" && !gs.host.flushForTask() {
+	if automatic {
+		if gs.host.autosaveEnabled() {
+			var docs []*document
+			for _, d := range gs.host.residentDocuments() {
+				if d.space.ID == id {
+					docs = append(docs, d)
+				}
+			}
+			if !gs.host.flushDocs(docs) {
+				s.messageSpace = id
+				gs.gitError(errors.New(i18n.T("本地保存失败，请处理后再同步")))
+				if sch := s.schedules[id]; sch != nil {
+					sch.Finished(gs.host.clock(), gitsync.PauseSync)
+				}
+				return
+			}
+		}
+		if sch := s.schedules[id]; sch != nil {
+			sch.Started(gs.host.clock())
+		}
+	} else if action != "diff" && action != "generate" && !gs.host.flushForTask() {
 		return
 	}
 	var provider agent.Provider
@@ -601,12 +640,13 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 		s.syncSpace = id
 	}
 	gs.gitWork("正在处理 Git 仓库", func(ctx context.Context) func() {
+		stage := i18n.T("检查仓库失败")
 		g, e := gs.gitEngine(ctx, id, root)
 		var repo gitsync.Repository
 		message, preview := "", ""
 		var review *gitConflictFile
 		var archive string
-		var pushed, committed bool
+		var pushed, committed, blocked bool
 		fallback := ""
 		if e == nil {
 			repo, e = g.Inspect(ctx, root)
@@ -615,12 +655,14 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 		resumePush := false
 		if e == nil && (action == "sync" || action == "commit" || action == "pull" || action == "push") {
 			e = repo.ExternalMergeError()
+			blocked = e != nil
 			if p := repo.Pending; p != nil {
 				if action == "sync" && !automatic && p.Remaining() == 0 && !p.Stale(repo.Head) {
 					resumePush = cfg.Mode != "pull"
 					action = "finish"
 				} else {
 					e = p.PendingError(repo.Head)
+					blocked = true
 				}
 			}
 		}
@@ -631,6 +673,7 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 			paths = nil
 			for _, change := range repo.Changes {
 				if change.Staged && !change.ExcludedRemoval {
+					blocked = true
 					e = errors.New(i18n.T("仓库有已暂存的改动，自动同步已暂停"))
 					if quick {
 						e = errors.New(i18n.T("仓库有已暂存的改动，请先处理后再同步"))
@@ -691,9 +734,11 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					conflictPath = ""
 				}
 			case "finish":
+				stage = i18n.T("应用合并结果失败")
 				resumePush = resumePush || repo.Pending != nil && repo.Pending.PushAfter
 				e = g.FinishMerge(ctx, root, cfg.Binding)
 				if e == nil && resumePush {
+					stage = i18n.T("推送失败")
 					e = g.Push(ctx, root, cfg.Binding)
 					pushed = e == nil
 					if e != nil {
@@ -701,6 +746,7 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					}
 				}
 			case "restart-merge":
+				stage = i18n.T("拉取失败")
 				archive, e = g.ArchiveMerge(ctx, root, cfg.Binding, viewedHead)
 				if e == nil {
 					var p *gitsync.Merge
@@ -720,6 +766,7 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 						case "template":
 							message = gitsync.Template(cfg, started, len(paths))
 						case "ai":
+							stage = i18n.T("生成提交说明失败")
 							e = providerErr
 							if e == nil {
 								preview, e = g.Diff(ctx, root, paths)
@@ -737,11 +784,13 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 						}
 					}
 					if e == nil {
+						stage = i18n.T("本地提交失败")
 						e = g.Commit(ctx, root, cfg.Binding, paths, message, repo.Fingerprint)
 						committed = e == nil
 					}
 				}
 				if e == nil && (action == "pull" || action == "sync" && cfg.Mode != "push") {
+					stage = i18n.T("拉取失败")
 					var merge *gitsync.Merge
 					if action == "sync" && cfg.Mode == "both" {
 						merge, e = g.PullForSync(ctx, root, cfg.Binding)
@@ -753,9 +802,14 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					}
 				}
 				if e == nil && (action == "push" || action == "sync" && cfg.Mode != "pull") {
+					stage = i18n.T("推送失败")
 					e = g.Push(ctx, root, cfg.Binding)
+					pushed = e == nil
 				}
 			}
+		}
+		if e == nil {
+			stage = i18n.T("重新检查仓库失败")
 		}
 		if g != nil {
 			if updated, inspectErr := g.Inspect(ctx, root); inspectErr == nil {
@@ -775,9 +829,32 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 		if updatesReceipt {
 			var confirmed map[string]string
 			if e == nil && g != nil && (action != "finish" || pushed) {
+				stage = i18n.T("未能核对远端版本")
+				if pushed {
+					stage = i18n.T("已推送，未能核对远端版本")
+				}
 				confirmed, e = g.ConfirmedFiles(ctx, root, cfg.Binding)
 			}
-			if receiptErr := gitsync.SaveReceipt(filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state"), root, cfg.Binding, confirmed, e); receiptErr != nil {
+			var conflicts []string
+			if repo.Pending != nil {
+				blocked = true
+				for _, conflict := range repo.Pending.Conflicts {
+					if !conflict.Resolved {
+						conflicts = append(conflicts, conflict.Path)
+					}
+				}
+			}
+			for _, change := range repo.Changes {
+				if change.Conflict {
+					conflicts = append(conflicts, change.Path)
+				}
+			}
+			if errors.Is(e, context.Canceled) {
+				e = errors.New(i18n.T("已取消同步"))
+			} else if e != nil && !blocked {
+				e = fmt.Errorf("%s · %w", stage, e)
+			}
+			if receiptErr := gitsync.SaveReceipt(filepath.Join(gs.host.appConfig().ConfigDir, "git-sync-state"), root, cfg.Binding, confirmed, e, conflicts...); receiptErr != nil {
 				e = errors.Join(e, receiptErr)
 			}
 		}
@@ -796,9 +873,8 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 			}
 			s.last[id] = gs.host.clock()
 			if sch := s.schedules[id]; sch != nil && automatic {
-				retry := gitRetryable(e)
-				sch.Finished(gs.host.clock(), e == nil, retry)
-			} else if sch != nil && e == nil && (action == "sync" || action == "finish" || action == "restart-merge" || action == "push") {
+				sch.Finished(gs.host.clock(), gitScheduleResult(e, blocked))
+			} else if sch != nil && e == nil && updatesReceipt && repo.Pending == nil {
 				sch.Resume(gs.host.clock())
 			}
 			if e != nil {
@@ -853,12 +929,39 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 	})
 }
 
+func gitScheduleResult(err error, blocked bool) gitsync.ScheduleResult {
+	switch {
+	case err == nil:
+		return gitsync.SyncSucceeded
+	case blocked || errors.Is(err, gitsync.ErrConflict):
+		return gitsync.PauseSync
+	case gitRetryable(err):
+		return gitsync.RetrySync
+	default:
+		return gitsync.WaitForNextPlan
+	}
+}
+
 func gitRetryable(e error) bool {
 	if e == nil || errors.Is(e, gitsync.ErrChanged) || errors.Is(e, gitsync.ErrConflict) || errors.Is(e, context.Canceled) {
 		return false
 	}
+	var api *agent.APIError
+	if errors.As(e, &api) || errors.Is(e, agent.ErrStreamCut) {
+		return agent.Retryable(e)
+	}
 	text := strings.ToLower(e.Error())
-	for _, word := range []string{"无法连接", "could not resolve host", "could not resolve proxy", "could not connect to", "failed to connect to", "connection", "network", "timeout", "timed out", "rpc failed"} {
+	for _, word := range []string{"authentication failed", "permission denied", "access denied", "returned error: 403", "returned error: 401"} {
+		if strings.Contains(text, word) {
+			return false
+		}
+	}
+	for _, word := range []string{
+		"无法连接", "could not resolve host", "could not resolve proxy", "could not connect to", "failed to connect to",
+		"connection reset", "connection closed", "connection refused", "connection aborted", "network", "timeout", "timed out",
+		"rpc failed", "early eof", "unexpected eof", "ssl_error_syscall", "empty reply from server",
+		"returned error: 408", "returned error: 429", "returned error: 500", "returned error: 502", "returned error: 503", "returned error: 504",
+	} {
 		if strings.Contains(text, word) {
 			return true
 		}

@@ -26,5 +26,11 @@ settings. Missing system credential services produce an error, never plaintext
 fallback. See the upstream [usage](https://github.com/git-ecosystem/git-credential-manager/blob/v3.0.2/docs/usage.md)
 and [credential stores](https://github.com/git-ecosystem/git-credential-manager/blob/v3.0.2/docs/credstores.md).
 
-The workflow was compared with Obsidian Git 2.44.0 (MIT). No Obsidian Git source
-code, assets, JavaScript dependencies, or executable is incorporated.
+The scheduling reference is [Obsidian Git 2.45.0](https://github.com/Vinzent03/obsidian-git/releases/tag/2.45.0)
+([MIT](https://github.com/Vinzent03/obsidian-git/blob/d4e6d34fe15dcde2c8b02a99a0712603b52c26c4/LICENSE)).
+We compared independent timers and save debouncing in
+[automaticsManager.ts](https://github.com/Vinzent03/obsidian-git/blob/d4e6d34fe15dcde2c8b02a99a0712603b52c26c4/src/automaticsManager.ts)
+and completion after failed tasks in
+[promiseQueue.ts](https://github.com/Vinzent03/obsidian-git/blob/d4e6d34fe15dcde2c8b02a99a0712603b52c26c4/src/promiseQueue.ts).
+The native Go scheduler keeps FreeFolio's per-space limits, staged-file protection
+and future-only startup policy. No upstream code, assets or runtime are included.

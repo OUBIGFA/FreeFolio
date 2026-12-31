@@ -872,6 +872,12 @@
       "sourceUrl": "https://github.com/nexu-io/opentv",
       "revision": "5f24d3f4cc9ce211b54f8f5ab9b2f35368ca58e4",
       "scope": "Apache-2.0. Adapted Agent execution edge-case hardening: automatic reasoning_effort fallback retry for unknown/custom models rejecting the parameter, and strict per-space isolation for mid-run send choices and stop/switch cancellation."
+    },
+    {
+      "name": "Obsidian Git",
+      "sourceUrl": "https://github.com/Vinzent03/obsidian-git",
+      "revision": "d4e6d34fe15dcde2c8b02a99a0712603b52c26c4",
+      "scope": "MIT, 2.45.0. Behavior reference for independent sync timers, debounced saves and queue continuation after failure. Implemented in Go with per-space schedules, bounded retries and explicit pauses for protected work. See third_party/git-sync/README.md."
     }
   ],
   "maintainerCodeReuse": [

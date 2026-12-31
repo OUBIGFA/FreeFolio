@@ -147,6 +147,9 @@ func (a *App) externalChanged(sp *space.Space, rel, full string, events []mygo.F
 	if sp.ExternalFiles[rel] != full {
 		return // a stopped watch may still have a queued callback
 	}
+	if req := a.navigation.opening; req != nil && req.target == (place{sp.ID, rel}) {
+		req.changed = true
+	}
 	for _, e := range events {
 		if e.Op == mygo.FileRename && e.OldPath == filepath.Base(full) && vault.IsDocument(e.Path) {
 			if next, err := vault.Resolve(filepath.Dir(full), e.Path); err == nil {
@@ -197,6 +200,10 @@ func (a *App) filesChanged(id string, events []mygo.FileEvent) {
 	var treeNodes []*vault.Node
 	treeLoaded := false
 	for _, e := range events {
+		if req := a.navigation.opening; req != nil && req.target.space == id &&
+			(e.Path == "." || within(req.target.rel, e.Path) || e.Op == mygo.FileRename && within(req.target.rel, e.OldPath)) {
+			req.changed = true
+		}
 		if e.Op != mygo.FileWrite {
 			resetImages = true
 			if !treeLoaded {

@@ -115,7 +115,7 @@ func TestScheduleDailyLimitsAndRetry(t *testing.T) {
 	if s.Next.Format("15:04") != "09:10" {
 		t.Fatal(s.Next)
 	}
-	s.Finished(now.Add(10*time.Minute), false, true)
+	s.Finished(now.Add(10*time.Minute), RetrySync)
 	if s.Ready(now.Add(11 * time.Minute)) {
 		t.Fatal("daily limit ignored")
 	}
@@ -126,11 +126,11 @@ func TestScheduleDailyLimitsAndRetry(t *testing.T) {
 	c.Plan = "interval"
 	c.RetryLimit = 1
 	s.Configure(c, now, false)
-	s.Finished(now, false, true)
+	s.Finished(now, RetrySync)
 	if !s.Ready(now.Add(time.Minute)) {
 		t.Fatal("retry not scheduled")
 	}
-	s.Finished(now.Add(time.Minute), false, true)
+	s.Finished(now.Add(time.Minute), RetrySync)
 	if s.Ready(now.Add(2 * time.Minute)) {
 		t.Fatal("retry limit ignored")
 	}
@@ -183,16 +183,87 @@ func TestScheduleNextDueIdleAndDailyLimit(t *testing.T) {
 	}
 
 	// After hitting DailyLimit, NextDue defers until local midnight rather than spinning.
-	s.Finished(now.Add(15*time.Minute), true, false)
+	s.Finished(now.Add(15*time.Minute), SyncSucceeded)
 	nextDay := time.Date(2026, 4, 10, 0, 0, 0, 0, time.Local)
 	due, ok = s.NextDue(now.Add(16 * time.Minute))
 	if !ok || !due.Equal(nextDay) {
 		t.Fatalf("daily-limited NextDue = (%v, %v), want %v", due, ok, nextDay)
 	}
 
-	// Non-retryable failure pauses schedule completely.
-	s.Finished(nextDay, false, false)
+	s.Finished(nextDay, PauseSync)
 	if due, ok := s.NextDue(nextDay.Add(time.Minute)); ok || !due.IsZero() {
 		t.Fatalf("paused schedule returned due=%v ok=%v", due, ok)
+	}
+}
+
+func TestScheduleRecoveryPreservesDailyPlan(t *testing.T) {
+	now := time.Date(2026, 12, 31, 20, 0, 0, 0, time.Local)
+	c := DefaultSpace()
+	c.Enabled, c.Automatic, c.Plan, c.DailyTime = true, true, "daily", "21:00"
+	var s Schedule
+	s.Configure(c, now, false)
+	due := s.Next
+	s.Started(due)
+	s.Finished(due, WaitForNextPlan)
+	if s.Paused() || !s.Next.Equal(due.AddDate(0, 0, 1)) {
+		t.Fatal("a failed run canceled later scheduled work", s.Next)
+	}
+	s.Finished(s.Next, PauseSync)
+	if !s.Paused() || !s.Next.IsZero() {
+		t.Fatal("unsafe repository did not pause")
+	}
+	s.Resume(due.AddDate(0, 0, 1).Add(time.Minute))
+	if s.Paused() || !s.Next.Equal(due.AddDate(0, 0, 2)) {
+		t.Fatal("manual recovery did not restore future sync", s.Next)
+	}
+}
+
+func TestScheduleIndependentTriggersAndRetryBudget(t *testing.T) {
+	now := time.Date(2026, 12, 31, 9, 0, 0, 0, time.Local)
+	c := DefaultSpace()
+	c.Enabled, c.Automatic, c.OnStart, c.OnSave = true, true, true, true
+	c.IntervalMinutes, c.RetryLimit = 120, 1
+	var s Schedule
+	s.Configure(c, now, true)
+	s.Saved(now)
+	if !s.Ready(now.Add(2 * time.Second)) {
+		t.Fatal("save displaced the startup job")
+	}
+	s.Started(now.Add(2 * time.Second))
+	s.Saved(now.Add(4 * time.Second))
+	s.Finished(now.Add(10*time.Second), SyncSucceeded)
+	if !s.Next.Equal(now.Add(34 * time.Second)) {
+		t.Fatalf("save during synchronization disappeared: %v", s.Next)
+	}
+	s.Started(s.Next)
+	s.Finished(s.Next.Add(time.Second), SyncSucceeded)
+	if !s.Next.Equal(now.Add(2 * time.Hour)) {
+		t.Fatalf("save changed the interval: %v", s.Next)
+	}
+	for i := 0; i < 2; i++ {
+		due := s.Next
+		s.Started(due)
+		s.Finished(due, RetrySync)
+		if !s.Next.Equal(due.Add(time.Minute)) {
+			t.Fatalf("cycle %d did not get its retry: %v", i, s.Next)
+		}
+		s.Started(s.Next)
+		s.Finished(due.Add(time.Minute), RetrySync)
+		if !s.Next.Equal(due.Add(2 * time.Hour)) {
+			t.Fatalf("retry displaced next cycle: %v", s.Next)
+		}
+	}
+}
+
+func TestScheduleDailyLimitDoesNotReplayAtMidnight(t *testing.T) {
+	now := time.Date(2026, 12, 31, 20, 59, 0, 0, time.Local)
+	c := DefaultSpace()
+	c.Enabled, c.Automatic, c.Plan, c.DailyTime, c.DailyLimit = true, true, "daily", "21:00", 1
+	var s Schedule
+	s.Configure(c, now, false)
+	s.Finished(now.Add(time.Minute), RetrySync)
+	midnight := now.Add(3*time.Hour + time.Minute)
+	if s.Ready(midnight) || !s.Ready(midnight.Add(21*time.Hour)) {
+		t.Fatal("limited retry ran at midnight or lost the next daily run")
 	}
 }

@@ -518,8 +518,8 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 			}
 		}
 		var meta []string
-		if sch := s.schedules[sp.ID]; sch != nil && !sch.Next.IsZero() {
-			meta = append(meta, fmt.Sprintf(i18n.T("下次同步：%s"), sch.Next.Format(time.DateTime)))
+		if plan := s.gitPlanStatus(sp.ID); plan != "" {
+			meta = append(meta, plan)
 		}
 		if last := s.last[sp.ID]; !last.IsZero() {
 			meta = append(meta, fmt.Sprintf(i18n.T("上次操作：%s"), last.Format(time.DateTime)))
@@ -592,8 +592,8 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		if gs.gitConfigDirty(sp.ID) {
 			settingsBadge(c, i18n.T("有未保存更改"), "accent")
 		}
-		if chrome.PrimaryButton(c.Key("git-save"), i18n.T("保存 Git 同步设置")).Disabled(locked).Clicked() {
-			gs.saveGitSync()
+		if chrome.PrimaryButton(c.Key("git-save"), i18n.T("保存 Git 同步设置")).Disabled(locked).Clicked() && gs.saveGitSync() {
+			c.After(0)
 		}
 	})
 }

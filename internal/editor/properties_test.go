@@ -406,9 +406,10 @@ func TestPropertiesEditInPlace(t *testing.T) {
 }
 
 // A list property edits as chips: Enter and a comma add what was typed,
-// a chip's × takes the tag out, and the input empties after each.
+// a chip's minus button takes the tag out, and the input empties after each.
 func TestTagListAddsAndRemoves(t *testing.T) {
 	e, tt := newTester("---\ntags:\n  - Design\n---\n\nBody")
+	defer tt.Close()
 	tt.Frame()
 	tt.Frame()
 	field, ok := tt.Find("tags")
@@ -440,6 +441,16 @@ func TestTagListAddsAndRemoves(t *testing.T) {
 	tt.Frame()
 	if got := parseProperties(e.Doc.Frontmatter); strings.Join(got[0].values, "|") != "Design|prompt" {
 		t.Fatalf("tag not removed: %q", e.Doc.Frontmatter)
+	}
+	e.SetReadOnly(true)
+	tt.Frame()
+	label, ok := tt.Find("Design")
+	if !ok {
+		t.Fatal("missing tag on a locked note")
+	}
+	tt.Move(label.Center().X, label.Center().Y)
+	if _, ok := tt.Find("移除标签 Design"); ok {
+		t.Fatal("remove button on a locked note")
 	}
 }
 
@@ -473,6 +484,9 @@ func TestTagChipCentersLabelAndFloatsRemoveButton(t *testing.T) {
 			if got, _ := tt.Find(text); got != label || bytes.Equal(rest.Pix, tt.Image().Pix) {
 				t.Fatalf("hover must reveal the button without moving the label: %+v -> %+v", label, got)
 			}
+			if x.W != 12 || x.H != 12 {
+				t.Fatalf("unexpected remove target size: %+v", x)
+			}
 			tt.Move(x.X+1, x.Y+1)
 			if bytes.Equal(rest.Pix, tt.Image().Pix) {
 				t.Fatal("remove button vanished while the pointer was over its outer corner")
@@ -492,6 +506,40 @@ func TestTagChipCentersLabelAndFloatsRemoveButton(t *testing.T) {
 				t.Fatalf("corner click removed %d tags", removed)
 			}
 		})
+	}
+}
+
+func TestTagChipRoundRemoveIcon(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		tt := ui.NewTester(func(c *ui.Context) {
+			ui.Row(c).Padding(12).Children(func() { tagChip(c, "阅读", func() {}) })
+		}, 160, 80)
+		defer tt.Close()
+		tt.SetDark(dark)
+		tt.SetScale(2)
+		tt.Frame()
+		label, _ := tt.Find("阅读")
+		rest := tt.Image()
+		tt.Move(label.Center().X, label.Center().Y)
+		x, ok := tt.Find("移除标签 阅读")
+		if !ok {
+			t.Fatal("missing remove button")
+		}
+		hover := tt.Image()
+		cx, cy := int(math.Round(float64(x.Center().X*2))), int(math.Round(float64(x.Center().Y*2)))
+		fill := hover.RGBAAt(cx, cy-8)
+		// Sample the disk on the axes and outside its top corners.
+		for _, dx := range []int{-9, 8} {
+			if hover.RGBAAt(cx+dx, cy) == rest.RGBAAt(cx+dx, cy) ||
+				hover.RGBAAt(cx+dx, cy-9) != rest.RGBAAt(cx+dx, cy-9) {
+				t.Fatalf("expected a round background, dark=%t", dark)
+			}
+		}
+		for _, dx := range []int{-4, 0, 3} {
+			if hover.RGBAAt(cx+dx, cy) == fill || hover.RGBAAt(cx+dx, cy-4) != fill || hover.RGBAAt(cx+dx, cy+3) != fill {
+				t.Fatalf("expected a centered minus on the remove button, dark=%t", dark)
+			}
+		}
 	}
 }
 

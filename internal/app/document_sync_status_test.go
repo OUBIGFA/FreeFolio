@@ -1,7 +1,10 @@
 package app
 
 import (
+	"crypto/sha256"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -10,8 +13,118 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/cloudsync"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
+	"github.com/OUBIGFA/FreeFolio/internal/gitsync"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
+
+func TestDocumentGitSyncDistinguishesRunErrorAndFileConflict(t *testing.T) {
+	a, tt := newTestApp(t)
+	gs := &a.gitSync
+	gs.initGitSync()
+	gs.loaded = true
+	id := a.doc.space.ID
+	cfg := gs.gitSpaceConfig(id)
+	cfg.Enabled, cfg.Automatic = true, true
+	cfg.Binding = gitsync.Binding{Root: root(a), Remote: "origin", URL: "https://github.com/example/notes.git", Branch: "main"}
+	if !gs.saveGitSync() {
+		t.Fatal(gs.message)
+	}
+	dir := filepath.Join(a.cfg.ConfigDir, "git-sync-state")
+	record := func(files map[string]string, err error, conflicts ...string) {
+		t.Helper()
+		if e := gitsync.SaveReceipt(dir, root(a), cfg.Binding, files, err, conflicts...); e != nil {
+			t.Fatal(e)
+		}
+		a.syncReceiptsChanged()
+		settle(tt)
+	}
+	a.docSync.show(a.doc)
+	msg := "已推送，未能核对远端版本 · Git ls-remote: connection reset"
+	record(nil, errors.New(msg))
+	if !tt.HasText("尚未核实") || tt.HasText("同步失败") || !tt.HasText("GitHub · "+msg) || !tt.HasText(gs.gitPlanStatus(id)) {
+		t.Fatal(tt.Texts())
+	}
+	for _, tc := range []struct {
+		name string
+		w, h int
+		dark bool
+	}{{"light", 1100, 720, false}, {"dark", 640, 420, true}} {
+		tt.SetSize(tc.w, tc.h)
+		tt.SetDark(tc.dark)
+		settle(tt)
+		dialog := refreshDialogBounds(t, tt)
+		if dialog.W < min(740, float32(tc.w)-64) || a.docSync.results.MaxY > 0 {
+			t.Fatalf("ordinary error should fit without scrolling: %s dialog=%v overflow=%v", tc.name, dialog, a.docSync.results.MaxY)
+		}
+		button, ok := tt.AccessByRole(ui.RoleMenuButton, "立即同步")
+		if !ok || button.Offscreen || button.Bounds.Y+button.Bounds.H > dialog.Y+dialog.H-8 || dialog.Y+dialog.H > float32(tc.h) {
+			t.Fatalf("sync action clipped: %+v in %+v", button.Bounds, dialog)
+		}
+		if shots := os.Getenv("FREEFOLIO_SNAPSHOT"); shots != "" {
+			savePNG(t, filepath.Join(shots, "git-receipt-"+tc.name+".png"), tt)
+		}
+	}
+	gs.busy, gs.syncSpace = true, id
+	tt.Frame()
+	if !tt.HasText("正在同步") || tt.HasText("GitHub · "+msg) {
+		t.Fatal("previous error leaked into new run", tt.Texts())
+	}
+	gs.busy, gs.syncSpace = false, ""
+	record(nil, gitsync.ErrConflict, "other.md")
+	if !tt.HasText("尚未核实") || tt.HasText("存在冲突") {
+		t.Fatal("unrelated file reported a conflict", tt.Texts())
+	}
+	record(nil, gitsync.ErrConflict, a.doc.rel)
+	if !tt.HasText("存在冲突") {
+		t.Fatal("missing conflict", tt.Texts())
+	}
+	record(map[string]string{a.doc.rel: fmt.Sprintf("%x", sha256.Sum256([]byte(a.doc.diskText)))}, nil)
+	if !tt.HasText("当前版本已获远端确认") || tt.HasText("存在冲突") || tt.HasText("GitHub · "+gitsync.ErrConflict.Error()) {
+		t.Fatal("successful sync did not clear error", tt.Texts())
+	}
+	gs.selected = "other"
+	if err := tt.Click("GitHub 同步"); err != nil || gs.selected != id {
+		t.Fatal("settings did not select this document's space", err, gs.selected)
+	}
+}
+
+func TestDocumentGitSyncUsesAvailableRoomBeforeScrolling(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	a, tt := newTestApp(t)
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	a.docSync.open, a.docSync.forDoc, a.docSync.forRel = true, a.doc, a.doc.rel
+	a.docSync.next = tt.Now().Add(time.Hour)
+	a.docSync.rows = []syncStatusRow{
+		{service: "GitHub", state: i18n.T("尚未核实"), checked: tt.Now(), problem: "Push failed · The remote branch has new commits, pull the latest changes and try again"},
+		{service: "WebDAV", state: i18n.T("当前版本已获远端确认"), checked: tt.Now()},
+		{service: "S3", state: i18n.T("等待同步"), checked: tt.Now()},
+	}
+	for i, size := range [][2]int{{1440, 900}, {640, 420}, {960, 680}} {
+		tt.SetSize(size[0], size[1])
+		tt.SetDark(i == 1)
+		settle(tt)
+		dialog := refreshDialogBounds(t, tt)
+		if i == 1 {
+			if a.docSync.results.MaxY <= 0 {
+				t.Fatal("overflow was clipped instead of remaining reachable", dialog)
+			}
+			a.docSync.results.ScrollTo(0, a.docSync.results.MaxY, ui.Animation{})
+			settle(tt)
+		} else if a.docSync.results.MaxY > 0 || a.docSync.results.Y > 0 {
+			t.Fatalf("unused height at %v: %v %v", size, dialog, a.docSync.results.MaxY)
+		}
+		if msg, ok := tt.AccessByRole(ui.RoleText, "GitHub · "+a.docSync.rows[0].problem); !ok || msg.Offscreen || msg.Bounds.Y+msg.Bounds.H > dialog.Y+dialog.H-48 {
+			t.Fatal("unreachable error", msg, dialog)
+		}
+		if button, ok := tt.AccessByRole(ui.RoleMenuButton, i18n.T("立即同步")); !ok || button.Offscreen || button.Bounds.Y+button.Bounds.H > dialog.Y+dialog.H-8 {
+			t.Fatal("unreachable sync button", button, dialog)
+		}
+		if shots := os.Getenv("FREEFOLIO_SNAPSHOT"); shots != "" {
+			savePNG(t, filepath.Join(shots, fmt.Sprintf("git-receipt-en-%d.png", i)), tt)
+		}
+	}
+}
 
 func TestDocumentSyncStatusPlacementAndModal(t *testing.T) {
 	if iconDocSync == settingsIcons["cloud"] || iconDocSync == iconCloudSync {

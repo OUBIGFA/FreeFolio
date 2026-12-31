@@ -303,6 +303,12 @@ func (a *App) spaceIndex(id string) int {
 // canEnter reports whether the space's folder can be opened, telling the
 // user why not: a switch leaves the window as it was then.
 func (a *App) canEnter(root string) bool {
+	// A successful vault read already verified the destination directory.
+	if p := a.prefetch; p != nil && p.err == nil {
+		if sp := a.state.Get(p.spaceID); sp != nil && !sp.IsExternal() && sp.Root == root {
+			return true
+		}
+	}
 	info, err := os.Stat(root)
 	if err == nil && !info.IsDir() {
 		err = &os.PathError{Op: "open", Path: root, Err: os.ErrInvalid}
