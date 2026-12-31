@@ -345,11 +345,13 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 					}
 				}
 				if !slices.ContainsFunc(p.values, func(v string) bool { return matches(v, query) }) {
-					e.setProperty(i, append(slices.Clone(p.values), query), true)
+					p.values = append(slices.Clone(p.values), query)
+					e.setProperty(i, p.values, true)
+					all = append(all, query)
 				}
-				ps.query = ""
-				return
+				ps.query, query = "", ""
 			}
+			// Keep the popover and its scroll range intact on selection.
 			seen := map[string]bool{}
 			ui.Scroll(c.Key("choices")).MaxHeight(240).Shrink(1).Gap(chrome.ChoiceGap).PaddingEnd(scrollbarGutter + chrome.ChoiceGap).Children(func() {
 				for _, tag := range all {
@@ -368,7 +370,6 @@ func (e *Editor) propertyListPicker(c *ui.Context, anchor ui.Element, i int, p p
 							values = append(values, tag)
 						}
 						e.setProperty(i, values, true)
-						return
 					}
 				}
 			})

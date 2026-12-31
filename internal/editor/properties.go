@@ -552,10 +552,21 @@ func (e *Editor) propertiesView(c *ui.Context) {
 			}
 			rows = ui.Column(c.Key("page-properties-rows")).Width(r.W).Shrink(0)
 			rows.Children(func() {
-				for i, p := range e.props {
-					if !e.propertyRow(c, i, p, editable && !p.fixed) {
-						return // the frontmatter changed under the list
+				// Finish the list even on the commit frame. Its measured height
+				// positions the body, and later fields must keep their focus.
+				for i := 0; i < len(e.props); {
+					p := e.props[i]
+					e.propertyRow(c, i, p, editable && !p.fixed)
+					if e.Doc.Frontmatter != e.propsSource {
+						// A list edit can shift the YAML lines of every later
+						// field. After deletion the next field also inherits i.
+						c.After(0)
+						count := len(e.props)
+						if len(e.properties()) < count {
+							continue
+						}
 					}
+					i++
 				}
 				if !editable {
 					return
@@ -614,10 +625,8 @@ func (e *Editor) propertiesView(c *ui.Context) {
 	}
 }
 
-// propertyRow shows property i, its fields when editable, and reports
-// false once an edit changed the frontmatter, whose properties are then
-// parsed again before more rows show.
-func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bool {
+// propertyRow shows property i and its fields when editable.
+func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) {
 	t := c.Theme()
 	pg := e.page
 	before := e.Doc.Frontmatter
@@ -666,7 +675,6 @@ func (e *Editor) propertyRow(c *ui.Context, i int, p property, editable bool) bo
 			}
 		})
 	}
-	return e.Doc.Frontmatter == before
 }
 
 // propertyValue shows what property i holds: a check box for true or

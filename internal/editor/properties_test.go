@@ -89,6 +89,163 @@ func TestPropertiesOpenKeepsBodyPosition(t *testing.T) {
 	}
 }
 
+func TestPropertyCommitKeepsBodyPosition(t *testing.T) {
+	for _, tc := range []struct {
+		field, value, target, want string
+	}{
+		{"date", "2026-12-01", "December 24, 2026", "2026-12-24"},
+		{"when", "2026-12-01T14:30:00", "December 24, 2026", "2026-12-24T14:30:00"},
+		{"done", "false", "done", "true"},
+		{"title", "Notes", "title", "Revised"},
+		{"count", "12", "count", "23"},
+		{"aliases", "[First, Second]", "First", "Revised"},
+		{"tags", "[Reading]", "tags", "Design"},
+		{"rename", "Notes", "属性名", "renamed"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			note := "---\n" + tc.field + ": " + tc.value + "\nauthor: Writer\nnotes: [one, two]\n---\n\nBody text"
+			e, tt := newTester(note + strings.Repeat("\n\nAnother paragraph", 8))
+			defer tt.Close()
+			tt.Advance(time.Second)
+			tt.Scroll(400, 520, 0, 32)
+			tt.Advance(time.Second)
+			body, h, scroll := e.indexedRow(0).rect, e.header.propsRect.H, e.Scroll.Y
+			before := tt.Image()
+			add, ok := tt.Find("添加属性")
+			if !ok || scroll == 0 {
+				t.Fatalf("expected visible properties on a scrolled page: add=%v scroll=%v", add, scroll)
+			}
+			// Drive the commit without settling. A missing row can return by
+			// the next frame and still have supplied a truncated height.
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Tester.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch tc.field {
+			case "date", "when":
+				click(tc.field)
+				tt.Frame()
+				click(tc.target)
+			case "done":
+				click(tc.target)
+			default:
+				click(tc.target)
+				tt.Frame()
+				tt.Key(ui.Cmd, ui.KeyA)
+				tt.Type(tc.want)
+				tt.Tester.Key(0, ui.KeyEnter)
+			}
+			for frame := 0; frame < 8; frame++ {
+				b, visible := tt.Find("添加属性")
+				if !visible || b != add || e.header.propsRect.H != h || e.propsEdit.height != h {
+					t.Fatalf("frame %d: add=%v want=%v, height=%v measured=%v want=%v", frame, b, add, e.header.propsRect.H, e.propsEdit.height, h)
+				}
+				if r := e.indexedRow(0).rect; r != body || e.firstBlockMotionDY() != 0 || e.Scroll.Y != scroll {
+					t.Fatalf("frame %d: body=%v want=%v offset=%v scroll=%v want=%v", frame, r, body, e.firstBlockMotionDY(), e.Scroll.Y, scroll)
+				}
+				// The date popup can stay open to the right of this text.
+				after := tt.Image()
+				for y := int(body.Y - scroll); y < int(body.Y+body.H-scroll); y++ {
+					x := int(body.X)
+					start, end := before.PixOffset(x, y), before.PixOffset(x+100, y)
+					if !bytes.Equal(before.Pix[start:end], after.Pix[start:end]) {
+						t.Fatalf("frame %d: body pixels changed at y=%d", frame, y)
+					}
+				}
+				tt.Tester.Frame()
+			}
+			if !strings.Contains(e.Doc.Frontmatter, tc.want) {
+				t.Fatalf("edit not committed: %q", e.Doc.Frontmatter)
+			}
+		})
+	}
+}
+
+func TestPropertyListBlurKeepsFollowingEdit(t *testing.T) {
+	e, tt := newTester("---\naliases: [First]\ndone: false\nauthor: Writer\n---\n\nBody")
+	defer tt.Close()
+	tt.Advance(time.Second)
+	body := e.indexedRow(0).rect
+	if err := tt.Click("aliases"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Second")
+	// Leaving the list expands it to three YAML lines during the click.
+	if err := tt.Tester.Click("done"); err != nil {
+		t.Fatal(err)
+	}
+	for frame := 0; frame < 8; frame++ {
+		if _, ok := tt.Find("author"); !ok || e.indexedRow(0).rect != body || e.firstBlockMotionDY() != 0 {
+			t.Fatalf("frame %d: author=%v body=%v want=%v offset=%v", frame, ok, e.indexedRow(0).rect, body, e.firstBlockMotionDY())
+		}
+		tt.Tester.Frame()
+	}
+	if e.Doc.Frontmatter != "aliases:\n  - First\n  - Second\ndone: true\nauthor: Writer" {
+		t.Fatalf("wrong field after list edit: %q", e.Doc.Frontmatter)
+	}
+}
+
+func TestPropertyTagPickerKeepsChoicesOnCommit(t *testing.T) {
+	e := New("---\ntags: [Reading]\nauthor: Writer\n---\n\nBody")
+	tt := ui.NewTester(func(c *ui.Context) {
+		View(c, e, Options{Width: 900, Theme: c.Theme(), PropertyTags: func() []string {
+			return []string{"Design", "Research", "Writing"}
+		}})
+	}, 900, 650)
+	defer tt.Close()
+	tt.Frame()
+	if err := tt.Click("tags"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	last, ok := tt.Find("Writing")
+	if !ok {
+		t.Fatal("missing last choice")
+	}
+	if err := tt.Tester.Click("Design"); err != nil {
+		t.Fatal(err)
+	}
+	if r, ok := tt.Find("Writing"); !ok || r != last || !strings.Contains(e.Doc.Frontmatter, "Design") {
+		t.Fatalf("tag selection truncated the picker: last=%v want=%v note=%q", r, last, e.Doc.Frontmatter)
+	}
+	tt.Frame()
+	if err := tt.Click("搜索或新增标签"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("Fieldwork")
+	tt.Tester.Key(0, ui.KeyEnter)
+	if !tt.HasText("Writing") || !tt.HasText("Fieldwork") || !strings.Contains(e.Doc.Frontmatter, "Fieldwork") {
+		t.Fatalf("keyboard selection hid the choices: %q", e.Doc.Frontmatter)
+	}
+}
+
+func TestPropertyDeleteKeepsFollowingRows(t *testing.T) {
+	e, tt := newTester("---\ndate: 2026-12-01\nactive: false\nauthor: Writer\n---\n\nBody")
+	defer tt.Close()
+	tt.Advance(time.Second)
+	tt.SetReduceMotion(true)
+	start := e.indexedRow(0).rect.Y
+	if err := tt.Tester.Click("删除属性"); err != nil {
+		t.Fatal(err)
+	}
+	for frame := 0; frame < 6; frame++ {
+		for _, label := range []string{"active", "author", "添加属性"} {
+			if _, ok := tt.Find(label); !ok {
+				t.Fatalf("frame %d: missing %q", frame, label)
+			}
+		}
+		if y := e.indexedRow(0).rect.Y; y < start-propsRowH || y > start {
+			t.Fatalf("frame %d: body moved from %v to %v for one deletion", frame, start, y)
+		}
+		tt.Tester.Frame()
+	}
+	if e.indexedRow(0).rect.Y != start-propsRowH || e.Doc.Frontmatter != "active: false\nauthor: Writer" {
+		t.Fatalf("unexpected deletion: body=%v note=%q", e.indexedRow(0).rect, e.Doc.Frontmatter)
+	}
+}
+
 func TestParseProperties(t *testing.T) {
 	fm := "title:\n" +
 		"date: 2026-05-24\n" +
