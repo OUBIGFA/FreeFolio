@@ -829,7 +829,7 @@ func (b *Board) aiCanvasNodeList(c *ui.Context, o BoardOptions, nodes []*whitebo
 }
 
 func aiChoiceControl(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
-	return aiSelectControl(c, o.Theme, key, label, current, values, labels, disabled)
+	return aiSelectControl(c, o, key, label, current, values, labels, disabled)
 }
 
 func translated(values ...string) []string {
@@ -850,7 +850,10 @@ type aiEditBuffers struct {
 // field is its label over its control, 8 apart, controls aiFieldHeight tall;
 // fields stand 16 apart in a section, sections 24 apart in a column, and
 // no rule divides them.
-const aiFieldHeight = 28
+const (
+	aiFieldHeight = 28
+	aiFieldGap    = 8
+)
 
 // aiField lays out one field: the label over the control, or, in a window
 // too short for that, the label beside it (compact).
@@ -862,13 +865,13 @@ func aiField(c *ui.Context, key, label string, control func(compact bool)) {
 func aiFieldLayout(c *ui.Context, key, label string, compact bool, control func(bool)) {
 	t := c.Theme()
 	if compact {
-		ui.Row(c.Key(key)).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c.Key(key)).WidthPercent(100).Gap(aiFieldGap).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, i18n.T(label)).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			control(true)
 		})
 		return
 	}
-	ui.Column(c.Key(key)).WidthPercent(100).Gap(8).Children(func() {
+	ui.Column(c.Key(key)).WidthPercent(100).Gap(aiFieldGap).Children(func() {
 		ui.Text(c, i18n.T(label)).FontSize(13).TextColor(t.TextMuted)
 		control(false)
 	})
@@ -1053,8 +1056,8 @@ func aiImageModelSpec(o BoardOptions, n *whiteboard.AINode) (BoardAIModel, bool)
 }
 
 func (b *Board) aiParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
-	w, _ := c.Size()
-	b.aiMainParamsFields(c, o, id, n, w)
+	o.aiFieldWidth, _ = c.Size()
+	b.aiMainParamsFields(c, o, id, n)
 	b.aiLyricsField(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
 	b.aiComfySamplingParams(c, o, id, n, b.ReadOnly || b.Scene.ElementByID(id).Locked)
 	b.aiPlacementField(c, o, id, n)
@@ -1072,7 +1075,7 @@ func (b *Board) aiPlacementField(c *ui.Context, o BoardOptions, id string, n *wh
 	}
 }
 
-func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, fieldWidth float32) {
+func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
 	n = b.Scene.AIInputNode(n)
 	disabled := b.ReadOnly || b.Scene.ElementByID(id).Locked
 	if n.Role == whiteboard.AI3D {
@@ -1225,7 +1228,7 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 		}
 	case whiteboard.AIImage:
 		aiPropSection(c, o, "生成参数")
-		b.aiImageFields(c, o, id, n, fieldWidth, disabled)
+		b.aiImageFields(c, o, id, n, o.aiFieldWidth, disabled)
 	case whiteboard.AIUpscale:
 		aiPropSection(c, o, "放大设置")
 		scale := strconv.Itoa(aiUpscaleFactor(p.Scale))

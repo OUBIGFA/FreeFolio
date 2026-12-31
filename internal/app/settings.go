@@ -14,6 +14,8 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 )
 
+const settingsPageMaxWidth = 840
+
 // Settings tabs.
 const (
 	tabCloud      = "cloud-sync"
@@ -155,9 +157,7 @@ func settingsTabs() []struct{ id, label, icon string } {
 	}
 }
 
-// settingsView is a page of its own over the window: the navigation on
-// the chrome, the chosen page on a white pane under a breadcrumb. The way
-// back sits at the navigation's head, beside its title.
+// settingsView centers the page in the space beside the navigation.
 func (a *App) settingsView(c *ui.Context) {
 	if !a.settingsOpen {
 		return
@@ -177,7 +177,13 @@ func (a *App) settingsView(c *ui.Context) {
 	}
 	tabs := settingsTabs()
 	current := ""
+	const railInset, itemInset, iconSize, iconGap = 16, 10, 14, 10
 	for _, tab := range tabs {
+		if !compact {
+			// Size for the selected weight so changing pages never shifts the divider.
+			width, _ := c.MeasureText(0, ui.Span{Text: tab.label, Font: t.Font, Size: 13, Weight: 600})
+			rail = max(rail, float32(math.Ceil(float64(width)))+2*(railInset+itemInset)+iconSize+iconGap)
+		}
 		if tab.id == a.settingsTab {
 			current = tab.label
 		}
@@ -209,7 +215,7 @@ func (a *App) settingsView(c *ui.Context) {
 						})
 						// Custom neutral nav rail keeps inactive icons muted so only
 						// the active page carries the space accent (visual-design 90/10).
-						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).PaddingX(16).Gap(4).Children(func() {
+						ui.Scroll(c.Key("settings-tabs")).Label(i18n.T("设置")).Role(ui.RoleTabList).Grow(1).Shrink(1).MinHeight(0).PaddingX(railInset).Gap(4).Children(func() {
 							rowH := float32(30)
 							for _, tab := range tabs {
 								// Separate writing, connected services and application settings.
@@ -217,7 +223,7 @@ func (a *App) settingsView(c *ui.Context) {
 									ui.Box(c.Key("section-" + tab.id)).Height(12).Shrink(0)
 								}
 								active := tab.id == a.settingsTab
-								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, 10).Gap(10).Radius(controlRadius).
+								item := ui.Row(c.Key("tab-"+tab.id)).Height(rowH).Padding(0, itemInset).Gap(iconGap).Radius(controlRadius).
 									AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 									Role(ui.RoleTab).Selected(active).Label(tab.label)
 								icCol := t.TextMuted
@@ -235,7 +241,7 @@ func (a *App) settingsView(c *ui.Context) {
 								}
 								item.Children(func() {
 									if svg := settingsIcons[tab.icon]; svg != nil {
-										ui.Icon(c, svg).FontSize(14).TextColor(icCol).Shrink(0)
+										ui.Icon(c, svg).FontSize(iconSize).TextColor(icCol).Shrink(0)
 									}
 									ui.Text(c, tab.label).FontSize(13).FontWeight(weight).TextColor(txtCol).SingleLine().Grow(1).MinWidth(0)
 								})
@@ -289,7 +295,7 @@ func (a *App) settingsView(c *ui.Context) {
 					}
 					padY, padX := grid4(min(28, h/24)), max(float32(16), grid4(min(48, w/24)))
 					container(c.Key("content")).Grow(1).MinHeight(0).Padding(padY, padX).AlignItems(ui.Center).Children(func() {
-						ui.Column(c.Key("settings-page-" + a.settingsTab)).Width(max(0, min(700, w-rail-1-2*padX))).Grow(1).MinHeight(0).Gap(8).Children(func() {
+						ui.Column(c.Key("settings-page-" + a.settingsTab)).FillWidth().MaxWidth(settingsPageMaxWidth).Grow(1).MinHeight(0).Gap(8).Children(func() {
 							switch a.settingsTab {
 							case tabAppearance:
 								a.settingsAppearance(c)

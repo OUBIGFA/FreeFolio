@@ -102,7 +102,7 @@ func (b *Board) aiOpenClareFields(c *ui.Context, o BoardOptions, id string, node
 		}
 	}
 	choice := func(key, label, current string, items, labels []string, apply func(*model3d.OpenClareOptions, string)) {
-		if updated := aiSelectControl(c, o.Theme, "openclare-"+key, label, current, items, labels, disabled); updated != current {
+		if updated := aiSelectControl(c, o, "openclare-"+key, label, current, items, labels, disabled); updated != current {
 			set(func(options *model3d.OpenClareOptions) { apply(options, updated) })
 		}
 	}

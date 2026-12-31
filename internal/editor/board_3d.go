@@ -14,7 +14,7 @@ import (
 )
 
 func threeDChoice(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
-	return aiSelectControl(c, o.Theme, key, label, current, values, labels, disabled)
+	return aiSelectControl(c, o, key, label, current, values, labels, disabled)
 }
 
 // trellis3D reports the local models built on the TRELLIS.2 pipeline.
@@ -30,7 +30,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 	st := ins.chrome
 	aiCardHeader(c, o.Theme, "内容输入", nil)
 	mode := cmpOr(n.Params.Geometry.Input, "text")
-	if v := aiSegmentedChoice(c, o.Theme, "3d-input", "输入方式", mode, []string{"text", "image", "multi"}, translated("文字", "单张图片", "多视图"), disabled); v != mode {
+	if v := aiSegmentedChoice(c, o, "3d-input", "输入方式", mode, []string{"text", "image", "multi"}, translated("文字", "单张图片", "多视图"), disabled); v != mode {
 		b.updateAINode(o, id, func(n *whiteboard.AINode) {
 			n.Params.Geometry.Input = v
 			if v != "text" {
@@ -44,6 +44,12 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 	if mode == "text" {
 		if b.aiPanelTextArea(c, "3d-prompt", &b.ai.buf.instruction, 112, o.Theme).Radius(8).FontSize(13).Placeholder(i18n.T("输入指令或提示词")).Label(i18n.T("提示词")).Disabled(disabled || n.LinkAt("prompt") != "").Changed() {
 			b.setAINodeText(o, id, b.ai.buf.instruction)
+		}
+		// Only text prompts accept a style. Sharing their column also
+		// keeps the last format control in reach on short screens.
+		style := n.Params.Geometry.Style
+		if v := threeDChoice(c, o, "3d-style", "模型风格", style, []string{"", "qinghuaci", "china_style", "sculpture", "cartoon", "cyberpunk"}, translated("默认", "青花瓷", "中国风", "雕塑", "卡通", "赛博朋克"), disabled); v != style {
+			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Geometry.Style = v })
 		}
 	} else {
 		labels := []string{"正视图网址", "后视图网址", "左视图网址", "右视图网址", "顶视图网址", "底视图网址", "左前视图网址", "右前视图网址"}
@@ -113,14 +119,8 @@ func (b *Board) ai3DFields(c *ui.Context, o BoardOptions, id string, n *whiteboa
 			b.updateAINode(o, id, func(n *whiteboard.AINode) { fn(&n.Params.Geometry) })
 		}
 	}
-	choice := func(key, label, current string, values, labels []string, fn func(string)) {
-		v := threeDChoice(c, o, "3d-"+key, label, current, values, labels, disabled)
-		if v != current {
-			fn(v)
-		}
-	}
 	seg := func(key, label, current string, values, labels []string, fn func(string)) {
-		v := aiSegmentedChoice(c, o.Theme, "3d-"+key, label, current, values, labels, disabled)
+		v := aiSegmentedChoice(c, o, "3d-"+key, label, current, values, labels, disabled)
 		if v != current {
 			fn(v)
 		}
@@ -234,12 +234,8 @@ func (b *Board) ai3DFields(c *ui.Context, o BoardOptions, id string, n *whiteboa
 		}
 		number("faces", "目标面数", float64(faces), 1000, 2000000, 1000, func(v float64) { set(func(p *model3d.Options) { p.FaceCount = int(v) }) })
 		toggle("strict", "严格目标面数", p.StrictFaces, func(v bool) { set(func(p *model3d.Options) { p.StrictFaces = v }) })
-		choice("format", "结果格式", p.ResultFormat, []string{"", "stl", "usdz", "fbx"}, translated("默认 GLB / OBJ", "STL", "USDZ", "FBX"), func(v string) { set(func(p *model3d.Options) { p.ResultFormat = v }) })
-		if p.Input == "" || p.Input == "text" {
-			choice("style", "模型风格", p.Style, []string{"", "qinghuaci", "china_style", "sculpture", "cartoon", "cyberpunk"}, translated("默认", "青花瓷", "中国风", "雕塑", "卡通", "赛博朋克"), func(v string) { set(func(p *model3d.Options) { p.Style = v }) })
-		}
-		if p.ResultFormat != "" {
-			aiHintStrip(c, o.Theme, i18n.T("此格式保留原文件，原生预览仅支持 GLB"))
+		if v := threeDChoice(c, o, "3d-format", "结果格式", p.ResultFormat, []string{"", "stl", "usdz", "fbx"}, translated("默认 GLB / OBJ", "STL", "USDZ", "FBX"), disabled); v != p.ResultFormat {
+			set(func(p *model3d.Options) { p.ResultFormat = v })
 		}
 		return
 	}

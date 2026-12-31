@@ -80,6 +80,8 @@ type BoardOptions struct {
 	ExportLibrary func([]whiteboard.LibraryItem)
 	// AI runs the board's AI nodes; nil hides the AI tools.
 	AI *BoardAI
+	// Content width of one column, set only on the settings popup's local copy.
+	aiFieldWidth float32
 }
 
 // Board owns an editing session. Persisted content is separate from viewport,

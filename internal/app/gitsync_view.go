@@ -281,24 +281,28 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 		if sp != nil {
 			label = sp.Name
 		}
-		ui.Row(c.Key("space")).Padding(settingsRowInset(c), 0).Gap(20).AlignItems(ui.Center).MinHeight(52).Children(func() {
+		ui.Row(c.Key("space")).Padding(settingsRowInset(c), 0).Gap(12).Wrap().AlignItems(ui.Center).MinHeight(52).Children(func() {
 			if sp != nil {
-				accent := spaceAccent(space.ThemeOf(sp).Colors[0], t.Dark)
-				ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
-					gs.host.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 15, accent)
-				})
-				ui.Column(c).Grow(1).MinWidth(0).Clip().Gap(4).Children(func() {
-					ui.Text(c, sp.Name).FontSize(14).SingleLine()
-					shownRoot := shortPath(sp.Root)
-					rootText := ui.Text(c, shownRoot).FontSize(12).TextColor(t.TextMuted).SingleLine()
-					if shownRoot != sp.Root || rootText.Truncated() {
-						rootText.Tooltip(sp.Root)
-					}
+				// Wrap the actions before they squeeze the space name down to an ellipsis.
+				nameWidth, _ := c.MeasureText(0, ui.Span{Text: sp.Name, Font: t.Font, Size: 14})
+				ui.Row(c).Grow(1).Basis(24 + 20 + nameWidth).MinWidth(0).Gap(20).AlignItems(ui.Center).Children(func() {
+					accent := spaceAccent(space.ThemeOf(sp).Colors[0], t.Dark)
+					ui.Box(c).Size(24, 24).Center().Shrink(0).Children(func() {
+						gs.host.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 15, accent)
+					})
+					ui.Column(c).Grow(1).MinWidth(0).Clip().Gap(4).Children(func() {
+						ui.Text(c, sp.Name).FontSize(14)
+						shownRoot := shortPath(sp.Root)
+						rootText := ui.Text(c, shownRoot).FontSize(12).TextColor(t.TextMuted).SingleLine()
+						if shownRoot != sp.Root || rootText.Truncated() {
+							rootText.Tooltip(sp.Root)
+						}
+					})
 				})
 			} else {
 				ui.Text(c, i18n.T("暂无可同步的空间")).FontSize(13).TextColor(t.TextMuted).Grow(1).MinWidth(0)
 			}
-			ui.Row(c).Shrink(0).Gap(12).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).MaxWidthPercent(100).Wrap().Gap(12).AlignItems(ui.Center).Children(func() {
 				chrome.MenuButton(c.Key("pick"), label, func(m *ui.Menu) {
 					for _, item := range gs.host.spaces().Spaces {
 						if item.IsExternal() {
@@ -311,7 +315,7 @@ func (gs *gitUIState) settingsGitSync(c *ui.Context) {
 							s.inspected = ""
 						}
 					}
-				}).Disabled(s.busy)
+				}).MaxWidthPercent(100).Disabled(s.busy)
 				if sp != nil && chrome.Button(c.Key("inspect"), i18n.T("检查仓库")).Disabled(s.busy || !s.loaded).Clicked() {
 					gs.refreshGit(sp.ID)
 				}

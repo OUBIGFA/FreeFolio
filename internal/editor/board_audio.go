@@ -145,7 +145,7 @@ func (b *Board) aiLocalMediaFields(c *ui.Context, o BoardOptions, id string, n *
 		if fps == 0 {
 			fps = 24
 		}
-		if v := aiSegmentedChoice(c, o.Theme, "fps", "帧率", strconv.Itoa(fps), []string{"12", "16", "24", "30"}, []string{"12", "16", "24", "30"}, disabled); v != strconv.Itoa(fps) {
+		if v := aiSegmentedChoice(c, o, "fps", "帧率", strconv.Itoa(fps), []string{"12", "16", "24", "30"}, []string{"12", "16", "24", "30"}, disabled); v != strconv.Itoa(fps) {
 			k, _ := strconv.Atoi(v)
 			set(func(p *whiteboard.AIParams) { p.FPS = k })
 		}

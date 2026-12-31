@@ -469,9 +469,13 @@ func Tabs(c *Context, v *int, labels ...string) Element {
 func Segmented(c *Context, v *int, labels ...string) Element {
 	p := SegmentedBase(c, v, len(labels))
 	t := c.Theme()
+	size := max(12.5, t.FontSize-.5)
+	const padX = 12
 	p.Track.Row().Padding(4).Gap(4).Radius(8).Background(t.Text.Alpha(.065)).AlignItems(Stretch).Children(func() {
 		for i, label := range labels {
-			seg := p.Segment(i).Padding(3, 9).Grow(1).Center().Radius(5)
+			// Grow starts at zero. Reserve each label before sharing any extra space.
+			width, _ := c.MeasureText(0, Span{Text: label, Font: t.Font, Size: size, Weight: 500})
+			seg := p.Segment(i).Padding(3, padX).MinWidth(width + 2*padX).Grow(1).Center().Radius(5)
 			if i == *v {
 				seg.Background(RGB(255, 255, 255))
 				if t.Dark {
@@ -480,7 +484,7 @@ func Segmented(c *Context, v *int, labels ...string) Element {
 			} else if seg.Hovered() {
 				seg.Background(t.Text.Alpha(.06))
 			}
-			seg.Children(func() { Text(c, label).FontSize(max(12.5, t.FontSize-.5)).FontWeight(500).SingleLine() })
+			seg.Children(func() { Text(c, label).FontSize(size).FontWeight(500).SingleLine() })
 		}
 	})
 	return p.Track

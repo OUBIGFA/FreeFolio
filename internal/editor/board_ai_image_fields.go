@@ -246,11 +246,13 @@ func (b *Board) aiImageFields(c *ui.Context, o BoardOptions, id string, n *white
 	if height < 600 || fieldWidth < 332 {
 		perRow = 1
 	}
+	const gap = 16
 	for pair := range slices.Chunk(fields, perRow) {
-		ui.Row(c.Key("img-row-" + pair[0].key)).WidthPercent(100).Gap(16).Children(func() {
+		o.aiFieldWidth = (fieldWidth - gap*float32(len(pair)-1)) / float32(len(pair))
+		ui.Row(c.Key("img-row-" + pair[0].key)).WidthPercent(100).Gap(gap).Children(func() {
 			for _, f := range pair {
 				ui.Column(c.Key(f.key)).Grow(1).Basis(0).MinWidth(0).Children(func() {
-					if v := aiSelectField(c, o.Theme, f.key, f.label, f.current, f.values, f.labels, disabled || len(f.values) == 1, compact); v != f.current {
+					if v := aiSelectField(c, o, f.key, f.label, f.current, f.values, f.labels, disabled || len(f.values) == 1, compact); v != f.current {
 						apply(f, v)
 					}
 				})

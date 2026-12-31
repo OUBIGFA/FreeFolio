@@ -159,7 +159,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	// the prompt, leaving an entire line for each generation control.
 	compactImage := winH < 600 && n.Role == whiteboard.AIImage
 	_, cardPad, _ := aiCardSpacing(c)
-	fieldWidth := (width-2-2*pad-colGap*float32(columns-1))/float32(max(1, columns)) - 2*cardPad
+	o.aiFieldWidth = (width-2-2*pad-colGap*float32(columns-1))/float32(max(1, columns)) - 2*cardPad
 	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
 		popup.Width(width).NoShadow().Radius(10).Background(ins.shellBg).Border(1, st.border).Clip()
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
@@ -246,6 +246,10 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 				if hasModel || ctxNote != "" || cloud3DWarn {
 					barPadV, barPadH, _ := aiCardSpacing(c)
 					bar := ui.Column(c.Key("settings-identity")).WidthPercent(100).Background(ins.cardBg).Radius(8).Padding(barPadV, barPadH).Gap(8)
+					if cloud3DWarn && winH < 600 {
+						// Both model notices must fit above the multi-view controls.
+						bar.Gap(4)
+					}
 					bar.Children(func() {
 						if hasModel {
 							ui.Row(c.Key("identity-model")).WidthPercent(100).Gap(12).AlignItems(ui.Center).Children(func() {
@@ -260,6 +264,9 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						}
 						if cloud3DWarn {
 							aiWarnStrip(c, o.Theme, i18n.T("云端生成可能计费，停止等待不会取消云端任务"))
+							if n.Params.Geometry.ResultFormat != "" {
+								aiHintStrip(c, o.Theme, i18n.T("此格式保留原文件，原生预览仅支持 GLB"))
+							}
 						}
 					})
 				}
@@ -280,14 +287,14 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 									b.aiSettingsInputs(c, o, id, n, inputs, disabled)
 								}
 								if simple {
-									b.aiMainParamsFields(c, o, id, n, fieldWidth)
+									b.aiMainParamsFields(c, o, id, n)
 									b.aiPlacementField(c, o, id, n)
 								}
 							})
 						}
 						if hasParamsCol {
 							aiSettingsCard(c, o.Theme, "settings-parameters", func() {
-								b.aiMainParamsFields(c, o, id, n, fieldWidth)
+								b.aiMainParamsFields(c, o, id, n)
 								if !compactImage {
 									b.aiPlacementField(c, o, id, n)
 								}

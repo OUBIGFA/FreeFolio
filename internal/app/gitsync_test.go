@@ -311,6 +311,37 @@ func TestGitSyncSettingsExposeCompleteControls(t *testing.T) {
 		}
 	}
 }
+
+func TestGitSyncSettingsWrapActionsBeforeSpaceName(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	a, tt := newTestApp(t)
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	a.gitSync.initGitSync()
+	a.gitSync.loaded = true
+	a.openSettings(tabGit)
+	tt.SetSize(720, 900)
+	for _, name := range []string{"Personal", "Research and development notes"} {
+		a.state.Spaces[0].Name = name
+		settle(tt)
+		title, ok := tt.AccessByRole(ui.RoleText, name)
+		if !ok || title.Offscreen || title.Bounds.W < 100 {
+			t.Fatalf("space name squeezed: %q %v", name, title.Bounds)
+		}
+		for _, label := range []string{name, i18n.T("检查仓库"), i18n.T("同步排除")} {
+			role := ui.RoleButton
+			if label == name {
+				role = ui.RoleMenuButton
+			}
+			button, ok := tt.AccessByRole(role, label)
+			r := button.Bounds
+			if !ok || button.Offscreen || r.Y < title.Bounds.Y+title.Bounds.H || r.X+r.W > title.Bounds.X+title.Bounds.W+1 {
+				t.Fatalf("action %q at %v overlaps or exceeds space row %v", label, r, title.Bounds)
+			}
+		}
+	}
+}
+
 func TestGitSyncEnableDoesNotRunAndCloudCanCoexist(t *testing.T) {
 	a, tt := newTestApp(t)
 	a.gitSync.initGitSync()

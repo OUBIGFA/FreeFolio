@@ -148,35 +148,37 @@ func (b *Board) aiBobFields(c *ui.Context, o BoardOptions, id string, n *whitebo
 		if height >= 760 {
 			aiHintStrip(c, o.Theme, i18n.T("支持任意供应商对话模型，可连接参考图与 3D 模型辅助建模"))
 		}
+		if v.RenderMode == "gif" {
+			// The render column is already full on compact windows.
+			aiCardHeader(c, o.Theme, "GIF 动画", nil)
+			aiParamNumber(c, "bob-frames", "动画帧数", float64(v.Frames), 2, 120, 2, disabled, func(x float64) {
+				set(func(p *model3d.BobOptions) { p.Frames = int(x) })
+			})
+			aiParamNumber(c, "bob-fps", "动画帧率 FPS", float64(v.FPS), 1, 60, 1, disabled, func(x float64) {
+				set(func(p *model3d.BobOptions) { p.FPS = int(x) })
+			})
+		}
 		return
 	}
 
 	aiCardHeader(c, o.Theme, "导出与渲染", nil)
-	if fmtChoice := aiSegmentedChoice(c, o.Theme, "bob-format", "3D 格式", v.Format, []string{"glb", "stl", "obj"}, []string{"GLB", "STL", "OBJ"}, disabled); fmtChoice != v.Format {
+	if fmtChoice := aiSegmentedChoice(c, o, "bob-format", "3D 格式", v.Format, []string{"glb", "stl", "obj"}, []string{"GLB", "STL", "OBJ"}, disabled); fmtChoice != v.Format {
 		set(func(p *model3d.BobOptions) { p.Format = fmtChoice })
 	}
 	if sceneVal, changed := aiSwitchRow(c, o.Theme, "bob-scene", "导出整场景（含灯光相机）", v.Scene, disabled); changed {
 		set(func(p *model3d.BobOptions) { p.Scene = &sceneVal })
 	}
-	if renderChoice := aiSegmentedChoice(c, o.Theme, "bob-render", "路径追踪渲染", v.RenderMode, []string{"png", "gif", "none"}, translated("PNG 静态", "GIF 动画", "仅模型"), disabled); renderChoice != v.RenderMode {
+	if renderChoice := aiSegmentedChoice(c, o, "bob-render", "路径追踪渲染", v.RenderMode, []string{"png", "gif", "none"}, translated("PNG 静态", "GIF 动画", "仅模型"), disabled); renderChoice != v.RenderMode {
 		set(func(p *model3d.BobOptions) { p.RenderMode = renderChoice })
 	}
 	if v.RenderMode != "none" {
 		sizeLabels := []string{i18n.T("跟随脚本"), "800×600", "1024×1024", "1280×720", "1920×1080"}
 		curSize := opts.RenderSize
-		if sz := aiSelectControl(c, o.Theme, "bob-size", "渲染尺寸", curSize, model3d.BobRenderSizes, sizeLabels, disabled); sz != curSize {
+		if sz := aiSelectControl(c, o, "bob-size", "渲染尺寸", curSize, model3d.BobRenderSizes, sizeLabels, disabled); sz != curSize {
 			set(func(p *model3d.BobOptions) { p.RenderSize = sz })
 		}
 		aiParamNumber(c, "bob-spp", "采样数 SPP（0 跟随脚本）", float64(v.SPP), 0, 512, 8, disabled, func(x float64) {
 			set(func(p *model3d.BobOptions) { p.SPP = int(x) })
-		})
-	}
-	if v.RenderMode == "gif" {
-		aiParamNumber(c, "bob-frames", "动画帧数", float64(v.Frames), 2, 120, 2, disabled, func(x float64) {
-			set(func(p *model3d.BobOptions) { p.Frames = int(x) })
-		})
-		aiParamNumber(c, "bob-fps", "动画帧率 FPS", float64(v.FPS), 1, 60, 1, disabled, func(x float64) {
-			set(func(p *model3d.BobOptions) { p.FPS = int(x) })
 		})
 	}
 }

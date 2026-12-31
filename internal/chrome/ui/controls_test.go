@@ -25,6 +25,43 @@ func TestSignedInsetsMoveContentPastEachEdge(t *testing.T) {
 	}
 }
 
+func TestSegmentedFitsEachLabel(t *testing.T) {
+	for _, labels := range [][]string{
+		{"左侧", "右侧", "上", "下"},
+		{"末尾", "当前标签页右侧"},
+		{"Two-way Sync", "Pull Only", "Commit and Push"},
+		{"WebDAV", "S3"},
+	} {
+		selected := 0
+		var group Element
+		tt := NewTester(func(c *Context) {
+			Row(c).AlignItems(Center).Children(func() {
+				group = Segmented(c, &selected, labels...)
+			})
+		}, 460, 60)
+		t.Cleanup(tt.Close)
+		for _, scale := range []float32{1, 1.25, 1.5} {
+			tt.SetScale(scale)
+			tt.Frame()
+			if group.Truncated() {
+				t.Errorf("clipped label in %q at scale %g", labels, scale)
+			}
+			before := group.Bounds()
+			for i, label := range labels {
+				segment, ok := tt.AccessByRole(RoleRadio, label)
+				if !ok || segment.Bounds.W <= 0 || segment.Bounds.X+segment.Bounds.W > before.X+before.W {
+					t.Fatalf("%q outside group %v: %v", label, before, segment.Bounds)
+				}
+				tt.ClickAt(segment.Bounds.Center().X, segment.Bounds.Center().Y)
+				tt.Frame()
+				if selected != i || group.Bounds() != before || group.Truncated() {
+					t.Fatalf("selecting %q: index %d, bounds %v -> %v, truncated %t", label, selected, before, group.Bounds(), group.Truncated())
+				}
+			}
+		}
+	}
+}
+
 func TestSwitchCaptionAndKeyboardShareOneTarget(t *testing.T) {
 	enabled := false
 	tt := NewTester(func(c *Context) {

@@ -157,30 +157,35 @@ func aiSwitchRow(c *ui.Context, _ *ui.Theme, key, label string, value bool, disa
 
 // aiSegmentedChoice renders a single-click segmented pill selector for short
 // 2–4 item enumerations (e.g. geometry mode, voxel tier, texture resolution).
-func aiSegmentedChoice(c *ui.Context, theme *ui.Theme, key, label, current string, values, labels []string, disabled bool) string {
+func aiSegmentedChoice(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
 	winW, winH := c.Size()
 	if winW < 900 || winH < 600 {
-		return aiSelectControl(c, theme, key, label, current, values, labels, disabled)
+		return aiSelectControl(c, o, key, label, current, values, labels, disabled)
 	}
-	ins := aiInspectorColors(theme)
+	// The selected weight must fit in every segment without shifting its neighbors.
+	const inset, pad = 4, 8
+	widths := make([]float32, len(values))
+	required := float32(2*inset + (len(values)-1)*chrome.ChoiceGap)
+	for i := range values {
+		for _, weight := range []int{400, 600} {
+			w, _ := c.MeasureText(0, ui.Span{Text: labels[i], Font: c.Theme().Font, Size: 12, Weight: weight})
+			widths[i] = max(widths[i], float32(math.Ceil(float64(w)))+2*pad)
+		}
+		required += widths[i]
+	}
+	if o.aiFieldWidth > 0 && required > o.aiFieldWidth {
+		return aiSelectControl(c, o, key, label, current, values, labels, disabled)
+	}
+	ins := aiInspectorColors(o.Theme)
 	st := ins.chrome
 	next := current
-	aiField(c, "seg-field-"+key, label, func(compact bool) {
-		h, pillH := float32(32), float32(24)
-		if compact {
-			h, pillH = 28, 20
-		}
-		track := ui.Row(c.Key("seg-track-" + key)).Height(h).Padding(4).Gap(chrome.ChoiceGap).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center)
-		if compact {
-			track.WidthPercent(55)
-		} else {
-			track.WidthPercent(100)
-		}
+	aiField(c, "seg-field-"+key, label, func(bool) {
+		track := ui.Row(c.Key("seg-track-" + key)).WidthPercent(100).Height(32).Padding(inset).Gap(chrome.ChoiceGap).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center)
 		track.Children(func() {
 			for i, val := range values {
 				active := current == val
 				itemLabel := labels[i]
-				btn := ui.ButtonBase(c.Key(fmt.Sprintf("seg-%s-%d", key, i))).Grow(1).MinWidth(0).Height(pillH).Padding(0, 8).Radius(6).Center().Focusable().Disabled(disabled).Label(itemLabel)
+				btn := ui.ButtonBase(c.Key(fmt.Sprintf("seg-%s-%d", key, i))).Grow(1).MinWidth(widths[i]).Height(24).Padding(0, pad).Radius(6).Center().Focusable().Disabled(disabled).Label(itemLabel)
 				fg := st.muted
 				weight := 400
 				if active {
@@ -266,13 +271,13 @@ func aiChoiceMenu(c *ui.Context, sel *ui.SelectParts[string], key, selected stri
 
 // aiSelectControl renders a refined SelectBase dropdown matching the inspector
 // palette while preserving RolePopUpButton accessibility and keyboard support.
-func aiSelectControl(c *ui.Context, theme *ui.Theme, key, label, current string, values, labels []string, disabled bool) string {
+func aiSelectControl(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled bool) string {
 	_, height := c.Size()
-	return aiSelectField(c, theme, key, label, current, values, labels, disabled, height < 600)
+	return aiSelectField(c, o, key, label, current, values, labels, disabled, height < 600)
 }
 
-func aiSelectField(c *ui.Context, theme *ui.Theme, key, label, current string, values, labels []string, disabled, compact bool) string {
-	ins := aiInspectorColors(theme)
+func aiSelectField(c *ui.Context, o BoardOptions, key, label, current string, values, labels []string, disabled, compact bool) string {
+	ins := aiInspectorColors(o.Theme)
 	st := ins.chrome
 	shown := current
 	if len(labels) > 0 {
@@ -286,20 +291,44 @@ func aiSelectField(c *ui.Context, theme *ui.Theme, key, label, current string, v
 	}
 	selected := current
 	before := selected
+	// Size for the longest choice, even when the current one is short.
+	// If it would crowd the caption, put the picker on its own line.
+	pad, gap := float32(12), float32(8)
+	if compact {
+		pad, gap = 8, 4
+	}
+	var need float32
+	if o.aiFieldWidth > 0 {
+		for _, text := range labels {
+			w, _ := c.MeasureText(0, ui.Span{Text: text, Font: c.Theme().Font, Size: 13})
+			need = max(need, w)
+		}
+		// Include both insets, the chevron and the one-pixel borders.
+		need = float32(math.Ceil(float64(need))) + 2*pad + gap + 13 + 2
+		if compact {
+			caption, _ := c.MeasureText(0, ui.Span{Text: i18n.T(label), Font: c.Theme().Font, Size: 13})
+			space := o.aiFieldWidth - caption - aiFieldGap
+			compact = need <= max(space, o.aiFieldWidth*2/3)
+			need = max(need, min(space, o.aiFieldWidth*.55))
+		}
+	}
 	aiFieldLayout(c, "field-"+key, label, compact, func(compact bool) {
 		h := float32(aiFieldHeight)
 		sel := ui.SelectBase(c.Key("board-ai-"+key), &selected)
-		pad, gap := float32(12), float32(8)
-		if compact {
-			pad, gap = 8, 4
-		}
-		trig := sel.Trigger.Height(h).MinWidth(0).Padding(0, pad).Gap(gap).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled).Label(i18n.T(label)).Value(shown)
-		tooltipIfTruncated(trig, shown)
-		if compact {
+		trig := sel.Trigger.MinWidth(0).Padding(0, pad).Gap(gap).Radius(8).Background(ins.fieldBg).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled).Label(i18n.T(label)).Value(shown)
+		lines := 1
+		if compact && need > 0 {
+			trig.Width(need)
+		} else if compact {
 			trig.WidthPercent(55)
 		} else {
 			trig.WidthPercent(100)
+			if need > o.aiFieldWidth {
+				lines, h = 2, 40
+			}
 		}
+		trig.Height(h)
+		tooltipIfTruncated(trig, shown)
 		borderCol := ins.fieldBorder
 		if !disabled && trig.Hovered() {
 			borderCol = st.border
@@ -312,10 +341,10 @@ func aiSelectField(c *ui.Context, theme *ui.Theme, key, label, current string, v
 			if disabled {
 				fg = st.muted
 			}
-			ui.Text(c, shown).FontSize(13).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
+			ui.Text(c, shown).FontSize(13).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).MaxLines(lines)
 			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
 		})
-		aiChoiceMenu(c, sel, key, selected, values, labels, theme)
+		aiChoiceMenu(c, sel, key, selected, values, labels, o.Theme)
 	})
 	if selected != before && !disabled {
 		return selected

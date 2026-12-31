@@ -1,6 +1,6 @@
 {
-  "goModSha256": "2e81fb4d23b88af3420024ff5d3155a5eb6d5278f1f051fd149daa03fcfa0499",
-  "goSumSha256": "518713055d27804aa8f0efee221784d16384bad3d6776ea5024b78f84047897e",
+  "goModSha256": "55e7786f18b86e06eb21411ce4eadbed3e411f38b91889c032574c7eea4204aa",
+  "goSumSha256": "7dcc326d49f9e2b22ec3b0f9b8bdd71d82fb9125e3e0135ce0f3e1766b3c36fa",
   "modules": [
     {
       "module": "codeberg.org/readeck/go-readability/v2",
@@ -64,10 +64,10 @@
     },
     {
       "module": "github.com/egoist/mygo",
-      "version": "v1.0.0-beta.19.0.20261231031227-682119e06013",
+      "version": "v1.0.0-beta.19.0.20261231062549-d782673c2447",
       "relation": "direct",
       "sourceUrl": "https://github.com/egoist/mygo",
-      "archiveHash": "h1:IE1NVJaPrxnzFg+mPVgpipt6tM8I5WzUcjeB9iRagGU=",
+      "archiveHash": "h1:eUjjIn0RHKUClY/VPJZlbqzdlFEJBa2HquTp6mMhd0k=",
       "goModHash": "h1:caWCQxEGkin28tUqc515hTKY7sRpXbkVDRs9/kBNCGc=",
       "spdxLicenseId": "MIT",
       "consumer": "FreeFolio Go build (go.mod)"

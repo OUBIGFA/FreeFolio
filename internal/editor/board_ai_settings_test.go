@@ -348,6 +348,110 @@ func TestAISettingsResponsiveColumns(t *testing.T) {
 	}
 }
 
+func TestAISettingsChoicesFitTheirColumn(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	i18n.SetLanguage("en")
+	o := (&fakeAI{}).options(t)
+	var column ui.Element
+	tt := ui.NewTester(func(c *ui.Context) {
+		column = ui.Column(c).Width(o.aiFieldWidth)
+		column.Children(func() {
+			aiSegmentedChoice(c, o, "kind", "生成内容", "Normal", []string{"Normal", "Geometry"}, translated("几何与纹理", "仅几何"), false)
+			aiSelectControl(c, o, "style", "模型风格", "qinghuaci", []string{"", "qinghuaci"}, translated("默认", "青花瓷"), false)
+		})
+	}, 960, 760)
+	defer tt.Close()
+	for _, tc := range []struct {
+		width, height int
+		field         float32
+		dropdown      bool
+	}{{640, 420, 170, true}, {640, 600, 158, true}, {900, 760, 227, true}, {960, 640, 267, false}} {
+		o.aiFieldWidth = tc.field
+		tt.SetSize(tc.width, tc.height)
+		tt.Frame()
+		_, dropdown := tt.AccessByRole(ui.RolePopUpButton, i18n.T("生成内容"))
+		if dropdown != tc.dropdown || column.Truncated() {
+			t.Fatalf("column %g: dropdown %t, truncated %t", tc.field, dropdown, column.Truncated())
+		}
+	}
+}
+
+func TestAISettingsLongChoicesKeepLastRowUsable(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		i18n.SetLanguage(lang)
+		for _, role := range []whiteboard.AIRole{whiteboard.AI3D, whiteboard.AIBob3D} {
+			t.Run(lang+"/"+string(role), func(t *testing.T) {
+				b := NewBoard(nil)
+				defer b.Close()
+				o := (&fakeAI{}).options(t)
+				tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 640, 420)
+				defer tt.Close()
+				if lang == "en" {
+					tt.SetDark(true)
+					tt.SetScale(1.5)
+				}
+				tt.Frame()
+				b.Zoom = .4
+				id := b.AddAINode(role, b.viewCenter(), o)
+				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Connection, n.Model = "provider", "example" })
+				tt.Frame()
+				tt.Frame()
+				if err := tt.Click(i18n.T("全部设置")); err != nil {
+					t.Fatal(err)
+				}
+				pick := func(label, choice string) {
+					t.Helper()
+					tt.Frame()
+					checkAISettingsBounds(t, tt, 640, 420)
+					f, ok := tt.AccessByRole(ui.RolePopUpButton, i18n.T(label))
+					if !ok || f.Disabled || f.Bounds.H < aiFieldHeight {
+						t.Fatalf("missing or clipped %s: %v", label, f.Bounds)
+					}
+					tt.ClickAt(f.Bounds.Center().X, f.Bounds.Y+f.Bounds.H-5)
+					tt.Frame()
+					if err := tt.Click(i18n.T(choice)); err != nil {
+						t.Fatal(err)
+					}
+					tt.Frame()
+					after, ok := tt.AccessByRole(ui.RolePopUpButton, i18n.T(label))
+					if !ok || after.Value != i18n.T(choice) || after.Bounds.W != f.Bounds.W {
+						t.Fatalf("%s changed width or missed selection: %v -> %v", label, f, after)
+					}
+				}
+				if role == whiteboard.AI3D {
+					pick("模型风格", "青花瓷")
+					pick("结果格式", "STL")
+					if !tt.HasText(i18n.T("此格式保留原文件，原生预览仅支持 GLB")) {
+						t.Fatal("missing format notice")
+					}
+				} else {
+					pick("路径追踪渲染", "GIF 动画")
+					for _, f := range tt.AccessAll() {
+						if f.Name == i18n.T("动画帧率 FPS") && f.Value != "" {
+							tt.ClickAt(f.Bounds.Center().X, f.Bounds.Center().Y)
+							tt.Key(0, ui.KeyUp)
+							break
+						}
+					}
+					if got := whiteboard.AINodeOf(b.Scene.ElementByID(id)).Params.Bob.FPS; got != 13 {
+						t.Fatalf("could not edit the last row, got %d FPS", got)
+					}
+				}
+				for _, size := range [][2]int{{640, 420}, {640, 600}, {900, 760}, {960, 640}, {640, 420}} {
+					tt.SetSize(size[0], size[1])
+					tt.Frame()
+					tt.Frame()
+					checkAISettingsBounds(t, tt, size[0], size[1])
+					if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+						saveSnapshot(t, tt, filepath.Join(dir, fmt.Sprintf("choices-%s-%s-%dx%d.png", lang, role, size[0], size[1])))
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestAISettingsTextHeightSurvivesWindowResize(t *testing.T) {
 	b := NewBoard(nil)
 	defer b.Close()

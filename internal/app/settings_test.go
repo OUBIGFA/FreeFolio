@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
@@ -220,6 +222,41 @@ func TestToolbarCorner(t *testing.T) {
 	}
 	if _, ok := tt.Find("148 字"); ok {
 		t.Fatal("word count shown in source mode")
+	}
+}
+
+func TestSettingsPageWidthAndPositionChoices(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	a, tt := newTestApp(t)
+	for _, lang := range []string{"zh-Hans", "en"} {
+		a.prefs.Language = lang
+		a.applyLanguage()
+		a.openSettings(tabAI)
+		for _, w := range []int{640, 719, 720, 800, 1042, 1440} {
+			tt.SetSize(w, 760)
+			settle(tt)
+			name := i18n.T("OneBot 位置")
+			label, found := tt.Find(name)
+			choices, ok := tt.AccessByRole(ui.RoleRadioGroup, name)
+			if !found || !ok || label.W <= 0 || label.X+label.W+15 > choices.Bounds.X {
+				t.Fatalf("%s at %d: label %v, choices %v", lang, w, label, choices.Bounds)
+			}
+			left, right := label.X-16, choices.Bounds.X+choices.Bounds.W+16
+			pane := float32(0)
+			if w >= 720 {
+				tab, ok := tt.AccessByRole(ui.RoleTab, "OneBot")
+				if !ok {
+					t.Fatal("missing settings navigation")
+				}
+				pane = tab.Bounds.X + tab.Bounds.W + 16 + 1
+			}
+			if left < pane+16 || right > float32(w)-16 || math.Abs(float64(left-pane-(float32(w)-right))) > 1 {
+				t.Fatalf("%s at %d: page %g..%g not centered after %g", lang, w, left, right, pane)
+			}
+			if w == 1440 && right-left != 840 || w == 1042 && right-left <= 700 {
+				t.Fatalf("%s at %d: page width %g", lang, w, right-left)
+			}
+		}
 	}
 }
 
