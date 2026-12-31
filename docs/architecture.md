@@ -9,7 +9,11 @@ view, window and tray. It resizes the original only for missing sizes.
 `internal/chrome/ui` mounts each window once. It maps keyed controls and
 visible list rows to MyGo signals, translates editor positions between
 UTF-16 units and runes, and refreshes the view after input or a window
-update. The frame loop stops when no work remains.
+update. It reapplies the window theme only when its values change. Themed
+panels and their buttons with color transitions use local defaults so a
+window refresh cannot restart a fade from the window palette. Explicit
+fills, including transparent backgrounds, still take precedence. The
+frame loop stops when no work remains.
 
 ```
 cmd/freefolio ──▶ internal/app ──▶ internal/space    spaces and spaces.json
@@ -58,7 +62,7 @@ loading and the deferred refresh takes the same read (`searchState.pending`).
 
 ## Document navigation
 
-`internal/app/navigation_open.go` follows [MyGo's asynchronous data model](https://github.com/egoist/mygo/blob/7621b1770865967adad9ef27bdeeb3e4b2ee72a5/docs/ui/data.md).
+`internal/app/navigation_open.go` follows [MyGo's asynchronous data model](https://github.com/egoist/mygo/blob/22a561ce92d895b957f36d65465450cde4e8ec1d/docs/ui/data.md).
 The worker reads the target through the vault and prepares the editor. The
 window applies only the current request, using the existing save, history and
 split checks. A matching file event during loading triggers a fresh read.

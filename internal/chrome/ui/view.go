@@ -100,9 +100,14 @@ func (c *Context) Theme() *Theme {
 	return n.LightTheme().WithPreferences(c.Preferences())
 }
 func (c *Context) SetTheme(t *Theme) {
-	dark := c.systemDark()
 	c.theme = t
-	if dark {
+	// MyGo treats a new pointer as a theme change. Reapplying identical
+	// colors restarts transitions inside Themed from the window palette.
+	if current := c.Context.Theme(); c.dark != nil && t != nil && *t == *current {
+		c.theme = current
+		return
+	}
+	if c.systemDark() {
 		c.light, c.dark = n.LightTheme(), t
 	} else {
 		c.light, c.dark = t, n.DarkTheme()

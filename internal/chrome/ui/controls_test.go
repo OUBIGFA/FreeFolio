@@ -4,7 +4,102 @@ import (
 	"image"
 	"image/color"
 	"testing"
+	"time"
 )
+
+func TestThemedColorsStayLocalOnWindowRefresh(t *testing.T) {
+	window := DarkTheme()
+	paper := LightTheme()
+	var plainButton, primaryButton *node
+	tt := NewTester(func(c *Context) {
+		// Window views derive a fresh theme on every update.
+		next := *window
+		c.SetTheme(&next)
+		fade := ElementTransition{Animation: &MotionFeedback, Colors: true}
+		Themed(c, paper).Size(160, 60).Transition(fade).Children(func() {
+			plain := Button(c, "").Size(60, 32).Transition(fade)
+			plainButton = plain.node
+			primary := PrimaryButton(c, "").Absolute().Left(64).Size(60, 32).Transition(fade)
+			primaryButton = primary.node
+		})
+		Themed(c, paper).Absolute().Left(160).Size(40, 60).Background(Transparent)
+	}, 200, 60)
+	defer tt.Close()
+	tt.Move(180, 40)
+	tt.Advance(time.Second)
+	check := func(x int, want Color) {
+		t.Helper()
+		if got := tt.Image().RGBAAt(x, 16); got != (color.RGBA{want.R, want.G, want.B, want.A}) {
+			t.Fatalf("at x=%d: got %v, want %v", x, got, want)
+		}
+	}
+	applied := tt.c.Context.Theme()
+	plainPalette := *plainButton.locals["local-button-palette"].(**localButtonPalette)
+	primaryPalette := *primaryButton.locals["local-button-palette"].(**localButtonPalette)
+	plainVersion, primaryVersion := plainPalette.version, primaryPalette.version
+	checkStyles := func() {
+		t.Helper()
+		if plainPalette.version != plainVersion || primaryPalette.version != primaryVersion {
+			t.Fatal("unchanged local button palettes rebuilt their styles")
+		}
+	}
+	for range 12 {
+		tt.Frame()
+		if tt.c.Context.Theme() != applied {
+			t.Fatal("identical window theme reapplied")
+		}
+		checkStyles()
+		check(24, paper.Surface)
+		check(88, paper.Accent)
+		check(140, paper.Background)
+	}
+	// A real change to the window must not tint the paper either.
+	changeWindow := func(background, button, primary Color) {
+		t.Helper()
+		window.Background = background
+		tt.Frame()
+		checkStyles()
+		check(180, window.Background)
+		check(140, paper.Background)
+		check(24, button)
+		check(88, primary)
+	}
+	changeWindow(Hex("#323235"), paper.Surface, paper.Accent)
+	tt.Move(24, 16)
+	tt.Advance(time.Second)
+	changeWindow(Hex("#3C3C3C"), paper.SurfaceHover, paper.Accent)
+	tt.Press(24, 16)
+	tt.Advance(time.Second)
+	changeWindow(Hex("#444444"), paper.SurfacePressed, paper.Accent)
+	tt.Release(24, 16)
+	tt.Move(88, 16)
+	tt.Advance(time.Second)
+	changeWindow(Hex("#323235"), paper.Surface, paper.AccentHover)
+	tt.Press(88, 16)
+	tt.Advance(time.Second)
+	changeWindow(Hex("#3C3C3C"), paper.Surface, paper.AccentPressed)
+	tt.Release(88, 16)
+	tt.Move(180, 40)
+	tt.Advance(time.Second)
+	tt.SetWindowActive(false)
+	tt.Advance(time.Second)
+	checkStyles()
+	changeWindow(Hex("#444444"), paper.Surface, paper.Surface)
+	tt.SetWindowActive(true)
+	tt.Advance(time.Second)
+	checkStyles()
+	check(88, paper.Accent)
+	paper = DarkTheme()
+	tt.Frame()
+	if plainPalette.version != plainVersion+1 || primaryPalette.version != primaryVersion+1 {
+		t.Fatal("changed local button palettes did not update their styles")
+	}
+	tt.Advance(time.Second)
+	check(140, paper.Background)
+	check(24, paper.Surface)
+	check(88, paper.Accent)
+	check(180, window.Background)
+}
 
 func TestSignedInsetsMoveContentPastEachEdge(t *testing.T) {
 	tt := NewTester(func(c *Context) {

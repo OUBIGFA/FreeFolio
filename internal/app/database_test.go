@@ -159,6 +159,47 @@ func TestDatabaseRecordCreationAndFrontmatterSync(t *testing.T) {
 	}
 }
 
+func TestCalendarRecordPeekKeepsPaperColor(t *testing.T) {
+	a, tt := newTestApp(t)
+	defer tt.Close()
+	db, rel := seedAppDatabase(t, a, "Schedule")
+	if err := vault.Write(root(a), "Schedule/review.md",
+		"---\ndate: "+tt.Now().Format(time.DateOnly)+"\n---\n\n# 设计评审\n\n评审正文\n"); err != nil {
+		t.Fatal(err)
+	}
+	a.open(rel)
+	cal := dbview.NewViewConfig(database.ViewCalendar, "日历", db)
+	if err := a.doc.dbView.Store.AddView(cal, true); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	for _, label := range []string{"设计评审", "打开详情页"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+	}
+	tt.Move(1, 1)
+	for _, dark := range []bool{false, true} {
+		tt.SetDark(dark)
+		settle(tt)
+		closeButton, ok := tt.Access("关闭预览")
+		if !ok || !tt.HasText("页面属性") {
+			t.Fatal("missing record preview")
+		}
+		// Sample the empty padding to the right of the close button.
+		x, y := int(closeButton.Bounds.X+closeButton.Bounds.W+8), int(closeButton.Bounds.Center().Y)
+		want := documentTheme(dark).Background
+		for frame := range 12 {
+			tt.Frame()
+			got := tt.Image().RGBAAt(x, y)
+			if got != (color.RGBA{R: want.R, G: want.G, B: want.B, A: 255}) {
+				t.Fatalf("dark=%t frame=%d: preview background %v, want %v", dark, frame, got, want)
+			}
+		}
+	}
+}
+
 func TestDatabasePeekTwoWaySyncAndFullPage(t *testing.T) {
 	a, tt := newTestApp(t)
 	_, dbRel := seedAppDatabase(t, a, "Tasks")

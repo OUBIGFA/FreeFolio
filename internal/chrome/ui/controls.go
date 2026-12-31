@@ -71,6 +71,65 @@ func PrimaryButton(c *Context, label string) Element {
 	}
 	return e
 }
+
+type localButtonPalette struct {
+	theme        Theme
+	plain        s.Attr
+	primary      s.Attr
+	active       n.Reader[bool]
+	style        s.Attr
+	styleChanged *n.Signal[uint64]
+	version      uint64
+}
+
+// MyGo starts token-based fades from the window palette. Give animated
+// buttons on paper local defaults, below any explicit application styles.
+func (e Element) localButtonColors() {
+	t := e.c.theme
+	if t == nil {
+		return
+	}
+	palette := *Local(e, "local-button-palette", func() *localButtonPalette {
+		p := &localButtonPalette{}
+		if e.id.kind == "primary" {
+			p.active = e.c.WindowActive()
+			p.styleChanged = n.NewSignal(uint64(0))
+			p.style = s.Dynamic(func() s.Attr {
+				p.styleChanged.Get()
+				if !p.active.Get() && p.theme.InactiveAccent.IsSet() &&
+					p.theme.Resolve(p.theme.InactiveAccent) != p.theme.Resolve(p.theme.Accent) {
+					return p.plain
+				}
+				return p.primary
+			})
+		}
+		return p
+	})
+	if palette.theme != *t {
+		if *t == *e.c.Context.Theme() {
+			palette.plain, palette.primary = s.Attr{}, s.Attr{}
+		} else {
+			palette.plain = s.Of(s.Background(t.Surface), s.BorderColor(t.Border),
+				s.Hover(s.Background(t.SurfaceHover)), s.Pressed(s.Background(t.SurfacePressed)))
+			palette.primary = s.Of(s.Background(t.Accent), s.TextColor(t.AccentText),
+				s.BorderColor(Transparent), s.Hover(s.Background(t.AccentHover)),
+				s.Pressed(s.Background(t.AccentPressed)))
+		}
+		palette.theme = *t
+		palette.version++
+		if palette.styleChanged != nil {
+			palette.styleChanged.Set(palette.version)
+		}
+	}
+	if *t != *e.c.Context.Theme() {
+		if e.id.kind == "primary" {
+			e.attrs = slices.Insert(e.attrs, 0, palette.style)
+		} else {
+			e.attrs = slices.Insert(e.attrs, 0, palette.plain)
+		}
+	}
+}
+
 func Text(c *Context, label string) Element {
 	e := c.add("text", nil)
 	if e.text.Peek() != label {
@@ -97,6 +156,11 @@ func Themed(c *Context, t *Theme) Element {
 	e := c.add("theme", nil)
 	e.theme = t
 	e.themed.Set(t)
+	// Resolve the default fill here. Otherwise a window theme change
+	// animates the local background from the old window's color.
+	if t != nil {
+		e.Background(t.Background)
+	}
 	e.makeElement = func() n.Element { return n.Themed(&e.themed) }
 	return e
 }

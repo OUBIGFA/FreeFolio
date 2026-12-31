@@ -27,6 +27,9 @@ func (e Element) Transition(t ElementTransition) Element {
 	if t.Duration < 0 {
 		return e
 	}
+	if t.Colors && (e.id.kind == "button-label" || e.id.kind == "primary") {
+		e.localButtonColors()
+	}
 	tr := &n.Transition{Position: t.Position, Size: t.Size, Colors: t.Colors, Shadow: t.Shadows, Width: t.Width, Height: t.Height, ExitDuration: t.ExitDuration, ExitEase: t.ExitEase, ExitDelay: t.ExitDelay, AfterExits: t.AfterExits, Match: t.Match, Fly: t.Fly, ScaleContent: t.ScaleContent}
 	if t.Animation != nil {
 		tr.Animation = *t.Animation
