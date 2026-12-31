@@ -5,7 +5,6 @@ import (
 	n "github.com/egoist/mygo/ui"
 	"slices"
 	"strings"
-	"time"
 )
 
 type controls struct {
@@ -396,7 +395,7 @@ func LabeledSwitch(c *Context, value *bool, label string) Element {
 		pos = 1
 	}
 	if !c.Preferences().ReduceMotion {
-		pos = e.Animate("switch", pos, 140*time.Millisecond)
+		pos = e.AnimateTo("switch", pos, MotionControl)
 	} else {
 		e.Jump("switch", pos)
 	}

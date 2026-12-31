@@ -15,7 +15,7 @@ const (
 	qaRingSpinnerSize    = 15.0
 	qaBarsSpinnerSize    = 16.0
 	qaDotsSpinnerSize    = 16.0
-	qaLoaderMorphDur     = 180 * time.Millisecond
+	qaLoaderMorphDur     = ui.MotionControlDuration
 	qaLoaderCyclePeriod  = 4500 * time.Millisecond
 	qaLoaderReducedPhase = 0.55
 )

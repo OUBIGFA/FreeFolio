@@ -22,7 +22,7 @@ type scrollGlideState struct {
 // selection scroll cancels the glide immediately on the next frame.
 func (e *Editor) glideScrollTo(c *ui.Context, wantY float32, tau float64) {
 	wantY = max(0, wantY)
-	e.outlineState.jump = outlineJump{}
+	e.stopOutlineJump()
 	s := &e.scrollGlide
 	if c.Preferences().ReduceMotion || math.Abs(float64(wantY-e.Scroll.Y)) < 0.75 {
 		e.Scroll.Y = wantY

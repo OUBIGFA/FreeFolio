@@ -1,8 +1,6 @@
 package app
 
 import (
-	"time"
-
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -29,10 +27,6 @@ const (
 	// favoriteCardH is the empty card's fill; the list goes 4 DIPs below.
 	favoriteCardH = 93.5
 )
-
-// favoriteSlide is how the tiles move aside: fast at first, over 0.15 s,
-// as Arc's do in a 60 fps capture.
-var favoriteSlide = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
 
 // favoriteDrag is a favorite's tile being dragged to another place.
 type favoriteDrag struct{ index int }
@@ -137,7 +131,7 @@ func (a *App) favorites(c *ui.Context) {
 		dragging := false
 		ui.Scroll(c.Key("favorites-scroll")).MaxHeight(limit).PaddingX(20).Shrink(0).Children(func() {
 			box := ui.Box(c.Key("favorites-grid")).Label(i18n.T("收藏"))
-			box.Height(box.AnimateTo("height", g.h, listAnim))
+			box.Height(box.AnimateTo("height", g.h, ui.MotionLayout))
 			a.favoritesDrag(c, box, resting)
 			box.Children(func() {
 				for k, i := range resting {
@@ -229,7 +223,7 @@ func (a *App) favoriteTile(c *ui.Context, i int, f space.Favorite, g favoriteGri
 	tile := ui.Box(c.Key("favorite:"+f.Space+"/"+f.Path)).Absolute().Left(x).Top(y).Size(g.tileW, favoriteTileH).
 		Radius(favoriteCorner).Center().Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).
 		Label(title).Selected(open).Drag(favoriteDrag{i}).
-		Transition(ui.ElementTransition{Animation: &favoriteSlide, Position: true, Size: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Size: true})
 	if g.tileW < 96 || tip != title || tile.Truncated() {
 		tile.Tooltip(tip)
 	}
@@ -328,7 +322,7 @@ func (a *App) favoritesStrip(c *ui.Context, has bool) {
 			p.StrokeDashed(r, t.TextMuted.Alpha(0.6), 10, 1)
 		})
 	}
-	strip.Height(strip.AnimateTo("height", h, listAnim)).Children(func() {
+	strip.Height(strip.AnimateTo("height", h, ui.MotionLayout)).Children(func() {
 		if targeted {
 			ui.Text(c, i18n.T("添加到收藏")).FontSize(11).FontWeight(500).TextColor(t.TextMuted).NoWrap()
 		}

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -162,10 +161,11 @@ func renderFeedCard(
 		Padding(padY, padX).Gap(gap).Cursor(ui.CursorPointer).Clip().
 		Focusable().Role(ui.RoleArticle).Label(rec.Title).
 		Transition(ui.ElementTransition{
-			Animation:    &dbSpringCard,
+			Animation:    &ui.MotionLayout,
 			Position:     true,
 			Colors:       true,
-			ExitDuration: 150 * time.Millisecond,
+			ExitDuration: ui.MotionExit.Duration,
+			ExitEase:     ui.MotionExit.Ease,
 			Enter:        &ui.Motion{Y: -8, Opacity: 0.78},
 			Exit:         &ui.Motion{Opacity: 0},
 		})

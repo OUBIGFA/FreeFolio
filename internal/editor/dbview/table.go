@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -234,7 +233,7 @@ func tableView(
 						}
 
 						st.RowScroll.KeepOffset = true
-						st.RowScroll.MoveAnimation = &dbSpringList
+						st.RowScroll.MoveAnimation = &ui.MotionLayout
 						list := ui.List(c.Key("table-rows"), &st.RowScroll, len(items)).
 							Grow(1).MinHeight(0).ItemKey(func(i int) any { return items[i].key })
 						list.Rows(func(row ui.ListRow) {
@@ -356,7 +355,7 @@ func renderSelectAllGutter(
 	if gut.Hovered() || allSelected || indeterminate {
 		gutTarget = 1
 	}
-	gutVis := gut.AnimateTo("vis", gutTarget, ui.Animation{Duration: 120 * time.Millisecond, Ease: dbEaseOut, NonMotion: true})
+	gutVis := gut.AnimateTo("vis", gutTarget, ui.MotionFeedback)
 	gut.Opacity(gutVis).Children(func() {
 		cb := renderBeuiCheckbox(c, "sel-all", &allSelected, indeterminate, 18, 5.5, rowTotal == 0, i18n.T("全选"), be)
 		if cb.Changed() && res != nil {
@@ -389,7 +388,7 @@ func renderColumnHeaderCell(
 	colOpen := st.TableColMenuOpen && st.TableColMenuPropID == prop.ID
 
 	cell := ui.Box(c.Key("hdr:" + prop.ID)).Width(col.width).Shrink(0).Height(tableHeaderH).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	hovered := cell.Hovered() || colOpen
 	colDragging := st.Motion.isDragging(dragKindCol, prop.ID)
 	if colDragging {
@@ -520,11 +519,7 @@ func renderColumnHeaderCell(
 			if canDragCol && (hovered || grip.Hovered() || colDragging) {
 				gripTarget = 1
 			}
-			gripVis := grip.AnimateTo("vis", gripTarget, ui.Animation{
-				Duration:  120 * time.Millisecond,
-				Ease:      dbEaseOut,
-				NonMotion: true,
-			})
+			gripVis := grip.AnimateTo("vis", gripTarget, ui.MotionFeedback)
 			gripInk := be.grip
 			if grip.Hovered() {
 				gripInk = pal.Text
@@ -574,21 +569,14 @@ func renderColumnHeaderCell(
 					if isSorted && sortDesc {
 						rot = 180
 					}
-					chevWrap.AnimatePose(ui.Pose{Rotate: rot}, ui.Animation{
-						Duration: 180 * time.Millisecond,
-						Ease:     dbEaseOut,
-					})
+					chevWrap.AnimatePose(ui.Pose{Rotate: rot}, ui.MotionControl)
 					chevTarget := float32(0)
 					if isSorted {
 						chevTarget = 1
 					} else if hovered || sortBtn.Hovered() {
 						chevTarget = 0.6
 					}
-					chevVis := chevWrap.AnimateTo("vis", chevTarget, ui.Animation{
-						Duration:  120 * time.Millisecond,
-						Ease:      dbEaseOut,
-						NonMotion: true,
-					})
+					chevVis := chevWrap.AnimateTo("vis", chevTarget, ui.MotionFeedback)
 					chevCol := be.chevronMuted
 					if isSorted {
 						chevCol = be.primary
@@ -614,11 +602,7 @@ func renderColumnHeaderCell(
 			colHandle := ui.Box(c.Key("chnd:"+prop.ID)).Absolute().Left(max(4, (col.width-24)/2)).Top(1).
 				Size(24, 10).Radius(999).Background(be.primary).Center().Cursor(ui.CursorPointer).
 				Role(ui.RoleMenuButton).Label(i18n.T("列选项") + ": " + prop.Name)
-			vis := colHandle.AnimateTo("vis", visTarget, ui.Animation{
-				Duration:  120 * time.Millisecond,
-				Ease:      beuiEaseOut,
-				NonMotion: true,
-			})
+			vis := colHandle.AnimateTo("vis", visTarget, ui.MotionFeedback)
 			colHandle.Opacity(vis).IgnoreInput(!(hovered || colOpen))
 			if colHandle.Hovered() || colOpen {
 				colHandle.Background(be.primaryHover)
@@ -687,7 +671,7 @@ func renderTableGroupHeaderRow(
 	}
 	row := ui.Box(c.Key("gh:"+g.Key)).Width(contentW).Height(38).Background(be.headerBg).
 		BorderWidth(0, 0, 1, 0).BorderColor(be.rowBorder).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	row.Children(func() {
 		inner := ui.Row(c.Key("gh-in")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(420).
 			Padding(0, 20).Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer)
@@ -742,7 +726,7 @@ func renderAddRow(
 	}
 	row := ui.Box(c.Key("add-row:" + groupProp + ":" + groupVal.PlainString())).
 		Width(contentW).Height(40).Background(be.cardBg).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	addHovered := row.Hovered()
 	if addHovered {
 		row.Background(be.rowHover)
@@ -824,13 +808,12 @@ func renderRecordRow(
 	}
 	if st.Motion.IsRecentlyCreated(rec.ID, c.Now()) {
 		row.Transition(ui.ElementTransition{
-			Duration: 200 * time.Millisecond,
-			Ease:     dbEaseOut,
-			Colors:   !tinted,
-			Enter:    &ui.Motion{Y: -6, Opacity: 0.72},
+			Animation: &ui.MotionEnter,
+			Colors:    !tinted,
+			Enter:     &ui.Motion{Y: -6, Opacity: 0.72},
 		})
 	} else if !tinted {
-		row.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		row.Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	}
 
 	// Support drag-to-reorder rows when view has no active Sort rules.
@@ -915,7 +898,7 @@ func renderRecordRow(
 		frozen := ui.Row(c.Key("fz")).Absolute().Left(scrollX).Top(0).Bottom(0).Width(frozenW).
 			Background(rowBg).AlignItems(ui.Stretch)
 		if !tinted {
-			frozen.Transition(ui.ElementTransition{Duration: 140 * time.Millisecond, Colors: true})
+			frozen.Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		}
 		if scrollX > 0.5 {
 			frozen.BorderWidth(0, 1, 0, 0).BorderColor(be.border)
@@ -934,11 +917,7 @@ func renderRecordRow(
 				if hovered || selected || len(st.SelectedIDs) > 0 {
 					cbTarget = 1
 				}
-				cbVis := cbWrap.AnimateTo("vis", cbTarget, ui.Animation{
-					Duration:  120 * time.Millisecond,
-					Ease:      dbEaseOut,
-					NonMotion: true,
-				})
+				cbVis := cbWrap.AnimateTo("vis", cbTarget, ui.MotionFeedback)
 				cbWrap.Opacity(cbVis).Children(func() {
 					cb := renderBeuiCheckbox(c, "sel", &selected, false, 18, 5.5, false, rec.Title, be)
 					if cb.Changed() {
@@ -958,11 +937,7 @@ func renderRecordRow(
 					rowHandle := ui.Box(c.Key("rhnd")).Absolute().Left(5).Top((rowH-16)/2).
 						Size(4, 16).Radius(999).Background(pal.TextMuted.Alpha(0.42)).Center().Cursor(ui.CursorGrab).
 						Role(ui.RoleMenuButton).Label(i18n.T("行选项") + ": " + rec.Title)
-					rVis := rowHandle.AnimateTo("vis", rVisTarget, ui.Animation{
-						Duration:  120 * time.Millisecond,
-						Ease:      dbEaseOut,
-						NonMotion: true,
-					})
+					rVis := rowHandle.AnimateTo("vis", rVisTarget, ui.MotionFeedback)
 					rowHandle.Opacity(rVis).IgnoreInput(!(hovered || rowOpen || rowDragging))
 					if rowHandle.Hovered() || rowOpen {
 						rowHandle.Background(pal.TextMuted.Alpha(0.85))
@@ -1010,10 +985,9 @@ func renderRecordRow(
 							AlignItems(ui.Center).Role(ui.RoleButton).Label(i18n.T("打开")).
 							Tooltip(i18n.T("打开记录")).
 							Transition(ui.ElementTransition{
-								Duration: 130 * time.Millisecond,
-								Ease:     dbEaseOut,
-								Colors:   true,
-								Enter:    &ui.Motion{X: 4, Opacity: 0},
+								Animation: &ui.MotionControl,
+								Colors:    true,
+								Enter:     &ui.Motion{X: 4, Opacity: 0},
 							})
 						if openBtn.Hovered() {
 							openBtn.Background(be.rowSelected).Border(1, be.primary.Alpha(0.45))

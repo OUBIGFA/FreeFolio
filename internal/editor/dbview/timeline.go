@@ -187,7 +187,7 @@ func timelineView(
 
 				// Synchronized rows list.
 				st.TimelineRowScroll.KeepOffset = true
-				st.TimelineRowScroll.MoveAnimation = &dbSpringList
+				st.TimelineRowScroll.MoveAnimation = &ui.MotionLayout
 				list := ui.List(c.Key("tl-rows"), &st.TimelineRowScroll, len(items)).
 					Grow(1).MinHeight(0).ItemKey(func(i int) any { return items[i].key })
 				list.Rows(func(row ui.ListRow) {
@@ -669,8 +669,8 @@ func renderTimelineRecordRow(
 					Role(ui.RoleListItem).Label(rec.Title)
 				if !draggingThis {
 					bar.Transition(ui.ElementTransition{
-						Duration: 120 * time.Millisecond,
-						Colors:   true,
+						Animation: &ui.MotionFeedback,
+						Colors:    true,
 					})
 				}
 				barHovered := bar.Hovered()

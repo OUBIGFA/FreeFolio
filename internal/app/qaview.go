@@ -309,9 +309,9 @@ func (ob *qaState) qaBody(c *ui.Context, spaceID, name string, s *qaSession) {
 			col := previewColors(t, ob.host.currentLook())
 			ui.Row(c.Key("qa-jump-pos")).Absolute().Left(0).Right(0).Bottom(10).Justify(ui.Center).PassThrough().
 				Transition(ui.ElementTransition{
-					Duration: 150 * time.Millisecond,
-					Enter:    &ui.Motion{Y: 6, Opacity: 0},
-					Exit:     &ui.Motion{Y: 6, Opacity: 0},
+					Animation: &ui.MotionControl,
+					Enter:     &ui.Motion{Y: 6, Opacity: 0},
+					Exit:      &ui.Motion{Y: 6, Opacity: 0},
 				}).Children(func() {
 				pill := ui.Row(c.Key("qa-jump-latest")).Height(28).Padding(0, 16).Gap(8).Radius(999).AlignItems(ui.Center).
 					Background(col.fill).Border(1, t.Accent.Alpha(0.42)).
@@ -443,9 +443,9 @@ func (ob *qaState) qaQuestion(c *ui.Context, spaceID string, s *qaSession, turn 
 	// Only its entrance animates: its place and size follow the panel's
 	// width at once while the panel is dragged or the window resized.
 	qCol := ui.Column(c.Key("q")).Gap(8).AlignItems(ui.End).Transition(ui.ElementTransition{
-		Duration: 180 * time.Millisecond,
-		Colors:   true,
-		Enter:    &ui.Motion{Y: 5, Opacity: 0},
+		Animation: &ui.MotionEnter,
+		Colors:    true,
+		Enter:     &ui.Motion{Y: 5, Opacity: 0},
 	})
 	qCol.Children(func() {
 		ob.oneBotTurnReferences(c, "q-refs", turn.quotes, turn.attachments)
@@ -676,9 +676,9 @@ func (ob *qaState) qaStatus(c *ui.Context, spaceID string, turn *qaTurn) {
 		}
 		ui.Row(c.Key("working")).Gap(8).Padding(4, 0).MinHeight(28).AlignItems(ui.Center).
 			Transition(ui.ElementTransition{
-				Duration: 160 * time.Millisecond,
-				Enter:    &ui.Motion{Y: 4, Opacity: 0},
-				Exit:     &ui.Motion{Collapse: true, Opacity: 0},
+				Animation: &ui.MotionControl,
+				Enter:     &ui.Motion{Y: 4, Opacity: 0},
+				Exit:      &ui.Motion{Collapse: true, Opacity: 0},
 			}).Children(func() {
 			qaLoader(c, &turn.loader, turn.loaderStyle(c.Now()))
 			ui.Text(c, label).FontSize(13).FontWeight(500).TextColor(t.TextMuted).Role(ui.RoleStatus)
@@ -805,9 +805,9 @@ func (ob *qaState) qaReasoning(c *ui.Context, turn *qaTurn) {
 			Margin(4, 0, 0, 16).Padding(0, 0, 0, 12).
 			BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(0.75)).
 			Transition(ui.ElementTransition{
-				Duration: 150 * time.Millisecond,
-				Enter:    &ui.Motion{Collapse: true, Y: -3},
-				Exit:     &ui.Motion{Collapse: true, Y: -3},
+				Animation: &ui.MotionControl,
+				Enter:     &ui.Motion{Collapse: true, Y: -3},
+				Exit:      &ui.Motion{Collapse: true, Y: -3},
 			}).Children(func() {
 			ui.Text(c, turn.reasoning).FontSize(12.5).LineHeight(1.5).TextColor(t.TextMuted).Selectable()
 		})
@@ -832,18 +832,18 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 
 	trace := ui.Column(c.Key("steps")).
 		Transition(ui.ElementTransition{
-			Duration: 160 * time.Millisecond,
-			Size:     true,
-			Enter:    &ui.Motion{Y: 4, Opacity: 0},
+			Animation: &ui.MotionControl,
+			Size:      true,
+			Enter:     &ui.Motion{Y: 4, Opacity: 0},
 		})
 
 	trace.Children(func() {
 		if waiting {
 			ui.Row(c.Key("live-row")).Gap(8).Padding(4, 8).MinHeight(28).AlignItems(ui.Center).
 				Transition(ui.ElementTransition{
-					Duration: 150 * time.Millisecond,
-					Enter:    &ui.Motion{Collapse: true, Opacity: 0},
-					Exit:     &ui.Motion{Collapse: true, Opacity: 0},
+					Animation: &ui.MotionControl,
+					Enter:     &ui.Motion{Collapse: true, Opacity: 0},
+					Exit:      &ui.Motion{Collapse: true, Opacity: 0},
 				}).Children(func() {
 				qaLoader(c, &turn.loader, turn.loaderStyle(c.Now()))
 				ui.Text(c, turn.liveStepHeadline()).FontSize(13).FontWeight(500).
@@ -900,9 +900,9 @@ func (ob *qaState) qaSteps(c *ui.Context, spaceID string, turn *qaTurn) {
 			Margin(4, 0, 0, 16).Padding(0, 0, 0, 12).
 			BorderWidth(0, 0, 0, 1).BorderColor(t.Border.Alpha(0.75)).
 			Transition(ui.ElementTransition{
-				Duration: 160 * time.Millisecond,
-				Enter:    &ui.Motion{Collapse: true, Y: -4},
-				Exit:     &ui.Motion{Collapse: true, Y: -4},
+				Animation: &ui.MotionControl,
+				Enter:     &ui.Motion{Collapse: true, Y: -4},
+				Exit:      &ui.Motion{Collapse: true, Y: -4},
 			}).Children(func() {
 			ui.Column(c.Key("timeline")).Gap(4).Children(func() {
 				for i, st := range turn.steps {
@@ -929,8 +929,8 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 
 	ui.Column(c.Key(fmt.Sprintf("step-%d", index))).
 		Transition(ui.ElementTransition{
-			Duration: 150 * time.Millisecond,
-			Enter:    &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
+			Animation: &ui.MotionControl,
+			Enter:     &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
 		}).Children(func() {
 		row := ui.Row(c.Key("bar")).Gap(8).Padding(4, 8).Radius(8).MinHeight(28).AlignItems(ui.Center)
 		if interactive {
@@ -1037,9 +1037,9 @@ func (ob *qaState) qaStepItem(c *ui.Context, spaceID string, st *qaStep, index i
 		if canExpand && st.open {
 			ui.Column(c.Key("hits")).Gap(4).Padding(4, 0, 4, 24).
 				Transition(ui.ElementTransition{
-					Duration: 150 * time.Millisecond,
-					Enter:    &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
-					Exit:     &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
+					Animation: &ui.MotionControl,
+					Enter:     &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
+					Exit:      &ui.Motion{Collapse: true, Y: -2, Opacity: 0},
 				}).Children(func() {
 				for hi, h := range hits {
 					hRow := ui.Column(c.Key(hi)).Gap(4).Padding(8, 12).Radius(8).

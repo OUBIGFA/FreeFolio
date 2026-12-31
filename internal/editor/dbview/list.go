@@ -3,7 +3,6 @@ package dbview
 import (
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
@@ -29,7 +28,7 @@ func listView(
 
 	ui.Column(c.Key("list-area")).Grow(1).MinWidth(0).MinHeight(0).Children(func() {
 		st.ListScroll.KeepOffset = true
-		st.ListScroll.MoveAnimation = &dbSpringList
+		st.ListScroll.MoveAnimation = &ui.MotionLayout
 		list := ui.List(c.Key("list-rows"), &st.ListScroll, len(items)).
 			Grow(1).MinHeight(0).Padding(8, opts.inset()+10, 16, opts.inset()).ItemKey(func(i int) any { return items[i].key })
 		list.Rows(func(row ui.ListRow) {
@@ -69,7 +68,7 @@ func renderListGroupHeader(
 	hdr := ui.Row(c.Key("lgh:"+g.Key)).Height(36).Padding(8, 12, 4, 12).Radius(8).
 		Gap(12).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Role(ui.RoleButton).Label(g.Label).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	if hdr.Hovered() {
 		hdr.Background(pal.RowHover)
 	}
@@ -125,7 +124,7 @@ func renderListAddRow(
 	row := ui.Row(c.Key("ladd:"+groupProp+":"+groupVal.PlainString())).Height(36).Padding(0, 16).Radius(8).
 		Gap(8).AlignItems(ui.Center).Cursor(ui.CursorPointer).
 		Role(ui.RoleButton).Label(i18n.T("新建页面")).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	addHovered := row.Hovered()
 	if addHovered {
 		row.Background(pal.RowHover)
@@ -198,13 +197,12 @@ func renderListRecordRow(
 	}
 	if st.Motion.IsRecentlyCreated(rec.ID, c.Now()) {
 		row.Transition(ui.ElementTransition{
-			Duration: 200 * time.Millisecond,
-			Ease:     dbEaseOut,
-			Colors:   !tinted,
-			Enter:    &ui.Motion{Y: -6, Opacity: 0},
+			Animation: &ui.MotionEnter,
+			Colors:    !tinted,
+			Enter:     &ui.Motion{Y: -6, Opacity: 0},
 		})
 	} else if !tinted {
-		row.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		row.Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	}
 
 	hovered := row.Hovered() && !rowDragging
@@ -249,7 +247,7 @@ func renderListRecordRow(
 			if hovered || rowDragging {
 				gTarget = 1
 			}
-			gVis := grip.AnimateTo("vis", gTarget, ui.Animation{Duration: 120 * time.Millisecond, Ease: dbEaseOut, NonMotion: true})
+			gVis := grip.AnimateTo("vis", gTarget, ui.MotionFeedback)
 			if gVis > 0.02 {
 				grip.Children(func() { ui.Icon(c, iconGrip).FontSize(12).TextColor(pal.TextMuted.Alpha(gVis)) })
 			}

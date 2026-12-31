@@ -145,15 +145,15 @@ func (a *App) focusView(c *ui.Context) {
 			ui.Spacer(c)
 			if a.doc != nil {
 				words := ui.Text(c, a.doc.title()).FontSize(12).TextColor(t.TextMuted).SingleLine()
-				words.Opacity(words.Animate("shown", b2f(show), 150*time.Millisecond))
+				words.Opacity(words.AnimateTo("shown", b2f(show), ui.MotionFade))
 			}
 			ui.Spacer(c)
 			if a.zoom.showPageZoomButton(a.doc) {
 				zb := a.zoom.pageZoomButton(c, a.doc)
-				zb.Opacity(zb.Animate("shown", b2f(show || zb.Focused()), 150*time.Millisecond))
+				zb.Opacity(zb.AnimateTo("shown", b2f(show || zb.Focused()), ui.MotionFade))
 			}
 			exit := iconButton(c, "focus-exit", iconMinimize, i18n.T("退出专注模式"), a.withKey(i18n.T("退出专注模式"), "focus"), false)
-			exit.Opacity(exit.Animate("shown", b2f(show || exit.Focused()), 150*time.Millisecond))
+			exit.Opacity(exit.AnimateTo("shown", b2f(show || exit.Focused()), ui.MotionFade))
 			if exit.Clicked() {
 				a.toggleFocus()
 			}

@@ -2,7 +2,6 @@ package app
 
 import (
 	"math"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
@@ -21,10 +20,6 @@ const (
 	// folderPerspective is Arc's m34: one over the eye's distance.
 	folderPerspective = 0.0029129464
 )
-
-// folderTurn is how the panels turn: Core Animation's implicit 0.25 s,
-// easing in and out.
-var folderTurn = ui.Animation{Duration: 250 * time.Millisecond, Ease: ui.EaseInOut}
 
 const neutralFolderHex = "#9AA1AC"
 
@@ -51,7 +46,7 @@ func folderGlyph(c *ui.Context, look spaceLook, open, peeked bool) ui.Element {
 	if open {
 		target = 1
 	}
-	p := box.AnimateTo("open", target, folderTurn)
+	p := box.AnimateTo("open", target, ui.MotionLayout)
 	box.Draw(func(pt *ui.Painter, r ui.Rect) {
 		ox, oy := r.X, r.Y+(r.H-folderSide)/2
 		paintFolder(pt, ox, oy, float64(p), outline, front, back, peeked && !open)

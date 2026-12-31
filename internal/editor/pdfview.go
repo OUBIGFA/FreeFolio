@@ -879,7 +879,7 @@ func PDFView(c *ui.Context, v *PDFViewer, opts PDFOptions) ui.Element {
 					if v.pendingInstant || c.Preferences().ReduceMotion {
 						v.Scroll.Y = targetY
 					} else {
-						v.Scroll.ScrollTo(v.Scroll.X, targetY, ui.Animation{Duration: 240 * time.Millisecond})
+						v.Scroll.ScrollTo(v.Scroll.X, targetY, ui.MotionSidebar)
 					}
 					v.pendingJumpPage = -1
 					v.pendingInstant = false
@@ -1104,9 +1104,9 @@ func (v *PDFViewer) handleViewportInput(ev ui.InputEvent, viewH float32, opts PD
 	case ui.KeySpace:
 		step := max(160, viewH*0.82)
 		if shift {
-			v.Scroll.ScrollTo(v.Scroll.X, max(0, v.Scroll.Y-step), ui.Animation{Duration: 180 * time.Millisecond})
+			v.Scroll.ScrollTo(v.Scroll.X, max(0, v.Scroll.Y-step), ui.MotionControl)
 		} else {
-			v.Scroll.ScrollTo(v.Scroll.X, min(v.Scroll.MaxY, v.Scroll.Y+step), ui.Animation{Duration: 180 * time.Millisecond})
+			v.Scroll.ScrollTo(v.Scroll.X, min(v.Scroll.MaxY, v.Scroll.Y+step), ui.MotionControl)
 		}
 		return true
 	}

@@ -15,13 +15,8 @@ import (
 // fades away.
 
 const (
-	boardDragLiftDur   = 120 * time.Millisecond
-	boardDragSettleDur = 220 * time.Millisecond
-)
-
-var (
-	boardListEase = ui.CubicBezier(0.2, 0.9, 0.25, 1)
-	boardListAnim = ui.Animation{Duration: 220 * time.Millisecond, Ease: boardListEase}
+	boardDragLiftDur   = ui.MotionFeedbackDuration
+	boardDragSettleDur = ui.MotionLayoutDuration
 )
 
 type boardCardFrame struct {
@@ -583,7 +578,7 @@ func (b *boardDragState) renderDragSlot(c *ui.Context, accent ui.Color, groupKey
 		enter = &ui.Motion{Opacity: 0}
 	}
 	slot.Transition(ui.ElementTransition{
-		Animation: &boardListAnim,
+		Animation: &ui.MotionLayout,
 		Position:  true,
 		Match:     "board-drag-slot",
 		Enter:     enter,
@@ -666,7 +661,7 @@ func (b *boardDragState) renderOverlay(c *ui.Context, st *State) {
 			return
 		}
 		c.AnimationFrame()
-		k := boardListEase(clampF32(float32(elapsed)/float32(boardDragSettleDur), 0, 1))
+		k := ui.MotionLayout.Ease(clampF32(float32(elapsed)/float32(boardDragSettleDur), 0, 1))
 		x := s.fromX + (s.toRect.X-s.fromX)*k
 		y := s.fromY + (s.toRect.Y-s.fromY)*k
 		w := s.fromW + (s.toRect.W-s.fromW)*k

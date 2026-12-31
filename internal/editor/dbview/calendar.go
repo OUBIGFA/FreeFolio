@@ -1382,7 +1382,7 @@ func renderCalendarEventChip(
 			chip.Opacity(0.32)
 		}
 	}
-	chip.Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+	chip.Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	attachRecordContextMenu(chip, st, rec, opts)
 
 	tp := db.TitleProperty()

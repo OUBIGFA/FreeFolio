@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -106,8 +105,8 @@ func (a *App) splitView(c *ui.Context, border workspaceBorder) {
 			}
 			if !a.splitResizing && !animating && s.dragPane == nil {
 				e.Transition(ui.ElementTransition{
-					Duration: 150 * time.Millisecond,
-					Position: true,
+					Animation: &ui.MotionLayout,
+					Position:  true,
 				})
 			}
 			pane.bounds = e.Bounds()

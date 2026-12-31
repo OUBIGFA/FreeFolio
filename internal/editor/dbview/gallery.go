@@ -3,7 +3,6 @@ package dbview
 import (
 	"fmt"
 	"slices"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
@@ -94,7 +93,7 @@ func renderGalleryGroupHeader(
 ) {
 	hdr := ui.Row(c.Key("ggh:"+g.Key)).Height(32).Padding(0, 12).Radius(8).Gap(12).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(g.Label).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	if hdr.Hovered() {
 		hdr.Background(pal.RowHover)
 	}
@@ -213,10 +212,11 @@ func renderGalleryCard(
 		card.Opacity(0.16)
 	} else {
 		card.Transition(ui.ElementTransition{
-			Animation:    &dbSpringCard,
+			Animation:    &ui.MotionLayout,
 			Position:     animatePos,
 			Colors:       true,
-			ExitDuration: 150 * time.Millisecond,
+			ExitDuration: ui.MotionExit.Duration,
+			ExitEase:     ui.MotionExit.Ease,
 			Enter:        &ui.Motion{Y: -8, Opacity: 0.78},
 			Exit:         &ui.Motion{Opacity: 0},
 		})
@@ -276,7 +276,7 @@ func renderGalleryAddCard(
 	box := ui.Column(c.Key("gadd:" + groupPropID + ":" + groupVal.PlainString())).
 		Grow(1).MinWidth(0).MinHeight(minH).Radius(12).Center().Gap(8).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("新建页面")).
-		Transition(ui.ElementTransition{Animation: &dbSpringCard, Position: true, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Colors: true})
 	hovered := box.Hovered()
 	if hovered {
 		box.Background(pal.RowHover)

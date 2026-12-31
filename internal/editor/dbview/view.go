@@ -3,7 +3,6 @@ package dbview
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -118,9 +117,8 @@ func View(c *ui.Context, st *State, opts Options) {
 		// 4. Active View Body with soft cross-fade glide on view switch.
 		stage := ui.Column(c.Key("view-stage:" + view.ID)).Grow(1).MinWidth(0).MinHeight(0).
 			Transition(ui.ElementTransition{
-				Duration: 150 * time.Millisecond,
-				Ease:     dbEaseOut,
-				Enter:    &ui.Motion{Y: 5, Opacity: 0.78},
+				Animation: &ui.MotionEnter, Colors: true,
+				Enter: &ui.Motion{Y: 5, Opacity: 0.78},
 			})
 		stage.Children(func() {
 			if spec, ok := ViewSpecFor(view.Type); ok && spec.Render != nil {
@@ -167,7 +165,7 @@ func renderDatabaseHeader(c *ui.Context, st *State, db *database.Database, view 
 		} else {
 			titleEl := ui.Row(c.Key("db-title")).Padding(4, 8).Radius(8).Cursor(ui.CursorPointer).
 				AlignItems(ui.Center).Gap(12).Shrink(1).MinWidth(0).
-				Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+				Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 			if !opts.ReadOnly && titleEl.Hovered() {
 				titleEl.Background(pal.RowHover)
 			}
@@ -198,10 +196,10 @@ func renderHeaderRightActions(c *ui.Context, st *State, db *database.Database, v
 		if st.SearchOpen {
 			wrap := ui.Box(c.Key("db-search-wrap")).
 				Transition(ui.ElementTransition{
-					Duration:     180 * time.Millisecond,
-					Ease:         dbEaseOut,
-					ExitDuration: 120 * time.Millisecond,
-					Enter:        &ui.Motion{X: 10, Collapse: true, Opacity: 0},
+					Animation: &ui.MotionEnter, Colors: true,
+					ExitDuration: ui.MotionExit.Duration,
+					ExitEase:     ui.MotionExit.Ease,
+					Enter:        &ui.Motion{X: 8, Collapse: true, Opacity: 0},
 					Exit:         &ui.Motion{X: 8, Collapse: true, Opacity: 0},
 				})
 			wrap.Children(func() {
@@ -239,7 +237,7 @@ func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, vie
 	split.Children(func() {
 		newBtn := ui.Row(c.Key("db-new-rec")).Height(28).Padding(0, 12).Gap(6).AlignItems(ui.Center).
 			Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label("+ " + i18n.T("新建")).
-			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+			Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		if newBtn.Pressed() {
 			newBtn.Background(pal.AccentText.Alpha(0.20))
 		} else if newBtn.Hovered() {
@@ -258,7 +256,7 @@ func renderUnifiedNewButton(c *ui.Context, st *State, db *database.Database, vie
 		tplBtn := ui.Box(c.Key("db-tpl-menu")).Size(24, 28).Center().
 			Cursor(ui.CursorPointer).Focusable().
 			Role(ui.RoleButton).Label(i18n.T("模板菜单")).Tooltip(i18n.T("记录模板")).
-			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+			Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		if tplBtn.Pressed() {
 			tplBtn.Background(pal.AccentText.Alpha(0.22))
 		} else if tplBtn.Hovered() || st.TemplatesOpen {
@@ -537,9 +535,10 @@ func renderBulkActionBar(c *ui.Context, st *State, db *database.Database, res *d
 	bar := ui.Row(c.Key("bulk-bar")).Margin(0, 32, 12, 32).Padding(8, 20).Radius(12).
 		Background(pal.AccentSoft).Gap(16).AlignItems(ui.Center).
 		Transition(ui.ElementTransition{
-			Animation:    &dbSpringSnappy,
+			Animation:    &ui.MotionControl,
 			Colors:       true,
-			ExitDuration: 120 * time.Millisecond,
+			ExitDuration: ui.MotionExit.Duration,
+			ExitEase:     ui.MotionExit.Ease,
 			Enter:        &ui.Motion{Y: -6, Opacity: 0.75},
 			Exit:         &ui.Motion{Y: -4, Opacity: 0},
 		})
@@ -621,7 +620,7 @@ func toolbarPillBtn(c *ui.Context, key string, icon *ui.SVG, label string, activ
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 		Role(ui.RoleButton).Label(label).
 		Border(1, ui.Transparent).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	switch {
 	case active:
 		btn.Background(pal.AccentSoft)
@@ -648,7 +647,7 @@ func toolbarIconBtn(c *ui.Context, key string, icon *ui.SVG, label string, disab
 	btn := ui.Box(c.Key(key)).Size(28, 28).Radius(7).Center().Shrink(0).
 		Focusable().Role(ui.RoleButton).Label(label).Tooltip(label).Disabled(disabled).
 		Border(1, ui.Transparent).
-		Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 	ink := pal.TextMuted
 	switch {
 	case disabled:

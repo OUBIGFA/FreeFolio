@@ -208,7 +208,7 @@ func renderCollapsedBoardColumn(
 	col := ui.Column(c.Key("bcol-collapsed:"+g.Key)).Width(42).Shrink(0).Radius(16).
 		Background(bg).Border(1, pal.Border.Alpha(0.7)).Padding(16, 8).Gap(12).AlignItems(ui.Center).
 		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(i18n.T("展开此列") + ": " + g.Label).
-		Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Width: true, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Width: true, Colors: true})
 	if col.Hovered() {
 		col.Border(1, pal.BorderStrong)
 	}
@@ -267,7 +267,7 @@ func renderExpandedBoardColumn(
 
 	col := ui.Column(c.Key("bcol:"+g.Key)).Width(colW).Shrink(0).Radius(10).
 		Background(bg).Border(1, pal.Border.Alpha(0.65)).Clip().
-		Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Width: true, Colors: true})
+		Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Width: true, Colors: true})
 	if colDragging {
 		col.Opacity(0.35)
 	}
@@ -331,12 +331,12 @@ func renderExpandedBoardColumn(
 					addBtn := ui.Box(c.Key("bhdr-add:"+g.Key)).Size(24, 24).Radius(8).Center().
 						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("在此分组新建") + ": " + g.Label).
 						Tooltip(i18n.T("在此分组新建")).
-						Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+						Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 					addVisTarget := float32(0)
 					if colHovered || addBtn.Hovered() {
 						addVisTarget = 1
 					}
-					addVis := addBtn.AnimateTo("vis", addVisTarget, ui.Animation{Duration: 120 * time.Millisecond, Ease: dbEaseOut, NonMotion: true})
+					addVis := addBtn.AnimateTo("vis", addVisTarget, ui.MotionFeedback)
 					addBtn.Opacity(addVis)
 					if addBtn.Hovered() {
 						addBtn.Background(colAccent.Alpha(0.14))
@@ -352,12 +352,12 @@ func renderExpandedBoardColumn(
 						menuBtn := ui.Box(c.Key("bhdr-menu:"+g.Key)).Size(24, 24).Radius(8).Center().
 							Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).Label(i18n.T("列菜单") + ": " + g.Label).
 							Tooltip(i18n.T("列菜单")).
-							Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+							Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 						menuVisTarget := float32(0)
 						if colHovered || menuBtn.Hovered() {
 							menuVisTarget = 1
 						}
-						menuVis := menuBtn.AnimateTo("vis", menuVisTarget, ui.Animation{Duration: 120 * time.Millisecond, Ease: dbEaseOut, NonMotion: true})
+						menuVis := menuBtn.AnimateTo("vis", menuVisTarget, ui.MotionFeedback)
 						menuBtn.Opacity(menuVis)
 						if menuBtn.Hovered() {
 							menuBtn.Background(colAccent.Alpha(0.14))
@@ -393,7 +393,7 @@ func renderExpandedBoardColumn(
 					foldBtn := ui.Box(c.Key("bhdr-fold:"+g.Key)).Size(24, 24).Radius(8).Center().
 						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("折叠此列") + ": " + g.Label).
 						Tooltip(i18n.T("折叠此列")).
-						Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+						Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 					if foldBtn.Hovered() {
 						foldBtn.Background(colAccent.Alpha(0.14))
 					}
@@ -436,7 +436,7 @@ func renderExpandedBoardColumn(
 				if !opts.ReadOnly {
 					footAdd := ui.Row(c.Key("bfoot-add:"+g.Key)).Height(32).Padding(0, 12).Radius(8).Gap(8).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("新建") + ": " + g.Label).
-						Transition(ui.ElementTransition{Animation: &boardListAnim, Position: true, Colors: true})
+						Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Colors: true})
 					if footAdd.Hovered() {
 						footAdd.Background(colAccent.Alpha(0.12))
 					}
@@ -492,14 +492,14 @@ func renderBoardCard(
 		justStarted = st.BoardDrag.startOrUpdateGrab(c, st, rec, card, fromGroupKey, fromSubKey, restIndex, colAccent)
 		// Keep the source node alive with zero layout footprint so MyGo's drag
 		// stays active while our floating card overlay owns all visuals (no ghost overlap).
-		card.Absolute().Size(0, 0).Background(ui.Transparent).Transition(ui.ElementTransition{Colors: true})
+		card.Absolute().Size(0, 0).Background(ui.Transparent).Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		return true, justStarted
 	}
 
 	// On the exact release frame (before QueryResult refreshes on the next frame),
 	// keep the dragged card collapsed in its source column so it never flashes back.
 	if st.BoardDrag.grab.matchesCard(rec.ID, fromGroupKey, fromSubKey) {
-		card.Absolute().Size(0, 0).Background(ui.Transparent).Transition(ui.ElementTransition{Colors: true})
+		card.Absolute().Size(0, 0).Background(ui.Transparent).Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		return true, false
 	}
 
@@ -513,7 +513,7 @@ func renderBoardCard(
 			st.Motion.suppressOverlay = false
 			settling = false
 		} else {
-			settleK = boardListEase(clampF32(float32(elapsed)/float32(boardDragSettleDur), 0, 1))
+			settleK = ui.MotionLayout.Ease(clampF32(float32(elapsed)/float32(boardDragSettleDur), 0, 1))
 			tr := card.LayoutBounds()
 			if tr.W <= 0 || tr.H <= 0 {
 				tr = card.Bounds()
@@ -528,7 +528,7 @@ func renderBoardCard(
 	if settling {
 		slotFade := 1 - settleK
 		fillCol, dashCol := boardSlotColors(colAccent, slotFade, pal.Dark)
-		card.Radius(12).Background(ui.Transparent).Transition(ui.ElementTransition{Colors: true})
+		card.Radius(12).Background(ui.Transparent).Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		card.Draw(func(p *ui.Painter, r ui.Rect) {
 			if fillCol.A > 0 {
 				p.Fill(r, fillCol, 12)
@@ -560,10 +560,11 @@ func renderBoardCard(
 		Cursor(ui.CursorPointer).Clip().
 		Focusable().Role(ui.RoleListItem).Label(rec.Title).
 		Transition(ui.ElementTransition{
-			Animation:    &boardListAnim,
+			Animation:    &ui.MotionLayout,
 			Position:     true,
 			Colors:       true,
-			ExitDuration: 150 * time.Millisecond,
+			ExitDuration: ui.MotionExit.Duration,
+			ExitEase:     ui.MotionExit.Ease,
 			Enter:        &ui.Motion{Y: -6, Opacity: 0.78},
 			Exit:         &ui.Motion{Opacity: 0},
 		})
@@ -941,7 +942,7 @@ func renderAddBoardGroupSlot(
 		btn := ui.Row(c.Key("board-add-grp")).Width(148).Height(38).Padding(0, 20).Radius(12).
 			Gap(8).AlignItems(ui.Center).Background(pal.Surface).
 			Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(i18n.T("添加分组")).
-			Transition(ui.ElementTransition{Animation: &dbSpringList, Position: true, Colors: true})
+			Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Colors: true})
 		hovered := btn.Hovered()
 		if hovered {
 			btn.Background(pal.RowHover)
@@ -996,7 +997,8 @@ func renderAddBoardGroupSlot(
 	ui.Column(c.Key("board-new-grp-box")).Width(216).Padding(16).Radius(12).Background(pal.HeaderBg).
 		Border(1, pal.Accent).Gap(12).Shrink(0).
 		Transition(ui.ElementTransition{
-			Animation: &dbSpringSnappy,
+			Animation: &ui.MotionFade,
+			Colors:    true,
 			Enter:     &ui.Motion{Opacity: 0},
 		}).Children(func() {
 		in := chrome.TextInput(c.Key("board-new-grp-in"), &st.NewGroupName).

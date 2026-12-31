@@ -24,8 +24,7 @@ const (
 	trashPanelWidth = 320
 	trashRowH       = 54
 	trashHeaderH    = 36
-	trashSlide      = 14
-	trashSlideIn    = 120 * time.Millisecond
+	trashSlide      = 8
 )
 
 // trashHost is what the recently deleted panel needs from the window.
@@ -103,7 +102,7 @@ func (tp *trashPanel) view(c *ui.Context, width float32) {
 			pose.X = -trashSlide
 		}
 	}
-	col.AnimatePose(pose, ui.Animation{Duration: trashSlideIn, Ease: ui.EaseOut})
+	col.AnimatePose(pose, ui.MotionEnter)
 	if tp.frames++; tp.frames == 1 {
 		c.AnimationFrame()
 	}

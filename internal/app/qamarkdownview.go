@@ -84,7 +84,7 @@ func (ob *qaState) qaAnswerBlock(c *ui.Context, spaceID string, s *qaSession, tu
 func (ob *qaState) qaMarkdownText(c *ui.Context, key, spaceID string, s *qaSession, turn *qaTurn, runs []qaRun, fade *qaFade, index *int, ink ui.Color, fontSize float32) ui.Element {
 	t := c.Theme()
 	cols := qaCitationColors(t)
-	anim := ui.Animation{Duration: 150 * time.Millisecond, Ease: qaCiteEase}
+	anim := ui.MotionFade
 	if size := ob.host.preferences().AnswerSize; size >= 12 && size <= 24 {
 		fontSize += float32(size - 14)
 	}

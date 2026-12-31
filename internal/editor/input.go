@@ -80,6 +80,9 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 	if e.handleCodeScrollInput(ev) {
 		return true
 	}
+	if ev.Kind == ui.InputScroll && ev.DY != 0 {
+		e.stopOutlineJump()
+	}
 	if e.structuralPointer(ev) {
 		return true
 	}
@@ -167,7 +170,7 @@ func (e *Editor) input(ev ui.InputEvent, read func() string, write func(string),
 		}
 		e.dragging, e.reveal = true, false
 		e.selectionDrag = selectionDrag{scrollY: e.Scroll.Y, at: ev.Time}
-		e.outlineState.jump = outlineJump{}
+		e.stopOutlineJump()
 		if ev.Mods&ui.Shift != 0 {
 			e.SetSelection(e.Anchor, at)
 		} else {
@@ -451,7 +454,7 @@ func (e *Editor) key(ev ui.InputEvent, read func() string, write func(string)) b
 			dy = -dy
 		}
 		e.scrollGlide = scrollGlideState{}
-		e.outlineState.jump = outlineJump{}
+		e.stopOutlineJump()
 		e.Scroll.Y = min(e.outlineState.scrollMax, max(0, e.Scroll.Y+dy))
 		e.readOnlySpace = true
 		return true

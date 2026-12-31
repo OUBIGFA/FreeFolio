@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"strconv"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -139,9 +138,8 @@ func chartView(
 
 				canvas := ui.Box(c.Key("chart-canvas:" + cfg.Kind)).Grow(1).MinWidth(0).MinHeight(220).
 					Transition(ui.ElementTransition{
-						Duration: 150 * time.Millisecond,
-						Ease:     dbEaseOut,
-						Enter:    &ui.Motion{Y: 5, Opacity: 0.78},
+						Animation: &ui.MotionEnter, Colors: true,
+						Enter: &ui.Motion{Y: 5, Opacity: 0.78},
 					})
 				px, py, hasPtr := canvas.PointerPosition()
 				hasPtr = hasPtr && canvas.Hovered()

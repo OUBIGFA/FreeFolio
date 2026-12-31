@@ -610,7 +610,7 @@ func (a *App) spaceColumn(c *ui.Context, sp *space.Space, live, header bool) {
 
 // sectionMove slides the list's sections and line to new places with
 // their rows.
-var sectionMove = ui.ElementTransition{Animation: &listAnim, Position: true, Colors: true}
+var sectionMove = ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Colors: true}
 
 // externalMissingBar appears directly under the External Space header only
 // when one or more registered external files no longer exist on disk.
@@ -677,7 +677,7 @@ func (a *App) pinPlaceholder(c *ui.Context, active bool) {
 	rh, rad, insetY := a.sidebarRowHeight(), a.sidebarRowRadius(), a.sidebarRowInsetY()
 	_ = rad
 	row := ui.Row(c.Key("pin-placeholder")).Height(rh).Radius(rad).Gap(8).Center().
-		Transition(ui.ElementTransition{Animation: &listAnim, Position: true, Enter: &ui.Motion{Opacity: 0}})
+		Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Enter: &ui.Motion{Opacity: 0}})
 	a.rows = append(a.rows, rowFrame{placeholder: true, parent: pinRoot, r: row.Bounds()})
 	border := t.TextMuted.Alpha(0.3)
 	if active {
@@ -705,7 +705,7 @@ func (a *App) dragSlot(c *ui.Context, depth int, parent string, index int, self 
 		enter = &ui.Motion{Opacity: 0}
 	}
 	row.Transition(ui.ElementTransition{
-		Animation: &listAnim,
+		Animation: &ui.MotionLayout,
 		Position:  true,
 		Match:     "sidebar-drag-slot",
 		Enter:     enter,
@@ -788,7 +788,7 @@ func (a *App) spaceHeader(c *ui.Context, sp *space.Space, live, hasPins bool) {
 					turn = -90
 				}
 				ui.Icon(c.Key("chevron"), iconChevronDown).FontSize(13).TextColor(t.TextMuted).
-					AnimatePose(ui.Pose{Rotate: turn}, ui.Animation{Duration: 120 * time.Millisecond, Ease: ui.EaseInOut})
+					AnimatePose(ui.Pose{Rotate: turn}, ui.MotionControl)
 			} else {
 				a.spaceGlyph(c, sp.Icon, sp.Symbol, sp.Image, sp.Name, 14.5, t.Accent)
 			}
@@ -984,7 +984,7 @@ func (a *App) databaseManagedFolderContent(c *ui.Context, sp *space.Space, mdir 
 		Margin(4, 0, 0, indent).Padding(0, 12, 0, 16).Radius(8).Gap(8).
 		AlignItems(ui.Center).Cursor(ui.CursorPointer).Focusable().
 		Role(ui.RoleButton).Label(i18n.T("收起数据文件")).Tooltip(i18n.T("收起数据文件")).
-		Transition(ui.ElementTransition{Animation: &listAnim, Position: true, Enter: &ui.Motion{Y: -6}, Exit: &ui.Motion{}})
+		Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Enter: &ui.Motion{Y: -6}, Exit: &ui.Motion{}})
 	if live && hdr.Hovered() {
 		hdr.Background(hoverFill(t))
 	}
@@ -1049,7 +1049,7 @@ func (a *App) folderBody(c *ui.Context, sp *space.Space, n *vault.Node, depth in
 		}
 		ui.Text(c.Key(key), i18n.T("空文件夹")).FontSize(12).TextColor(c.Theme().TextMuted).
 			PaddingStart(float32(depth*rowIndent + rowIconStart + rowIconSize + rowGlyphGap)).Height(rowEmptyHeight).
-			Transition(ui.ElementTransition{Animation: &listAnim, Position: true, Enter: enter, Exit: &ui.Motion{}})
+			Transition(ui.ElementTransition{Animation: &ui.MotionLayout, Position: true, Enter: enter, Exit: &ui.Motion{}})
 		return
 	}
 	a.nodes(c, sp, n.Children, depth, n.Path, live, prev)
@@ -1252,7 +1252,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			a.dragSettle = dragSettle{}
 			settling = false
 		} else {
-			settleK = listEase(min(max(float32(elapsed)/float32(dragSettleDur), 0), 1))
+			settleK = ui.MotionLayout.Ease(min(max(float32(elapsed)/float32(dragSettleDur), 0), 1))
 		}
 	}
 
@@ -1271,7 +1271,7 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 			enter = nil
 		}
 		row.Transition(ui.ElementTransition{
-			Animation: &listAnim,
+			Animation: &ui.MotionLayout,
 			Position:  true,
 			Enter:     enter,
 			Exit:      &ui.Motion{},
@@ -2283,7 +2283,7 @@ func (a *App) newDocRow(c *ui.Context, sp *space.Space, sideW float32, showNames
 	}
 	// Match the exact 28-DIP height of the search field beside it.
 	slot := func(row ui.Element) float32 {
-		lit := row.Animate("lit", b2f(row.Hovered()), 180*time.Millisecond)
+		lit := row.AnimateTo("lit", b2f(row.Hovered()), ui.MotionFeedback)
 		fill, border := dashedSlotColors(t, lit)
 		row.Draw(func(p *ui.Painter, r ui.Rect) {
 			if fill.A > 0 {

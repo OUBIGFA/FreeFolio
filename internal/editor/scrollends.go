@@ -41,7 +41,7 @@ type scrollTrip struct {
 // of any glide or outline jump under way.
 func (e *Editor) startScrollTrip(c *ui.Context, dir int) {
 	e.scrollGlide.active = false
-	e.outlineState.jump = outlineJump{}
+	e.stopOutlineJump()
 	e.scrollTrip = scrollTrip{dir: dir, lastEnd: -1}
 	e.stepScrollTrip(c)
 }

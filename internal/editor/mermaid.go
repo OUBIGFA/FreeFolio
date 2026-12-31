@@ -1003,18 +1003,18 @@ func (e *Editor) mermaidPreview(c *ui.Context) {
 	floatingDialog(c, "mermaid-preview", &v.open, &v.popup, e.page.Scrim, func(backdrop, panel ui.Element, drag func(string, func())) {
 		if !v.popup.pinned {
 			backdrop.Transition(ui.ElementTransition{
-				Duration: 150 * time.Millisecond,
-				Colors:   true,
-				Enter:    &ui.Motion{Opacity: 0},
+				Animation: &ui.MotionFade,
+				Colors:    true,
+				Enter:     &ui.Motion{Opacity: 0},
 			})
 		}
 		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).
 			Border(1, c.Theme().Border).Label(i18n.T("图表预览"))
 		if v.popup.dx == 0 && v.popup.dy == 0 {
 			panel.Transition(ui.ElementTransition{
-				Duration: 165 * time.Millisecond,
-				Colors:   true,
-				Enter:    &ui.Motion{Opacity: 0},
+				Animation: &ui.MotionEnter,
+				Colors:    true,
+				Enter:     &ui.Motion{Opacity: 0},
 			})
 		}
 		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {

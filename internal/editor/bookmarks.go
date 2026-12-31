@@ -358,6 +358,7 @@ func (e *Editor) revealPending(c *ui.Context) {
 			}
 			b.waits = 0
 			e.scrollGlide = scrollGlideState{}
+			e.stopOutlineJump()
 			e.Scroll.Y = y
 			c.After(0)
 			return

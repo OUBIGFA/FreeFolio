@@ -12,7 +12,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -326,9 +325,9 @@ func (e *Editor) findBox(c *ui.Context) {
 	box := ui.Column(c.Key("find-box")).Absolute().Right(16).Top(12).Width(min(500, max(300, e.width-32))).Padding(12).Gap(12).
 		Background(pg.Popover).Border(1, t.Border).Radius(8).
 		Transition(ui.ElementTransition{
-			Duration: 120 * time.Millisecond,
-			Colors:   true,
-			Enter:    &ui.Motion{Opacity: 0, Y: -3},
+			Animation: &ui.MotionControl,
+			Colors:    true,
+			Enter:     &ui.Motion{Opacity: 0, Y: -3},
 		})
 	box.Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -383,8 +382,8 @@ func (e *Editor) findBox(c *ui.Context) {
 		}
 		ui.Row(c.Key("replace-row")).Gap(8).AlignItems(ui.Center).Padding(0, 0, 0, 44).
 			Transition(ui.ElementTransition{
-				Duration: 120 * time.Millisecond,
-				Enter:    &ui.Motion{Opacity: 0, Y: -3},
+				Animation: &ui.MotionControl,
+				Enter:     &ui.Motion{Opacity: 0, Y: -3},
 			}).Children(func() {
 			placeholder := i18n.T("替换为")
 			if f.opts.Regex {

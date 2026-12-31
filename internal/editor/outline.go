@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,10 +33,13 @@ const (
 	outlineSpare = 12
 	// outlineIndent is how far each heading level steps in.
 	outlineIndent = 12
-	// outlineSlide is how long the page takes to slide over.
-	outlineSlide = 220 * time.Millisecond
-	// jumpDuration is how long a click on an entry scrolls for.
-	jumpDuration = 320 * time.Millisecond
+	// The outline stays in place while its opacity changes.
+	outlineSlide = ui.MotionFadeDuration
+	// Even a jump across a very long document ends within this time.
+	jumpDuration = ui.MotionJumpDuration
+	// Layout compensation can round the restored scroll position by a fraction
+	// of a DIP. Larger changes came from manual scrolling.
+	outlineJumpTolerance = 0.01
 )
 
 type outlineMode int
@@ -104,9 +108,36 @@ type outlineMathLayout struct {
 
 // outlineJump scrolls the page to a heading picked in the outline.
 type outlineJump struct {
-	id             string
-	from, to, last float32
-	start          time.Time
+	id       string
+	last     float32
+	velocity float64 // DIPs per second
+	at, end  time.Time
+}
+
+func outlineJumpSample(from, to float32, velocity, t, remaining float64, viewport float32) (float32, float64) {
+	delta := float64(to - from)
+	// A tangent up to 3 times the distance is monotone. On reversal,
+	// allow at most a small fraction of a screen for braking.
+	tangent := velocity * remaining
+	if tangent*delta < 0 {
+		limit := float64(viewport) * 0.2
+		tangent = min(limit, max(-limit, tangent))
+	} else {
+		tangent = math.Copysign(min(math.Abs(tangent), 3*math.Abs(delta)), delta)
+	}
+	next := float64(from) + delta*t*t*(3-2*t) + tangent*t*(1-t)*(1-t)
+	// This is the derivative of the normalized segment above, divided by
+	// its remaining wall time. Keeping the exact derivative makes each
+	// rebuilt remainder join the preceding frame with continuous velocity.
+	nextVelocity := (1 - t) * (6*t*delta + (1-3*t)*tangent) / remaining
+	return float32(next), nextVelocity
+}
+
+func (e *Editor) stopOutlineJump() {
+	if e.outlineState.jump.id != "" {
+		e.outlineState.pickedID = ""
+		e.outlineState.jump = outlineJump{}
+	}
 }
 
 // hasHeadings reports whether the outline has more than the page title to
@@ -226,48 +257,65 @@ func (e *Editor) ToggleOutline() {
 	}
 }
 
-// jumpTo scrolls the page to y, easing out.
+// jumpTo keeps the current velocity across clicks. Nearby sections need
+// less travel time. Beyond three screens the deadline stays fixed.
 func (e *Editor) jumpTo(c *ui.Context, id string, y float32) {
 	e.scrollGlide.active = false
-	to := min(max(0, y-24), e.outlineState.scrollMax)
-	e.outlineState.pickedID = id
-	e.outlineState.pickedScrollY = to
-	if c.Preferences().ReduceMotion {
+	e.scrollTrip = scrollTrip{}
+	s := &e.outlineState
+	to := min(max(0, y-24), s.scrollMax)
+	s.pickedID, s.pickedScrollY = id, to
+	distance := abs32(to - e.Scroll.Y)
+	if c.Preferences().ReduceMotion || distance < 0.5 {
 		e.Scroll.Y = to
-		e.outlineState.jump = outlineJump{}
+		s.jump = outlineJump{}
+		c.After(0)
 		return
 	}
-	e.outlineState.jump = outlineJump{id: id, from: e.Scroll.Y, to: to, last: e.Scroll.Y, start: c.Now()}
-	c.After(0)
+	if abs32(s.jump.last-e.Scroll.Y) > outlineJumpTolerance {
+		s.jump = outlineJump{}
+	}
+	if s.jump.id == id {
+		return
+	}
+	fraction := min(1, distance/max(1, 3*e.viewport))
+	d := ui.MotionControlDuration + time.Duration(float32(jumpDuration-ui.MotionControlDuration)*fraction)
+	now := c.Now()
+	s.jump = outlineJump{id: id, last: e.Scroll.Y, velocity: s.jump.velocity, at: now, end: now.Add(d)}
+	c.AnimationFrame()
 }
 
-// stepJump moves a jump on; scrolling by hand stops it.
+// stepJump samples the remaining cubic Hermite segment with a resting
+// endpoint. Rebuilding only the remainder lets shaping move the target
+// without replaying elapsed time or moving the current frame.
 func (e *Editor) stepJump(c *ui.Context) {
-	j := &e.outlineState.jump
+	s := &e.outlineState
+	j := &s.jump
 	if j.id == "" {
 		return
 	}
-	if d := e.Scroll.Y - j.last; d > 1 || d < -1 {
-		j.id = ""
-		e.outlineState.pickedID = ""
+	hi, ok := e.handleIDs[j.id]
+	if !ok || abs32(e.Scroll.Y-j.last) > outlineJumpTolerance {
+		e.stopOutlineJump()
 		return
 	}
-	if hi, ok := e.handleIDs[j.id]; ok {
-		h := *e.indexedHandle(hi)
-		j.to = min(max(0, h.top-24), e.outlineState.scrollMax)
-		e.outlineState.pickedScrollY = j.to
-	}
-	t := float32(c.Now().Sub(j.start)) / float32(jumpDuration)
-	if t >= 1 {
-		e.Scroll.Y = j.to
-		e.outlineState.pickedScrollY = e.Scroll.Y
-		j.id = ""
+	to := min(max(0, e.indexedHandle(hi).top-24), s.scrollMax)
+	s.pickedScrollY = to
+	now := c.Now()
+	if !now.Before(j.end) || c.Preferences().ReduceMotion {
+		e.Scroll.Y = to
+		s.jump = outlineJump{}
 		return
 	}
-	t = 1 - (1-t)*(1-t)*(1-t)
-	e.Scroll.Y = j.from + (j.to-j.from)*t
-	j.last = e.Scroll.Y
-	c.After(0)
+	if now.After(j.at) {
+		remaining := j.end.Sub(j.at).Seconds()
+		t := now.Sub(j.at).Seconds() / remaining
+		next, velocity := outlineJumpSample(j.last, to, j.velocity, t, remaining, e.viewport)
+		e.Scroll.Y = min(s.scrollMax, max(0, next))
+		j.velocity = velocity
+		j.last, j.at = e.Scroll.Y, now
+	}
+	c.AnimationFrame()
 }
 
 // The arrow points where the outline goes: toward its dock edge to fold
@@ -298,7 +346,7 @@ func (e *Editor) outlineView(c *ui.Context, pane ui.Element) {
 	if e.OutlineOpen() {
 		target = 1
 	}
-	shown := pane.Animate("outline-open", target, outlineSlide)
+	shown := pane.AnimateTo("outline-open", target, ui.MotionFade)
 	// Over a cover the outline stands on a backing of the page's color, so
 	// its entries stay legible on any picture; past the cover it blends in.
 	covered := e.header.coverRect.H > 0
@@ -371,7 +419,6 @@ const (
 	railLineMin   = 6
 	railWidth     = 28
 	floatPanelMax = 0.6 // of the view's height
-	floatFade     = 150 * time.Millisecond
 )
 
 func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
@@ -413,8 +460,7 @@ func (e *Editor) floatingOutline(c *ui.Context, pane ui.Element) {
 		s.floating = !s.floating
 	}
 	open := s.floating || railHovered || s.panelHovered
-	// Animate goes at once when the desktop asks for less motion.
-	shown := pane.Animate("outline-float", boolFloat(open), floatFade)
+	shown := pane.AnimateTo("outline-float", boolFloat(open), ui.MotionFade)
 	if shown <= 0 {
 		s.panelHovered = false
 		return
@@ -450,7 +496,7 @@ func (e *Editor) activeOutline() int {
 		// A jump marks where it goes at once, not each heading it passes.
 		for i, item := range e.outline {
 			if item.id == e.outlineState.jump.id {
-				active = i
+				return i
 			}
 		}
 		return active
@@ -474,10 +520,15 @@ func (e *Editor) activeOutline() int {
 // heading has scrolled off the page. It sits inside the editor pane with
 // symmetric corner clearance and stays clear of the outline and scrollbar.
 func (e *Editor) headingBreadcrumb(c *ui.Context) {
-	if len(e.outline) < 2 || e.Scroll.Y < 48 || e.width < 260 {
+	// Keep the path stable instead of flashing every intermediate heading.
+	y := e.Scroll.Y
+	if e.outlineState.jump.id != "" {
+		y = e.outlineState.pickedScrollY
+	}
+	if len(e.outline) < 2 || y < 48 || e.width < 260 {
 		return
 	}
-	i := sort.Search(len(e.outline), func(i int) bool { return e.indexedOutline(i).y >= e.Scroll.Y }) - 1
+	i := sort.Search(len(e.outline), func(i int) bool { return e.indexedOutline(i).y >= y }) - 1
 	if i < 0 {
 		return
 	}
@@ -621,10 +672,13 @@ func (e *Editor) outlineList(c *ui.Context) {
 				if item.id != title {
 					row.Drag(outlineDrag{item.id})
 				}
-				if on {
-					row.Background(t.Accent.Alpha(0.08))
-				} else if row.Hovered() {
-					row.Background(t.Text.Alpha(.05))
+				level := row.AnimateTo("selected", boolFloat(on), ui.MotionFeedback)
+				if level > 0 || row.Hovered() {
+					fill := t.Accent.Alpha(.08 * level)
+					if row.Hovered() {
+						fill = t.Text.Alpha(.05).Mix(t.Accent.Alpha(.08), level)
+					}
+					row.Background(fill)
 				}
 				// A section dragged onto a heading goes before it.
 				dragged, over := ui.DragOver[outlineDrag](row)

@@ -254,7 +254,7 @@ func (a *App) floatingSidebarPanel(c *ui.Context, opt floatingPanelOpts) ui.Elem
 		if opt.slideOpen {
 			target = 1
 		}
-		v := panel.Animate("in", target, 150*time.Millisecond)
+		v := panel.AnimateTo("in", target, ui.MotionSidebar)
 		offset := (opt.sideW + opt.listW + 24) * (1 - v)
 		if a.floatingDockOnLeft() {
 			offset = -offset

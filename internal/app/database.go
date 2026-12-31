@@ -1107,8 +1107,6 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 	minSide := min(maxSide, float32(300))
 	sideW := min(maxSide, max(minSide, df.dbPeek.panelWidth))
 
-	peekSpring := ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
-
 	opts.Width = cardWidth
 	if peekOpen {
 		opts.Width = max(1, cardWidth-sideW)
@@ -1137,10 +1135,10 @@ func (df *databaseFeature) databaseWorkspace(c *ui.Context, d *document, cardWid
 		drawer := ui.Themed(c.Key("db-side-peek"), dt).Width(sideW).Shrink(0).MinHeight(0).Clip()
 		if !df.host.motionReduced() {
 			drawer.Transition(ui.ElementTransition{
-				Animation:    &peekSpring,
-				Width:        !df.dbPeek.resizing,
-				ExitDuration: 150 * time.Millisecond,
-				ExitEase:     ui.EaseIn,
+				Animation: &ui.MotionSidebar,
+				Width:     !df.dbPeek.resizing, Colors: true,
+				ExitDuration: ui.MotionExit.Duration,
+				ExitEase:     ui.MotionExit.Ease,
 				Enter:        &ui.Motion{X: 8, Opacity: 0.88},
 				Exit:         &ui.Motion{X: 8, Collapse: true, Opacity: 0},
 			})
@@ -1164,7 +1162,6 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 
 	open := true
 	dt := documentTheme(df.host.paperIsDark())
-	modalSpring := ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
 	floatingModal(c, "db-center-peek", &open, &df.dbPeek.popup, func(backdrop, panel ui.Element, drag func(string, func()), pin func(string)) {
 		if !df.dbPeek.popup.pinned {
 			backdrop.Background(black.Alpha(0.38))
@@ -1176,19 +1173,19 @@ func (df *databaseFeature) databasePeekModal(c *ui.Context) {
 		if !df.host.motionReduced() {
 			if !df.dbPeek.popup.pinned {
 				backdrop.Transition(ui.ElementTransition{
-					Duration: 150 * time.Millisecond,
-					Colors:   true,
-					Enter:    &ui.Motion{Opacity: 0},
-					Exit:     &ui.Motion{Opacity: 0},
+					Animation: &ui.MotionFade,
+					Colors:    true,
+					Enter:     &ui.Motion{Opacity: 0},
+					Exit:      &ui.Motion{Opacity: 0},
 				})
 			}
 			if df.dbPeek.popup.dx == 0 && df.dbPeek.popup.dy == 0 {
 				panel.Transition(ui.ElementTransition{
-					Animation:    &modalSpring,
+					Animation:    &ui.MotionEnter,
 					Colors:       true,
-					ExitDuration: 130 * time.Millisecond,
-					Enter:        &ui.Motion{Y: 8, Opacity: 0.85},
-					Exit:         &ui.Motion{Y: 6, Opacity: 0},
+					ExitDuration: ui.MotionExit.Duration, ExitEase: ui.MotionExit.Ease,
+					Enter: &ui.Motion{Y: 8, Opacity: 0.85},
+					Exit:  &ui.Motion{Y: 6, Opacity: 0},
 				})
 			}
 		}

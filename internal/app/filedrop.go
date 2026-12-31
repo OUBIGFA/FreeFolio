@@ -19,8 +19,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
-const fileDropFadeDur = 180 * time.Millisecond
-
 type fileDropKind uint8
 
 const (
@@ -191,10 +189,7 @@ func (a *App) fileDropOverlay(c *ui.Context) {
 		if active {
 			target = 1
 		}
-		v := root.Animate("in", target, fileDropFadeDur)
-		if a.reduceMotion {
-			v = target
-		}
+		v := root.AnimateTo("in", target, ui.MotionFade)
 		if v < 0.01 && !active {
 			root.Hidden(true)
 			a.fileDrop.lastKind, a.fileDrop.lastName, a.fileDrop.overSince = fileDropNone, "", time.Time{}

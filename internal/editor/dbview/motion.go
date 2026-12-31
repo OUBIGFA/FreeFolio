@@ -9,28 +9,20 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
-// High-FPS motion tokens tuned to match ArcMD's editor and sidebar physics:
-// crisp critically-damped (zero-bounce) springs and smooth deceleration curves.
-var (
-	dbEaseOut       = ui.CubicBezier(0.16, 1, 0.3, 1)
-	dbSpringSnappy  = ui.Animation{Spring: ui.SpringOptions{Duration: 180 * time.Millisecond, Bounce: 0.0}}
-	dbSpringList    = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.0}}
-	dbSpringCard    = ui.Animation{Spring: ui.SpringOptions{Duration: 200 * time.Millisecond, Bounce: 0.0}}
-	dbPopoverMotion = ui.ElementTransition{
-		Duration:     150 * time.Millisecond,
-		Ease:         dbEaseOut,
-		ExitDuration: 100 * time.Millisecond,
-		ExitEase:     ui.EaseIn,
-		Colors:       true,
-		Enter:        &ui.Motion{Y: -6, Opacity: 0, Flip: true},
-		Exit:         &ui.Motion{Y: -4, Opacity: 0, Flip: true},
-	}
-)
+var dbPopoverMotion = ui.ElementTransition{
+	Animation:    &ui.MotionEnter,
+	ExitDuration: ui.MotionExit.Duration,
+	ExitEase:     ui.MotionExit.Ease,
+	Colors:       true,
+	Enter:        &ui.Motion{Y: -6, Opacity: 0, Flip: true},
+	Exit:         &ui.Motion{Y: -4, Opacity: 0, Flip: true},
+}
 
 const (
-	dbDragLiftDur   = 130 * time.Millisecond
-	dbDragSettleDur = 220 * time.Millisecond
-	dbCreatePulse   = 240 * time.Millisecond
+	dbDragLiftDur   = ui.MotionFeedbackDuration
+	dbDragSettleDur = ui.MotionLayoutDuration
+	// New records stay identifiable through the full insertion transition.
+	dbCreatePulse = 240 * time.Millisecond
 )
 
 type dbDragKind uint8
@@ -142,7 +134,7 @@ func (m *dbMotionState) pulseAlpha(c *ui.Context, recID string) float32 {
 	}
 	c.AnimationFrame()
 	p := float32(elapsed) / float32(dbCreatePulse)
-	return (1 - dbEaseOut(p))
+	return 1 - ui.MotionFade.Ease(p)
 }
 
 func (m *dbMotionState) beginFrame(c *ui.Context) {
@@ -289,7 +281,7 @@ func (m *dbMotionState) finishFrame(c *ui.Context, pal Palette) {
 		} else {
 			elapsed := now.Sub(g.started)
 			if elapsed < dbDragLiftDur {
-				lift = dbEaseOut(clampF32(float32(elapsed)/float32(dbDragLiftDur), 0, 1))
+				lift = ui.EaseOut(clampF32(float32(elapsed)/float32(dbDragLiftDur), 0, 1))
 				c.AnimationFrame()
 			}
 		}
@@ -317,7 +309,7 @@ func (m *dbMotionState) finishFrame(c *ui.Context, pal Palette) {
 			return
 		}
 		c.AnimationFrame()
-		k := dbEaseOut(clampF32(float32(elapsed)/float32(dbDragSettleDur), 0, 1))
+		k := ui.MotionLayout.Ease(clampF32(float32(elapsed)/float32(dbDragSettleDur), 0, 1))
 		x := s.fromX + (s.toRect.X-s.fromX)*k
 		y := s.fromY + (s.toRect.Y-s.fromY)*k
 		w := s.fromW + (s.toRect.W-s.fromW)*k
@@ -462,10 +454,7 @@ func renderAnimatedChevron(c *ui.Context, key string, collapsed bool, size float
 	if collapsed {
 		rot = -90
 	}
-	wrap.TransformOrigin(0.5, 0.5).AnimatePose(ui.Pose{Rotate: rot}, ui.Animation{
-		Duration: 180 * time.Millisecond,
-		Ease:     dbEaseOut,
-	})
+	wrap.TransformOrigin(0.5, 0.5).AnimatePose(ui.Pose{Rotate: rot}, ui.MotionControl)
 	wrap.Children(func() {
 		ui.Icon(c, iconChevronDown).FontSize(size).TextColor(color)
 	})

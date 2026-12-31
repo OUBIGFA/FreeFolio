@@ -67,7 +67,7 @@ func (e *Editor) InsertFootnote() {
 // then fades, after typing reached a locked page.
 const (
 	readOnlyHold = 1400 * time.Millisecond
-	readOnlyFade = 300 * time.Millisecond
+	readOnlyFade = ui.MotionFadeDuration
 )
 
 // paintReadOnlyNotice says, at the top of the visible page, why typing did
@@ -90,7 +90,7 @@ func (e *Editor) paintReadOnlyNotice(p *ui.Painter, bounds ui.Rect, t *ui.Theme)
 	}
 	k := float32(1)
 	if since > readOnlyHold {
-		k = 1 - float32(since-readOnlyHold)/float32(readOnlyFade)
+		k = 1 - ui.MotionExit.Ease(float32(since-readOnlyHold)/float32(readOnlyFade))
 	}
 	notice := e.readOnlyNotice
 	if notice == "" {

@@ -102,7 +102,7 @@ func renderBoardSubToolbar(
 			Background(pal.Surface).Border(1, pal.Border.Alpha(0.75)).
 			AlignItems(ui.Center).Cursor(ui.CursorPointer).Role(ui.RoleMenuButton).
 			Label(i18n.T("分组方式") + ": " + groupLabel).
-			Transition(ui.ElementTransition{Duration: 120 * time.Millisecond, Colors: true})
+			Transition(ui.ElementTransition{Animation: &ui.MotionFeedback, Colors: true})
 		if grpBtn.Hovered() {
 			grpBtn.Background(pal.RowHover).Border(1, pal.BorderStrong)
 		}

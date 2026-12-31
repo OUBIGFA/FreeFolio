@@ -2,7 +2,6 @@ package app
 
 import (
 	"math"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -58,7 +57,7 @@ func grid4(v float32) float32 { return float32(math.Floor(float64(v)/4) * 4) }
 // They stay in the layout and in the focus order, so Tab reaches them and
 // brings them into view.
 func revealOnIntent(row, actions ui.Element) {
-	actions.Opacity(row.Animate("reveal", b2f(row.Hovered() || row.FocusWithin()), 150*time.Millisecond))
+	actions.Opacity(row.AnimateTo("reveal", b2f(row.Hovered() || row.FocusWithin()), ui.MotionFade))
 }
 
 // tooltipIfTruncated attaches tip only when el's previous frame ellipsized its
@@ -848,7 +847,7 @@ func versionDiffHighlight(dark, added bool) ui.Color {
 	return ui.Hex("#DC2626").Alpha(0.22)
 }
 
-const resizeGripFade = 120 * time.Millisecond
+const resizeGripFade = ui.MotionFeedbackDuration
 
 func resizeGripOpacity(handle ui.Element, horizontal, snapped bool) float32 {
 	_, dragging := handle.DividerDrag(horizontal)
@@ -863,7 +862,7 @@ func resizeGripOpacity(handle ui.Element, horizontal, snapped bool) float32 {
 	if snapped {
 		strength = 1
 	}
-	opacity := handle.Animate("resize", strength, resizeGripFade)
+	opacity := handle.AnimateTo("resize", strength, ui.MotionFeedback)
 	if active || snapped {
 		opacity = handle.Jump("resize", strength)
 	}

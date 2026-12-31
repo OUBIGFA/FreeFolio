@@ -271,16 +271,18 @@ rounded:
 
 ## Motion & Micro-interaction
 
-动效克制且干脆，仅用于传达焦点切换、悬停显露与通知进场；所有过渡时长控制在 120–250 ms，采用 `ui.EaseOut` 或线性曲线，避免弹跳和多余修饰。
+全局动效规则见 [动效设计守则](motion-design.md)。动效只用于表达状态连续性、空间关系和操作反馈。界面代码优先复用 `internal/chrome/ui/motion_tokens.go` 的令牌。
 
-| 动效名称 | 代码常量 / 位置 | 时长 | 延迟 | 曲线 | 用途 |
-| --- | --- | --- | --- | --- | --- |
-| `resize-grip` | `resizeGripFade` | 120ms | 0ms | `EaseOut` | 分隔线悬停和移出，拖动或键盘聚焦即时加深 |
-| `intent-reveal` | `revealOnIntent` | 150ms | 0ms | `ease-out` | 悬停或焦点进入行内显露次要操作 |
-| `state-change` | 常规状态切换 | 180ms | 0ms | `ease-out` | 控件与选中状态过渡 |
-| `surface-enter` | `toastEnter`、`bannerEnter` | 200ms | 0ms | `ease-out` | 提示条与更新卡片进场 |
+| 动效令牌 | 代码位置 | 参数 | 用途 |
+| --- | --- | --- | --- |
+| `MotionFeedback` | `internal/chrome/ui/motion_tokens.go` | 120ms，`EaseOut` | 悬停、选择和按压反馈 |
+| `MotionFade` | `internal/chrome/ui/motion_tokens.go` | 150ms，`NonMotion` | 透明度和颜色淡化 |
+| `MotionControl` | `internal/chrome/ui/motion_tokens.go` | 180ms，`EaseOut` | 浮层、展开收拢和控件状态 |
+| `MotionLayout` | `internal/chrome/ui/motion_tokens.go` | 220ms，无回弹空间曲线 | 文件夹行、列表重排和插入位 |
+| `MotionSidebar` | `internal/chrome/ui/motion_tokens.go` | 240ms，快起慢收 | 侧边栏和停靠面板 |
+| `MotionEnter` / `MotionExit` | `internal/chrome/ui/motion_tokens.go` | 220ms / 150ms | 内容进入和退出 |
 
-- **克制与无障碍**：全界面不使用过冲回弹弹簧（`Bounce: 0`）、放大弹出、悬停纵向位移上浮或整行/整列/卡片/按钮的按压缩放（`Scale`）；数据库排期表、看板、画廊、动态流、表格及日历的悬停与按压仅通过 `120ms` 底色、边框与透明度变化反馈，保留非对称边线宽度（只改 `BorderColor`，不以 `Border(1, ...)` 重置 `BorderWidth(1,1,1,3)`），并让视图/分段标签的激活背景与文字同帧同步切换（不在横滚容器内使用滞后的跨兄弟 `Match` 滑块）。入场位移不超过 8 DIP，缩放不小于 0.96（参见 `toastEnter`、`bannerEnter`）；严格遵守系统的“减弱动态效果”设置（`motionReduced`）。
+- **克制与无障碍**：空间移动使用无回弹曲线，连续方向变化保留当前速度，效果动效不应过冲。禁止放大弹出、悬停纵向位移上浮和高密度桌面界面的按压缩放。数据库排期表、看板、画廊、动态流、表格及日历的悬停与按压仅通过底色、边框与透明度反馈，保留非对称边线宽度（只改 `BorderColor`，不以 `Border(1, ...)` 重置 `BorderWidth(1,1,1,3)`），并让视图和分段标签的激活背景与文字同帧同步切换。严格遵守系统的“减弱动态效果”设置。
 - **拖动与缩放即时跟随**：拖动分隔线、侧边栏边缘或缩放窗口期间，面板宽度和随之重排的内容（对话气泡、画廊卡片、窗口尺寸的弹窗与遮罩）在同一帧到位，不做位置或尺寸过渡；`ElementTransition` 只需入场、退场时显式限定 `Colors` 等属性，不留空（留空即全部属性过渡）。打开、关闭与重新排序仍按上表过渡。
 - **控件占位**。参数滑块使用主题固有高度，刻度、手柄、焦点环和下方说明分别留出空间。紧凑布局切换前后核对相邻项的实际绘制边界
 - **操作反馈不做动效**：复制、勾选任务、查找跳转、新建和关闭文档等操作只切换图标、文案或颜色（如“复制”变为“已复制”1.5 秒），不做缩放弹出、脉冲光圈或回弹。

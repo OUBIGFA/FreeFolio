@@ -200,10 +200,10 @@ func (ob *qaState) layoutOneBot(c *ui.Context, body ui.Element, docked float32, 
 	} else {
 		ob.dragging = false
 	}
-	if motion := ob.oneBotMotion(); motion == 0 {
+	if ob.oneBotMotion() == 0 {
 		ob.shown = body.Jump("qa-width", target)
 	} else {
-		ob.shown = body.Animate("qa-width", target, motion)
+		ob.shown = body.AnimateTo("qa-width", target, ui.MotionSidebar)
 	}
 	ob.resizing = ob.resizing || ob.dragging || ob.shown != target
 	if target == 0 {

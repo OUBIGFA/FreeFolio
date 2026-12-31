@@ -2,6 +2,7 @@ package editor
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,157 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 )
+
+func TestOutlineMotion(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		width      int
+		dark, left bool
+	}{
+		{"right", 1400, false, false},
+		{"left", 1400, true, true},
+		{"floating", 660, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := outlineDoc()
+			tt := ui.NewTesterWith(func(c *ui.Context) {
+				w, _ := c.Size()
+				View(c, e, Options{Width: w, Theme: c.Theme(), Outline: true, OutlineLeft: tc.left, SetOutline: func(bool) {}})
+			}, tc.width, 650, ui.TesterOptions{Dark: tc.dark})
+			tt.Frame()
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !e.OutlineOpen() {
+				click("展开目录")
+				tt.Advance(outlineSlide)
+			}
+			shot := func(stage string) {
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+					saveSnapshot(t, tt, filepath.Join(dir, "jump-"+tc.name+"-"+stage+".png"))
+				}
+			}
+			// A jump starts at rest and can change direction without visiting the
+			// old destination or successively selecting the intervening headings.
+			click("跳到 Gamma")
+			shot("start")
+			tt.Advance(16 * time.Millisecond)
+			first := e.Scroll.Y
+			tt.Advance(112 * time.Millisecond)
+			mid := e.Scroll.Y
+			if first <= 0 || first > mid/10 || mid >= e.outline[3].y-24 || e.activeOutline() != 3 {
+				t.Fatalf("unexpected launch: first=%g mid=%g active=%d", first, mid, e.activeOutline())
+			}
+			shot("moving")
+			click("跳到 Alpha")
+			if e.Scroll.Y != mid || e.activeOutline() != 1 {
+				t.Fatalf("retarget moved page or missed selection: y=%g active=%d", e.Scroll.Y, e.activeOutline())
+			}
+			tt.Advance(64 * time.Millisecond)
+			if e.Scroll.Y >= mid {
+				t.Fatalf("still following the old target: %g >= %g", e.Scroll.Y, mid)
+			}
+			shot("reverse")
+			tt.Advance(jumpDuration)
+			landed := func(i int) {
+				t.Helper()
+				want := min(max(0, e.indexedOutline(i).y-24), e.outlineState.scrollMax)
+				if abs32(e.Scroll.Y-want) > .5 || e.activeOutline() != i || e.outlineState.jump.id != "" {
+					t.Fatalf("heading %d: y=%g want=%g active=%d jump=%+v", i, e.Scroll.Y, want, e.activeOutline(), e.outlineState.jump)
+				}
+			}
+			landed(1)
+			shot("rest")
+			// A second click on the same heading must not extend the deadline.
+			click("跳到 Gamma")
+			tt.Advance(128 * time.Millisecond)
+			click("跳到 Gamma")
+			tt.Advance(jumpDuration - 128*time.Millisecond)
+			landed(3)
+			click("跳到 Alpha")
+			tt.Advance(80 * time.Millisecond)
+			tt.Scroll(float32(tc.width)/2, 330, 0, 32)
+			tt.Frame()
+			hand := e.Scroll.Y
+			tt.Advance(jumpDuration)
+			if e.Scroll.Y != hand || e.activeOutline() == 1 {
+				t.Fatalf("manual scroll lost: %g -> %g", hand, e.Scroll.Y)
+			}
+			click("跳到 Alpha")
+			tt.Advance(64 * time.Millisecond)
+			tt.SetReduceMotion(true)
+			tt.Frame()
+			landed(1)
+			click("跳到 Beta")
+			tt.Frame()
+			landed(2)
+			shot("reduced")
+			tt.Advance(ui.MotionFadeDuration)
+			shot("settled")
+		})
+	}
+}
+
+func TestOutlineMotionHermiteVelocity(t *testing.T) {
+	const (
+		from      = float32(10)
+		to        = float32(410)
+		velocity  = 1200.0
+		remaining = 0.22
+		t0        = 0.4
+		step      = 1e-3
+	)
+	_, got := outlineJumpSample(from, to, velocity, t0, remaining, 640)
+	before, _ := outlineJumpSample(from, to, velocity, t0-step, remaining, 640)
+	after, _ := outlineJumpSample(from, to, velocity, t0+step, remaining, 640)
+	numeric := (float64(after) - float64(before)) / (2 * step * remaining)
+	if math.Abs(got-numeric) > 0.15 {
+		t.Fatalf("rebuilt tangent velocity %g differs from curve %g", got, numeric)
+	}
+	_, atEnd := outlineJumpSample(from, to, velocity, 1, remaining, 640)
+	if math.Abs(atEnd) > 1e-9 {
+		t.Fatalf("target velocity %g is not zero", atEnd)
+	}
+}
+
+func TestOutlineMotionReflowAndKeyboard(t *testing.T) {
+	e := New("# Title\n\n## Start\n\n" + strings.Repeat(strings.Repeat("text ", 30)+"\n\n", 24) + "## End\n\n" + strings.Repeat("last\n\n", 28))
+	e.ReadOnly = true
+	tt := ui.NewTester(func(c *ui.Context) {
+		w, _ := c.Size()
+		View(c, e, Options{Width: w, Theme: c.Theme(), Outline: true, SetOutline: func(bool) {}})
+	}, 1400, 640)
+	tt.Frame()
+	tt.ClickAt(650, 320)
+	if err := tt.Click("跳到 End"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(112 * time.Millisecond)
+	tt.SetSize(610, 640)
+	tt.Frame()
+	tt.Advance(jumpDuration - 112*time.Millisecond)
+	want := e.indexedOutline(2).y - 24
+	if abs32(e.Scroll.Y-want) > .5 || e.outlineState.jump.id != "" {
+		t.Fatalf("reflow lost heading: got %g want %g", e.Scroll.Y, want)
+	}
+	tt.SetSize(1400, 640)
+	tt.Frame()
+	if err := tt.Click("跳到 Start"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(96 * time.Millisecond)
+	before := e.Scroll.Y
+	tt.TypeKey(0, ui.KeySpace, " ")
+	tt.Frame()
+	after := e.Scroll.Y
+	tt.Advance(jumpDuration)
+	if after <= before || e.Scroll.Y != after {
+		t.Fatalf("Space did not take over: before=%g after=%g rest=%g", before, after, e.Scroll.Y)
+	}
+}
 
 // Wide blocks must not hide behind the outline, including on locked pages.
 func TestOutlineCollapsesAroundVisibleWideTable(t *testing.T) {

@@ -127,9 +127,7 @@ func (e *Editor) restoreResizeAnchor(anchor resizeAnchor) {
 				e.scrollGlide.lastY = max(0, e.scrollGlide.lastY+dy)
 			}
 			if e.outlineState.jump.id != "" {
-				e.outlineState.jump.from = max(0, e.outlineState.jump.from+dy)
-				e.outlineState.jump.to = max(0, e.outlineState.jump.to+dy)
-				e.outlineState.jump.last += dy
+				e.outlineState.jump.last = nextY
 			}
 		}
 	}

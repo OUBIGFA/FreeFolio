@@ -25,7 +25,7 @@ const (
 	qaPreviewOpenDelay  = 120 * time.Millisecond
 	qaPreviewCloseDelay = 90 * time.Millisecond
 	qaPreviewWarmWindow = 400 * time.Millisecond
-	qaPreviewGlideDur   = 220 * time.Millisecond
+	qaPreviewGlideDur   = ui.MotionLayoutDuration
 	qaPreviewCardWidth  = float32(288)
 	qaPreviewCardGuess  = float32(140)
 	qaChipMaxRunes      = 12
@@ -42,8 +42,6 @@ const (
 	qaPlaceBelow
 	qaPlaceAbove
 )
-
-var qaCiteEase = ui.CubicBezier(0.23, 1, 0.32, 1)
 
 // citeRef is a cited range, numbered in the order the answer first cites it,
 // enriched with its document title, folder breadcrumb, enclosing section and
@@ -315,7 +313,7 @@ func (s *qaSession) finishCitationFrame(c *ui.Context) {
 	if p.open && !p.glideAt.IsZero() && !reduce {
 		elapsed := now.Sub(p.glideAt)
 		if elapsed < qaPreviewGlideDur {
-			t := qaCiteEase(float32(elapsed) / float32(qaPreviewGlideDur))
+			t := ui.MotionLayout.Ease(float32(elapsed) / float32(qaPreviewGlideDur))
 			p.curX = p.fromX + (p.targetX-p.fromX)*t
 			p.curY = p.fromY + (p.targetY-p.fromY)*t
 			c.AnimationFrame()
@@ -512,10 +510,9 @@ func (ob *qaState) qaCitationPreview(c *ui.Context, s *qaSession) {
 			Padding(8).Radius(12).Background(cols.cardFill).
 			Border(1, cols.cardBorder).
 			IgnoreInput(true).Transition(ui.ElementTransition{
-			Duration: 140 * time.Millisecond,
-			Ease:     qaCiteEase,
-			Enter:    &ui.Motion{Opacity: 0},
-			Exit:     &ui.Motion{Opacity: 0},
+			Animation: &ui.MotionFade, Colors: true,
+			Enter: &ui.Motion{Opacity: 0},
+			Exit:  &ui.Motion{Opacity: 0},
 		})
 		switch p.place {
 		case qaPlaceLeft:
@@ -665,7 +662,7 @@ func (ob *qaState) qaSources(c *ui.Context, spaceID string, turn *qaTurn) {
 					rot = 180
 				}
 				ui.Box(c.Key("chev")).Size(14, 14).Center().Shrink(0).
-					AnimatePose(ui.Pose{Rotate: rot}, ui.Animation{Duration: 200 * time.Millisecond, Ease: qaCiteEase}).
+					AnimatePose(ui.Pose{Rotate: rot}, ui.MotionControl).
 					Children(func() {
 						ui.Icon(c, iconChevronDown).FontSize(12).TextColor(cols.chevInk)
 					})
@@ -681,10 +678,9 @@ func (ob *qaState) qaSources(c *ui.Context, spaceID string, turn *qaTurn) {
 
 		ui.Column(c.Key("sources-list")).Padding(8, 0, 0, 0).Gap(4).Clip().
 			Transition(ui.ElementTransition{
-				Duration: 220 * time.Millisecond,
-				Ease:     qaCiteEase,
-				Enter:    &ui.Motion{Collapse: true, Opacity: 0},
-				Exit:     &ui.Motion{Collapse: true, Opacity: 0},
+				Animation: &ui.MotionLayout, Colors: true,
+				Enter: &ui.Motion{Collapse: true, Opacity: 0},
+				Exit:  &ui.Motion{Collapse: true, Opacity: 0},
 			}).Children(func() {
 			for _, ref := range refs {
 				title := qaSourceRowTitle(ref)

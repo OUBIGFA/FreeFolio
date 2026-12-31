@@ -1,8 +1,6 @@
 package chrome
 
 import (
-	"time"
-
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
@@ -61,7 +59,7 @@ func PositionFloatingPanel(panel ui.Element, area ui.Rect, dx, dy *float32) {
 // ChoiceGap separates neighboring interactive fills, including the scrollbar track.
 const ChoiceGap = 4
 
-var DisclosureMotion = ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}
+var DisclosureMotion = ui.MotionControl
 
 func compact(c *ui.Context, control ui.Element) ui.Element {
 	size := max(float32(13), c.Theme().FontSize)

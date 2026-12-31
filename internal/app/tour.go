@@ -123,12 +123,6 @@ const (
 	tourMargin     = 16 // between the card and the window's edges
 )
 
-var (
-	tourGlide = ui.Animation{Duration: 220 * time.Millisecond, Ease: ui.EaseOut}
-	tourFade  = ui.Animation{Duration: 240 * time.Millisecond, Ease: ui.EaseOut}
-	tourEnter = ui.Animation{Duration: 180 * time.Millisecond, Ease: ui.EaseOut}
-)
-
 // startTour shows the tour from its first step, over the sidebar as it
 // is at rest: docked, with nothing else open.
 func (a *App) startTour() {
@@ -297,13 +291,13 @@ func (a *App) tourView(c *ui.Context) {
 		if first {
 			scrim.Jump("in", 0)
 		}
-		in := scrim.AnimateTo("in", b2f(!t.leaving), tourFade)
+		in := scrim.AnimateTo("in", b2f(!t.leaving), ui.MotionFade)
 		if t.leaving && in < 0.01 {
 			*t = tour{}
 			return
 		}
 		if has {
-			if !t.holed {
+			if !t.holed || a.layoutResizing() {
 				// A hole after none opens where it is, rather than
 				// gliding in from the last one's place.
 				scrim.Jump("x", target.X)
@@ -315,10 +309,10 @@ func (a *App) tourView(c *ui.Context) {
 		}
 		t.holed = has
 		hole := ui.Rect{
-			X: scrim.AnimateTo("x", t.hole.X, tourGlide), Y: scrim.AnimateTo("y", t.hole.Y, tourGlide),
-			W: scrim.AnimateTo("w", t.hole.W, tourGlide), H: scrim.AnimateTo("h", t.hole.H, tourGlide),
+			X: scrim.AnimateTo("x", t.hole.X, ui.MotionLayout), Y: scrim.AnimateTo("y", t.hole.Y, ui.MotionLayout),
+			W: scrim.AnimateTo("w", t.hole.W, ui.MotionLayout), H: scrim.AnimateTo("h", t.hole.H, ui.MotionLayout),
 		}
-		open := scrim.AnimateTo("hole", b2f(has), tourFade)
+		open := scrim.AnimateTo("hole", b2f(has), ui.MotionLayout)
 		since, still := t.since, a.reduceMotion
 		scrim.Draw(func(p *ui.Painter, r ui.Rect) { paintTourScrim(p, r, hole, open, in, tl, since, still) })
 		scrim.Children(func() { a.tourCard(c, step, target, has, tl, first, fresh, w, h) })
@@ -398,26 +392,26 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 		ch = 404 // before the first layout
 	}
 	x, y := tourPlace(target, has, tourCardWidth, ch, w, h)
-	if first {
+	if first || a.layoutResizing() {
 		card.Jump("left", x)
 		card.Jump("top", y)
 	}
-	card.Left(card.AnimateTo("left", x, tourGlide)).Top(card.AnimateTo("top", y, tourGlide))
+	card.Left(card.AnimateTo("left", x, ui.MotionLayout)).Top(card.AnimateTo("top", y, ui.MotionLayout))
 	switch {
-	case first:
+	case first && !a.reduceMotion:
 		card.AnimatePose(ui.Pose{Y: 8, Fade: 1}, ui.Animation{})
 	case t.leaving:
-		card.AnimatePose(ui.Pose{Fade: 1}, tourFade)
+		card.AnimatePose(ui.Pose{Fade: 1}, ui.MotionFade)
 	default:
-		card.AnimatePose(ui.Pose{}, tourEnter)
+		card.AnimatePose(ui.Pose{}, ui.MotionEnter)
 	}
 	// What changes with the step comes in from the side it was reached
 	// from, fading.
 	enter := func(e ui.Element, by float32) {
-		if fresh && !first {
+		if fresh && !first && !a.reduceMotion {
 			e.AnimatePose(ui.Pose{X: by * float32(t.dir), Fade: 1}, ui.Animation{})
 		} else {
-			e.AnimatePose(ui.Pose{}, tourEnter)
+			e.AnimatePose(ui.Pose{}, ui.MotionEnter)
 		}
 	}
 	last := len(tourSteps) - 1
@@ -480,8 +474,8 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 					if on {
 						width, ink = 18, th.Accent
 					}
-					dot.Width(dot.AnimateTo("w", width, tourGlide)).
-						Background(dot.AnimateColor("ink", ink, tourFade))
+					dot.Width(dot.AnimateTo("w", width, ui.MotionLayout)).
+						Background(dot.AnimateColor("ink", ink, ui.MotionFade))
 					if dot.Clicked() && !on {
 						a.tourGo(i - t.step)
 					}

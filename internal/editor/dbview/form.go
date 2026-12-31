@@ -248,9 +248,10 @@ func renderFormFillCard(
 			ui.Row(c.Key("form-done-banner")).Wrap().Padding(16, 20).Radius(8).Background(okBg).
 				Gap(12).AlignItems(ui.Center).
 				Transition(ui.ElementTransition{
-					Animation:    &dbSpringSnappy,
+					Animation:    &ui.MotionControl,
 					Colors:       true,
-					ExitDuration: 120 * time.Millisecond,
+					ExitDuration: ui.MotionExit.Duration,
+					ExitEase:     ui.MotionExit.Ease,
 					Enter:        &ui.Motion{Y: -6, Opacity: 0},
 					Exit:         &ui.Motion{Y: -4, Opacity: 0},
 				}).Children(func() {

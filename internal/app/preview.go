@@ -43,20 +43,15 @@ const (
 	previewTextX      = 36
 	previewGap        = 4
 	previewWindowGap  = 16
-	previewStartScale = 0.85
 	// previewThumbW is the width the editor lays a thumbnail out at; the
 	// thumbnail is the card's width less its margins.
 	previewThumbW = 520
 	previewThumbH = 150
 )
 
-// The row turns hovered, 0.45 s later the preview fades in over 90 ms,
-// growing from 0.85 at the middle of its left edge; it fades out over 80 ms
-// once the pointer is elsewhere, crossing to it allowed 60 ms.
+// Keep the hover delay separate from the fade and allow time to cross the gap.
 const (
 	previewOpenDelay  = 450 * time.Millisecond
-	previewFadeIn     = 90 * time.Millisecond
-	previewFadeOut    = 80 * time.Millisecond
 	previewCloseGrace = 60 * time.Millisecond
 )
 
@@ -203,7 +198,7 @@ func (a *App) previewView(c *ui.Context) {
 		a.dropOpenThumbs("")
 		return
 	}
-	if p.closing && now.Sub(p.closingAt) >= previewFadeOut {
+	if p.closing && now.Sub(p.closingAt) >= ui.MotionFade.Duration {
 		p.shown, p.closing, p.cardHovered, p.thumbDoc = nil, false, false, nil
 		a.dropOpenThumbs("")
 		return
@@ -547,7 +542,7 @@ func (a *App) previewRect(c *ui.Context) ui.Rect {
 	return ui.Rect{X: x, Y: y, W: previewW, H: h}
 }
 
-// previewCard draws the card, fading and growing in, fading out.
+// previewCard draws the card, fading in place.
 func (a *App) previewCard(c *ui.Context) {
 	p := &a.preview
 	r := a.previewRect(c)
@@ -556,20 +551,13 @@ func (a *App) previewCard(c *ui.Context) {
 	col := p.col
 	ui.Overlay(c, func() {
 		card := ui.Column(c.Key("preview")).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).Radius(previewCorner).
-			Background(col.fill).Clip().TransformOrigin(0, 0.5)
+			Background(col.fill).Clip()
 		p.cardHovered = !p.closing && card.Hovered()
 		pose := ui.Pose{}
-		switch {
-		case p.closing:
+		if p.closing || p.frames == 0 {
 			pose.Fade = 1
-		case p.frames == 0:
-			pose = ui.Pose{Scale: previewStartScale, Fade: 1}
 		}
-		d := previewFadeIn
-		if p.closing {
-			d = previewFadeOut
-		}
-		card.AnimatePose(pose, ui.Animation{Duration: d, Ease: ui.EaseOut})
+		card.AnimatePose(pose, ui.MotionFade)
 		p.frames++
 		if p.frames == 1 || p.closing {
 			c.AnimationFrame()

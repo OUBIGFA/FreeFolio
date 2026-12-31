@@ -3,7 +3,6 @@ package editor
 import (
 	"math"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -329,7 +328,7 @@ func (e *Editor) scrollFromMinimap(c *ui.Context, y float32, track ui.Rect, thum
 	// Taking the pointer cancels an outline jump or a glide even when the
 	// target happens to be where the page already is.
 	e.scrollGlide.active = false
-	e.outlineState.jump.id = ""
+	e.stopOutlineJump()
 	if target == e.Scroll.Y {
 		return
 	}
@@ -383,7 +382,7 @@ func (e *Editor) minimapView(c *ui.Context, pane ui.Element, theme *ui.Theme, ri
 			return false
 		}
 		e.scrollGlide.active = false
-		e.outlineState.jump.id = ""
+		e.stopOutlineJump()
 		e.reveal = false
 		e.Scroll.Y = next
 		c.After(0)
@@ -409,7 +408,7 @@ func (e *Editor) minimapView(c *ui.Context, pane ui.Element, theme *ui.Theme, ri
 	if hovered || dragging {
 		hoverTarget = 1
 	}
-	hover := strip.Animate("minimap-hover", hoverTarget, 160*time.Millisecond)
+	hover := strip.AnimateTo("minimap-hover", hoverTarget, ui.MotionFade)
 	_, ptrY, ptrOK := strip.PointerPosition()
 	profile := e.minimapProfile()
 	strip.Draw(func(p *ui.Painter, r ui.Rect) {

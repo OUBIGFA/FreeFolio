@@ -26,16 +26,10 @@ const (
 	// springDelay is how long a closed folder is held over before it opens.
 	springDelay = 600 * time.Millisecond
 	// dragLiftDur is how quickly a picked-up row scales and shadows into its floating card.
-	dragLiftDur = 120 * time.Millisecond
+	dragLiftDur = ui.MotionFeedbackDuration
 	// dragSettleDur is how long a released floating card takes to glide into its slot.
-	dragSettleDur = 220 * time.Millisecond
+	dragSettleDur = ui.MotionLayoutDuration
 )
-
-// listEase is SwiftUI's snappy curve, shared by row transitions and card settle.
-var listEase = ui.CubicBezier(0.2, 0.9, 0.25, 1)
-
-// listAnim is how the list's rows and insertion slots move over 0.22 s.
-var listAnim = ui.Animation{Duration: 220 * time.Millisecond, Ease: listEase}
 
 // pageTree is a space's folders as read for the strip of spaces.
 type pageTree struct {
@@ -864,7 +858,7 @@ func (a *App) dragOverlayView(c *ui.Context) {
 			return
 		}
 		c.AnimationFrame()
-		k := listEase(min(max(float32(elapsed)/float32(dragSettleDur), 0), 1))
+		k := ui.MotionLayout.Ease(min(max(float32(elapsed)/float32(dragSettleDur), 0), 1))
 		x := s.fromX + (s.toRect.X-s.fromX)*k
 		y := s.fromY + (s.toRect.Y-s.fromY)*k
 		w := s.fromW + (s.toRect.W-s.fromW)*k

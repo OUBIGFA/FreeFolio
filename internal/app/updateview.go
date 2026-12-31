@@ -15,9 +15,6 @@ import (
 // the sidebar foot (above the space switcher) and top-right toast while the
 // sidebar is hidden. Full progress and actions live in Settings > Updates.
 
-// bannerEnter slides the sidebar update card gently into place.
-var bannerEnter = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
-
 // updateBanner is the banner above the spaces at the foot of the sidebar.
 func (up *updateState) updateBanner(c *ui.Context) {
 	u := up
@@ -83,7 +80,7 @@ func (up *updateState) readyCard(c *ui.Context, n update.Notice, bl bannerLook, 
 		if entering {
 			pose = ui.Pose{Y: 8, Fade: 1}
 		}
-		card.AnimatePose(pose, bannerEnter)
+		card.AnimatePose(pose, ui.MotionEnter)
 	}
 
 	badgeIcon, badgeFill, badgeInk := iconDownload, bl.badgeFill, bl.badgeInk
@@ -134,7 +131,7 @@ func (up *updateState) updatedCard(c *ui.Context, bl bannerLook, entering bool) 
 		if entering {
 			pose = ui.Pose{Y: 8, Fade: 1}
 		}
-		card.AnimatePose(pose, bannerEnter)
+		card.AnimatePose(pose, ui.MotionEnter)
 	}
 
 	version := u.updatedTo
@@ -186,9 +183,6 @@ func (up *updateState) updatedCard(c *ui.Context, bl bannerLook, entering bool) 
 	}
 }
 
-// toastEnter grows the toast in from its top, short and without overshoot.
-var toastEnter = ui.Animation{Duration: 200 * time.Millisecond, Ease: ui.EaseOut}
-
 // updateToast says the banner's news at the top right of the page while
 // the sidebar is hidden (Cra's update toast), until its ✕ or its button.
 func (up *updateState) updateToast(c *ui.Context) {
@@ -209,10 +203,10 @@ func (up *updateState) updateToast(c *ui.Context) {
 			Role(ui.RoleStatus).Label(n.Title())
 		if !up.host.motionReduced() {
 			if u.toastFrames == 0 {
-				pill.AnimatePose(ui.Pose{Y: -4}, toastEnter)
+				pill.AnimatePose(ui.Pose{Y: -4}, ui.MotionEnter)
 				c.AnimationFrame()
 			} else {
-				pill.AnimatePose(ui.Pose{}, toastEnter)
+				pill.AnimatePose(ui.Pose{}, ui.MotionEnter)
 			}
 		}
 		u.toastFrames++

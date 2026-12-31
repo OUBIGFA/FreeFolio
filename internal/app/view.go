@@ -28,8 +28,8 @@ const (
 	sidebarPadX    = 20
 	mainBarHeight  = 40
 	iconButtonSize = 28
-	// slide is how long the sidebar takes to fold and unfold.
-	slide = 240 * time.Millisecond
+	// Docked panels open and close together.
+	slide = ui.MotionSidebarDuration
 	// peekDelay lets the pointer cross the floating panel's small outer gap.
 	peekDelay = 160 * time.Millisecond
 )
@@ -233,14 +233,10 @@ func (a *App) View(c *ui.Context) {
 			}
 			// Dragged, or the window resized, the edge follows at once; across
 			// the window the sidebar is the bar, never a column folding away.
-			motion := slide
 			if a.layoutResizing() || a.sidebarHorizontal() && !a.trashView.open {
-				motion = 0
-			}
-			if motion == 0 {
 				docked = dock.Jump("width", target)
 			} else {
-				docked = dock.Animate("width", target, motion)
+				docked = dock.AnimateTo("width", target, ui.MotionSidebar)
 			}
 			var sideGrip ui.Element
 			dock.Width(docked).Hidden(docked < 0.5).Children(func() {
@@ -261,7 +257,7 @@ func (a *App) View(c *ui.Context) {
 				if a.trashView.frames == 0 {
 					pose.Fade = 1
 				}
-				side.AnimatePose(pose, ui.Animation{Duration: trashSlideIn, Ease: ui.EaseOut})
+				side.AnimatePose(pose, ui.MotionEnter)
 				if a.trashView.frames++; a.trashView.frames == 1 {
 					c.AnimationFrame()
 				}
@@ -860,10 +856,10 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32, bor
 			}
 		}
 		if !d.modeAt.IsZero() && !a.reduceMotion {
-			const dur = 90 * time.Millisecond
+			const dur = ui.MotionFeedbackDuration
 			if elapsed := c.Now().Sub(d.modeAt); elapsed >= 0 && elapsed < dur {
 				p := float32(elapsed) / float32(dur)
-				k := 1 - (1-p)*(1-p)
+				k := ui.MotionFeedback.Ease(p)
 				el.Opacity(0.84 + 0.16*k)
 				c.After(0)
 			} else {
@@ -880,10 +876,10 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32, bor
 			a.navAt = c.Now()
 		}
 		elapsed := c.Now().Sub(a.navAt)
-		const dur = 90 * time.Millisecond
+		const dur = ui.MotionFeedbackDuration
 		if elapsed >= 0 && elapsed < dur {
 			p := float32(elapsed) / float32(dur)
-			k := 1 - (1-p)*(1-p)
+			k := ui.MotionFeedback.Ease(p)
 			page.Opacity(0.86+0.14*k).Translate(float32(a.navDir)*6*(1-k), 0)
 			c.After(0)
 		} else {

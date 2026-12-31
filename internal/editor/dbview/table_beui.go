@@ -2,14 +2,11 @@ package dbview
 
 import (
 	"slices"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
-
-var beuiEaseOut = ui.CubicBezier(0.16, 1, 0.3, 1)
 
 // renderBeuiCheckbox paints the animated rounded-md checkbox modeled after beUI Checkbox.
 func renderBeuiCheckbox(
@@ -34,7 +31,7 @@ func renderBeuiCheckbox(
 	if showMark {
 		fillTarget = 1
 	}
-	fillProg := cb.Animate("fill", fillTarget, 120*time.Millisecond)
+	fillProg := cb.AnimateTo("fill", fillTarget, ui.MotionFeedback)
 	borderCol := be.checkboxBorder
 	if !disabled && (cb.Hovered() || cb.Pressed() || cb.FocusVisible()) {
 		borderCol = be.checkboxBorderHover

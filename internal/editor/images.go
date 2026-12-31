@@ -441,10 +441,9 @@ func (e *Editor) paintImage(p *ui.Painter, bounds ui.Rect, row row, t *ui.Theme)
 			p.Clip(r, 8, func() {
 				p.Image(bitmap, r, ui.Contain)
 				if !e.printing && !e.reduceMotion && !f.resource.LoadedAt.IsZero() {
-					const fadeDur = 120 * time.Millisecond
-					if elapsed := p.Now().Sub(f.resource.LoadedAt); elapsed >= 0 && elapsed < fadeDur {
-						u := float32(elapsed) / float32(fadeDur)
-						veil := (1 - u) * (1 - u)
+					if elapsed := p.Now().Sub(f.resource.LoadedAt); elapsed >= 0 && elapsed < ui.MotionFeedbackDuration {
+						u := ui.MotionFeedback.Ease(float32(elapsed) / float32(ui.MotionFeedbackDuration))
+						veil := 1 - u
 						p.Fill(r, t.Background.Alpha(veil), 0)
 						p.AnimationFrame()
 					}
@@ -491,12 +490,9 @@ func (e *Editor) paintImage(p *ui.Painter, bounds ui.Rect, row row, t *ui.Theme)
 			e.imageEnter.start = p.Now()
 			e.imageEnter.pending = false
 		}
-		const dur = 220 * time.Millisecond
 		elapsed := p.Now().Sub(e.imageEnter.start)
-		if elapsed >= 0 && elapsed < dur {
-			u := float32(elapsed) / float32(dur)
-			inv := 1 - u
-			ease := 1 - inv*inv*inv
+		if elapsed >= 0 && elapsed < ui.MotionLayoutDuration {
+			ease := ui.MotionLayout.Ease(float32(elapsed) / float32(ui.MotionLayoutDuration))
 			scale := 0.82 + 0.18*ease
 			deg := -4.0 * (1 - ease)
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
@@ -787,18 +783,18 @@ func (e *Editor) imagePreview(c *ui.Context) {
 	floatingDialog(c, "image-preview", &v.open, &v.popup, e.page.Scrim, func(backdrop, panel ui.Element, drag func(string, func())) {
 		if !v.popup.pinned {
 			backdrop.Transition(ui.ElementTransition{
-				Duration: 150 * time.Millisecond,
-				Colors:   true,
-				Enter:    &ui.Motion{Opacity: 0},
+				Animation: &ui.MotionFade,
+				Colors:    true,
+				Enter:     &ui.Motion{Opacity: 0},
 			})
 		}
 		panel.Size(w, h).Padding(20).Gap(16).Radius(12).Background(c.Theme().Background).
 			Border(1, c.Theme().Border).Label(i18n.T("图片预览"))
 		if v.popup.dx == 0 && v.popup.dy == 0 {
 			panel.Transition(ui.ElementTransition{
-				Duration: 165 * time.Millisecond,
-				Colors:   true,
-				Enter:    &ui.Motion{Opacity: 0},
+				Animation: &ui.MotionEnter,
+				Colors:    true,
+				Enter:     &ui.Motion{Opacity: 0},
 			})
 		}
 		ui.Row(c).Height(32).Gap(12).AlignItems(ui.Center).Children(func() {

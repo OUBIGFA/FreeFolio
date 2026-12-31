@@ -3,7 +3,6 @@ package editor
 import (
 	"fmt"
 	"math"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -173,7 +172,7 @@ func (e *Editor) imageCanvas(c *ui.Context, w, h float32) {
 		}
 	}
 	if !reduceMotion && !v.openedAt.IsZero() && v.origin.W > 0 && v.origin.H > 0 {
-		if elapsed := now.Sub(v.openedAt); elapsed >= 0 && elapsed < 180*time.Millisecond {
+		if elapsed := now.Sub(v.openedAt); elapsed >= 0 && elapsed < ui.MotionControlDuration {
 			c.AnimationFrame()
 		}
 	}
@@ -186,11 +185,8 @@ func (e *Editor) imageCanvas(c *ui.Context, w, h float32) {
 		pw, ph := float32(iw)*scale, float32(ih)*scale
 		dst := ui.Rect{X: r.X + (w-pw)/2 + pan.X, Y: r.Y + (h-ph)/2 + pan.Y, W: pw, H: ph}
 		if !reduceMotion && !v.openedAt.IsZero() && v.origin.W > 0 && v.origin.H > 0 {
-			const heroDur = 180 * time.Millisecond
-			if elapsed := p.Now().Sub(v.openedAt); elapsed >= 0 && elapsed < heroDur {
-				u := float32(elapsed) / float32(heroDur)
-				inv := 1 - u
-				k := 1 - inv*inv*inv
+			if elapsed := p.Now().Sub(v.openedAt); elapsed >= 0 && elapsed < ui.MotionControlDuration {
+				k := ui.MotionControl.Ease(float32(elapsed) / float32(ui.MotionControlDuration))
 				dst = ui.Rect{
 					X: v.origin.X + (dst.X-v.origin.X)*k,
 					Y: v.origin.Y + (dst.Y-v.origin.Y)*k,

@@ -7,7 +7,6 @@ package editor
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -140,11 +139,11 @@ func (e *Editor) tint(name string) ui.Color {
 }
 
 var popoverTransition = ui.ElementTransition{
-	Duration: 110 * time.Millisecond,
-	Position: true,
-	Size:     true,
-	Colors:   true,
-	Enter:    &ui.Motion{Opacity: 0.9, Y: 3},
+	Animation: &ui.MotionControl,
+	Position:  true,
+	Size:      true,
+	Colors:    true,
+	Enter:     &ui.Motion{Opacity: 0.9, Y: 3},
 }
 
 func (e *Editor) toolbarMenu(c *ui.Context, button ui.Element, build func(*ui.Menu)) bool {

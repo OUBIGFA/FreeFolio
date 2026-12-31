@@ -33,7 +33,7 @@ func (e Element) Transition(t ElementTransition) Element {
 	} else {
 		tr.Animation = Animation{Duration: t.Duration, Ease: t.Ease}
 		if tr.Animation.Duration == 0 {
-			tr.Animation.Duration = 200 * time.Millisecond
+			tr.Animation.Duration = MotionLayoutDuration
 		}
 	}
 	if t.Enter != nil {
