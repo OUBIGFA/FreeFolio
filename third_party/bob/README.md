@@ -8,7 +8,7 @@ and verified against the published SHA-256 digest. The initial digest is in
 requirements are in [Bob 3D modeling](../../docs/bob-3d.md).
 
 - Project: <https://github.com/Bndrwe/bob>
-- Current pinned release: `v1.4`, tag commit `59e8bde13b324a676246b1bc1ca6f25852b2ec04`
+- Current pinned release: `v2.0`, tag commit `26cd2390740abda49969008b268e73452331f9e6`
 - License: [MIT](LICENSE.txt), Copyright (c) 2026 Andrew
 
 FreeFolio's integration code (`internal/localresource/bob.go`,

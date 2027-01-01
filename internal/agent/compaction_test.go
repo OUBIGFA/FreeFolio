@@ -11,6 +11,21 @@ import (
 	"testing"
 )
 
+func TestResponsesKeepTextWithMalformedUsage(t *testing.T) {
+	for _, usage := range []any{"unknown", map[string]any{
+		"input_tokens_details": false, "input_tokens": []any{}, "output_tokens": "unknown",
+	}} {
+		s := nativeStream{protocol: Responses, emit: func(Delta) {}}
+		if err := s.consume(map[string]any{"type": "response.output_text.delta", "delta": "ok"}); err != nil {
+			t.Fatal(err)
+		}
+		err := s.consume(map[string]any{"type": "response.completed", "response": map[string]any{"usage": usage}})
+		if err != nil || !s.finished || s.response.Message.Text != "ok" || s.response.Usage != (Usage{}) {
+			t.Fatalf("unexpected completion with usage %v: %+v, %v", usage, s.response, err)
+		}
+	}
+}
+
 func TestCachedUsageAndPromptCacheKey(t *testing.T) {
 	t.Run("chat-completions-and-deepseek", func(t *testing.T) {
 		var sawOpenCodeHeader bool

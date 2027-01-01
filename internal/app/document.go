@@ -40,6 +40,7 @@ type document struct {
 	board                             *editor.Board
 	boardOverlay                      *document
 	boardLoading                      bool
+	boardReveal                       string
 	boardGen                          uint64
 	boardCheck                        uint64
 	boardBase                         [32]byte

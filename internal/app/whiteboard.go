@@ -63,6 +63,9 @@ func (a *App) loadWhiteboardForView(d *document) {
 	sp, rel, text := d.space, d.rel, d.diskText
 	apply := func(loaded *document) {
 		if !d.closed.Load() && a.isResidentDocument(d) {
+			if d.boardReveal != "" && loaded.board != nil {
+				loaded.board.RevealElement(d.boardReveal)
+			}
 			a.replaceReferences(d, loaded)
 		} else {
 			loaded.close()
@@ -445,6 +448,7 @@ func (a *App) boardOptionsWith(theme *ui.Theme, d *document) editor.BoardOptions
 	// embedded preview gets no AI tools.
 	if d.board != nil && d.loadErr == nil {
 		o.AI = a.boardAI.boardAI(d)
+		o.AddToAI = func(refs []editor.BoardReference) { a.qa.addBoardReferences(d, refs) }
 	}
 	o.ResolveFile = func(f *whiteboard.FileData) ([]byte, error) {
 		full, err := boardAttachmentPath(d, f.Path)

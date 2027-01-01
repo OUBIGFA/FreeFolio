@@ -69,6 +69,8 @@ type BoardOptions struct {
 	// ExportImages saves the selected pictures, as the board read them, to
 	// a place the user picks; nil hides "导出所选图片".
 	ExportImages func([]BoardExportImage)
+	// AddToAI attaches the chosen content to the OneBot draft without sending it.
+	AddToAI func([]BoardReference)
 	// Watermark marks pictures exported with BoardPNG and BoardSVG; the
 	// zero value adds none, as for copies to the clipboard.
 	Watermark     watermark.Settings
@@ -98,6 +100,7 @@ type Board struct {
 	style                                      *whiteboard.Element
 	compactStyleOpen                           bool
 	lastRect                                   ui.Rect
+	pendingReveal                              string
 	fitted                                     bool
 	revision                                   uint64
 	services                                   ui.Services
@@ -107,6 +110,7 @@ type Board struct {
 	moveApplied                                whiteboard.Point
 	start, last                                whiteboard.Point
 	menuAt                                     whiteboard.Point
+	menuTarget                                 string
 	before                                     *whiteboard.Scene
 	creating                                   string
 	lastCreated                                string
@@ -312,8 +316,12 @@ func (b *Board) pruneStaleCaches() {
 	}
 }
 func (b *Board) RevealElement(id string) {
-	if e := b.Scene.ElementByID(id); e != nil {
+	if e := b.Scene.ElementByID(id); e != nil && !e.IsDeleted {
 		b.selectIDs([]string{id})
+		if b.lastRect.W <= 0 || b.lastRect.H <= 0 {
+			b.pendingReveal = id
+			return
+		}
 		c := whiteboard.ElementBounds(e).Center()
 		b.PanX = float64(b.lastRect.W)/2 - c[0]*b.Zoom
 		b.PanY = float64(b.lastRect.H)/2 - c[1]*b.Zoom

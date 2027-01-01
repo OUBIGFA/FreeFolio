@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 	"github.com/OUBIGFA/FreeFolio/internal/vault"
@@ -863,6 +865,11 @@ func (ob *qaState) hasOneBotAttachmentPath(canon, spaceID, rel string) bool {
 func (ob *qaState) appendOneBotAttachments(items []oneBotAttachmentItem, failures []string, truncated bool) {
 	hitLimit := false
 	for _, item := range items {
+		if item.Kind == "image" && item.FullPath == "" && slices.ContainsFunc(ob.attachments, func(old oneBotAttachmentItem) bool {
+			return old.Part.Data == item.Part.Data
+		}) {
+			continue
+		}
 		if len(ob.attachments) >= oneBotMaxAttachments {
 			hitLimit = true
 			break
@@ -881,6 +888,82 @@ func (ob *qaState) appendOneBotAttachments(items []oneBotAttachmentItem, failure
 	ob.setOneBotOpen(true)
 	ob.historyOpen = false
 	ob.focusInput = true
+}
+
+// addBoardReferences keeps the text and pictures from one selection together.
+// A slow read must never attach a picture to a different conversation.
+func (ob *qaState) addBoardReferences(d *document, refs []editor.BoardReference) {
+	sp := ob.qaActiveSpace()
+	if sp == nil || len(refs) == 0 {
+		return
+	}
+	session := ob.qaSession(sp.ID)
+	var quotes []oneBotQuote
+	var pictures []editor.BoardReference
+	for _, ref := range refs {
+		if ref.ReadImage != nil {
+			pictures = append(pictures, ref)
+		} else {
+			quotes = append(quotes, oneBotQuote{SpaceID: d.space.ID, Path: d.rel, Block: ref.ID, Text: ref.Text})
+		}
+	}
+	remaining := oneBotMaxAttachments - len(ob.attachments)
+	existing := slices.Clone(ob.attachments)
+	truncated := false
+	var items []oneBotAttachmentItem
+	var failures []string
+	read := func() {
+		seen := make(map[string]bool, len(existing))
+		for _, item := range existing {
+			if item.Kind == "image" {
+				seen[item.Part.Data] = true
+			}
+		}
+		for _, ref := range pictures {
+			if len(items) >= remaining {
+				truncated = true
+				break
+			}
+			pic, err := ref.ReadImage()
+			if err != nil {
+				failures = append(failures, fmt.Sprintf(i18n.T("无法添加白板图片，%v"), err))
+				continue
+			}
+			if len(pic.Data) > oneBotMaxFileBytes {
+				failures = append(failures, pic.Name+" · "+i18n.T("图片超过大小限制"))
+				continue
+			}
+			name := filepath.Base(pic.Name)
+			item, err := parseOneBotAttachmentData(name, filepath.Ext(name), "", "", "", false, pic.Data, nil)
+			if err != nil {
+				failures = append(failures, err.Error())
+				continue
+			}
+			if !seen[item.Part.Data] {
+				seen[item.Part.Data] = true
+				items = append(items, item)
+			}
+		}
+	}
+	done := func() {
+		if ob.qaActiveSpace() != sp || ob.sessions[sp.ID] != session {
+			return
+		}
+		for _, q := range quotes {
+			ob.appendOneBotQuote(q)
+		}
+		ob.appendOneBotAttachments(items, failures, truncated)
+	}
+	win := ob.host.window()
+	if len(pictures) == 0 || ob.sync || win == nil {
+		read()
+		done()
+		return
+	}
+	go func() {
+		read()
+		windowUpdate(win)(done)
+	}()
 }
 
 func (ob *qaState) addOneBotFiles(paths []string) {

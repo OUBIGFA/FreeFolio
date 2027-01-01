@@ -17,10 +17,6 @@ import (
 // commands popover, and @ context mention picker for documents, whiteboard
 // nodes, and other spaces.
 
-type oneBotBoardNodeRef struct {
-	id, label string
-}
-
 func oneBotBoardElementLabel(scene *whiteboard.Scene, e *whiteboard.Element) string {
 	if e == nil {
 		return ""
@@ -505,7 +501,13 @@ func (ob *qaState) oneBotMentionPanel(c *ui.Context) {
 							ui.Text(c, e.ID).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).NoWrap()
 						})
 						if row.Clicked() {
-							insertMention("@node:" + e.ID)
+							if refs := b.OneBotReferences([]string{e.ID}); len(refs) != 0 {
+								ob.input = strings.TrimSuffix(ob.input, "@")
+								ob.mentionOpen = false
+								ob.addBoardReferences(ob.host.activeDocument(), refs)
+							} else {
+								insertMention("@node:" + e.ID)
+							}
 						}
 					}
 				default:

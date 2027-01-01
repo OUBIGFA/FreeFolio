@@ -2,6 +2,7 @@ package editor
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -27,6 +28,125 @@ func TestBoardAIModelLabelsDistinguishSources(t *testing.T) {
 		}
 		if label := m.label(); !strings.HasPrefix(label, want+" · ") || !strings.Contains(label, "Engine · Model") {
 			t.Errorf("%s label = %q", connection, label)
+		}
+	}
+}
+
+func TestBoardModelMenuGroupsProviders(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	models := []BoardAIModel{
+		{Connection: "cloud-a", ConnectionName: "Studio", Model: "fast", Name: "Image Fast"},
+		{Connection: "comfyui-zimage", ConnectionName: "ComfyUI", Model: "z", Name: "Z-Image"},
+		{Connection: "cloud-a", ConnectionName: "Studio", Model: "pro", Name: "Image Pro"},
+		{Connection: "comfyui-qwen-image", ConnectionName: "ComfyUI", Model: "qwen", Name: "Qwen Image", NeedsDownload: true},
+		{Connection: "cloud-b", ConnectionName: "Gateway", Model: "pro", Name: "Image Pro"},
+	}
+	for _, lang := range []string{"zh-Hans", "en"} {
+		i18n.SetLanguage(lang)
+		b := NewBoard(nil)
+		defer b.Close()
+		o := BoardOptions{AI: &BoardAI{Models: func(whiteboard.AIRole) []BoardAIModel { return models }}}
+		id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{}, o)
+		b.chooseAIModel(o, id, b.aiNode(b.Scene.ElementByID(id)), models[0])
+		tt := ui.NewTester(func(c *ui.Context) {
+			o.Theme = c.Theme()
+			ui.Row(c).Width(320).Children(func() {
+				b.aiModelSelect(c, o, id, b.aiNode(b.Scene.ElementByID(id)), "picker", false, 26)
+			})
+		}, 440, 480)
+		tt.SetDark(lang == "en")
+		tt.Frame()
+		tt.Key(0, ui.KeyTab)
+		tt.Key(0, ui.KeyDown)
+		tt.Advance(time.Second)
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			saveSnapshot(t, tt, filepath.Join(dir, "board-models-"+lang+".png"))
+		}
+		provider, p := tt.Find("Studio")
+		tag, ok := tt.Find(i18n.T("供应商模型"))
+		first, a := tt.Find("Image Fast")
+		second, z := tt.Find("Image Pro")
+		local, l := tt.Find("ComfyUI")
+		if !p || !ok || !a || !z || !l || tag.X < provider.X+provider.W+4 || first.X != second.X ||
+			!(provider.Y < first.Y && first.Y < second.Y && second.Y < local.Y) || !tt.HasText(i18n.T("本地模型")) || !tt.HasText(models[3].modelLabel()) {
+			t.Fatalf("grouped menu %s: %v %v %v %v %v %q", lang, provider, tag, first, second, local, tt.Texts())
+		}
+		tt.Key(0, ui.KeyDown)
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if n := b.aiNode(b.Scene.ElementByID(id)); n.Connection != "cloud-a" || n.Model != "pro" {
+			t.Fatalf("keyboard lost provider identity: %+v", n)
+		}
+	}
+}
+
+func TestBoardModelMenuOnImageCardAndSettings(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	o := (&fakeAI{}).options(t)
+	models := []BoardAIModel{{Connection: "studio", ConnectionName: "Studio", Model: "fast", Name: "Image Fast"}}
+	for i := 1; i <= 32; i++ {
+		name := fmt.Sprintf("Image %02d", i)
+		models = append(models, BoardAIModel{Connection: "studio", ConnectionName: "Studio", Model: name, Name: name})
+	}
+	local := BoardAIModel{Connection: "comfyui", ConnectionName: "ComfyUI", Model: "z", Name: "Z-Image"}
+	models = append(models, local)
+	o.AI.Default = func(whiteboard.AIRole) BoardAIModel { return models[0] }
+	o.AI.Models = func(whiteboard.AIRole) []BoardAIModel { return models }
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 780, 580)
+	tt.SetScale(1.25)
+	tt.Frame()
+	id := b.AddAINode(whiteboard.AIImage, b.viewCenter(), o)
+	tt.Frame()
+	tt.Advance(time.Second)
+	for _, view := range []string{"card", "settings"} {
+		if view == "settings" {
+			if err := tt.Click("全部设置"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Advance(time.Second)
+		}
+		button, ok := tt.AccessByRole(ui.RolePopUpButton, "模型")
+		if view == "settings" {
+			// The card remains mounted behind the settings panel.
+			inside := false
+			ok = false
+			for _, field := range tt.AccessAll() {
+				if field.Role == ui.RoleGroup && field.Name == "节点属性" {
+					inside = true
+				}
+				if inside && field.Role == ui.RolePopUpButton && field.Name == "模型" {
+					button, ok = field, true
+					break
+				}
+			}
+		}
+		if !ok {
+			t.Fatal(view, tt.Texts())
+		}
+		r := button.Bounds
+		tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
+		tt.Advance(time.Second)
+		if !tt.HasText("Studio") || !tt.HasText("供应商模型") || !tt.HasText("本地模型") {
+			t.Fatal(view, tt.Texts())
+		}
+		if view == "card" {
+			for range len(models) - 1 {
+				tt.Key(0, ui.KeyDown)
+			}
+			tt.Advance(time.Second)
+		}
+		at, ok := tt.Find("Z-Image")
+		if !ok || at.Y < 0 || at.Y+at.H > 580 {
+			t.Fatalf("%s: last choice outside window: %v", view, at)
+		}
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			saveSnapshot(t, tt, filepath.Join(dir, "board-models-"+view+".png"))
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Advance(time.Second)
+		if n := b.aiNode(b.Scene.ElementByID(id)); n.Connection != local.Connection || n.Model != local.Model {
+			t.Fatalf("%s: wrong model %s / %s", view, n.Connection, n.Model)
 		}
 	}
 }

@@ -131,7 +131,8 @@ func (b *Board) gridSource(id string, o BoardOptions) (e *whiteboard.Element, re
 		if file == nil {
 			return nil, nil, nil, false
 		}
-		return e, func() ([]byte, error) { return boardFileBytes(file, o) }, e.Crop, true
+		snapshot := *file
+		return e, func() ([]byte, error) { return boardFileBytes(&snapshot, o) }, e.Crop, true
 	}
 	if n := b.aiNode(e); n != nil && n.Role != whiteboard.AIImageInput && o.AI != nil && o.AI.ReadFile != nil {
 		if out := n.Output(); out != nil && out.Kind == "image" && out.Path != "" {
@@ -265,6 +266,46 @@ func (b *Board) exportableImages(o BoardOptions) []string {
 	return ids
 }
 
+// imageReader captures the current output, crop and flips before leaving
+// the UI thread. Both image export and OneBot use the same pixels.
+func (b *Board) imageReader(id string, index int, o BoardOptions) func() (BoardExportImage, error) {
+	e, read, crop, ok := b.gridSource(id, o)
+	if !ok {
+		return nil
+	}
+	if crop != nil {
+		snapshot := *crop
+		crop = &snapshot
+	}
+	name := fmt.Sprintf("image-%02d", index)
+	if n := b.aiNode(e); n != nil && strings.TrimSpace(n.Title) != "" {
+		name = fmt.Sprintf("%s-%02d", strings.TrimSpace(n.Title), index)
+	}
+	flipX := e.Kind == whiteboard.KindImage && e.Scale[0] < 0
+	flipY := e.Kind == whiteboard.KindImage && e.Scale[1] < 0
+	return func() (BoardExportImage, error) {
+		data, err := read()
+		if err != nil {
+			return BoardExportImage{}, err
+		}
+		if crop != nil || flipX || flipY {
+			tiles, err := splitImageGrid(data, crop, flipX, flipY, 1, 1)
+			if err != nil {
+				return BoardExportImage{}, err
+			}
+			data = tiles[0].data
+		}
+		_, format, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil {
+			return BoardExportImage{}, err
+		}
+		if format == "jpeg" {
+			format = "jpg"
+		}
+		return BoardExportImage{Name: name + "." + format, Data: data}, nil
+	}
+}
+
 // ExportSelectedImages hands the selected pictures to the host as shown: an
 // image's crop and flips are applied, through a 1×1 grid split, while an
 // untouched image or an AI result keeps its original file. Reading runs
@@ -274,45 +315,18 @@ func (b *Board) ExportSelectedImages(o BoardOptions) {
 	if len(ids) == 0 || o.ExportImages == nil {
 		return
 	}
-	type job struct {
-		read         func() ([]byte, error)
-		crop         *whiteboard.ImageCrop
-		flipX, flipY bool
-		name         string
-	}
-	jobs := make([]job, 0, len(ids))
+	jobs := make([]func() (BoardExportImage, error), 0, len(ids))
 	for i, id := range ids {
-		e, read, crop, _ := b.gridSource(id, o)
-		name := fmt.Sprintf("image-%02d", i+1)
-		if n := b.aiNode(e); n != nil && strings.TrimSpace(n.Title) != "" {
-			name = fmt.Sprintf("%s-%02d", strings.TrimSpace(n.Title), i+1)
-		}
-		isImage := e.Kind == whiteboard.KindImage
-		jobs = append(jobs, job{read: read, crop: crop, flipX: isImage && e.Scale[0] < 0, flipY: isImage && e.Scale[1] < 0, name: name})
+		jobs = append(jobs, b.imageReader(id, i+1, o))
 	}
 	work := func() ([]BoardExportImage, error) {
 		out := make([]BoardExportImage, 0, len(jobs))
-		for _, j := range jobs {
-			data, err := j.read()
+		for _, read := range jobs {
+			picture, err := read()
 			if err != nil {
 				return nil, err
 			}
-			if j.crop != nil || j.flipX || j.flipY {
-				tiles, err := splitImageGrid(data, j.crop, j.flipX, j.flipY, 1, 1)
-				if err != nil {
-					return nil, err
-				}
-				data = tiles[0].data
-			}
-			_, format, err := image.DecodeConfig(bytes.NewReader(data))
-			if err != nil {
-				return nil, err
-			}
-			ext := "." + format
-			if format == "jpeg" {
-				ext = ".jpg"
-			}
-			out = append(out, BoardExportImage{Name: j.name + ext, Data: data})
+			out = append(out, picture)
 		}
 		return out, nil
 	}

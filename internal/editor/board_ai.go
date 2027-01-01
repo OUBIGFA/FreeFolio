@@ -127,31 +127,6 @@ type BoardAIPreset struct {
 	Model BoardAIModel
 }
 
-func (m BoardAIModel) label() string {
-	source := i18n.T("供应商模型")
-	switch m.Connection {
-	case "local", "local-ncnn", "local-moss", "local-remesh", "comfyui-3d", "comfyui-svg", "comfyui", "comfyui-rmbg3", "comfyui-sa2va", "comfyui-seedvr2", "comfyui-zimage", "comfyui-qwen-image", "comfyui-ming", "comfyui-layers":
-		source = i18n.T("本地模型")
-	}
-	if m.Local {
-		source = i18n.T("本地模型")
-	}
-	name := m.Name
-	if name == "" {
-		name = m.Model
-	}
-	if m.NeedsDownload {
-		name += " · " + i18n.T("未下载")
-	}
-	if !m.NeedsDownload && m.Unavailable != "" {
-		name += " · " + m.Unavailable
-	}
-	if m.ConnectionName == "" {
-		return source + " · " + name
-	}
-	return source + " · " + m.ConnectionName + " · " + name
-}
-
 // BoardAIRunner runs a node's model calls. Its functions run off the main
 // thread and must not touch the board.
 type BoardAIRunner struct {

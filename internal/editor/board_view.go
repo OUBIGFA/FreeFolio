@@ -65,8 +65,15 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 			switch {
 			case event.Kind == ui.InputPointerDown && event.Button == 1:
 				b.menuAt = b.scenePoint(event.X, event.Y)
+				b.menuTarget = ""
+				if o.AddToAI != nil {
+					if hit := b.canvasHit(b.menuAt); hit != nil {
+						b.menuTarget = hit.ID
+					}
+				}
 			case event.Kind == ui.InputKeyDown && (event.Key == ui.KeyContextMenu || event.Key == ui.KeyF10 && event.Mods == ui.Shift):
 				b.menuAt = b.viewCenter()
+				b.menuTarget = ""
 			}
 		})
 		viewport.HandleInput(func(ev ui.InputEvent) bool {
@@ -89,6 +96,10 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 			rect := canvas.LayoutBounds()
 			if rect.W > 0 && rect.H > 0 {
 				b.lastRect = rect
+				if b.pendingReveal != "" {
+					b.RevealElement(b.pendingReveal)
+					b.pendingReveal = ""
+				}
 				if !b.fitted {
 					if len(b.Scene.Elements) > 0 {
 						b.fit(false)
@@ -621,6 +632,15 @@ func (b *Board) arrangeButtons(c *ui.Context, o BoardOptions, selected int) {
 
 // Native submenus retain the platform's hover expansion and keyboard navigation.
 func (b *Board) contextMenu(m *ui.Menu, o BoardOptions) {
+	if o.AddToAI != nil && b.ai.link == nil {
+		ids := b.SelectedIDs()
+		if b.menuTarget != "" && !b.Selected[b.menuTarget] {
+			ids = []string{b.menuTarget}
+		}
+		if refs := b.OneBotReferences(ids); len(refs) > 0 && m.Item(i18n.T("添加到 OneBot")).Chosen() {
+			o.AddToAI(refs)
+		}
+	}
 	items := func(menu *ui.Menu, actions [][2]string, editable bool) {
 		for _, action := range actions {
 			if menu.Item(i18n.T(action[1])).Disabled(editable && b.ReadOnly).Chosen() {

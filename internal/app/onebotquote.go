@@ -9,6 +9,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 // oneBotQuote is a selection added to OneBot's input as a reference, as
@@ -50,16 +51,18 @@ func (ob *qaState) addSelectionToOneBot(d *document) {
 	if q.From == 0 || q.To < q.From {
 		q.From, q.To = 0, 0
 	}
+	ob.appendOneBotQuote(q)
+	ob.setOneBotOpen(true)
+	ob.historyOpen, ob.focusInput = false, true
+}
+
+func (ob *qaState) appendOneBotQuote(q oneBotQuote) {
 	for _, old := range ob.quotes {
 		if old == q {
-			ob.setOneBotOpen(true)
-			ob.historyOpen, ob.focusInput = false, true
 			return
 		}
 	}
 	ob.quotes = append(ob.quotes, q)
-	ob.setOneBotOpen(true)
-	ob.historyOpen, ob.focusInput = false, true
 }
 
 // oneBotQuotePrompt renders the quotes before the question, in
@@ -70,6 +73,9 @@ func oneBotQuotePrompt(quotes []oneBotQuote) string {
 	for _, q := range quotes {
 		content := q.Text
 		fmt.Fprintf(&b, `<user_selected_content path="%s"`, attr.Replace(q.Path))
+		if vault.IsWhiteboard(q.Path) {
+			fmt.Fprintf(&b, ` node="%s"`, attr.Replace(q.Block))
+		}
 		if q.From > 0 {
 			fmt.Fprintf(&b, ` startLine="%d" endLine="%d"`, q.From, q.To)
 			lines := strings.Split(content, "\n")
@@ -97,14 +103,27 @@ func (q oneBotQuote) count() int {
 
 // revealOneBotQuote opens the quoted document at its first block.
 func (ob *qaState) revealOneBotQuote(q oneBotQuote) {
+	if d := ob.host.activeDocument(); d != nil && d.board != nil && d.space.ID == q.SpaceID && d.rel == q.Path {
+		d.board.RevealElement(q.Block)
+		return
+	}
 	if !ob.host.openAnywhere(q.SpaceID, q.Path) || ob.host.activeDocument() == nil || ob.host.activeDocument().loadErr != nil {
 		ob.host.notify("找不到引用的文档：%s", q.Path)
 		return
 	}
-	if ob.host.activeDocument().source {
-		ob.host.activeDocument().toggleMode()
+	d := ob.host.activeDocument()
+	if d.boardLoading && vault.IsWhiteboard(q.Path) {
+		d.boardReveal = q.Block
+		return
 	}
-	ob.host.activeDocument().ed.RevealBlock(q.Block)
+	if d.board != nil {
+		d.board.RevealElement(q.Block)
+		return
+	}
+	if d.source {
+		d.toggleMode()
+	}
+	d.ed.RevealBlock(q.Block)
 }
 
 // oneBotQuoteChip renders one compact reference chip for a quoted selection.
@@ -112,6 +131,12 @@ func (ob *qaState) oneBotQuoteChip(c *ui.Context, key string, q oneBotQuote, onR
 	t := c.Theme()
 	name := path.Base(q.Path)
 	tip := q.Path
+	icon := iconFile
+	if vault.IsWhiteboard(q.Path) {
+		icon = iconWhiteboard
+		name = strings.Join(strings.Fields(clip(strings.TrimSpace(q.Text), 24)), " ")
+		tip += "\n" + name
+	}
 	if q.From > 0 {
 		tip += fmt.Sprintf(" · L%d–%d", q.From, q.To)
 	}
@@ -124,7 +149,7 @@ func (ob *qaState) oneBotQuoteChip(c *ui.Context, key string, q oneBotQuote, onR
 			body.Background(hoverFill(t))
 		}
 		body.Children(func() {
-			ui.Icon(c, iconFile).FontSize(12).TextColor(t.TextMuted).Shrink(0)
+			ui.Icon(c, icon).FontSize(12).TextColor(t.TextMuted).Shrink(0)
 			ui.Text(c, name).FontSize(11.5).TextColor(t.Text.Alpha(0.86)).SingleLine().MaxWidth(156)
 			ui.Text(c, fmt.Sprintf(i18n.T("(%d 字)"), q.count())).FontSize(11).FontFeatures("tnum").TextColor(t.TextMuted).NoWrap()
 		})

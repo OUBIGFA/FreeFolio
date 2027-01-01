@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
@@ -111,5 +112,74 @@ func TestBoardGridSplitPlacesGroup(t *testing.T) {
 	b.ReadOnly = true
 	if _, ok := b.gridSplitTarget(o); ok {
 		t.Fatal("read-only board offers a split")
+	}
+}
+
+func TestBoardReferenceUsesVisiblePictureAndCurrentResult(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	data := quadrantPNG(t, 40, 20)
+	if err := b.insertImage(data, whiteboard.Point{100, 100}, false); err != nil {
+		t.Fatal(err)
+	}
+	e := b.Scene.ElementByID(b.SelectedIDs()[0])
+	e.Crop = &whiteboard.ImageCrop{Width: 40, Height: 10}
+	e.Scale[0] = -1
+	e.Locked = true
+	generated := whiteboard.NewAINode(whiteboard.AIImage, 200, 100)
+	n := whiteboard.AINodeOf(generated)
+	n.Outputs = []whiteboard.AIOutput{{Kind: "image", Path: "old.png"}, {Kind: "image", Path: "current.png"}}
+	n.Current = 1
+	if err := whiteboard.SetAINode(generated, n); err != nil {
+		t.Fatal(err)
+	}
+	b.Scene.Elements = append(b.Scene.Elements, generated)
+	var paths []string
+	b.options.AI = &BoardAI{ReadFile: func(path string) ([]byte, error) {
+		paths = append(paths, path)
+		return data, nil
+	}}
+	b.ReadOnly = true
+	before := b.Revision()
+	refs := b.OneBotReferences([]string{e.ID, generated.ID})
+	if len(refs) != 2 || len(paths) != 0 {
+		t.Fatal("picture loaded while building menu")
+	}
+	pic, err := refs[0].ReadImage()
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(pic.Data))
+	if err != nil || img.Bounds().Dx() != 40 || img.Bounds().Dy() != 10 || color.NRGBAModel.Convert(img.At(0, 0)).(color.NRGBA).R != 255 {
+		t.Fatalf("missing crop or flip: %v", err)
+	}
+	out, err := refs[1].ReadImage()
+	if err != nil || len(paths) != 1 || paths[0] != "current.png" || !bytes.Equal(data, out.Data) || b.Revision() != before {
+		t.Fatalf("current picture: %v, %v", paths, err)
+	}
+}
+
+func TestBoardReferenceContextTargetsClickedText(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	add := func(x float64, text string) *whiteboard.Element {
+		e := whiteboard.NewElement(whiteboard.KindText, x, 100, 100, 36)
+		e.Text, e.OriginalText = text, text
+		b.Scene.Elements = append(b.Scene.Elements, e)
+		return e
+	}
+	old, target := add(100, "先前选中"), add(300, "当前文字")
+	b.Selected = map[string]bool{old.ID: true}
+	var refs []BoardReference
+	o := BoardOptions{ReadOnly: true, AddToAI: func(r []BoardReference) { refs = r }}
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 980, 720)
+	tt.Frame()
+	x, y := b.screenPoint(whiteboard.ElementBounds(target).Center())
+	tt.RightClickAt(x, y)
+	if err := tt.ChooseMenuItem("添加到 OneBot"); err != nil {
+		t.Fatal(err, tt.Menu())
+	}
+	if len(refs) != 1 || refs[0].ID != target.ID || refs[0].Text != "当前文字" || !b.Selected[old.ID] {
+		t.Fatalf("wrong context or changed selection: %v, %v", refs, b.Selected)
 	}
 }

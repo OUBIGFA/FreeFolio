@@ -440,6 +440,8 @@ var enOneBot = map[string]string{
 	"松开以引用到 OneBot（支持多文件、图片）":  "Drop to reference in OneBot (supports multiple files & images)",
 	"发送消息，输入 / 指令或 @ 引用，或拖入附件": "Message OneBot, type / for commands or @ to reference, or drop a file",
 	"一次最多添加 %d 个附件":            "You can attach up to %d files at once",
+	"无法添加白板图片，%v":              "Could not add the whiteboard image, %v",
+	"请选择有文字或图片的白板元素":           "Select a whiteboard element with text or an image",
 	"新对话（清空界面并重新开始）":           "New chat (clear screen and start fresh)",
 	"清除上下文": "Clear context",
 	"清除上下文（保留上方记录，重新开始对话）": "Clear context (keep transcript above and start fresh)",
