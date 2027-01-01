@@ -30,12 +30,12 @@ func saveDBViewSnapshot(t *testing.T, path string, tt *ui.Tester) {
 }
 
 func TestDayflowSnapshots(t *testing.T) {
-	dir := os.Getenv("ARCMD_SNAPSHOT")
+	dir := os.Getenv("FREEFOLIO_SNAPSHOT")
 	if dir == "" {
 		dir = os.Getenv("FREEFOLIO_SNAPSHOT")
 	}
 	if dir == "" {
-		t.Skip("set ARCMD_SNAPSHOT to render DayFlow UI screenshots")
+		t.Skip("set FREEFOLIO_SNAPSHOT to render DayFlow UI screenshots")
 	}
 
 	root := t.TempDir()

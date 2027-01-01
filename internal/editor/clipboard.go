@@ -304,7 +304,11 @@ func (e *Editor) pasteSelection(read func() string) {
 				return
 			}
 		}
-		if doc := ImportMarkdown(text); rich(doc) {
+		doc := ImportMarkdown(text)
+		if e.pasteEscape(text, doc, style) {
+			return
+		}
+		if rich(doc) {
 			e.UnmarkText()
 			e.Engine.Paste(doc)
 			e.sync()

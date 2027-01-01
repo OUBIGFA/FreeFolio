@@ -91,3 +91,37 @@ func TestExpiryAndForget(t *testing.T) {
 		t.Error("forgot outside the bin")
 	}
 }
+
+func TestRecyclePartialKeepsRecovery(t *testing.T) {
+	for _, partial := range []bool{true, false} {
+		root := t.TempDir()
+		bin := Bin{Dir: t.TempDir()}
+		now := time.Now()
+		write(t, root, "folder/one.md", "one")
+		write(t, root, "folder/a/two.md", "two")
+		it, err := bin.Add("notes", "Notes", root, "folder", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = bin.Recycle(it, root, func() error {
+			if partial {
+				write(t, root, "folder/a/two.md", "bad")
+			}
+			return os.ErrPermission
+		})
+		list, listErr := bin.List(now)
+		if err == nil || listErr != nil || (len(list) == 1) != partial {
+			t.Fatal(partial, list, err, listErr)
+		}
+		if partial {
+			rel, err := bin.Restore(it, root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile(filepath.Join(root, rel, "a/two.md"))
+			if err != nil || string(data) != "two" {
+				t.Fatal(string(data), err)
+			}
+		}
+	}
+}

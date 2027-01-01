@@ -32,9 +32,30 @@ func SemanticDocumentText(doc *document.Document) string {
 			}
 			continue
 		}
-		out = append(out, b.Text())
+		out = append(out, blockSearchText(b))
 	}
 	return strings.Join(out, "\n")
+}
+
+// Keep literal hashes out of the tag index. Use the block's own byte
+// offsets before expanding any section links or whiteboard labels.
+func blockSearchText(b *document.Block) string {
+	raw := b.Text()
+	var out strings.Builder
+	pos := 0
+	for _, off := range b.MarkdownEscapes {
+		if off < pos || off >= len(raw) || raw[off] != '#' {
+			continue
+		}
+		out.WriteString(raw[pos:off])
+		out.WriteString(`\#`)
+		pos = off + 1
+	}
+	if pos == 0 {
+		return raw
+	}
+	out.WriteString(raw[pos:])
+	return out.String()
 }
 
 // HasSectionEmbeds identifies semantic links whose text differs from the
@@ -71,7 +92,7 @@ func isWhiteboardEmbed(b *document.Block) bool {
 
 // isAtomicVisualBlock reports a block that is one object on the page, not
 // text: an inline or embedded whiteboard. Copy, cut and delete take it whole
-// (ArcMD 14e92c1).
+// (upstream 14e92c1).
 func isAtomicVisualBlock(b *document.Block) bool {
 	return isWhiteboardEmbed(b) || isWhiteboardBlock(b) || isDatabaseBlock(b) || isNoteSectionEmbed(b)
 }

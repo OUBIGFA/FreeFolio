@@ -61,7 +61,8 @@ type Space struct {
 	Pins []string `json:"pins,omitempty"`
 	// PinsCollapsed folds the pinned section away, as a click on Arc's
 	// space header does: only the pin holding the open document shows.
-	PinsCollapsed bool `json:"pinsCollapsed,omitempty"`
+	PinsCollapsed bool                   `json:"pinsCollapsed,omitempty"`
+	FolderStyles  map[string]FolderStyle `json:"folderStyles,omitempty"`
 	// TopFolders are the folders fixed at the top of their folder in the
 	// sidebar's list, by the pin a folder row shows on hover (version 19).
 	// Unlike Pins they stay in the list, ahead of their siblings.
@@ -266,6 +267,13 @@ func under(p, rel string) bool { return p == rel || strings.HasPrefix(p, rel+"/"
 func (s *Space) Renamed(from, to string) {
 	s.reorderRenamed(from, to)
 	re := renamer(from, to)
+	if len(s.FolderStyles) > 0 {
+		moved := make(map[string]FolderStyle, len(s.FolderStyles))
+		for p, v := range s.FolderStyles {
+			moved[re(p)] = v
+		}
+		s.FolderStyles = moved
+	}
 	if s.AttachmentsDir != "" {
 		s.AttachmentsDir = re(s.AttachmentsDir)
 	}
@@ -313,6 +321,11 @@ func (s *Space) SetTopFolder(rel string, on bool) {
 // Forget drops rel, and what is under it, from the open folders, LastOpen
 // and the attachment folder, as after it is gone.
 func (s *Space) Forget(rel string) {
+	for p := range s.FolderStyles {
+		if under(p, rel) {
+			delete(s.FolderStyles, p)
+		}
+	}
 	s.Pins = slices.DeleteFunc(s.Pins, func(p string) bool { return under(p, rel) })
 	s.TopFolders = slices.DeleteFunc(s.TopFolders, func(p string) bool { return under(p, rel) })
 	if s.AttachmentsDir != "" && under(s.AttachmentsDir, rel) {
@@ -422,6 +435,11 @@ func (st *State) MovedAcross(fromID, from, toID, to string) {
 	}
 	src, dst := st.Get(fromID), st.Get(toID)
 	if src != nil && dst != nil {
+		for p, fs := range src.FolderStyles {
+			if under(p, from) {
+				dst.SetFolderStyle(re(p), fs)
+			}
+		}
 		for _, p := range src.Expanded {
 			if under(p, from) {
 				dst.SetExpanded(re(p), true)
@@ -457,6 +475,9 @@ func (st *State) MovedAcross(fromID, from, toID, to string) {
 // becomes the space's ("manual" is the order dragging leaves).
 func (st *State) migrate() {
 	for _, s := range st.Spaces {
+		if st.Version < 20 {
+			s.FolderStyles = nil
+		}
 		if s.LegacySort != nil {
 			s.SetSort(s.LegacySort[""])
 			s.LegacySort = nil
@@ -554,7 +575,8 @@ func (st *State) ClearRecent(spaceID string) {
 // Version 18 persists the note list's selected folder in each space.
 // Version 19 adds Space.TopFolders; older spaces fix none, so version 18
 // migrates unchanged.
-const CurrentVersion = 19
+// Version 20 stores optional folder styles. Older folders use the theme.
+const CurrentVersion = 20
 
 // ErrNotFound reports a space ID the state does not have.
 var ErrNotFound = errors.New("space: not found")

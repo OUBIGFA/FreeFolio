@@ -542,6 +542,51 @@ func (e *Engine) publishTextChange(index int, before, after string) {
 	e.recordPublished()
 }
 
+// SliceEscapes returns escape byte offsets within [fromByte, toByte), shifted
+// to start at fromByte.
+func SliceEscapes(escapes []int, fromByte, toByte int) []int {
+	if len(escapes) == 0 || toByte <= fromByte {
+		return nil
+	}
+	var out []int
+	for _, pos := range escapes {
+		if pos >= fromByte && pos < toByte {
+			out = append(out, pos-fromByte)
+		}
+	}
+	return out
+}
+
+// MergeEscapes merges sorted src escape byte offsets shifted by offset into
+// sorted dst, keeping the result sorted and deduplicated.
+func MergeEscapes(dst, src []int, offset int) []int {
+	if len(src) == 0 {
+		return dst
+	}
+	out := make([]int, 0, len(dst)+len(src))
+	i, j := 0, 0
+	for i < len(dst) && j < len(src) {
+		a, b := dst[i], src[j]+offset
+		switch {
+		case a < b:
+			out = append(out, a)
+			i++
+		case b < a:
+			out = append(out, b)
+			j++
+		default:
+			out = append(out, a)
+			i++
+			j++
+		}
+	}
+	out = append(out, dst[i:]...)
+	for ; j < len(src); j++ {
+		out = append(out, src[j]+offset)
+	}
+	return out
+}
+
 // spliceEscapes keeps provenance on the untouched prefix and suffix. Use
 // the actual edit range, since repeated punctuation makes a diff ambiguous.
 func spliceEscapes(left, right []int, start, end, inserted int) []int {

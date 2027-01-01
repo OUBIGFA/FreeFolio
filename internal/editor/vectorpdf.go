@@ -5,6 +5,7 @@ import (
 	"image"
 	stdcolor "image/color"
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -954,7 +955,7 @@ func (e *Editor) exportVectorRowText(
 ) {
 	m := e.blockMetrics(r.leaf.Block, r.rect.W, r.tableHeader)
 	font := m.font
-	spans := e.blockSpans(r.leaf.Block, font, r.tableHeader, t)
+	spans := e.blockSpans(r.leaf.Block, font, r.tableHeader, t, slices.Clone(r.layout.pads))
 	blockText := r.leaf.Block.Text()
 
 	segs := make([]spanSeg, 0, len(spans))
@@ -1015,7 +1016,7 @@ func (e *Editor) exportVectorRowText(
 			}
 			rects := r.layout.SelectionRects(ui.TextInputRange{Start: a, End: z})
 			if k := len(rects) - 1; k >= 0 && z == kr.end && kr.trimLast {
-				rects[k].W -= trailingPadAt(r.leaf.Block.Runs, kr.end, font.Size)
+				rects[k].W -= r.layout.trailingPad(kr.end)
 			}
 			for _, rc := range rects {
 				if rc.W < 1 || rc.H <= 0 {
@@ -1342,7 +1343,7 @@ func (e *Editor) exportVectorAnnotations(
 		color := e.annotationColor(run.variant, run.color)
 		rects := r.layout.SelectionRects(ui.TextInputRange{Start: run.start, End: run.end})
 		if k := len(rects) - 1; k >= 0 {
-			rects[k].W -= trailingPadAt(r.leaf.Block.Runs, run.end, size)
+			rects[k].W -= r.layout.trailingPad(run.end)
 		}
 		for i, rect := range rects {
 			if rect.W < 1 {

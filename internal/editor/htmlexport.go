@@ -60,7 +60,7 @@ type HTMLTheme struct {
 
 // ExportHTMLPage renders the body of an exported page in its paper theme:
 // code blocks keep the editor's highlighting and Mermaid diagrams are drawn
-// as inline SVG, one picture for each system appearance (ArcMD 8f593e5).
+// as inline SVG, one picture for each system appearance (upstream 8f593e5).
 func ExportHTMLPage(doc *document.Document, theme HTMLTheme) string {
 	if theme.Light.Theme == nil {
 		theme.Light.Theme = ui.LightTheme()

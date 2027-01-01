@@ -1,4 +1,4 @@
-import { formatArcmdHighlight } from './markdown';
+import { formatFreeFolioHighlight } from './markdown';
 import type {
   ClipAIResult,
   ClipMode,
@@ -43,7 +43,7 @@ export function formatHighlightsMarkdown(highlights: WebHighlight[]): string {
   if (!highlights || highlights.length === 0) return '';
   return highlights
     .map((h) => {
-      const marked = formatArcmdHighlight(h.exact.replace(/\r?\n/g, ' '), h.color);
+      const marked = formatFreeFolioHighlight(h.exact.replace(/\r?\n/g, ' '), h.color);
       const quote = `> ${marked}`;
       if (h.note && h.note.trim()) {
         return `${quote}\n>\n> *${h.note.trim()}*`;

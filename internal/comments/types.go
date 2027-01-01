@@ -1,4 +1,4 @@
-// Package comments owns ArcMD's sidecar comment threads, anchor tracking across
+// Package comments owns FreeFolio's sidecar comment threads, anchor tracking across
 // document transactions, cross-process file locking, and text-anchor matching.
 // It has no dependency on the window or UI toolkit.
 package comments

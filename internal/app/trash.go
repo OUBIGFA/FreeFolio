@@ -286,30 +286,28 @@ func dayLabel(t, now time.Time) string {
 }
 
 // keepDeleted copies the file or folder at rel of the space before it goes
-// to the trash; failing, only the trash has it.
+// to the trash. Failure leaves the original in place.
 func (a *App) keepDeleted(spaceID, spaceName, root, rel string) (trashbin.Item, bool) {
 	it, err := a.bin.Add(spaceID, spaceName, root, rel, time.Now())
 	if err != nil {
 		if trashbin.TooLarge(err) {
-			a.notify("「%s」太大，FreeFolio 不保留副本，可在系统废纸篓中找回", path.Base(rel))
+			a.notify("「%s」太大，无法备份，已保留原件", path.Base(rel))
 		}
 		return trashbin.Item{}, false
 	}
 	return it, true
 }
 
-func (a *App) recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error) {
+func (a *App) recycleDocument(sp *space.Space, rel, full string) (trashbin.Item, error) {
 	it, err := a.bin.Add(sp.ID, sp.Name, sp.Root, rel, time.Now())
-	if err != nil && !(allowOversize && trashbin.TooLarge(err)) {
+	if trashbin.TooLarge(err) {
+		return trashbin.Item{}, fmt.Errorf(i18n.T("「%s」太大，无法备份，已保留原件"), path.Base(rel))
+	}
+	if err != nil {
 		return trashbin.Item{}, err
 	}
 	a.releasePDFHandles(sp, rel)
-	if trashbin.TooLarge(err) {
-		a.notify("「%s」太大，FreeFolio 不保留副本，可在系统废纸篓中找回", path.Base(rel))
-		err = a.trashItem(full)
-	} else {
-		err = a.bin.Recycle(it, sp.Root, func() error { return a.trashItem(full) })
-	}
+	err = a.bin.Recycle(it, sp.Root, func() error { return a.trashItem(full) })
 	if err != nil {
 		a.reopenResidentPDFs(sp, rel)
 		return trashbin.Item{}, err

@@ -1,6 +1,6 @@
 package app
 
-// File manager drops, adapted from ArcMD fcb7cd3. Documents already in a
+// File manager drops, adapted from upstream fcb7cd3. Documents already in a
 // registered space open in place. Only outside documents can be imported.
 
 import (

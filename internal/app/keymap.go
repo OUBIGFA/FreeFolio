@@ -304,7 +304,7 @@ func reservedCombos() []editor.Combo {
 		out = append(out, combo(ui.Ctrl|ui.Shift, k))
 	}
 	// macOS keeps ⌘M (Minimize) and ⌥⌘M (Minimize All) for its windows
-	// (ArcMD 14e92c1).
+	// (upstream 14e92c1).
 	if ui.Cmd == ui.Super {
 		out = append(out, combo(ui.Cmd, ui.KeyM), combo(ui.Cmd|ui.Alt, ui.KeyM))
 	}

@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 )
 
@@ -143,3 +144,50 @@ func paintFolder(pt *ui.Painter, ox, oy float32, p float64, outline, front, back
 }
 
 func dist(ax, ay, bx, by float64) float64 { return math.Hypot(bx-ax, by-ay) }
+
+var folderSymbols = []struct{ id, label string }{
+	{"", "默认"}, {"star", "星标"}, {"bookmark", "书签"}, {"flag", "旗帜"}, {"book", "书本"}, {"calendar", "日历"}, {"archive", "归档"}, {"users", "团队"}, {"code-xml", "代码"}, {"lightbulb", "灵感"}, {"cloud", "云端"}, {"layers", "图层"}, {"leaf", "叶子"},
+}
+var folderTints = []struct{ id, label, light, dark string }{
+	{"", "默认", "", ""}, {"green", "绿色", "#258258", "#69C79B"}, {"blue", "蓝色", "#316DAE", "#83B4EF"}, {"purple", "紫色", "#8051BC", "#B59AEA"}, {"amber", "琥珀色", "#99650C", "#E3B456"}, {"pink", "粉色", "#B44479", "#F295BC"}, {"red", "红色", "#C0453E", "#EE827B"}, {"orange", "橙色", "#AD5818", "#F4A268"},
+}
+
+func (a *App) folderAppearanceMenu(m *ui.Menu, sp *space.Space, rel string) {
+	fs := sp.FolderStyles[rel]
+	m.Submenu(i18n.T("文件夹图标"), func(sub *ui.Menu) {
+		for _, v := range folderSymbols {
+			if sub.Item(i18n.T(v.label)).Radio(fs.Symbol == v.id).Chosen() {
+				fs.Symbol = v.id
+				sp.SetFolderStyle(rel, fs)
+				a.saveState()
+			}
+		}
+	})
+	m.Submenu(i18n.T("文件夹颜色"), func(sub *ui.Menu) {
+		for _, v := range folderTints {
+			if sub.Item(i18n.T(v.label)).Radio(fs.Color == v.id).Chosen() {
+				fs.Color = v.id
+				sp.SetFolderStyle(rel, fs)
+				a.saveState()
+			}
+		}
+	})
+}
+
+func (a *App) folderAppearance(t *ui.Theme, sp *space.Space, rel string, base *ui.SVG) (*ui.SVG, ui.Color) {
+	fs := sp.FolderStyles[rel]
+	ink := a.sidebarFolderIconColor(t)
+	for _, v := range folderTints[1:] {
+		if v.id == fs.Color {
+			ink = pick(t, ui.Hex(v.light), ui.Hex(v.dark))
+			break
+		}
+	}
+	for _, v := range folderSymbols[1:] {
+		if v.id == fs.Symbol {
+			base = symbolIcon(v.id)
+			break
+		}
+	}
+	return base, ink
+}

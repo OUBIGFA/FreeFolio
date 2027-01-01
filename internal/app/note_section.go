@@ -82,6 +82,12 @@ func (s *sectionPanel) resolve(source *document, ref string) (*space.Space, stri
 		s.resolved[cacheKey] = place{sp.ID, rel}
 		return sp, rel, heading, nil
 	}
+	if strings.HasPrefix(target, "/") {
+		if sp, rel, ok := qualifiedSection(source, target, s.host.spaces().Get, s.host.knownNotePath); ok {
+			return remember(sp, rel)
+		}
+		return nil, "", "", errors.New(i18n.T("无法读取引用章节"))
+	}
 	for _, candidate := range []string{path.Join(path.Dir(source.rel), target), strings.TrimPrefix(target, "/")} {
 		for _, rel := range []string{candidate, candidate + ".md", candidate + ".arcmd", candidate + ".markdown"} {
 			if s.host.knownNotePath(base.ID, rel) {
@@ -252,4 +258,28 @@ func (s *sectionPanel) clear() {
 	}
 	s.sources, s.rendered = nil, nil
 	s.resolved = nil
+}
+
+// Both live and frozen references must resolve within the named space.
+func qualifiedSection(source *document, target string, get func(string) *space.Space, known func(string, string) bool) (*space.Space, string, bool) {
+	sp := source.space
+	rel := strings.TrimPrefix(target, "/")
+	if strings.HasPrefix(rel, "/") {
+		id, p, valid := strings.Cut(rel[1:], "/")
+		if !valid || id == "" {
+			return nil, "", false
+		}
+		sp, rel = get(id), p
+	}
+	if sp == nil || sp.IsExternal() || path.Clean(rel) != rel || rel == ".." || strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, "/") || strings.Contains(rel, "\\") {
+		return nil, "", false
+	}
+	var pages []wiki.Page
+	for _, p := range []string{rel, rel + ".md", rel + ".arcmd", rel + ".markdown", rel + ".mdx"} {
+		if vault.IsText(p) && known(sp.ID, p) {
+			pages = append(pages, wiki.Page{Space: sp.ID, Path: p, Title: vault.Title(p)})
+		}
+	}
+	dest, ok := wiki.Resolve(pages, source.space.ID, source.rel, target)
+	return sp, dest.Path, ok
 }

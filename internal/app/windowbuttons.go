@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-// Client window controls, ported from ArcMD a51bce7: on KDE Wayland the
+// Client window controls, ported from upstream a51bce7: on KDE Wayland the
 // windows ask for client decorations, and FreeFolio draws minimize, maximize
 // and close in its own top bar instead of a separate KWin title row.
 

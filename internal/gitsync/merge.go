@@ -21,6 +21,10 @@ type Conflict struct {
 	Resolved bool
 }
 type Merge struct {
+	// A draft is replayed onto Target only in the working tree, never the index.
+	Drafts map[string]pullDraft `json:",omitempty"`
+	Manual bool                 `json:",omitempty"`
+
 	Applying                                          []AppliedFile
 	Root, Worktree, Head, Fingerprint, Target, Backup string
 	Binding                                           Binding
@@ -107,15 +111,19 @@ func (g *Git) saveMerge(p *Merge) error {
 	return fsutil.WriteFileAtomic(filepath.Join(dir, "merge.json"), b, 0600)
 }
 func (g *Git) Pull(ctx context.Context, root string, b Binding) (*Merge, error) {
-	return g.pull(ctx, root, b, false)
+	return g.pull(ctx, root, b, false, true)
 }
 
 // PullForSync remembers the interrupted push across application restarts.
 func (g *Git) PullForSync(ctx context.Context, root string, b Binding) (*Merge, error) {
-	return g.pull(ctx, root, b, true)
+	return g.pull(ctx, root, b, true, false)
 }
 
-func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) (*Merge, error) {
+// PullAutomatic keeps the original stop-on-overlap behavior of scheduled pulls.
+func (g *Git) PullAutomatic(ctx context.Context, root string, b Binding) (*Merge, error) {
+	return g.pull(ctx, root, b, false, false)
+}
+func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter, manual bool) (*Merge, error) {
 	ctx = bindNetwork(ctx, b)
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -154,7 +162,7 @@ func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) 
 	if _, e = g.run(ctx, root, nil, nil, "merge-base", "--is-ancestor", remote, "HEAD"); e == nil {
 		return nil, nil
 	}
-	p := &Merge{Root: root, Head: s.Head, Fingerprint: s.Fingerprint, Binding: b, PushAfter: pushAfter, Worktree: filepath.Join(g.mergeDir(root), "worktree")}
+	p := &Merge{Manual: manual, Root: root, Head: s.Head, Fingerprint: s.Fingerprint, Binding: b, PushAfter: pushAfter, Worktree: filepath.Join(g.mergeDir(root), "worktree")}
 	if _, e = g.run(ctx, root, nil, nil, "merge-base", "--is-ancestor", "HEAD", remote); e == nil {
 		p.Target = remote
 	}
@@ -172,7 +180,9 @@ func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) 
 		return nil, e
 	}
 	if p.Target != "" {
-		if e = g.finish(ctx, p); e != nil {
+		if e = g.finish(ctx, p); errors.Is(e, ErrConflict) {
+			return p, nil
+		} else if e != nil {
 			return p, e
 		}
 		return nil, nil
@@ -198,7 +208,9 @@ func (g *Git) pull(ctx context.Context, root string, b Binding, pushAfter bool) 
 	if len(p.Conflicts) > 0 {
 		return p, nil
 	}
-	if e = g.finish(ctx, p); e != nil {
+	if e = g.finish(ctx, p); errors.Is(e, ErrConflict) {
+		return p, nil
+	} else if e != nil {
 		return p, e
 	}
 	return nil, nil
@@ -344,9 +356,23 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 	}
 	for _, change := range s.Changes {
 		for _, path := range paths {
+			if p.Manual && change.Path == path && change.Code == " M" && beforeIDs[path] != "" {
+				if e := g.prepareDraft(ctx, p, path); e != nil {
+					return e
+				}
+				continue
+			}
 			if change.Path == path || strings.HasPrefix(path, change.Path+"/") || strings.HasPrefix(change.Path, path+"/") {
 				return fmt.Errorf(i18n.T("合并会覆盖本地改动，请先备份或移开 %s"), change.Path)
 			}
+		}
+	}
+	if len(p.Drafts) > 0 {
+		if e := g.saveMerge(p); e != nil {
+			return e
+		}
+		if p.Remaining() > 0 {
+			return p.PendingError(p.Head)
 		}
 	}
 	if g.Guard != nil {
@@ -395,6 +421,13 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 			return ErrChanged
 		}
 		for i, path := range tracked {
+			if draft, ok := p.Drafts[path]; ok {
+				data, err := os.ReadFile(filepath.Join(p.Backup, filepath.FromSlash(path)))
+				if err != nil || draft.IDs[2] != draftDigest(data) {
+					return ErrChanged
+				}
+				continue
+			}
 			if ids[i] != beforeIDs[path] {
 				return fmt.Errorf(i18n.T("合并会覆盖本地改动，请先备份或移开 %s"), path)
 			}
@@ -416,6 +449,15 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 		src, _ := validPath(p.Worktree, path)
 		dest, _ := validPath(p.Root, path)
 		data, e := os.ReadFile(src)
+		if draft, ok := p.Drafts[path]; ok {
+			if e != nil || draft.IDs[3] != draftDigest(data) {
+				return ErrChanged
+			}
+			data = []byte(draft.Result)
+			if e = validateMergedFile(path, data); e != nil {
+				return e
+			}
+		}
 		deleted := errors.Is(e, os.ErrNotExist)
 		if e != nil && !deleted {
 			return e
@@ -474,11 +516,15 @@ func (g *Git) finish(ctx context.Context, p *Merge) (resultErr error) {
 	if e = os.WriteFile(indexLock, indexBytes, 0600); e != nil {
 		return e
 	}
-	if _, e = g.run(ctx, p.Root, nil, nil, "update-ref", "-m", "FreeFolio merge", "HEAD", p.Target, p.Head); e != nil {
+	if branch, err := g.text(ctx, p.Root, "symbolic-ref", "--short", "HEAD"); err != nil || branch != p.Binding.Branch {
+		return ErrChanged
+	}
+	ref := "refs/heads/" + p.Binding.Branch
+	if _, e = g.run(ctx, p.Root, nil, nil, "update-ref", "-m", "FreeFolio merge", ref, p.Target, p.Head); e != nil {
 		return e
 	}
 	if e = os.Rename(indexLock, index); e != nil {
-		g.run(context.WithoutCancel(ctx), p.Root, nil, nil, "update-ref", "HEAD", p.Head, p.Target)
+		g.run(context.WithoutCancel(ctx), p.Root, nil, nil, "update-ref", ref, p.Head, p.Target)
 		return e
 	}
 	p.Applied = true

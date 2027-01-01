@@ -57,8 +57,9 @@ func writeAtomic(path string, data []byte, perm os.FileMode, exclusive bool) err
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if fi, err := os.Stat(path); err == nil {
-		perm = fi.Mode().Perm()
+	previous, statErr := os.Stat(path)
+	if statErr == nil {
+		perm = previous.Mode().Perm()
 	}
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
 	if err != nil {
@@ -87,7 +88,7 @@ func writeAtomic(path string, data []byte, perm os.FileMode, exclusive bool) err
 		}
 		return writeExclusiveFallback(path, data, perm)
 	}
-	return os.Rename(tmp, path)
+	return replaceFile(tmp, path, previous)
 }
 
 func writeExclusiveFallback(path string, data []byte, perm os.FileMode) error {

@@ -810,7 +810,7 @@ func TestKbdMarkVersionAndExclusiveToggle(t *testing.T) {
 	}
 }
 
-// Ported from ArcMD 14e92c1.
+// Ported from upstream 14e92c1.
 func TestRemoveBlockWhiteboardAndColumns(t *testing.T) {
 	// Top-level backward removal moves caret to end of previous block; forward focuses next.
 	wb := NewBlock("image", "手绘白板")

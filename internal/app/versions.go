@@ -261,9 +261,18 @@ func (v *versionsPanel) restoreVersion() {
 		v.host.notify("已恢复到 %s 的版本，可用 ⌘Z 撤销", at.Format(time.DateTime))
 		return
 	}
+	if doc.ed.Composing() || doc.sourceComposing {
+		return
+	}
+	oldText := doc.ed.Text()
+	anchor, caret := doc.ed.Positions()
 	doc.ed.Engine.ReplaceDocument(v.doc)
+	mapPos := reloadPositions(oldText, doc.ed.Text(), model.Len)
+	doc.ed.SetSelection(mapPos(anchor), mapPos(caret))
 	if doc.source {
+		before := doc.preview
 		doc.refreshSourceFromModel()
+		doc.restoreSourceSelection(doc, before)
 		doc.sourceFocusPending = true
 	} else {
 		doc.ed.RequestFocus = true

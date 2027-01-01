@@ -93,6 +93,7 @@ func (v Span) style() s.Attr {
 	return s.Of(a...)
 }
 func runs(in []Span) []n.Span {
+	in = ColorKeycaps(in)
 	out := make([]n.Span, len(in))
 	for i, v := range in {
 		out[i] = n.Span{Text: v.Text, Style: v.style(), ObjectWidth: v.ObjectWidth, ObjectHeight: v.ObjectHeight, ObjectDescent: v.ObjectDescent}

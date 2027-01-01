@@ -348,7 +348,7 @@ func TestViewMenuDoesNotInterceptPageZoomOrReload(t *testing.T) {
 }
 
 func TestPageZoomSnapshot(t *testing.T) {
-	dir := snapshotDir(t, "set ARCMD_SNAPSHOT to render page zoom snapshots")
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render page zoom snapshots")
 	a, tt := newTestApp(t)
 	tt.SetSize(1440, 860)
 	settle(tt)

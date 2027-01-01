@@ -6,7 +6,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
-// Ported from ArcMD 14e92c1.
+// Ported from upstream 14e92c1.
 func TestVerticalArrowNavigation(t *testing.T) {
 	t.Run("headings-and-paragraphs", func(t *testing.T) {
 		md := "# asdas\n\n## dasd\n\nasdas\n\n## asdad\n\nasdasd\n\nasda"

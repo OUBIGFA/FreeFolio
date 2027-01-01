@@ -1,6 +1,6 @@
 package app
 
-// The PDF reader of spaces and the file browser, ported from ArcMD fcb7cd3
+// The PDF reader of spaces and the file browser, ported from upstream fcb7cd3
 // and 14e92c1. The reader owns the PDF page geometry and pending markup.
 
 import (
@@ -194,7 +194,7 @@ func (a *App) pdfCorner(c *ui.Context, d *document) {
 }
 
 // pdfActions are the command palette's commands for the PDF in front
-// (ArcMD 14e92c1).
+// (upstream 14e92c1).
 func (a *App) pdfActions(cmd func(string, string, func())) {
 	v := a.doc.pdf
 	cmd(i18n.T("在 PDF 中查找"), a.keyLabel("find"), func() { v.OpenFind() })
@@ -224,7 +224,7 @@ func (a *App) pdfActions(cmd func(string, string, func())) {
 const pdfTextPages = 200
 
 // pdfQAPage is a PDF as the agent reads it: a section per page, each its
-// own part, so a citation names the page (ArcMD 14e92c1).
+// own part, so a citation names the page (upstream 14e92c1).
 func pdfQAPage(name, content string) (*spacefs.Page, error) {
 	doc, err := pdfdoc.OpenBytes([]byte(content))
 	if err != nil {

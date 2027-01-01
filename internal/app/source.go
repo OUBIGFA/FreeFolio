@@ -744,7 +744,8 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 
 		// Changing panes remounts the text area with its caret at EOF.
 		// Restore the active end first so the saved scroll takes precedence.
-		if !ta.Mounted() && !d.previewCaretPending {
+		if (!ta.Mounted() || d.sourceSelectionPending) && !d.previewCaretPending {
+			d.sourceSelectionPending = false
 			anchor := d.sourceSelStart
 			if anchor == d.sourceCaret {
 				anchor = d.sourceSelEnd
@@ -837,6 +838,7 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 		}
 
 		d.sourceComposing = ta.Composing()
+		d.sourceFocused = ta.Focused()
 		d.noteSourceText()
 
 		if d.previewCaretPending {

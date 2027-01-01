@@ -1795,7 +1795,7 @@ func (a *App) safeTrashInSpace(sp *space.Space, rel string) (map[string]any, err
 	if a.isLiveWindow() && !a.flush() {
 		return nil, errors.New(i18n.T("请先保存文档并解决文件冲突"))
 	}
-	kept, err := a.recycleDocument(sp, rel, full, false)
+	kept, err := a.recycleDocument(sp, rel, full)
 	if err != nil {
 		return nil, err
 	}

@@ -504,10 +504,10 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 						}
 					}
 				} else if busy && hasDraft && !ob.editMode {
-					if qaRoundButton(c, "qa-queue-send", iconArrowUp, busySendLabel, false).Clicked() {
+					if qaRoundButton(c, "qa-queue-send", iconArrowUp, busySendLabel, in.Composing()).Clicked() {
 						send()
 					}
-				} else if qaRoundButton(c, "qa-send", iconArrowUp, sendLabel, !hasDraft).Clicked() {
+				} else if qaRoundButton(c, "qa-send", iconArrowUp, sendLabel, !hasDraft || in.Composing()).Clicked() {
 					send()
 				}
 			})

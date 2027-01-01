@@ -628,7 +628,8 @@ func (a *App) fileBar(c *ui.Context, f *fileSession) {
 				a.addSplitButton(c, a.addSplitPane)
 			}
 			if d := a.doc; d != nil && d.loadErr == nil {
-				a.documentCorner(c, d)
+				width, _ := c.Size()
+				a.documentCorner(c, d, width)
 			}
 			ask := iconButton(c, "ask", iconAsk, i18n.T("OneBot"), a.withKey(i18n.T("向打开的文件提问"), "ask"), false).Shrink(0)
 			if a.qa.open {

@@ -448,8 +448,12 @@ type Line struct {
 // Where too much lies between the first and the last edit to compare it all,
 // the lines both texts have only once divide it into parts.
 func Diff(a, b []string) []Line {
-	return AnnotateInlineDiff(appendDiff(nil, a, b))
+	return AnnotateInlineDiff(DiffLines(a, b))
 }
+
+// DiffLines is Diff without what changed inside of a line, which takes far
+// longer to find where many lines did.
+func DiffLines(a, b []string) []Line { return appendDiff(nil, a, b) }
 
 func appendDiff(out []Line, a, b []string) []Line {
 	// Common head and tail first: most edits touch a few lines.

@@ -305,14 +305,8 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		padded := func(key string, fn func()) { ui.Column(c.Key(key)).PaddingX(20).Children(fn) }
 		if f := &a.spaceForm; f.open && f.id == "" {
 			ui.Column(c.Key("space-form-pad")).Grow(1).MinHeight(0).PaddingX(20).Children(func() { a.spaceDraft(c, f) })
-			if floating {
-				padded("foot", func() {
-					if a.sidebarHorizontal() {
-						a.barDropdownSpaceBar(c, sideW)
-					} else {
-						a.spaceBar(c)
-					}
-				})
+			if floating && !a.sidebarHorizontal() {
+				padded("foot", func() { a.spaceBar(c) })
 			}
 			return
 		}
@@ -332,14 +326,22 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		if !floating && !a.sidebarHorizontal() {
 			return
 		}
-		// Keep the space bar and its utility actions in one trailing row. This
-		// matches the top/bottom sidebar bar: spaces stay on the left and the
-		// settings group stays at the far right. The horizontal dropdown keeps
-		// its existing stacked footer because its panel has an independent
-		// height handle and scroll area.
-		settingsPadTop := float32(4)
-		if floating {
-			settingsPadTop = 0
+		// The horizontal toolbar already owns the space switcher. Leave
+		// its dropdown's footer available for the word count and utilities.
+		if a.sidebarHorizontal() {
+			const gap = 4
+			const actionsWidth = 5*28 + 4*gap
+			pad := min(float32(sidebarPadX), max(12, (sideW-actionsWidth-gap-52)/2))
+			ui.Row(c.Key("sidebar-settings")).PaddingX(pad).AlignItems(ui.Center).Shrink(0).Children(func() {
+				if hasWordCount(a.doc) {
+					a.doc.ed.WordButtonFit(c, sideW-2*pad-actionsWidth-gap, 28)
+				}
+				ui.Spacer(c).MinWidth(gap)
+				ui.Row(c.Key("sidebar-foot-actions")).Gap(gap).AlignItems(ui.Center).Shrink(0).Children(func() {
+					a.sidebarBarUtilityIcons(c)
+				})
+			})
+			return
 		}
 		renderFootActions := func() {
 			compactFooter := sideW < 300
@@ -385,28 +387,21 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 				a.openSettings(tabGeneral)
 			}
 		}
-		if floating && a.sidebarHorizontal() {
-			ui.Column(c.Key("space-switcher")).PaddingX(20).Children(func() {
-				a.barDropdownSpaceBar(c, sideW)
-			})
-			ui.Row(c.Key("sidebar-settings")).Padding(settingsPadTop, 20, 0, 20).Gap(4).AlignItems(ui.Center).Children(renderFootActions)
-		} else {
-			footPadX, footGap := float32(20), float32(4)
-			if sideW < 300 {
-				// Keep every compact action reachable at the minimum sidebar width.
-				footPadX, footGap = 0, 0
-			}
-			ui.Row(c.Key("sidebar-foot")).Padding(settingsPadTop, footPadX, 0, footPadX).Gap(footGap).AlignItems(ui.Center).Shrink(0).Children(func() {
-				spaceBar := a.spaceBar(c)
-				spaceBar.Grow(1).MinWidth(30)
-				rightGap := float32(4)
-				if sideW < 300 {
-					rightGap = 0
-				}
-				rightGroup := ui.Row(c.Key("sidebar-foot-actions")).Gap(rightGap).AlignItems(ui.Center).Shrink(0)
-				rightGroup.Children(renderFootActions)
-			})
+		footPadX, footGap := float32(20), float32(4)
+		if sideW < 300 {
+			// Keep every compact action reachable at the minimum sidebar width.
+			footPadX, footGap = 0, 0
 		}
+		ui.Row(c.Key("sidebar-foot")).PaddingX(footPadX).Gap(footGap).AlignItems(ui.Center).Shrink(0).Children(func() {
+			spaceBar := a.spaceBar(c)
+			spaceBar.Grow(1).MinWidth(30)
+			rightGap := float32(4)
+			if sideW < 300 {
+				rightGap = 0
+			}
+			rightGroup := ui.Row(c.Key("sidebar-foot-actions")).Gap(rightGap).AlignItems(ui.Center).Shrink(0)
+			rightGroup.Children(renderFootActions)
+		})
 	})
 }
 
@@ -1406,7 +1401,8 @@ func (a *App) nodeRow(c *ui.Context, sp *space.Space, n *vault.Node, depth int, 
 				} else {
 					ui.Box(c).Size(rowChevronSize, rowChevronSize).Shrink(0)
 				}
-				ui.Icon(c, folder).FontSize(rowIconSize).Shrink(0).TextColor(a.sidebarFolderIconColor(t))
+				folder, folderInk := a.folderAppearance(t, sp, n.Path, folder)
+				ui.Icon(c, folder).FontSize(rowIconSize).Shrink(0).TextColor(folderInk)
 			} else if icon := ui.Icon(c, iconFileSimple).FontSize(rowIconSize).Shrink(0).TextColor(t.TextMuted); dim {
 				icon.Opacity(closedIconAlpha)
 			}
@@ -1588,6 +1584,7 @@ func (a *App) nodeMenu(m *ui.Menu, sp *space.Space, n *vault.Node) {
 		if m.Item(i18n.T("重命名")).Chosen() {
 			a.renameIn(sp, n.Path)
 		}
+		a.folderAppearanceMenu(m, sp, n.Path)
 		a.clipboard.copyMenu(m, sp, n.Path, n.Path, "")
 		m.Separator()
 		if m.Item(i18n.T("新建文档")).Chosen() {
@@ -1871,7 +1868,6 @@ type spaceBarMode uint8
 const (
 	spaceBarSidebar spaceBarMode = iota
 	spaceBarHorizontal
-	spaceBarDropdown
 )
 
 // spaceBar is the foot of the sidebar, as Arc's: the library at the left,
@@ -1886,38 +1882,18 @@ func (a *App) barSpaceBar(c *ui.Context, width float32, up bool) ui.Element {
 	return a.spaceBarView(c, spaceBarHorizontal, width, up)
 }
 
-// barDropdownSpaceBar renders the space bar at the foot of the horizontal
-// sidebar's dropdown panel, matching the normal sidebar layout while keeping
-// its own scroll and overflow menu state independent from the toolbar bar.
-func (a *App) barDropdownSpaceBar(c *ui.Context, sideW float32) ui.Element {
-	return a.spaceBarView(c, spaceBarDropdown, sideW, true).Grow(1).MinWidth(0)
-}
-
 func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, up bool) ui.Element {
 	inBar := mode == spaceBarHorizontal
-	inDropdown := mode == spaceBarDropdown
 	t := c.Theme()
 	active := a.state.ActiveSpace()
 	scroll := &a.spaceScroll
-	lastFor := &a.spaceBarFor
 	springSource := "sidebar"
 	if inBar {
 		springSource = "bar"
-	} else if inDropdown {
-		scroll = &a.barSpaceScroll
-		lastFor = &a.barSpaceBarFor
-		springSource = "dropdown"
 	}
-	changed := active != nil && *lastFor != active.ID
+	changed := active != nil && a.spaceBarFor != active.ID
 	if active != nil {
-		*lastFor = active.ID
-	}
-	switchTo := func(id string) {
-		a.switchSpace(id)
-		if inDropdown && a.barMenu == "sidebar" {
-			a.barDoc = a.doc
-			a.barLeave = time.Time{}
-		}
+		a.spaceBarFor = active.ID
 	}
 	draft := a.spaceForm.open && a.spaceForm.id == ""
 	// The bar stands on a surface of its own, a hairline round it, so it
@@ -1940,9 +1916,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 	if inBar {
 		foot.Width(widthHint).Shrink(0).Role(ui.RoleGroup).Label(i18n.T("空间栏"))
 	}
-	if !inDropdown {
-		a.tourMark("spaces", foot)
-	}
+	a.tourMark("spaces", foot)
 	foot.Children(func() {
 		count := len(a.state.Spaces)
 		if draft {
@@ -1954,9 +1928,6 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 		baseReserve := padL + padR + 2 + footGap + iconButtonSize
 		availW := widthHint
 		sideW := a.sidebarW()
-		if inDropdown && widthHint > 0 {
-			sideW = widthHint
-		}
 		if !inBar {
 			availW = foot.Bounds().W
 			if availW <= 0 {
@@ -2091,7 +2062,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 								a.editSpaceProperty(s, "icon")
 							}
 						} else {
-							switchTo(s.ID)
+							a.switchSpace(s.ID)
 						}
 					}
 					showIconPicker := !inBar || (a.barMenu != "sidebar" && !a.floatingSidebarVisible())
@@ -2102,7 +2073,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 				if f := &a.spaceForm; draft {
 					// The draft takes its place at the end, chosen.
 					d := ui.Box(c.Key("space-draft")).Size(30, 30).Shrink(0).Center().Label(i18n.T("新空间"))
-					if changed || *lastFor != "draft" {
+					if changed || a.spaceBarFor != "draft" {
 						d.ScrollIntoView()
 					}
 					d.Children(func() { a.spaceBarGlyph(c, f.icon, f.symbol, f.image, f.name, true, false) })
@@ -2110,13 +2081,9 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 			})
 		})
 		if draft {
-			*lastFor = "draft"
+			a.spaceBarFor = "draft"
 		}
-		if fits {
-			if inDropdown {
-				a.barSpacePickerOpen = false
-			}
-		} else {
+		if !fits {
 			pickerPad := float32(8)
 			if inBar {
 				pickerPad = 6
@@ -2150,7 +2117,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 						item.Shortcut(ui.Cmd, spaceKeys[i])
 					}
 					if item.Chosen() {
-						switchTo(s.ID)
+						a.switchSpace(s.ID)
 					}
 				}
 				m.Separator()
@@ -2158,11 +2125,7 @@ func (a *App) spaceBarView(c *ui.Context, mode spaceBarMode, widthHint float32, 
 					a.newSpaceForm()
 				}
 			}
-			if inDropdown {
-				chrome.Menu(c, picker, buildPicker, ui.PopoverMenuButtonOptions{Open: &a.barSpacePickerOpen})
-			} else {
-				chrome.Menu(c, picker, buildPicker)
-			}
+			chrome.Menu(c, picker, buildPicker)
 		}
 		add := iconButton(c, "add-space", iconPlus, i18n.T("新建空间"), i18n.T("新建空间；也可把文件夹拖到这里"), false).Shrink(0)
 		// A folder dragged from the file manager onto + becomes a space of

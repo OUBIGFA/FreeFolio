@@ -133,7 +133,7 @@ func (e *Engine) enterPipeTable(leaf Leaf, escaped []int) bool {
 		}
 	}
 	e.Edit(func() {
-		table := Table(2, len(spans))
+		table := e.NewTable(2, len(spans))
 		if !allRule {
 			for i, sp := range spans {
 				runs := SliceRuns(b.Runs, sp[0], sp[1])
@@ -297,4 +297,11 @@ func (e *Engine) exitTrailingNewlineBlock(leaf Leaf) bool {
 		e.FocusBlock(next.ID)
 	})
 	return true
+}
+
+// NewTable creates a table for an explicit insertion, never for an import.
+func (e *Engine) NewTable(rows, cols int) *Block {
+	t := Table(rows, cols)
+	t.TableStyle = NormalizeTableStyle(e.DefaultTableStyle)
+	return t
 }

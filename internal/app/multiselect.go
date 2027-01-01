@@ -737,7 +737,7 @@ func (a *App) trashGroup(group []string) {
 		if err != nil {
 			continue
 		}
-		kept, err := a.recycleDocument(sp, rel, p, true)
+		kept, err := a.recycleDocument(sp, rel, p)
 		if err != nil {
 			a.notify("将 %s 移到废纸篓失败；%v", path.Base(rel), err)
 			continue

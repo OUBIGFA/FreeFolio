@@ -782,7 +782,7 @@ func (e *Editor) blockShapeKey(b *document.Block, font ui.Font, header bool) sha
 		escapeLine: e.blockEscapeLine(b), escapeHint: e.escapeHint(b)}
 }
 
-func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme *ui.Theme) []ui.Span {
+func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme *ui.Theme, gaps []textGap) []ui.Span {
 	pg := e.page
 	if b.Kind == "code" {
 		if e.codeLex == nil {
@@ -795,7 +795,10 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 		return spans
 	}
 	var spans []ui.Span
+	bytePos := 0
 	for _, run := range b.Runs {
+		start := bytePos
+		bytePos += len(run.Text)
 		style := run.Style
 		span := ui.Span{Text: run.Text, Italic: style.Italic, Underline: style.Underline, Strikethrough: style.Strike}
 		if style.Script != "" {
@@ -864,13 +867,13 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 			span.Color, span.Strikethrough, span.DecorationColor = pg.TaskDone, true, pg.TaskDone
 		}
 		if style.Link == "" {
-			spans = append(spans, e.wikiSpans(span, run, b.Kind, theme)...)
+			spans = append(spans, e.wikiSpans(span, run, b, start, theme)...)
 			continue
 		}
 		spans = append(spans, span)
 	}
 	if b.Kind != "math" && b.Kind != "raw" {
-		spans = padAnnotations(spans, b.Runs, font.Size)
+		spans = applySpanGaps(spans, b.Runs, gaps)
 		spans = colorKeycaps(spans)
 	}
 	if len(spans) == 0 {
@@ -881,7 +884,8 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 
 func (e *Editor) shapeBlock(b *document.Block, key shapeStyle, shapeWidth float32, theme *ui.Theme) cachedShape {
 	font := key.font
-	spans := e.blockSpans(b, font, key.header, theme)
+	gaps := decoratedGaps(b.Runs, font.Size)
+	spans := e.blockSpans(b, font, key.header, theme, gaps)
 	if key.escapeHint > 0 {
 		spans = e.tintEscape(spans, key.escapeHint)
 	}
@@ -912,11 +916,13 @@ func (e *Editor) shapeBlock(b *document.Block, key shapeStyle, shapeWidth float3
 	if key.noWrap {
 		layoutWidth = 0
 	}
+	layout := e.shapeInline(b, spans, font, ui.TextShape{Width: layoutWidth, Align: align})
+	layout.pads = gaps
 	return cachedShape{
 		key:      key,
 		runs:     slices.Clone(b.Runs),
 		width:    shapeWidth,
-		layout:   e.shapeInline(b, spans, font, ui.TextShape{Width: layoutWidth, Align: align}),
+		layout:   layout,
 		lastUsed: e.nextCacheClock(),
 	}
 }

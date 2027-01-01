@@ -135,7 +135,7 @@ func extractFile(name, fullPath string, _ int64) (search.Extracted, bool, error)
 
 func extractText(name, content string) (search.Extracted, error) {
 	if vault.IsPDF(name) {
-		// A PDF is searched by the text of its first pages (ArcMD 14e92c1);
+		// A PDF is searched by the text of its first pages (upstream 14e92c1);
 		// one that cannot be parsed is still found by its title.
 		doc, err := pdfdoc.OpenBytes([]byte(content))
 		if err != nil {
@@ -181,7 +181,7 @@ func extractText(name, content string) (search.Extracted, error) {
 		if err != nil {
 			return search.Extracted{}, err
 		}
-		return search.Extracted{Text: withPropertySearchText(doc.PlainText(), doc.Frontmatter), Icon: doc.Icon, PropertyTags: rawPropertyTags(doc.Frontmatter)}, nil
+		return search.Extracted{Text: withPropertySearchText(editor.SemanticDocumentText(doc), doc.Frontmatter), Icon: doc.Icon, PropertyTags: rawPropertyTags(doc.Frontmatter)}, nil
 	}
 	text, icon := editor.ExtractMarkdownText(content)
 	var tags []string
@@ -410,7 +410,7 @@ func (d *document) plainText() string {
 	}
 	if rev := d.ed.Revision(); !d.plainKnown || rev != d.plainRev {
 		d.plain, d.plainRev, d.plainKnown = d.ed.Text(), rev, true
-		if editor.HasInlineWhiteboards(d.ed.Committed()) || editor.HasSectionEmbeds(d.ed.Committed()) {
+		if strings.Contains(d.plain, "#") || editor.HasInlineWhiteboards(d.ed.Committed()) || editor.HasSectionEmbeds(d.ed.Committed()) {
 			d.plain = editor.SemanticDocumentText(d.ed.Committed())
 		}
 		d.plain = withPropertySearchText(d.plain, d.ed.Committed().Frontmatter)

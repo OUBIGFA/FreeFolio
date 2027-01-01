@@ -28,7 +28,7 @@ func buildTestProjectMDZ(t testing.TB) []byte {
 	diagram := makeBookSnapshotPNG(t, 360, 160, color.RGBA{16, 138, 92, 255}, color.RGBA{240, 253, 244, 255}, color.RGBA{52, 211, 153, 255})
 	data, err := mdz.Build(mdz.WriteOptions{
 		Manifest: mdz.Manifest{
-			Title:       "ArcMD 架构手册",
+			Title:       "FreeFolio 架构手册",
 			Mode:        mdz.ModeProject,
 			EntryPoint:  "index.md",
 			Language:    "zh-CN",
@@ -38,7 +38,7 @@ func buildTestProjectMDZ(t testing.TB) []byte {
 		Files: []mdz.File{
 			{
 				Path: "index.md",
-				Data: []byte("# ArcMD 架构手册\n\n欢迎阅读项目总览。前往 [快速开始](guide/setup.md) 或查看下方示意图。\n\n![架构图](images/diagram.png)\n"),
+				Data: []byte("# FreeFolio 架构手册\n\n欢迎阅读项目总览。前往 [快速开始](guide/setup.md) 或查看下方示意图。\n\n![架构图](images/diagram.png)\n"),
 			},
 			{
 				Path: "guide/setup.md",
@@ -748,7 +748,7 @@ func TestMDZBugFixes(t *testing.T) {
 }
 
 func TestMDZSnapshot(t *testing.T) {
-	dir := snapshotDir(t, "set ARCMD_SNAPSHOT to render MDZip snapshots")
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render MDZip snapshots")
 
 	// 1. Single-page .mdz light
 	t.Run("mdz-single-light", func(t *testing.T) {
@@ -792,11 +792,11 @@ func TestMDZSnapshot(t *testing.T) {
 			tt.SetSize(1120, 720)
 			tt.SetDark(dark)
 			sp := a.state.ActiveSpace()
-			if err := os.WriteFile(filepath.Join(sp.Root, "ArcMD 架构手册.mdz"), buildTestProjectMDZ(t), 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(sp.Root, "FreeFolio 架构手册.mdz"), buildTestProjectMDZ(t), 0o644); err != nil {
 				t.Fatal(err)
 			}
 			a.refreshTree()
-			a.open("ArcMD 架构手册.mdz")
+			a.open("FreeFolio 架构手册.mdz")
 			settle(tt)
 			writePNG(t, filepath.Join(dir, name+".png"), tt.Image())
 		})

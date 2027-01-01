@@ -9,10 +9,10 @@ func TestC4ContainerBoundaryShapesNoOverlapAndSVG(t *testing.T) {
 	src := `C4Container
     title FreeFolio 桌面端与外部协作系统 · 容器架构图
     Person(user, "写作者", "使用原生桌面端撰写与管理多空间知识库")
-    System_Boundary(arcmd, "FreeFolio 原生桌面应用") {
+    System_Boundary(freefolio, "FreeFolio 原生桌面应用") {
         Container(ui, "原生渲染与编辑器", "Go / MyGo UI", "纯 Go 富文本排版、白板、多维数据库与 Mermaid 引擎")
         Container(agent, "空间问答 Agent", "Go / spacefs", "无向量库检索空间文档并生成带行号引用的回答")
-        ContainerDb(vault, "本地 Space 文档库", "Markdown / .arcmd", "纯本地文件与原子写入存储")
+        ContainerDb(vault, "本地 Space 文档库", "Markdown / .freefolio", "纯本地文件与原子写入存储")
         ContainerQueue(syncq, "同步与版本队列", "go-git / snapshot", "串行执行 Git 提交、历史快照与冲突合并")
     }
     System_Ext(llm, "大模型 API", "OpenAI / Anthropic / 本地服务")
@@ -121,10 +121,10 @@ func TestC4ContextComponentNamedArgsBiRelAndErrors(t *testing.T) {
     title FreeFolio 知识工作台
     Person(writer, "个人写作者", $descr="本地知识库")
     Person_Ext(collab, "协作者", "审阅者")
-    System(arcmd, "FreeFolio 桌面端", "原生富文本编辑器")
+    System(freefolio, "FreeFolio 桌面端", "原生富文本编辑器")
     System_Ext(git, "Git 托管", "远程同步")
-    BiRel(writer, arcmd, "编辑与问答", "原生 UI")
-    Rel(arcmd, git, "同步", "HTTPS")
+    BiRel(writer, freefolio, "编辑与问答", "原生 UI")
+    Rel(freefolio, git, "同步", "HTTPS")
     Rel(collab, git, "审阅", "PR")
 `
 	d, err := ParseAndLayout(src, nil)

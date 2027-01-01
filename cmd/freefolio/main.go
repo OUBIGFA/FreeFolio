@@ -62,7 +62,7 @@ func main() {
 		return
 	}
 	// Every HTTP client built on the default transport follows the proxy
-	// environment, else the system proxy (ArcMD 14e92c1).
+	// environment, else the system proxy (upstream 14e92c1).
 	sysproxy.Install()
 	if code, handled := dispatchCLI(os.Args[1:], cfg, os.Stdin, os.Stdout, os.Stderr); handled {
 		os.Exit(code)

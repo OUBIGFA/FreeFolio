@@ -48,7 +48,7 @@ func buildRichExportDocument(t *testing.T, withCover bool) (*Editor, Options) {
 		doc.Icon = "🚀"
 	}
 
-	h1 := document.NewBlock("heading", "ArcMD Long Image Seamless Architecture")
+	h1 := document.NewBlock("heading", "FreeFolio Long Image Seamless Architecture")
 	h1.Level = 1
 	doc.Blocks = append(doc.Blocks, h1)
 

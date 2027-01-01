@@ -225,7 +225,9 @@ func (a *App) paneToolbar(c *ui.Context, s *splitGroup, pane *splitPane, index i
 			run(func() { a.openPalette(); a.palette.pane = pane })
 		}
 		if d != nil && full && width >= 480 && d.loadErr == nil {
-			ui.Row(c.Key("pane-tools")).Gap(chrome.ChoiceGap).AlignItems(ui.Center).Children(func() { a.documentCorner(c, d) })
+			ui.Row(c.Key("pane-tools")).Gap(chrome.ChoiceGap).AlignItems(ui.Center).Children(func() { a.documentCorner(c, d, width) })
+		} else if full {
+			a.writing.compact(c, d)
 		}
 		if full {
 			options := iconButton(c, "options", iconEllipsis, fmt.Sprintf(i18n.T("分屏 %d 选项"), index+1), i18n.T("分屏选项"), false).Size(26, 26)

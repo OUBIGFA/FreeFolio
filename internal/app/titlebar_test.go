@@ -690,7 +690,7 @@ func (w *testCaption) Minimize()          { w.minimized++ }
 func (w *testCaption) ToggleMaximize()    { w.maximized = !w.maximized }
 func (w *testCaption) Close()             { w.closed++ }
 
-// Ported from ArcMD a51bce7: on KDE Wayland FreeFolio draws the window
+// Ported from upstream a51bce7: on KDE Wayland FreeFolio draws the window
 // controls itself; they stay reachable over every layout, hide in full
 // screen, and the top bars keep clear of them.
 func TestClientCaptionStaysReachable(t *testing.T) {

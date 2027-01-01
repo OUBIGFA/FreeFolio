@@ -107,7 +107,7 @@ type oneBotHost interface {
 	saveState()
 	spaces() *space.State
 	titleBar(c *ui.Context) ui.TitleBar
-	recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error)
+	recycleDocument(sp *space.Space, rel, full string) (trashbin.Item, error)
 	window() *mygo.Window
 	windowWidth() float32
 	withKey(tip, id string) string

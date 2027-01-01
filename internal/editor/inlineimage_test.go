@@ -72,7 +72,7 @@ func TestInlineImageChipWithoutPicture(t *testing.T) {
 // paragraph, show as images side by side, as GitHub and mark2 show them;
 // the unedited paragraph writes its HTML back as written.
 func TestHTMLBadgeParagraphShowsAsARowOfImages(t *testing.T) {
-	src := "<a href=\"mygo.json\"><img src=\"https://img.shields.io/badge/base-ArcMD-F21158\" alt=\"基于 ArcMD\"></a>\n" +
+	src := "<a href=\"mygo.json\"><img src=\"https://img.shields.io/badge/base-FreeFolio-F21158\" alt=\"基于 FreeFolio\"></a>\n" +
 		"<a href=\"LICENSE\"><img src=\"assets/my logo.svg\" alt=\"MIT [许可]\" width=\"80\"></a>\n"
 	img := image.NewRGBA(image.Rect(0, 0, 100, 20))
 	bmp := ui.NewBitmap(img)
@@ -88,7 +88,7 @@ func TestHTMLBadgeParagraphShowsAsARowOfImages(t *testing.T) {
 	}, 900, 650)
 	tt.Frame()
 	b := e.Doc.Blocks[0]
-	if b.Kind != "paragraph" || !strings.Contains(b.Text(), "![基于 ArcMD](https://img.shields.io/badge/base-ArcMD-F21158)") ||
+	if b.Kind != "paragraph" || !strings.Contains(b.Text(), "![基于 FreeFolio](https://img.shields.io/badge/base-FreeFolio-F21158)") ||
 		!strings.Contains(b.Text(), "![MIT 许可|80](assets/my%20logo.svg)") {
 		t.Fatalf("imported %s %q", b.Kind, b.Text())
 	}

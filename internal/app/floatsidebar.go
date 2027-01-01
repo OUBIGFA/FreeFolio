@@ -430,7 +430,7 @@ func (a *App) horizontalFloatingSidebar(c *ui.Context, w, h float32) {
 	if dismissed || a.sidebarPinned() || a.barMenuPinned {
 		return
 	}
-	keep := c.PopoverMenuOpen() || a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.barSpacePickerOpen || a.spaceForm.open
+	keep := c.PopoverMenuOpen() || a.barHoveredDrop == "sidebar" || panel.Hovered() || a.sidebarMenuOpen || a.sidebarMenuOpenPrev || a.sidebarResizing || a.navigation.dragging || a.barResizing || a.renaming != "" || a.carrying != nil || a.listDragging || a.spaceForm.open
 	if !keep {
 		if px, py, inside := c.Root().PointerPosition(); inside {
 			pb := panel.Bounds()

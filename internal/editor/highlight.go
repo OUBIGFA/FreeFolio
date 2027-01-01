@@ -1605,6 +1605,19 @@ func lexMarkdownLine(line string, pg Page) []ui.Span {
 
 var mermaidKeywords = wordSet("flowchart graph sequenceDiagram stateDiagram timeline title section accTitle accDescr state subgraph end direction participant actor autonumber activate deactivate loop alt else opt par and rect Note note left right of over as choice fork join hide empty description TD TB LR RL BT")
 
+var mermaidLineKeywords = wordSet("radar kanban packet gitGraph mindmap gantt sankey pie quadrantChart xychart axis curve graticule showLegend ticks max min")
+
+var mermaidHyphenKeywords = []string{
+	"stateDiagram-v2",
+	"classDiagram-v2",
+	"xychart-beta",
+	"sankey-beta",
+	"packet-beta",
+	"radar-beta",
+	"x-axis",
+	"y-axis",
+}
+
 func lexMermaidLine(line string, pg Page) []ui.Span {
 	var spans []ui.Span
 	emit := func(text string, color ui.Color) {
@@ -1618,7 +1631,14 @@ func lexMermaidLine(line string, pg Page) []ui.Span {
 		}
 	}
 	n := len(line)
+	atLineStart := true
+	lineHead := ""
 	for i := 0; i < n; {
+		if line[i] == ' ' || line[i] == '\t' {
+			emit(line[i:i+1], pg.CodeText)
+			i++
+			continue
+		}
 		if i+1 < n && line[i] == '%' && line[i+1] == '%' {
 			emit(line[i:], pg.Tokens.Comment)
 			break
@@ -1637,16 +1657,37 @@ func lexMermaidLine(line string, pg Page) []ui.Span {
 				j++
 			}
 			emit(line[i:j], pg.Tokens.String)
+			atLineStart = false
 			i = j
 			continue
 		}
-		if strings.HasPrefix(line[i:], "stateDiagram-v2") && (i+15 == n || !isIdentCont(line[i+15])) {
-			emit("stateDiagram-v2", pg.Tokens.Keyword)
-			i += 15
+		// After a line-leading `title`, keep unquoted title words as plain text so
+		// words like "max", "min", "end", or "for" inside titles don't highlight as keywords.
+		if lineHead == "title" {
+			emit(line[i:i+1], pg.CodeText)
+			i++
+			continue
+		}
+		matchedHyphen := false
+		if atLineStart && (i == 0 || (!isIdentCont(line[i-1]) && line[i-1] != '-')) {
+			for _, kw := range mermaidHyphenKeywords {
+				k := len(kw)
+				if strings.HasPrefix(line[i:], kw) && (i+k == n || (!isIdentCont(line[i+k]) && line[i+k] != '-')) {
+					emit(kw, pg.Tokens.Keyword)
+					lineHead = strings.ToLower(kw)
+					atLineStart = false
+					i += k
+					matchedHyphen = true
+					break
+				}
+			}
+		}
+		if matchedHyphen {
 			continue
 		}
 		if strings.HasPrefix(line[i:], "[*]") {
 			emit("[*]", pg.Tokens.Keyword)
+			atLineStart = false
 			i += 3
 			continue
 		}
@@ -1656,7 +1697,25 @@ func lexMermaidLine(line string, pg Page) []ui.Span {
 				j++
 			}
 			tok := line[i:j]
-			if mermaidKeywords[tok] {
+			hyphenLeft := i > 0 && line[i-1] == '-'
+			hyphenRight := j < n && line[j] == '-' && (j+1 == n || (line[j+1] != '-' && line[j+1] != '>'))
+			isKW := false
+			if !hyphenLeft && !hyphenRight {
+				if mermaidKeywords[tok] {
+					isKW = true
+				} else if atLineStart && mermaidLineKeywords[tok] {
+					isKW = true
+				} else if lineHead == "graticule" && (tok == "circle" || tok == "polygon") {
+					isKW = true
+				} else if lineHead == "showlegend" && (tok == "true" || tok == "false") {
+					isKW = true
+				}
+			}
+			if atLineStart {
+				lineHead = strings.ToLower(tok)
+				atLineStart = false
+			}
+			if isKW {
 				emit(tok, pg.Tokens.Keyword)
 			} else {
 				emit(tok, pg.CodeText)
@@ -1672,10 +1731,12 @@ func lexMermaidLine(line string, pg Page) []ui.Span {
 				j++
 			}
 			emit(line[i:j], pg.Tokens.Function)
+			atLineStart = false
 			i = j
 			continue
 		}
 		emit(line[i:i+1], pg.CodeText)
+		atLineStart = false
 		i++
 	}
 	return spans

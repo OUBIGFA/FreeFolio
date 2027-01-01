@@ -29,7 +29,7 @@ type HTMLImportResult struct {
 // ImportHTML turns HTML copied from a browser, Feishu, Notion or a word
 // processor into a document: headings, paragraphs, lists and tasks, quotes,
 // code, tables, rules and images, with bold, italic, underline, strike,
-// code and links. Styles, scripts and what ArcMD cannot show are left out;
+// code and links. Styles, scripts and what FreeFolio cannot show are left out;
 // the text always survives.
 func ImportHTML(source string) *document.Document {
 	return ImportHTMLDocument(source, HTMLImportOptions{}).Doc
@@ -766,7 +766,7 @@ func (h *htmlImporter) walk(n *html.Node, style document.Style) {
 			h.text("\n", style)
 			return
 		}
-		// A line break inside a paragraph begins another, as ArcMD's
+		// A line break inside a paragraph begins another, as FreeFolio's
 		// paragraphs hold no line breaks.
 		h.flush()
 		return

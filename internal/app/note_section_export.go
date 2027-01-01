@@ -43,6 +43,19 @@ func (s *sectionPanel) exportSnapshot(source *document, content *model.Document)
 	return func() (*model.Document, map[string]string, error) {
 		assets := map[string]string{}
 		resolve := func(owner *document, target string) (*document, error) {
+			if strings.HasPrefix(target, "/") {
+				sp, rel, ok := qualifiedSection(owner, target, func(id string) *space.Space { return spaces[id] }, func(id, rel string) bool {
+					if known[place{id, rel}] {
+						return true
+					}
+					_, err := readFile(spaces[id], rel)
+					return err == nil
+				})
+				if !ok {
+					return nil, fmt.Errorf("section source not found: %s", target)
+				}
+				return &document{space: sp, rel: rel}, nil
+			}
 			for _, candidate := range []string{path.Join(path.Dir(owner.rel), target), strings.TrimPrefix(target, "/")} {
 				for _, rel := range []string{candidate, candidate + ".md", candidate + ".markdown", candidate + ".arcmd"} {
 					if !vault.IsText(rel) {

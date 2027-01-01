@@ -8,7 +8,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
-// Ported from ArcMD 14e92c1: a picture that failed to load is picked by a
+// Ported from upstream 14e92c1: a picture that failed to load is picked by a
 // click and offers replace, reveal and delete from its context menu.
 func TestBrokenImageClickAndContextMenu(t *testing.T) {
 	var chose, revealed string

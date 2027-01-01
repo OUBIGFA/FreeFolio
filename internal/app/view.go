@@ -154,6 +154,12 @@ func (a *App) View(c *ui.Context) {
 			d.releaseShownImagePixels(c.Now())
 		}
 		a.withDocument(d, func() {
+			if d.diskCheckPending && !d.sourceComposing && (d.ed == nil || !d.ed.Composing()) {
+				a.checkDisk()
+				if a.doc != d {
+					return
+				}
+			}
 			if a.autosaveEnabled() {
 				d.autosaveWith(c, post)
 			}
@@ -938,7 +944,22 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 	}
 	leading := func() {
 		if (!a.prefs.SidebarLeft || a.sidebarHorizontal() || a.folded()) && !a.brandInLeftOneBot() && !(a.folded() && toolbar.LayoutBounds().W < 680) {
-			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
+			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() {
+				// With a narrow docked editor and left-side window controls,
+				// keep the logo but leave room for document and window actions.
+				if w := toolbar.LayoutBounds().W; w > 0 && w < 560 && !a.folded() && len(a.prefs.ToolbarItems) > 0 && hasWordCount(a.doc) {
+					actions := 5 // split, writing, OneBot, more and close
+					if a.filesAway != nil {
+						actions++
+					}
+					name, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 13, Weight: 600})
+					if w-left-right < 2*8+2*8+20+8+name+float32(actions)*(iconButtonSize+chrome.ChoiceGap) {
+						ui.Image(c, brandLogo()).Size(20, 20).Shrink(0).Label("FreeFolio")
+						return
+					}
+				}
+				brand(c, "", true)
+			})
 		}
 		// Folded away, the bar across the window comes back from here.
 		if a.sidebarHorizontal() && a.folded() {
@@ -964,7 +985,9 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 			a.addSplitButton(c, a.addSplitPane)
 		}
 		if showCorner {
-			showSource = a.documentTools(c, a.doc)
+			showSource = a.documentTools(c, a.doc, toolbar.LayoutBounds().W)
+		} else if !a.trashView.open {
+			a.writing.compact(c, a.doc)
 		}
 	}
 	actions := func() {

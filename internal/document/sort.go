@@ -45,28 +45,60 @@ func (e *Engine) SortTable(id string, col int, descending bool) {
 		if table.NoHeader {
 			body = table.Children
 		}
+		// A comma can mean either a decimal point or a thousands separator.
+		// Choose once so all values in the column use the same scale.
+		decimalComma := false
+		for _, row := range body {
+			if hasDecimalComma(strings.TrimSpace(row.Children[col].Text())) {
+				decimalComma = true
+				break
+			}
+		}
 		sort.SliceStable(body, func(i, j int) bool {
 			a, b := strings.TrimSpace(body[i].Children[col].Text()), strings.TrimSpace(body[j].Children[col].Text())
 			if (a == "") != (b == "") {
 				return b == ""
 			}
 			if descending {
-				return naturalLess(b, a)
+				return naturalLess(b, a, decimalComma)
 			}
-			return naturalLess(a, b)
+			return naturalLess(a, b, decimalComma)
 		})
 		e.FocusBlock(table.ID)
 	})
 }
 
 // naturalLess also recognizes formatted numbers occupying a whole table cell.
-func naturalLess(a, b string) bool {
-	if x, err := strconv.ParseFloat(strings.ReplaceAll(a, ",", ""), 64); err == nil {
-		if y, err := strconv.ParseFloat(strings.ReplaceAll(b, ",", ""), 64); err == nil {
+func naturalLess(a, b string, decimalComma bool) bool {
+	if x, err := parseCellNumber(a, decimalComma); err == nil {
+		if y, err := parseCellNumber(b, decimalComma); err == nil {
 			return x < y
 		}
 	}
 	return CompareNaturalText(a, b) < 0
+}
+
+// A single comma in a number like 1,5 or 1234,567 cannot group thousands.
+// Ambiguous values such as 1,000 retain their usual meaning without such a clue.
+func hasDecimalComma(s string) bool {
+	whole, fraction, found := strings.Cut(s, ",")
+	if !found || strings.ContainsAny(fraction, ",.") {
+		return false
+	}
+	if _, err := strconv.ParseFloat(whole+"."+fraction, 64); err != nil {
+		return false
+	}
+	digits := strings.TrimLeft(whole, "+-")
+	tail, _, _ := strings.Cut(fraction, "e")
+	tail, _, _ = strings.Cut(tail, "E")
+	return len(digits) > 3 || strings.HasPrefix(digits, "0") || len(tail) != 3
+}
+
+func parseCellNumber(s string, decimalComma bool) (float64, error) {
+	if decimalComma && strings.Count(s, ",") == 1 && !strings.Contains(s, ".") {
+		return strconv.ParseFloat(strings.Replace(s, ",", ".", 1), 64)
+	}
+	return strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
 }
 
 // CompareNaturalText compares text case-insensitively, treating each run of

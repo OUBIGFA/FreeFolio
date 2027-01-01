@@ -418,7 +418,7 @@ func TestBoardDragLiveSlotPartingExactPlacementAndSnapshot(t *testing.T) {
 			a1Before.H, delta, b1Before.Y, b1Parted.Y)
 	}
 
-	if snapDir := os.Getenv("ARCMD_SNAPSHOT"); snapDir != "" {
+	if snapDir := os.Getenv("FREEFOLIO_SNAPSHOT"); snapDir != "" {
 		saveTestPNG(t, filepath.Join(snapDir, "board-drag-mid.png"), tt)
 	}
 
@@ -433,7 +433,7 @@ func TestBoardDragLiveSlotPartingExactPlacementAndSnapshot(t *testing.T) {
 	if !state.BoardDrag.settle.hasTarget {
 		t.Fatal("expected settle glide to lock onto landed target rect")
 	}
-	if snapDir := os.Getenv("ARCMD_SNAPSHOT"); snapDir != "" {
+	if snapDir := os.Getenv("FREEFOLIO_SNAPSHOT"); snapDir != "" {
 		saveTestPNG(t, filepath.Join(snapDir, "board-drag-settle.png"), tt)
 	}
 
@@ -961,7 +961,7 @@ func TestTimelineBarHoverStaysStationaryAndPreservesLayout(t *testing.T) {
 		}
 	}
 
-	if dir := os.Getenv("ARCMD_SNAPSHOT"); dir != "" {
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
 		saveTestPNG := func(name string) {
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				t.Fatal(err)

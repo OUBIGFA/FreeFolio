@@ -23,7 +23,7 @@ func TestDispatchCLINativeHostAutoDetectAndPing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Simulate Chrome launching ArcMD.exe with chrome-extension://<id>/ as argv[1].
+	// Simulate Chrome launching FreeFolio.exe with chrome-extension://<id>/ as argv[1].
 	code, handled := dispatchCLI(
 		[]string{"chrome-extension://" + clipper.DefaultExtensionID + "/", "--parent-window=0"},
 		cfg, &stdin, &stdout, &stderr,

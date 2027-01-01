@@ -13,7 +13,7 @@ const LANG_CLASS_PATTERNS = [
   /(?:^|\s)brush:\s*([a-zA-Z0-9_+#.-]+)/,
 ];
 
-const ARCMD_HIGHLIGHT_MAP: Record<string, { name: string; hex: string }> = {
+const FREEFOLIO_HIGHLIGHT_MAP: Record<string, { name: string; hex: string }> = {
   green: { name: 'light-green', hex: '#CCF3C8' },
   'light-green': { name: 'light-green', hex: '#CCF3C8' },
   blue: { name: 'light-blue', hex: '#D8E4FF' },
@@ -29,9 +29,9 @@ const ARCMD_HIGHLIGHT_MAP: Record<string, { name: string; hex: string }> = {
  * Formats an inline highlight using FreeFolio's lossless `data-highlight` + inline
  * CSS fallback (matches `internal/editor/mdstyle.go`). Yellow uses semantic `<mark>`.
  */
-export function formatArcmdHighlight(text: string, color?: string): string {
+export function formatFreeFolioHighlight(text: string, color?: string): string {
   const key = (color || '').trim().toLowerCase();
-  const mapped = key ? ARCMD_HIGHLIGHT_MAP[key] : undefined;
+  const mapped = key ? FREEFOLIO_HIGHLIGHT_MAP[key] : undefined;
   if (!mapped) {
     return `<mark>${text}</mark>`;
   }
@@ -135,7 +135,7 @@ export function htmlToArcMarkdown(html: string, opts: MarkdownConvertOptions): s
         el.getAttribute('data-highlight') ||
         el.getAttribute('data-color') ||
         '';
-      return formatArcmdHighlight(trimmed, color);
+      return formatFreeFolioHighlight(trimmed, color);
     },
   });
 

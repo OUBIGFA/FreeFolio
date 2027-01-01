@@ -906,7 +906,10 @@ func (a *App) floatingDragCard(c *ui.Context, x, y, w, lift float32, intoFolder,
 		}
 	})
 	card.Children(func() {
-		if dir {
+		if sp := a.state.ActiveSpace(); dir && sp != nil && sp.FolderStyles[rel] != (space.FolderStyle{}) {
+			icon, ink := a.folderAppearance(t, sp, rel, iconFolder)
+			ui.Icon(c, icon).FontSize(folderSide).TextColor(ink).Shrink(0)
+		} else if dir {
 			look := a.look
 			if a.prefs.GrayFolderIcons {
 				look.Accent = neutralFolderHex

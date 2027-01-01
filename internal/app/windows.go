@@ -264,7 +264,8 @@ func (a *App) windowView(c *ui.Context, w *docWindow) {
 					a.formatCorner(c, d)
 					d.ed.Corner(c)
 				} else if d.loadErr == nil {
-					a.documentCorner(c, d)
+					width, _ := c.Size()
+					a.documentCorner(c, d, width)
 					d.ed.WordButton(c)
 				}
 				if viewerPinButton(c, "window-pin", w.pinned).Clicked() {

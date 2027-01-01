@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -571,129 +572,87 @@ func TestSidebarAcrossWindowSpaceBarAdaptiveWidthAndOverflow(t *testing.T) {
 	}
 }
 
-func TestSidebarAcrossWindowDropdownSpaceBar(t *testing.T) {
+func TestSidebarAcrossWindowDropdownFooter(t *testing.T) {
 	for _, edge := range []string{"top", "bottom"} {
-		t.Run(edge, func(t *testing.T) {
-			a, tt := newTestApp(t)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-			tt.SetSize(1400, 850)
-			a.prefs.SidebarEdge = edge
-			otherRoot := t.TempDir()
-			if err := os.WriteFile(filepath.Join(otherRoot, "OtherNote.md"), []byte("# Other\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			other := a.state.Add("Other", otherRoot)
-			settle(tt)
-
-			// Open the sidebar dropdown by hovering its button.
-			sideBtn, ok := tt.Find("侧边栏")
-			if !ok {
-				t.Fatal("sidebar dropdown trigger missing")
-			}
-			tt.Move(sideBtn.X+sideBtn.W/2, sideBtn.Y+sideBtn.H/2)
-			settle(tt)
-			dialog, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
-			if !ok || dialog.Bounds.W <= 0 || dialog.Bounds.H <= 0 {
-				t.Fatalf("sidebar dropdown dialog missing: %+v", dialog)
-			}
-			panelRect := dialog.Bounds
-			inPanel := func(r ui.Rect) bool {
-				return r.W > 0 && r.H > 0 &&
-					r.X >= panelRect.X-1 && r.X+r.W <= panelRect.X+panelRect.W+1 &&
-					r.Y >= panelRect.Y-1 && r.Y+r.H <= panelRect.Y+panelRect.H+1
-			}
-			findInPanel := func(name string) (ui.Rect, bool) {
-				for _, info := range tt.AccessAll() {
-					if info.Name == name && inPanel(info.Bounds) {
-						return info.Bounds, true
+		for _, width := range []float32{sidebarMin, 320, 440} {
+			t.Run(fmt.Sprintf("%s/%.0f", edge, width), func(t *testing.T) {
+				a, tt := newTestApp(t)
+				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+				tt.SetSize(1400, 850)
+				a.prefs.SidebarEdge, a.prefs.SidebarWidth = edge, width
+				a.prefs.NoteListHidden = true
+				for i := 2; i <= 12; i++ {
+					a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+				}
+				settle(tt)
+				trigger, ok := tt.Find("侧边栏")
+				if !ok {
+					t.Fatal("missing sidebar trigger")
+				}
+				tt.Move(trigger.X+trigger.W/2, trigger.Y+trigger.H/2)
+				settle(tt)
+				check := func() ui.Rect {
+					t.Helper()
+					dialog, ok := tt.AccessByRole(ui.RoleDialog, "侧边栏")
+					if !ok {
+						t.Fatal("missing sidebar panel")
 					}
+					p := dialog.Bounds
+					inside := map[string]ui.Rect{}
+					var word ui.Rect
+					for _, info := range tt.AccessAll() {
+						b := info.Bounds
+						if info.Offscreen || b.W <= 0 || b.H <= 0 || b.X < p.X || b.X+b.W > p.X+p.W || b.Y < p.Y || b.Y+b.H > p.Y+p.H {
+							continue
+						}
+						inside[info.Name] = b
+						if strings.HasSuffix(info.Name, " 字") {
+							word = b
+						}
+					}
+					for _, name := range []string{"切换到 Personal", "新建空间", "全部空间", "空间栏"} {
+						if b, ok := inside[name]; ok {
+							t.Fatalf("duplicate %s in dropdown: %v", name, b)
+						}
+					}
+					if _, ok := tt.Find("空间栏"); !ok {
+						t.Fatal("missing main space bar")
+					}
+					var prev ui.Rect
+					for i, name := range []string{"立即同步", "云端同步", "打开文件", "最近删除", "设置"} {
+						b, ok := inside[name]
+						if !ok || b.W != 28 || b.H != 28 || b.Y < p.Y+p.H-52 {
+							t.Fatalf("bad %s in %v: %v", name, p, b)
+						}
+						if i == 0 {
+							if word.W == 0 || word.Y != b.Y || word.X < p.X+8 || word.X > p.X+22 || word.X+word.W+3 > b.X {
+								t.Fatalf("word count %v beside %v in %v", word, b, p)
+							}
+						} else if b.X-prev.X != 32 || b.Y != prev.Y {
+							t.Fatalf("utilities not grouped: %v %v", prev, b)
+						}
+						prev = b
+					}
+					if right := p.X + p.W - prev.X - prev.W; right < 10 || right > 22 {
+						t.Fatalf("settings not aligned to right: %v in %v", prev, p)
+					}
+					return prev
 				}
-				return ui.Rect{}, false
-			}
-
-			// The dropdown carries a bottom space bar with space buttons and "+".
-			otherBtn, ok := findInPanel("切换到 Other")
-			if !ok {
-				t.Fatalf("dropdown space bar button missing inside panel %+v", panelRect)
-			}
-			addBtn, ok := findInPanel("新建空间")
-			if !ok {
-				t.Fatalf("dropdown add-space button missing inside panel %+v", panelRect)
-			}
-			settingsBtn, ok := findInPanel("设置")
-			if !ok {
-				t.Fatalf("unified dropdown sidebar settings footer missing inside panel %+v", panelRect)
-			}
-			if otherBtn.Y < panelRect.Y+panelRect.H-104 || addBtn.Y < panelRect.Y+panelRect.H-104 || settingsBtn.Y <= otherBtn.Y {
-				t.Fatalf("dropdown space bar should sit near panel foot above settings %+v: other=%+v add=%+v settings=%+v", panelRect, otherBtn, addBtn, settingsBtn)
-			}
-
-			// Clicking another space inside the dropdown switches space and keeps the dropdown open.
-			tt.ClickAt(otherBtn.X+otherBtn.W/2, otherBtn.Y+otherBtn.H/2)
-			settle(tt)
-			if a.state.ActiveSpace() != other {
-				t.Fatalf("dropdown space bar did not switch to Other: active=%v", a.state.ActiveSpace())
-			}
-			if a.barMenu != "sidebar" || !tt.HasText("OtherNote") {
-				t.Fatalf("dropdown should stay open showing the new space: menu=%q texts=%v", a.barMenu, tt.Texts())
-			}
-
-			// Opening a note from the newly switched space closes the dropdown as usual.
-			if err := tt.Click("OtherNote.md"); err != nil {
-				t.Fatal(err)
-			}
-			settle(tt)
-			if a.doc == nil || a.doc.rel != "OtherNote.md" || a.barMenu != "" {
-				t.Fatalf("opening note after dropdown space switch: doc=%v menu=%q", a.doc, a.barMenu)
-			}
-
-			// With 8 spaces on a 1400px window, the horizontal toolbar fits all spaces
-			// while the narrower dropdown space bar independently overflows and scrolls.
-			for i := 3; i <= 8; i++ {
-				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
-			}
-			settle(tt)
-			if err := tt.Click("侧边栏"); err != nil {
-				t.Fatal(err)
-			}
-			settle(tt)
-			dialog, ok = tt.AccessByRole(ui.RoleDialog, "侧边栏")
-			if !ok {
-				t.Fatal("pinned sidebar dropdown missing")
-			}
-			panelRect = dialog.Bounds
-			pickerRect, ok := findInPanel("全部空间")
-			if !ok {
-				t.Fatalf("dropdown space bar should show overflow picker for 8 spaces inside %+v", panelRect)
-			}
-			barRect, _ := tt.Find("侧边栏工具栏")
-			for _, info := range tt.AccessAll() {
-				if info.Name == "全部空间" && info.Bounds.Y >= barRect.Y-1 && info.Bounds.Y+info.Bounds.H <= barRect.Y+barRect.H+1 {
-					t.Fatalf("horizontal toolbar space bar should still fit 8 spaces without picker: %+v", info.Bounds)
+				before := check()
+				if err := tt.Click("固定悬浮侧边栏"); err != nil {
+					t.Fatal(err)
 				}
-			}
-
-			// Scrolling the dropdown space bar persists independently from the toolbar bar's fits reset.
-			a.barSpaceScroll.X = 48
-			settle(tt)
-			if a.barSpaceScroll.X == 0 {
-				t.Fatal("horizontal toolbar reset dropdown space bar scroll offset")
-			}
-
-			// Switching space via the dropdown's overflow picker keeps the dropdown open.
-			tt.ClickAt(pickerRect.X+pickerRect.W/2, pickerRect.Y+pickerRect.H/2)
-			settle(tt)
-			if err := tt.ChooseMenuItem("Space 8"); err != nil {
-				t.Fatal(err)
-			}
-			settle(tt)
-			if a.state.ActiveSpace() == nil || a.state.ActiveSpace().Name != "Space 8" {
-				t.Fatalf("overflow picker did not switch to Space 8: %v", a.state.ActiveSpace())
-			}
-			if a.barMenu != "sidebar" {
-				t.Fatalf("dropdown closed after switching via overflow picker: menu=%q", a.barMenu)
-			}
-		})
+				settle(tt)
+				if after := check(); after != before || !a.sidebarPinned() {
+					t.Fatalf("footer on pin: %v -> %v", before, after)
+				}
+				tt.ClickAt(before.X+14, before.Y+14)
+				settle(tt)
+				if !a.settingsOpen {
+					t.Fatal("settings unreachable")
+				}
+			})
+		}
 	}
 }
 
@@ -1357,6 +1316,7 @@ func TestSidebarAcrossWindowSnapshot(t *testing.T) {
 		{name: "top-narrow-8spaces", edge: "top", spaces: 8, w: 760, h: 620},
 		{name: "top-dropdown-3spaces", edge: "top", spaces: 3, w: 1400, h: 850, openDropdown: true},
 		{name: "bottom-dropdown-8spaces", edge: "bottom", spaces: 8, w: 1400, h: 850, openDropdown: true},
+		{name: "bottom-dropdown-dark", edge: "bottom", spaces: 12, w: 1400, h: 850, openDropdown: true, dark: true},
 		{name: "top-dropdown-collapsed-list", edge: "top", spaces: 4, w: 1400, h: 850, openDropdown: true, hideList: true},
 		{name: "top-file-area-full", edge: "top", spaces: 4, w: 1400, h: 850, pinnedFiles: []string{"Roadmap", "Specs"}},
 		{name: "top-file-area-full-dark", edge: "top", spaces: 4, w: 1400, h: 850, dark: true, pinnedFiles: []string{"Roadmap", "Specs"}},

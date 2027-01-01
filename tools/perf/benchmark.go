@@ -126,7 +126,7 @@ func benchmark(o benchmarkOptions) error {
 	if err != nil {
 		return err
 	}
-	metadata["arcmd_binary_sha256"] = hash
+	metadata["freefolio_binary_sha256"] = hash
 	if err := toolutil.WriteJSON(filepath.Join(o.Out, "metadata.json"), metadata); err != nil {
 		return err
 	}
@@ -246,14 +246,14 @@ func benchmarkMetadata(root string, o benchmarkOptions, binary string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	m := map[string]any{"arcmd_source_sha256": digest, "arcmd_source_files": hashes, "machine": runtime.GOARCH, "runs": o.Runs, "samples": o.Samples, "size": o.Size, "quiet_repository": o.QuietRepo, "arcmd_theme": "default light", "caveat": "CPU scene timing; native GPUI host versus MyGo test host; not a language benchmark"}
+	m := map[string]any{"freefolio_source_sha256": digest, "freefolio_source_files": hashes, "machine": runtime.GOARCH, "runs": o.Runs, "samples": o.Samples, "size": o.Size, "quiet_repository": o.QuietRepo, "freefolio_theme": "default light", "caveat": "CPU scene timing; native GPUI host versus MyGo test host; not a language benchmark"}
 	for _, item := range []struct {
 		key, dir, name string
 		args           []string
 	}{
 		{"cpu", root, "sysctl", []string{"-n", "machdep.cpu.brand_string"}},
 		{"platform", root, "sw_vers", []string{"-productVersion"}},
-		{"arcmd_commit", root, "git", []string{"rev-parse", "HEAD"}},
+		{"freefolio_commit", root, "git", []string{"rev-parse", "HEAD"}},
 		{"quiet_commit", o.QuietRepo, "git", []string{"rev-parse", "HEAD"}},
 		{"go", root, "go", []string{"version"}},
 		{"rust", root, "rustc", []string{"--version"}},

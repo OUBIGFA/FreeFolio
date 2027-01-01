@@ -1,6 +1,6 @@
 package editor
 
-// Behaviors adopted from upstream ArcMD v0.2.3-v0.2.5: keyboard keys, live
+// Behaviors adopted from upstream v0.2.3-v0.2.5: keyboard keys, live
 // inline HTML tags, literal copying and formula-aware table widths.
 
 import (
@@ -588,7 +588,7 @@ func TestPostMergePR28Remediation(t *testing.T) {
 			t.Fatalf("truncateMapRuns truncated at <kbd>$</kbd>: %+v", kept)
 		}
 		both := []document.Run{{Text: "Ctrl", Style: document.Style{Kbd: true, Annotation: "box"}}}
-		if pad := trailingPadAt(both, 4, 16); pad != 0.4*16 {
+		if pad := (&textLayout{pads: decoratedGaps(both, 16)}).trailingPad(4); pad != 0.4*16 {
 			t.Fatalf("overlapping box+kbd trailingPadAt got %v, want %v", pad, 0.4*16)
 		}
 	}

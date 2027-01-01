@@ -17,6 +17,7 @@ type writingHost interface {
 	preferences() *prefs.Prefs
 	savePrefs()
 	activateDocument(*document) bool
+	runWritingCommand(*document, string)
 	withDocument(*document, func())
 }
 
@@ -31,6 +32,7 @@ var writingActions = []struct{ id, label string }{
 	{"task", "任务"}, {"bullet", "无序列表"}, {"numbered", "有序列表"}, {"quote", "引用"}, {"toggle", "折叠块"}, {"rule", "分隔线"},
 	{"callout", "高亮块"}, {"mermaid", "流程图"}, {"bold", "粗体"}, {"italic", "斜体"}, {"underline", "下划线"}, {"strike", "删除线"},
 	{"inline-code", "行内代码"}, {"annotate", "手绘标注"}, {"plain-copy", "复制为纯文本"},
+	{"lock", "切换只读"}, {"comments", "行内批注"}, {"history", "版本历史"}, {"outline", "目录"}, {"zoom-in", "放大页面"}, {"zoom-out", "缩小页面"}, {"zoom-reset", "重置页面缩放"},
 }
 
 func writingActionLabel(id string) string {
@@ -65,6 +67,10 @@ func (w *writingPanel) move(index, delta int) {
 
 func (w *writingPanel) run(d *document, id string) {
 	if d == nil || d.ed == nil || d.loadErr != nil {
+		return
+	}
+	if writingDocumentAction(id) {
+		w.host.runWritingCommand(d, id)
 		return
 	}
 	w.host.withDocument(d, func() {
@@ -107,13 +113,18 @@ func (w *writingPanel) run(d *document, id string) {
 	})
 }
 
-func (w *writingPanel) toolbar(c *ui.Context, d *document) {
-	if d.ed.ReadOnly || d.source {
+func (w *writingPanel) toolbar(c *ui.Context, d *document, available float32) {
+	if d.source || d.ed == nil {
 		return
 	}
 	items := w.host.preferences().ToolbarItems
-	available, _ := c.Size()
-	count := min(len(items), max(0, int((available-850)/100)))
+	if d.ed.ReadOnly {
+		items = slices.DeleteFunc(slices.Clone(items), func(id string) bool { return !writingDocumentAction(id) && id != "plain-copy" })
+	}
+	// Keep the original window breakpoints, but cap shortcuts by the
+	// current pane so a wide window cannot overflow a narrow split.
+	window, _ := c.Size()
+	count := min(len(items), max(0, int(min(window-850, available-620)/100)))
 	for _, id := range items[:count] {
 		label := writingActionLabel(id)
 		btn := quietButton(c, "write-"+id, func(b ui.Element) ui.Element {
@@ -126,12 +137,18 @@ func (w *writingPanel) toolbar(c *ui.Context, d *document) {
 		}
 	}
 	if len(items) > count {
-		more := quietButton(c, "writing-more", func(b ui.Element) ui.Element {
-			return b.Height(28).Padding(0, 8).Gap(4).Label(i18n.T("写作工具")).Children(func() {
-				ui.Text(c, i18n.T("写作工具")).FontSize(12.5).SingleLine()
-				ui.Icon(c, iconChevronDown).FontSize(12)
+		var more ui.Element
+		label := i18n.T("写作工具")
+		if available < 850 {
+			more = iconButton(c, "writing-more", iconPencil, label, label, false).KeepFocus().Shrink(0)
+		} else {
+			more = quietButton(c, "writing-more", func(b ui.Element) ui.Element {
+				return b.Height(28).Padding(0, 8).Gap(4).KeepFocus().Label(label).Children(func() {
+					ui.Text(c, label).FontSize(12.5).SingleLine()
+					ui.Icon(c, iconChevronDown).FontSize(12)
+				})
 			})
-		})
+		}
 		chrome.Menu(c, more, func(m *ui.Menu) {
 			for _, id := range items[count:] {
 				if m.Item(writingActionLabel(id)).Chosen() {
@@ -140,6 +157,14 @@ func (w *writingPanel) toolbar(c *ui.Context, d *document) {
 			}
 		})
 	}
+}
+
+// Keep the writing menu reachable when the pane omits the document controls.
+func (w *writingPanel) compact(c *ui.Context, d *document) {
+	if !hasWordCount(d) || d.isDatabase() || d.isMDZ() || d.srcFile != nil || d.converted {
+		return
+	}
+	w.toolbar(c, d, 0)
 }
 
 func (w *writingPanel) view(c *ui.Context) {
@@ -190,4 +215,12 @@ func (w *writingPanel) view(c *ui.Context) {
 			})
 		})
 	})
+}
+
+func writingDocumentAction(id string) bool {
+	switch id {
+	case "lock", "comments", "history", "outline", "zoom-in", "zoom-out", "zoom-reset":
+		return true
+	}
+	return false
 }

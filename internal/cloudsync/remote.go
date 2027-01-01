@@ -24,7 +24,7 @@ var (
 	errRemoteNotModified = errors.New("remote content not modified")
 )
 
-// Conditional writes combine FreeType's transports with ArcMD's incremental
+// Conditional writes combine FreeType's transports with FreeFolio's incremental
 // synchronization semantics. An absent ETag never becomes an unsafe overwrite.
 func remoteRequest(s remoteStore, method, key string, data []byte, conditions map[string]string) (*http.Response, error) {
 	if !safeRelative(key) {

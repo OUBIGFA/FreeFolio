@@ -106,37 +106,38 @@ type document struct {
 	// sourceApplied is the Markdown source the editor last took in source
 	// mode; preview differing from it holds edits not yet applied, and
 	// sourceEdited is when the latest of them was typed.
-	sourceApplied       string
-	modeSwitchPending   bool
-	modeAt              time.Time
-	sourceInit          bool
-	sourceSynced        string
-	sourceObserved      string
-	sourceSavedText     string
-	sourceSavedKnown    bool
-	sourceBaselineStale bool
-	sourceVersion       uint64
-	sourceComposing     bool
-	sourceFocusPending  bool
-	sourceCaret         int
-	sourceSelStart      int
-	sourceSelEnd        int
-	sourceCaretMoved    bool
-	sourceLines         ui.TextLines
-	sourcePlain         string
-	sourcePlainVer      uint64
-	sourcePlainKnown    bool
-	sourceMoveOp        int
-	sourceTabOp         int
-	sourceFind          sourceFindState
-	sourceHighlight     *editor.SourceHighlightCache
-	sourceSplit         bool
-	sourceSplitFrac     float32
-	sourceSplitVFrac    float32
-	sourcePreviewEd     *editor.Editor
-	sourcePreviewText   string
-	sourcePreviewAt     time.Time
-	sourcePreviewDirty  bool
+	sourceApplied                                           string
+	modeSwitchPending                                       bool
+	modeAt                                                  time.Time
+	sourceInit                                              bool
+	sourceSynced                                            string
+	sourceObserved                                          string
+	sourceSavedText                                         string
+	sourceSavedKnown                                        bool
+	sourceBaselineStale                                     bool
+	sourceVersion                                           uint64
+	sourceComposing                                         bool
+	sourceFocused, sourceSelectionPending, diskCheckPending bool
+	sourceFocusPending                                      bool
+	sourceCaret                                             int
+	sourceSelStart                                          int
+	sourceSelEnd                                            int
+	sourceCaretMoved                                        bool
+	sourceLines                                             ui.TextLines
+	sourcePlain                                             string
+	sourcePlainVer                                          uint64
+	sourcePlainKnown                                        bool
+	sourceMoveOp                                            int
+	sourceTabOp                                             int
+	sourceFind                                              sourceFindState
+	sourceHighlight                                         *editor.SourceHighlightCache
+	sourceSplit                                             bool
+	sourceSplitFrac                                         float32
+	sourceSplitVFrac                                        float32
+	sourcePreviewEd                                         *editor.Editor
+	sourcePreviewText                                       string
+	sourcePreviewAt                                         time.Time
+	sourcePreviewDirty                                      bool
 	// sourceSync keeps the split preview scrolled to the place the source
 	// shows, and the source to the preview's when the preview scrolls.
 	sourceSync sourceScrollSync

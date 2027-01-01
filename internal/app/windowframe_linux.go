@@ -1,6 +1,6 @@
 package app
 
-// KDE Wayland client decorations, ported from ArcMD a51bce7. GTK is reached
+// KDE Wayland client decorations, ported from upstream a51bce7. GTK is reached
 // through purego at run time, so the build needs no cgo; other desktops and
 // sessions keep their system frame.
 

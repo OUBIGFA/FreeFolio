@@ -6,7 +6,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
 
-// Ported from ArcMD 12d2e01 and 14e92c1: inline menus must not hold the
+// Ported from upstream 12d2e01 and 14e92c1: inline menus must not hold the
 // arrow keys after a paste, with no matches, or under a modifier.
 func TestSlashMenuPasteAndEmptyResultsDoNotBlockArrows(t *testing.T) {
 	t.Run("paste-after-slash-dismisses-menu", func(t *testing.T) {

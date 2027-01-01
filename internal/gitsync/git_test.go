@@ -74,8 +74,11 @@ func TestCommitSelectionPreservesOtherStagedChanges(t *testing.T) {
 }
 
 func TestGitFailureNamesTheOperation(t *testing.T) {
+	dir := t.TempDir()
+	// A test directory inside the checkout must not inherit its HEAD.
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(dir))
 	g := &Git{Env: []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull}}
-	_, err := g.run(t.Context(), t.TempDir(), nil, nil, "-c", "core.quotepath=false", "rev-parse", "--verify", "HEAD")
+	_, err := g.run(t.Context(), dir, nil, nil, "-c", "core.quotepath=false", "rev-parse", "--verify", "HEAD")
 	if err == nil || !strings.HasPrefix(err.Error(), "Git rev-parse:") {
 		t.Fatalf("missing failing operation: %v", err)
 	}
@@ -256,5 +259,90 @@ func TestCommitTreatsFilenamesAsLiteralPathspecs(t *testing.T) {
 	}
 	if got := fixtureGit(t, root, "show", "--format=", "--name-only", "HEAD"); got != "[draft].md" {
 		t.Fatal(got)
+	}
+}
+
+func TestPullReplaysDraftOnlyInWorktree(t *testing.T) {
+	for _, mode := range []string{"clean", "overlap", "cancel", "changed", "automatic", "switched", "staged"} {
+		t.Run(mode, func(t *testing.T) {
+			root, remote, g, b := repository(t)
+			put(t, root, "note.md", "one\ntwo\nthree\nfour\n")
+			fixtureGit(t, root, "commit", "-am", "base")
+			fixtureGit(t, root, "push")
+			peer := filepath.Join(t.TempDir(), "peer")
+			fixtureGit(t, root, "clone", "-b", "main", remote, peer)
+			put(t, peer, "note.md", "remote\ntwo\nthree\nfour\n")
+			fixtureGit(t, peer, "commit", "-am", "remote")
+			fixtureGit(t, peer, "push")
+			draft := "local\ntwo\nthree\nfour\n"
+			if mode == "clean" || mode == "automatic" {
+				draft = "one\ntwo\nthree\nlocal\n"
+			}
+			put(t, root, "note.md", draft)
+			if mode == "staged" {
+				fixtureGit(t, root, "add", "note.md")
+			}
+			ctx := t.Context()
+			if mode == "automatic" {
+				if _, err := g.PullAutomatic(ctx, root, b); err == nil {
+					t.Fatal("automatic pull touched a draft")
+				}
+				return
+			}
+			p, err := g.Pull(ctx, root, b)
+			if mode == "staged" {
+				if err == nil || fixtureGit(t, root, "diff", "--cached", "--name-only") != "note.md" {
+					t.Fatal("staging lost")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "remote\ntwo\nthree\nlocal\n"
+			if mode != "clean" {
+				if p == nil || p.Remaining() != 1 {
+					t.Fatalf("missing review %+v", p)
+				}
+				if mode == "cancel" {
+					if err := g.CancelMerge(ctx, root); err != nil {
+						t.Fatal(err)
+					}
+					got, _ := os.ReadFile(filepath.Join(root, "note.md"))
+					if string(got) != draft {
+						t.Fatal(string(got))
+					}
+					return
+				}
+				v, err := g.ConflictVersions(ctx, root, "note.md")
+				if err != nil || len(v.Blocks) != 1 {
+					t.Fatalf("%v %+v", err, v)
+				}
+				want = "reviewed\ntwo\nthree\nfour\n"
+				if err := g.ResolveReviewed(ctx, root, "note.md", "edit", want, v.IDs); err != nil {
+					t.Fatal(err)
+				}
+				if mode == "changed" {
+					put(t, root, "note.md", "newer\n")
+				}
+				if mode == "switched" {
+					fixtureGit(t, root, "switch", "-c", "elsewhere")
+				}
+				err = g.FinishMerge(ctx, root, b)
+				if mode == "changed" || mode == "switched" {
+					if err == nil {
+						t.Fatal("applied a stale review")
+					}
+					return
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			data, err := os.ReadFile(filepath.Join(root, "note.md"))
+			if err != nil || string(data) != want || fixtureGit(t, root, "show", "HEAD:note.md") != "remote\ntwo\nthree\nfour" || fixtureGit(t, root, "diff", "--cached", "--name-only") != "" {
+				t.Fatalf("draft lost or committed %q %v", data, err)
+			}
+		})
 	}
 }

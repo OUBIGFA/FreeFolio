@@ -57,7 +57,7 @@ func IsText(name string) bool {
 	return strings.EqualFold(path.Ext(name), ".arcmd") || IsMarkdown(name) || IsDatabase(name) || IsWhiteboard(name)
 }
 
-// IsPDF reports whether name is a PDF document (ArcMD fcb7cd3).
+// IsPDF reports whether name is a PDF document (upstream fcb7cd3).
 func IsPDF(name string) bool {
 	base := path.Base(filepath.ToSlash(name))
 	return len(base) > len(".pdf") && strings.EqualFold(path.Ext(base), ".pdf")

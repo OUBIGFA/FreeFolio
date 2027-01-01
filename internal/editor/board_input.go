@@ -355,7 +355,7 @@ func (b *Board) key(ev ui.InputEvent, o BoardOptions) bool {
 }
 
 // penSelection drops the selection while the pen is the tool, so strokes are
-// drawn without a selection box around what was picked before (ArcMD 2fb223e).
+// drawn without a selection box around what was picked before (upstream 2fb223e).
 func (b *Board) penSelection() {
 	if b.Tool == ToolFreedraw && len(b.Selected) > 0 {
 		b.Selected = map[string]bool{}

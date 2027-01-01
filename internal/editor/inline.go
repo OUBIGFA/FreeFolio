@@ -64,6 +64,7 @@ func (o *inlineObject) imageBounds(x, y float32) ui.Rect {
 }
 
 type textLayout struct {
+	pads []textGap
 	*ui.TextLayout
 	objects    []inlineObject
 	slashes    []escapeStop

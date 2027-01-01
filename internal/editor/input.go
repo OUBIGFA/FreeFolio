@@ -946,7 +946,7 @@ func exitCapsuleMarks(cur, nextAfter document.Style) (document.Style, bool) {
 // a wrapped block first, then to the nearest row above or below by the
 // spatial index, so headings, code, callouts, table columns and pictures
 // are stepped through in order. Pictures, hidden diagrams and whiteboards
-// take the caret at their start. Ported from ArcMD 14e92c1.
+// take the caret at their start. Ported from upstream 14e92c1.
 func (e *Editor) moveVertical(position, dir int, page bool) (int, bool) {
 	r, _, ok := e.BoundsForRange(ui.TextInputRange{Start: position, End: position})
 	if !ok {

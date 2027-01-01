@@ -219,6 +219,35 @@ func TestMovedAcross(t *testing.T) {
 	}
 }
 
+func TestFolderStyleFollowsFolderAndSurvivesRestart(t *testing.T) {
+	store := NewStore(filepath.Join(t.TempDir(), "spaces.json"))
+	st := &State{}
+	src, dst := st.Add("Work", t.TempDir()), st.Add("Archive", t.TempDir())
+	style := FolderStyle{Symbol: "book", Color: "green"}
+	src.SetFolderStyle("Notes", FolderStyle{Color: "blue"})
+	src.SetFolderStyle("Notes/Books", style)
+	src.SetFolderStyle("Notes2", style)
+	src.Renamed("Notes", "Reading")
+	st.MovedAcross(src.ID, "Reading", dst.ID, "Past/Reading")
+	if err := store.Save(st); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, dst = st.Get(src.ID), st.Get(dst.ID)
+	if len(src.FolderStyles) != 1 || src.FolderStyles["Notes2"] != style ||
+		dst.FolderStyles["Past/Reading"].Color != "blue" || dst.FolderStyles["Past/Reading/Books"] != style {
+		t.Fatal(src.FolderStyles, dst.FolderStyles)
+	}
+	src.SetFolderStyle("Notes2", FolderStyle{})
+	dst.Forget("Past")
+	if len(src.FolderStyles)+len(dst.FolderStyles) != 0 {
+		t.Fatal("reset or removal left stale styles")
+	}
+}
+
 func TestSpaceSortIsOneChoice(t *testing.T) {
 	s := &Space{}
 	s.SetSort("modified")

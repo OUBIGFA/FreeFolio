@@ -7,7 +7,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/database"
 )
 
-// Board drag-and-drop physics matching ArcMD's sidebar treedrag.go:
+// Board drag-and-drop physics matching FreeFolio's sidebar treedrag.go:
 // dragging lifts the real card onto a crisp floating overlay while the source
 // collapses to zero footprint (eliminating MyGo's duplicate translucent ghost)
 // and a dashed slot glides live across columns/rows so neighboring cards part

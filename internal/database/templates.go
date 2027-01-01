@@ -3,12 +3,9 @@ package database
 import (
 	"errors"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/OUBIGFA/FreeFolio/internal/vault"
 )
 
 var zhWeekdays = []string{"星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"}
@@ -156,8 +153,6 @@ func (s *Store) CreateRecordFromTemplate(templateID, titleOverride string, extra
 	for k, v := range s.propMap {
 		propMap[k] = v.Clone()
 	}
-	inline := s.isInlineLocked()
-	spaceRoot := s.spaceRoot
 	s.mu.RUnlock()
 
 	rawTitle := strings.TrimSpace(titleOverride)
@@ -206,39 +201,5 @@ func (s *Store) CreateRecordFromTemplate(templateID, titleOverride string, extra
 	}
 
 	body := ExpandTemplatePlaceholders(tmpl.Body, now, title)
-	rec, err := s.CreateRecord(title, props, body)
-	if err != nil {
-		return nil, err
-	}
-
-	icon := strings.TrimSpace(tmpl.Icon)
-	if icon != "" {
-		s.mu.Lock()
-		if cur := s.byID[rec.ID]; cur != nil {
-			cur.Icon = icon
-		}
-		s.mu.Unlock()
-
-		if !inline && rec.Path != "" && spaceRoot != "" {
-			changed, werr := vault.Rewrite(spaceRoot, rec.Path, func(text string) (string, error) {
-				return ApplyFrontmatter(text, func(fm *FrontmatterDoc) {
-					fm.Set("icon", FMValue{Kind: FMScalar, Scalar: icon})
-				}), nil
-			})
-			if changed && werr == nil {
-				if full, ferr := vault.Resolve(spaceRoot, rec.Path); ferr == nil {
-					if fi, serr := os.Stat(full); serr == nil {
-						s.mu.Lock()
-						if cur := s.byID[rec.ID]; cur != nil {
-							cur.FileSize = fi.Size()
-							cur.ModTime = fi.ModTime()
-						}
-						delete(s.fileCache, rec.Path)
-						s.mu.Unlock()
-					}
-				}
-			}
-		}
-	}
-	return rec, nil
+	return s.createRecord(title, props, body, strings.TrimSpace(tmpl.Icon))
 }

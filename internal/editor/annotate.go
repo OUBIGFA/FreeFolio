@@ -1,12 +1,13 @@
 package editor
 
 import (
+	"github.com/clipperhouse/uax29/v2/graphemes"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
@@ -190,142 +191,102 @@ func kbdRuns(runs []document.Run) []kbdSpan {
 	return out
 }
 
-func boundaryPadEm(aRuns []annotationRun, kRuns []kbdSpan, total, at int) float32 {
-	if at <= 0 || at > total {
-		return 0
-	}
-	var endPad, startPad float32
-	for _, run := range aRuns {
-		look, ok := lookOf(run.variant)
-		if !ok || look.pad <= 0 {
-			continue
-		}
-		if run.end == at && look.pad > endPad {
-			endPad = look.pad
-		}
-		if at < total && run.start == at && look.pad > startPad {
-			startPad = look.pad
-		}
-	}
-	for _, kr := range kRuns {
-		if kr.end == at && kbdPad > endPad {
-			endPad = kbdPad
-		}
-		if at < total && kr.start == at && kbdPad > startPad {
-			startPad = kbdPad
-		}
-	}
-	return endPad + startPad
-}
-
+// At a shared boundary, overlapping marks use the larger pad on
+// each side. Build the index just once for layout and paint.
 func decoratedGaps(runs []document.Run, size float32) []textGap {
-	hasDecor := false
-	total := 0
-	for i := range runs {
-		total += document.Len(runs[i].Text)
-		if runs[i].Style.Kbd {
-			hasDecor = true
-		} else if v := runs[i].Style.Annotation; v != "" {
-			if look, ok := lookOf(v); ok && look.pad > 0 {
-				hasDecor = true
-			}
-		}
-	}
-	if !hasDecor || total == 0 {
-		return nil
-	}
-	aRuns := annotationRuns(runs)
-	kRuns := kbdRuns(runs)
-	seen := make(map[int]struct{}, len(aRuns)*2+len(kRuns)*2)
-	var offsets []int
-	addOff := func(off int) {
-		if off <= 0 || off > total {
+	type sides struct{ left, right float32 }
+	var ends map[int]sides
+	mark := func(a, z int, p float32) {
+		if p <= 0 || z <= a {
 			return
 		}
-		if _, dup := seen[off]; !dup {
-			seen[off] = struct{}{}
-			offsets = append(offsets, off)
+		if ends == nil {
+			ends = make(map[int]sides)
+		}
+		if a > 0 {
+			v := ends[a]
+			v.right = max(v.right, p)
+			ends[a] = v
+		}
+		v := ends[z]
+		v.left = max(v.left, p)
+		ends[z] = v
+	}
+	if !slices.ContainsFunc(runs, func(r document.Run) bool { return r.Style.Kbd || r.Style.Annotation != "" }) {
+		return nil
+	}
+	for _, r := range annotationRuns(runs) {
+		if look, ok := lookOf(r.variant); ok {
+			mark(r.start, r.end, look.pad)
 		}
 	}
-	for _, r := range aRuns {
-		if look, ok := lookOf(r.variant); ok && look.pad > 0 {
-			addOff(r.start)
-			addOff(r.end)
-		}
+	for _, k := range kbdRuns(runs) {
+		mark(k.start, k.end, kbdPad)
 	}
-	for _, kr := range kRuns {
-		addOff(kr.start)
-		addOff(kr.end)
+	gaps := make([]textGap, 0, len(ends))
+	for at, v := range ends {
+		gaps = append(gaps, textGap{at, (v.left + v.right) * size})
 	}
-	// Insertion sort keeps offsets strictly ascending without extra imports.
-	for i := 1; i < len(offsets); i++ {
-		v := offsets[i]
-		j := i - 1
-		for j >= 0 && offsets[j] > v {
-			offsets[j+1] = offsets[j]
-			j--
-		}
-		offsets[j+1] = v
-	}
-	gaps := make([]textGap, 0, len(offsets))
-	for _, off := range offsets {
-		if em := boundaryPadEm(aRuns, kRuns, total, off); em > 0 {
-			gaps = append(gaps, textGap{at: off, pad: em * size})
-		}
-	}
+	slices.SortFunc(gaps, func(a, b textGap) int { return a.at - b.at })
 	return gaps
 }
 
-// trailingPadAt returns the exact letter-spacing gap added to the character
-// ending at end so SelectionRects for annotations and keycaps trim back to the
-// glyph edge even when marks touch or overlap.
-func trailingPadAt(runs []document.Run, end int, size float32) float32 {
-	if end <= 0 || size <= 0 {
+func (l *textLayout) trailingPad(end int) float32 {
+	if l == nil {
 		return 0
 	}
-	var sb strings.Builder
-	for _, r := range runs {
-		sb.WriteString(r.Text)
-	}
-	text := sb.String()
-	total := document.Len(text)
-	if end > total {
+	i, ok := slices.BinarySearchFunc(l.pads, end, func(g textGap, n int) int { return g.at - n })
+	if !ok {
 		return 0
 	}
-	byteAt := ui.UTF16ByteOffset(text, end)
-	ch, n := utf8.DecodeLastRuneInString(text[:byteAt])
-	if n == 0 || ch == '\n' || ch == '\u2028' {
-		return 0
-	}
-	return boundaryPadEm(annotationRuns(runs), kbdRuns(runs), total, end) * size
+	return l.pads[i].pad
 }
 
+// Scan graphemes and sorted boundaries together. The unit in a gap is
+// UTF-16, whereas the slices in each styled span use byte offsets.
 func applySpanGaps(spans []ui.Span, runs []document.Run, gaps []textGap) []ui.Span {
 	if len(gaps) == 0 {
 		return spans
 	}
-	var sb strings.Builder
-	for _, r := range runs {
-		sb.WriteString(r.Text)
-	}
-	text := sb.String()
-	total := document.Len(text)
-	// From the end, so earlier offsets hold.
-	for i := len(gaps) - 1; i >= 0; i-- {
-		g := gaps[i]
-		at := ui.UTF16ByteOffset(text, g.at)
-		r, n := utf8.DecodeLastRuneInString(text[:at])
-		if n == 0 || r == '\n' || r == '\u2028' {
-			continue
+	out := make([]ui.Span, 0, len(spans)+len(gaps))
+	at, i := 0, 0
+	for _, s := range spans {
+		start := 0
+		for it := graphemes.FromString(s.Text); it.Next(); {
+			at += document.Len(it.Value())
+			for i < len(gaps) && gaps[i].at < at {
+				gaps[i].pad = 0
+				i++
+			}
+			if i == len(gaps) {
+				break
+			}
+			if gaps[i].at != at {
+				continue
+			}
+			if it.Value() == "\n" || it.Value() == "\u2028" {
+				gaps[i].pad = 0
+				i++
+				continue
+			}
+			if start < it.Start() {
+				part := s
+				part.Text = s.Text[start:it.Start()]
+				out = append(out, part)
+			}
+			last := s
+			last.Text = it.Value()
+			last.LetterSpacing += gaps[i].pad
+			out = append(out, last)
+			start = it.End()
+			i++
 		}
-		from := g.at - document.Len(string(r))
-		mid := sliceSpans(spans, from, g.at)
-		for k := range mid {
-			mid[k].LetterSpacing += g.pad
+		if start < len(s.Text) {
+			s.Text = s.Text[start:]
+			out = append(out, s)
 		}
-		spans = append(append(sliceSpans(spans, 0, from), mid...), sliceSpans(spans, g.at, total)...)
 	}
-	return spans
+	return out
 }
 
 // annotationRun is a stretch of a row under one mark.
@@ -360,7 +321,7 @@ func annotationLineRects(r row, run annotationRun, look annotationLook, size flo
 	if k := len(rects) - 1; k >= 0 {
 		// The last character's spacing is the gap after the text, not
 		// the text: the box pads both sides itself.
-		rects[k].W -= trailingPadAt(r.leaf.Block.Runs, run.end, size)
+		rects[k].W -= r.layout.trailingPad(run.end)
 	}
 	return rects
 }

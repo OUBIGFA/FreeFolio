@@ -2,7 +2,8 @@ package editor
 
 // Inline completion beyond [[links]]: ":name" offers emoji by name, as
 // GitHub's :shortcodes:, and "@" offers today's, tomorrow's and
-// yesterday's dates and documents to link to. A list opens under the
+// yesterday's dates and documents to link to. Code fences offer the
+// code card's languages as the name is typed. A list opens under the
 // caret; the arrows step, Enter and Tab pick, Escape closes. Typing the
 // closing colon of a shortcode that names one emoji puts the emoji in at
 // once.
@@ -30,8 +31,8 @@ type completeItem struct {
 	icon, label, hint, insert string
 }
 
-// completion is the open list: trigger is ':' or '@', start the offset of
-// the trigger, typed what follows it up to the caret, and dismissed the
+// completion is the open list: start is the offset of ':' or '@', or the
+// first character after a code fence. typed is the query, and dismissed the
 // start Escape closed it at.
 type completion struct {
 	open      bool
@@ -76,6 +77,20 @@ func triggerBefore(before string) (trigger rune, at int, typed string, ok bool) 
 	return 0, 0, "", false
 }
 
+// fenceLanguageStart recognizes a paragraph consisting of a fence and
+// a nonempty language prefix. The leading spaces and ticks are all ASCII.
+func fenceLanguageStart(leaf document.Leaf, text string) int {
+	if leaf.Block.Kind != "paragraph" || len(leaf.Block.MarkdownEscapes) != 0 {
+		return -1
+	}
+	rest := strings.TrimLeft(text, " ")
+	lead := len(text) - len(rest)
+	if lead > 3 || !strings.HasPrefix(rest, "```") || len(rest) == 3 || strings.ContainsAny(rest[3:], " \t\r\n\u2028") {
+		return -1
+	}
+	return lead + 3
+}
+
 // watchComplete opens, fills or closes the list for what is typed before
 // a collapsed caret.
 func (e *Editor) watchComplete(now time.Time, emoji func(string) []EmojiItem, docs func(string) []WikiItem) {
@@ -105,6 +120,14 @@ func (e *Editor) watchComplete(now time.Time, emoji func(string) []EmojiItem, do
 		}
 	}
 	trigger, at, typed, ok := triggerBefore(before)
+	if !ok && e.Caret == leaf.End {
+		if i := fenceLanguageStart(leaf, text); i >= 0 {
+			trigger, at, typed, ok = '`', i, text[i:], true
+		}
+	}
+	if m.trigger != trigger && (m.trigger == '`' || trigger == '`') {
+		m.dismissed = -1
+	}
 	if !ok {
 		return
 	}
@@ -115,6 +138,16 @@ func (e *Editor) watchComplete(now time.Time, emoji func(string) []EmojiItem, do
 	if trigger != m.trigger || typed != m.typed || start != m.start || m.items == nil {
 		m.items = nil
 		switch trigger {
+		case '`':
+			matches := codeLanguages
+			query := strings.ToLower(typed)
+			m.items = make([]completeItem, 0, len(matches))
+			for _, l := range matches {
+				if l.name == "" || !(strings.HasPrefix(l.name, query) || strings.HasPrefix(strings.ToLower(l.label), query) || strings.HasPrefix(map[string]string{"javascript": "js", "typescript": "ts", "python": "py", "markdown": "md", "bash": "sh", "yaml": "yml"}[l.name], query)) {
+					continue
+				}
+				m.items = append(m.items, completeItem{label: i18n.T(l.label), insert: l.name})
+			}
 		case ':':
 			if emoji != nil && len(typed) >= 2 {
 				for _, it := range emoji(typed) {
@@ -169,11 +202,34 @@ func mentionDates(now time.Time, typed string) []completeItem {
 }
 
 // pick puts the item in place of the trigger and what was typed after it.
-func (e *Editor) pick(it completeItem) {
+func (e *Editor) pick(it completeItem, tab bool) bool {
 	m := &e.complete
-	e.ReplaceText(&ui.TextInputRange{Start: m.start, End: e.Caret}, it.insert)
+	if m.trigger == '`' {
+		// Recheck the range in case input advanced before the next frame.
+		leaf := e.Engine.LeafAt(e.Caret)
+		text := leaf.Block.Text()
+		i := fenceLanguageStart(leaf, text)
+		if e.ReadOnly || e.mark != nil || e.Anchor != e.Caret || e.Caret != leaf.End || i < 0 || leaf.Start+i != m.start || text[i:] != m.typed {
+			m.open = false
+			return false
+		}
+		// One undo restores the user's prefix, including after a click.
+		e.Engine.Edit(func() {
+			if it.insert != m.typed {
+				e.Engine.ReplaceLiteral(m.start, e.Caret, it.insert)
+			}
+			if !tab {
+				e.Engine.Enter(false)
+			}
+		})
+		e.sync()
+		e.reveal, e.vertical = true, false
+	} else {
+		e.ReplaceText(&ui.TextInputRange{Start: m.start, End: e.Caret}, it.insert)
+	}
 	m.open, m.items, m.typed = false, nil, ""
 	m.dismissed = m.start
+	return true
 }
 
 // completeKeys moves through the list.
@@ -201,7 +257,7 @@ func (e *Editor) completeKeys(ev ui.InputEvent) bool {
 		if len(m.items) == 0 {
 			return false
 		}
-		e.pick(m.items[m.index])
+		return e.pick(m.items[m.index], ev.Key == ui.KeyTab)
 	default:
 		return false
 	}
@@ -218,10 +274,20 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 	bounds := e.surfaceBounds(surface)
 	caret, _, _ := e.BoundsForRange(e.Selection().Range)
 	windowW, windowH := c.Size()
-	const width, rowH = 280, 34
-	height := float32(min(len(m.items), 8))*rowH + 40
+	width, rowH, headerH := float32(280), float32(34), float32(34)
+	fence := m.trigger == '`'
+	if fence {
+		width, rowH, headerH = 196, 30, 0
+	}
+	height := float32(min(len(m.items), 8))*(rowH+2) + 10 + headerH
 	anchor := ui.Rect{X: bounds.X + caret.X, Y: bounds.Y + caret.Y, W: caret.W, H: caret.H}
+	if fence {
+		// Keep the typed prefix visible even in a short window.
+		room := max(anchor.Y, windowH-anchor.Y-anchor.H) - 12
+		height = min(height, max(rowH+10, room))
+	}
 	x, y, maxH := placeMenu(anchor, width, height, 4, windowW, windowH)
+	listH := max(rowH, min(height, maxH)-headerH)
 	title := i18n.T("表情")
 	if m.trigger == '@' {
 		title = i18n.T("提及日期或文档")
@@ -229,8 +295,10 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 	ui.Overlay(c, func() {
 		menu := ui.Column(c.Key("complete-menu")).Absolute().Left(x).Top(y).Width(width).Padding(4)
 		menuPanel(c, menu).Children(func() {
-			ui.Text(c, title).FontSize(12).TextColor(e.page.Caption).Padding(12, 20, 4, 20).AlignSelf(ui.Start)
-			ui.Scroll(c.Key("complete-scroll")).MaxHeight(min(8*rowH+10, max(rowH, maxH-30))).TrackScroll(&m.scroll).Children(func() {
+			if !fence {
+				ui.Text(c, title).FontSize(12).TextColor(e.page.Caption).Padding(12, 20, 4, 20).AlignSelf(ui.Start)
+			}
+			ui.Scroll(c.Key("complete-scroll")).MaxHeight(listH).TrackScroll(&m.scroll).Children(func() {
 				topAnchor := ui.Box(c.Key("complete-top")).Height(0)
 				var selectedEl ui.Element
 				var hasSelected bool
@@ -245,7 +313,7 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 						row.Children(func() {
 							if it.icon != "" {
 								ui.Text(c, it.icon).FontSize(16).Width(20).NoWrap()
-							} else {
+							} else if !fence {
 								ui.Box(c).Width(20).Center().Children(func() { ui.Icon(c, iconLink).FontSize(15).TextColor(e.page.Caption) })
 							}
 							ui.Text(c, it.label).FontSize(14).TextColor(t.Text).SingleLine().Grow(1).MinWidth(0)
@@ -257,7 +325,7 @@ func (e *Editor) completeMenu(c *ui.Context, surface ui.Element) {
 							selectedEl, hasSelected = row, true
 						}
 						if row.Clicked() {
-							e.pick(it)
+							e.pick(it, false)
 							e.RequestFocus = true
 						}
 					}

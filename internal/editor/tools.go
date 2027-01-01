@@ -29,7 +29,7 @@ func (e *Editor) insertItemAfter(prepare func(), item insertion) {
 		}
 		switch item.kind {
 		case "table":
-			e.Engine.Insert(document.Table(3, 3))
+			e.Engine.Insert(e.Engine.NewTable(3, 3))
 		case "columns":
 			e.Engine.Insert(document.Columns())
 		case "rule":
@@ -44,6 +44,12 @@ func (e *Editor) insertItemAfter(prepare func(), item insertion) {
 			e.InsertMermaidFlowchart()
 		case "mermaid-seq":
 			e.InsertMermaidSequence()
+		case "mermaid-radar":
+			e.InsertMermaidRadar()
+		case "mermaid-kanban":
+			e.InsertMermaidKanban()
+		case "mermaid-packet":
+			e.InsertMermaidPacket()
 		case "mermaid-state":
 			e.InsertMermaidState()
 		case "toggle":
@@ -185,6 +191,9 @@ func (e *Editor) FormattingMenu(m *ui.Menu) {
 		menuAction(sub, i18n.T("行内公式"), e.InsertInlineMath)
 		menuAction(sub, i18n.T("流程图"), e.InsertMermaidFlowchart)
 		menuAction(sub, i18n.T("时序图"), e.InsertMermaidSequence)
+		menuAction(sub, i18n.T("雷达图"), e.InsertMermaidRadar)
+		menuAction(sub, i18n.T("看板图"), e.InsertMermaidKanban)
+		menuAction(sub, i18n.T("数据包位图"), e.InsertMermaidPacket)
 		menuAction(sub, i18n.T("状态图"), e.InsertMermaidState)
 		menuAction(sub, i18n.T("脚注"), func() { e.InsertFootnote(); e.RequestFocus, e.reveal = true, true })
 		menuAction(sub, i18n.T("笔记属性"), e.AddProperty)

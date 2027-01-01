@@ -629,7 +629,7 @@ func TestSourceModeSplitPreviewLiveSyncAndSwap(t *testing.T) {
 }
 
 func TestSourceModeSplitSnapshot(t *testing.T) {
-	dir := snapshotDir(t, "set ARCMD_SNAPSHOT to render source split snapshots")
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render source split snapshots")
 	sample := strings.Join([]string{
 		"---",
 		"title: 源码分栏对照",

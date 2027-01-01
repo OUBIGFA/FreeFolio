@@ -1644,7 +1644,7 @@ type databaseEmbedHeader struct {
 	View   string `json:"view"`
 }
 
-// parseDatabaseRawBlock parses both ArcMD's production <!-- arcmd-db:view ... -->
+// parseDatabaseRawBlock parses both FreeFolio's production <!-- arcmd-db:view ... -->
 // and <!-- arcmd-database ... --> amphibious Markdown pipe-table snapshots.
 func parseDatabaseRawBlock(raw string) (title string, rows [][][]document.Run, ok bool) {
 	norm := strings.TrimSpace(strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\r", "\n"))

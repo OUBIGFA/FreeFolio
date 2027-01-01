@@ -68,7 +68,7 @@ func TestBuildAndOpenRoundTrip(t *testing.T) {
 			Cover:    "assets/Cover.png",
 			Producer: &ProducerInfo{
 				Application: &ToolInfo{
-					Name:    "ArcMD",
+					Name:    "FreeFolio",
 					Version: "0.4.0",
 					URL:     "https://github.com/OUBIGFA/FreeFolio",
 				},

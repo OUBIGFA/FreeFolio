@@ -52,7 +52,7 @@ func ImportMarkdown(source string) *document.Document {
 // indexing without allocating unique block IDs, source chunks, or keeping ImportSource.
 func ExtractMarkdownText(source string) (text, icon string) {
 	doc := parseMarkdownSourceMode(source, true).doc
-	if strings.Contains(source, "excalidraw") || strings.Contains(source, "whiteboard") || strings.Contains(source, "![[") {
+	if strings.Contains(source, "excalidraw") || strings.Contains(source, "whiteboard") || strings.Contains(source, "![[") || strings.Contains(source, `\#`) {
 		return SemanticDocumentText(doc), doc.Icon
 	}
 	return doc.PlainText(), doc.Icon
@@ -162,7 +162,7 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 					}
 				}
 				b.Runs, b.Comments = importResolvedBlockInlines(parsed, index, in, document.Style{}, "\u2028")
-				if !forSearch && strings.Contains(text[node.Start:node.End], "\\") {
+				if strings.Contains(text[node.Start:node.End], "\\") {
 					b.MarkdownEscapes = importEscapeOffsets(blockInlineSource(parsed, index), b.Text())
 				}
 				// A paragraph of tags alone, as an anchor <a id="x"></a>, says
@@ -352,6 +352,9 @@ func parseMarkdownSourceMode(source string, forSearch bool) parsedMarkdown {
 							Kind:     "cell",
 							Runs:     runs,
 							Comments: comments,
+						}
+						if strings.Contains(text[node.Start:node.End], "\\") {
+							td.MarkdownEscapes = importEscapeOffsets(blockInlineSource(parsed, cell), td.Text())
 						}
 						if col < len(node.Align) {
 							switch node.Align[col] {
@@ -1476,7 +1479,7 @@ func blockInlineSource(parsed *parser.Document, index int) string {
 }
 
 // importBlockInlines imports a block's inline AST and reconciles single-dollar
-// math with ArcMD's inlineTokens rules so digit-starting formulas (such as
+// math with FreeFolio's inlineTokens rules so digit-starting formulas (such as
 // $1$, $0$, $1 \le i \le n$) do not fail or mis-pair with following formulas.
 func importBlockInlines(parsed *parser.Document, index int, base document.Style, hardBreak string) ([]document.Run, []document.InlineComment) {
 	return importResolvedBlockInlines(parsed, index, parsed.Inlines(index), base, hardBreak)
@@ -1740,7 +1743,7 @@ func scanMarkdownInlineDollar(s string, open int) (int, bool) {
 }
 
 func rewriteInlineDollarMath(raw string) (rewritten, tag string, formulas []string) {
-	tag = "ARCMDMATH"
+	tag = "FREEFOLIOMATH"
 	for strings.Contains(raw, tag) {
 		tag += "X"
 	}
@@ -2323,7 +2326,7 @@ func renderSingleMarkdownItem(blocks []*document.Block, i int, numberedSeq, list
 	padCols, num := advanceListState(b, numberedSeq, listCols)
 	pad := strings.Repeat(" ", padCols)
 
-	inline := exportRunsWithComments(b.Runs, b.Comments, b.Kind != "heading")
+	inline := exportRunsWithComments(b.Runs, b.Comments, b.MarkdownEscapes, b.Kind != "heading")
 	if b.Kind == "heading" {
 		inline = escapeHeadingClose(inline)
 	} else {
@@ -2575,7 +2578,7 @@ func exportPipeTable(b *document.Block) string {
 	for i, row := range b.Children {
 		var cells []string
 		for _, cell := range row.Children {
-			cells = append(cells, strings.ReplaceAll(strings.ReplaceAll(exportRunsWithComments(cell.Runs, cell.Comments, false), "|", "\\|"), "\n", "<br>"))
+			cells = append(cells, strings.ReplaceAll(strings.ReplaceAll(exportRunsWithComments(cell.Runs, cell.Comments, cell.MarkdownEscapes, false), "|", "\\|"), "\n", "<br>"))
 		}
 		rows = append(rows, "| "+strings.Join(cells, " | ")+" |")
 		if i == 0 {
@@ -2693,7 +2696,7 @@ func exportRichHTMLTable(b *document.Block) string {
 
 func exportRuns(runs []document.Run) string {
 	runs = document.Compact(runs)
-	return renderMarkdownRunSlice(runs, 0, 0)
+	return renderMarkdownRuns(runs, 0, 0, false, nil)
 }
 
 func sortedInlineComments(comments []document.InlineComment, totalLen int) []document.InlineComment {
@@ -2727,20 +2730,28 @@ func atMarkdownLineStart(s string, guardFirstLine bool) bool {
 	return true
 }
 
-func exportRunsWithComments(runs []document.Run, comments []document.InlineComment, guardFirstLine bool) string {
+func exportRunsWithComments(runs []document.Run, comments []document.InlineComment, escapes []int, guardFirstLine bool) string {
 	runs = document.Compact(runs)
 	if len(comments) == 0 {
-		return renderMarkdownRunSlice(runs, 0, 0)
+		return renderMarkdownRuns(runs, 0, 0, false, escapes)
 	}
 	totalLen := runsU16Len(runs)
 	sorted := sortedInlineComments(comments, totalLen)
 	var out strings.Builder
 	prevOff := 0
 	var prevRune rune
+	bytePos := 0
+	render := func(seg []document.Run, after rune) string {
+		start := bytePos
+		for _, r := range seg {
+			bytePos += len(r.Text)
+		}
+		return renderMarkdownRuns(seg, prevRune, after, false, document.SliceEscapes(escapes, start, bytePos))
+	}
 	for _, c := range sorted {
 		if c.Offset > prevOff {
 			seg := document.Compact(document.SliceRuns(runs, prevOff, c.Offset))
-			out.WriteString(renderMarkdownRunSlice(seg, prevRune, '<'))
+			out.WriteString(render(seg, '<'))
 			prevOff = c.Offset
 		}
 		if atMarkdownLineStart(out.String(), guardFirstLine) {
@@ -2751,7 +2762,7 @@ func exportRunsWithComments(runs []document.Run, comments []document.InlineComme
 	}
 	if prevOff < totalLen {
 		seg := document.Compact(document.SliceRuns(runs, prevOff, totalLen))
-		out.WriteString(renderMarkdownRunSlice(seg, prevRune, 0))
+		out.WriteString(render(seg, 0))
 	}
 	return out.String()
 }
@@ -2820,18 +2831,16 @@ func chooseOuterMarkdownMark(runs []document.Run, i int) (kind, val string, end 
 	return kind, val, end
 }
 
-func renderMarkdownRunSlice(runs []document.Run, before, after rune) string {
-	return renderMarkdownRuns(runs, before, after, false)
-}
-
-func renderMarkdownRuns(runs []document.Run, before, after rune, literalContext bool) string {
+func renderMarkdownRuns(runs []document.Run, before, after rune, literalContext bool, escapes []int) string {
+	bytePos := 0
 	var out strings.Builder
 	prev := before
 	for i := 0; i < len(runs); {
 		r := runs[i]
 		kind, val, j := chooseOuterMarkdownMark(runs, i)
 		if kind == "" {
-			leaf := formatMarkdownLeafRun(r, literalContext)
+			leaf := formatMarkdownLeafRun(r, literalContext, document.SliceEscapes(escapes, bytePos, bytePos+len(r.Text)))
+			bytePos += len(r.Text)
 			out.WriteString(leaf)
 			if lr := lastRuneOfString(leaf); lr != 0 {
 				prev = lr
@@ -2839,8 +2848,10 @@ func renderMarkdownRuns(runs []document.Run, before, after rune, literalContext 
 			i++
 			continue
 		}
+		start := bytePos
 		sub := make([]document.Run, j-i)
 		for k := i; k < j; k++ {
+			bytePos += len(runs[k].Text)
 			sub[k-i] = clearHTMLMark(runs[k], kind)
 			if kind == "kbd" {
 				// A key's text is literal: a "$" in it is no formula.
@@ -2864,7 +2875,7 @@ func renderMarkdownRuns(runs []document.Run, before, after rune, literalContext 
 		case "strike":
 			innerPrev, innerNext = '~', '~'
 		}
-		inner := renderMarkdownRuns(sub, innerPrev, innerNext, literalContext || kind == "kbd")
+		inner := renderMarkdownRuns(sub, innerPrev, innerNext, literalContext || kind == "kbd", document.SliceEscapes(escapes, start, bytePos))
 		var chunk string
 		switch kind {
 		case "link":
@@ -2999,7 +3010,7 @@ func autolinkOf(runs []document.Run, dest string) (string, bool) {
 	return "", false
 }
 
-func formatMarkdownLeafRun(run document.Run, skipWiki bool) string {
+func formatMarkdownLeafRun(run document.Run, skipWiki bool, escapes []int) string {
 	if run.Style.Code {
 		fence := "`"
 		for strings.Contains(run.Text, fence) {
@@ -3017,11 +3028,11 @@ func formatMarkdownLeafRun(run document.Run, skipWiki bool) string {
 		if run.Style.NoMath && token.note == "" {
 			continue
 		}
-		escaped.WriteString(escapePlainSegment(source[pos:token.start], skipWiki))
+		escaped.WriteString(escapePlainSegment(source[pos:token.start], skipWiki, document.SliceEscapes(escapes, pos, token.start)))
 		escaped.WriteString(source[token.start:token.end])
 		pos = token.end
 	}
-	escaped.WriteString(escapePlainSegment(source[pos:], skipWiki))
+	escaped.WriteString(escapePlainSegment(source[pos:], skipWiki, document.SliceEscapes(escapes, pos, len(source))))
 	text := escaped.String()
 	if run.Style.NoMath {
 		text = strings.ReplaceAll(text, "$", `\$`)
@@ -3029,33 +3040,33 @@ func formatMarkdownLeafRun(run document.Run, skipWiki bool) string {
 	return text
 }
 
-func escapePlainSegment(s string, skipWiki bool) string {
+func escapePlainSegment(s string, skipWiki bool, escapes []int) string {
 	// An image's syntax within text is the image (inline.go): it writes
 	// back as it is, its brackets unescaped.
 	if tokens := imageTokens(s); len(tokens) > 0 {
 		var b strings.Builder
 		pos := 0
 		for _, t := range tokens {
-			b.WriteString(escapePlainSegment(s[pos:t.start], skipWiki))
+			b.WriteString(escapePlainSegment(s[pos:t.start], skipWiki, document.SliceEscapes(escapes, pos, t.start)))
 			b.WriteString(s[t.start:t.end])
 			pos = t.end
 		}
-		b.WriteString(escapePlainSegment(s[pos:], skipWiki))
+		b.WriteString(escapePlainSegment(s[pos:], skipWiki, document.SliceEscapes(escapes, pos, len(s))))
 		return b.String()
 	}
 	if skipWiki {
-		return escapeMarkdownPlain(s)
+		return escapeMarkdownAt(s, escapes)
 	}
 	links := wiki.Links(s)
 	if len(links) == 0 {
-		return escapeMarkdownPlain(s)
+		return escapeMarkdownAt(s, escapes)
 	}
 	var b strings.Builder
 	pos := 0
 	for _, l := range links {
-		b.WriteString(escapeMarkdownPlain(s[pos:l.Start]))
+		b.WriteString(escapeMarkdownAt(s[pos:l.Start], document.SliceEscapes(escapes, pos, l.Start)))
 		b.WriteString("[[")
-		b.WriteString(escapeWikiInner(s[l.Start+2 : l.End-2]))
+		b.WriteString(escapeWikiInner(s[l.Start+2:l.End-2], document.SliceEscapes(escapes, l.Start+2, l.End-2)))
 		b.WriteString("]]")
 		pos = l.End
 		// Prevent "[[Target]](note)" from turning "[Target](note)" into an inline link.
@@ -3064,7 +3075,7 @@ func escapePlainSegment(s string, skipWiki bool) string {
 			pos++
 		}
 	}
-	b.WriteString(escapeMarkdownPlain(s[pos:]))
+	b.WriteString(escapeMarkdownAt(s[pos:], document.SliceEscapes(escapes, pos, len(s))))
 	return b.String()
 }
 
@@ -3084,13 +3095,23 @@ func imageTokens(s string) []inlineToken {
 // intraword "_" never opens emphasis (CommonMark), so snake_case is kept.
 // A tilde is escaped when the text holds two, which GFM could read as
 // strikethrough.
-func escapeMarkdownPlain(s string) string {
+func escapeMarkdownPlain(s string) string { return escapeMarkdownAt(s, nil) }
+func escapeMarkdownAt(s string, escapes []int) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	tildes := strings.Count(s, "~") >= 2
 	alnum := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 	for i := 0; i < len(s); {
 		r, n := utf8.DecodeRuneInString(s[i:])
+		if len(escapes) > 0 && escapes[0] == i {
+			escapes = escapes[1:]
+			if r != '$' && r != '|' {
+				b.WriteByte('\\')
+				b.WriteRune(r)
+				i += n
+				continue
+			}
+		}
 		switch r {
 		case '\\':
 			// A lone backslash before a letter or digit is already literal
@@ -3139,10 +3160,19 @@ func escapeMarkdownPlain(s string) string {
 	return out
 }
 
-func escapeWikiInner(inner string) string {
+func escapeWikiInner(inner string, escapes []int) string {
 	var b strings.Builder
 	for i := 0; i < len(inner); {
 		r, n := utf8.DecodeRuneInString(inner[i:])
+		if len(escapes) > 0 && escapes[0] == i {
+			escapes = escapes[1:]
+			if r != '$' && r != '|' {
+				b.WriteByte('\\')
+				b.WriteRune(r)
+				i += n
+				continue
+			}
+		}
 		switch r {
 		case '\\':
 			b.WriteString(`\\`)

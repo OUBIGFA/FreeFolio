@@ -794,6 +794,8 @@ func (gs *gitUIState) runGitAction(id, action string, automatic, quick bool) {
 					var merge *gitsync.Merge
 					if action == "sync" && cfg.Mode == "both" {
 						merge, e = g.PullForSync(ctx, root, cfg.Binding)
+					} else if automatic {
+						merge, e = g.PullAutomatic(ctx, root, cfg.Binding)
 					} else {
 						merge, e = g.Pull(ctx, root, cfg.Binding)
 					}

@@ -127,7 +127,7 @@ func barSpacePickerWidth(c *ui.Context, count int) float32 {
 }
 
 // sidebarBarUtilityIcons renders the five shared trailing actions used by
-// both the horizontal sidebar bar and the vertical-mode bottom bar.
+// the horizontal toolbar, its dropdown and the vertical-mode bottom bar.
 func (a *App) sidebarBarUtilityIcons(c *ui.Context) {
 	a.cloud.sidebarCloudActions(c)
 	if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
@@ -415,7 +415,6 @@ func (a *App) closeBarMenu(suppressHover string) {
 	a.barMenuPinned = false
 	a.barLeave = time.Time{}
 	a.barResizing = false
-	a.barSpacePickerOpen = false
 	if suppressHover != "" {
 		a.barSuppressHover = suppressHover
 	}

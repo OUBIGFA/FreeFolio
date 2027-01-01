@@ -588,7 +588,7 @@ func (e *Editor) imageControls(c *ui.Context, o Options) {
 			status := ui.Box(c.Key(key+":status")).Absolute().Left(r.X).Top(r.Y).Size(r.W, r.H).
 				Role(ui.RoleImage).Label(i18n.T("无法显示图片：") + f.name + "；" + row.leaf.Block.Text() + "；" + f.resource.Problem.text()).Tooltip(src)
 			// A picture that failed to load can still be picked, replaced,
-			// revealed or deleted (ArcMD 14e92c1).
+			// revealed or deleted (upstream 14e92c1).
 			if status.Hovered() {
 				e.hoverID = row.leaf.Owner
 			}

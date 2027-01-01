@@ -228,18 +228,15 @@ type App struct {
 	floatNoteLeft           bool
 	// barMenu is the list dropped from the horizontal sidebar
 	// (sidebarbar.go), from barAnchor, while barDoc stays the document.
-	barMenu            string
-	barMenuPinned      bool
-	barHoveredDrop     string
-	barSuppressHover   string
-	barLeave           time.Time
-	barResizing        bool
-	barDragH           float32
-	barDoc             *document
-	barAnchor          ui.Element
-	barSpaceScroll     ui.ScrollState
-	barSpaceBarFor     string
-	barSpacePickerOpen bool
+	barMenu          string
+	barMenuPinned    bool
+	barHoveredDrop   string
+	barSuppressHover string
+	barLeave         time.Time
+	barResizing      bool
+	barDragH         float32
+	barDoc           *document
+	barAnchor        ui.Element
 	// sidebarMenuOpen tracks whether a context menu opened inside the floating
 	// or hover-dropdown sidebar is currently showing (so hover-leave timers do
 	// not tear down the sidebar panel while the user is clicking a menu item).
@@ -2213,7 +2210,7 @@ func (a *App) trash(rel string) {
 	if !a.flushForTask() {
 		return
 	}
-	kept, err := a.recycleDocument(sp, rel, p, true)
+	kept, err := a.recycleDocument(sp, rel, p)
 	if err != nil {
 		a.notify("将 %s 移到废纸篓失败；%v", path.Base(rel), err)
 		return

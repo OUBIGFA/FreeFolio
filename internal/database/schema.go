@@ -13,7 +13,7 @@ import (
 	"sync"
 )
 
-// CurrentVersion is the schema format version written by this ArcMD build.
+// CurrentVersion is the schema format version written by this FreeFolio build.
 const CurrentVersion = 1
 
 // PropertyType identifies the schema kind of a database column/property.

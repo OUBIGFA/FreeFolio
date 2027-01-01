@@ -615,6 +615,9 @@ func (a *App) runPaletteAction(act action) {
 func (a *App) replaceReferences(old, replacement *document) {
 	// Keep the document's own source layout across reloads. Rebuild the
 	// preview and its line map from the replacement text, never the old draft.
+	if old != nil && replacement != nil && old != replacement && old.ed != nil && replacement.ed != nil && old.space == replacement.space && old.rel == replacement.rel && vault.IsText(old.rel) && !old.isDatabase() && !old.isMDZ() && old.loadErr == nil && replacement.loadErr == nil {
+		restoreReloadView(old, replacement)
+	}
 	if old != nil && replacement != nil && old.source && replacement.source &&
 		old.space == replacement.space && old.rel == replacement.rel {
 		replacement.splitInitialized, replacement.sourceSplit = old.splitInitialized, old.sourceSplit

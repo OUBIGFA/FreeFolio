@@ -1,7 +1,8 @@
 // Package mermaid parses and lays out a core subset of Mermaid diagrams
-// (flowchart/graph, sequenceDiagram, stateDiagram, gantt and pie) and ECharts options
-// (pie, bar, line and scatter series) into pure vector primitives without any
-// UI toolkit dependency.
+// (flowchart/graph, sequenceDiagram, stateDiagram/stateDiagram-v2, timeline,
+// erDiagram, sankey, pie, quadrantChart, xychart, gitGraph, mindmap, gantt,
+// classDiagram, journey, C4, radar, kanban, and packet)
+// and ECharts options into pure vector primitives without any UI toolkit dependency.
 package mermaid
 
 import (
@@ -158,7 +159,7 @@ type LabelOp struct {
 
 // Diagram holds the measured size and drawing primitives of a parsed diagram.
 type Diagram struct {
-	Kind   string // "flowchart", "sequence", "state", "gantt", "pie", "timeline" or "chart"
+	Kind   string // "flowchart", "sequence", "state", "timeline", "er", "sankey", "pie", "quadrant", "xychart", "gitgraph", "mindmap", "gantt", "class", "journey", "c4", "radar", "kanban", "packet" or "chart"
 	W      float32
 	H      float32
 	Shapes []ShapeOp
@@ -210,6 +211,16 @@ func ParseAndLayout(src string, measure MeasureFunc) (Diagram, error) {
 		return layoutJourney(cleanLines, lineNos, fmTitle, measure)
 	case "c4context", "c4container", "c4component", "c4dynamic", "c4deployment":
 		return layoutC4(cleanLines, lineNos, fmTitle, measure)
+	case "radar", "radar-beta", "radar:", "radar-beta:":
+		return layoutRadar(cleanLines, lineNos, fmTitle, measure)
+	case "kanban":
+		return layoutKanban(body, baseLine, fmTitle, measure)
+	case "packet", "packet-beta":
+		cfg, err := extractPacketConfig(src)
+		if err != nil {
+			return Diagram{}, err
+		}
+		return layoutPacket(cleanLines, lineNos, fmTitle, cfg, measure)
 	}
 	lines := splitStatementLines(cleanLines)
 	switch kw {

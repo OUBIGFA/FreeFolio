@@ -241,9 +241,10 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 	}
 	foldKey := d.propertyFoldKey()
 	options := editor.Options{
-		Zoom:            a.zoom.zoomFor(d),
-		OnZoom:          a.zoom.setPageZoom,
-		HideFrontmatter: hasDB,
+		DefaultTableStyle: a.prefs.DefaultTableStyle,
+		Zoom:              a.zoom.zoomFor(d),
+		OnZoom:            a.zoom.setPageZoom,
+		HideFrontmatter:   hasDB,
 		LoadDatabase: func(target string) (*database.Store, dbview.Options, uint64, error) {
 			return a.databases.loadDatabaseFor(d, target)
 		},
@@ -309,6 +310,7 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 		OpenNoteSection: func(ref string) { a.sections.open(d, ref) },
 		OpenVideo:       openVideo,
 		ReplaceImage:    func(id, url string) { a.pickReplacementImage(d, id, url) },
+		ExportMermaid:   func(r editor.MermaidExport) { a.exportMermaid(d, r, c.Theme(), pageStyle(a.paperDark), c.Services()) },
 		RevealImage:     func(url string) { a.revealImage(d, url) },
 		ReadPicture: func(src string) ([]byte, error) {
 			full, err := d.localImage(src)

@@ -614,7 +614,7 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 	}
 
 	// 1. Headings H1..H6 (including duplicate slug test, Folded heading, Align, Background)
-	h1 := document.NewBlock("heading", "ArcMD DOCX Master Architecture")
+	h1 := document.NewBlock("heading", "FreeFolio DOCX Master Architecture")
 	h1.Level = 1
 	add(h1)
 
@@ -671,9 +671,9 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 			{Text: " pngMath $fallback_math$ textMath $raw_math$ "},
 			inlineImageRun(inlineImage{URL: "inline-badge.png", Alt: "Badge", Width: 900, Height: 300}, document.Style{}),
 			{Text: " see [[notes/Design Spec.md]] or [[Roadmap|Q4 Plan]] and "},
-			{Text: "ArcMD Website", Style: document.Style{Link: "https://arcmd.dev/docs?a=1&b=2"}},
+			{Text: "FreeFolio Website", Style: document.Style{Link: "https://example.org/freefolio/docs?a=1&b=2"}},
 			{Text: " jump to "},
-			{Text: "Architecture Top", Style: document.Style{Link: "#arcmd-docx-master-architecture"}},
+			{Text: "Architecture Top", Style: document.Style{Link: "#freefolio-docx-master-architecture"}},
 			{Text: " ref[^fn1] and repeated[^fn1] plus undefined[^missing]."},
 		},
 	}
@@ -899,7 +899,7 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 	add(imgBMP)
 
 	// 12. Raw blocks: <!-- arcmd-database -->, <!-- arcmd-db:view -->, and skipped HTML comment
-	rawDB1 := document.NewBlock("raw", "<!-- arcmd-database {\"title\":\"Sprint Backlog\"} -->\n\n| Task | Owner | Link |\n| --- | --- | --- |\n| DOCX Core | Alice \\| Bob | [Spec](https://arcmd.dev/spec) |\n| QA Audit | Charlie | Done |\n\n<!-- /arcmd-database -->")
+	rawDB1 := document.NewBlock("raw", "<!-- arcmd-database {\"title\":\"Sprint Backlog\"} -->\n\n| Task | Owner | Link |\n| --- | --- | --- |\n| DOCX Core | Alice \\| Bob | [Spec](https://example.org/freefolio/spec) |\n| QA Audit | Charlie | Done |\n\n<!-- /arcmd-database -->")
 	add(rawDB1)
 
 	rawDB2 := document.NewBlock("raw", "<!-- arcmd-db:view {\"target\":\"projects/Milestones.db.md\",\"view\":\"v1\"} -->\n\n| Milestone | Status |\n| :--- | :---: |\n| v1.0 | Shipped |\n\n<!-- /arcmd-db:view -->")
@@ -917,7 +917,7 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 		NoteLabel: "fn1",
 		Runs: []document.Run{
 			{Text: "Footnote body with "},
-			{Text: "Footnote Link", Style: document.Style{Link: "https://arcmd.dev/footnote"}},
+			{Text: "Footnote Link", Style: document.Style{Link: "https://example.org/freefolio/footnote"}},
 			{Text: " and inline image "},
 			inlineImageRun(inlineImage{URL: "fn-icon.png", Alt: "fn-img", Width: 16, Height: 16}, document.Style{}),
 		},
@@ -944,7 +944,7 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 
 	opts := Options{
 		Title:           "Master Export Test",
-		Author:          "ArcMD Test Suite",
+		Author:          "FreeFolio Test Suite",
 		Now:             time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC),
 		Palette:         DefaultLightPalette(),
 		ShowPageNumbers: true,
@@ -1038,8 +1038,8 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 		`$raw_math$`,
 		`raw_display_formula`,
 		`<w:outlineLvl w:val="0"/>`,
-		`bm_arcmd-docx-master-architecture`,
-		`w:anchor="bm_arcmd-docx-master-architecture"`,
+		`bm_freefolio-docx-master-architecture`,
+		`w:anchor="bm_freefolio-docx-master-architecture"`,
 		`Design Spec`,
 		`Q4 Plan`,
 		`<!-- hidden-inline-comment -->`, // Wait: must NOT be present! Checked below.
@@ -1106,7 +1106,7 @@ func TestComprehensiveKitchenSinkDOCX(t *testing.T) {
 	// Verify macOS native WordprocessingML parser (/usr/bin/textutil) converts without error!
 	convertedHTML := runMacOSTextutil(t, docxBytes)
 	for _, textCheck := range []string{
-		"ArcMD DOCX Master Architecture",
+		"FreeFolio DOCX Master Architecture",
 		"Folded Section Still Exported",
 		"Completed Task Item",
 		"Hidden Toggle Child Paragraph 1",

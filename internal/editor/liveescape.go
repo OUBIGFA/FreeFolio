@@ -21,6 +21,7 @@ type liveEscapes struct {
 	blockID string
 	rev     uint64
 	inner   int // One-based caret position immediately after a revealed slash.
+	removed int // One-based position of a slash removed independently of its control.
 	retry   int
 	pending int
 	version uint64
@@ -29,6 +30,7 @@ type liveEscapes struct {
 func (e *Editor) trackLiveEscapes() {
 	s := &e.escapes
 	s.inner = 0
+	s.removed = 0
 	s.retry = 0
 	if s.version != e.Version() {
 		s.pending = 0
@@ -135,14 +137,26 @@ func inPendingTeX(line string) bool {
 }
 
 func (e *Editor) startEscape(l document.Leaf) {
-	if e.justEscapedBackslash(e.Caret) {
+	if e.insideEscape() || e.justEscapedBackslash(e.Caret) {
 		return
 	}
-	if literalBlock(l.Block.Kind) || e.inInlineMathAt(e.Caret) || e.inImageDestination(e.Caret, e.Caret) ||
-		e.inUnclosedInlineCode(l, e.Caret) || e.inOpenHTMLTag(e.Caret, l.Start) {
+	if !e.canStartEscape(l, e.Caret, e.slice(l.Start, e.Caret)) {
 		return
 	}
-	before := e.slice(l.Start, e.Caret)
+	s := &e.escapes
+	if s.blockID != l.Block.ID {
+		*s = liveEscapes{blockID: l.Block.ID}
+	}
+	s.rev, s.version, s.pending = e.Revision(), e.Version(), e.Caret
+}
+
+// Before includes the opening slash, even for a paste that has not
+// reached the document yet.
+func (e *Editor) canStartEscape(l document.Leaf, at int, before string) bool {
+	if literalBlock(l.Block.Kind) || e.inInlineMathAt(at) || e.inImageDestination(at, at) ||
+		e.inUnclosedInlineCode(l, at) || e.inOpenHTMLTag(at, l.Start) {
+		return false
+	}
 	line := before[strings.LastIndexByte(before, '\n')+1:]
 	if i := strings.LastIndex(line, "\u2028"); i >= 0 {
 		line = line[i+len("\u2028"):]
@@ -152,7 +166,7 @@ func (e *Editor) startEscape(l document.Leaf) {
 	afterLiteral := hasEscape(l.Block, len(before)-2, len(before)-1)
 	unc := !afterLiteral && (strings.HasSuffix(line, `\\`) || strings.HasPrefix(word, `\\`))
 	if isWindowsDrivePath(word) || inURLToken(line) || unc {
-		return
+		return false
 	}
 
 	// Only the prose since the last protected run can open a formula.
@@ -167,14 +181,7 @@ func (e *Editor) startEscape(l document.Leaf) {
 			line = before[offset:]
 		}
 	}
-	if inPendingTeX(line) {
-		return
-	}
-	s := &e.escapes
-	if s.blockID != l.Block.ID {
-		*s = liveEscapes{blockID: l.Block.ID}
-	}
-	s.rev, s.version, s.pending = e.Revision(), e.Version(), e.Caret
+	return !inPendingTeX(line)
 }
 
 func (e *Editor) justEscapedBackslash(at int) bool {
@@ -182,38 +189,17 @@ func (e *Editor) justEscapedBackslash(at int) bool {
 	return sb.escape && sb.literal == `\\` && sb.rev == e.Revision() && sb.caret == at
 }
 
-// A doubled slash at the start of a word can also introduce a UNC path.
-// Restore its second slash when a server name or device prefix follows.
-func (e *Editor) continueUNC(l document.Leaf, target ui.TextInputRange, text string) bool {
-	if !e.justEscapedBackslash(target.Start) || e.mark != nil || target.Start <= l.Start {
-		return false
-	}
-	first, _ := utf8.DecodeRuneInString(text)
-	if !unicode.IsLetter(first) && !unicode.IsDigit(first) && first != '?' && first != '.' {
-		return false
-	}
-	prefix := e.slice(l.Start, target.Start-1)
-	prev, _ := utf8.DecodeLastRuneInString(prefix)
-	if prefix != "" && !unicode.IsSpace(prev) && prev != '"' && prev != '\'' {
-		return false
-	}
-	e.smartBack = smartRollback{}
-	e.shiftPairs(target, 1+document.Len(text))
-	e.Buffer.ReplaceText(nil, `\`+text)
-	removeEscape(l.Block, len(prefix))
-	e.pairRevision = e.Revision()
-	return true
-}
-
 // Consume only directly typed Markdown controls.
 func (e *Editor) tryEscape(l document.Leaf, target ui.TextInputRange, text string) bool {
 	s := &e.escapes
 
-	if text == " " && e.canRetryEscape() {
-		e.retryEscape(l, false)
+	if text == `\` && e.mark == nil && s.removed == e.Caret+1 && s.rev == e.Revision() {
+		e.markExistingEscape(l, e.Caret, e.Caret)
+		e.escapes.inner = e.Caret + 1
 		return true
 	}
-	if e.continueUNC(l, target, text) {
+	if text == " " && e.canRetryEscape() {
+		e.retryEscape(l, false)
 		return true
 	}
 	// Only a short prefix can trigger block autoformatting on space.
@@ -503,6 +489,87 @@ func (e *Editor) editEscape(text string, keepSlash bool) {
 	e.pairRevision = e.Revision()
 	e.sync()
 	e.smartBack = smartRollback{}
+	if !keepSlash && text == "" {
+		e.escapes.removed = e.Caret + 1
+	}
+}
+
+// Record the marker itself in undo history, even when the visible
+// punctuation and its formatting stay the same.
+func (e *Editor) markExistingEscape(l document.Leaf, at, caret int) {
+	off := at - l.Start
+	text := l.Block.Text()
+	pos := document.ByteOffset(text, off)
+	offsets := slices.Clone(l.Block.MarkdownEscapes)
+	if i, found := slices.BinarySearch(offsets, pos); !found {
+		offsets = slices.Insert(offsets, i, pos)
+	}
+	runs := l.Block.Runs
+	if text[pos] == '$' {
+		dollar := document.SliceRuns(runs, off, off+1)
+		dollar[0].Style.NoMath = true
+		next := append(document.SliceRuns(runs, 0, off), dollar...)
+		runs = append(next, document.SliceRuns(runs, off+1, l.End-l.Start)...)
+	}
+	e.Engine.ReplaceEscapedRuns(l.Block.ID, runs, offsets, caret, e.CurrentStyle())
+	e.pairRevision = e.Revision()
+	e.sync()
+}
+
+// Accept a single escaped control or a line whose opening Markdown marker
+// is escaped. Keep inline backslashes and UNC prefixes literal.
+func pastedEscape(text, visible string, pos int) bool {
+	text = strings.TrimSuffix(strings.TrimSuffix(text, "\n"), "\r")
+	prefix, rest, found := strings.Cut(text, `\`)
+	if !found || len(prefix) != pos || rest == "" || rest[0] == '\\' ||
+		!strings.HasPrefix(visible, prefix) || visible[pos:] != rest {
+		return false
+	}
+	if len(visible) == 1 {
+		return true
+	}
+	if pos == 0 && (visible[0] == '>' || strings.HasPrefix(visible, "#")) {
+		return true
+	}
+	_, _, ok := consumeListItemMarker(visible, 0, 0)
+	return ok && pos == strings.IndexAny(visible, "-*+.")
+}
+
+func (e *Editor) pasteEscape(text string, doc *document.Document, st document.Style) bool {
+	if runDisallowsInlineToken(st) || len(doc.Blocks) != 1 {
+		return false
+	}
+	b := doc.Blocks[0]
+	if b.Kind != "paragraph" || len(b.MarkdownEscapes) != 1 || len(b.Runs) != 1 {
+		return false
+	}
+	pos := b.MarkdownEscapes[0]
+	run := &b.Runs[0]
+	if !pastedEscape(text, run.Text, pos) {
+		return false
+	}
+	at := min(e.Anchor, e.Caret)
+	l := e.LeafAt(at)
+	if !e.canStartEscape(l, at, e.slice(l.Start, at)+`\`) {
+		return false
+	}
+	st.NoMath = run.Style.NoMath
+	run.Style = st
+	// A rich paste of identical runs would not create an undo entry.
+	end := max(e.Anchor, e.Caret)
+	size := document.Len(run.Text)
+	// Only ASCII digits can precede the marker, so pos is also its UTF-16 offset.
+	if e.mark == nil && end == at+size && end <= l.End &&
+		slices.Equal(document.SliceRuns(l.Block.Runs, at-l.Start, end-l.Start), doc.Blocks[0].Runs) {
+		e.markExistingEscape(l, at+pos, end)
+		return true
+	}
+	e.UnmarkText()
+	e.Engine.Paste(doc)
+	l = e.LeafAt(e.Caret)
+	addEscape(l.Block, document.ByteOffset(l.Block.Text(), e.Caret-l.Start-size)+pos)
+	e.sync()
+	return true
 }
 
 // Recover only escapes whose source and parsed literal text agree. In

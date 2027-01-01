@@ -1,5 +1,5 @@
 // Package cards implements the pure-Go domain model, Markdown+YAML
-// frontmatter codec, and incremental index for ArcMD knowledge cards.
+// frontmatter codec, and incremental index for FreeFolio knowledge cards.
 //
 // Each knowledge card is stored as a standard Markdown file under a space's
 // "卡片/" directory so full-text search, QA agent, history, and cloud sync work

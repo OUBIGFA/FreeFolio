@@ -316,26 +316,29 @@ type Editor struct {
 	// codeKept are the code blocks the reader opened by hand, which the
 	// host keeps across reads of the document; codeFolds and setCodeFolds
 	// are its (codefold.go).
-	codeKept         map[string]bool
-	codeRestored     bool
-	codeFolds        func() []string
-	setCodeFolds     func([]string)
-	codeScrollX      map[string]float32
-	codeBarDrag      string
-	codeBarGrab      float32
-	mermaidViewer    mermaidViewer
-	dbHeights        map[string]float32
-	dbDragID         string
-	dbDragStartH     float32
-	dbStates         map[string]*dbview.State
-	dbSyncedView     map[string]string
-	dbPickerOpen     bool
-	dbPickerQuery    string
-	loadDatabase     func(string) (*database.Store, dbview.Options, uint64, error)
-	openDatabase     func(string, string, bool)
-	listDatabases    func() []database.SpaceDBInfo
-	createDatabase   func(string) (string, string, string, error)
-	databaseSnapshot func(string, string) string
+	codeKept                        map[string]bool
+	codeRestored                    bool
+	codeFolds                       func() []string
+	setCodeFolds                    func([]string)
+	codeScrollX                     map[string]float32
+	codeBarDrag                     string
+	codeBarGrab                     float32
+	mermaidViewer                   mermaidViewer
+	mermaidHover, mermaidBackground string
+	mermaidScale                    int
+	canExportDiagram                bool
+	dbHeights                       map[string]float32
+	dbDragID                        string
+	dbDragStartH                    float32
+	dbStates                        map[string]*dbview.State
+	dbSyncedView                    map[string]string
+	dbPickerOpen                    bool
+	dbPickerQuery                   string
+	loadDatabase                    func(string) (*database.Store, dbview.Options, uint64, error)
+	openDatabase                    func(string, string, bool)
+	listDatabases                   func() []database.SpaceDBInfo
+	createDatabase                  func(string) (string, string, string, error)
+	databaseSnapshot                func(string, string) string
 	// bookmarks are the host's marks on the page (bookmarks.go).
 	bookmarks bookmarkState
 	// reserved are keys the host takes, which the page leaves alone.
@@ -665,6 +668,7 @@ type cachedShape struct {
 }
 
 type Options struct {
+	DefaultTableStyle                  string
 	Typesetting                        Typesetting
 	NoWheelZoom                        bool
 	NoCodeAutoFormat, DecodePastedURLs bool
@@ -715,8 +719,9 @@ type Options struct {
 	OpenVideo func(url string) (*ui.VideoPlayer, error)
 	// ReplaceImage selects a new file for a stable block ID. RevealImage
 	// opens its local file (or nearest existing folder) in the file manager.
-	ReplaceImage func(id, url string)
-	RevealImage  func(url string)
+	ReplaceImage  func(id, url string)
+	ExportMermaid func(MermaidExport)
+	RevealImage   func(url string)
 	// CropImage, when set, lets a picture be cropped: the host keeps the
 	// part r, in the picture's pixels, as a new file and points the
 	// picture id at it.
@@ -963,6 +968,8 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 		e.revealCaret()
 	}
 	e.watchMath()
+	e.Engine.DefaultTableStyle = o.DefaultTableStyle
+	e.canExportDiagram = o.ExportMermaid != nil && !o.Preview
 	e.watchMermaid()
 	e.watchHTML()
 	e.watchInline()
@@ -1171,7 +1178,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 					}
 					menuAction(menu, i18n.T("加粗"), func() { e.Wrap("**") })
 					menuAction(menu, i18n.T("斜体"), func() { e.Wrap("*") })
-					menuAction(menu, i18n.T("插入表格"), func() { e.Engine.Insert(document.Table(3, 3)); e.RequestFocus = true })
+					menuAction(menu, i18n.T("插入表格"), func() { e.Engine.Insert(e.Engine.NewTable(3, 3)); e.RequestFocus = true })
 					if leaf := e.Engine.LeafAt(e.Caret); !e.ReadOnly && leaf.Block != nil && leaf.Block.Kind == "cell" {
 						menu.Separator()
 						e.tableLineItems(menu, leaf.Block)
@@ -1222,6 +1229,9 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 			e.findBox(c)
 		}
 	})
+	if e.canExportDiagram {
+		e.mermaidExportMenu(c, surface, o)
+	}
 	if !o.Preview && !e.ReadOnly {
 		e.popups(c, surface, o)
 		e.wikiMenu(c, surface)
@@ -3420,7 +3430,7 @@ func TextPadding(width, column float32) float32 {
 // a text column of column. On screen the left margin never drops below 80,
 // so the block handles and the + button left of every block stay whole in
 // narrow panes; the right margin narrows to 24-46. Paper keeps symmetric
-// 46 margins. Ported from ArcMD fc82f6c.
+// 46 margins. Ported from upstream fc82f6c.
 func pagePadding(width, column float32, printing bool) (left, right float32) {
 	center := (width - column) / 2
 	if printing {
@@ -3433,7 +3443,7 @@ func pagePadding(width, column float32, printing bool) (left, right float32) {
 }
 
 // FullColumn as Options.Column spans the text column across the page,
-// keeping only the page's margins (ArcMD 8e9fecf).
+// keeping only the page's margins (upstream 8e9fecf).
 const FullColumn = -1
 
 // pageColumn is the text column of a page width wide for Options.Column.
@@ -3485,7 +3495,7 @@ func (e *Editor) paintKeycaps(p *ui.Painter, bounds ui.Rect, r row) {
 	for _, kr := range runs {
 		rects := r.layout.SelectionRects(ui.TextInputRange{Start: kr.start, End: kr.end})
 		if k := len(rects) - 1; k >= 0 && kr.trimLast {
-			rects[k].W -= trailingPadAt(r.leaf.Block.Runs, kr.end, size)
+			rects[k].W -= r.layout.trailingPad(kr.end)
 		}
 		for _, rect := range rects {
 			if rect.W < 1 || rect.H <= 0 {

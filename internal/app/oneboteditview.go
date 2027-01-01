@@ -468,7 +468,7 @@ func (ob *qaState) revertOneBotCreation(task *oneBotTask, ch *oneBotChange) erro
 	if err != nil {
 		return err
 	}
-	kept, err := ob.host.recycleDocument(sp, rel, full, false)
+	kept, err := ob.host.recycleDocument(sp, rel, full)
 	if err != nil {
 		return err
 	}

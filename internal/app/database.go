@@ -42,7 +42,7 @@ type databaseHost interface {
 	forgetCopied(spID, rel string)
 	forgetPageTree(id string)
 	forgetPicks(spID, rel string)
-	recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error)
+	recycleDocument(sp *space.Space, rel, full string) (trashbin.Item, error)
 	keepResolvedImage(owner *document, key imageKey, r resolvedImage)
 	motionReduced() bool
 	moveOpenDocuments(sp *space.Space, from, to string)
@@ -691,7 +691,7 @@ func (df *databaseFeature) trashDatabaseBackingPath(sp *space.Space, rel string)
 		return true
 	}
 	df.host.cancelRenameUnder(sp.ID, rel)
-	if _, err := df.host.recycleDocument(sp, rel, p, false); err != nil {
+	if _, err := df.host.recycleDocument(sp, rel, p); err != nil {
 		df.host.notify("将 %s 移到废纸篓失败，%v", path.Base(rel), err)
 		return false
 	}

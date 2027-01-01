@@ -28,6 +28,9 @@ func (e *Editor) relayoutText(o Options) bool {
 	if b.ID != change.ID || old.leaf.Block.ID != change.ID {
 		return false
 	}
+	if b.Kind == "heading" && e.Doc.HeadingNumbering {
+		return false
+	}
 	if old.leaf.Owner != b.ID {
 		return e.relayoutTable(o, change, i)
 	}

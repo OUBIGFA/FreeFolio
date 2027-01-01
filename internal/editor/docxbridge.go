@@ -28,7 +28,7 @@ type DOCXCodeToken struct {
 	Italic bool
 }
 
-// LexCodeForDOCX tokenizes each line of code using ArcMD's built-in syntax
+// LexCodeForDOCX tokenizes each line of code using FreeFolio's built-in syntax
 // highlighter (page.Tokens) and returns per-line token slices preserving all
 // spaces and tabs.
 func LexCodeForDOCX(code, lang string, page Page) [][]DOCXCodeToken {
@@ -186,28 +186,7 @@ func RenderMermaidPNG(src string, width float32, theme *ui.Theme, page Page, sca
 	canvasW, canvasH, effScale, fitRatio := clampBridgeCanvas(wantW, wantH, scale)
 	finalDiagScale := diagScale * fitRatio
 
-	bg := t.Background
-	if bg.A < 255 {
-		bg = bg.Alpha(1)
-	}
-
-	img := ui.Render(func(c *ui.Context) {
-		c.SetTheme(t)
-		ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, r ui.Rect) {
-			dw := diag.W * finalDiagScale
-			dh := diag.H * finalDiagScale
-			fx := r.X + (r.W-dw)/2
-			fy := r.Y + (r.H-dh)/2
-			if finalDiagScale != 1 {
-				p.Transform(ui.Scaling(finalDiagScale, finalDiagScale), fx, fy, func() {
-					ed.paintMermaidDiagram(p, diag, fx, fy, t)
-				})
-			} else {
-				ed.paintMermaidDiagram(p, diag, fx, fy, t)
-			}
-		})
-	}, canvasW, canvasH, effScale)
-
+	img := ed.renderDiagram(diag, t, canvasW, canvasH, effScale, finalDiagScale, false)
 	data, err := encodePNGImage(img)
 	if err != nil {
 		return nil, 0, 0, err
@@ -404,4 +383,34 @@ func RenderCoverPNG(cover string, coverY float64, rawImg image.Image, width, hei
 		return nil, 0, 0, err
 	}
 	return data, float32(canvasW), float32(canvasH), nil
+}
+
+func (ed *Editor) renderDiagram(diag mermaid.Diagram, t *ui.Theme, canvasW, canvasH int, effScale, finalDiagScale float32, transparent bool) *image.RGBA {
+	bg := t.Background
+	if bg.A < 255 {
+		bg = bg.Alpha(1)
+	}
+
+	if transparent {
+		bg = ui.Color{}
+	}
+	return ui.Render(func(c *ui.Context) {
+		canvas := *t
+		canvas.Background = bg
+		c.SetTheme(&canvas)
+		ui.Box(c).Fill().Background(bg).Draw(func(p *ui.Painter, r ui.Rect) {
+			dw := diag.W * finalDiagScale
+			dh := diag.H * finalDiagScale
+			fx := r.X + (r.W-dw)/2
+			fy := r.Y + (r.H-dh)/2
+			if finalDiagScale != 1 {
+				p.Transform(ui.Scaling(finalDiagScale, finalDiagScale), fx, fy, func() {
+					ed.paintMermaidDiagram(p, diag, fx, fy, t)
+				})
+			} else {
+				ed.paintMermaidDiagram(p, diag, fx, fy, t)
+			}
+		})
+	}, canvasW, canvasH, effScale)
+
 }

@@ -4,12 +4,12 @@ import { WebHighlighter } from './highlighter';
 
 declare global {
   interface Window {
-    __ARCMD_CLIPPER_LOADED__?: boolean;
+    __FREEFOLIO_CLIPPER_LOADED__?: boolean;
   }
 }
 
-if (!window.__ARCMD_CLIPPER_LOADED__) {
-  window.__ARCMD_CLIPPER_LOADED__ = true;
+if (!window.__FREEFOLIO_CLIPPER_LOADED__) {
+  window.__FREEFOLIO_CLIPPER_LOADED__ = true;
 
   const highlighter = new WebHighlighter((highlights: WebHighlight[]) => {
     void chrome.runtime.sendMessage({

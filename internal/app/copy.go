@@ -31,7 +31,7 @@ type copyHost interface {
 	forgetPageTree(id string)
 	forgetPicks(spID, rel string)
 	invalidateResolvedImages()
-	recycleDocument(sp *space.Space, rel, full string, allowOversize bool) (trashbin.Item, error)
+	recycleDocument(sp *space.Space, rel, full string) (trashbin.Item, error)
 	markSelfWrite(full string)
 	notify(format string, args ...any)
 	offerUndo(title, name string, undo func())
@@ -357,7 +357,7 @@ func (cp *copyFeature) trashCopied(targets []*place) {
 			continue
 		}
 		cp.host.cancelRenameUnder(sp.ID, t.rel)
-		if _, err := cp.host.recycleDocument(sp, t.rel, p, true); err != nil {
+		if _, err := cp.host.recycleDocument(sp, t.rel, p); err != nil {
 			cp.host.notify("将 %s 移到废纸篓失败，%v", path.Base(t.rel), err)
 			continue
 		}

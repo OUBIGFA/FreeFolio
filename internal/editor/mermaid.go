@@ -25,6 +25,9 @@ const (
 	mermaidPreviewY = float32(14)
 	mermaidMaxH     = float32(520)
 
+	defaultMermaidRadar     = "radar-beta\n    title 方案能力评估\n    axis perf[\"渲染性能\"], mem[\"内存控制\"], offline[\"离线体验\"], privacy[\"数据隐私\"], ext[\"插件扩展\"]\n    curve native[\"原生方案\"]{95, 92, 98, 96, 80}\n    curve web[\"Web 方案\"]{72, 65, 50, 58, 88}\n    max 100\n    min 0\n    ticks 5\n    graticule polygon"
+	defaultMermaidKanban    = "---\ntitle: 迭代任务看板\n---\nkanban\n  todo[待规划]\n    k1[整理需求与设计规范]@{ ticket: \"TASK-101\", assigned: \"林川\", priority: \"High\" }\n  doing[进行中]\n    k2[完成核心模块实现]@{ ticket: \"TASK-102\", assigned: \"周研\", priority: \"Very High\" }\n  done[已完成]\n    k3[建立基础测试与构建流程]@{ ticket: \"TASK-100\", assigned: \"陈默\", priority: \"Low\" }"
+	defaultMermaidPacket    = "---\ntitle: \"TCP 首部报文结构\"\n---\npacket-beta\n0-15: \"Source Port\"\n16-31: \"Destination Port\"\n32-63: \"Sequence Number\"\n64-95: \"Acknowledgment Number\"\n96-99: \"Offset\"\n100-103: \"Res\"\n104: \"C\"\n105: \"E\"\n106: \"U\"\n107: \"A\"\n108: \"P\"\n109: \"R\"\n110: \"S\"\n111: \"F\"\n112-127: \"Window Size\""
 	defaultMermaidFlowchart = "flowchart LR\n    A[开始] --> B{条件判断}\n    B -- 通过 --> C[执行]\n    B -. 拒绝 .-> D[结束]"
 	defaultMermaidSequence  = "sequenceDiagram\n    participant U as 客户端\n    participant S as 服务端\n    U->>+S: 请求数据\n    S-->>-U: 返回结果"
 	defaultMermaidState     = "stateDiagram-v2\n    [*] --> 待处理\n    待处理 --> 处理中: 开始\n    处理中 --> 已完成: 成功\n    处理中 --> 失败: 异常\n    已完成 --> [*]\n    失败 --> [*]"
@@ -101,6 +104,15 @@ func (e *Editor) InsertMermaidSequence() { e.insertMermaidBlock(defaultMermaidSe
 
 // InsertMermaidState inserts a starter Mermaid state diagram at the caret.
 func (e *Editor) InsertMermaidState() { e.insertMermaidBlock(defaultMermaidState) }
+
+// InsertMermaidRadar inserts a starter Mermaid radar chart at the caret.
+func (e *Editor) InsertMermaidRadar() { e.insertMermaidBlock(defaultMermaidRadar) }
+
+// InsertMermaidKanban inserts a starter Mermaid kanban board at the caret.
+func (e *Editor) InsertMermaidKanban() { e.insertMermaidBlock(defaultMermaidKanban) }
+
+// InsertMermaidPacket inserts a starter Mermaid packet diagram at the caret.
+func (e *Editor) InsertMermaidPacket() { e.insertMermaidBlock(defaultMermaidPacket) }
 
 func (e *Editor) insertMermaidBlock(src string) {
 	if e.ReadOnly {
@@ -287,7 +299,7 @@ func mermaidAction(d decoration, slot int) ui.Rect {
 		left = 18 + mermaidLanguageButton(d).W + 6
 	}
 	w := float32(76)
-	if d.rect.W < 256 {
+	if d.rect.W < 256 || d.mermaidHidden && d.rect.W < 338 {
 		w = mermaidActionSize
 	}
 	x := d.rect.W - inset - w - float32(slot)*(w+6)
@@ -406,7 +418,7 @@ func (e *Editor) paintMermaidHover(p *ui.Painter, bounds ui.Rect, d decoration, 
 	if copied {
 		p.After(1500*time.Millisecond - p.Now().Sub(e.copiedAt))
 	}
-	hoveredCard := e.hovered(d.rect, 0)
+	hoveredCard := e.hovered(d.rect, 0) || e.mermaidHover == d.id
 	if !copied && !hoveredCard {
 		return
 	}
@@ -416,7 +428,7 @@ func (e *Editor) paintMermaidHover(p *ui.Painter, bounds ui.Rect, d decoration, 
 			return
 		}
 		r := offset(doc)
-		if e.hovered(doc, 0) {
+		if e.hovered(doc, 0) || e.mermaidHover == d.id && doc == mermaidExportButton(d, e.ReadOnly) {
 			p.Fill(r, e.page.Hover, 4)
 		}
 		p.Icon(icon, ui.Rect{X: r.X + 5, Y: r.Y + 5, W: 14, H: 14}, fg)
@@ -427,6 +439,9 @@ func (e *Editor) paintMermaidHover(p *ui.Painter, bounds ui.Rect, d decoration, 
 		}
 	}
 	if d.mermaidHidden && hoveredCard {
+		if e.canExportDiagram {
+			draw(mermaidExportButton(d, e.ReadOnly), iconArrowDown, i18n.T("导出"), e.page.Caption)
+		}
 		draw(mermaidZoomButton(d, e.ReadOnly), iconMaximize, i18n.T("放大"), e.page.Caption)
 		if !e.ReadOnly {
 			draw(mermaidEditButton(d), iconPencil, i18n.T("编辑"), e.page.Caption)
@@ -528,6 +543,12 @@ func (e *Editor) paintMermaidDiagram(p *ui.Painter, diag mermaid.Diagram, ox, oy
 // diagramTitle names a diagram kind for people.
 func diagramTitle(kind string) string {
 	switch kind {
+	case "radar":
+		return i18n.T("雷达图")
+	case "kanban":
+		return i18n.T("看板图")
+	case "packet":
+		return i18n.T("数据包位图")
 	case "sequence":
 		return i18n.T("时序图")
 	case "state":

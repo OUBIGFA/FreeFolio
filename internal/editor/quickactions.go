@@ -45,7 +45,7 @@ func (e *Editor) InsertTableBlock(rows, cols int) {
 	e.UnmarkText()
 	e.clearBlocks()
 	e.slashOpen = false
-	e.Engine.Insert(document.Table(rows, cols))
+	e.Engine.Insert(e.Engine.NewTable(rows, cols))
 	e.sync()
 	e.RequestFocus, e.reveal = true, true
 }

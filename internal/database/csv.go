@@ -669,7 +669,7 @@ func ImportNotionZIP(spaceRoot, targetDir, zipPath string) (NotionImportResult, 
 	if spaceRoot == "" || zipPath == "" {
 		return res, errors.New("database: empty space root or zip path")
 	}
-	tmpDir, err := os.MkdirTemp("", "arcmd-notion-*")
+	tmpDir, err := os.MkdirTemp("", "freefolio-notion-*")
 	if err != nil {
 		return res, err
 	}

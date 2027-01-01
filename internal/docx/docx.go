@@ -1,4 +1,4 @@
-// Package docx exports ArcMD's structured document model to ISO/IEC 29500
+// Package docx exports FreeFolio's structured document model to ISO/IEC 29500
 // Strict/Transitional Office Open XML (.docx) archives in pure Go without cgo
 // or UI toolkit dependencies.
 package docx
@@ -92,7 +92,7 @@ const (
 	emuPerDxa        = 635
 )
 
-// DefaultLightPalette returns ArcMD's Feishu-inspired light paper palette.
+// DefaultLightPalette returns FreeFolio's Feishu-inspired light paper palette.
 func DefaultLightPalette() Palette {
 	return Palette{
 		Dark:        false,

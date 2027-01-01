@@ -107,7 +107,7 @@ td {color:black;font-weight:400;font-style:normal;text-decoration:none;text-alig
   <td class=xl65>进度</td>
  </tr>
  <tr>
-  <td>ArcMD</td>
+  <td>FreeFolio</td>
   <td class=xl66>紧急 <font class=font0>普通</font></td>
   <td align=right>100%</td>
  </tr>
@@ -122,7 +122,7 @@ td {color:black;font-weight:400;font-style:normal;text-decoration:none;text-alig
 		tt.SetClipboardData(transfer.New(transfer.NewItem(
 			transfer.Bytes(transfer.PNG, fakePNG),
 			transfer.Bytes(transfer.HTML, []byte(excelHTML)),
-			transfer.Bytes(transfer.Text, []byte("项目概览\t\t进度\nArcMD\t紧急 普通\t100%\n蓝字\t\"第一行\n第二行\"\t50%\n")),
+			transfer.Bytes(transfer.Text, []byte("项目概览\t\t进度\nFreeFolio\t紧急 普通\t100%\n蓝字\t\"第一行\n第二行\"\t50%\n")),
 		)))
 		tt.Key(ui.Cmd, ui.KeyV)
 

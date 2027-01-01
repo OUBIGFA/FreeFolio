@@ -314,6 +314,12 @@ func (a *App) checkDisk() {
 	if d == nil {
 		return
 	}
+	// Leave the live input client attached until the IME commits or cancels.
+	if d.sourceComposing || d.ed != nil && d.ed.Composing() {
+		d.diskCheckPending = true
+		return
+	}
+	d.diskCheckPending = false
 	if d.pollAsyncSave(); d.saving {
 		return
 	}

@@ -163,7 +163,7 @@ func summarizeDirectory(dir string) (map[string]any, error) {
 			all[op]["freefolio"] = append(all[op]["freefolio"], q)
 			all[op]["quiet"] = append(all[op]["quiet"], quiet[op].Frame)
 		}
-		rounds = append(rounds, map[string]any{"freefolio": freefolio, "quiet": quiet, "quiet_log": quietLog, "arcmd_log": arcLog})
+		rounds = append(rounds, map[string]any{"freefolio": freefolio, "quiet": quiet, "quiet_log": quietLog, "freefolio_log": arcLog})
 	}
 	summary := map[string]map[string]quantile{}
 	for _, op := range operationNames {

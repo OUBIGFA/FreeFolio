@@ -94,6 +94,7 @@ func (lk *linkFeature) followReferences(sp, dst *space.Space, m database.Moved) 
 		databases = lk.relationSources(sp, pages, &m)
 	}
 	changed := 0
+	var skipped []string
 	for _, src := range pages {
 		next := moved(src)
 		s := lk.host.spaces().Get(next.Space)
@@ -143,6 +144,10 @@ func (lk *linkFeature) followReferences(sp, dst *space.Space, m database.Moved) 
 				}
 				d = openDocument(s, next.Path, text, false)
 			}
+		}
+		if savedDocumentLock(lk.host.preferences(), src.Space, src.Path) || savedDocumentLock(lk.host.preferences(), next.Space, next.Path) || d.ed != nil && d.ed.Locked {
+			skipped = append(skipped, next.Path)
+			continue
 		}
 		if d.sourceComposing || d.boardLoading || d.loadErr != nil || d.saveErr != nil || d.conflict || d.missing || d.ed != nil && (d.ed.Composing() || d.ed.ReadOnly && !db && !d.isWhiteboard()) {
 			continue
@@ -233,6 +238,9 @@ func (lk *linkFeature) followReferences(sp, dst *space.Space, m database.Moved) 
 			lk.host.notify("已更新 %d 篇文档中指向「%s」的链接", changed, vault.Title(m.Moves[0].To))
 		}
 		lk.host.refreshSearch()
+	}
+	if len(skipped) > 0 {
+		lk.host.notify("已跳过锁定的笔记，%s", strings.Join(skipped, "、"))
 	}
 }
 

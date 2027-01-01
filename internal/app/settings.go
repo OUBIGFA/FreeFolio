@@ -8,6 +8,7 @@ import (
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	model "github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
@@ -623,6 +624,19 @@ func (a *App) settingsWriting(c *ui.Context) {
 			a.prefs.CodeNoWrap = !codeWrap
 			a.savePrefs()
 		}
+		settingsSeparator(c)
+		settingRow(c, "default-table-style", i18n.T("新建表格的默认样式"), "", func() {
+			labels := []string{i18n.T("网格表"), i18n.T("横线表"), i18n.T("三线表"), i18n.T("隔行底色")}
+			idx := max(0, slices.Index(model.TableStyles, a.prefs.DefaultTableStyle))
+			chrome.MenuButton(c, labels[idx], func(m *ui.Menu) {
+				for i, label := range labels {
+					if m.Item(label).Radio(i == idx).Chosen() {
+						a.prefs.DefaultTableStyle = model.TableStyles[i]
+						a.savePrefs()
+					}
+				}
+			})
+		})
 		settingsSeparator(c)
 		wideTables := !a.prefs.NoWideTables
 		toggleRow(c, "wide-tables", i18n.T("宽表格延展到页边"), i18n.T("内容较宽的表格自动加宽，超出正文栏；关闭后表格始终保持正文宽度"), &wideTables, nil)

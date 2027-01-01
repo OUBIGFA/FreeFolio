@@ -948,3 +948,25 @@ func (a *App) noteOneBotApplied(sp *space.Space, rel string) {
 		a.databases.refreshOpenDatabases(sp.ID)
 	}
 }
+
+func (a *App) runWritingCommand(d *document, id string) {
+	if !a.activateDocument(d) {
+		return
+	}
+	switch id {
+	case "lock":
+		d.toggleLock(a.prefs, a.savePrefs)
+	case "comments":
+		a.knowledge.showComments(d)
+	case "history":
+		a.versions.show()
+	case "outline":
+		a.toggleOutline()
+	case "zoom-in":
+		a.zoom.stepPageZoom(1)
+	case "zoom-out":
+		a.zoom.stepPageZoom(-1)
+	case "zoom-reset":
+		a.zoom.resetPageZoom()
+	}
+}

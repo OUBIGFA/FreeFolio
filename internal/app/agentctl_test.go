@@ -146,7 +146,7 @@ func TestAgentControlHeadlessSpacesRichDocsWhiteboardAndDatabase(t *testing.T) {
 		"",
 		"```mermaid",
 		"flowchart LR",
-		"  A[Agent] --> B[ArcMD]",
+		"  A[Agent] --> B[FreeFolio]",
 		"```",
 		"",
 		"## 待办",
@@ -265,7 +265,7 @@ func TestAgentControlHeadlessSpacesRichDocsWhiteboardAndDatabase(t *testing.T) {
 	wbRes, _ := mustControl(t, cfg, "whiteboard.write", map[string]any{
 		"space":        "研发空间",
 		"path":         "附件/arch-flow.excalidraw.svg",
-		"mermaid":      "flowchart LR\n  A[Agent] --> B{IPC}\n  B --> C([ArcMD UI])",
+		"mermaid":      "flowchart LR\n  A[Agent] --> B{IPC}\n  B --> C([FreeFolio UI])",
 		"embedInDoc":   "Specs/架构总览.md",
 		"embedHeading": "## 附录",
 		"caption":      "Agent 架构手绘图",
@@ -509,7 +509,7 @@ func TestAgentControlLiveWindowIPCAndSettingsUI(t *testing.T) {
 		t.Fatalf("expected MCP config JSON in clipboard, got %q", tt.Clipboard())
 	}
 
-	if snapDir := os.Getenv("ARCMD_SNAPSHOT"); snapDir != "" {
+	if snapDir := os.Getenv("FREEFOLIO_SNAPSHOT"); snapDir != "" {
 		_ = os.MkdirAll(snapDir, 0o755)
 		tt.SetSize(1240, 960)
 		tt.Frame()
@@ -852,7 +852,7 @@ func TestAgentControlHeadlessCrossDatabaseRelationAndRollup(t *testing.T) {
 			},
 		},
 		"records": []map[string]any{
-			{"title": "ArcMD 2.0"},
+			{"title": "FreeFolio 2.0"},
 		},
 	})
 

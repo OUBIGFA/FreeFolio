@@ -160,7 +160,7 @@ func TestFrontmatterRecordMappingDateRangesAndRelations(t *testing.T) {
 		"due: 2026-11-30\n" +
 		"due_end: 2026-12-05\n" +
 		"sprint: 2026-11-01/2026-11-14\n" +
-		"project: \"[[Projects/ArcMD 2.0|ArcMD]]\"\n" +
+		"project: \"[[Projects/FreeFolio 2.0|FreeFolio]]\"\n" +
 		"deps:\n" +
 		"  - \"[[Task A]]\"\n" +
 		"  - \"[[Task B]]\"\n" +
@@ -200,7 +200,7 @@ func TestFrontmatterRecordMappingDateRangesAndRelations(t *testing.T) {
 	if got := rec.Props["p_iso"]; got.Kind != ValDate || got.Date.Start != "2026-11-01" || got.Date.End != "2026-11-14" {
 		t.Fatalf("p_iso = %+v", got)
 	}
-	if got := rec.Props["p_proj"]; !slices.Equal(got.List, []string{"Projects/ArcMD 2.0"}) {
+	if got := rec.Props["p_proj"]; !slices.Equal(got.List, []string{"Projects/FreeFolio 2.0"}) {
 		t.Fatalf("p_proj = %+v", got)
 	}
 	if got := rec.Props["p_deps"]; !slices.Equal(got.List, []string{"Task A", "Task B"}) {

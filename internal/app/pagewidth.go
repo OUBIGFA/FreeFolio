@@ -1,6 +1,6 @@
 package app
 
-// The page width control, ported from ArcMD 8e9fecf: narrow, standard and
+// The page width control, ported from upstream 8e9fecf: narrow, standard and
 // wide text columns, and a full width that spans the page with only its
 // margins. Full width toggles back to the width chosen before it.
 

@@ -416,7 +416,7 @@ func styledPopover(c *ui.Context, key string, anchor ui.Element, open *bool, pal
 }
 
 // paintDropRail draws a refined 2px insertion rail with a 6px glowing end-cap dot
-// (Linear / Notion / ArcMD style) along the top or left edge of r.
+// (Linear / Notion / FreeFolio style) along the top or left edge of r.
 func paintDropRail(p *ui.Painter, r ui.Rect, accent ui.Color, vertical bool) {
 	if vertical {
 		x := r.X + 1

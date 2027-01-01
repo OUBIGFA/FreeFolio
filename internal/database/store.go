@@ -950,6 +950,11 @@ func (s *Store) relinkLocked(d *cellDelta, links []string, redo bool) Value {
 // CreateRecord creates a new record either as an inline row or as an exclusive
 // Markdown file in the resolved source directory, auto-assigning UniqueIDs.
 func (s *Store) CreateRecord(title string, initialProps map[string]Value, body string) (*Record, error) {
+	return s.createRecord(title, initialProps, body, "")
+}
+
+// Include the template icon in the initial file and the inline undo snapshot.
+func (s *Store) createRecord(title string, initialProps map[string]Value, body, icon string) (*Record, error) {
 	takers := s.takers(cellEdits(initialProps))
 	s.mu.Lock()
 	defer s.unlockAndSync()
@@ -1013,6 +1018,7 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 		rec := &Record{
 			ID:        NewID(),
 			Title:     title,
+			Icon:      icon,
 			Props:     props,
 			Body:      body,
 			Excerpt:   extractExcerpt(body, 200),
@@ -1069,6 +1075,9 @@ func (s *Store) CreateRecord(title string, initialProps map[string]Value, body s
 	dir := s.resolveSourceDirLocked()
 	fm := &FrontmatterDoc{}
 	WritePropsToFrontmatter(s.db.Properties, fm, props)
+	if icon != "" {
+		fm.Set("icon", FMValue{Kind: FMScalar, Scalar: icon})
+	}
 
 	var md strings.Builder
 	if !fm.IsEmpty() {

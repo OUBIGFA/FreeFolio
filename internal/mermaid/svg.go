@@ -11,7 +11,7 @@ import (
 // caller picks them for each primitive the way it paints it on screen, so
 // the picture matches the editor and this package keeps its distance from
 // any UI toolkit, like the rest of internal/mermaid. Every field must be
-// set. Adapted from ArcMD 8f593e5, whose fixed palette knew only flowcharts
+// set. Adapted from upstream 8f593e5, whose fixed palette knew only flowcharts
 // and sequence diagrams; FreeFolio also draws gantt charts, pies and charts.
 type Palette struct {
 	// Text colors node labels and messages; Caption colors container titles,
@@ -36,7 +36,8 @@ type Palette struct {
 	Tones                []TonePalette
 }
 type Style struct {
-	Palette Palette
+	Transparent bool
+	Palette     Palette
 	// Paper is the picture's background, behind pills and inside hollow
 	// markers.
 	Paper string
@@ -87,7 +88,9 @@ func ExportSVGWith(d Diagram, st Style, alt string, renderLabel func(LabelOp, St
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg xmlns="http://www.w3.org/2000/svg" width="%.0f" height="%.0f" viewBox="0 0 %.2f %.2f" role="img"%s font-family="%s">`,
 		math.Ceil(float64(w)), math.Ceil(float64(h)), w, h, aria, svgFontStack)
-	fmt.Fprintf(&b, `<rect x="0" y="0" width="%.2f" height="%.2f" fill="%s"/>`, w, h, st.Paper)
+	if !st.Transparent {
+		fmt.Fprintf(&b, `<rect x="0" y="0" width="%.2f" height="%.2f" fill="%s"/>`, w, h, st.Paper)
+	}
 	fmt.Fprintf(&b, `<g transform="translate(%.1f,%.1f)">`, float32(svgPadding), float32(svgPadding))
 	if len(d.Ops) > 0 {
 		writeFlowchart(&b, d.Ops, st.Palette)

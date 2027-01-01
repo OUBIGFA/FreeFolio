@@ -42,7 +42,7 @@ func TestEditableImagesCarryUnicodeScene(t *testing.T) {
 	if err != nil || decoded != text {
 		t.Fatalf("PNG scene lost: %v", err)
 	}
-	// ArcMD's older SVG uses uncompressed UTF-8 JSON under the same markers.
+	// The legacy SVG uses uncompressed UTF-8 JSON under the same markers.
 	legacy := "<svg><metadata><!-- payload-type:application/vnd.excalidraw+json --><!-- payload-version:2 --><!-- payload-start -->" + base64.StdEncoding.EncodeToString([]byte(text)) + "<!-- payload-end --></metadata></svg>"
 	if got, err := Decode(legacy); err != nil || got.Elements[0].Text != e.Text {
 		t.Fatalf("legacy SVG: %v", err)

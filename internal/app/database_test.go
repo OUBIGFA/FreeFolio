@@ -107,7 +107,7 @@ func TestDatabaseRecordCreationAndFrontmatterSync(t *testing.T) {
 	a, tt := newTestApp(t)
 	_, dbRel := seedAppDatabase(t, a, "Roadmap")
 	if err := vault.Write(root(a), "Roadmap/alpha.md",
-		"---\nauthor: Cizai\nstatus: 未开始\ndone: false\nscore: 42\n---\n\n# Alpha\n\nKeep **ArcMD** formatting.\n\nSecond paragraph.\n",
+		"---\nauthor: Cizai\nstatus: 未开始\ndone: false\nscore: 42\n---\n\n# Alpha\n\nKeep **FreeFolio** formatting.\n\nSecond paragraph.\n",
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestDatabaseRecordCreationAndFrontmatterSync(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"author: Cizai", "status: 进行中", "done: true", "# Alpha Updated", "Keep **ArcMD** formatting.", "Second paragraph."} {
+	for _, want := range []string{"author: Cizai", "status: 进行中", "done: true", "# Alpha Updated", "Keep **FreeFolio** formatting.", "Second paragraph."} {
 		if !strings.Contains(flushed, want) {
 			t.Fatalf("expected %q preserved/synced in alpha.md, got:\n%s", want, flushed)
 		}
@@ -883,7 +883,7 @@ func TestDatabasePhase5RelationRollupFormulaColorsTemplates(t *testing.T) {
 }
 
 func TestDatabaseSnapshot(t *testing.T) {
-	dir := snapshotDir(t, "set ARCMD_SNAPSHOT to render database views")
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to render database views")
 
 	buildShowcase := func(t *testing.T, dark bool) (*App, *ui.Tester, string) {
 		t.Helper()

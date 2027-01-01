@@ -78,10 +78,6 @@ func (a *App) spaceIconDrag(c *ui.Context, b ui.Element, s *space.Space, on bool
 	case wait <= 0:
 		a.spaceSpring = spaceSpring{}
 		a.switchSpace(s.ID)
-		if source == "dropdown" && a.barMenu == "sidebar" {
-			a.barDoc = a.doc
-			a.barLeave = time.Time{}
-		}
 	default:
 		c.After(wait)
 	}

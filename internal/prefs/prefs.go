@@ -96,7 +96,8 @@ import (
 // so version 52 migrates unchanged.
 // Version 54 stores property folds per document. The old global flag has
 // no file identity, so it is ignored and unrecorded notes start expanded.
-const CurrentVersion = 54
+// Version 55 adds the style used for new tables only.
+const CurrentVersion = 55
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -161,6 +162,7 @@ type Prefs struct {
 	WorkflowEntriesSet       bool                         `json:"workflowEntriesSet,omitempty"`
 	CopyPlainText            bool                         `json:"copyPlainText,omitempty"`
 	NoDefaultTitle           bool                         `json:"noDefaultTitle,omitempty"`
+	DefaultTableStyle        string                       `json:"defaultTableStyle,omitempty"`
 	ToolbarItems             []string                     `json:"toolbarItems,omitempty"`
 	SearchExcluded           map[string][]string          `json:"searchExcluded,omitempty"`
 	LooseAttachmentReadRoots []string                     `json:"looseAttachmentReadRoots,omitempty"`
@@ -369,6 +371,9 @@ func (s Store) Load() (*Prefs, error) {
 	if ref, ok := p.AI.Whiteboard["image"]; ok && p.Version < 40 && p.AI.ImageModel == nil {
 		p.AI.ImageModel = &AIModelRef{Connection: ref.Connection, Model: ref.Model}
 	}
+	if p.Version < 55 {
+		p.DefaultTableStyle = ""
+	}
 	p.Version = CurrentVersion
 	if err := p.AI.Validate(); err != nil {
 		return nil, err
@@ -515,7 +520,7 @@ func (p *Prefs) Column() float32 {
 	return 0
 }
 
-// FullWidth reports whether the text column spans the page (ArcMD 8e9fecf).
+// FullWidth reports whether the text column spans the page (upstream 8e9fecf).
 func (p *Prefs) FullWidth() bool { return p.Page == "full" }
 
 // SidebarRowHeight returns the sidebar file tree row height in DIPs:

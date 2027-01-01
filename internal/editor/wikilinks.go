@@ -33,7 +33,8 @@ type wikiState struct {
 
 // wikiSpans splits a run's span where it holds [[links]] and #tags, which
 // show as links and as tags; code shows them as written.
-func (e *Editor) wikiSpans(span ui.Span, run document.Run, kind string, t *ui.Theme) []ui.Span {
+func (e *Editor) wikiSpans(span ui.Span, run document.Run, b *document.Block, offset int, t *ui.Theme) []ui.Span {
+	kind := b.Kind
 	text := run.Text
 	if run.Style.Code || run.Style.Kbd || kind == "code" || kind == "raw" || kind == "math" || !strings.ContainsAny(text, "[#") {
 		return []ui.Span{span}
@@ -47,6 +48,9 @@ func (e *Editor) wikiSpans(span ui.Span, run document.Run, kind string, t *ui.Th
 		marks = append(marks, mark{l.Start, l.End, false})
 	}
 	for _, tg := range wiki.Tags(text) {
+		if hasEscape(b, offset+tg.Start, offset+tg.Start+1) {
+			continue
+		}
 		inside := false
 		for _, m := range marks {
 			if tg.Start >= m.start && tg.Start < m.end {
@@ -144,7 +148,7 @@ func (e *Editor) tagAtPoint(x, y float32) string {
 	}
 	for _, tg := range wiki.Tags(text) {
 		a, z := start+document.Len(text[:tg.Start]), start+document.Len(text[:tg.End])
-		if at >= a && at <= z && e.pointInTextRange(x, y, a, z) {
+		if at >= a && at <= z && e.pointInTextRange(x, y, a, z) && !e.escapeAt(a) {
 			return tg.Name
 		}
 	}

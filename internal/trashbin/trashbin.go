@@ -7,6 +7,7 @@
 package trashbin
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +27,7 @@ import (
 )
 
 // Keep is how long the bin keeps a copy; MaxSize the largest file or
-// folder it copies, beyond which only the system's trash has it.
+// folder it copies. Larger items stay in place.
 const (
 	Keep    = 30 * 24 * time.Hour
 	MaxSize = 200 << 20
@@ -55,7 +56,7 @@ var errTooLarge = errors.New("trashbin: too large to keep")
 
 // Add copies the file or folder at rel of the space's folder root into the
 // bin, before it goes to the trash. A file or folder larger than MaxSize
-// is not copied, and errTooLarge says so: the trash still has it.
+// is not copied, and errTooLarge tells the caller to keep the original.
 func (b Bin) Add(space, spaceName, root, rel string, now time.Time) (Item, error) {
 	src, err := vault.Resolve(root, rel)
 	if err != nil {
@@ -104,8 +105,7 @@ func size(p string) int64 {
 	return total
 }
 
-// copyAll copies a file, or a folder with what it holds, leaving out
-// symbolic links.
+// copyAll copies a file, or a folder with what it holds, rejecting symbolic links.
 func copyAll(src, dst string) error {
 	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -115,7 +115,7 @@ func copyAll(src, dst string) error {
 		target := filepath.Join(dst, rel)
 		switch {
 		case d.Type()&fs.ModeSymlink != 0:
-			return nil
+			return fmt.Errorf("trashbin: cannot back up symbolic link %q", rel)
 		case d.IsDir():
 			return os.MkdirAll(target, 0o755)
 		}
@@ -184,10 +184,22 @@ func (b Bin) Recycle(it Item, root string, trash func() error) error {
 	if err != nil {
 		return err
 	}
+	src, err := vault.Resolve(root, it.Path)
+	if err != nil {
+		return err
+	}
+	backup := filepath.Join(dir, "item")
+	if !matchesTree(src, backup, true) || !matchesTree(backup, src, false) {
+		return fmt.Errorf("trashbin: backup does not match %q", it.Path)
+	}
 	if err := it.moveComments(root, it.Path, dir, it.Path); err != nil {
 		return err
 	}
 	if err := trash(); err != nil {
+		// A shell can report failure after moving some or all files.
+		if !matchesTree(backup, src, true) {
+			return err
+		}
 		if rollback := it.moveComments(dir, it.Path, root, it.Path); rollback != nil {
 			return errors.Join(err, rollback)
 		}
@@ -276,3 +288,53 @@ func (b Bin) Forget(it Item) error {
 
 // TooLarge reports whether Add declined to copy for the size.
 func TooLarge(err error) bool { return errors.Is(err, errTooLarge) }
+
+// matchesTree verifies every entry from src still exists under dst, including
+// empty directories. A failed read never authorizes discarding a copy.
+func matchesTree(src, dst string, content bool) bool {
+	digest := func(p string) ([]byte, error) {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		h := sha256.New()
+		_, err = io.Copy(h, f)
+		return h.Sum(nil), err
+	}
+	return filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, p)
+		if err != nil {
+			return err
+		}
+		other := filepath.Join(dst, rel)
+		info, err := os.Lstat(other)
+		if err != nil {
+			return err
+		}
+		if d.Type() != info.Mode().Type() {
+			return fs.ErrInvalid
+		}
+		if d.IsDir() || !content {
+			return nil
+		}
+		if !info.Mode().IsRegular() {
+			return fs.ErrInvalid
+		}
+		a, err := digest(p)
+		if err != nil {
+			return err
+		}
+		b, err := digest(other)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(a, b) {
+			return fs.ErrInvalid
+		}
+		return nil
+	}) == nil
+}

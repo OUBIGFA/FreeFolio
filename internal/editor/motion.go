@@ -53,7 +53,7 @@ type motionState struct {
 	doc            *document.Document
 	width          float32
 	// column is the text column laid out; a new width snaps the blocks
-	// into place rather than sliding them (ArcMD 8e9fecf).
+	// into place rather than sliding them (upstream 8e9fecf).
 	column   float32
 	resizing bool
 	ready    bool

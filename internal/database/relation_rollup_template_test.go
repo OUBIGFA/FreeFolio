@@ -289,3 +289,22 @@ func TestRelationSyncRollupFormulaColorsAndTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestTemplateIconSurvivesRedo(t *testing.T) {
+	db := NewDefault("Tasks", SourceConfig{Type: SourceInline})
+	db.Templates = []Template{{ID: "task", Name: "Task", Icon: " 🚀 "}}
+	st := NewStore("", "Tasks.db.md", db)
+	rec, err := st.CreateRecordFromTemplate("task", "", nil, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := st.Undo(); !ok || st.Record(rec.ID) != nil {
+		t.Fatal("failed to undo record creation")
+	}
+	if _, ok := st.Redo(); !ok {
+		t.Fatal("failed to redo record creation")
+	}
+	if got := st.Record(rec.ID); got == nil || got.Icon != "🚀" {
+		t.Fatalf("template icon after redo: %+v", got)
+	}
+}

@@ -63,7 +63,7 @@ func encodePayload(text string) ([]byte, error) {
 	return byteStringBytes(string(b))
 }
 func decodePayload(raw []byte) (string, error) {
-	// Early ArcMD exports embed UTF-8 scene JSON without the bstring wrapper.
+	// Legacy exports embed UTF-8 scene JSON without the bstring wrapper.
 	var legacy struct {
 		Type string `json:"type"`
 	}

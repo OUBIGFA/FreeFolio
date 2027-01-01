@@ -17,7 +17,7 @@ import (
 
 const (
 	cacheMagic                 = "ARCMSCH\x01"
-	cacheVersion        uint32 = 6                           // contiguous bodies, then compact list metadata
+	cacheVersion        uint32 = 7                           // contiguous bodies, then compact list metadata
 	compactCacheVersion        = 5                           // first version with separate metadata
 	legacyCacheVersion         = 4                           // metadata interleaved with bodies
 	cacheHeadLen               = len(cacheMagic) + 4 + 8 + 4 // magic(8) + ver(4) + gen(8) + count(4)

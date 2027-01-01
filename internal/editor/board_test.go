@@ -248,7 +248,7 @@ func TestBoardDenseCacheTracksTextAndBackground(t *testing.T) {
 	}
 }
 
-// Ported from ArcMD 2fb223e: the pen keeps drawing stroke after stroke
+// Ported from upstream 2fb223e: the pen keeps drawing stroke after stroke
 // without a selection box, until Escape returns to selection.
 func TestBoardFreedrawContinuousWithoutSelectionBox(t *testing.T) {
 	scene := whiteboard.NewScene()

@@ -182,15 +182,15 @@ func hasWordCount(d *document) bool {
 	return d != nil && d.loadErr == nil && !d.boardLoading && d.board == nil && d.boardOverlay == nil && !d.source && !d.isPDF()
 }
 
-func (a *App) documentCorner(c *ui.Context, d *document) {
-	if a.documentTools(c, d) {
+func (a *App) documentCorner(c *ui.Context, d *document, width float32) {
+	if a.documentTools(c, d, width) {
 		a.sourceMode.toggleButton(c, d)
 	}
 }
 
 // documentTools draws the mode-specific actions and reports whether the
 // caller should place a source toggle at the fixed end of its toolbar.
-func (a *App) documentTools(c *ui.Context, d *document) bool {
+func (a *App) documentTools(c *ui.Context, d *document, width float32) bool {
 	if d == nil || d.loadErr != nil {
 		return false
 	}
@@ -232,7 +232,7 @@ func (a *App) documentTools(c *ui.Context, d *document) bool {
 	if a.zoom.showPageZoomButton(d) {
 		a.zoom.pageZoomButton(c, d)
 	}
-	a.writing.toolbar(c, d)
+	a.writing.toolbar(c, d, width)
 	if !d.source {
 		b := iconButton(c, "document-map", iconListTree, i18n.T("思维导图"), a.withKey(i18n.T("思维导图"), "mindmap"), false)
 		if d.mindMap != nil {

@@ -100,6 +100,14 @@ func (g *Git) ConflictVersions(ctx context.Context, root, path string) (Versions
 	if i < 0 {
 		return v, errors.New(i18n.T("冲突已改变，请刷新"))
 	}
+	if draft, ok := p.Drafts[path]; ok {
+		v.IDs, v.Resolved = draft.IDs, p.Conflicts[i].Resolved
+		if v.Resolved {
+			return v, nil
+		}
+		v.BaseExists, v.LocalExists, v.RemoteExists = true, true, true
+		return v, g.compareConflict(ctx, p, &v, draft.Local, draft.Base, draft.Remote)
+	}
 	v.IDs, err = g.conflictStages(ctx, p, path)
 	if err != nil {
 		return v, err
@@ -266,6 +274,30 @@ func (g *Git) resolve(ctx context.Context, root, path, choice, text string, seen
 	ctx = bindNetwork(ctx, p.Binding)
 	if i < 0 {
 		return errors.New(i18n.T("冲突已改变，请刷新"))
+	}
+	if draft, ok := p.Drafts[path]; ok {
+		if seen != nil && *seen != draft.IDs {
+			return ErrChanged
+		}
+		switch choice {
+		case "local":
+			text = draft.Local
+		case "remote":
+			text = draft.Remote
+		case "edit":
+			if len(text) > previewLimit || !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
+				return errors.New(i18n.T("编辑后的冲突内容无效"))
+			}
+		default:
+			return errors.New(i18n.T("请选择冲突版本"))
+		}
+		if err := validateMergedFile(path, []byte(text)); err != nil {
+			return err
+		}
+		draft.Result = text
+		p.Drafts[path] = draft
+		p.Conflicts[i].Resolved = true
+		return g.saveMerge(p)
 	}
 	ids, err := g.conflictStages(ctx, p, path)
 	if err != nil {

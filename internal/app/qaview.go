@@ -346,6 +346,7 @@ func qaRoundButton(c *ui.Context, key string, icon *ui.SVG, label string, disabl
 	b := ui.Box(c.Key(key)).Size(28, 28).Radius(14).Center().Focusable().Role(ui.RoleButton).Label(label).Tooltip(label).Disabled(disabled)
 	fill, ink := t.Accent, t.AccentText
 	if disabled {
+		b.KeepFocus()
 		fill, ink = t.Text.Alpha(0.08), t.Text.Alpha(0.3)
 	} else {
 		b.Cursor(ui.CursorPointer)

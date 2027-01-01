@@ -878,6 +878,12 @@
       "sourceUrl": "https://github.com/Vinzent03/obsidian-git",
       "revision": "d4e6d34fe15dcde2c8b02a99a0712603b52c26c4",
       "scope": "MIT, 2.45.0. Behavior reference for independent sync timers, debounced saves and queue continuation after failure. Implemented in Go with per-space schedules, bounded retries and explicit pauses for protected work. See third_party/git-sync/README.md."
+    },
+    {
+      "name": "ArcMD",
+      "sourceUrl": "https://github.com/Ciao1019/ArcMD",
+      "revision": "17d2754fcf5559218dbf295e5e3a89dd41fb9bef",
+      "scope": "MIT. Selected changes after 247ca71e: adapted Mermaid radar, kanban and packet parsers, samples and tests, heading numbering, code fence completion, table sorting, keycap rendering and text spacing. Native integration of single-diagram export, Markdown escapes, safer recovery and moves, section links, edit continuity, IME safeguards, manual Git pull drafts, folder styles and writing preferences. See docs/upstream-2027-01-01.md."
     }
   ],
   "maintainerCodeReuse": [

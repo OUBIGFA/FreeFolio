@@ -45,7 +45,7 @@ func TestFormula2EngineExpressionsBuiltinsAndCycles(t *testing.T) {
 	if err := vault.Write(root, "研发指标.db.md", raw); err != nil {
 		t.Fatal(err)
 	}
-	if err := vault.Write(root, "研发指标/item.md", "---\nstatus: 进行中\ntags:\n  - 重要\n  - 灵感\ndate: 2026-11-23\ndate_end: 2026-11-28\nscore: 100\nhours: 3\ndone: true\nnote: \"  ArcMD-2026  \"\n---\n\n# 引擎优化\n"); err != nil {
+	if err := vault.Write(root, "研发指标/item.md", "---\nstatus: 进行中\ntags:\n  - 重要\n  - 灵感\ndate: 2026-11-23\ndate_end: 2026-11-28\nscore: 100\nhours: 3\ndone: true\nnote: \"  FreeFolio-2026  \"\n---\n\n# 引擎优化\n"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -109,11 +109,11 @@ func TestFormula2EngineExpressionsBuiltinsAndCycles(t *testing.T) {
 	assertBool(`and(not(empty(prop("名称"))), equal(prop("状态"), "进行中"), unequal(prop("耗时"), 0))`, true)
 
 	// String functions + method chaining.
-	assertStr(`prop("note").trim().lower().replaceAll("[0-9]+", "v2")`, "arcmd-v2")
+	assertStr(`prop("note").trim().lower().replaceAll("[0-9]+", "v2")`, "freefolio-v2")
 	assertStr(`concat(prop("名称"), "-", format(prop("权重")))`, "引擎优化-100")
 	assertStr(`slice("abcdef", 1, 4) + ":" + substring("hello", -2)`, "bcd:lo")
 	assertStr(`padStart("7", 3, "0") + "/" + padEnd("a", 3, "_")`, "007/a__")
-	assertBool(`test("task-42", "^task-\\d+$") && startsWith("ArcMD", "Arc") && endsWith("ArcMD", "MD")`, true)
+	assertBool(`test("task-42", "^task-\\d+$") && startsWith("FreeFolio", "Free") && endsWith("FreeFolio", "Folio")`, true)
 	assertNum(`match("a1b22c333", "\\d+").length()`, 3)
 	assertStr(`join(["x", "y", "z"], " | ")`, "x | y | z")
 
