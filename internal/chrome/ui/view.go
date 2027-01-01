@@ -67,6 +67,10 @@ type Handle struct{ elem Element }
 
 func (e Element) Bind(h *Handle) Element { h.elem = e; return e }
 func (e Element) Valid() bool            { return e.node != nil && (e.el.Valid() || e.makeElement != nil) }
+
+// Mounted reports whether the native control is ready to read this frame.
+func (e Element) Mounted() bool { return e.node != nil && e.el.Valid() }
+
 func (c *Context) movePointer(x, y float32) {
 	c.pointer = Point{X: x, Y: y}
 	c.inside = true

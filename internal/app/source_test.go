@@ -417,6 +417,97 @@ func TestSourceModeFocusWindowSearchQAAndArcmd(t *testing.T) {
 
 }
 
+func TestSourceSplitReturnKeepsReadingPosition(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1320, 820)
+	raw := "---\ntitle: 示例\ntags: [笔记, 测试]\n---\n\n### 开头\n\n" +
+		strings.Repeat("#### [链接](https://example.org)\n\n正文段落。\n\n", 24)
+	if err := vault.Write(root(a), "Reading.md", raw); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("Reading.md")
+	settle(tt)
+	d := a.doc
+	if d.ed.Scroll.MaxY <= 0 || d.ed.Scroll.Y != 0 {
+		t.Fatal("need a scrollable document open at the top")
+	}
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyM)
+	settle(tt)
+	if !d.source || d.previewCaret <= 0 || d.sourceCaret != d.previewCaret || d.sourceCaretMoved {
+		t.Errorf("entering source moved the caret: initial=%d caret=%d moved=%v", d.previewCaret, d.sourceCaret, d.sourceCaretMoved)
+	}
+	if err := tt.Click("分栏预览"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	if d.sourcePreviewEd == nil || d.sourceCaret != d.previewCaret || d.sourceCaretMoved {
+		t.Errorf("opening preview moved the caret: initial=%d caret=%d moved=%v", d.previewCaret, d.sourceCaret, d.sourceCaretMoved)
+	}
+	// Inspect the click frame before the test driver's settling frames.
+	if err := tt.Tester.Click("返回富文本"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := tt.Find("文档"); !ok {
+		t.Error("returning to rich text left a blank frame")
+	}
+	settle(tt)
+	if d.source || d.sourcePreviewEd != nil || d.ed.Scroll.Y != 0 {
+		t.Errorf("returned with source=%v preview=%v scroll=%v/%v", d.source, d.sourcePreviewEd != nil, d.ed.Scroll.Y, d.ed.Scroll.MaxY)
+	}
+	if got, err := vault.Read(root(a), "Reading.md"); err != nil || got != raw || d.dirty() {
+		t.Fatalf("mode changes altered the document: dirty=%v err=%v", d.dirty(), err)
+	}
+
+	// Re-enter with the preview enabled, then close it while reading mid-page.
+	d.ed.Scroll.Y = d.ed.Scroll.MaxY / 2
+	settle(tt)
+	y := d.ed.Scroll.Y
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyM)
+	settle(tt)
+	if !d.sourceSplit || y <= 0 {
+		t.Fatal("expected split preview from the middle of the document")
+	}
+	if err := tt.Click("分栏预览"); err != nil {
+		t.Fatal(err)
+	}
+	settle(tt)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyM)
+	settle(tt)
+	if d.source || d.ed.Scroll.Y != y {
+		t.Errorf("closing preview changed the reading position from %v to %v", y, d.ed.Scroll.Y)
+	}
+}
+
+func TestSourceSplitKeepsReverseSelection(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1240, 820)
+	if err := vault.Write(root(a), "Selected.md", "# 标题\n\n一段正文\n"); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTree()
+	a.open("Selected.md")
+	settle(tt)
+	tt.Key(ui.Cmd|ui.Shift, ui.KeyM)
+	tt.Key(0, ui.KeyEnd)
+	tt.Key(ui.Shift, ui.KeyLeft)
+	settle(tt)
+	d := a.doc
+	start, end := d.sourceSelStart, d.sourceSelEnd
+	if start >= end || d.sourceCaret != start || !d.sourceCaretMoved {
+		t.Fatalf("expected a backward selection, got %d..%d caret=%d", start, end, d.sourceCaret)
+	}
+	for _, label := range []string{"分栏预览", "对调左右", "分栏预览"} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+		if d.sourceSelStart != start || d.sourceSelEnd != end || d.sourceCaret != start {
+			t.Fatalf("%s changed the selection to %d..%d caret=%d", label, d.sourceSelStart, d.sourceSelEnd, d.sourceCaret)
+		}
+	}
+}
+
 func TestSourceModeSplitPreviewLiveSyncAndSwap(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1240, 820)

@@ -62,7 +62,7 @@ loading and the deferred refresh takes the same read (`searchState.pending`).
 
 ## Document navigation
 
-`internal/app/navigation_open.go` follows [MyGo's asynchronous data model](https://github.com/egoist/mygo/blob/22a561ce92d895b957f36d65465450cde4e8ec1d/docs/ui/data.md).
+`internal/app/navigation_open.go` follows [MyGo's asynchronous data model](https://github.com/egoist/mygo/blob/3892a0ef1175fa8e1d73d5760d1aee23eea0a0ea/docs/ui/data.md).
 The worker reads the target through the vault and prepares the editor. The
 window applies only the current request, using the existing save, history and
 split checks. A matching file event during loading triggers a fresh read.

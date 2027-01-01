@@ -235,17 +235,21 @@ func (sm *sourceFeature) sourceView(c *ui.Context, d *document, cardWidth float3
 	box := ui.Column(c.Key("source-page:" + d.viewKey())).Grow(1).MinHeight(0)
 	box.Children(func() {
 		sm.host.conflictBarFor(c, d)
-		sm.sourceHeaderBar(c, d, pg, cardWidth)
+		returnToRich := sm.sourceHeaderBar(c, d, pg, cardWidth)
 		if d.sourceFind.open {
 			sm.sourceFindBar(c, d, pg)
 		}
 		border.top = ui.Color{} // The source header sits above the divider.
 		sm.sourceWorkspace(c, d, pg, cardWidth, border)
+		// Finish the last source frame before releasing its preview.
+		if returnToRich {
+			d.toggleMode()
+		}
 	})
 	return box
 }
 
-func (sm *sourceFeature) sourceHeaderBar(c *ui.Context, d *document, pg editor.Page, cardWidth float32) {
+func (sm *sourceFeature) sourceHeaderBar(c *ui.Context, d *document, pg editor.Page, cardWidth float32) (returnToRich bool) {
 	t := c.Theme()
 	line, col := lineColAtRune(d.preview, d.sourceCaret)
 	totalLines := 1 + strings.Count(d.preview, "\n")
@@ -314,9 +318,10 @@ func (sm *sourceFeature) sourceHeaderBar(c *ui.Context, d *document, pg editor.P
 		}
 		if sourceBarTextBtn(c, "source-return-btn", i18n.T("返回富文本"), sm.host.withKey(i18n.T("返回富文本编辑"), "source"), true, pg).Clicked() {
 			sm.host.activateDocument(d)
-			d.toggleMode()
+			returnToRich = true
 		}
 	})
+	return returnToRich
 }
 
 func (sm *sourceFeature) syncSourcePreview(c *ui.Context, d *document) {
@@ -735,9 +740,18 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 			TextColor(pg.CodeText).Background(ui.Transparent).Border(0, ui.Transparent).
 			Padding(padTop, textRight, padBottom, textLeft).FocusRing(false).
 			ReadOnly(!d.sourceEditable()).
-			TrackTextScroll(&d.previewScroll, padTop+padBottom).
-			TrackLines(&d.sourceLines).
 			Label(i18n.T("Markdown 源码编辑区"))
+
+		// Changing panes remounts the text area with its caret at EOF.
+		// Restore the active end first so the saved scroll takes precedence.
+		if !ta.Mounted() && !d.previewCaretPending {
+			anchor := d.sourceSelStart
+			if anchor == d.sourceCaret {
+				anchor = d.sourceSelEnd
+			}
+			ta.SetTextSelection(anchor, d.sourceCaret)
+		}
+		ta.TrackTextScroll(&d.previewScroll, padTop+padBottom).TrackLines(&d.sourceLines)
 
 		ta.OnTextKey(func(k ui.TextKey) bool {
 			if d.ed.ReadOnly {
@@ -836,13 +850,16 @@ func (sm *sourceFeature) sourceEditorBody(c *ui.Context, d *document, pg editor.
 			ta.Focus()
 		}
 
-		selA, selB := ta.TextSelection()
-		_, caret := ta.TextAnchorCaret()
-		if d.previewEnteredY >= 0 && caret != d.sourceCaret {
-			d.sourceCaretMoved = true
+		// Selection writes are queued until mount. An early read returns
+		// zero and makes the restored caret look like a user move.
+		if ta.Mounted() {
+			_, caret := ta.TextAnchorCaret()
+			if d.previewEnteredY >= 0 && caret != d.sourceCaret {
+				d.sourceCaretMoved = true
+			}
+			d.sourceCaret = caret
+			d.sourceSelStart, d.sourceSelEnd = ta.TextSelection()
 		}
-		d.sourceCaret = caret
-		d.sourceSelStart, d.sourceSelEnd = selA, selB
 
 		// Submit syntax highlighting only for visible lines (+ margin) so large files stay 120 Hz.
 		visTop := max(float32(0), d.previewScroll.Y-padTop)
