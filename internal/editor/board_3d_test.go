@@ -227,12 +227,12 @@ func TestAI3DWidgetHeightsMatchRenderedControls(t *testing.T) {
 	e := b.Scene.ElementByID(id)
 	n := b.aiNode(e)
 	l := b.aiLayout(e, n)
-	// 30 (disabled prompt) + 8 (gap) + 26 (model) = 64, with no phantom params row.
-	if l.widgets.H != 64 {
-		t.Fatalf("multi-view local 3D widget height = %v, want 64", l.widgets.H)
+	// 30 (disabled prompt) + 6 (gap) + 26 (model) = 62, with no phantom params row.
+	if l.widgets.H != 62 {
+		t.Fatalf("multi-view local 3D widget height = %v, want 62", l.widgets.H)
 	}
-	if gap := l.preview.Y - (l.widgets.Y + l.widgets.H); gap != 12 {
-		t.Fatalf("gap between model and preview = %v, want 12", gap)
+	if gap := l.widgets.Y - (l.preview.Y + l.preview.H); gap != 10 {
+		t.Fatalf("gap between preview and controls = %v, want 10", gap)
 	}
 
 	svgID := b.AddAINode(whiteboard.AISVG, whiteboard.Point{700, 300}, o)

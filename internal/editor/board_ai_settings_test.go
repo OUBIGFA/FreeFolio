@@ -279,12 +279,12 @@ func TestAISettingsResponsiveColumns(t *testing.T) {
 			conn, model string
 			minWidth    float32
 		}{
-			{whiteboard.AIPrompt, "", "", 700},
-			{whiteboard.AIText, "provider", "chat", 1050},
-			{whiteboard.AIVideo, "provider", "video", 1050},
-			{whiteboard.AIAudio, "comfyui-media", "ace15-turbo", 1200},
-			{whiteboard.AIAudio, "local-moss", "moss-tts-nano", 1050},
-			{whiteboard.AIImage, "comfyui-zimage", "z-image-gguf-q8", 1200},
+			{whiteboard.AIPrompt, "", "", 360},
+			{whiteboard.AIText, "provider", "chat", 640},
+			{whiteboard.AIVideo, "provider", "video", 640},
+			{whiteboard.AIAudio, "comfyui-media", "ace15-turbo", 860},
+			{whiteboard.AIAudio, "local-moss", "moss-tts-nano", 640},
+			{whiteboard.AIImage, "comfyui-zimage", "z-image-gguf-q8", 860},
 		} {
 			t.Run(lang+"/"+string(tc.role)+"/"+tc.model, func(t *testing.T) {
 				b := NewBoard(nil)

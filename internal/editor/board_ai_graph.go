@@ -30,20 +30,35 @@ import (
 
 // Card geometry, in scene units.
 const (
-	aiHeader       = 44
-	aiSlotRow      = 24
-	aiFooter       = 28
-	aiPad          = 16
+	aiHeader       = 38
+	aiSlotRow      = 22
+	aiFooter       = 24
+	aiPad          = 12
 	aiPort         = 5
-	aiCardRadius   = 12
-	aiPromptHeight = 92
-	aiConcatHeight = 68
+	aiCardRadius   = 14
+	aiPromptHeight = 68
+	aiConcatHeight = 60
 	// A dragged text field stays between these heights, and a card
 	// resized by its text grip at least aiCardMinWidth wide.
 	aiTextMinHeight = 30
 	aiTextMaxHeight = 1200
 	aiCardMinWidth  = 180
 )
+
+// aiMediaFirstRole reports whether the node presents its visual/media preview
+// at the top of the card as the hero surface, placing compact controls below.
+func aiMediaFirstRole(role whiteboard.AIRole) bool {
+	switch role {
+	case whiteboard.AIImage, whiteboard.AIImageInput, whiteboard.AIOutpaint, whiteboard.AIReframe,
+		whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite,
+		whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIEnhance, whiteboard.AILayers,
+		whiteboard.AISVG, whiteboard.AICompare, whiteboard.AIVideo, whiteboard.AIAudio,
+		whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D,
+		whiteboard.AI3DInput, whiteboard.AIRetopo:
+		return true
+	}
+	return false
+}
 
 // aiCardLayout places a card's parts in its local coordinates.
 type aiCardLayout struct {
@@ -90,8 +105,8 @@ func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
 	if linkedPrompt {
 		promptH = 30
 	}
-	// The rows sit 8 apart, the gap the inline controls leave between them.
-	return promptH + 8 + 26 + 8 + 26
+	// The rows sit 6 apart, matching the inline control dock spacing.
+	return promptH + 6 + 26 + 6 + 26
 }
 
 // aiPromptHeightFor is the height of a card's text field: the one the
@@ -154,7 +169,7 @@ func aiNodeWidgetHeight(n *whiteboard.AINode, linkedPrompt bool) float32 {
 			return
 		}
 		if h > 0 {
-			h += 8
+			h += 6
 		}
 		h += rowH
 	}
@@ -195,9 +210,9 @@ func aiPreviewMin(role whiteboard.AIRole) float32 {
 	case whiteboard.AI3D, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D:
 		return 196
 	case whiteboard.AI3DInput, whiteboard.AIRetopo:
-		return 220
+		return 196
 	}
-	return 160
+	return 136
 }
 
 func aiSlotRows(slots []whiteboard.AISlot, out string) int {
@@ -214,11 +229,17 @@ func aiMinHeight(n *whiteboard.AINode) float64 {
 	rows := aiSlotRows(whiteboard.AISlots(n), whiteboard.AIOutputType(n.Role))
 	linkedPrompt := n.AcceptsPrompt() && n.LinkAt("prompt") != ""
 	wh := aiNodeWidgetHeight(n, linkedPrompt)
-	previewGap := float32(12)
-	if wh == 0 {
-		previewGap = 4
+	pm := aiPreviewMin(n.Role)
+	sectionGap := float32(10)
+	if wh == 0 || pm == 0 {
+		sectionGap = 0
 	}
-	return float64(aiHeader + 4 + float32(rows)*aiSlotRow + 6 + wh + previewGap + aiPreviewMin(n.Role) + 8 + aiFooter)
+	contentH := aiHeader + 4 + wh + sectionGap + pm + 6 + aiFooter
+	if n.ImageHistory() && len(n.Outputs) >= 2 {
+		contentH += 110
+	}
+	portH := aiHeader + 14 + float32(rows)*aiSlotRow + 8 + aiFooter
+	return float64(max(contentH, portH))
 }
 
 func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayout {
@@ -236,48 +257,70 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 			s.nodes[e.ID] = cached
 		}
 	}
-	l := aiCardLayout{slots: slots, out: whiteboard.AIOutputType(n.Role), slotTop: aiHeader + 4}
+	l := aiCardLayout{slots: slots, out: whiteboard.AIOutputType(n.Role), slotTop: aiHeader + 14}
 	w, h := float32(e.W), float32(e.H)
 	innerW := max(0, w-2*aiPad)
 	if aiRunnableRole(n.Role) && w >= 180 {
-		runW := float32(76)
+		runW := float32(72)
 		if n.Stale && len(n.Outputs) > 0 {
-			runW = 96
+			runW = 92
 		}
-		l.headerRun = ui.Rect{X: w - aiPad - runW, Y: (aiHeader - 26) / 2, W: runW, H: 26}
+		l.headerRun = ui.Rect{X: w - aiPad - runW, Y: (aiHeader - 22) / 2, W: runW, H: 22}
 	}
 	linkedPrompt := b.Scene.AILinkSource(n, "prompt") != nil
-	top := l.slotTop + float32(aiSlotRows(l.slots, l.out))*aiSlotRow + 6
 	effective := b.Scene.AIInputNode(n)
 	wh := aiNodeWidgetHeight(effective, linkedPrompt)
-	l.widgets = ui.Rect{X: aiPad, Y: top, W: innerW, H: wh}
+	bodyTop := float32(aiHeader + 2)
+	bodyBottom := max(bodyTop, h-aiFooter-6)
+	availTotal := max(0, bodyBottom-bodyTop)
+
 	if n.Role == whiteboard.AIPrompt {
 		// A text node's field is its body.
-		l.widgets.H = max(0, h-aiFooter-8-top)
-		l.preview = ui.Rect{X: aiPad, Y: top + l.widgets.H, W: innerW}
+		l.widgets = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: availTotal}
+		l.preview = ui.Rect{X: aiPad, Y: bodyTop + availTotal, W: innerW}
 		return l
 	}
-	outGap := float32(12)
-	if wh == 0 {
-		outGap = 4
+	if n.Role == whiteboard.AIModel || n.Role == whiteboard.AILoRA {
+		l.widgets = ui.Rect{X: aiPad, Y: bodyTop + 2, W: innerW, H: wh}
+		l.preview = ui.Rect{X: aiPad, Y: bodyBottom, W: innerW}
+		return l
 	}
-	outTop := top + wh + outGap
-	avail := max(0, h-aiFooter-8-outTop)
-	if n.ImageHistory() && len(n.Outputs) >= 2 {
-		histH := float32(26)
-		if h := b.aiHistory(e, n); h.compare {
-			histH = 72
-			if h.mode != "two" && h.mode != "four" {
-				histH = 104
-			}
+
+	if aiMediaFirstRole(n.Role) {
+		gap := float32(10)
+		if wh == 0 {
+			gap = 0
 		}
-		gap := float32(6)
-		prevH := max(0, avail-histH-gap)
-		l.preview = ui.Rect{X: aiPad, Y: outTop, W: innerW, H: prevH}
-		l.history = ui.Rect{X: aiPad, Y: outTop + prevH + gap, W: innerW, H: histH}
-	} else {
-		l.preview = ui.Rect{X: aiPad, Y: outTop, W: innerW, H: avail}
+		previewAvail := max(0, availTotal-wh-gap)
+		if n.ImageHistory() && len(n.Outputs) >= 2 {
+			histH := float32(26)
+			if hh := b.aiHistory(e, n); hh.compare {
+				histH = 72
+				if hh.mode != "two" && hh.mode != "four" {
+					histH = 104
+				}
+			}
+			hGap := float32(6)
+			prevH := max(0, previewAvail-histH-hGap)
+			l.preview = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: prevH}
+			l.history = ui.Rect{X: aiPad, Y: bodyTop + prevH + hGap, W: innerW, H: histH}
+		} else {
+			l.preview = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: previewAvail}
+		}
+		widgetTop := bodyTop + previewAvail + gap
+		l.widgets = ui.Rect{X: aiPad, Y: widgetTop, W: innerW, H: wh}
+		return l
 	}
+
+	// Text / prompt-refine / concat / note: controls on top, result below.
+	l.widgets = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: wh}
+	outGap := float32(10)
+	if wh == 0 {
+		outGap = 0
+	}
+	outTop := bodyTop + wh + outGap
+	avail := max(0, bodyBottom-outTop)
+	l.preview = ui.Rect{X: aiPad, Y: outTop, W: innerW, H: avail}
 	return l
 }
 
@@ -485,9 +528,12 @@ func (b *Board) paintAILinkPulse(p *ui.Painter, c [4]whiteboard.Point, color ui.
 func (b *Board) paintAILinks(p *ui.Painter, dark bool, viewport whiteboard.Box, zoom float32) {
 	s := b.aiState()
 	clear(s.linkedOut)
-	cardBg := aiNodePalette("text", dark).cardBg
 	phase := float32(math.Mod(float64(p.Now().UnixMilli())/1100.0, 1.0))
 	anyPulsing := false
+	restingAlpha := float32(0.48)
+	if dark {
+		restingAlpha = 0.56
+	}
 	for _, l := range b.aiLinks() {
 		s.linkedOut[l.from.ID] = true
 		if !viewport.Intersects(whiteboard.PointsBounds(l.curve[:]).Expand(8)) {
@@ -498,32 +544,28 @@ func (b *Board) paintAILinks(p *ui.Painter, dark bool, viewport whiteboard.Box, 
 		selectedEnd := b.Selected[l.from.ID] || b.Selected[l.node]
 		switch state {
 		case "pulsing":
-			b.paintAILink(p, l.curve, color.Alpha(0.45), 2.2, zoom)
+			b.paintAILink(p, l.curve, color.Alpha(0.42), 2.0, zoom)
 			b.paintAILinkPulse(p, l.curve, color, 2.2, zoom, phase)
 			anyPulsing = true
 		case "done":
-			b.paintAILink(p, l.curve, color, 2.2, zoom)
 			if selectedEnd {
-				b.paintAILinkPulse(p, l.curve, color, 2.0, zoom, phase)
-				anyPulsing = true
-			}
-		case "error":
-			b.paintAILink(p, l.curve, color.Alpha(0.38), 1.9, zoom)
-		default:
-			if selectedEnd {
-				b.paintAILink(p, l.curve, color.Alpha(0.95), 2.2, zoom)
+				b.paintAILink(p, l.curve, color.Alpha(0.92), 2.1, zoom)
 				b.paintAILinkPulse(p, l.curve, color, 2.0, zoom, phase)
 				anyPulsing = true
 			} else {
-				b.paintAILink(p, l.curve, color.Alpha(0.78), 1.9, zoom)
+				b.paintAILink(p, l.curve, color.Alpha(restingAlpha+0.12), 1.85, zoom)
+			}
+		case "error":
+			b.paintAILink(p, l.curve, color.Alpha(0.32), 1.75, zoom)
+		default:
+			if selectedEnd {
+				b.paintAILink(p, l.curve, color.Alpha(0.92), 2.1, zoom)
+				b.paintAILinkPulse(p, l.curve, color, 2.0, zoom, phase)
+				anyPulsing = true
+			} else {
+				b.paintAILink(p, l.curve, color.Alpha(restingAlpha), 1.75, zoom)
 			}
 		}
-		// LiteGraph's circular link centre with a cutout halo, kept legible at every zoom.
-		mid := aiSplineAt(l.curve, .5)
-		radius := float32(4.5 / b.Zoom)
-		halo := radius + float32(1.5/b.Zoom)
-		p.Fill(ui.Rect{X: float32(mid[0]) - halo, Y: float32(mid[1]) - halo, W: halo * 2, H: halo * 2}, cardBg, halo)
-		p.Fill(ui.Rect{X: float32(mid[0]) - radius, Y: float32(mid[1]) - radius, W: radius * 2, H: radius * 2}, color, radius)
 	}
 	if anyPulsing && !b.reduceMotion {
 		p.AnimationFrame()
@@ -616,7 +658,14 @@ func (b *Board) paintAIOverlay(p *ui.Painter, dark bool) {
 		return
 	}
 	color := aiTypeColor(shown.typ, dark)
-	b.paintAILink(p, shown.curve, color, 2.8, float32(b.Zoom))
+	b.paintAILink(p, shown.curve, color, 2.6, float32(b.Zoom))
+	// Reveal a crisp midpoint handle only when hovered or selected.
+	mid := aiSplineAt(shown.curve, .5)
+	radius := float32(4.5 / max(0.25, b.Zoom))
+	halo := radius + float32(1.75/max(0.25, b.Zoom))
+	canvasBg := aiNodePalette("text", dark).canvasBg
+	p.Fill(ui.Rect{X: float32(mid[0]) - halo, Y: float32(mid[1]) - halo, W: halo * 2, H: halo * 2}, canvasBg, halo)
+	p.Fill(ui.Rect{X: float32(mid[0]) - radius, Y: float32(mid[1]) - radius, W: radius * 2, H: radius * 2}, color, radius)
 	if s.link != nil && *s.link == shown.aiLinkRef {
 		phase := float32(math.Mod(float64(p.Now().UnixMilli())/1100.0, 1.0))
 		b.paintAILinkPulse(p, shown.curve, color, 2.4, float32(b.Zoom), phase)
@@ -705,23 +754,23 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 	}
 }
 
-// aiSlotHit finds the slot under a board point: a node's output, or one of
-// its inputs with its label, as LiteGraph's slot bounding boxes.
+// aiSlotHit finds the slot under a board point: a node's outer output handle,
+// or one of its outer input handles on the card's edge.
 func (b *Board) aiSlotHit(p whiteboard.Point) (id, slot string, output bool) {
-	r := max(10/max(0.25, b.Zoom), aiPort+4)
+	r := max(10/max(0.25, b.Zoom), aiPort+5)
 	for i := len(b.Scene.Elements) - 1; i >= 0; i-- {
 		e := b.Scene.Elements[i]
 		n := b.aiNode(e)
 		if n == nil || e.IsDeleted || e.Locked {
 			continue
 		}
-		if !(whiteboard.Box{X: e.X, Y: e.Y, W: e.W, H: e.H}).Expand(r).Contains(p) {
+		if !(whiteboard.Box{X: e.X, Y: e.Y, W: e.W, H: e.H}).Expand(r + 60).Contains(p) {
 			continue
 		}
 		l := b.aiLayout(e, n)
 		if l.out != "" {
 			op := aiOutputPoint(e, l)
-			if whiteboard.Distance(p, op) <= r || p[0] >= e.X+e.W-64 && p[0] <= op[0]+r && math.Abs(p[1]-op[1]) <= aiSlotRow/2 {
+			if whiteboard.Distance(p, op) <= r || (p[0] >= op[0]-6 && p[0] <= op[0]+r+40 && math.Abs(p[1]-op[1]) <= aiSlotRow/2) {
 				return e.ID, "", true
 			}
 		}
@@ -730,7 +779,7 @@ func (b *Board) aiSlotHit(p whiteboard.Point) (id, slot string, output bool) {
 				continue
 			}
 			ip := aiInputPoint(e, l, k)
-			if whiteboard.Distance(p, ip) <= r || p[0] >= ip[0]-r && p[0] <= e.X+72 && math.Abs(p[1]-ip[1]) <= aiSlotRow/2 {
+			if whiteboard.Distance(p, ip) <= r || (p[0] >= ip[0]-r-52 && p[0] <= ip[0]+6 && math.Abs(p[1]-ip[1]) <= aiSlotRow/2) {
 				return e.ID, sl.Name, false
 			}
 		}

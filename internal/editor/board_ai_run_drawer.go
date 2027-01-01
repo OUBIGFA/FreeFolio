@@ -915,8 +915,8 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 			meta += " · " + elapsed
 		}
 		frac := tr.progressFraction()
-		pill := boardSurface(ui.Column(c.Key("board-ai-status-pill")).MinWidth(0).Shrink(1).
-			Clip().MaxWidth(min(float32(520), max(float32(0), winW-24))), st).Role(ui.RoleStatus)
+		pill := boardDockSurface(ui.Column(c.Key("board-ai-status-pill")).MinWidth(0).Shrink(1).
+			Clip().MaxWidth(min(float32(380), max(float32(0), winW-24))), st).Role(ui.RoleStatus)
 		pill.Children(func() {
 			ui.Row(c.Key("pill-row")).Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				if tr.Running {
@@ -959,7 +959,7 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 	}
 
 	selected := s.selectedRunTrace()
-	cardW := min(float32(540), max(float32(0), winW-24))
+	cardW := min(float32(400), max(float32(0), winW-24))
 	rowsVisible := min(len(visible), maxVisiblePillTraces)
 	listH := float32(rowsVisible) * runPillItemHeight
 	pillH := runPillHeaderHeight + listH + 2

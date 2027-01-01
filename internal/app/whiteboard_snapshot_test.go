@@ -120,3 +120,68 @@ func TestWhiteboardAISnapshot(t *testing.T) {
 		})
 	}
 }
+
+func TestWhiteboardAIStudioPanelsSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect the redesigned AI studio panels")
+	for _, dark := range []bool{false, true} {
+		name := "whiteboard-ai-studio"
+		if dark {
+			name += "-dark"
+		}
+		t.Run(name, func(t *testing.T) {
+			model := &scripted{steps: []func(agent.Request) agent.Message{reply("Studio lighting portrait, clean neutral backdrop")}}
+			a, tt := qaApp(t, model)
+			a.prefs.AI.Connections = append(a.prefs.AI.Connections, prefs.AIConnection{ID: "draw", Name: "Draw", Protocol: agent.Media, BaseURL: "https://api.openai.com/v1", Models: []agent.ModelInfo{{ID: "gpt-image-1", Enabled: true}}})
+			tt.Frame()
+			a.newWhiteboard("")
+			tt.Frame()
+			d := a.doc
+			b := d.board
+			o := a.boardOptionsWith(nil, d)
+			img := b.AddAINode(whiteboard.AIImage, whiteboard.Point{560, 380}, o)
+			b.Selected = map[string]bool{img: true}
+			tt.SetDark(dark)
+			a.boardChanged(d)
+			tt.Frame()
+			// Open both the left two-column AI node library and the right-docked inspector.
+			_ = tt.Click("AI 节点")
+			tt.Frame()
+			_ = tt.Click("全部设置")
+			tt.Frame()
+			tt.Frame()
+			savePNG(t, filepath.Join(dir, name+".png"), tt)
+		})
+	}
+}
+
+func TestWhiteboardShapeContextualBarSnapshot(t *testing.T) {
+	dir := snapshotDir(t, "set FREEFOLIO_SNAPSHOT to inspect the contextual shape style bar")
+	for _, dark := range []bool{false, true} {
+		name := "whiteboard-shape-bar"
+		if dark {
+			name += "-dark"
+		}
+		t.Run(name, func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.Frame()
+			a.newWhiteboard("")
+			tt.Frame()
+			s, err := editor.MermaidBoard("flowchart LR\n A[客户端 Client] -->|请求| B{API 网关}\n B --> C[(数据库)]", whiteboard.Point{500, 300})
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.doc.board = editor.NewBoard(s)
+			for _, e := range s.Elements {
+				if e.Kind == whiteboard.KindRectangle {
+					a.doc.board.Selected = map[string]bool{e.ID: true}
+					break
+				}
+			}
+			tt.SetDark(dark)
+			a.boardChanged(a.doc)
+			tt.Frame()
+			tt.Frame()
+			savePNG(t, filepath.Join(dir, name+".png"), tt)
+		})
+	}
+}

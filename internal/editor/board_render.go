@@ -276,24 +276,44 @@ func (b *Board) paint(p *ui.Painter, r ui.Rect, dark bool, controls bool) {
 	b.pixelScale = p.Scale()
 	background := boardColor(b.Scene.AppState.ViewBackgroundColor, dark)
 	if controls && !b.options.ImageAnnotation && strings.EqualFold(b.Scene.AppState.ViewBackgroundColor, "#ffffff") {
-		background = ui.Hex("#F2F2F5")
+		background = ui.Hex("#F4F4F7")
 		if dark {
-			background = ui.Hex("#0B0B0C")
+			background = ui.Hex("#111114")
 		}
 	}
 	p.Fill(r, background, 0)
-	if b.ShowGrid && controls {
-		step := b.Scene.AppState.GridSize * b.Zoom
+	if controls && !b.options.ImageAnnotation {
+		gridUnit := b.Scene.AppState.GridSize
+		if gridUnit <= 0 {
+			gridUnit = 24
+		}
+		step := gridUnit * b.Zoom
 		if step > 0 {
-			for step < 16 {
+			for step < 18 {
 				step *= 2
 			}
-			dot := boardColor("#141418", dark).Alpha(0.12)
+			for step > 48 {
+				step /= 2
+			}
+			dotAlpha := float32(0.085)
+			dotRadius := float32(1.0)
+			if dark {
+				dotAlpha = 0.08
+			}
+			if b.ShowGrid {
+				dotAlpha = 0.19
+				dotRadius = 1.25
+			}
+			dot := ui.Hex("#141418").Alpha(dotAlpha)
+			if dark {
+				dot = ui.Hex("#FFFFFF").Alpha(dotAlpha)
+			}
 			startX := math.Mod(math.Mod(b.PanX, step)+step, step)
 			startY := math.Mod(math.Mod(b.PanY, step)+step, step)
+			d := dotRadius * 2
 			for x := startX; x < float64(r.W); x += step {
 				for y := startY; y < float64(r.H); y += step {
-					p.Fill(ui.Rect{X: r.X + float32(x), Y: r.Y + float32(y), W: 1.5, H: 1.5}, dot, 0.75)
+					p.Fill(ui.Rect{X: r.X + float32(x) - dotRadius, Y: r.Y + float32(y) - dotRadius, W: d, H: d}, dot, dotRadius)
 				}
 			}
 		}
@@ -499,7 +519,13 @@ func (b *Board) paintElement(p *ui.Painter, e *whiteboard.Element, dark bool, zo
 	})
 }
 func (b *Board) paintSelection(p *ui.Painter, r ui.Rect, dark bool) {
-	color := boardColor("#6965db", dark)
+	color := ui.Hex("#2563EB")
+	if dark {
+		color = ui.Hex("#5B93FF")
+	}
+	if b.options.Theme != nil {
+		color = b.options.Theme.Accent
+	}
 	ids := b.SelectedIDs()
 	if len(ids) > 0 {
 		var singleEl *whiteboard.Element
@@ -514,19 +540,19 @@ func (b *Board) paintSelection(p *ui.Painter, r ui.Rect, dark bool) {
 		bounds := whiteboard.SelectionBounds(b.Scene, ids)
 		x, y := b.screenPoint(whiteboard.Point{bounds.X, bounds.Y})
 		if singleAI == nil {
-			p.Stroke(ui.Rect{X: x, Y: y, W: float32(bounds.W * b.Zoom), H: float32(bounds.H * b.Zoom)}, color, 2, 1)
+			p.Stroke(ui.Rect{X: x, Y: y, W: float32(bounds.W * b.Zoom), H: float32(bounds.H * b.Zoom)}, color, 2, 1.25)
 		}
 		_, handles := b.selectionHandles()
 		for _, handle := range handles {
 			hx, hy := b.screenPoint(handle.point)
 			if singleAI != nil {
 				pal := aiNodePalette(singleAI.Kind(), dark)
-				p.Fill(ui.Rect{X: hx - 3.5, Y: hy - 3.5, W: 7, H: 7}, pal.cardBg, 3.5)
-				p.Stroke(ui.Rect{X: hx - 3.5, Y: hy - 3.5, W: 7, H: 7}, pal.accent, 3.5, 1.5)
+				p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, pal.cardBg, 2)
+				p.Stroke(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, pal.accent, 2, 1.5)
 				continue
 			}
-			p.Fill(ui.Rect{X: hx - 4, Y: hy - 4, W: 8, H: 8}, boardColor("#ffffff", dark), 2.5)
-			p.Stroke(ui.Rect{X: hx - 4, Y: hy - 4, W: 8, H: 8}, color, 2.5, 1)
+			p.Fill(ui.Rect{X: hx - 3.5, Y: hy - 3.5, W: 7, H: 7}, boardColor("#ffffff", dark), 2)
+			p.Stroke(ui.Rect{X: hx - 3.5, Y: hy - 3.5, W: 7, H: 7}, color, 2, 1.25)
 		}
 	}
 	if b.mode == "marquee" {

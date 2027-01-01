@@ -472,39 +472,39 @@ func SetAINode(e *Element, n *AINode) error {
 func AINodeSize(role AIRole) (float64, float64) {
 	switch role {
 	case AIModel:
-		return 340, 200
+		return 320, 126
 	case AILoRA:
-		return 340, 240
+		return 320, 162
 	case AIPrompt:
-		return 300, 220
+		return 290, 180
 	case AIImageInput:
-		return 300, 300
+		return 280, 280
 	case AICutout:
-		return 340, 392
+		return 330, 336
 	case AIUpscale:
-		return 340, 360
+		return 330, 300
 	case AICrop, AIResize, AIAdjust, AIComposite:
-		return 340, 368
+		return 330, 304
 	case AICompare:
-		return 420, 380
+		return 400, 340
 	case AIImage:
-		return 432, 552
+		return 420, 368
 	case AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
-		return 400, 544
+		return 390, 368
 	case AI3D, AIBob3D, AIThree3D, AISculta3D:
-		return 380, 528
+		return 380, 456
 	case AI3DInput:
-		return 360, 380
+		return 340, 340
 	case AIRetopo:
-		return 360, 420
+		return 350, 368
 	case AIVideo, AIAudio:
-		return 400, 496
+		return 390, 428
 	case AIText, AIPromptRefine:
-		return 380, 464
+		return 370, 384
 	case AIConcat:
-		return 310, 280
+		return 300, 228
 	}
-	return 300, 210
+	return 290, 180
 }
 
 // NewAINode makes a node card at a scene point (its top left).

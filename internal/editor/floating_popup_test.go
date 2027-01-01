@@ -41,15 +41,15 @@ func TestAISettingsPopupDragPinAndOutsideDismiss(t *testing.T) {
 		t.Fatal("settings popup title missing")
 	}
 
-	// Drag freely before pinning.
+	// Drag freely away from its default right-docked position before pinning.
 	cx, cy := titleRect.X+24, titleRect.Y+titleRect.H/2
-	dragTester(tt, cx, cy, cx+80, cy+60)
+	dragTester(tt, cx, cy, cx-80, cy+60)
 	tt.Frame()
 	afterDrag, ok := tt.Find("节点属性")
 	if !ok {
 		t.Fatal("settings popup closed while dragging")
 	}
-	if afterDrag.X-before.X < 40 || afterDrag.Y-before.Y < 30 {
+	if before.X-afterDrag.X < 40 || afterDrag.Y-before.Y < 30 {
 		t.Fatalf("settings popup did not move on drag: before=%+v after=%+v", before, afterDrag)
 	}
 
@@ -171,7 +171,7 @@ func TestBoardPanelsDragPinAndOutsideDismiss(t *testing.T) {
 	}
 	var barHeader ui.Rect
 	for _, info := range tt.AccessAll() {
-		if info.Name == "AI 节点" && info.Bounds.Y >= 60 && info.Bounds.H < 40 {
+		if info.Name == "AI 节点" && info.Bounds.X >= 60 && info.Bounds.H < 40 {
 			barHeader = info.Bounds
 			break
 		}

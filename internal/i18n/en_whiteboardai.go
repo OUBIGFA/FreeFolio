@@ -2,6 +2,7 @@ package i18n
 
 // enWhiteboardAI translates whiteboard AI nodes and optional local resources.
 var enWhiteboardAI = map[string]string{
+	"标注":           "Annotate",
 	"建模语言":         "Modeling language",
 	"基于已有模型增量修改":   "Iteratively modify the existing model",
 	"几何与质量":        "Geometry and quality",

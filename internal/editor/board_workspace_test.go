@@ -29,9 +29,9 @@ func TestBoardStyleControlsLeaveNarrowCanvasFree(t *testing.T) {
 	tester.SetSize(1050, 700)
 	tester.Frame()
 	tester.Frame()
-	label, found := tester.Find("描边")
-	if !found || label.X < 500 {
-		t.Fatalf("controls cover the selected shape on the left: %v", label)
+	panel, found := tester.AccessByRole(ui.RoleGroup, "图形样式")
+	if !found || panel.Bounds.X < 500 {
+		t.Fatalf("expanded style panel covers the selected shape on the left: %v", panel.Bounds)
 	}
 	options.ReadOnly = true
 	tester.Frame()

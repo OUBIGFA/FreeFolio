@@ -823,19 +823,24 @@ func TestBoardAIParametersStayAbovePreview(t *testing.T) {
 					tt.Frame()
 					e := b.Scene.ElementByID(id)
 					l := b.aiLayout(e, b.aiNode(e))
-					_, previewY, _, _ := b.canvasRect(e.X+float64(l.preview.X), e.Y+float64(l.preview.Y), 0, 0)
+					_, previewY, _, previewH := b.canvasRect(e.X+float64(l.preview.X), e.Y+float64(l.preview.Y), 0, float64(l.preview.H))
 					labels := map[whiteboard.AIRole][]string{
 						whiteboard.AIText:   {"常用指令", "结果写到"},
 						whiteboard.AIImage:  {"画幅比例", "尺寸", "数量", "质量"},
 						whiteboard.AIVideo:  {"时长", "分辨率", "画幅比例"},
 						whiteboard.AIConcat: {"拼接模板"},
 					}[role]
+					mediaFirst := aiMediaFirstRole(role)
 					for _, label := range labels {
 						control, ok := tt.Access(i18n.T(label))
 						if !ok {
 							t.Fatalf("missing parameter %s", label)
 						}
-						if bottom := control.Bounds.Y + control.Bounds.H; bottom+float32(8*zoom) > previewY+0.5 {
+						if mediaFirst {
+							if control.Bounds.Y+0.5 < previewY+previewH+float32(6*zoom) {
+								t.Fatalf("%s overlaps the hero preview: control top=%g, preview bottom=%g", label, control.Bounds.Y, previewY+previewH)
+							}
+						} else if bottom := control.Bounds.Y + control.Bounds.H; bottom+float32(6*zoom) > previewY+0.5 {
 							t.Fatalf("%s overlaps the preview: control bottom=%g, preview top=%g", label, bottom, previewY)
 						}
 					}

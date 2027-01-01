@@ -130,48 +130,22 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	p.Clip(card, aiCardRadius, func() {
 		if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
 			tint := aiCategoryColor(aiRoleTone(n.Role), dark)
-			p.Fill(ui.Rect{X: aiPad, Y: (aiHeader - 24) / 2, W: 24, H: 24}, tint.Alpha(0.16), 6)
-			paintBoardIcon(p, icon, ui.Rect{X: aiPad + 4, Y: (aiHeader - boardCompactIconSize) / 2, W: boardCompactIconSize, H: boardCompactIconSize}, tint, zoom)
+			paintBoardIcon(p, icon, ui.Rect{X: aiPad, Y: (aiHeader - 14) / 2, W: 14, H: 14}, tint, zoom)
 		}
-		tx := float32(aiPad + 24 + 8)
+		tx := float32(aiPad + 14 + 7)
 		maxW := w - tx - aiPad
 		if l.headerRun.W > 0 {
 			maxW = l.headerRun.X - tx - 8
 		}
-		titleFontSize := float32(13)
+		titleFontSize := float32(12.5)
 		if zoom < 0.5 {
-			titleFontSize = min(float32(22), 13.5/max(float32(0.45), zoom))
+			titleFontSize = min(float32(21), 13/max(float32(0.45), zoom))
 		}
 		ts := boardTextScale(zoom)
 		title, _, th := b.aiCardTextScaled(e.ID+"#title", cmpOr(n.Title, i18n.T(aiNodeRoleName(n))), 0, ui.Font{Size: titleFontSize, Weight: 600}, ts)
 		p.Clip(ui.Rect{X: tx, Y: 2, W: max(0, maxW), H: aiHeader - 4}, 0, func() {
 			paintScaledTextLayout(p, title, tx, (aiHeader-th)/2, pal.ink, ts)
 		})
-
-		// Slot rows: what flows in and out.
-		for i, sl := range l.slots {
-			y := l.slotTop + float32(i)*aiSlotRow
-			color := pal.muted
-			if b.Scene.AILinkSource(n, sl.Name) != nil {
-				color = pal.secondary
-			}
-			if sl.Disabled || !b.aiSlotUsable(e.ID, sl.Type, true) {
-				color = color.Alpha(0.30)
-			}
-			slLayout, _, sh := b.aiCardTextScaled(e.ID+"#slot"+sl.Name, aiSlotLabel(sl), 0, ui.Font{Size: 12}, ts)
-			paintScaledTextLayout(p, slLayout, aiPad, y+(aiSlotRow-sh)/2, color, ts)
-		}
-		if l.out != "" {
-			label, lw, lh := b.aiCardTextScaled(e.ID+"#out", aiTypeName(l.out), 0, ui.Font{Size: 12}, ts)
-			color := pal.muted
-			if s.linkedOut[e.ID] {
-				color = pal.secondary
-			}
-			if !b.aiSlotUsable(e.ID, l.out, false) {
-				color = color.Alpha(0.30)
-			}
-			paintScaledTextLayout(p, label, w-aiPad-lw, l.slotTop+(aiSlotRow-lh)/2, color, ts)
-		}
 
 		// Without widgets (far out, or in an export) the controls' values
 		// are drawn in their place.
@@ -182,11 +156,11 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			if n.ImageHistory() && len(n.Outputs) > 0 {
 				b.paintAIImageHistory(p, e, n, l.preview, pal, zoom)
 			} else {
-				p.Clip(l.preview, 8, func() { b.paintAIPreview(p, e, n, l.preview, pal, zoom) })
+				p.Clip(l.preview, 10, func() { b.paintAIPreview(p, e, n, l.preview, pal, zoom) })
 			}
 		}
 
-		// Status footer, on the card itself.
+		// Minimal status footer, flush with the card bottom.
 		fy := h - aiFooter
 		if running && run != nil {
 			if frac, ok := parseAIProgressFraction(run.progress); ok && frac > 0 {
@@ -208,11 +182,11 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		}
 		var metaW float32
 		if meta != "" {
-			ml, mw, mh := b.aiCardTextScaled(e.ID+"#meta", meta, 0, ui.Font{Size: 11, Weight: 500, Features: "tnum"}, ts)
-			metaW = mw + 12
+			ml, mw, mh := b.aiCardTextScaled(e.ID+"#meta", meta, 0, ui.Font{Size: 10.5, Weight: 500, Features: "tnum"}, ts)
+			metaW = mw + 10
 			paintScaledTextLayout(p, ml, w-aiPad-mw, fy+(aiFooter-mh)/2, pal.muted, ts)
 		}
-		dotCol := pal.muted.Alpha(0.45)
+		dotCol := pal.muted.Alpha(0.40)
 		color := pal.muted
 		stale := !running && !failed && n.Stale && len(n.Outputs) > 0
 		switch {
@@ -225,9 +199,9 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		case n.Output() != nil:
 			dotCol = pal.success
 		}
-		const dotSize = float32(6)
+		const dotSize = float32(5.5)
 		p.Fill(ui.Rect{X: aiPad, Y: fy + (aiFooter-dotSize)/2, W: dotSize, H: dotSize}, dotCol, dotSize/2)
-		sl, _, sh := b.aiCardTextScaled(e.ID+"#status", status, 0, ui.Font{Size: 11.5}, ts)
+		sl, _, sh := b.aiCardTextScaled(e.ID+"#status", status, 0, ui.Font{Size: 11}, ts)
 		sx := float32(aiPad + dotSize + 6)
 		p.Clip(ui.Rect{X: sx, Y: fy, W: max(0, w-sx-aiPad-metaW), H: aiFooter}, 0, func() {
 			paintScaledTextLayout(p, sl, sx, fy+(aiFooter-sh)/2, color, ts)
@@ -244,9 +218,8 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		if stale && !running {
 			border = pal.warning
 		}
-		// Soft restrained focus ring replaces the harsh heavy electric outline.
-		halo := ui.Rect{X: -2, Y: -2, W: w + 4, H: h + 4}
-		p.Stroke(halo, border.Alpha(0.16), aiCardRadius+2, 3)
+		halo := ui.Rect{X: -2.5, Y: -2.5, W: w + 5, H: h + 5}
+		p.Stroke(halo, border.Alpha(0.14), aiCardRadius+2.5, 3)
 	case stale:
 		border, bw = pal.warning, 1.5
 	}
@@ -256,43 +229,80 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	}
 	p.Stroke(card, border, aiCardRadius, bw)
 
-	// Slots: filled when linked, hollow when free, as LiteGraph draws them.
+	// Exterior edge ports: filled when linked, hollow ring when free.
+	// Compact external slot labels appear on hover, selection, or link drag,
+	// keeping the card interior uncluttered like Flora / Figma Weave.
 	d := s.drag
+	draggingLink := d != nil && d.live
+	nearNode := b.aiPainting && (whiteboard.Box{X: e.X, Y: e.Y, W: e.W, H: e.H}).Expand(68/max(0.25, b.Zoom)).Contains(b.hover)
+	showPortLabels := b.aiPainting && zoom >= 0.45 && (draggingLink || b.Selected[e.ID] || nearNode)
+	ts := boardTextScale(zoom)
 	for i, sl := range l.slots {
 		y := float32(aiInputPoint(e, l, i)[1] - e.Y)
 		c := aiTypeColor(sl.Type, dark)
-		if sl.Disabled || !b.aiSlotUsable(e.ID, sl.Type, true) {
-			c = c.Alpha(0.30)
+		usable := !sl.Disabled && b.aiSlotUsable(e.ID, sl.Type, true)
+		if !usable {
+			c = c.Alpha(0.28)
 		}
 		lit := d != nil && d.target == e.ID && d.targetSlot == sl.Name
-		b.paintAISlot(p, 0, y, c, pal.cardBg, b.Scene.AILinkSource(n, sl.Name) != nil, lit, zoom)
+		linked := b.Scene.AILinkSource(n, sl.Name) != nil
+		b.paintAISlot(p, 0, y, c, pal.cardBg, pal.canvasBg, linked, lit, zoom)
+		if showPortLabels && (!draggingLink || usable) {
+			b.paintAIExternalSlotLabel(p, e.ID+"#slot"+sl.Name, aiSlotLabel(sl), -10, y, true, c, pal, lit || linked, ts)
+		}
 	}
 	if l.out != "" {
 		c := aiTypeColor(l.out, dark)
-		if !b.aiSlotUsable(e.ID, l.out, false) {
-			c = c.Alpha(0.30)
+		usable := b.aiSlotUsable(e.ID, l.out, false)
+		if !usable {
+			c = c.Alpha(0.28)
 		}
 		lit := d != nil && d.to != "" && d.target == e.ID
-		b.paintAISlot(p, w, l.slotTop+aiSlotRow/2, c, pal.cardBg, s.linkedOut[e.ID], lit, zoom)
+		outY := l.slotTop + aiSlotRow/2
+		b.paintAISlot(p, w, outY, c, pal.cardBg, pal.canvasBg, s.linkedOut[e.ID], lit, zoom)
+		if showPortLabels && (!draggingLink || usable) {
+			b.paintAIExternalSlotLabel(p, e.ID+"#out", aiTypeName(l.out), w+10, outY, false, c, pal, lit || s.linkedOut[e.ID], ts)
+		}
 	}
 }
 
-func (b *Board) paintAISlot(p *ui.Painter, x, y float32, c, bg ui.Color, filled, lit bool, zoom float32) {
+func (b *Board) paintAIExternalSlotLabel(p *ui.Painter, key, text string, anchorX, cy float32, leftSide bool, tone ui.Color, pal aiNodeColors, emphasized bool, ts float32) {
+	layout, lw, lh := b.aiCardTextScaled(key, text, 0, ui.Font{Size: 10.5, Weight: 500}, ts)
+	pillW := lw + 12
+	pillH := float32(18)
+	px := anchorX
+	if leftSide {
+		px = anchorX - pillW
+	}
+	py := cy - pillH/2
+	pill := ui.Rect{X: px, Y: py, W: pillW, H: pillH}
+	p.Fill(pill, pal.cardBg.Alpha(0.94), 999)
+	borderCol := pal.border
+	textCol := pal.muted
+	if emphasized {
+		borderCol = tone.Alpha(0.45)
+		textCol = pal.secondary
+	}
+	p.Stroke(pill, borderCol, 999, 1)
+	paintScaledTextLayout(p, layout, px+6, py+(pillH-lh)/2, textCol, ts)
+}
+
+func (b *Board) paintAISlot(p *ui.Painter, x, y float32, c, cardBg, canvasBg ui.Color, filled, lit bool, zoom float32) {
 	z := max(float32(0.2), min(float32(1), zoom))
-	r := min(float32(12), float32(aiPort)/z)
+	r := min(float32(11), float32(aiPort)/z)
 	if lit {
 		halo := r + 5/z
 		p.Fill(ui.Rect{X: x - halo, Y: y - halo, W: 2 * halo, H: 2 * halo}, c.Alpha(0.24), halo)
 	}
-	cut := r + 1.5/z
-	p.Fill(ui.Rect{X: x - cut, Y: y - cut, W: 2 * cut, H: 2 * cut}, bg, cut)
+	cut := r + 2/z
+	p.Fill(ui.Rect{X: x - cut, Y: y - cut, W: 2 * cut, H: 2 * cut}, canvasBg, cut)
 	box := ui.Rect{X: x - r, Y: y - r, W: 2 * r, H: 2 * r}
 	if filled {
 		p.Fill(box, c, r)
 		return
 	}
-	p.Fill(box, bg, r)
-	p.Stroke(box, c, r, max(1.75, 1.75/z*0.8))
+	p.Fill(box, cardBg, r)
+	p.Stroke(box, c, r, max(1.6, 1.6/z*0.8))
 }
 
 func aiTypeName(typ string) string {
@@ -555,10 +565,10 @@ func (b *Board) paintAIPreview(p *ui.Painter, e *whiteboard.Element, n *whiteboa
 	}
 	s := b.aiState()
 	drawBox := func() {
-		p.Fill(r, pal.mediaBg, 8)
+		p.Fill(r, pal.mediaBg, 10)
 	}
 	drawBorder := func() {
-		p.Stroke(r, pal.divider.Alpha(0.75), 8, 1)
+		// Borderless-first: rely on quiet tonal contrast between card and media well.
 	}
 	ts := boardTextScale(zoom)
 	text := func(id, t string, color ui.Color) {
@@ -787,12 +797,12 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 	}
 	before := selected
 	st := boardChromeFor(o.Theme)
-	ins := aiInspectorColors(o.Theme)
 	sel := ui.SelectBase(c.Key(key), &selected)
 	trig := sel.Trigger.Grow(1).MinWidth(0).Height(26).Padding(0, 8).Gap(4).Justify(ui.SpaceBetween).AlignItems(ui.Center).
-		Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(label).Value(shown).Tooltip(label)
-	borderCol := ins.fieldBorder
+		Background(st.controlBg).Radius(7).Disabled(disabled).Label(label).Value(shown).Tooltip(label)
+	borderCol := ui.Transparent
 	if !disabled && trig.Hovered() {
+		trig.Background(st.controlHover)
 		borderCol = st.border
 	}
 	if trig.Focused() {
@@ -807,7 +817,7 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 		zoom = 1
 	}
 	trig.Border(1, borderCol).Children(func() {
-		ui.Text(c, shown).FontSize(12.5).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
+		ui.Text(c, shown).FontSize(12).TextColor(fg).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 		boardScaledIcon(c, iconChevron, 12, st.muted, zoom)
 	})
 	aiChoiceMenu(c, sel, key, selected, values, labels, o.Theme)
@@ -999,7 +1009,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				b.RequestFocus = true
 			}
 		}
-		ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(8).Children(func() {
+		ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(6).Children(func() {
 			switch n.Role {
 			case whiteboard.AIModel, whiteboard.AILoRA:
 				ui.Row(c).Height(26).Children(func() { b.aiInlineModelSelect(c, o, id, n, disabled) })
@@ -1059,17 +1069,22 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			default:
 				effective := b.Scene.AIInputNode(n)
 				if aiInlineShowsPrompt(effective) {
+					pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 					src := b.aiPromptSource(n)
 					if !effective.AcceptsPrompt() {
 						empty := ""
 						note := i18n.T("当前模式无需提示词")
-						chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(12.5).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+						ui.Row(c.Key("board-ai-inline-unsupported-wrap-"+id)).WidthPercent(100).Height(30).Padding(0, 10).Radius(8).Background(pal.controlBg).AlignItems(ui.Center).Children(func() {
+							ui.TextInputBase(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(12).TextColor(pal.muted).WidthPercent(100).Height(24).Disabled(true).Label(i18n.T("指令")).Description(note)
+						})
 					} else if src != "" {
-						// Linked: the upstream text is the instruction. The
-						// field shows the source, never the hidden own value.
+						// Linked: compact quiet pill showing the upstream source.
 						empty := ""
 						note := fmt.Sprintf(i18n.T("已连接：%s"), src)
-						chrome.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(30).Disabled(true).Label(i18n.T("指令")).Description(note)
+						ui.Row(c.Key("board-ai-inline-linked-wrap-"+id)).WidthPercent(100).Height(30).Padding(0, 10).Gap(6).Radius(8).Background(pal.controlBg).AlignItems(ui.Center).Children(func() {
+							ui.Box(c).Size(6, 6).Radius(3).Background(aiTypeColor(whiteboard.AITypeString, o.Theme.Dark)).Shrink(0)
+							ui.TextInputBase(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).TextColor(pal.secondary).WidthPercent(100).Height(24).Disabled(true).Label(i18n.T("指令")).Description(note)
+						})
 					} else {
 						ph, label := i18n.T("输入指令或要求"), i18n.T("指令")
 						switch n.Role {
@@ -1084,9 +1099,18 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						case whiteboard.AIVideo:
 							ph = i18n.T("描述视频画面或动作")
 						}
-						// Match the reserved area, including the text area's native minimum.
-						ui.Box(c.Key("ai-inline-field-" + id)).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Shrink(0).Children(func() {
-							el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(13).Fill().MinHeight(0).Disabled(disabled).Label(label)
+						// Borderless tonal input well; only reveals hairline border on hover/focus.
+						fieldBox := ui.Box(c.Key("ai-inline-field-"+id)).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Shrink(0).Radius(8).Background(pal.controlBg).Padding(6, 10, 6, 10)
+						fieldFocused := ui.Local(fieldBox, "focused", func() bool { return false })
+						borderCol := ui.Transparent
+						if *fieldFocused {
+							borderCol = pal.accent
+						} else if !disabled && fieldBox.Hovered() {
+							borderCol = pal.border
+						}
+						fieldBox.Border(1, borderCol).Children(func() {
+							el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12.5).TextColor(pal.ink).Fill().MinHeight(0).Disabled(disabled).Label(label)
+							*fieldFocused = el.Focused()
 							if el.Hovered() {
 								s.hoverTextArea = true
 							}
@@ -1097,7 +1121,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						})
 					}
 				}
-				ui.Column(c.Key("inline-cfg-" + id)).Gap(8).Children(func() {
+				ui.Column(c.Key("inline-cfg-" + id)).Gap(6).Children(func() {
 					if aiInlineShowsModel(effective) {
 						ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 							b.aiInlineModelSelect(c, o, id, n, disabled)
@@ -1124,19 +1148,19 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool, iconScale float32) {
 	pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 	if b.AINodeRunning(id) {
-		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
+		btn := ui.ButtonBase(c.Key("inline-stop-" + id)).Height(22).PaddingX(8).Gap(4).Center().Radius(999).Background(pal.dangerSoft).Focusable().Label(i18n.T("停止运行"))
 		btn.Children(func() {
 			if icon := boardIcon("player-stop"); icon != nil {
-				boardScaledIcon(c, icon, 14, pal.danger, iconScale)
+				boardScaledIcon(c, icon, 12, pal.danger, iconScale)
 			}
-			ui.Text(c, i18n.T("停止")).FontSize(11.5).FontWeight(600).TextColor(pal.danger).NoWrap()
+			ui.Text(c, i18n.T("停止")).FontSize(11).FontWeight(600).TextColor(pal.danger).NoWrap()
 		})
 		if btn.Clicked() {
 			b.StopAINode(id)
 		}
 		return
 	}
-	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(24).PaddingX(8).Gap(4).Center().Radius(6).
+	btn := ui.ButtonBase(c.Key("inline-run-" + id)).Height(22).PaddingX(8).Gap(4).Center().Radius(999).
 		Focusable().Disabled(disabled).
 		Label(i18n.T("运行此节点")).Tooltip(i18n.T("运行此节点"))
 	canResume := n.Checkpoint.HasProgress()
@@ -1153,6 +1177,8 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 		btn.Tooltip(i18n.T("上游已更新，点击重新生成"))
 		btn.Background(pal.warningSoft)
 		ink = pal.warning
+	} else {
+		btn.Background(pal.controlBg)
 	}
 	if btn.Hovered() || btn.FocusVisible() {
 		if canResume {
@@ -1170,9 +1196,9 @@ func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whitebo
 	}
 	btn.Children(func() {
 		if icon := boardIcon("player-play"); icon != nil {
-			boardScaledIcon(c, icon, 13, ink, iconScale)
+			boardScaledIcon(c, icon, 11.5, ink, iconScale)
 		}
-		ui.Text(c, btnLabel).FontSize(11.5).FontWeight(500).TextColor(ink).NoWrap()
+		ui.Text(c, btnLabel).FontSize(11).FontWeight(600).TextColor(ink).NoWrap()
 	})
 	if btn.Clicked() {
 		b.selectIDs([]string{id})

@@ -50,6 +50,9 @@ func aiImageBatchCount(n *whiteboard.AINode) int {
 // Keep the board viewport and the node's position stable, and never shrink a
 // node the user made larger. Each tile gets the area of a full single image.
 func growAIImageGallery(e *whiteboard.Element, n *whiteboard.AINode) {
+	if n.ImageHistory() && len(n.Outputs) >= 2 {
+		e.H = max(e.H, aiMinHeight(n))
+	}
 	count := aiImageBatchCount(n)
 	if count < 2 {
 		return

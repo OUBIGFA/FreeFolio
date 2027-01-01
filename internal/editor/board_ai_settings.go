@@ -132,36 +132,38 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		views = append(views, aiConnectionsView)
 		labels = append(labels, i18n.T("输入与结果"))
 	}
-	// Reserve enough space for each group, including when the user switches
-	// to native parameters. Large screens get wider working columns.
+	// Right-docked studio inspector sizing (Figma Weave pattern): compact
+	// single-column width by default so the central canvas stays visible,
+	// expanding smoothly only for multi-group parameter nodes.
 	available := max(240, winW-24)
-	width := min(available, max(600, min(800, winW*.52)))
+	width := min(available, max(360, min(420, winW*.34)))
 	switch {
 	case columns == 2:
-		width = min(available, max(920, min(1200, winW*.78)))
+		width = min(available, max(690, min(780, winW*.64)))
 	case columns > 2:
-		width = min(available, max(float32(columns)*384, min(float32(columns)*480, winW*.88)))
+		width = min(available, max(float32(columns)*304, min(float32(columns)*350, winW*.84)))
 	}
 	if hasNative && columns > 1 {
-		width = max(width, min(available, 960))
+		width = max(width, min(available, 740))
 	}
 	if !slices.Contains(views, s.settingsView) {
 		s.settingsView = aiCommonView
 	}
-	pad, colGap := float32(20), float32(16)
+	pad, colGap := float32(16), float32(12)
 	switch {
 	case winH < 600:
 		pad, colGap = 8, 8
 	case winH < 760 || winW < 900:
-		pad, colGap = 12, 12
+		pad, colGap = 12, 10
 	}
 	// Keep short forms readable by moving secondary image options below
 	// the prompt, leaving an entire line for each generation control.
 	compactImage := winH < 600 && n.Role == whiteboard.AIImage
 	_, cardPad, _ := aiCardSpacing(c)
 	o.aiFieldWidth = (width-2-2*pad-colGap*float32(columns-1))/float32(max(1, columns)) - 2*cardPad
-	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
-		popup.Width(width).NoShadow().Radius(10).Background(ins.shellBg).Border(1, st.border).Clip()
+	s.settingsPopup.lockedRight = true
+	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, b.lastRect, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
+		popup.Width(width).NoShadow().Radius(12).Background(ins.shellBg).Border(1, st.border).Clip()
 		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
 			ui.Row(c.Key("settings-heading")).WidthPercent(100).Padding(max(8, pad-4), pad, 0, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 				drag("settings-drag", func() {

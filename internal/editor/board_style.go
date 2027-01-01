@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
@@ -11,6 +10,7 @@ import (
 type boardChrome struct {
 	dark                             bool
 	surface, surfaceMuted, border    ui.Color
+	controlBg, controlHover          ui.Color
 	divider, hover                   ui.Color
 	activeBg, activeInk, text, muted ui.Color
 	danger, dangerSoft               ui.Color
@@ -23,76 +23,118 @@ func boardChromeFor(t *ui.Theme) boardChrome {
 	if t.Dark {
 		return boardChrome{
 			dark:         true,
-			surface:      chrome.Surface(t.Dark),
-			surfaceMuted: chrome.Well(true),
-			border:       t.Border,
+			surface:      ui.Hex("#1A1A1F"),
+			surfaceMuted: ui.Hex("#121216"),
+			controlBg:    ui.Hex("#23232A"),
+			controlHover: ui.Hex("#2C2C35"),
+			border:       ui.Hex("#2E2E36"),
 			divider:      t.Text.Alpha(0.08),
-			hover:        t.SurfaceHover,
-			activeBg:     t.Accent.Alpha(0.16),
+			hover:        ui.Hex("#27272F"),
+			activeBg:     t.Accent.Alpha(0.18),
 			activeInk:    t.Accent,
-			text:         t.Text,
-			muted:        t.TextMuted,
+			text:         ui.Hex("#F2F2F5"),
+			muted:        ui.Hex("#9A9AA6"),
 			danger:       t.Danger,
-			dangerSoft:   t.Danger.Alpha(0.14),
+			dangerSoft:   t.Danger.Alpha(0.16),
 		}
 	}
-	// Floating board chrome is the paper's white; its muted track is the
-	// paper's gray surface.
 	return boardChrome{
 		dark:         false,
-		surface:      chrome.Surface(t.Dark),
-		surfaceMuted: chrome.Well(false),
-		border:       t.Border,
+		surface:      ui.Hex("#FFFFFF"),
+		surfaceMuted: ui.Hex("#F4F4F7"),
+		controlBg:    ui.Hex("#F2F2F6"),
+		controlHover: ui.Hex("#E8E8EE"),
+		border:       ui.Hex("#DFDFE7"),
 		divider:      t.Text.Alpha(0.08),
-		hover:        t.SurfaceHover,
+		hover:        ui.Hex("#EFEFF4"),
 		activeBg:     t.Accent.Alpha(0.10),
 		activeInk:    t.Accent,
-		text:         t.Text,
-		muted:        t.TextMuted,
+		text:         ui.Hex("#141418"),
+		muted:        ui.Hex("#686875"),
 		danger:       t.Danger,
 		dangerSoft:   t.Danger.Alpha(0.10),
 	}
 }
 
 func boardSurface(el ui.Element, st boardChrome) ui.Element {
-	return el.Background(st.surface).Border(1, st.border).Radius(8).NoShadow()
+	return el.Background(st.surface).Border(1, st.border).Radius(10).NoShadow()
+}
+
+func boardDockSurface(el ui.Element, st boardChrome) ui.Element {
+	return el.Background(st.surface).Border(1, st.border).Radius(12).NoShadow()
 }
 
 func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.Rect, st boardChrome) ui.Element {
 	bar := boardSurface(ui.Row(c.Key(key)).Absolute().Padding(4, 6).Gap(4).Wrap().AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(label)
 	measured := bar.LayoutBounds()
 	width, height := b.lastRect.W, b.lastRect.H
+	topSafe := float32(12)
+	leftSafe := float32(68)
+	if width < 520 || b.ReadOnly || b.options.ImageAnnotation {
+		leftSafe = 12
+	}
+	if b.options.ImageAnnotation {
+		topSafe = 56
+	}
 	if width <= 0 || height <= 0 {
-		return bar.Left(max(8, selection.X)).Top(max(56, selection.Y-44))
+		return bar.Left(max(leftSafe, selection.X)).Top(max(topSafe, selection.Y-44))
 	}
 	if selection.X+selection.W < 0 || selection.X > width || selection.Y+selection.H < 0 || selection.Y > height {
 		return bar.Hidden(true)
 	}
-	bar.MaxWidth(max(1, width-16))
-	left := max(8, min(selection.X, width-measured.W-8))
-	barH := max(36, measured.H)
-	bottom := height - 58 - barH
+	maxW := max(1, width-leftSafe-12)
+	bar.MaxWidth(maxW)
+	idealLeft := selection.X
+	topGap := float32(10)
+	preferBelow := key == "board-ai-selection"
+	if key == "board-style-bar" {
+		// Leave room above ordinary shapes so their top rotation handle stays clear at every zoom.
+		topGap = max(float32(34), float32(25*b.Zoom)+14)
+		if measured.W > 0 {
+			idealLeft = selection.X + selection.W/2 - measured.W/2
+		}
+	} else if preferBelow && measured.W > 0 {
+		idealLeft = selection.X + selection.W/2 - measured.W/2
+	}
+	left := max(leftSafe, min(idealLeft, width-measured.W-12))
+	barH := max(34, measured.H)
+	bottomSafe := float32(66)
+	if b.options.ImageAnnotation {
+		bottomSafe = 58
+	}
+	bottom := height - bottomSafe - barH
 	if width < 620 {
 		if pillH := b.aiRunPillHeight(); pillH > 0 {
 			bottom -= pillH + 10
 		}
 	}
-	top := selection.Y - barH - 8
-	if top < 56 {
-		top = selection.Y + selection.H + 8
+	var top float32
+	if preferBelow {
+		top = selection.Y + selection.H + 10
 		if top > bottom {
-			top = max(56, selection.Y)
-			switch {
-			case measured.W > 0 && selection.X+selection.W+measured.W+16 <= width:
-				left = selection.X + selection.W + 8
-			case measured.W > 0 && selection.X >= measured.W+16:
-				left = selection.X - measured.W - 8
-			default:
-				top = max(56, selection.Y-barH-8)
+			top = selection.Y - barH - 10
+			if top < topSafe {
+				top = max(topSafe, min(selection.Y, bottom))
+			}
+		}
+	} else {
+		top = selection.Y - barH - topGap
+		if top < topSafe {
+			top = selection.Y + selection.H + 10
+			if top > bottom {
+				top = max(topSafe, selection.Y)
+				switch {
+				case measured.W > 0 && selection.X+selection.W+measured.W+16 <= width:
+					left = selection.X + selection.W + 10
+				case measured.W > 0 && selection.X >= leftSafe+measured.W+10:
+					left = selection.X - measured.W - 10
+				default:
+					top = max(topSafe, selection.Y-barH-topGap)
+				}
 			}
 		}
 	}
-	bar.Left(left).Top(max(8, min(top, bottom)))
+	bar.Left(max(8, left)).Top(max(topSafe, min(top, max(topSafe, bottom))))
 	bar.Draw(func(_ *ui.Painter, bounds ui.Rect) {
 		if measured.W != bounds.W || measured.H != bounds.H {
 			c.AnimationFrame()
@@ -213,7 +255,8 @@ func boardSwatch(c *ui.Context, key, color, label string, active, dark bool, st 
 
 type aiNodeColors struct {
 	accent, accentSoft       ui.Color
-	cardBg                   ui.Color
+	cardBg, controlBg        ui.Color
+	canvasBg                 ui.Color
 	mediaBg, divider, border ui.Color
 	ink, secondary, muted    ui.Color
 	success                  ui.Color
@@ -226,14 +269,16 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 		accent := ui.Hex("#5B93FF")
 		return aiNodeColors{
 			accent:      accent,
-			accentSoft:  accent.Alpha(0.16),
-			cardBg:      ui.Hex("#161618"),
-			mediaBg:     ui.Hex("#232326"),
-			divider:     ui.Hex("#29292F"),
-			border:      ui.Hex("#29292F"),
-			ink:         ui.Hex("#EDEDED"),
-			secondary:   ui.Hex("#C8C8C8"),
-			muted:       ui.Hex("#A0A0A0"),
+			accentSoft:  accent.Alpha(0.18),
+			cardBg:      ui.Hex("#1A1A1F"),
+			controlBg:   ui.Hex("#23232A"),
+			canvasBg:    ui.Hex("#111114"),
+			mediaBg:     ui.Hex("#121216"),
+			divider:     ui.Hex("#2A2A32"),
+			border:      ui.Hex("#2D2D36"),
+			ink:         ui.Hex("#F2F2F5"),
+			secondary:   ui.Hex("#C8C8D2"),
+			muted:       ui.Hex("#8C8C98"),
 			success:     ui.Hex("#22C55E"),
 			warning:     ui.Hex("#F59E0B"),
 			warningSoft: ui.Hex("#F59E0B").Alpha(0.16),
@@ -245,18 +290,20 @@ func aiNodePalette(kind string, dark bool) aiNodeColors {
 	return aiNodeColors{
 		accent:      accent,
 		accentSoft:  accent.Alpha(0.10),
-		cardBg:      chrome.Surface(dark),
-		mediaBg:     ui.Hex("#F2F2F5"),
-		divider:     ui.Hex("#EBEBEB"),
-		border:      ui.Hex("#DCDCE3"),
-		ink:         ui.Hex("#181818"),
-		secondary:   ui.Hex("#3D3D3D"),
-		muted:       ui.Hex("#6A6A6A"),
+		cardBg:      ui.Hex("#FFFFFF"),
+		controlBg:   ui.Hex("#F3F3F7"),
+		canvasBg:    ui.Hex("#F4F4F7"),
+		mediaBg:     ui.Hex("#F5F5F8"),
+		divider:     ui.Hex("#EAEAEF"),
+		border:      ui.Hex("#DFDFE7"),
+		ink:         ui.Hex("#141418"),
+		secondary:   ui.Hex("#3F3F46"),
+		muted:       ui.Hex("#71717E"),
 		success:     ui.Hex("#16A34A"),
 		warning:     ui.Hex("#D97706"),
 		warningSoft: ui.Hex("#D97706").Alpha(0.12),
-		danger:      ui.Hex("#D83931"),
-		dangerSoft:  ui.Hex("#D83931").Alpha(0.10),
+		danger:      ui.Hex("#DC2626"),
+		dangerSoft:  ui.Hex("#DC2626").Alpha(0.10),
 	}
 }
 

@@ -139,17 +139,28 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 	} else if grouped && (shown.ConnectionName != "" || shown.localModel()) {
 		label = shown.providerName() + " / " + label
 	}
-	textSize := float32(13)
-	if height <= 26 {
-		textSize = 12.5
+	textSize := float32(12.5)
+	inlineCard := height <= 26
+	padH := float32(10)
+	bgCol := ins.fieldBg
+	borderCol := ins.fieldBorder
+	radius := float32(8)
+	if inlineCard {
+		textSize = 12
+		padH = 8
+		bgCol = st.controlBg
+		borderCol = ui.Transparent
+		radius = 7
 	}
-	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, 12).Gap(8).Justify(ui.Start).AlignItems(ui.Center).Background(ins.fieldBg).Radius(8).Disabled(disabled).Label(i18n.T(aiSourceLabel(n.Role))).Value(label).Description(label)
+	trig := sel.Trigger.Height(height).Grow(1).MinWidth(0).Padding(0, padH).Gap(6).Justify(ui.Start).AlignItems(ui.Center).Background(bgCol).Radius(radius).Disabled(disabled).Label(i18n.T(aiSourceLabel(n.Role))).Value(label).Description(label)
 	if n.Model != "" {
 		trig.Description(shown.sourceLabel(n.Role))
 	}
 	tooltipIfTruncated(trig, label)
-	borderCol := ins.fieldBorder
 	if !disabled && trig.Hovered() {
+		if inlineCard {
+			trig.Background(st.controlHover)
+		}
 		borderCol = st.border
 	}
 	if trig.Focused() {
@@ -157,13 +168,13 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 	}
 	trig.Border(1, borderCol).Children(func() {
 		if n.Model != "" {
-			ui.Box(c).Size(8, 8).Radius(999).Background(shown.sourceColor()).Shrink(0)
+			ui.Box(c).Size(7, 7).Radius(999).Background(shown.sourceColor()).Shrink(0)
 		}
 		ui.Text(c, label).FontSize(textSize).TextColor(st.text).Grow(1).MinWidth(0).TextAlign(ui.Start).SingleLine()
 		if zoom != 1 {
-			boardScaledIcon(c, iconChevron, 13, st.muted, zoom)
+			boardScaledIcon(c, iconChevron, 12, st.muted, zoom)
 		} else {
-			ui.Icon(c, iconChevron).FontSize(13).TextColor(st.muted).Shrink(0)
+			ui.Icon(c, iconChevron).FontSize(12).TextColor(st.muted).Shrink(0)
 		}
 	})
 	sel.Popup(func(panel ui.Element) {

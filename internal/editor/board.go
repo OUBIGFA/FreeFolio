@@ -99,6 +99,7 @@ type Board struct {
 	ShowGrid, Snap, ArrowBinding, MidpointSnap bool
 	style                                      *whiteboard.Element
 	compactStyleOpen                           bool
+	aiBarGroup                                 string
 	lastRect                                   ui.Rect
 	pendingReveal                              string
 	fitted                                     bool

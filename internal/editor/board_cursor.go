@@ -147,7 +147,7 @@ func (b *Board) selectionHandles() (whiteboard.Box, []boardSelectionHandle) {
 	singleAI := len(ids) == 1 && b.aiNode(b.Scene.ElementByID(ids[0])) != nil
 	var handles []boardSelectionHandle
 	for i, point := range boardHandles(bounds) {
-		if singleAI && (i == 3 || i == 7 || i == 8) {
+		if singleAI && (i == 1 || i == 3 || i == 5 || i == 7 || i == 8) {
 			continue
 		}
 		handles = append(handles, boardSelectionHandle{i, point})

@@ -31,17 +31,19 @@ func TestAISidebarWiderAndGroupsShareLeftEdge(t *testing.T) {
 	if !found {
 		t.Fatal("sidebar missing")
 	}
-	var x float32 = -1
-	for _, name := range []string{"文字节点", "提示词优化", "生成图像", "图片扩图", "修改比例", "Z-Image Detailer", "头脑风暴"} {
+	// Two-column compact node tiles: first-column tiles align with the left
+	// edge and every tile keeps generous width without single-column sprawl.
+	var leftX float32 = -1
+	for _, name := range []string{"文字节点", "文本生成", "生成图像", "图片扩图", "Z-Image Detailer", "头脑风暴"} {
 		item, ok := tt.Access(name)
 		if !ok {
 			t.Fatalf("missing sidebar item %s", name)
 		}
-		if x < 0 {
-			x = item.Bounds.X
+		if leftX < 0 {
+			leftX = item.Bounds.X
 		}
-		if item.Bounds.X != x || item.Bounds.W < 300 {
-			t.Fatalf("item not left-aligned: %s %+v", name, item.Bounds)
+		if item.Bounds.X != leftX || item.Bounds.W < 140 {
+			t.Fatalf("first-column tile not aligned: %s %+v (want x=%v)", name, item.Bounds, leftX)
 		}
 	}
 }

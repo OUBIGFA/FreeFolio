@@ -149,7 +149,7 @@ func floatingDialog(c *ui.Context, key string, open *bool, state *floatingPopupS
 	return panel, dismissed
 }
 
-func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, open *bool, state *floatingPopupState, fn func(panel ui.Element, drag func(key string, content func()), togglePin func())) ui.Element {
+func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, dockArea ui.Rect, open *bool, state *floatingPopupState, fn func(panel ui.Element, drag func(key string, content func()), togglePin func())) ui.Element {
 	if !*open {
 		state.reset()
 		return ui.Element{}
@@ -165,6 +165,23 @@ func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, open *b
 		wasPlaced := state.placed
 		if wasPlaced {
 			panel.Absolute().Left(state.x).Top(state.y)
+		} else if state.lockedRight {
+			// Dock cleanly inside the whiteboard canvas's right edge (Figma Weave
+			// inspector pattern), never overlapping the app's right file sidebar.
+			rightEdge := winW
+			topEdge := float32(0)
+			areaH := winH
+			if dockArea.W > 0 && dockArea.H > 0 {
+				rightEdge = min(winW, dockArea.X+dockArea.W)
+				topEdge = dockArea.Y
+				areaH = dockArea.H
+			}
+			x := max(12, rightEdge-prevBounds.W-12)
+			y := min(max(topEdge+12, topEdge+(areaH-prevBounds.H)/2), max(12, winH-prevBounds.H-12))
+			panel.Absolute().Left(x).Top(y)
+			if prevBounds.W <= 0 {
+				c.AnimationFrame()
+			}
 		} else if anchor.Valid() {
 			r := anchor.Bounds()
 			x := min(r.X, max(12, winW-prevBounds.W-12))
@@ -198,7 +215,8 @@ func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, open *b
 			if panelH <= 0 {
 				panelH = 200
 			}
-			state.x, state.y = chrome.ClampFloatingRect(state.x, state.y, panelW, panelH, winW, winH)
+			state.x = min(max(12, state.x), max(12, winW-panelW-12))
+			state.y = min(max(12, state.y), max(12, winH-panelH-12))
 			panel.Absolute().Left(state.x).Top(state.y)
 		}
 		if !state.pinned && (panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside()) {

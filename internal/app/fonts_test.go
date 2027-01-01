@@ -46,7 +46,11 @@ func TestBoardFontDownloadsOpenWithoutChangingPreferences(t *testing.T) {
 	a.fonts.loaded = true
 	a.prefs.BodyFont, a.prefs.InterfaceFont = "Body", "Interface"
 	settle(tt)
-	style, ok := tt.Access("图形样式")
+	if err := tt.Click("图形样式"); err != nil {
+		t.Fatalf("missing board style toggle: %v", err)
+	}
+	settle(tt)
+	style, ok := tt.AccessByRole(ui.RoleGroup, "图形样式")
 	if !ok {
 		t.Fatal("missing board style panel")
 	}
