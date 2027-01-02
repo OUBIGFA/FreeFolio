@@ -58,7 +58,7 @@
       "name": "OpenCode",
       "purpose": "Native file editing tool algorithms, patch grammar, compatibility fixtures, prompt caching breakpoints, Retry-After backoff, tool-output spillover, interactive question/todo/history-search tools, space instructions/commands, and protocol-specific reasoning variants for OneBot",
       "sourceUrl": "https://github.com/anomalyco/opencode",
-      "revision": "d2ace48764099b08451ccb6ffb7840fbfb9f26e8",
+      "revision": "0f8d9cf37e0603be5fd7a4517711ca4a35dce6ef",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/opencode/LICENSE",
       "trackedEvidence": [
@@ -703,7 +703,7 @@
       "name": "Freehand",
       "purpose": "Pure-Go compaction, context meter, runtime fault-recovery, and opt-in next-turn prompt suggestion patterns adapted for OneBot",
       "sourceUrl": "https://github.com/microsoft/FreeHand",
-      "revision": "d99e89f386375084ed0730e6e27992e6f3c260c5",
+      "revision": "4bfb4f83f31cbc080b4df2388724be999de60efa",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/freehand/LICENSE",
       "trackedEvidence": [
@@ -721,12 +721,12 @@
       "adaptedFiles": [
         {
           "path": "src/freehand/runtime/compaction.py",
-          "sha256": "ae5cacae7e8ee5e51a8efba5fe714c52d486e46d2351e31031ee879552052a7d",
+          "sha256": "03f586ffd70db7b15b4580c1b644e89e945aae461a725f0458f138508c730eac",
           "destination": "internal/agent/compaction.go"
         },
         {
           "path": "src/freehand/runtime/agent.py",
-          "sha256": "5019511831c9331f75070162fd27e099f06f3f32de55da83351cb19543df644e",
+          "sha256": "93ef273e27601805a5d7eb89b49b906f064ada101db7860a64095c274bf00a6a",
           "destination": "internal/agent/recovery.go"
         },
         {
@@ -736,7 +736,7 @@
         },
         {
           "path": "src/freehand/suggestions.py",
-          "sha256": "9732451d5c30e12b08c0b3b4a5177bca3994a946b4a6cd4d911c03b02bce78bc",
+          "sha256": "78871f9adaadd1926531fd9545065f058ec89d7dde5b2a2e34cb647a1418fa50",
           "destination": "internal/agent/suggest.go"
         }
       ]
@@ -884,6 +884,12 @@
       "sourceUrl": "https://github.com/Ciao1019/ArcMD",
       "revision": "17d2754fcf5559218dbf295e5e3a89dd41fb9bef",
       "scope": "MIT. Selected changes after 247ca71e: adapted Mermaid radar, kanban and packet parsers, samples and tests, heading numbering, code fence completion, table sorting, keycap rendering and text spacing. Native integration of single-diagram export, Markdown escapes, safer recovery and moves, section links, edit continuity, IME safeguards, manual Git pull drafts, folder styles and writing preferences. See docs/upstream-2027-01-01.md."
+    },
+    {
+      "name": "Freehand",
+      "sourceUrl": "https://github.com/microsoft/FreeHand",
+      "revision": "4bfb4f83f31cbc080b4df2388724be999de60efa",
+      "scope": "MIT. Adapted additional context overflow messages, summary failure reasons and cancellation of pending follow-up suggestions on opt-out. See third_party/freehand/README.md."
     }
   ],
   "maintainerCodeReuse": [

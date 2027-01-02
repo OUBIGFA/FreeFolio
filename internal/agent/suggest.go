@@ -144,5 +144,8 @@ func GenerateSuggestion(ctx context.Context, provider Provider, turns []TitleTur
 	if err != nil {
 		return "", err
 	}
+	if len(resp.Message.Calls) > 0 || resp.FinishReason != "" && resp.FinishReason != "stop" {
+		return "", nil
+	}
 	return CleanSuggestion(resp.Message.Text), nil
 }

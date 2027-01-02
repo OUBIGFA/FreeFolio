@@ -278,6 +278,24 @@ func TestOneBotPromptSuggestionsOptInAndTabAccept(t *testing.T) {
 	if a.qa.input != "继续细化风险评估" || s.suggestion != "" {
 		t.Fatalf("Tab did not fill suggestion: input=%q remaining=%q", a.qa.input, s.suggestion)
 	}
+
+	// Turning suggestions off also withdraws pending work in other spaces.
+	other := a.qa.qaSession(a.state.Add("Space B", t.TempDir()).ID)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	other.suggestCancel = cancel
+	s.suggestion = "整理为表格"
+	a.openSettings(tabAI)
+	settle(tt)
+	sw, ok := tt.AccessByRole(ui.RoleSwitch, "下一步输入建议")
+	if !ok || !sw.Checked {
+		t.Fatal("missing enabled suggestion switch")
+	}
+	tt.ClickAt(sw.Bounds.X+sw.Bounds.W/2, sw.Bounds.Y+sw.Bounds.H/2)
+	tt.Frame()
+	if a.prefs.AI.PromptSuggestions || ctx.Err() == nil || s.suggestion != "" {
+		t.Fatal("disabled suggestions must clear existing hints and cancel pending ones")
+	}
 }
 
 func TestOneBotMultiSpaceMidRunIsolation(t *testing.T) {

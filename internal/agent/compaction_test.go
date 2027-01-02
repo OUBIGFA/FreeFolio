@@ -130,6 +130,14 @@ func TestIsContextOverflowAndRetryable(t *testing.T) {
 		&APIError{Status: 413, Message: "Prompt token limit exceeded"},
 		&APIError{Status: 400, Code: "context_length_exceeded", Message: "too long"},
 		&APIError{Status: 500, Message: "input token count exceeds the model's context size"},
+		&APIError{Status: 400, Message: "Input is too long for requested model"},
+		&APIError{Status: 400, Message: "Prompt exceeds max length"},
+		&APIError{Status: 400, Message: "Range of input length should be [1, 8192]"},
+		&APIError{Status: 400, Message: "Prompt token count of 9800 exceeds the limit of 8192"},
+		&APIError{Status: 400, Message: "Request exceeds the maximum allowed input length"},
+		&APIError{Status: 400, Message: "Input (12,345 tokens) is longer than the model's context length"},
+		&APIError{Status: 400, Message: "Initial prompt is greater than the context length"},
+		&APIError{Status: 400, Message: "Prompt has 12,345 tokens, but the configured context size is 8192"},
 	} {
 		if !IsContextOverflow(err) {
 			t.Fatalf("expected overflow for %v", err)
@@ -183,6 +191,18 @@ func TestPrepareAndCompactHistoryPreservesToolPairs(t *testing.T) {
 	}
 	if len(p.reqs[0].Tools) != 0 {
 		t.Fatal("compaction summary request must not pass tools")
+	}
+	for reason, response := range map[string]Response{
+		"empty":            {FinishReason: "stop"},
+		"requested a tool": {Message: Message{Calls: []ToolCall{{Name: "read"}}}},
+		"blocked":          {FinishReason: "refusal", Message: Message{Text: "declined"}},
+		"before finishing": {FinishReason: "unknown", Message: Message{Text: "partial"}},
+	} {
+		provider := funcProvider(func(Request, func(Delta)) (Response, error) { return response, nil })
+		next, change, err := CompactHistory(context.Background(), provider, "sys", nil, msgs, CompactionConfig{KeepRecentTokens: 50}, false)
+		if next != nil || change != nil || err == nil || !strings.Contains(err.Error(), reason) {
+			t.Fatalf("invalid summary (%s) replaced history or reported the wrong cause: %v", reason, err)
+		}
 	}
 
 	// Clean turn-boundary compaction (no split prefix, 1 summary call).

@@ -103,6 +103,11 @@ func (ob *qaState) settingsAI(c *ui.Context) {
 		settingRow(c, "prompt-suggestions", i18n.T("下一步输入建议"), i18n.T("回答结束后在后台预测下一句追问，按 Tab 填入，会额外发起一次轻量模型请求"), func() {
 			if ui.Switch(c.Key("switch"), &promptSuggest).Label(i18n.T("下一步输入建议")).Changed() {
 				ob.host.preferences().AI.PromptSuggestions = promptSuggest
+				if !promptSuggest {
+					for _, s := range ob.sessions {
+						s.cancelSuggestion()
+					}
+				}
 				ob.host.savePrefs()
 			}
 		})

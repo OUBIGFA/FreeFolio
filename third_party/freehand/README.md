@@ -2,7 +2,7 @@
 
 Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), MIT,
 Copyright (c) Microsoft Corporation.
-Pinned revision: `d99e89f386375084ed0730e6e27992e6f3c260c5`.
+Pinned revision: `4bfb4f83f31cbc080b4df2388724be999de60efa`.
 
 Compaction logic in Freehand is adapted from [badlogic/pi-mono](https://github.com/badlogic/pi-mono),
 MIT, Copyright (c) 2026 Earendil Inc. (retained in [PI-MONO-LICENSE](PI-MONO-LICENSE)).
@@ -21,8 +21,12 @@ the selected runtime capabilities below are adapted into native Go:
 The current revision distinguishes token overflow from attachment-size
 errors, preserves images on transient failures, and stops automatic retries
 on explicit provider quota, billing, authorization and request failures.
-Compaction and metering are unchanged. FreeFolio already ignores malformed
-usage fields without discarding completed replies. This is covered by
+The overflow matcher accepts additional provider messages for prompt size
+and token limits. Summary failures distinguish empty replies, tool requests,
+refusals and incomplete output. Turning off suggestions cancels pending
+requests and clears displayed suggestions. The native client uses its own
+session and retry state. It ignores malformed usage fields without discarding
+completed replies. This is covered by
 `TestResponsesKeepTextWithMalformedUsage`. Gateway pricing remains outside
 the adopted scope. For additional provider error codes,
 see the [OpenCode source mapping](../opencode/README.md).

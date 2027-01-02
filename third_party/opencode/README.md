@@ -2,7 +2,7 @@
 
 Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), MIT,
 Copyright (c) 2025 opencode.
-Pinned revision: `d2ace48764099b08451ccb6ffb7840fbfb9f26e8`.
+Pinned revision: `0f8d9cf37e0603be5fd7a4517711ca4a35dce6ef`.
 
 OneBot uses native Go ports of OpenCode's actual file-edit algorithms and
 model-facing tool contracts. It does not require Node, Bun, a web view or the
@@ -30,8 +30,8 @@ OpenCode process. The copyright notice is retained in [LICENSE](LICENSE).
 recorded upstream results. Tests need no network or JavaScript runtime. The
 source hashes are recorded in `third_party/manifests/upstreams.json`.
 
-The current revision changes upstream tool registration and delegates retry
-scheduling to the shared AI package. FreeFolio retains native tool permissions,
+The pinned update preserves the file tools and reasoning variants used here.
+Upstream delegates retry scheduling to the shared AI package. FreeFolio retains native tool permissions,
 local review and the 15-minute cap on provider-requested delays.
 
 The dev revision preserves trailing blank lines in patches, normalizes

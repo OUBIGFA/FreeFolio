@@ -349,6 +349,15 @@ func TestQuestionTodoHistorySearchAndSuggest(t *testing.T) {
 	if err != nil || sugg != "把这份计划转成待办清单" {
 		t.Fatalf("GenerateSuggestion = %q, err=%v", sugg, err)
 	}
+	for _, response := range []Response{
+		{FinishReason: "length", Message: Message{Text: "partial"}},
+		{FinishReason: "stop", Message: Message{Text: "request", Calls: []ToolCall{{Name: "read"}}}},
+	} {
+		p := funcProvider(func(Request, func(Delta)) (Response, error) { return response, nil })
+		if got, err := GenerateSuggestion(context.Background(), p, []TitleTurn{{Question: "整理发布计划"}}); err != nil || got != "" {
+			t.Fatalf("invalid suggestion %q: %v", got, err)
+		}
+	}
 }
 
 type reasoningFallbackTestProvider struct {

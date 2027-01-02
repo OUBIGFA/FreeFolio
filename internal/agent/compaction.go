@@ -76,7 +76,13 @@ type CompactionPlan struct {
 
 var (
 	rateLimitRe = regexp.MustCompile(`(?i)rate limit|too many requests|throttl`)
-	overflowRe  = regexp.MustCompile(`(?i)context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|maximum context|prompt (?:is )?too long|input token count.*exceeds|maximum prompt length|prompt token limit exceeded|exceeded model token limit|context window exceeds|reduce the length of the messages|exceeds the available context size|exceeded the model's context size`)
+	overflowRe  = regexp.MustCompile(`(?i)context[_ ](?:length|window).*(?:exceed|limit)|exceeds.*context (?:window|length)|` +
+		`maximum context|prompt (?:is )?too long|input token count.*exceeds|maximum prompt length|prompt token limit exceeded|` +
+		`exceeded model token limit|context window exceeds|reduce the length of the messages|exceeds the available context size|` +
+		`exceeded the model's context size|input is too long for requested model|prompt exceeds max length|` +
+		`range of input length should be|prompt token count of \d+ exceeds the limit of \d+|exceeds (?:the )?maximum allowed input length|` +
+		`input (?:\([\d,]+ tokens\) )?is longer than the model'?s context length|initial prompt is greater than the context length|` +
+		`prompt has [\d,]+ tokens, but the configured context size is`)
 )
 
 // IsContextOverflow reports whether err indicates the request exceeded the model's context window.
@@ -375,8 +381,16 @@ func CompactHistory(ctx context.Context, provider Provider, system string, tools
 			return nil, nil, err
 		}
 		reply := strings.TrimSpace(resp.Message.Text)
-		if len(resp.Message.Calls) > 0 || reply == "" || (resp.FinishReason != "" && resp.FinishReason != "stop") {
-			return nil, nil, errors.New("the summary was empty, incomplete, refused, or contained tool calls")
+		switch {
+		case len(resp.Message.Calls) > 0:
+			return nil, nil, errors.New("the model requested a tool while summarizing")
+		case resp.FinishReason != "" && resp.FinishReason != "stop":
+			if err := completionError(resp.FinishReason); err != nil {
+				return nil, nil, err
+			}
+			return nil, nil, errors.New("the model stopped before finishing the summary")
+		case reply == "":
+			return nil, nil, errors.New("the summary was empty")
 		}
 		if t.split {
 			reply = "## Current Task (Early Messages)\n" + reply
