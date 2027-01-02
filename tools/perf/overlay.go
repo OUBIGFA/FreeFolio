@@ -40,7 +40,7 @@ func prepareOverlay(root, destination string) (string, error) {
 	if err := json.Unmarshal([]byte(raw), &module); err != nil {
 		return "", err
 	}
-	if module.Version != "v1.0.0-beta.20.0.20270102013335-c4017a62169e" {
+	if module.Version != "v1.0.0-beta.20.0.20270102070012-373cb39f7a33" {
 		return "", fmt.Errorf("review the timing adapter for MyGo %s", module.Version)
 	}
 	moduleCopy := filepath.Join(out, "mygo")

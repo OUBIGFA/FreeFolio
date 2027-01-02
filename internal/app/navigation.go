@@ -88,6 +88,7 @@ type navigationPanel struct {
 	pendingAt time.Time
 	// reveal is the note a search opened, to scroll to once it is listed.
 	reveal                    string
+	pinIndex                  map[string]int
 	items                     []search.Summary
 	all                       []search.Summary
 	list                      ui.ListState
@@ -420,7 +421,9 @@ func (p *navigationPanel) refresh(c *ui.Context) {
 		})
 		return func() {
 			p.busy = false
-			if current := p.host.navigationSpace(); current != nil && current.ID == spaceID {
+			if current := p.host.navigationSpace(); current != nil && current.ID == spaceID && slices.Equal(current.Pins, pinned) {
+				p.revealNewPin(items, pinIndex)
+				p.pinIndex = pinIndex
 				// Verification of unchanged files must retain the displayed data,
 				// including its row identities and scroll state.
 				same := func(a, b search.Summary) bool {
@@ -551,6 +554,24 @@ func (p *navigationPanel) rail(c *ui.Context) {
 			p.host.navigationAction("settings")
 		}
 	})
+}
+
+// MyGo normally follows the old top row through a reorder. A new pin
+// can land just above it, even with the list scrolled to zero.
+func (p *navigationPanel) revealNewPin(items []search.Summary, pins map[string]int) {
+	if !p.loaded || p.reveal != "" {
+		return
+	}
+	for i, item := range items {
+		if _, pinned := pins[item.Path]; !pinned {
+			return // Pinned notes are sorted first.
+		}
+		if _, wasPinned := p.pinIndex[item.Path]; !wasPinned {
+			p.list.ScrollIntoView(i)
+			p.focusIndex = i
+			return
+		}
+	}
 }
 
 // locate scrolls the list to rel once it is listed, clearing the list's

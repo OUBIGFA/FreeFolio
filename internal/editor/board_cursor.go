@@ -145,11 +145,8 @@ func (b *Board) selectionHandles() (whiteboard.Box, []boardSelectionHandle) {
 		return bounds, nil
 	}
 	singleAI := len(ids) == 1 && b.aiNode(b.Scene.ElementByID(ids[0])) != nil
-	if singleAI {
-		e := b.Scene.ElementByID(ids[0])
-		if b.aiPromptExpanded(e, b.aiNode(e)) {
-			return bounds, nil
-		}
+	if singleAI && b.ai.expandedPrompt == ids[0] {
+		return bounds, nil
 	}
 	var handles []boardSelectionHandle
 	for i, point := range boardHandles(bounds) {

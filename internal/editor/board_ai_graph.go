@@ -449,11 +449,22 @@ func (b *Board) aiLinks() []aiLink {
 
 // The canvas adds a tolerance around cards. In a tight gap it can swallow
 // an exposed link, so only the actual card gets priority over that link.
+func (b *Board) aiCardCoversLink(p whiteboard.Point, hit *whiteboard.Element) bool {
+	return b.aiNode(hit) != nil && b.elementBounds(hit).Contains(p)
+}
+
 func (b *Board) visibleAILinkAt(p whiteboard.Point, hit *whiteboard.Element) *aiLink {
-	if hit != nil && b.aiNode(hit) != nil && b.elementBounds(hit).Contains(p) {
+	if b.aiCardCoversLink(p, hit) {
 		return nil
 	}
 	return b.aiLinkHit(p)
+}
+
+// The canvas paints card headers, so sibling order alone cannot keep
+// a link's larger hit target from intercepting a drag on a header.
+func (b *Board) aiLinkControlHit(x, y float32, _ ui.Rect) bool {
+	p := b.scenePoint(x-b.lastRect.X, y-b.lastRect.Y)
+	return !b.aiCardCoversLink(p, b.canvasHit(p))
 }
 
 // aiLinkHit is the link under a board point, by the curve's distance.
@@ -701,7 +712,7 @@ func (b *Board) paintAIOverlay(p *ui.Painter, dark bool) {
 		}
 	}
 	if shown == nil && b.mode == "" && b.Tool == ToolSelect {
-		shown = b.aiLinkHit(b.hover)
+		shown = b.aiHoveredLink()
 	}
 	if shown == nil {
 		return
@@ -724,13 +735,25 @@ func (b *Board) paintAIOverlay(p *ui.Painter, dark bool) {
 	}
 }
 
+// The canvas tracks pointer coordinates even under a text field.
+func (b *Board) aiHoveredLink() *aiLink {
+	if b.ai.hoverTextArea {
+		return nil
+	}
+	link := b.aiLinkHit(b.hover)
+	if link != nil && b.aiCardCoversLink(b.hover, b.canvasHit(b.hover)) {
+		return nil
+	}
+	return link
+}
+
 // aiLinkControls gives the small centre marker a screen-sized hit target.
 // Selecting reveals a delete button; disconnection requires a second click.
 func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 	if o.AI == nil || b.ReadOnly || b.Tool != ToolSelect || b.spaceDown || b.mode != "" || b.editing != nil {
 		return
 	}
-	hovered := b.aiLinkHit(b.hover)
+	hovered := b.aiHoveredLink()
 	for _, l := range b.aiLinks() {
 		mid := aiSplineAt(l.curve, .5)
 		x, y, _, _ := b.canvasRect(mid[0], mid[1], 0, 0)
@@ -742,8 +765,10 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 		hoveredLink := hovered != nil && hovered.aiLinkRef == l.aiLinkRef
 		st := boardChromeFor(o.Theme)
 		color := aiTypeColor(l.typ, o.Theme.Dark)
+		// Links run behind the cards. Their midpoint controls must also
+		// stay below card inputs, even when the curve crosses a third node.
 		button := ui.ButtonBase(c.Key("board-ai-link:"+l.node+":"+l.slot)).
-			Absolute().Left(x-14).Top(y-14).Size(28, 28).Radius(999).
+			Absolute().ZIndex(0).Left(x-14).Top(y-14).Size(28, 28).Radius(999).HitTest(b.aiLinkControlHit).
 			Focusable().Label(i18n.T("选择连线")).Tooltip(i18n.T("选择连线，再次点击删除")).
 			Cursor(ui.CursorPointer).Disabled(node == nil || node.Locked)
 		if node == nil || node.Locked {
@@ -759,7 +784,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 			if pillY < 56 {
 				pillY = y + 18
 			}
-			ui.Row(c.Key("board-ai-link-pill:"+l.node+":"+l.slot)).Absolute().
+			ui.Row(c.Key("board-ai-link-pill:"+l.node+":"+l.slot)).Absolute().ZIndex(0).
 				Left(max(8, x-46)).Top(pillY).Height(22).Padding(0, 8).Gap(6).Radius(999).
 				AlignItems(ui.Center).Background(st.surface).Border(1, color.Alpha(0.55)).
 				PassThrough().Children(func() {

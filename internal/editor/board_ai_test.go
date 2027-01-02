@@ -493,7 +493,7 @@ func TestBoardAIOutputDragPickerAndPanel(t *testing.T) {
 
 	// Typing in the card is one undo step.
 	b.selectIDs([]string{e.ID})
-	b.ai.focusInstruction = true
+	b.ai.focusInstruction = e.ID
 	tt.Frame()
 	tt.Frame()
 	tt.Type("写一首诗")

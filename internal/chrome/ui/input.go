@@ -104,6 +104,9 @@ func (e Element) Clicked() bool {
 }
 func (e Element) ClickModifiers() Modifiers { return e.mods }
 func (e Element) DoubleClicked() bool       { e.pointer(); return e.double }
+func (e Element) HitTest(fn func(x, y float32, r Rect) bool) Element {
+	return e.apply(func(el n.Element) { el.HitTest(fn) })
+}
 func (e Element) Hovered() bool {
 	e.listen(2, func(x n.Element) { x.OnHover(func(on bool) { e.hover = on; e.c.request() }) })
 	return e.hover

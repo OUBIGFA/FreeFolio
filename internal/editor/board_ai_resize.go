@@ -31,13 +31,13 @@ func aiSettingsTextHeight(c *ui.Context, preferred float32) float32 {
 // last frame in the box's local axes, or a keyboard step, whether the
 // user asked for the default size again (double click or Enter), and
 // whether the pointer holds the grip.
-func aiTextGrip(c *ui.Context, key string, theme *ui.Theme, sideways bool) (dx, dy float32, reset, held bool) {
+func aiTextGrip(grip ui.Element, theme *ui.Theme, sideways bool) (dx, dy float32, reset, held bool) {
 	label := i18n.T("调整输入框大小")
 	cursor := ui.CursorResizeNS
 	if sideways {
 		cursor = ui.CursorResizeNWSE
 	}
-	grip := ui.Box(c.Key(key)).Absolute().Right(1).Bottom(1).Size(16, 16).Focusable().Role(ui.RoleSplitter).
+	grip.Absolute().Right(1).Bottom(1).Size(16, 16).Focusable().Role(ui.RoleSplitter).
 		Label(label).Tooltip(label).Cursor(cursor)
 	dx, dy, held = grip.Dragged()
 	if !sideways {
@@ -100,7 +100,7 @@ func (b *Board) aiPanelTextArea(c *ui.Context, key string, value *string, prefer
 		} else {
 			box.Border(1, ins.fieldBorder)
 		}
-		_, dy, reset, _ := aiTextGrip(c, key+"-grip", theme, false)
+		_, dy, reset, _ := aiTextGrip(ui.Box(c.Key(key+"-grip")), theme, false)
 		switch {
 		case reset:
 			delete(s.fieldHeights, key)
@@ -125,7 +125,7 @@ func (b *Board) aiPanelTextArea(c *ui.Context, key string, value *string, prefer
 // body and the drag resizes the card. The drag is one undo step.
 func (b *Board) aiCardTextGrip(c *ui.Context, o BoardOptions, id string, field bool) {
 	sideways := !field
-	dx, dy, reset, held := aiTextGrip(c, "ai-text-grip-"+id, o.Theme, sideways)
+	dx, dy, reset, held := aiTextGrip(ui.Box(c.Key("ai-text-grip-"+id)), o.Theme, sideways)
 	s := b.aiState()
 	if held {
 		s.gripping = id
@@ -151,7 +151,8 @@ func (b *Board) aiCardTextGrip(c *ui.Context, o BoardOptions, id string, field b
 // aiExpandedPromptGrip resizes the text node editor that opens over a card
 // zoomed out, for the session: the card keeps its size on the board.
 func (b *Board) aiExpandedPromptGrip(c *ui.Context, o BoardOptions, id string, rect ui.Rect) {
-	dx, dy, reset, _ := aiTextGrip(c, "ai-expanded-grip-"+id, o.Theme, true)
+	grip := ui.Box(c.Key("ai-expanded-grip-" + id)).KeepFocus()
+	dx, dy, reset, _ := aiTextGrip(grip, o.Theme, true)
 	s := b.aiState()
 	switch {
 	case reset:

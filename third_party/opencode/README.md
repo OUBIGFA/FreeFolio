@@ -2,7 +2,7 @@
 
 Source: [anomalyco/opencode](https://github.com/anomalyco/opencode), MIT,
 Copyright (c) 2025 opencode.
-Pinned revision: `0f8d9cf37e0603be5fd7a4517711ca4a35dce6ef`.
+Pinned revision: `a30004d305956ce6115fe40085bcc31d810d579d`.
 
 OneBot uses native Go ports of OpenCode's actual file-edit algorithms and
 model-facing tool contracts. It does not require Node, Bun, a web view or the

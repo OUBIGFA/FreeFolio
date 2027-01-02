@@ -77,6 +77,11 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 			}
 		})
 		viewport.HandleInput(func(ev ui.InputEvent) bool {
+			// The text area gets the wheel first. Do not pass unconsumed
+			// scroll or zoom gestures through the editor's frame to the board.
+			if (ev.Kind == ui.InputScroll || ev.Kind == ui.InputZoom) && b.ai.promptRect.Contains(ui.Point{X: ev.X, Y: ev.Y}) {
+				return true
+			}
 			switch ev.Kind {
 			case ui.InputZoom:
 				return b.input(ev, o)

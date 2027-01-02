@@ -1176,6 +1176,53 @@ func TestNavigationNoteListScrollbarClearsRowsAndFills(t *testing.T) {
 	}
 }
 
+func TestNavigationPinRevealsMarkerAfterReorder(t *testing.T) {
+	for _, compact := range []bool{false, true} {
+		t.Run(fmt.Sprintf("compact=%t", compact), func(t *testing.T) {
+			a, tt := newTestApp(t)
+			defer tt.Close()
+			a.prefs.NoteListCompact = compact
+			for i := range 40 {
+				if err := writeNative(root(a), fmt.Sprintf("Note%02d.md", i), "# Note\n\nList preview"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			a.refreshTree()
+			a.refreshSearch()
+			tt.SetSize(1600, 850)
+			settle(tt)
+			a.navigation.sort = "name"
+			a.navigation.query = "Note"
+			settle(tt)
+			for _, rel := range []string{"Note04.md", "Note30.md"} {
+				if rel == "Note30.md" {
+					a.navigation.locate(rel)
+					settle(tt)
+				}
+				for _, action := range []string{"置顶", "取消置顶"} {
+					if err := tt.RightClick("打开笔记 " + rel); err != nil {
+						t.Fatal(err)
+					}
+					if err := tt.ChooseMenuItem(action); err != nil {
+						t.Fatal(err)
+					}
+					row, visible := tt.Find("打开笔记 " + rel)
+					pin, shown := tt.Find("置顶")
+					if action == "置顶" && (!visible || !shown || !row.Contains(pin.Center())) {
+						t.Fatalf("%s pin missing after reorder: row=%v pin=%v", rel, row, pin)
+					}
+					if action == "取消置顶" && shown {
+						t.Fatalf("%s still has a pin at %v", rel, pin)
+					}
+					if a.navigation.query != "Note" || a.doc.rel != "Welcome.md" {
+						t.Fatal("pinning changed the filter or opened another document")
+					}
+				}
+			}
+		})
+	}
+}
+
 func TestNavigationPinnedRowsOnlyHighlightOnInteraction(t *testing.T) {
 	snapDir := os.Getenv("FREEFOLIO_PINNED_SNAPSHOT")
 	for _, compact := range []bool{false, true} {

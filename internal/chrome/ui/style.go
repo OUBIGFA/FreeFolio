@@ -178,3 +178,4 @@ func (e Element) Value(s string) Element                       { return e.apply(
 func (e Element) Width(v float32) Element                      { return e.style(s.Width(length(v))) }
 func (e Element) WidthPercent(p float32) Element               { return e.style(s.Width(s.Percent(p))) }
 func (e Element) Wrap() Element                                { return e.style(s.Wrap(true)) }
+func (e Element) ZIndex(z int) Element                         { return e.style(s.ZIndex(z)) }

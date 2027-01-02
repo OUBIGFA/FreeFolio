@@ -439,8 +439,11 @@ func (b *Board) aiCatalogAt(o BoardOptions, at whiteboard.Point) ([]aiBarItem, m
 			if title != "" && id != "" {
 				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Title = i18n.T(title) })
 			}
-			b.ai.focusInstruction = role == whiteboard.AIPrompt && id != ""
-			b.RequestFocus = !b.ai.focusInstruction
+			b.ai.focusInstruction = ""
+			if role == whiteboard.AIPrompt && id != "" && !b.aiPromptSmall(b.Scene.ElementByID(id)) {
+				b.ai.focusInstruction = id
+			}
+			b.RequestFocus = b.ai.focusInstruction == ""
 		}
 	}
 	unavailable := map[string]string{}
@@ -1071,9 +1074,9 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	case whiteboard.AIPrompt:
 		_, height := c.Size()
 		area := b.aiPanelTextArea(c, "board-ai-text", &b.ai.buf.instruction, min(680, height*.6), o.Theme).Disabled(b.ReadOnly || e.Locked).Placeholder(i18n.T("输入提示词或文本")).Label(i18n.T("文字内容"))
-		if s.focusInstruction {
+		if s.focusInstruction == id {
 			area.Focus()
-			s.focusInstruction = false
+			s.focusInstruction = ""
 		}
 		if area.Changed() {
 			b.setAINodeText(o, id, b.ai.buf.instruction)
@@ -1155,9 +1158,9 @@ func (b *Board) aiInstructionField(c *ui.Context, o BoardOptions, id string, n *
 	if unsupported || linked != "" || disabled {
 		return
 	}
-	if s.focusInstruction {
+	if s.focusInstruction == id {
 		area.Focus()
-		s.focusInstruction = false
+		s.focusInstruction = ""
 	}
 	if area.Changed() {
 		b.setAINodeText(o, id, s.buf.instruction)
@@ -1680,8 +1683,8 @@ func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
 	var anchor ui.Rect
 	if e != nil {
 		anchor.X, anchor.Y, anchor.W, anchor.H = b.canvasRect(e.X, e.Y, e.W, e.H)
-		if b.aiPromptExpanded(e, n) {
-			anchor = b.aiPromptExpandedRect(e)
+		if b.ai.expandedPrompt == e.ID {
+			anchor = b.ai.promptRect
 		}
 	}
 	width := b.lastRect.W
@@ -2036,9 +2039,7 @@ func (b *Board) aiSelectionBar(c *ui.Context, o BoardOptions) {
 			label string
 		}{{whiteboard.AIText, "AI 文本"}, {whiteboard.AIImage, "AI 生图"}, {whiteboard.AIVideo, "AI 视频"}} {
 			if boardFlatButton(c, "board-ai-sel-"+string(a.role), i18n.T(a.label), false, st).Height(26).Clicked() {
-				if b.AIFromSelection(a.role, o) != "" {
-					b.ai.focusInstruction = true
-				}
+				b.ai.focusInstruction = b.AIFromSelection(a.role, o)
 			}
 		}
 	})
@@ -2092,9 +2093,7 @@ func (b *Board) aiContextMenu(m *ui.Menu, o BoardOptions) {
 			label string
 		}{{whiteboard.AIText, "OneBot 文本编辑或汇总选中内容"}, {whiteboard.AIImage, "OneBot 用选中内容生成或编辑图像"}, {whiteboard.AIVideo, "OneBot 用选中内容生成视频"}} {
 			if m.Item(i18n.T(a.label)).Chosen() {
-				if b.aiFromSelectionAt(a.role, b.menuAt, o) != "" {
-					b.ai.focusInstruction = true
-				}
+				b.ai.focusInstruction = b.aiFromSelectionAt(a.role, b.menuAt, o)
 			}
 		}
 	}

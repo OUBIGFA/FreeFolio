@@ -260,8 +260,12 @@ type boardAIState struct {
 	buf              aiEditBuffers
 	bufs             map[string]*boardAINodeBuffer
 	inlineFocused    string
-	focusInstruction bool
+	focusInstruction string // The node whose input should receive focus.
 	hoverTextArea    bool
+	// The editor actually laid out this frame. Focus can change while
+	// building the controls, before the canvas is painted.
+	expandedPrompt string
+	promptRect     ui.Rect
 	// fieldHeights are the settings text fields' heights the user dragged,
 	// by key, and promptSizes the sizes of the text node editors opened
 	// over zoomed-out cards, by node, for the session; gripping is the node
@@ -451,7 +455,7 @@ func (b *Board) aiUseAsReference(sourceID string, o BoardOptions) string {
 		dst.X, dst.Y = src.X+src.W+aiNodeGap, src.Y
 		b.err = b.connectAI(src, dst, true)
 		b.selectIDs([]string{dst.ID})
-		b.ai.focusInstruction = true
+		b.ai.focusInstruction = dst.ID
 		createdID = dst.ID
 	})
 	return createdID

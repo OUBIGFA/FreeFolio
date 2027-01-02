@@ -431,6 +431,10 @@ func (b *Board) paintDenseScene(p *ui.Painter, r ui.Rect, dark bool, viewport wh
 			signature = signature*31 + uint64(ch)
 		}
 	}
+	// Expansion hides one card without changing the selection or scene.
+	for _, ch := range b.ai.expandedPrompt {
+		signature = signature*31 + uint64(ch)
+	}
 	c := &b.viewCache
 	bucket := math.Pow(2, math.Ceil(math.Log2(b.Zoom)*4)/4) * float64(p.Scale())
 	coverage := whiteboard.Box{X: -b.PanX / b.Zoom, Y: -b.PanY / b.Zoom, W: float64(r.W) / b.Zoom, H: float64(r.H) / b.Zoom}
@@ -534,7 +538,7 @@ func (b *Board) paintSelection(p *ui.Painter, r ui.Rect, dark bool) {
 			singleEl = b.Scene.ElementByID(ids[0])
 			singleAI = b.aiNode(singleEl)
 		}
-		if singleAI != nil && b.aiPromptExpanded(singleEl, singleAI) {
+		if singleAI != nil && b.ai.expandedPrompt == singleEl.ID {
 			return
 		}
 		bounds := whiteboard.SelectionBounds(b.Scene, ids)

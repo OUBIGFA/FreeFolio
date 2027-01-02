@@ -28,16 +28,20 @@ func (b *Board) aiInlineActive() bool {
 	return b.options.AI != nil && b.Zoom >= aiInlineMinZoom
 }
 
+func (b *Board) aiPromptSmall(e *whiteboard.Element) bool {
+	return b.Zoom < .85 || e.W*b.Zoom < 360 || e.H*b.Zoom < 224
+}
+
 func (b *Board) aiPromptExpanded(e *whiteboard.Element, n *whiteboard.AINode) bool {
 	if e == nil || n == nil || n.Role != whiteboard.AIPrompt || b.ReadOnly || e.Locked {
 		return false
 	}
 	s := b.aiState()
-	if s.gripping == e.ID || b.mode == "resize" {
+	if s.gripping == e.ID || b.mode == "resize" || b.mode == "move" {
 		return false
 	}
-	small := b.Zoom < .85 || e.W*b.Zoom < 360 || e.H*b.Zoom < 224
-	return small && (s.inlineFocused == e.ID || b.Selected[e.ID] && len(b.Selected) == 1)
+	return b.aiPromptSmall(e) && b.Selected[e.ID] && len(b.Selected) == 1 &&
+		(s.inlineFocused == e.ID || s.focusInstruction == e.ID)
 }
 
 func (b *Board) aiPromptExpandedRect(e *whiteboard.Element) ui.Rect {
@@ -134,7 +138,7 @@ func (b *Board) aiSlotUsable(nodeID string, typ string, input bool) bool {
 
 // paintAINode draws a node as a card in the element's local coordinates.
 func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, dark bool, zoom float32) {
-	if b.aiPainting && b.aiPromptExpanded(e, n) {
+	if b.aiPainting && b.ai.expandedPrompt == e.ID {
 		return
 	}
 	s := b.aiState()
@@ -258,7 +262,7 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	// keeping the card interior uncluttered like Flora / Figma Weave.
 	d := s.drag
 	draggingLink := d != nil && d.live
-	nearNode := b.aiPainting && (whiteboard.Box{X: e.X, Y: e.Y, W: e.W, H: e.H}).Expand(68/max(0.25, b.Zoom)).Contains(b.hover)
+	nearNode := b.aiPainting && !s.hoverTextArea && (whiteboard.Box{X: e.X, Y: e.Y, W: e.W, H: e.H}).Expand(68/max(0.25, b.Zoom)).Contains(b.hover)
 	showPortLabels := b.aiPainting && zoom >= 0.45 && (draggingLink || nearNode || b.Selected[e.ID] && len(b.Selected) == 1)
 	ts := boardTextScale(zoom)
 	cardX, cardY, cardW, _ := b.canvasRect(e.X, e.Y, e.W, e.H)
@@ -882,6 +886,7 @@ func (b *Board) aiInlineMenu(c *ui.Context, o BoardOptions, key, label, selected
 func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 	s := b.aiState()
 	s.hoverTextArea = false
+	s.expandedPrompt, s.promptRect = "", ui.Rect{}
 	if o.AI == nil || b.Zoom <= 0 {
 		if s.inlineFocused != "" {
 			s.inlineFocused = ""
@@ -961,40 +966,48 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 		}
 		b.aiHistoryImageControls(c, o, e, n, l, x, y, z)
-		// Prompt/text nodes stay directly editable at every canvas zoom level:
-		// at normal zoom they edit inline; when zoomed out they expand into a
-		// crisp 1:1 input anchored to the node as soon as selected or clicked.
+		focus := func(el ui.Element, text string) {
+			if s.focusInstruction == id && b.Selected[id] && len(b.Selected) == 1 && !disabled {
+				el.Focus()
+				s.focusInstruction = ""
+			}
+			if el.Focused() {
+				focusedNow = id
+				if !b.Selected[id] || len(b.Selected) != 1 {
+					b.selectIDs([]string{id})
+				}
+			}
+			if el.Changed() {
+				b.setAINodeText(o, id, text)
+			}
+			if el.Shortcut(0, ui.KeyEscape) {
+				b.RequestFocus = true
+				c.After(0)
+			}
+		}
+		// Selection alone keeps the card in place for moving and linking.
 		if n.Role == whiteboard.AIPrompt {
 			r := l.widgets
 			if r.W >= 80 && r.H >= 24 {
 				pal := aiNodePalette(n.Kind(), o.Theme.Dark)
 				buf := b.aiNodeBuf(e, n)
-				focusPrompt := func(el ui.Element) {
-					if s.focusInstruction && b.Selected[id] && len(b.Selected) == 1 && !disabled {
-						el.Focus()
-						s.focusInstruction = false
-					}
-					if el.Focused() {
-						focusedNow = id
-						if !b.Selected[id] || len(b.Selected) != 1 {
-							b.selectIDs([]string{id})
-						}
-					}
-					if el.Changed() {
-						b.setAINodeText(o, id, buf.text)
-					}
-					if el.Shortcut(0, ui.KeyEscape) {
-						b.RequestFocus = true
-					}
-				}
 				expanded := b.aiPromptExpanded(e, n)
 				if fullWidgets || expanded {
 					box := ui.Column(c.Key("ai-inline-" + id)).Absolute()
 					var rect ui.Rect
 					if expanded {
 						rect = b.aiPromptExpandedRect(e)
-						box.Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(aiCardRadius).
+						s.expandedPrompt, s.promptRect = id, rect
+						// Keep the live text field mounted, above all card widgets,
+						// link handles and group controls regardless of scene order.
+						box.ZIndex(2).Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(aiCardRadius).
 							Background(pal.cardBg).Border(1.5, pal.accent).Padding(0, 12, 12, 12)
+						if box.Hovered() {
+							s.hoverTextArea = true
+						}
+						if box.FocusWithin() {
+							focusedNow = id
+						}
 					} else {
 						box.Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z)
 					}
@@ -1013,7 +1026,11 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							if el.Hovered() {
 								s.hoverTextArea = true
 							}
-							focusPrompt(el)
+							// A press in the padding belongs to this field too.
+							if !disabled && (box.Pressed() || box.Clicked()) {
+								el.Focus()
+							}
+							focus(el, buf.text)
 							if !disabled && !expanded {
 								b.aiCardTextGrip(c, o, id, false)
 							}
@@ -1023,13 +1040,12 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						}
 					})
 				} else if !disabled {
-					hitW := max(w, float32(32))
-					hitH := max(h-float32(aiHeader)*z, float32(28))
-					btn := ui.ButtonBase(c.Key("ai-prompt-zoom-hit-"+id)).Absolute().Left(x).Top(y+float32(aiHeader)*z).Size(hitW, hitH).
+					btn := ui.ButtonBase(c.Key("ai-prompt-zoom-hit-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W*z, r.H*z).
 						Focusable().Cursor(ui.CursorText).Label(i18n.T("编辑文字节点")).Tooltip(i18n.T("点击随时编辑文字内容"))
 					if btn.Clicked() {
 						b.selectIDs([]string{id})
-						s.focusInstruction = true
+						s.focusInstruction = id
+						c.After(0)
 					}
 				}
 			}
@@ -1045,24 +1061,6 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			continue
 		}
 		buf := b.aiNodeBuf(e, n)
-		focus := func(el ui.Element) {
-			if s.focusInstruction && b.Selected[id] && len(b.Selected) == 1 && !disabled {
-				el.Focus()
-				s.focusInstruction = false
-			}
-			if el.Focused() {
-				focusedNow = id
-				if !b.Selected[id] || len(b.Selected) != 1 {
-					b.selectIDs([]string{id})
-				}
-			}
-			if el.Changed() {
-				b.setAINodeText(o, id, buf.text)
-			}
-			if el.Shortcut(0, ui.KeyEscape) {
-				b.RequestFocus = true
-			}
-		}
 		ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Gap(6).Children(func() {
 			switch n.Role {
 			case whiteboard.AIModel, whiteboard.AILoRA:
@@ -1072,7 +1070,8 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				}
 			case whiteboard.AINote:
 				ui.Row(c).Height(28).Gap(8).AlignItems(ui.Center).Children(func() {
-					focus(chrome.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入引用的笔记名称")).FontSize(12).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("引用的笔记")))
+					el := chrome.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("输入引用的笔记名称")).FontSize(12).Grow(1).MinWidth(0).Height(28).Disabled(disabled).Label(i18n.T("引用的笔记"))
+					focus(el, buf.text)
 					if n.Note != "" && o.OpenWiki != nil && boardFlatButton(c, "inline-open-note-"+id, i18n.T("打开"), false, st).Height(28).Clicked() {
 						o.OpenWiki(n.Note, false)
 					}
@@ -1083,7 +1082,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 					if el.Hovered() {
 						s.hoverTextArea = true
 					}
-					focus(el)
+					focus(el, buf.text)
 					if !disabled {
 						b.aiCardTextGrip(c, o, id, true)
 					}
@@ -1162,7 +1161,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 							if el.Hovered() {
 								s.hoverTextArea = true
 							}
-							focus(el)
+							focus(el, buf.text)
 							if !disabled {
 								b.aiCardTextGrip(c, o, id, true)
 							}
@@ -1193,10 +1192,13 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			}
 		})
 	}
-	if s.inlineFocused != "" && s.inlineFocused != focusedNow {
-		b.flushAIEdit()
+	if s.inlineFocused != focusedNow {
+		if s.inlineFocused != "" {
+			b.flushAIEdit()
+		}
+		s.inlineFocused = focusedNow
+		c.After(0)
 	}
-	s.inlineFocused = focusedNow
 }
 
 func (b *Board) aiInlineRun(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool, iconScale float32) {

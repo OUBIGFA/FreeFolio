@@ -257,7 +257,7 @@ func (b *Board) key(ev ui.InputEvent, o BoardOptions) bool {
 		if len(ids) == 1 {
 			e := b.Scene.ElementByID(ids[0])
 			if b.aiNode(e) != nil {
-				b.ai.focusInstruction = true
+				b.ai.focusInstruction = e.ID
 			} else if e.IsFrame() {
 				b.panel = "frame-name"
 				b.propertyInput = e.Name
@@ -380,6 +380,7 @@ func (b *Board) pointerDown(ev ui.InputEvent, o BoardOptions) bool {
 	}
 	b.hover = p
 	b.start = p
+	b.ai.focusInstruction = ""
 	b.ai.picker = nil
 	if !b.panelPopup.pinned {
 		b.panel = ""
@@ -466,13 +467,18 @@ func (b *Board) pointerDown(ev ui.InputEvent, o BoardOptions) bool {
 		}
 		b.ai.link = nil
 	}
-	// A node card is edited on the card, never as text.
-	if hit != nil && b.aiNode(hit) != nil && (b.Tool == ToolText || b.Tool == ToolSelect && ev.Clicks >= 2) {
-		b.selectIDs([]string{hit.ID})
-		b.ai.focusInstruction = true
-		return true
-	}
-	if b.Tool == ToolText || (b.Tool == ToolSelect && ev.Clicks >= 2 && (hit == nil || !hit.IsLinear())) {
+	// Text nodes have their own input surface. A second press on the
+	// header must still be able to start a move.
+	doubleSelect := b.Tool == ToolSelect && ev.Clicks >= 2
+	if n := b.aiNode(hit); n != nil {
+		if b.Tool == ToolText || doubleSelect && n.Role != whiteboard.AIPrompt {
+			b.selectIDs([]string{hit.ID})
+			if n.Role != whiteboard.AIPrompt {
+				b.ai.focusInstruction = hit.ID
+			}
+			return true
+		}
+	} else if b.Tool == ToolText || doubleSelect && (hit == nil || !hit.IsLinear()) {
 		if hit != nil && hit.IsFrame() {
 			b.selectIDs([]string{hit.ID})
 			b.panel = "frame-name"
