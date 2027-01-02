@@ -157,6 +157,15 @@ type LabelOp struct {
 	Color [4]uint8
 }
 
+// LabelWeight keeps the strokes of small node and axis labels separated.
+// Larger titles can use the semibold face.
+func LabelWeight(size float32, bold bool) int {
+	if bold && size >= 14 {
+		return 600
+	}
+	return 400
+}
+
 // Diagram holds the measured size and drawing primitives of a parsed diagram.
 type Diagram struct {
 	Kind   string // "flowchart", "sequence", "state", "timeline", "er", "sankey", "pie", "quadrant", "xychart", "gitgraph", "mindmap", "gantt", "class", "journey", "c4", "radar", "kanban", "packet" or "chart"

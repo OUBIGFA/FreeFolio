@@ -6,6 +6,17 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 )
 
+// The row includes the gap to the next block and any space before a heading.
+// Only the laid-out lines, including their leading, belong to the fill.
+func (r *row) blockBackgroundRect() (ui.Rect, bool) {
+	b := r.leaf.Block
+	if b == nil || b.Background == "" || !document.AllowsBlockBackground(b.Kind) || r.layout == nil {
+		return ui.Rect{}, false
+	}
+	_, h := r.layout.Size()
+	return ui.Rect{X: r.rect.X, Y: r.y, W: r.rect.W, H: h}, true
+}
+
 func (e *Editor) SetBlockBackground(color string) {
 	if e.ReadOnly {
 		return

@@ -77,9 +77,8 @@ func (e *Editor) relayoutText(o Options) bool {
 	handleShift := float32(0)
 	if j, ok := e.handleIDs[b.ID]; ok {
 		h := e.indexedHandle(j)
-		caret := updated.layout.Caret(0)
 		previous := h.rect.Y
-		h.rect.Y = updated.y + caret.Y + max(caret.H, 20)/2 - 12
+		h.rect.Y = updated.firstLineCenter() - 12
 		handleShift = h.rect.Y - previous
 	}
 	e.shiftFollowing(i+1, old.rect.Y+old.rect.H, dy, decStart, decEnd, b.ID, handleShift)

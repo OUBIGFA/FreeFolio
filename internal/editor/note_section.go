@@ -4,10 +4,16 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/wiki"
+)
+
+const (
+	noteSectionHeaderHeight = 36
+	noteSectionRevealWidth  = 104
 )
 
 type NoteSection struct {
@@ -143,10 +149,10 @@ func (e *Editor) layoutNoteSection(r *row, options Options, gap float32) float32
 	height := float32(88)
 	if child := cached.editor; child != nil {
 		childOptions := section.Options
-		childOptions.Width = max(80, r.rect.W)
+		childOptions.Width = r.rect.W
 		childOptions.Theme, childOptions.Page = options.Theme, options.Page
 		childOptions.FontSize, childOptions.LineHeight, childOptions.FontFamily, childOptions.Zoom = options.FontSize, options.LineHeight, options.FontFamily, options.Zoom
-		childOptions.FullWidth, childOptions.HideFrontmatter = true, true
+		childOptions.FullWidth, childOptions.HideFrontmatter, childOptions.CompactMargins = true, true, true
 		child.loadNoteSection = childOptions.LoadNoteSection
 		child.loadDatabase, child.databaseSnapshot = childOptions.LoadDatabase, childOptions.DatabaseSnapshot
 		child.boardHostOptions = childOptions.BoardOptions
@@ -158,7 +164,7 @@ func (e *Editor) layoutNoteSection(r *row, options Options, gap float32) float32
 		child.layout(childOptions)
 		child.viewport = child.contentEnd
 		cached.options = childOptions
-		height = 36 + child.contentEnd + 12
+		height = noteSectionHeaderHeight + child.contentEnd + 12
 	}
 	r.rect.H = height + gap
 	return r.rect.H
@@ -172,28 +178,30 @@ func (e *Editor) paintNoteSection(painter *ui.Painter, bounds ui.Rect, r row, th
 	deltaX, deltaY := e.visualOffset(r)
 	box.X += bounds.X + deltaX
 	box.Y += bounds.Y + deltaY
-	box.H -= 8
+	box.H -= 8 * e.zoomFactor()
 	painter.Fill(box, theme.Background, 8)
 	painter.Clip(box, 8, func() {
 		if e.page.CodeFill.A > 0 {
-			painter.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: 36}, e.page.CodeFill, 0)
+			painter.Fill(ui.Rect{X: box.X, Y: box.Y, W: box.W, H: noteSectionHeaderHeight}, e.page.CodeFill, 0)
 		}
-		painter.Line(box.X, box.Y+35.5, box.X+box.W, box.Y+35.5, 1, e.page.CodeBorder)
-		label := ui.ShapeText(noteSectionTitle(r.leaf.Block), ui.Font{Family: "system-ui", Size: 12}, max(20, box.W-140))
+		headerBottom := box.Y + noteSectionHeaderHeight
+		painter.Line(box.X, headerBottom-0.5, box.X+box.W, headerBottom-0.5, 1, e.page.CodeBorder)
+		width := e.noteSectionSourceWidth(box.W)
+		label := ui.ShapeSingleLine(noteSectionTitle(r.leaf.Block), ui.Font{Family: chrome.DefaultUIFont(), Size: 12}, max(1, width-24))
 		_, lh := label.Size()
-		painter.TextLayout(label, box.X+12, box.Y+(36-lh)/2, theme.TextMuted)
+		painter.TextLayout(label, box.X+12, box.Y+(noteSectionHeaderHeight-lh)/2, theme.TextMuted)
 		if r.noteSection.err != "" {
 			errColor := theme.Danger
 			if r.noteSection.err == i18n.T("正在读取引用章节") {
 				errColor = theme.TextMuted
 			}
 			message := ui.ShapeText(r.noteSection.err, ui.Font{Family: "system-ui", Size: 13}, max(20, box.W-24))
-			painter.TextLayout(message, box.X+12, box.Y+46, errColor)
+			painter.TextLayout(message, box.X+12, headerBottom+10, errColor)
 		} else if child := r.noteSection.editor; child != nil {
-			contentTop := r.rect.Y + deltaY + 36
+			contentTop := r.rect.Y + deltaY + noteSectionHeaderHeight
 			child.Scroll.Y = min(child.contentEnd, max(0, e.Scroll.Y-contentTop))
 			child.viewport = max(0, min(child.contentEnd, e.Scroll.Y+e.viewport-contentTop)-child.Scroll.Y)
-			child.paint(painter, ui.Rect{X: box.X, Y: box.Y + 36, W: box.W, H: child.contentEnd}, theme, false)
+			child.paint(painter, ui.Rect{X: box.X, Y: headerBottom, W: box.W, H: child.contentEnd}, theme, false)
 		}
 	})
 	painter.Stroke(box, e.page.CodeBorder, 8, 1)
@@ -227,7 +235,16 @@ func (e *Editor) pruneNoteSections() {
 	}
 }
 
-func (e *Editor) noteSectionControls(context *ui.Context, options Options) {
+func (e *Editor) noteSectionSourceWidth(width float32) float32 {
+	// Leave space for the source name, its ellipsis and both insets.
+	source := width - noteSectionRevealWidth - 10
+	if e.openNoteSection != nil && e.revealSection != nil && source >= 64 {
+		return source
+	}
+	return width
+}
+
+func (e *Editor) noteSectionControls(context *ui.Context) {
 	if e.openNoteSection == nil {
 		return
 	}
@@ -236,18 +253,14 @@ func (e *Editor) noteSectionControls(context *ui.Context, options Options) {
 		ref := r.leaf.Block.URL
 		box := r.rect
 		box.Y += e.ownerVisualDY(r.leaf.Owner)
-		const revealW = float32(104)
-		width := box.W
-		if options.RevealNoteSection != nil {
-			width = max(0, box.W-revealW-10)
-		}
-		button := ui.ButtonBase(context.Key("note-source:"+r.leaf.Block.ID)).Absolute().Left(box.X).Top(box.Y).Size(width, 36).
+		width := e.noteSectionSourceWidth(box.W)
+		button := ui.ButtonBase(context.Key("note-source:"+r.leaf.Block.ID)).Absolute().Left(box.X).Top(box.Y).Size(width, noteSectionHeaderHeight).
 			Label(i18n.T("打开引用章节") + " " + ref).Tooltip(i18n.T("打开源文档并定位章节")).Cursor(ui.CursorPointer)
 		if button.Clicked() {
 			e.openNoteSection(ref)
 		}
-		if options.RevealNoteSection != nil && box.W >= revealW+20 {
-			reveal := ui.ButtonBase(context.Key("note-reveal:"+r.leaf.Block.ID)).Absolute().Left(box.X+box.W-revealW-6).Top(box.Y+5).Size(revealW, 26).Radius(8).
+		if width < box.W {
+			reveal := ui.ButtonBase(context.Key("note-reveal:"+r.leaf.Block.ID)).Absolute().Left(box.X+box.W-noteSectionRevealWidth-6).Top(box.Y+5).Size(noteSectionRevealWidth, 26).Radius(8).
 				AlignItems(ui.Center).Justify(ui.Center).Cursor(ui.CursorPointer).Label(i18n.T("在文件夹中显示"))
 			if reveal.Hovered() {
 				reveal.Background(e.page.Hover)
@@ -256,7 +269,7 @@ func (e *Editor) noteSectionControls(context *ui.Context, options Options) {
 				ui.Text(context, i18n.T("在文件夹中显示")).FontSize(12).TextColor(context.Theme().TextMuted).SingleLine()
 			})
 			if reveal.Clicked() {
-				options.RevealNoteSection(ref)
+				e.revealSection(ref)
 			}
 		}
 	}

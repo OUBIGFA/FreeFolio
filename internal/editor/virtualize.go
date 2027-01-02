@@ -725,10 +725,15 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 		m.font.Weight = 500
 		m.top = []float32{26, 22, 20, 18, 18, 16}[level-1] * z
 		m.bottom = []float32{10, 8, 8, 8, 8, 8}[level-1] * z
-		if b.Level == 1 && len(e.Doc.Blocks) > 0 && e.Doc.Blocks[0].ID == b.ID {
-			// Only a leading H1 is the page title; H2–H6 keep their normal metrics.
-			m.font.Size, m.font.Weight, m.font.LineHeight = 34*z, 500, 55.25/34
-			m.top, m.bottom = 0, 22*z
+		if len(e.Doc.Blocks) > 0 && e.Doc.Blocks[0].ID == b.ID {
+			if b.Level == 1 {
+				// Only a leading H1 is the page title.
+				m.font.Size, m.font.Weight, m.font.LineHeight = 34*z, 500, 55.25/34
+				m.top, m.bottom = 0, 22*z
+			} else if len(e.noteAncestors) > 0 {
+				// The section card already leaves room below its header.
+				m.top = 0
+			}
 		}
 	case "code", "raw", "math":
 		m.font.Weight = 0
@@ -763,6 +768,11 @@ func (e *Editor) blockMetrics(b *document.Block, w float32, header bool) blockMe
 	}
 	if b.Kind == "footnote" {
 		m.left, m.top = 36*z, 12*z
+	}
+	if b.Background != "" && document.AllowsBlockBackground(b.Kind) {
+		inset := min(8*z, max(0, w-m.left-m.right-24)/2)
+		m.left += inset
+		m.right += inset
 	}
 	m.shapeWidth = max(24, w-m.left-m.right)
 	_ = header
@@ -1375,6 +1385,9 @@ func (e *Editor) materializeRows(targets []int, theme *ui.Theme) int {
 		if di, hasDec := e.decorationIDs[b.ID]; hasDec {
 			dc := e.indexedDecoration(di)
 			dc.rect.H = newH - m.gap
+			if dc.kind == "callout" {
+				dc.calloutCenter = r.firstLineCenter() - dc.rect.Y
+			}
 			fit.mark(dc, b)
 			if isMermaidBlock(b) {
 				dc.mermaidHidden = r.mermaidHidden
@@ -1388,8 +1401,7 @@ func (e *Editor) materializeRows(targets []int, theme *ui.Theme) int {
 		if hi, hasH := e.handleIDs[b.ID]; hasH {
 			hd := e.indexedHandle(hi)
 			prevY := hd.rect.Y
-			caret := cached.layout.Caret(0)
-			hd.rect.Y = r.y + caret.Y + max(caret.H, 20)/2 - 12
+			hd.rect.Y = r.firstLineCenter() - 12
 			handleShift = hd.rect.Y - prevY
 		}
 		dy := newH - origH

@@ -403,13 +403,7 @@ func (ed *Editor) renderDiagram(diag mermaid.Diagram, t *ui.Theme, canvasW, canv
 			dh := diag.H * finalDiagScale
 			fx := r.X + (r.W-dw)/2
 			fy := r.Y + (r.H-dh)/2
-			if finalDiagScale != 1 {
-				p.Transform(ui.Scaling(finalDiagScale, finalDiagScale), fx, fy, func() {
-					ed.paintMermaidDiagram(p, diag, fx, fy, t)
-				})
-			} else {
-				ed.paintMermaidDiagram(p, diag, fx, fy, t)
-			}
+			ed.paintMermaidDiagram(p, diag, fx, fy, finalDiagScale, t)
 		})
 	}, canvasW, canvasH, effScale)
 

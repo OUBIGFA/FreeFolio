@@ -424,13 +424,16 @@ func drawGantt(title string, tasks []*ganttTask, lo, hi time.Time, axisFormat st
 	if days < 2 {
 		tick = lo
 	}
-	lastLabelEnd := left - 12
+	// Let the two end labels use half of the outer padding. Keeping them
+	// entirely over the bars can crowd out a neighbouring date in a wider font.
+	labelLeft, labelRight := left-pad/2, left+timeline+pad/2
+	lastLabelEnd := labelLeft - 10
 	for !tick.After(hi) {
 		if !tick.Before(lo) {
 			x := xOf(tick)
 			text := ganttStrftime(axisFormat, tick)
 			w, h := measure(text, axisPx, false)
-			lx := max(left, min(x-w/2, left+timeline-w))
+			lx := max(labelLeft, min(x-w/2, labelRight-w))
 			if lx >= lastLabelEnd+10 {
 				d.Paths = append(d.Paths, PathOp{Points: [][2]float32{{x, top}, {x, chartBottom}}, Role: RoleGrid})
 				d.Labels = append(d.Labels, LabelOp{Text: text, X: lx, Y: top - h - 8, W: w, H: h, Size: axisPx, Role: RoleSubgraph})

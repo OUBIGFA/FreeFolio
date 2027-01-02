@@ -352,10 +352,11 @@ func (e *Editor) OpenBlockMenu(id, sub string) {
 }
 
 func (e *Editor) OpenColorPicker(id string) {
-	for _, d := range e.decorations {
-		if d.kind == "callout" && d.id == id {
+	if i, ok := e.decorationIDs[id]; ok {
+		d := e.indexedDecoration(i)
+		if d.kind == "callout" {
 			e.emojiQuery = ""
-			e.colorOpen, e.colorID, e.colorAt = true, id, calloutIconRect(d)
+			e.colorOpen, e.colorID, e.colorAt = true, id, e.calloutIconBox(*d)
 		}
 	}
 }

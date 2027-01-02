@@ -33,8 +33,7 @@ func TestExportSVGDrawsFlowchart(t *testing.T) {
 		`viewBox="0 0 `,
 		`role="img"`,
 		`aria-label="Diagram"`,
-		// Segoe UI leads because it is what FontFamily measures with on Windows,
-		// where browsers may resolve system-ui to a wider localized font.
+		// Keep a portable stack when the viewer lacks the private UI fonts.
 		`font-family="'Segoe UI', ` + FontFamily + `,`,
 		`<rect x="0" y="0" width="`,
 		`fill="#ffffff"/>`,

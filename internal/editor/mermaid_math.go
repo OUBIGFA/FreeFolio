@@ -8,6 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
@@ -34,18 +35,11 @@ var (
 )
 
 func mermaidLabelKey(text string, size float32, bold bool, align int, maxW float32) string {
-	weight := 400
-	if bold {
-		weight = 600
-	}
-	return fmt.Sprintf("%s|%g|%d|%d|%g", text, size, weight, align, maxW)
+	return fmt.Sprintf("%s|%g|%d|%d|%g", text, size, mermaid.LabelWeight(size, bold), align, maxW)
 }
 
 func shapeMermaidLabel(text string, size float32, bold bool, align int, maxW float32, measurer tex.Measure) *mermaidLabel {
-	weight := 400
-	if bold {
-		weight = 600
-	}
+	weight := mermaid.LabelWeight(size, bold)
 	var shapeAlign ui.Align
 	switch {
 	case align < 0:
@@ -55,7 +49,7 @@ func shapeMermaidLabel(text string, size float32, bold bool, align int, maxW flo
 	default:
 		shapeAlign = ui.Center
 	}
-	baseStyle := ui.Font{Family: mermaid.FontFamily, Size: size, Weight: weight}
+	baseStyle := ui.Font{Family: chrome.DefaultUIFont(), Size: size, Weight: weight}
 	shape := ui.TextShape{Width: maxW, Align: shapeAlign}
 
 	spans := mermaid.ScanMathSpans(text)
@@ -225,6 +219,32 @@ func MeasureMermaidLabel(text string, size float32, bold bool) (w, h float32) {
 	return sharedMermaidLabelLayout(text, size, bold, 0, 0).layout.Size()
 }
 
+func scaledMermaidLabel(lb mermaid.LabelOp, scale float32) mermaid.LabelOp {
+	if scale == 1 {
+		return lb
+	}
+	lb.X, lb.Y = lb.X*scale, lb.Y*scale
+	lb.W, lb.H = lb.W*scale, lb.H*scale
+	lb.Bold = mermaid.LabelWeight(lb.Size, lb.Bold) == 600
+	lb.Size *= scale
+
+	// Inline formulas include fixed padding. Re-measure it at the target size
+	// so rounding a fraction of a pixel cannot wrap the text after a formula.
+	if strings.Contains(lb.Text, "$") {
+		w, _ := MeasureMermaidLabel(lb.Text, lb.Size, lb.Bold)
+		if w > lb.W {
+			switch lb.Align {
+			case 0:
+				lb.X -= (w - lb.W) / 2
+			case 1:
+				lb.X -= w - lb.W
+			}
+			lb.W = w
+		}
+	}
+	return lb
+}
+
 // PaintMermaidLabel draws a positioned Mermaid label (text and any embedded TeX
 // formulas) using FreeFolio's shared KaTeX glyph cache.
 func PaintMermaidLabel(p *ui.Painter, lb mermaid.LabelOp, ox, oy float32, fg, errColor ui.Color) {
@@ -250,10 +270,7 @@ func renderMermaidSVGLabel(l mermaid.LabelOp, pal mermaid.Style) (string, bool) 
 	}
 	_, th := ml.layout.Size()
 	drawY := l.Y + (l.H-th)/2
-	weight := 400
-	if l.Bold {
-		weight = 600
-	}
+	weight := mermaid.LabelWeight(l.Size, l.Bold)
 
 	objRanges := make([][2]int, 0, len(ml.objects))
 	for _, o := range ml.objects {

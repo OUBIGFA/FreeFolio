@@ -109,6 +109,32 @@ func TestMermaidPieAndEChartsCharts(t *testing.T) {
 	}
 }
 
+func TestEChartsLegendCentersSwatchesOnMeasuredLabels(t *testing.T) {
+	measure := func(text string, size float32, bold bool) (float32, float32) {
+		if text == "品牌词计划" {
+			return 60, 19
+		}
+		return 42, 15
+	}
+	for _, orient := range []string{"horizontal", "vertical"} {
+		d, err := ParseECharts(`{"legend":{"orient":"`+orient+`"},"series":[
+			{"type":"scatter","name":"品牌词计划","data":[[1,2]]},
+			{"type":"scatter","name":"Organic","data":[[3,4]]}]}`, measure)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.Shapes) < 2 || len(d.Labels) < 2 {
+			t.Fatal("legend missing")
+		}
+		for i, name := range []string{"品牌词计划", "Organic"} {
+			box, text := d.Shapes[i], d.Labels[i]
+			if text.Text != name || box.Kind != ShapeRect || abs32(box.Y+box.H/2-text.Y-text.H/2) > 0.01 {
+				t.Errorf("%s legend %q: swatch %+v, label %+v", orient, name, box, text)
+			}
+		}
+	}
+}
+
 // Even the shortest task has a full-size label in the task column.
 func TestGanttNamesAlignBesideTheirBars(t *testing.T) {
 	src := `gantt

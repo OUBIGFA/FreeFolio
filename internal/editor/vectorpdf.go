@@ -227,7 +227,7 @@ func (e *Editor) exportVectorDecorations(
 			look := pg.Callouts[d.tone]
 			vp.FillRect(x, y, w, h, 8*sc, pdfRGBA(look.Fill))
 			vp.StrokeRect(x, y, w, h, 8*sc, 1*sc, pdfRGBA(look.Border), false)
-			icon := calloutIconRect(d)
+			icon := e.calloutIconBox(d)
 			if d.label != "" {
 				if containsColorEmoji(d.label) {
 					vp.DrawText(d.label, px(icon.X+3), py(icon.Y+18), 0, 18*sy, pdf.TextStyle{Family: pdf.FontSans}, pdfRGBA(t.Text))
@@ -406,8 +406,8 @@ func (e *Editor) exportVectorRows(
 		if r.leaf.Block != nil && r.leaf.Block.Kind == "raw" && isHTMLCommentBlock(r.leaf.Block.Text()) {
 			continue
 		}
-		if b := r.leaf.Block; b != nil && document.AllowsBlockBackground(b.Kind) && b.Background != "" {
-			vp.FillRect(px(r.rect.X), py(r.rect.Y), pw(r.rect.W), ph(r.rect.H), 4*sc, pdfRGBA(pg.CellFills[b.Background]))
+		if rect, ok := r.blockBackgroundRect(); ok {
+			vp.FillRect(px(rect.X), py(rect.Y), pw(rect.W), ph(rect.H), 4*sc, pdfRGBA(pg.CellFills[r.leaf.Block.Background]))
 		}
 		if r.board != nil && r.board.board != nil {
 			if err := ExportBoardVector(vp, r.board.board.Scene, whiteboard.Box{X: px(r.rect.X), Y: py(r.rect.Y + 8), W: pw(r.rect.W), H: ph(r.rect.H - 24)}, o.BoardOptions); err != nil {
@@ -527,8 +527,7 @@ func (e *Editor) exportVectorMarker(
 	if kind != "bullet" && kind != "numbered" && kind != "task" {
 		return
 	}
-	caret := r.layout.Caret(0)
-	cy := r.y + caret.Y + max(caret.H, 26)/2
+	cy := r.firstLineCenter()
 	col := pdfRGBA(pg.Marker)
 	switch kind {
 	case "bullet":
@@ -677,7 +676,7 @@ func (e *Editor) exportVectorMermaid(
 				continue
 			}
 			lineX := lb.X + ln.Rect.X
-			vp.DrawText(sub, px(lineX), py(startY+ln.Baseline), float64(ln.Rect.W*scale)*sx, float64(lb.Size*scale)*sy, pdf.TextStyle{Family: pdf.FontSans, Bold: lb.Bold}, pdfRGBA(fg))
+			vp.DrawText(sub, px(lineX), py(startY+ln.Baseline), float64(ln.Rect.W*scale)*sx, float64(lb.Size*scale)*sy, pdf.TextStyle{Family: pdf.FontSans, Bold: mermaid.LabelWeight(lb.Size, lb.Bold) == 600}, pdfRGBA(fg))
 		}
 	}
 }

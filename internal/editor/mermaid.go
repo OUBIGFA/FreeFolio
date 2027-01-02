@@ -138,11 +138,8 @@ func (e *Editor) insertMermaidBlock(src string) {
 }
 
 func (e *Editor) mermaidTextLayout(text string, size float32, bold bool, align int, maxW float32) *ui.TextLayout {
-	weight := 400
-	if bold {
-		weight = 600
-	}
-	key := fmt.Sprintf("%s|%g|%d|%d|%g", text, size, weight, align, maxW)
+	weight := mermaid.LabelWeight(size, bold)
+	key := mermaidLabelKey(text, size, bold, align, maxW)
 	if l, ok := e.mermaidLayouts[key]; ok {
 		return l
 	}
@@ -160,7 +157,7 @@ func (e *Editor) mermaidTextLayout(text string, size float32, bold bool, align i
 	}
 	l := ui.ShapeRichTextWith(
 		[]ui.Span{{Text: text, Size: size, Weight: weight}},
-		ui.Font{Family: "system-ui", Size: size, Weight: weight},
+		ui.Font{Family: chrome.DefaultUIFont(), Size: size, Weight: weight},
 		ui.TextShape{Width: maxW, Align: shapeAlign},
 	)
 	e.mermaidLayouts[key] = l
@@ -223,7 +220,7 @@ func (e *Editor) mermaidRow(r *row, textH, gap float32) (total float32, wellOff 
 		shape := e.diagram(b.ID, b.Language, src)
 		if shape.err != nil {
 			r.mermaidErr = i18n.T("图表语法有误：") + shape.err.Error()
-			r.mermaidError = ui.ShapeText(r.mermaidErr, ui.Font{Family: "system-ui", Size: 12}, max(24, r.rect.W-2*mermaidPadX))
+			r.mermaidError = ui.ShapeText(r.mermaidErr, ui.Font{Family: chrome.DefaultUIFont(), Size: 12}, max(24, r.rect.W-2*mermaidPadX))
 			_, errorH := r.mermaidError.Size()
 			previewH = max(22, errorH)
 			if !e.printing {
@@ -394,7 +391,7 @@ func (e *Editor) paintMermaidDecoration(p *ui.Painter, bounds ui.Rect, d decorat
 		e.paintLanguage(p, lb, d, t)
 
 		if !e.printing && well.W >= 270 {
-			hint := ui.ShapeText("↵↵ · ⇥", ui.Font{Family: "system-ui", Size: 11, Weight: 500}, 0)
+			hint := ui.ShapeText("↵↵ · ⇥", ui.Font{Family: chrome.DefaultUIFont(), Size: 11, Weight: 500}, 0)
 			hw, hh := hint.Size()
 			pill := ui.Rect{X: well.X + well.W - hw - 102, Y: well.Y + 6, W: hw + 10, H: max(18, hh+4)}
 			p.Fill(pill, t.Accent.Alpha(0.10), 4)
@@ -474,7 +471,7 @@ func (e *Editor) paintMermaid(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme)
 			if strings.EqualFold(strings.TrimSpace(r.leaf.Block.Language), "echarts") {
 				msg = i18n.T("输入 ECharts 图表配置（JSON）")
 			}
-			hint := ui.ShapeText(msg, ui.Font{Family: "system-ui", Size: 14}, 0)
+			hint := ui.ShapeText(msg, ui.Font{Family: chrome.DefaultUIFont(), Size: 14}, 0)
 			hw, hh := hint.Size()
 			p.TextLayout(hint, x+(r.rect.W-hw)/2, y+r.mermaidTop+(36-hh)/2, e.page.Placeholder)
 		}
@@ -485,13 +482,7 @@ func (e *Editor) paintMermaid(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme)
 	w := diag.W * scale
 	fx := x + (r.rect.W-w)/2
 	fy := y + r.mermaidTop
-	if scale != 1 {
-		p.Transform(ui.Scaling(scale, scale), fx, fy, func() {
-			e.paintMermaidDiagram(p, diag, fx, fy, t)
-		})
-	} else {
-		e.paintMermaidDiagram(p, diag, fx, fy, t)
-	}
+	e.paintMermaidDiagram(p, diag, fx, fy, scale, t)
 	return r.mermaidHidden
 }
 
@@ -502,7 +493,7 @@ func mermaidBlueCallout(pg Page) Callout {
 	return pg.Callouts["blue"]
 }
 
-func (e *Editor) paintMermaidDiagram(p *ui.Painter, diag mermaid.Diagram, ox, oy float32, t *ui.Theme) {
+func (e *Editor) paintMermaidGeometry(p *ui.Painter, diag mermaid.Diagram, ox, oy float32, t *ui.Theme) {
 	pg := e.page
 	blue := mermaidBlueCallout(pg)
 	yellow := pg.Callouts["yellow"]
@@ -526,15 +517,24 @@ func (e *Editor) paintMermaidDiagram(p *ui.Painter, diag mermaid.Diagram, ox, oy
 			e.paintMermaidShape(p, s, ox, oy, t, pg, blue, yellow)
 		}
 	}
+}
 
-	// 4. Labels (with subtle paper pill behind edge labels so text reads clearly).
-	for _, lb := range diag.Labels {
-		lx := ox + lb.X
-		ly := oy + lb.Y
-		fg := mermaidLabelColor(lb, t, pg)
+func (e *Editor) paintMermaidDiagram(p *ui.Painter, diag mermaid.Diagram, ox, oy, scale float32, t *ui.Theme) {
+	geometry := func() { e.paintMermaidGeometry(p, diag, ox, oy, t) }
+	if scale == 1 {
+		geometry()
+	} else {
+		p.Transform(ui.Scaling(scale, scale), ox, oy, geometry)
+	}
+
+	// Transforming rasterized glyphs loses subpixel rendering on Windows.
+	// Shape labels at their final size, leaving the diagram immutable.
+	for _, label := range diag.Labels {
+		lb := scaledMermaidLabel(label, scale)
+		fg := mermaidLabelColor(lb, t, e.page)
 		if lb.Pill {
-			pill := ui.Rect{X: lx - 4, Y: ly - 1, W: lb.W + 8, H: lb.H + 2}
-			p.Fill(pill, t.Background.Alpha(0.92), 4)
+			pill := ui.Rect{X: ox + lb.X - 4*scale, Y: oy + lb.Y - scale, W: lb.W + 8*scale, H: lb.H + 2*scale}
+			p.Fill(pill, t.Background.Alpha(0.92), 4*scale)
 		}
 		PaintMermaidLabel(p, lb, ox, oy, fg, t.Danger)
 	}
@@ -1167,13 +1167,7 @@ func (e *Editor) mermaidPreviewCanvas(c *ui.Context, w, h float32) {
 		pw, ph := v.diag.W*scale, v.diag.H*scale
 		ox := r.X + (w-pw)/2 + pan.X
 		oy := r.Y + (h-ph)/2 + pan.Y
-		if scale != 1 {
-			p.Transform(ui.Scaling(scale, scale), ox, oy, func() {
-				e.paintMermaidDiagram(p, v.diag, ox, oy, t)
-			})
-		} else {
-			e.paintMermaidDiagram(p, v.diag, ox, oy, t)
-		}
+		e.paintMermaidDiagram(p, v.diag, ox, oy, scale, t)
 	})
 }
 
@@ -1196,7 +1190,7 @@ func (v *DiagramPreview) View(c *ui.Context, source string) bool {
 	t := c.Theme()
 	v.renderer.page = pageOf(Page{}, t)
 	ui.ScrollHorizontal(c).Children(func() {
-		ui.Column(c.Key("diagram")).Size(v.diagram.W+32, v.diagram.H+32).Draw(func(p *ui.Painter, r ui.Rect) { v.renderer.paintMermaidDiagram(p, v.diagram, r.X+16, r.Y+16, t) })
+		ui.Column(c.Key("diagram")).Size(v.diagram.W+32, v.diagram.H+32).Draw(func(p *ui.Painter, r ui.Rect) { v.renderer.paintMermaidDiagram(p, v.diagram, r.X+16, r.Y+16, 1, t) })
 	})
 	return true
 }

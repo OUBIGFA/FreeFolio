@@ -554,7 +554,7 @@ func (l *flowLayout) placeEdgeLabels(d *Diagram, r *flowRouter, paths []int) []f
 func (l *flowLayout) addEdgeLabel(d *Diagram, e flowEdge, x, y float32, path int) {
 	d.Labels = append(d.Labels, LabelOp{
 		Text: e.label, X: x - e.labelW/2, Y: y - e.labelH/2, W: e.labelW, H: e.labelH,
-		Size: flowEdgeLabelSize, Role: RoleEdgeLabel, Ink: Ink{Kind: InkMuted}, Path: path + 1,
+		Size: flowEdgeLabelSize, Role: RoleEdgeLabel, Pill: true, Ink: Ink{Kind: InkMuted}, Path: path + 1,
 	})
 }
 

@@ -183,39 +183,38 @@ func (c *chart) legend(series []any) {
 		pos = jsonString(l["x"])
 	}
 	colorOf := c.legendColors(series, names)
+	const swatchW, swatchH, gap = 25, 14, 10
+	const labelOffset = swatchW + 5
+	first := len(c.d.Labels)
+	rowH, maxW, total := float32(18), float32(0), float32(0)
+	for _, name := range names {
+		w, h := c.label(name, 0, 0, 12, false, -1, color)
+		rowH = max(rowH, h)
+		maxW = max(maxW, labelOffset+w)
+		total += labelOffset + w + gap
+	}
+	x, y := (c.d.W-total+gap)/2, c.top
 	if vertical {
-		x := float32(12)
+		x = 12
 		if pos == "right" {
-			x = c.d.W - 120
+			x = max(12, c.d.W-maxW-12)
+		} else {
+			c.left = x + maxW + 16
 		}
-		y := c.top
-		maxW := float32(0)
-		for i, n := range names {
-			c.d.Shapes = append(c.d.Shapes, ShapeOp{Kind: ShapeRect, Role: RoleChart, X: x, Y: y + 2, W: 25, H: 14, Radius: 3, Fill: colorOf[i]})
-			w, h := c.label(n, x+31, y+9-6, 12, false, -1, color)
-			maxW = max(maxW, w)
-			y += max(h, 16) + 8
+	} else {
+		c.top += rowH + gap
+	}
+	for i := range names {
+		label := &c.d.Labels[first+i]
+		center := y + rowH/2
+		label.X, label.Y = x+labelOffset, center-label.H/2
+		c.d.Shapes = append(c.d.Shapes, ShapeOp{Kind: ShapeRect, Role: RoleChart, X: x, Y: center - swatchH/2, W: swatchW, H: swatchH, Radius: 3, Fill: colorOf[i]})
+		if vertical {
+			y += rowH + 6
+		} else {
+			x += labelOffset + label.W + gap
 		}
-		if pos != "right" {
-			c.left = x + 31 + maxW + 16
-		}
-		return
 	}
-	total := float32(0)
-	widths := make([]float32, len(names))
-	for i, n := range names {
-		w, _ := c.measure(n, 12, false)
-		widths[i] = 25 + 5 + w
-		total += widths[i] + 10
-	}
-	x := (c.d.W - total + 10) / 2
-	y := c.top
-	for i, n := range names {
-		c.d.Shapes = append(c.d.Shapes, ShapeOp{Kind: ShapeRect, Role: RoleChart, X: x, Y: y + 2, W: 25, H: 14, Radius: 3, Fill: colorOf[i]})
-		c.label(n, x+30, y+3, 12, false, -1, color)
-		x += widths[i] + 10
-	}
-	c.top = y + 28
 }
 
 // legendColors gives each legend name its series' or slice's color.

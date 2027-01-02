@@ -138,6 +138,9 @@ func wrapLayout(l *n.TextLayout, a []n.Span) *TextLayout {
 func ShapeText(text string, f Font, width float32) *TextLayout {
 	return wrapLayout(n.ShapeText(text, f.style(), width), nil)
 }
+func ShapeSingleLine(text string, f Font, width float32) *TextLayout {
+	return wrapLayout(n.ShapeText(text, s.Of(f.style(), s.SingleLine(true)), width), nil)
+}
 func ShapeRichText(a []Span, f Font, w float32) *TextLayout {
 	return ShapeRichTextWith(a, f, TextShape{Width: w})
 }

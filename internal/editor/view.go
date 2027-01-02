@@ -70,6 +70,7 @@ type Editor struct {
 	noteSectionRows  []int
 	loadNoteSection  func(string) (NoteSection, error)
 	openNoteSection  func(string)
+	revealSection    func(string)
 	// Locked keeps the editor read-only for good: documents FreeFolio only
 	// shows through a converter, whose files it never writes. SetReadOnly
 	// cannot lift it and the lock button is disabled.
@@ -452,6 +453,8 @@ type decoration struct {
 	label        string
 	// tone is a callout's color.
 	tone string
+	// calloutCenter is the first line's center relative to the top of the box.
+	calloutCenter float32
 	// depth is a nested quote's extra levels, one bar each.
 	depth int
 	// id is the block of a code block or table, whose hover controls act
@@ -540,14 +543,15 @@ func (e *Editor) paintLanguage(p *ui.Painter, r ui.Rect, d decoration, t *ui.The
 	p.Icon(iconChevron, ui.Rect{X: r.X + 6 + w, Y: r.Y + 4, W: 14, H: 14}, e.page.Placeholder)
 }
 
-// calloutIconRect is a callout's icon at 100% zoom, which picks its color.
-func calloutIconRect(d decoration) ui.Rect {
-	return ui.Rect{X: d.rect.X + 16, Y: d.rect.Y + 17, W: 24, H: 24}
+func (r *row) firstLineCenter() float32 {
+	line := r.layout.Caret(0)
+	return r.y + line.Y + line.H/2
 }
 
 func (e *Editor) calloutIconBox(d decoration) ui.Rect {
 	z := e.zoomFactor()
-	return ui.Rect{X: d.rect.X + 16*z, Y: d.rect.Y + 17*z, W: 24 * z, H: 24 * z}
+	side := 24 * z
+	return ui.Rect{X: d.rect.X + 16*z, Y: d.rect.Y + d.calloutCenter - side/2, W: side, H: side}
 }
 
 // calloutHue is the color of a callout's tone.
@@ -959,7 +963,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	e.codeFolds, e.setCodeFolds = o.CodeFolds, o.SetCodeFolds
 	e.restoreCodeFolds()
 	e.copyPlainText = o.CopyPlainText
-	e.loadNoteSection, e.openNoteSection = o.LoadNoteSection, o.OpenNoteSection
+	e.loadNoteSection, e.openNoteSection, e.revealSection = o.LoadNoteSection, o.OpenNoteSection, o.RevealNoteSection
 	e.loadImage = o.LoadImage
 	e.probeImage = o.ProbeImage
 	e.openVideo = o.OpenVideo
@@ -1210,7 +1214,7 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 				}
 				e.imageControls(c, o)
 				e.whiteboardControls(c, o)
-				e.noteSectionControls(c, o)
+				e.noteSectionControls(c)
 				e.videoControls(c)
 				e.databaseControls(c, o)
 				e.bookmarkMarks(c)
@@ -1428,7 +1432,11 @@ func (e *Editor) layout(o Options) {
 	// spans the page with only its margins (FullColumn).
 	e.column = pageColumn(o.Width, zoomedColumn(o, z))
 	e.padding, e.rightPadding = pagePadding(o.Width, e.column, e.printing)
-	if o.CompactMargins && !e.printing {
+	if len(e.noteAncestors) > 0 {
+		// A section is painted like paper, but can be narrower than its margins.
+		e.padding = min(e.padding, o.Width/10)
+		e.rightPadding = e.padding
+	} else if o.CompactMargins && !e.printing {
 		e.padding, e.rightPadding = TextMargins(o)
 	}
 	width := e.bodyWidth()
@@ -1509,9 +1517,7 @@ func (e *Editor) layout(o Options) {
 		// The handle sits beside the block's first line.
 		hy := y + 2
 		if start < len(e.rows) && e.rows[start].layout != nil {
-			r := e.rows[start]
-			c := r.layout.Caret(0)
-			hy = r.y + c.Y + max(c.H, 20)/2 - 12
+			hy = e.rows[start].firstLineCenter() - 12
 		}
 		hx := e.padding - 30
 		if b.Kind == "table" {
@@ -1529,9 +1535,9 @@ func (e *Editor) layout(o Options) {
 			if isList(b.Kind) {
 				fx += float32(b.Indent) * 24 * z
 			}
-			if b.Kind == "toggle" {
+			if b.Kind == "toggle" && start < len(e.rows) {
 				// A toggle's triangle is its marker, always shown.
-				fx = e.padding + float32(b.Indent)*20*z - z
+				fx = e.rows[start].x - 21*z
 				tri = 16 * z
 			}
 			e.foldButtons = append(e.foldButtons, foldButton{id: b.ID, rect: ui.Rect{X: fx, Y: hy + 12 - tri/2, W: tri, H: tri}, folded: e.IsFolded(b), always: b.Kind == "toggle"})
@@ -1726,7 +1732,7 @@ func (e *Editor) layoutOptions() Options {
 		CodeNoWrap:      e.codeNoWrap,
 		LoadImage:       e.loadImage,
 		ProbeImage:      e.probeImage,
-		LoadNoteSection: e.loadNoteSection, OpenNoteSection: e.openNoteSection,
+		LoadNoteSection: e.loadNoteSection, OpenNoteSection: e.openNoteSection, RevealNoteSection: e.revealSection,
 		Zoom:             e.pageZoom,
 		LoadDatabase:     e.loadDatabase,
 		DatabaseSnapshot: e.databaseSnapshot,
@@ -1757,24 +1763,33 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 		}
 		if b.IsQuoteContainer() {
 			top := y
-			inset := float32(16)
+			start := len(e.rows)
+			left, pad := float32(16), float32(0)
 			if b.Kind == "callout" {
-				inset = 40
-				y += 8
+				left, pad = 40*e.zoomFactor(), 8*e.zoomFactor()
 			}
+			y += pad
 			counters = nil
 			for _, child := range b.Children {
 				if hidden[child.ID] == "" {
-					y += blockLayout(child, x+inset, y, max(24, w-inset))
+					y += blockLayout(child, x+left, y, max(24, w-left-pad))
 				}
 			}
 			counters = nil
-			kind := "quote"
+			y += pad
+			d := decoration{kind: "quote", label: b.Emoji, tone: b.Color, id: b.ID, ownerID: b.ID, rect: ui.Rect{X: x, Y: top, W: w, H: y - top}}
 			if b.Kind == "callout" {
-				kind = "callout"
-				y += 8
+				d.kind = "callout"
+				d.calloutCenter = pad + 12*e.zoomFactor()
+				if start < len(e.rows) {
+					first := &e.rows[start]
+					d.ownerID = first.leaf.Owner
+					if first.layout != nil && first.picture == nil && !first.mathHidden && !first.mermaidHidden {
+						d.calloutCenter = first.firstLineCenter() - top
+					}
+				}
 			}
-			e.decorations = append(e.decorations, decoration{kind: kind, label: b.Emoji, tone: b.Color, id: b.ID, ownerID: b.ID, rect: ui.Rect{X: x, Y: top, W: w, H: y - top}})
+			e.decorations = append(e.decorations, d)
 			return y - top
 		}
 		if b.Kind == "columns" {
@@ -1875,6 +1890,7 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 					}
 					if b.Kind == "callout" {
 						d.tone, d.id, d.label = b.Color, b.ID, b.Emoji
+						d.calloutCenter = top + font.Size*font.LineHeight/2
 					}
 					e.decorations = append(e.decorations, d)
 				}
@@ -1951,6 +1967,7 @@ func (e *Editor) blockLayouter(o Options, leafOf func(string) document.Leaf, hid
 			}
 			if b.Kind == "callout" {
 				d.tone, d.id, d.label = b.Color, b.ID, b.Emoji
+				d.calloutCenter = row.firstLineCenter() - y
 			}
 			if b.Kind == "quote" {
 				d.depth = min(b.Indent, 6)
@@ -2210,10 +2227,11 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 					}
 					p.Fill(r, look.Fill, 8)
 					p.Stroke(r, look.Border, 8, 1)
-					icon := e.calloutIconBox(d)
-					icon.X += bounds.X + ddx
-					icon.Y += bounds.Y + ddy
-					if d.id == e.colorID && e.colorOpen || e.hovered(e.calloutIconBox(d), 0) {
+					box := e.calloutIconBox(d)
+					icon := offset(box)
+					icon.X += ddx
+					icon.Y += ddy
+					if d.id == e.colorID && e.colorOpen || e.hovered(box, 0) {
 						p.Fill(icon, e.page.Hover, 4)
 					}
 					cz := e.zoomFactor()
@@ -2280,12 +2298,13 @@ func (e *Editor) paint(p *ui.Painter, bounds ui.Rect, t *ui.Theme, caret bool) {
 		}
 	}
 	paintDecorationPass(false)
-	for i := range e.visibleRows(40) {
+	for i := range e.visibleRows(max(40, decSlack)) {
 		r := e.indexedRow(i)
-		b := r.leaf.Block
-		if b != nil && document.AllowsBlockBackground(b.Kind) && b.Background != "" {
-			rect := offset(r.rect)
-			p.Fill(rect, e.page.CellFills[b.Background], 4)
+		if rect, ok := r.blockBackgroundRect(); ok {
+			dx, dy := e.visualOffset(*r)
+			rect.X += dx
+			rect.Y += dy
+			p.Fill(offset(rect), e.page.CellFills[r.leaf.Block.Background], 4)
 		}
 	}
 	if !e.printing && len(e.historyHighlights) > 0 {
@@ -2807,8 +2826,7 @@ func (e *Editor) paintMarker(p *ui.Painter, bounds ui.Rect, r row, t *ui.Theme) 
 	}
 	z := e.zoomFactor()
 	dx, dy := e.visualOffset(r)
-	line := r.layout.Caret(0)
-	cy := bounds.Y + r.y + dy + line.Y + max(line.H, 26*z)/2
+	cy := bounds.Y + dy + r.firstLineCenter()
 	x := bounds.X + r.x + dx
 	pg := e.page
 	switch kind {
@@ -3480,7 +3498,11 @@ func (e *Editor) Padding() float32 { return e.padding }
 
 // bodyWidth returns the prose column width between the left and right page margins.
 func (e *Editor) bodyWidth() float32 {
-	return max(80, e.width-e.padding-e.rightPadding)
+	width := e.width - e.padding - e.rightPadding
+	if len(e.noteAncestors) > 0 {
+		return max(24, width)
+	}
+	return max(80, width)
 }
 
 // paintKeycaps draws 3-layer rounded 3D keycap surfaces behind Style.Kbd stretches.

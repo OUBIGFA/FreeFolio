@@ -1,18 +1,79 @@
 package editor
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
+	"github.com/OUBIGFA/FreeFolio/internal/mermaid"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
 const flowMermaidMD = "```mermaid\nflowchart LR\n    A[Begin] --> B[End]\n```"
 const seqMermaidMD = "```mermaid\nsequenceDiagram\n    Alice->>Bob: Ping\n    Bob-->>Alice: Pong\n```"
+
+func TestMermaidLabelsMatchNativeGlyphsAtDisplaySize(t *testing.T) {
+	const sample = "需求与设计 TFy 0123"
+	e := New("")
+	theme := ui.LightTheme()
+	for _, tc := range []struct {
+		size, zoom float32
+		weight     int
+	}{{13, 0.75, 400}, {12, 1.25, 400}, {18, 1, 600}} {
+		label := mermaid.LabelOp{Text: sample, W: 240, H: 40, Size: tc.size, Align: -1, Bold: true}
+		diag := mermaid.Diagram{W: label.W, H: label.H, Labels: []mermaid.LabelOp{label}}
+		got := e.renderDiagram(diag, theme, 340, 64, 1, tc.zoom, false)
+		want := ui.Render(func(c *ui.Context) {
+			ui.Box(c).Fill().Background(theme.Background).Draw(func(p *ui.Painter, box ui.Rect) {
+				font := ui.Font{Family: chrome.DefaultUIFont(), Size: tc.size * tc.zoom, Weight: tc.weight}
+				layout := ui.ShapeText(sample, font, 0)
+				_, h := layout.Size()
+				p.TextLayout(layout, (box.W-diag.W*tc.zoom)/2, (box.H-h)/2, theme.Text)
+			})
+		}, 340, 64, 1)
+		if !bytes.Equal(got.Pix, want.Pix) {
+			t.Errorf("diagram text differs from the native %d face at size %g, zoom %g", tc.weight, tc.size, tc.zoom)
+		}
+	}
+}
+
+func TestMermaidScaledFormulaKeepsLineAndCenter(t *testing.T) {
+	const text = "进度 $A+B$ 说明"
+	w, h := MeasureMermaidLabel(text, 13, true)
+	for _, scale := range []float32{0.65, 0.99, 1.25} {
+		lb := scaledMermaidLabel(mermaid.LabelOp{Text: text, Size: 13, Bold: true, W: w, H: h}, scale)
+		label := sharedMermaidLabelLayout(lb.Text, lb.Size, lb.Bold, lb.Align, lb.W)
+		if len(label.objects) != 1 || len(label.layout.Lines()) != 1 || abs32(lb.X+lb.W/2-w*scale/2) > 0.01 {
+			t.Errorf("formula moved or wrapped at scale %g: %+v", scale, lb)
+		}
+	}
+}
+
+func TestGanttDatesFitWithDefaultDigits(t *testing.T) {
+	d, err := mermaid.ParseAndLayout("gantt\n section 准备\n 计划 :2026-12-01,30d", MeasureMermaidLabel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dates []string
+	var right float32
+	for _, label := range d.Labels {
+		if strings.HasPrefix(label.Text, "2026-12-") {
+			if label.X < right || label.X+label.W > d.W {
+				t.Fatalf("date %q overlaps or exceeds the chart", label.Text)
+			}
+			right = label.X + label.W + 10
+			dates = append(dates, label.Text)
+		}
+	}
+	if len(dates) != 7 || dates[0] != "2026-12-01" || dates[6] != "2026-12-31" {
+		t.Fatalf("expected five-day ticks through the end of the month, got %v", dates)
+	}
+}
 
 func TestMermaidGanttHoverControlsFitNarrowPage(t *testing.T) {
 	const md = "```mermaid\ngantt\n title 交付计划\n section 准备\n 确认最终交付范围 :2026-12-01, 1d\n 准备验收 :2026-12-02, 8d\n```"

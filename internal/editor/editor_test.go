@@ -756,7 +756,7 @@ func TestCalloutIconPicksColor(t *testing.T) {
 			callout = d
 		}
 	}
-	icon := calloutIconRect(callout)
+	icon := e.calloutIconBox(callout)
 	tt.ClickAt(bounds.X+icon.X+10, bounds.Y+icon.Y+10)
 	tt.Frame()
 	if !e.colorOpen || !tt.HasText("高亮块颜色") {

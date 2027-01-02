@@ -109,6 +109,22 @@ func TestFlowchartLayeredDiagramFitsThePage(t *testing.T) {
 	}
 }
 
+func TestHorizontalFlowUsesSpacingBeforeShrinkingLabels(t *testing.T) {
+	for _, dir := range []string{"LR", "RL"} {
+		d := layoutFlow(t, "flowchart "+dir+"\n"+
+			"A[提交入库申请] --> B[检查物料信息] --> C[确定入库数量] --> D[分配存放位置] --> E[登记库存变化] --> F[通知申请人员]")
+		assertFlowchartReadable(t, d)
+		if d.W > flowTargetW {
+			t.Errorf("%s diagram requires shrinking to fit: width %g", dir, d.W)
+		}
+		for _, label := range d.Labels {
+			if strings.Contains(label.Text, "\n") || label.Size != flowTitleSize {
+				t.Errorf("short node label was wrapped or resized: %+v", label)
+			}
+		}
+	}
+}
+
 func TestFlowchartWrapsLongNodeText(t *testing.T) {
 	long := strings.Repeat("schedule the retraining job and ", 8)
 	d := layoutFlow(t, "flowchart LR\n  A[Title<br/>"+long+"] --> B[Next] --> C[Last]")

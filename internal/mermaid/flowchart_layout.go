@@ -46,6 +46,7 @@ type flowLayout struct {
 	before, after  []float32 // subgraph padding above and below each rank
 	loopW          []float32 // room for self loops beside each node
 	compact        bool      // stack the nodes of a subgraph, and pull boxes together
+	tightRanks     bool      // reduce horizontal padding when no wrap fits the column
 
 	// Extra room requested after routing: per rank channel, and between
 	// neighbouring boxes.
@@ -102,6 +103,7 @@ func (l *flowLayout) layout() Diagram {
 		}
 	}
 	l.compact = bestCompact
+	l.tightRanks = l.horizontal
 	l.fit(bestWrap)
 	return l.solve()
 }
@@ -114,6 +116,12 @@ func (l *flowLayout) fit(wrap float32) {
 			w = flowWrapWidths[0]
 		}
 		l.text.fitNode(n, w)
+		if l.tightRanks && n.shape != ShapeCircle {
+			// Spend spare padding before shrinking the whole diagram. Keep at
+			// least ten units on each side of the widest line.
+			textW, _ := n.flowNodeText.size()
+			n.w = max(56, textW+20, n.w-14)
+		}
 	}
 	l.alignCards()
 	l.extraRank = make([]float32, len(l.ranks))
@@ -591,8 +599,10 @@ func (l *flowLayout) placeRanks() {
 		}
 	}
 
-	base, channel := float32(44), float32(34)
-	if l.horizontal {
+	base, channel, bendRoom := float32(44), float32(34), float32(28)
+	if l.tightRanks {
+		base, channel, bendRoom = 32, 26, 16
+	} else if l.horizontal {
 		base, channel = 48, 36
 	}
 	base, channel = base+2*l.markers, channel+2*l.markers
@@ -606,7 +616,7 @@ func (l *flowLayout) placeRanks() {
 			}
 			// The bends of a labelled edge need room beside its label.
 			if labelRoom[r-1] > 0 {
-				open = max(open, labelRoom[r-1]+28+2*l.markers)
+				open = max(open, labelRoom[r-1]+bendRoom+2*l.markers)
 			}
 			pos += l.after[r-1] + open + l.before[r] + l.extraRank[r-1]
 		}

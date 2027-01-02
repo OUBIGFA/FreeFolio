@@ -52,13 +52,10 @@ type Style struct {
 	Back func(ShapeOp) bool
 }
 
-// FontFamily is the family an exported picture and the measurement that
-// sized its boxes share. The rest of svgFontStack only supplies fallbacks for
-// platforms without a system UI family.
+// FontFamily is the portable UI family for standalone SVGs.
 const FontFamily = "system-ui"
 
-// svgFontStack is what the picture declares: the measured family first, then
-// the page's fallbacks.
+// A browser viewing the export may not have the application's private fonts.
 const svgFontStack = `'Segoe UI', ` + FontFamily + `, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif`
 
 // svgPadding keeps glyphs that measure a little narrower than the browser's
@@ -359,10 +356,7 @@ func writeLabel(b *strings.Builder, l LabelOp, st Style) {
 	case 1:
 		x, anchor = l.X+l.W, "end"
 	}
-	weight := 400
-	if l.Bold {
-		weight = 600
-	}
+	weight := LabelWeight(l.Size, l.Bold)
 	for i, line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
