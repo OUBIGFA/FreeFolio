@@ -443,3 +443,14 @@ func TestVersion44MigratesOneBotRunningSendModeAndRoundTrip(t *testing.T) {
 		t.Fatalf("unknown mode fell back to %q, want %q", got, OneBotSendAsk)
 	}
 }
+
+func TestStickyTableHeadersMigrateOn(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(store.Path, []byte(`{"version":55,"noWideTables":true,"defaultTableStyle":"striped"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Load()
+	if err != nil || p.Version != CurrentVersion || p.NoStickyTableHeaders || !p.NoWideTables || p.DefaultTableStyle != "striped" {
+		t.Fatalf("table preferences after migration: %+v, %v", p, err)
+	}
+}

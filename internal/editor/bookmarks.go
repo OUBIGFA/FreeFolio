@@ -437,7 +437,6 @@ func (e *Editor) bookmarkMarks(c *ui.Context) {
 		return
 	}
 	t := c.Theme()
-	x := e.width - e.rightPadding + 12
 	ghost := ""
 	winTop := e.Scroll.Y - 1200
 	winBottom := e.Scroll.Y + max(e.viewport, 900) + 64
@@ -455,10 +454,15 @@ func (e *Editor) bookmarkMarks(c *ui.Context) {
 			continue
 		}
 		id := h.id
+		x := e.width - e.rightPadding + editorOverlayInset
 		top := h.rect.Y + 2
-		if blk := e.blockByID(id); blk != nil && blk.Kind == "table" {
-			// A table's handle sits by its column bar; the mark goes by its
-			// first row.
+		if table, ok := e.tableDecoration(id); ok {
+			// The grid can extend past the text column, including during a resize.
+			x = max(x, table.rect.X+table.rect.W+editorOverlayInset)
+			if x+bookmarkMark > e.width-scrollbarGutter {
+				// In narrow splits, use the space below the table's block handle.
+				x = h.rect.X + (h.rect.W-bookmarkMark)/2
+			}
 			top = h.top + 32
 		}
 		label, tip, icon := i18n.T("移除书签"), e.bookmarkTip(i18n.T("书签 · 点击移除")), iconBookmarkFilled

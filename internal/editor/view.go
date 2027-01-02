@@ -306,8 +306,9 @@ type Editor struct {
 	codeLex           map[string]*codeLexCache
 	codeNoWrap        bool
 	// noWideTables keeps every table inside the text column (tableSpan).
-	noWideTables     bool
-	codeWrapOverride map[string]bool
+	noWideTables         bool
+	noStickyTableHeaders bool
+	codeWrapOverride     map[string]bool
 	// codeOpen are the long code blocks opened from their fold; codeTall
 	// those whose text, as laid out or estimated, stands taller than the
 	// fold (codefold.go).
@@ -697,7 +698,9 @@ type Options struct {
 	CodeNoWrap bool
 	// NoWideTables keeps wide tables inside the text column instead of
 	// letting them extend into the page's margins.
-	NoWideTables         bool
+	NoWideTables bool
+	// NoStickyTableHeaders lets header rows scroll past the top of the viewport.
+	NoStickyTableHeaders bool
 	FontSize, LineHeight float32
 	Zoom                 float32
 	OnZoom               func(float32)
@@ -917,7 +920,8 @@ func View(c *ui.Context, e *Editor, o Options) ui.Element {
 	}
 	e.emojiSuggest, e.colorPresets, e.saveColor = o.EmojiSuggest, o.ColorPresets, o.SaveColor
 	e.typesetting, e.noWheelZoom = o.Typesetting, o.NoWheelZoom
-	e.noAutoPair, e.autoSpace, e.codeNoWrap, e.noWideTables = o.NoAutoPair, o.AutoSpace, o.CodeNoWrap, o.NoWideTables
+	e.noAutoPair, e.autoSpace, e.codeNoWrap = o.NoAutoPair, o.AutoSpace, o.CodeNoWrap
+	e.noWideTables, e.noStickyTableHeaders = o.NoWideTables, o.NoStickyTableHeaders
 	if e.ReadOnly {
 		o.Attach = nil
 		o.DropFiles = nil

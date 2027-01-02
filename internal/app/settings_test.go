@@ -264,7 +264,7 @@ func TestFixedSettingsFitMinimumWindow(t *testing.T) {
 	for tab, labels := range map[string][]string{
 		tabGeneral:    {"新空间的默认位置", "配置文件夹（spaces.json）"},
 		tabAppearance: {"界面语言", "正文字体", "页面宽度", "正文字号", "行距", "恢复默认外观"},
-		tabWriting:    {"打字机滚动", "打开文档时画出手绘标注", "专注模式淡化其他段落", "括号与引号自动配对", "中英文之间自动加空格", "代码块自动换行", "宽表格延展到页边"},
+		tabWriting:    {"打字机滚动", "打开文档时画出手绘标注", "专注模式淡化其他段落", "括号与引号自动配对", "中英文之间自动加空格", "代码块自动换行", "宽表格延展到页边", "滚动时固定表头"},
 		tabSpaces:     {"新建空间"}, tabUpdates: {"检查更新"}, tabAbout: {"重新观看"}, tabAI: {"输入模型名称", "获取模型"},
 	} {
 		t.Run(tab, func(t *testing.T) {
@@ -320,6 +320,32 @@ func scrollIntoView(tt *ui.Tester, label string, w, h float32) {
 		}
 		tt.Scroll(w-40, h/2, 0, dy)
 		tt.Frame()
+	}
+}
+
+func TestStickyTableHeadersSetting(t *testing.T) {
+	const label = "滚动时固定表头"
+	a, tt := newTestApp(t)
+	tt.SetSize(640, 420)
+	a.openSettings(tabWriting)
+	settle(tt)
+	scrollIntoView(tt, label, 640, 420)
+	if sw, ok := tt.AccessByRole(ui.RoleSwitch, label); !ok || !sw.Checked {
+		t.Fatal("sticky headers should be enabled by default")
+	}
+	for _, disabled := range []bool{true, false} {
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		sw, ok := tt.AccessByRole(ui.RoleSwitch, label)
+		if !ok || sw.Checked == disabled {
+			t.Fatalf("sticky headers switch: found=%v checked=%v, want %v", ok, sw.Checked, !disabled)
+		}
+		saved, err := a.prefStore.Load()
+		if err != nil || saved.NoStickyTableHeaders != disabled || a.prefs.NoStickyTableHeaders != disabled || saved.NoWideTables {
+			t.Fatalf("saving sticky headers with disabled=%v failed: %v", disabled, err)
+		}
 	}
 }
 

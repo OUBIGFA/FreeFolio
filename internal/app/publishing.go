@@ -14,6 +14,7 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/editor"
 	"github.com/OUBIGFA/FreeFolio/internal/fsutil"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
+	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/watermark"
 	"github.com/egoist/mygo/transfer"
 	"image"
@@ -31,6 +32,7 @@ import (
 )
 
 type publishingHost interface {
+	preferences() *prefs.Prefs
 	documentForExport(*document) *model.Document
 	sectionExportSnapshot(*document, *model.Document) func() (*model.Document, map[string]string, error)
 	backgroundResult(func() func())
@@ -505,7 +507,11 @@ func (p *publishingPanel) view(c *ui.Context) {
 						paper := documentTheme(false)
 						modalCard(c, "publishing-html-preview").Background(paper.Background).Children(func() {
 							ui.Themed(c.Key("html-preview"), paper).MinHeight(140).MaxHeight(max(160, h-420)).Children(func() {
-								editor.View(c, p.previewEditor, editor.Options{Width: min(880, max(240, w-120)), Column: -1, Theme: paper, Page: pageStyle(false), LoadImage: func(u string) editor.ImageResource { return p.previewImages[u] }})
+								editor.View(c, p.previewEditor, editor.Options{
+									Width: min(880, max(240, w-120)), Column: -1, Theme: paper, Page: pageStyle(false),
+									NoStickyTableHeaders: p.host.preferences().NoStickyTableHeaders,
+									LoadImage:            func(u string) editor.ImageResource { return p.previewImages[u] },
+								})
 							})
 						})
 					}

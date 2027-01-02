@@ -187,13 +187,8 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 				docRel = ob.activeScopeDoc(ob.qaActiveSpace())
 			}
 			hasEditContext := ob.editMode && ob.editTask != nil && len(ob.editTask.Targets) > 0
-			d := ob.host.activeDocument()
-			var boardIDs []string
-			if d != nil && d.board != nil {
-				boardIDs = d.board.SelectedIDs()
-			}
 			hasModeChip := ob.agentMode == "plan" || ob.host.preferences().AI.Direct
-			hasRefs := hasModeChip || docRel != "" || hasEditContext || len(boardIDs) > 0 || len(ob.quotes) > 0 || len(ob.attachments) > 0
+			hasRefs := hasModeChip || docRel != "" || hasEditContext || len(ob.quotes) > 0 || len(ob.attachments) > 0
 			resizeHint := i18n.T("拖动调整高度；双击恢复默认；方向键微调")
 			// Absolute offsets start inside the border. Center the hit area on the outer edge.
 			grip := ui.Box(c.Key("composer-resizer")).Absolute().Left(dialogRadius - border).Right(dialogRadius - border).
@@ -231,30 +226,6 @@ func (ob *qaState) oneBotComposer(c *ui.Context, s *qaSession) {
 									ob.agentMode = ""
 								}
 							})
-						}
-						if len(boardIDs) > 0 {
-							chipLabel := fmt.Sprintf(i18n.T("已选 %d 个白板元素"), len(boardIDs))
-							if len(boardIDs) == 1 {
-								chipLabel = oneBotBoardElementLabel(d.board.Scene, d.board.Scene.ElementByID(boardIDs[0]))
-							}
-							chip := ui.Row(c.Key("board-sel-chip")).Height(24).Padding(0, 8).Gap(6).Radius(8).AlignItems(ui.Center).
-								Background(t.Text.Alpha(0.05)).Focusable().Role(ui.RoleButton).Cursor(ui.CursorPointer).
-								Label(i18n.T("添加到 OneBot")).Description(chipLabel).Tooltip(i18n.T("添加到 OneBot"))
-							if chip.Hovered() {
-								chip.Background(hoverFill(t))
-							}
-							chip.Children(func() {
-								ui.Icon(c, iconWhiteboard).FontSize(12).TextColor(t.Accent).Shrink(0)
-								tooltipIfTruncated(ui.Text(c, chipLabel).FontSize(11.5).FontWeight(500).TextColor(t.Text.Alpha(0.88)).SingleLine().MaxWidth(160), chipLabel)
-								ui.Icon(c, iconPlus).FontSize(12).TextColor(t.TextMuted).Shrink(0)
-							})
-							if chip.Clicked() {
-								if refs := d.board.OneBotReferences(boardIDs); len(refs) > 0 {
-									ob.addBoardReferences(d, refs)
-								} else {
-									ob.host.notify("%s", i18n.T("请选择有文字或图片的白板元素"))
-								}
-							}
 						}
 						if docRel != "" {
 							docTitle := vault.Title(path.Base(docRel))

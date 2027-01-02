@@ -241,10 +241,11 @@ func (a *App) editorOptionsFor(c *ui.Context, width float32, focus bool, d *docu
 	}
 	foldKey := d.propertyFoldKey()
 	options := editor.Options{
-		DefaultTableStyle: a.prefs.DefaultTableStyle,
-		Zoom:              a.zoom.zoomFor(d),
-		OnZoom:            a.zoom.setPageZoom,
-		HideFrontmatter:   hasDB,
+		DefaultTableStyle:    a.prefs.DefaultTableStyle,
+		NoStickyTableHeaders: a.prefs.NoStickyTableHeaders,
+		Zoom:                 a.zoom.zoomFor(d),
+		OnZoom:               a.zoom.setPageZoom,
+		HideFrontmatter:      hasDB,
 		LoadDatabase: func(target string) (*database.Store, dbview.Options, uint64, error) {
 			return a.databases.loadDatabaseFor(d, target)
 		},

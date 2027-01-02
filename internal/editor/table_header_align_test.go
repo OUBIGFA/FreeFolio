@@ -33,6 +33,48 @@ func isRowRightAligned(r row) bool {
 	return leftGap > rightGap+4
 }
 
+func TestTableHeaderScrollPreference(t *testing.T) {
+	const md = "| 标题 | 说明 |\n| --- | --- |\n"
+	for _, mode := range []string{"edit", "read", "no-header"} {
+		t.Run(mode, func(t *testing.T) {
+			e := New(md + strings.Repeat("| 正文 | 内容 |\n", 36))
+			if mode == "no-header" {
+				e.SetTableHeader(e.Doc.Blocks[0].ID, false)
+			}
+			e.SetReadOnly(mode == "read")
+			opts := Options{Width: 720}
+			tt := ui.NewTester(func(c *ui.Context) {
+				opts.Theme = c.Theme()
+				View(c, e, opts)
+			}, 720, 420)
+			tt.Frame()
+			table := firstTable(t, e)
+			y := table.rows[7]
+			e.Scroll.Y = y
+			tt.Frame()
+			// The same screen point belongs to the pinned header or to the
+			// visible body row, even when the preference changes mid-scroll.
+			point := ui.Point{X: table.cols[0] + 40, Y: y + 32}
+			tt.Move(point.X, point.Y-y)
+			for _, disabled := range []bool{false, true, false} {
+				opts.NoStickyTableHeaders = disabled
+				tt.Frame()
+				want := "标题"
+				if disabled || mode == "no-header" {
+					want = "正文"
+				}
+				index, ok := e.IndexForPoint(point)
+				if got := e.LeafAt(index).Block.Text(); !ok || got != want || e.Scroll.Y != y {
+					t.Fatalf("disabled=%v: picked %q at scroll %g, want %q at %g", disabled, got, e.Scroll.Y, want, y)
+				}
+				if mode == "edit" && e.tableStripAt(table, point.X, y+10) == disabled {
+					t.Fatalf("column control hit area did not follow the header, disabled=%v", disabled)
+				}
+			}
+		})
+	}
+}
+
 func TestMarkdownTableHeaderCentersByDefaultAndRespectsExplicitAlign(t *testing.T) {
 	previewMD := strings.Join([]string{
 		"## 界面预览",

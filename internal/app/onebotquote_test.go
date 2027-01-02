@@ -54,9 +54,15 @@ func TestOneBotBoardSelectionAddsTextAndPicture(t *testing.T) {
 	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
 		savePNG(t, filepath.Join(dir, "board-onebot.png"), tt)
 	}
-	if err := tt.Click("添加到 OneBot"); err != nil {
-		t.Fatal(err)
+	if _, ok := tt.Find("添加到 OneBot"); ok {
+		t.Fatal("the selection added another control to the composer")
 	}
+	rect, _ = tt.Find("手绘白板")
+	tt.RightClickAt(rect.X+rect.W-70, rect.Y+rect.H-100)
+	if err := tt.ChooseMenuItem("添加到 OneBot"); err != nil {
+		t.Fatal(err, tt.Menu())
+	}
+	settle(tt)
 	if len(a.qa.quotes) != 1 || len(a.qa.attachments) != 1 {
 		t.Fatal("repeated selection duplicated the references")
 	}
@@ -81,6 +87,38 @@ func TestOneBotBoardSelectionAddsTextAndPicture(t *testing.T) {
 		strings.Contains(user.Text, "old prompt") || !strings.Contains(user.Text, "帮我润色") ||
 		len(user.Parts) != 1 || user.Parts[0].Type != "image" || user.Parts[0].Data != url {
 		t.Fatalf("sent text %q parts %d", user.Text, len(user.Parts))
+	}
+}
+
+func TestOneBotBoardSelectionKeepsComposerStill(t *testing.T) {
+	a, tt := qaApp(t, nil)
+	tt.SetSize(1320, 820)
+	a.prefs.OneBotPosition = "left"
+	a.qa.open = true
+	a.newWhiteboard("")
+	b := a.doc.board
+	pic := whiteboard.NewAINode(whiteboard.AIImageInput, 30, 40)
+	text := whiteboard.NewElement(whiteboard.KindText, 420, 50, 100, 36)
+	text.Text, text.OriginalText = "参考图", "参考图"
+	b.Scene.Elements = append(b.Scene.Elements, pic, text)
+	a.qa.input = "未发送"
+	settle(tt)
+	grip, found := tt.Find("调整输入框高度")
+	field, ok := tt.Find("问题")
+	if !found || !ok {
+		t.Fatal("missing composer")
+	}
+	for _, selected := range []map[string]bool{{pic.ID: true}, nil, {text.ID: true}, {pic.ID: true, text.ID: true}, nil} {
+		b.Selected = selected
+		tt.Frame()
+		now, _ := tt.Find("调整输入框高度")
+		input, _ := tt.Find("问题")
+		if now != grip || input != field {
+			t.Fatalf("selection %v moved the composer: grip %+v -> %+v, input %+v -> %+v", selected, grip, now, field, input)
+		}
+		if _, ok := tt.Find("添加到 OneBot"); ok || a.qa.input != "未发送" || len(a.qa.quotes)+len(a.qa.attachments) != 0 {
+			t.Fatal("selection changed the draft or displayed an automatic reference")
+		}
 	}
 }
 

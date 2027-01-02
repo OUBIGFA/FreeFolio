@@ -128,6 +128,28 @@ func TestNoWideTablesKeepsTablesInTheTextColumn(t *testing.T) {
 	}
 }
 
+func TestTableBookmarkClearsNarrowSplitScrollbar(t *testing.T) {
+	const md = "| A | B |\n| --- | --- |\n"
+	for _, width := range []int{200, 280, 360, 380, 640} {
+		var marked string
+		e, tt := newWideTester(md+strings.Repeat("| 1 | 2 |\n", 60), width, Options{
+			ToggleBookmark: func(id string) { marked = id },
+		})
+		d := hoverTableWidth(t, e, tt)
+		mark, ok := tt.Find("添加书签")
+		if !ok || mark.W != bookmarkMark || mark.X < 0 || mark.X+mark.W > float32(width)-scrollbarGutter {
+			t.Fatalf("%d: bookmark clipped or over scrollbar: %+v", width, mark)
+		}
+		if mark.X < d.rect.X+d.rect.W && (mark.X+mark.W >= d.rect.X-tableBarGap-tableBar || mark.Y <= e.handles[0].rect.Y+e.handles[0].rect.H) {
+			t.Fatalf("%d: bookmark %+v overlaps table controls", width, mark)
+		}
+		tt.ClickAt(mark.X+mark.W/2, mark.Y+mark.H/2)
+		if marked != d.id {
+			t.Fatalf("%d: clicking bookmark missed the table", width)
+		}
+	}
+}
+
 func TestFloorTableWidths(t *testing.T) {
 	widths := []float32{10, 200, 100}
 	if w := floorTableWidths(widths, 310, 52); w != 310 {

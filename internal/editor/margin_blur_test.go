@@ -330,6 +330,9 @@ func TestSideMarginCursorWideTableAndBookmarks(t *testing.T) {
 	if _, ok := bookmarked[e.Doc.Blocks[0].ID]; !ok || !tt.Focused("文档") {
 		t.Fatalf("bookmark button click should toggle bookmark and preserve focus: bookmarked=%v focused=%v", ok, tt.Focused("文档"))
 	}
+	if err := tt.Click("移除书签"); err != nil {
+		t.Fatal(err)
+	}
 
 	// Wide table extending past the standard prose column remains editable in its extended cells.
 	tblDec, ok := e.tableDecoration(e.Doc.Blocks[1].ID)
@@ -345,6 +348,22 @@ func TestSideMarginCursorWideTableAndBookmarks(t *testing.T) {
 	tt.Frame()
 	if tt.Cursor() != ui.CursorText {
 		t.Fatalf("expected CursorText over wide table cell, got %v", tt.Cursor())
+	}
+	// Both bookmark states must clear the table, including its resize handle.
+	add, ok := tt.Find("添加书签")
+	tableRight := bounds.X + tblDec.rect.X + tblDec.rect.W
+	if !ok || add.X < tableRight+editorOverlayInset || add.X+add.W > bounds.X+bounds.W-scrollbarGutter {
+		t.Fatalf("wide table ends at %v, bookmark %+v, surface %+v", tableRight, add, bounds)
+	}
+	tt.Move(add.X+add.W/2, add.Y+add.H/2)
+	tt.Frame()
+	tt.ClickAt(add.X+add.W/2, add.Y+add.H/2)
+	tt.Frame()
+	if _, ok := bookmarked[tblDec.id]; !ok || !tt.Focused("文档") {
+		t.Fatal("clicking the wide table bookmark should mark the table and keep focus")
+	}
+	if remove, ok := tt.Find("移除书签"); !ok || remove != add {
+		t.Fatalf("bookmark moved after toggling: %+v -> %+v", add, remove)
 	}
 	tt.ClickAt(extCellX, extCellY)
 	tt.Frame()

@@ -97,7 +97,8 @@ import (
 // Version 54 stores property folds per document. The old global flag has
 // no file identity, so it is ignored and unrecorded notes start expanded.
 // Version 55 adds the style used for new tables only.
-const CurrentVersion = 55
+// Version 56 lets readers turn off sticky table headers.
+const CurrentVersion = 56
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -259,6 +260,8 @@ type Prefs struct {
 	// NoWideTables keeps wide tables inside the text column instead of
 	// extending them into the page's margins, which the zero value allows.
 	NoWideTables bool `json:"noWideTables,omitempty"`
+	// NoStickyTableHeaders lets header rows scroll out of view with the table.
+	NoStickyTableHeaders bool `json:"noStickyTableHeaders,omitempty"`
 	// RecentCommands are the command bar's commands used last, latest
 	// first, which it lists first.
 	RecentCommands []string `json:"recentCommands,omitempty"`
@@ -373,6 +376,9 @@ func (s Store) Load() (*Prefs, error) {
 	}
 	if p.Version < 55 {
 		p.DefaultTableStyle = ""
+	}
+	if p.Version < 56 {
+		p.NoStickyTableHeaders = false
 	}
 	p.Version = CurrentVersion
 	if err := p.AI.Validate(); err != nil {

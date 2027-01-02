@@ -644,6 +644,12 @@ func (a *App) settingsWriting(c *ui.Context) {
 			a.prefs.NoWideTables = !wideTables
 			a.savePrefs()
 		}
+		settingsSeparator(c)
+		stickyHeaders := !a.prefs.NoStickyTableHeaders
+		toggleRow(c, "sticky-table-headers", i18n.T("滚动时固定表头"), i18n.T("滚动长表格时，标题行固定在编辑区顶部，直到表格末尾"), &stickyHeaders, func() {
+			a.prefs.NoStickyTableHeaders = !stickyHeaders
+			a.savePrefs()
+		})
 	})
 	settingsSection(c, i18n.T("阅读"))
 	settingsGroup(c, "reading", func() {

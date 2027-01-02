@@ -724,14 +724,15 @@ func (a *App) docPreview(c *ui.Context) {
 			Size(previewThumbW, previewThumbH/scale).TransformOrigin(0, 0).Scale(scale, scale)
 		page.Children(func() {
 			editor.View(c.Key("thumb-editor"), d.ed, editor.Options{
-				Width:              previewThumbW,
-				Theme:              dt,
-				Page:               pageStyle(a.paperDark),
-				LoadImage:          a.previewImageFor(d),
-				DisableFind:        true,
-				HideReadOnlyNotice: true,
-				Preview:            true,
-				ScrollbarScale:     scale,
+				Width:                previewThumbW,
+				Theme:                dt,
+				Page:                 pageStyle(a.paperDark),
+				LoadImage:            a.previewImageFor(d),
+				DisableFind:          true,
+				HideReadOnlyNotice:   true,
+				Preview:              true,
+				ScrollbarScale:       scale,
+				NoStickyTableHeaders: a.prefs.NoStickyTableHeaders,
 			})
 		})
 	})

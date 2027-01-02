@@ -625,6 +625,7 @@ func (v *versionsPanel) comparison(c *ui.Context, w float32, paper *ui.Theme) {
 		}
 		if v.preview != nil {
 			opts := editor.Options{Width: w, Theme: paper, Page: pageStyle(v.host.paperIsDark()), FontSize: v.host.preferences().ReadingSize(), LineHeight: v.host.preferences().ReadingLine(), FontFamily: v.host.preferences().BodyFamily(), Column: v.host.preferences().Column(), CompactMargins: w < 560, LoadImage: func(url string) editor.ImageResource { return v.host.imageResourceFor(v.for_, url) }}
+			opts.NoStickyTableHeaders = v.host.preferences().NoStickyTableHeaders
 			if v.showMarks {
 				opts.HighlightBlocks = v.marks
 			}

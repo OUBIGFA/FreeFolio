@@ -5,7 +5,7 @@ import "github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 // Keep the same geometry for the header, column controls, links and pointer.
 func (e *Editor) stickyTableTop(d decoration) (float32, float32) {
 	top := d.rect.Y
-	if e.printing || e.viewport <= 0 || len(d.rows) < 3 || e.dragID != "" {
+	if e.noStickyTableHeaders || e.printing || e.viewport <= 0 || len(d.rows) < 3 || e.dragID != "" {
 		return top, 0
 	}
 	h := float32(0)
@@ -68,7 +68,9 @@ func (e *Editor) paintTableHeaders(p *ui.Painter, bounds ui.Rect, t *ui.Theme) {
 		if top > d.rect.Y && h > 0 {
 			dy := top - d.rect.Y
 			r := ui.Rect{X: bounds.X + d.rect.X, Y: bounds.Y + top, W: d.rect.W, H: h}
-			p.Fill(r, t.Background, 0)
+			// Clear the cells scrolling behind the column controls as well.
+			coverTop := min(top, max(d.rect.Y, e.Scroll.Y))
+			p.Fill(ui.Rect{X: r.X, Y: bounds.Y + coverTop, W: r.W, H: top - coverTop + h}, t.Background, 0)
 			p.Fill(r, e.page.TableHeader, 0)
 			p.Clip(r, 0, func() {
 				for j := range e.rowSpace.between(d.rect.Y, d.rows[1]-.1) {
