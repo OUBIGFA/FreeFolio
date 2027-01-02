@@ -42,9 +42,7 @@ func (b *Board) ai3DContent(c *ui.Context, o BoardOptions, id string, n *whitebo
 		})
 	}
 	if mode == "text" {
-		if b.aiPanelTextArea(c, "3d-prompt", &b.ai.buf.instruction, 112, o.Theme).Radius(8).FontSize(13).Placeholder(i18n.T("输入指令或提示词")).Label(i18n.T("提示词")).Disabled(disabled || n.LinkAt("prompt") != "").Changed() {
-			b.setAINodeText(o, id, b.ai.buf.instruction)
-		}
+		b.aiInstructionField(c, o, id, n, "3d-prompt", i18n.T("提示词"), i18n.T("输入指令或提示词"), aiSettingsTextHeight(c, 360), disabled)
 		// Only text prompts accept a style. Sharing their column also
 		// keeps the last format control in reach on short screens.
 		style := n.Params.Geometry.Style

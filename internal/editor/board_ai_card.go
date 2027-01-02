@@ -14,48 +14,52 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
-// A card reads top to bottom as a ComfyUI node: title bar, slot rows
-// (inputs on the left, the output on the right), the node's own controls,
-// its result, and a status line. The controls are real widgets laid out in
-// card units and scaled with the board, so they never vanish or jump while
-// the board pans, zooms or a selection box is dragged.
-
 // aiInlineMinZoom is the zoom below which cards are drawn without widgets.
 const aiInlineMinZoom = 0.3
+
+const boardNodeClearance = 60
+const boardNodeSideClearance = 68
+
+func aiHasInlineEditor(n *whiteboard.AINode) bool {
+	return n.Role == whiteboard.AIConcat || n.AcceptsPrompt() && n.Role != whiteboard.AIPrompt
+}
 
 func (b *Board) aiInlineActive() bool {
 	return b.options.AI != nil && b.Zoom >= aiInlineMinZoom
 }
 
 func (b *Board) aiPromptExpanded(e *whiteboard.Element, n *whiteboard.AINode) bool {
-	if e == nil || n == nil || n.Role != whiteboard.AIPrompt || b.Zoom >= 0.85 {
+	if e == nil || n == nil || n.Role != whiteboard.AIPrompt || b.ReadOnly || e.Locked {
 		return false
 	}
 	s := b.aiState()
-	disabled := e.Locked || b.ReadOnly
-	return s.inlineFocused == e.ID || (b.Selected[e.ID] && len(b.Selected) == 1 && !disabled)
+	if s.gripping == e.ID || b.mode == "resize" {
+		return false
+	}
+	small := b.Zoom < .85 || e.W*b.Zoom < 360 || e.H*b.Zoom < 224
+	return small && (s.inlineFocused == e.ID || b.Selected[e.ID] && len(b.Selected) == 1)
 }
 
-func (b *Board) aiPromptExpandedRect(e *whiteboard.Element, n *whiteboard.AINode) ui.Rect {
+func (b *Board) aiPromptExpandedRect(e *whiteboard.Element) ui.Rect {
 	x, y, w, h := b.canvasRect(e.X, e.Y, e.W, e.H)
-	ew := max(w, float32(296))
-	eh := max(h, float32(172))
+	// Keep the editor near the card, clear of the node bar and drawing tools.
+	left := float32(12)
+	if b.lastRect.W >= 360 {
+		left = boardNodeSideClearance
+	}
+	if b.ai.bar && b.lastRect.W >= 850 {
+		left = max(left, 64+aiNodeLibraryWidth+12+b.ai.barPopup.dx)
+	}
+	const top, bottom = boardNodeClearance, 66
+	ew := min(720, max(512, b.lastRect.W*.46))
+	eh := min(520, max(344, b.lastRect.H*.48))
 	if size, ok := b.aiState().promptSizes[e.ID]; ok {
 		ew, eh = size.X, size.Y
 	}
-	if b.lastRect.W > 24 {
-		ew = min(ew, b.lastRect.W-16)
-	}
-	if b.lastRect.H > 24 {
-		eh = min(eh, b.lastRect.H-16)
-	}
-	ex, ey := x, y
-	if b.lastRect.W > 0 {
-		ex = min(max(float32(8), ex), max(float32(8), b.lastRect.W-ew-8))
-	}
-	if b.lastRect.H > 0 {
-		ey = min(max(float32(8), ey), max(float32(8), b.lastRect.H-eh-8))
-	}
+	ew = min(ew, max(1, b.lastRect.W-left-12))
+	eh = min(eh, max(1, b.lastRect.H-top-bottom))
+	ex := max(left, min(x+w/2-ew/2, b.lastRect.W-ew-12))
+	ey := max(top, min(y+h/2-eh/2, b.lastRect.H-eh-bottom))
 	return ui.Rect{X: ex, Y: ey, W: ew, H: eh}
 }
 
@@ -97,6 +101,22 @@ func (b *Board) aiSourceName(e *whiteboard.Element) string {
 // aiPromptSource names what is linked into a node's instruction slot, or "".
 func (b *Board) aiPromptSource(n *whiteboard.AINode) string {
 	return b.aiSourceName(b.Scene.AILinkSource(n, "prompt"))
+}
+
+// Show only text already on the board. A link never replaces the local draft.
+func (b *Board) aiLinkedText(n *whiteboard.AINode, slot string) string {
+	e := b.Scene.AILinkSource(n, slot)
+	source := b.aiNode(e)
+	if source == nil {
+		return b.Scene.ElementText(e)
+	}
+	if source.Role == whiteboard.AIPrompt {
+		return source.Instruction
+	}
+	if out := source.Output(); out != nil && out.Kind == "text" {
+		return out.Text
+	}
+	return ""
 }
 
 // aiSlotUsable reports whether a slot can take the link being dragged;
@@ -150,7 +170,12 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		// Without widgets (far out, or in an export) the controls' values
 		// are drawn in their place.
 		if !b.aiInlineActive() || !b.aiPainting {
-			b.paintAIWidgetValues(p, e, n, l.widgets, pal, zoom)
+			values := l.widgets
+			if l.promptWidth > 0 {
+				values.X += values.W - l.promptWidth
+				values.W = l.promptWidth
+			}
+			b.paintAIWidgetValues(p, e, n, values, pal, zoom)
 		}
 		if l.preview.H > 12 {
 			if n.ImageHistory() && len(n.Outputs) > 0 {
@@ -160,6 +185,10 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 			}
 		}
 
+		// Text inputs have no run action. Comparison identifies A/B in the preview.
+		if n.Role == whiteboard.AICompare || n.Role == whiteboard.AIPrompt {
+			return
+		}
 		// Minimal status footer, flush with the card bottom.
 		fy := h - aiFooter
 		if running && run != nil {
@@ -213,15 +242,10 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	switch {
 	case failed:
 		border, bw = pal.danger, 1.5
-	case b.Selected[e.ID] || running:
-		border, bw = pal.accent, 1.5
-		if stale && !running {
-			border = pal.warning
-		}
-		halo := ui.Rect{X: -2.5, Y: -2.5, W: w + 5, H: h + 5}
-		p.Stroke(halo, border.Alpha(0.14), aiCardRadius+2.5, 3)
 	case stale:
 		border, bw = pal.warning, 1.5
+	case running || b.Selected[e.ID] && len(b.Selected) == 1:
+		border, bw = pal.accent, 1.5
 	}
 	if zoom < 1 {
 		zScale := max(float32(0.2), zoom)
@@ -235,8 +259,22 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 	d := s.drag
 	draggingLink := d != nil && d.live
 	nearNode := b.aiPainting && (whiteboard.Box{X: e.X, Y: e.Y, W: e.W, H: e.H}).Expand(68/max(0.25, b.Zoom)).Contains(b.hover)
-	showPortLabels := b.aiPainting && zoom >= 0.45 && (draggingLink || b.Selected[e.ID] || nearNode)
+	showPortLabels := b.aiPainting && zoom >= 0.45 && (draggingLink || nearNode || b.Selected[e.ID] && len(b.Selected) == 1)
 	ts := boardTextScale(zoom)
+	cardX, cardY, cardW, _ := b.canvasRect(e.X, e.Y, e.W, e.H)
+	// Keep names clear of the tool strip and the canvas edge. In tight
+	// spaces reveal the active port's name just inside the card.
+	label := func(key, text string, y float32, input bool, tone ui.Color, linked bool) {
+		cx, space := w, b.lastRect.W-cardX-cardW-6
+		if input {
+			cx, space = 0, cardX-6
+			if cardY+y*zoom < 222 {
+				space = cardX - 62
+			}
+		}
+		hot := whiteboard.Distance(b.hover, whiteboard.Point{e.X + float64(cx), e.Y + float64(y)})*b.Zoom <= 12
+		b.paintAIExternalSlotLabel(p, key, text, cx, y, input, tone, pal, linked, ts, space/zoom, draggingLink || hot)
+	}
 	for i, sl := range l.slots {
 		y := float32(aiInputPoint(e, l, i)[1] - e.Y)
 		c := aiTypeColor(sl.Type, dark)
@@ -248,7 +286,7 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		linked := b.Scene.AILinkSource(n, sl.Name) != nil
 		b.paintAISlot(p, 0, y, c, pal.cardBg, pal.canvasBg, linked, lit, zoom)
 		if showPortLabels && (!draggingLink || usable) {
-			b.paintAIExternalSlotLabel(p, e.ID+"#slot"+sl.Name, aiSlotLabel(sl), -10, y, true, c, pal, lit || linked, ts)
+			label(e.ID+"#slot"+sl.Name, aiSlotLabel(sl), y, true, c, lit || linked)
 		}
 	}
 	if l.out != "" {
@@ -261,29 +299,32 @@ func (b *Board) paintAINode(p *ui.Painter, e *whiteboard.Element, n *whiteboard.
 		outY := l.slotTop + aiSlotRow/2
 		b.paintAISlot(p, w, outY, c, pal.cardBg, pal.canvasBg, s.linkedOut[e.ID], lit, zoom)
 		if showPortLabels && (!draggingLink || usable) {
-			b.paintAIExternalSlotLabel(p, e.ID+"#out", aiTypeName(l.out), w+10, outY, false, c, pal, lit || s.linkedOut[e.ID], ts)
+			label(e.ID+"#out", aiTypeName(l.out), outY, false, c, lit || s.linkedOut[e.ID])
 		}
 	}
 }
 
-func (b *Board) paintAIExternalSlotLabel(p *ui.Painter, key, text string, anchorX, cy float32, leftSide bool, tone ui.Color, pal aiNodeColors, emphasized bool, ts float32) {
+func (b *Board) paintAIExternalSlotLabel(p *ui.Painter, key, text string, anchorX, cy float32, leftSide bool, tone ui.Color, pal aiNodeColors, emphasized bool, ts, space float32, active bool) {
 	layout, lw, lh := b.aiCardTextScaled(key, text, 0, ui.Font{Size: 10.5, Weight: 500}, ts)
 	pillW := lw + 12
 	pillH := float32(18)
-	px := anchorX
+	if space < pillW+10 {
+		if !active {
+			return
+		}
+		leftSide = !leftSide
+	}
+	px := anchorX + 10
 	if leftSide {
-		px = anchorX - pillW
+		px = anchorX - pillW - 10
 	}
 	py := cy - pillH/2
 	pill := ui.Rect{X: px, Y: py, W: pillW, H: pillH}
 	p.Fill(pill, pal.cardBg.Alpha(0.94), 999)
-	borderCol := pal.border
 	textCol := pal.muted
 	if emphasized {
-		borderCol = tone.Alpha(0.45)
-		textCol = pal.secondary
+		textCol = pal.secondary.Mix(tone, .35)
 	}
-	p.Stroke(pill, borderCol, 999, 1)
 	paintScaledTextLayout(p, layout, px+6, py+(pillH-lh)/2, textCol, ts)
 }
 
@@ -793,8 +834,16 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 			} else {
 				shown = v
 			}
+			break
 		}
 	}
+	if v, ok := b.aiInlineMenu(c, o, key, label, selected, shown, values, labels, disabled); ok {
+		return v, true
+	}
+	return current, false
+}
+
+func (b *Board) aiInlineMenu(c *ui.Context, o BoardOptions, key, label, selected, shown string, values, labels []string, disabled bool) (string, bool) {
 	before := selected
 	st := boardChromeFor(o.Theme)
 	sel := ui.SelectBase(c.Key(key), &selected)
@@ -805,7 +854,7 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 		trig.Background(st.controlHover)
 		borderCol = st.border
 	}
-	if trig.Focused() {
+	if trig.FocusVisible() {
 		borderCol = st.activeInk
 	}
 	fg := st.text
@@ -824,7 +873,7 @@ func (b *Board) aiInlineSelect(c *ui.Context, o BoardOptions, key, label, curren
 	if selected != before && !disabled {
 		return selected, true
 	}
-	return current, false
+	return before, false
 }
 
 // aiNodeInlineControls puts each visible card's controls on it: header run
@@ -893,9 +942,13 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 			})
 		}
 		if n.Role == whiteboard.AICompare {
-			b.aiCompareHandleControls(c, e, n, l, x, y, z)
-			if fullWidgets {
-				b.aiCompareBarControls(c, o, e, n, l, x, y, z, disabled)
+			if r := l.preview; r.H >= 12 {
+				handle := ui.Box(c.Key("ai-compare-handle-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z)
+				b.aiCompareHandle(handle, e, n)
+			}
+			if r := l.widgets; fullWidgets && r.W >= 120 && r.H >= 24 {
+				bar := ui.Row(c.Key("ai-compare-bar-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z)
+				b.aiCompareBar(c, o, e, n, bar, disabled)
 			}
 			continue
 		}
@@ -934,41 +987,42 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						b.RequestFocus = true
 					}
 				}
-				switch {
-				case b.aiPromptExpanded(e, n):
-					rect := b.aiPromptExpandedRect(e, n)
-					box := ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(aiCardRadius).
-						Background(pal.cardBg).Border(1.5, pal.accent)
+				expanded := b.aiPromptExpanded(e, n)
+				if fullWidgets || expanded {
+					box := ui.Column(c.Key("ai-inline-" + id)).Absolute()
+					var rect ui.Rect
+					if expanded {
+						rect = b.aiPromptExpandedRect(e)
+						box.Left(rect.X).Top(rect.Y).Size(rect.W, rect.H).Radius(aiCardRadius).
+							Background(pal.cardBg).Border(1.5, pal.accent).Padding(0, 12, 12, 12)
+					} else {
+						box.Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z)
+					}
 					box.Children(func() {
-						ui.Row(c.Key("ai-inline-head-"+id)).Height(32).Padding(0, 12, 0, 12).Gap(6).AlignItems(ui.Center).Children(func() {
-							if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
-								ui.Icon(c, icon).FontSize(14).TextColor(aiCategoryColor(aiRoleTone(n.Role), o.Theme.Dark)).Shrink(0)
-							}
-							ui.Text(c, cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))).FontSize(13).FontWeight(600).TextColor(pal.ink).Grow(1).MinWidth(0).SingleLine()
-						})
-						ui.Column(c.Key("ai-inline-body-"+id)).Grow(1).Padding(0, 12, 12, 12).Children(func() {
-							ui.Column(c.Key("ai-inline-inset-"+id)).Grow(1).Radius(8).Background(pal.mediaBg).Padding(8, 12, 8, 12).Children(func() {
-								el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).TextColor(pal.ink).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
-								if el.Hovered() {
-									s.hoverTextArea = true
+						if expanded {
+							ui.Row(c.Key("ai-inline-head-" + id)).Height(aiHeader).Gap(8).AlignItems(ui.Center).Children(func() {
+								if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
+									ui.Icon(c, icon).FontSize(14).TextColor(aiCategoryColor(aiRoleTone(n.Role), o.Theme.Dark)).Shrink(0)
 								}
-								focusPrompt(el)
+								ui.Text(c, cmpOr(n.Title, i18n.T(aiNodeRoleName(n)))).FontSize(13).FontWeight(600).TextColor(pal.ink).Grow(1).MinWidth(0).SingleLine()
 							})
+						}
+						ui.Box(c.Key("ai-inline-body-"+id)).Grow(1).MinHeight(0).Radius(8).Background(pal.mediaBg).Padding(12, 14).Children(func() {
+							el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).
+								FontSize(15).LineHeight(1.5).TextColor(pal.ink).Fill().MinHeight(0).Padding(0, 12, 0, 0).Clip().Disabled(disabled).Label(i18n.T("文字内容"))
+							if el.Hovered() {
+								s.hoverTextArea = true
+							}
+							focusPrompt(el)
+							if !disabled && !expanded {
+								b.aiCardTextGrip(c, o, id, false)
+							}
 						})
-						b.aiExpandedPromptGrip(c, o, id, rect)
-					})
-				case fullWidgets:
-					ui.Column(c.Key("ai-inline-"+id)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Radius(8).Background(pal.mediaBg).Padding(8, 12, 8, 12).Children(func() {
-						el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(i18n.T("输入提示词或文本，从右侧输出连到其他节点")).FontSize(13).TextColor(pal.ink).WidthPercent(100).Grow(1).MinHeight(0).Disabled(disabled).Label(i18n.T("文字内容"))
-						if el.Hovered() {
-							s.hoverTextArea = true
-						}
-						focusPrompt(el)
-						if !disabled {
-							b.aiCardTextGrip(c, o, id, false)
+						if expanded {
+							b.aiExpandedPromptGrip(c, o, id, rect)
 						}
 					})
-				case !disabled:
+				} else if !disabled {
 					hitW := max(w, float32(32))
 					hitH := max(h-float32(aiHeader)*z, float32(28))
 					btn := ui.ButtonBase(c.Key("ai-prompt-zoom-hit-"+id)).Absolute().Left(x).Top(y+float32(aiHeader)*z).Size(hitW, hitH).
@@ -1025,7 +1079,7 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				})
 			case whiteboard.AIConcat:
 				ui.Box(c.Key("ai-inline-field-" + id)).WidthPercent(100).Grow(1).MinHeight(0).Children(func() {
-					el := ui.TextArea(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(12).Fill().MinHeight(0).Disabled(disabled).Label(i18n.T("拼接模板"))
+					el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).Background(st.controlBg).Radius(8).Padding(10, 12).FocusRing(false).Placeholder(i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(14).Fill().MinHeight(0).Disabled(disabled).Label(i18n.T("拼接模板"))
 					if el.Hovered() {
 						s.hoverTextArea = true
 					}
@@ -1034,19 +1088,6 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						b.aiCardTextGrip(c, o, id, true)
 					}
 				})
-			case whiteboard.AICutout:
-				ui.Row(c).Height(26).Children(func() { b.aiInlineModelSelect(c, o, id, n, disabled) })
-				if !n.AcceptsPrompt() {
-					empty := ""
-					note := i18n.T("此模型不支持提示词")
-					chrome.TextInput(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(11.5).WidthPercent(100).Height(28).Disabled(true).Label(i18n.T("抠图说明")).Description(note)
-				} else if src := b.aiPromptSource(n); src != "" {
-					empty := ""
-					note := fmt.Sprintf(i18n.T("已连接：%s"), src)
-					chrome.TextInput(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).WidthPercent(100).Height(28).Disabled(true).Label(i18n.T("抠图说明")).Description(note)
-				} else {
-					focus(chrome.TextInput(c.Key("board-ai-inline-text-"+id), &buf.text).Placeholder(i18n.T("可选：指定对象或材质，如「左边的人」或「透明玻璃」")).FontSize(11.5).WidthPercent(100).Height(28).Disabled(disabled).Label(i18n.T("抠图说明")))
-				}
 			case whiteboard.AIUpscale:
 				ui.Row(c).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 					b.aiInlineModelSelect(c, o, id, n, disabled)
@@ -1068,48 +1109,55 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 				})
 			default:
 				effective := b.Scene.AIInputNode(n)
-				if aiInlineShowsPrompt(effective) {
+				if !l.comparing && aiInlineShowsPrompt(effective) {
 					pal := aiNodePalette(n.Kind(), o.Theme.Dark)
-					src := b.aiPromptSource(n)
-					if !effective.AcceptsPrompt() {
+					ph, label := i18n.T("输入指令或要求"), i18n.T("指令")
+					switch n.Role {
+					case whiteboard.AICutout:
+						ph, label = i18n.T("可选：指定对象或材质，如「左边的人」或「透明玻璃」"), i18n.T("抠图说明")
+					case whiteboard.AIImage:
+						ph = i18n.T("描述画面或输入提示词")
+					case whiteboard.AIOutpaint:
+						ph = i18n.T("可选：描述向外扩展区域的画面内容")
+					case whiteboard.AIReframe:
+						ph = i18n.T("可选：描述改比例后补全的背景内容")
+					case whiteboard.AIPromptRefine:
+						ph = i18n.T("输入简单想法，或接入参考图反推提示词")
+					case whiteboard.AIVideo:
+						ph = i18n.T("描述视频画面或动作")
+					}
+					if src := b.aiPromptSource(n); !effective.AcceptsPrompt() || src != "" {
 						empty := ""
 						note := i18n.T("当前模式无需提示词")
-						ui.Row(c.Key("board-ai-inline-unsupported-wrap-"+id)).WidthPercent(100).Height(30).Padding(0, 10).Radius(8).Background(pal.controlBg).AlignItems(ui.Center).Children(func() {
-							ui.TextInputBase(c.Key("board-ai-inline-unsupported-"+id), &empty).Placeholder(note).FontSize(12).TextColor(pal.muted).WidthPercent(100).Height(24).Disabled(true).Label(i18n.T("指令")).Description(note)
-						})
-					} else if src != "" {
-						// Linked: compact quiet pill showing the upstream source.
-						empty := ""
-						note := fmt.Sprintf(i18n.T("已连接：%s"), src)
-						ui.Row(c.Key("board-ai-inline-linked-wrap-"+id)).WidthPercent(100).Height(30).Padding(0, 10).Gap(6).Radius(8).Background(pal.controlBg).AlignItems(ui.Center).Children(func() {
-							ui.Box(c).Size(6, 6).Radius(3).Background(aiTypeColor(whiteboard.AITypeString, o.Theme.Dark)).Shrink(0)
-							ui.TextInputBase(c.Key("board-ai-inline-linked-"+id), &empty).Placeholder(note).FontSize(12).TextColor(pal.secondary).WidthPercent(100).Height(24).Disabled(true).Label(i18n.T("指令")).Description(note)
+						if n.Role == whiteboard.AICutout {
+							note = i18n.T("此模型不支持提示词")
+						}
+						linked := effective.AcceptsPrompt() && src != ""
+						if linked {
+							note = fmt.Sprintf(i18n.T("已连接：%s"), src)
+						}
+						ui.Row(c.Key("board-ai-inline-source-"+id)).WidthPercent(100).Height(30).Padding(0, 10).Gap(6).Radius(8).Background(pal.controlBg).AlignItems(ui.Center).Children(func() {
+							if linked {
+								ui.Box(c).Size(6, 6).Radius(3).Background(aiTypeColor(whiteboard.AITypeString, o.Theme.Dark)).Shrink(0)
+							}
+							ui.TextInputBase(c.Key("board-ai-inline-notice-"+id), &empty).Placeholder(note).FontSize(12).TextColor(pal.secondary).MinWidth(0).Grow(1).Height(24).Disabled(true).Label(label).Description(note)
 						})
 					} else {
-						ph, label := i18n.T("输入指令或要求"), i18n.T("指令")
-						switch n.Role {
-						case whiteboard.AIImage:
-							ph = i18n.T("描述画面或输入提示词")
-						case whiteboard.AIOutpaint:
-							ph = i18n.T("可选：描述向外扩展区域的画面内容")
-						case whiteboard.AIReframe:
-							ph = i18n.T("可选：描述改比例后补全的背景内容")
-						case whiteboard.AIPromptRefine:
-							ph = i18n.T("输入简单想法，或接入参考图反推提示词")
-						case whiteboard.AIVideo:
-							ph = i18n.T("描述视频画面或动作")
+						// The card already owns the selection outline.
+						fieldBox := ui.Box(c.Key("ai-inline-field-"+id)).Grow(1).Basis(0).MinHeight(0).Radius(8).Background(pal.controlBg).Padding(8, 12)
+						if l.promptWidth > 0 {
+							fieldBox.Width(l.promptWidth).AlignSelf(ui.End)
+						} else {
+							fieldBox.WidthPercent(100)
 						}
-						// Borderless tonal input well; only reveals hairline border on hover/focus.
-						fieldBox := ui.Box(c.Key("ai-inline-field-"+id)).WidthPercent(100).Height(aiPromptHeightFor(n)).MinHeight(0).Shrink(0).Radius(8).Background(pal.controlBg).Padding(6, 10, 6, 10)
 						fieldFocused := ui.Local(fieldBox, "focused", func() bool { return false })
-						borderCol := ui.Transparent
 						if *fieldFocused {
-							borderCol = pal.accent
+							fieldBox.Background(pal.controlBg.Mix(pal.accent, .06))
 						} else if !disabled && fieldBox.Hovered() {
-							borderCol = pal.border
+							fieldBox.Background(pal.controlBg.Mix(pal.ink, .03))
 						}
-						fieldBox.Border(1, borderCol).Children(func() {
-							el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(12.5).TextColor(pal.ink).Fill().MinHeight(0).Disabled(disabled).Label(label)
+						fieldBox.Children(func() {
+							el := ui.TextAreaBase(c.Key("board-ai-inline-text-"+id), &buf.text).FocusRing(false).Placeholder(ph).FontSize(14).LineHeight(1.45).TextColor(pal.ink).Fill().MinHeight(0).Padding(0, 12, 0, 0).Clip().Disabled(disabled).Label(label)
 							*fieldFocused = el.Focused()
 							if el.Hovered() {
 								s.hoverTextArea = true
@@ -1121,14 +1169,20 @@ func (b *Board) aiNodeInlineControls(c *ui.Context, o BoardOptions) {
 						})
 					}
 				}
-				ui.Column(c.Key("inline-cfg-" + id)).Gap(6).Children(func() {
+				ui.Column(c.Key("inline-cfg-" + id)).Shrink(0).Gap(6).Children(func() {
 					if aiInlineShowsModel(effective) {
 						ui.Row(c.Key("inline-bar-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
 							b.aiInlineModelSelect(c, o, id, n, disabled)
 						})
 					}
-					if aiInlineHasParams(effective) {
-						ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
+					if !l.compactImage && aiInlineHasParams(effective) {
+						var params ui.Element
+						if n.Role == whiteboard.AIImage && r.W < 304 {
+							params = ui.Grid(c.Key("inline-params-" + id)).Columns(2).Gap(6)
+						} else {
+							params = ui.Row(c.Key("inline-params-" + id)).Height(26).Gap(8).AlignItems(ui.Center)
+						}
+						params.Children(func() {
 							b.aiInlineParams(c, o, id, n, disabled)
 						})
 					}

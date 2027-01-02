@@ -13,12 +13,10 @@ var (
 )
 
 type floatingPopupState struct {
-	pinned      bool
-	dx, dy      float32
-	placed      bool
-	x, y        float32
-	lockedRight bool
-	sideLocked  bool
+	pinned bool
+	dx, dy float32
+	placed bool
+	x, y   float32
 }
 
 func (s *floatingPopupState) reset() {
@@ -149,82 +147,47 @@ func floatingDialog(c *ui.Context, key string, open *bool, state *floatingPopupS
 	return panel, dismissed
 }
 
-func floatingAnchoredPopup(c *ui.Context, key string, anchor ui.Element, dockArea ui.Rect, open *bool, state *floatingPopupState, fn func(panel ui.Element, drag func(key string, content func()), togglePin func())) ui.Element {
-	if !*open {
-		state.reset()
-		return ui.Element{}
-	}
+const popupInset = 12
+
+// Let the layout engine center the measured popup in the frame that creates
+// it. Only a deliberate drag or pin needs an absolute position.
+func floatingCenteredPopup(c *ui.Context, key string, width float32, open *bool, state *floatingPopupState, fn func(panel ui.Element, drag func(key string, content func()), togglePin func())) {
 	winW, winH := c.Size()
-	var panel ui.Element
 	ui.Overlay(c.Key(key), func() {
-		panel = ui.Box(c.Key(key + ":panel")).Role(ui.RolePopup)
-		panel.Clicked()
-		// Keep wheel events not handled by the fields from panning or zooming the canvas.
-		panel.HandleInput(func(ev ui.InputEvent) bool { return ev.Kind == ui.InputScroll })
-		prevBounds := panel.Bounds()
-		wasPlaced := state.placed
-		if wasPlaced {
-			panel.Absolute().Left(state.x).Top(state.y)
-		} else if state.lockedRight {
-			// Dock cleanly inside the whiteboard canvas's right edge (Figma Weave
-			// inspector pattern), never overlapping the app's right file sidebar.
-			rightEdge := winW
-			topEdge := float32(0)
-			areaH := winH
-			if dockArea.W > 0 && dockArea.H > 0 {
-				rightEdge = min(winW, dockArea.X+dockArea.W)
-				topEdge = dockArea.Y
-				areaH = dockArea.H
-			}
-			x := max(12, rightEdge-prevBounds.W-12)
-			y := min(max(topEdge+12, topEdge+(areaH-prevBounds.H)/2), max(12, winH-prevBounds.H-12))
-			panel.Absolute().Left(x).Top(y)
-			if prevBounds.W <= 0 {
-				c.AnimationFrame()
-			}
-		} else if anchor.Valid() {
-			r := anchor.Bounds()
-			x := min(r.X, max(12, winW-prevBounds.W-12))
-			y := min(max(12, r.Y+r.H/2-prevBounds.H/2), max(12, winH-prevBounds.H-12))
-			panel.Absolute().Left(x).Top(y)
-			if prevBounds.W <= 0 {
-				c.AnimationFrame()
-			}
-		} else {
-			panel.Absolute().Left(max(12, (winW-prevBounds.W)/2)).Top(max(12, (winH-prevBounds.H)/2))
+		position := ui.Box(c.Key("popup-position")).Absolute().Left(0).Top(0).Right(0).Bottom(0).Center().PassThrough()
+		if !state.pinned {
+			position.Background(c.Theme().Background.Alpha(.62))
 		}
-		drag := func(dragKey string, content func()) {
-			floatingDragArea(c, dragKey, state, &prevBounds, content)
-		}
-		togglePin := func() {
-			if !state.placed && prevBounds.W > 0 {
-				state.placed = true
-				state.x = prevBounds.X
-				state.y = prevBounds.Y
+		position.Children(func() {
+			panel := ui.Box(c.Key(key + ":panel")).Width(width).Shrink(0).Role(ui.RolePopup)
+			panel.Clicked()
+			// Keep wheel events not handled by the fields from moving the canvas.
+			panel.HandleInput(func(ev ui.InputEvent) bool { return ev.Kind == ui.InputScroll })
+			bounds := panel.LayoutBounds()
+			drag := func(dragKey string, content func()) {
+				floatingDragArea(c, dragKey, state, &bounds, content)
 			}
-			state.pinned = !state.pinned
-		}
-		panel.Children(func() {
-			fn(panel, drag, togglePin)
+			togglePin := func() {
+				if !state.placed && bounds.W > 0 {
+					state.placed = true
+					state.x, state.y = bounds.X, bounds.Y
+				}
+				state.pinned = !state.pinned
+			}
+			panel.Children(func() {
+				fn(panel, drag, togglePin)
+			})
+			if state.placed {
+				state.x = max(popupInset, min(state.x, winW-width-popupInset))
+				state.y = max(popupInset, min(state.y, winH-bounds.H-popupInset))
+				panel.Absolute().Left(state.x).Top(state.y)
+			}
+			if !state.pinned && (panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside()) {
+				*open = false
+			}
 		})
-		if state.placed {
-			panelW, panelH := prevBounds.W, prevBounds.H
-			if panelW <= 0 {
-				panelW = 360
-			}
-			if panelH <= 0 {
-				panelH = 200
-			}
-			state.x = min(max(12, state.x), max(12, winW-panelW-12))
-			state.y = min(max(12, state.y), max(12, winH-panelH-12))
-			panel.Absolute().Left(state.x).Top(state.y)
-		}
-		if !state.pinned && (panel.OverlayShortcut(0, ui.KeyEscape) || panel.PressedOutside()) {
-			*open = false
-		}
 	})
 	if !*open {
 		state.reset()
 	}
-	return panel
 }

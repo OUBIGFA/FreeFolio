@@ -10,17 +10,6 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
-func aiSettingsTextHeight(c *ui.Context, preferred float32) float32 {
-	_, height := c.Size()
-	if height < 600 {
-		return min(preferred, 56)
-	}
-	if height < 760 {
-		return min(preferred, 120)
-	}
-	return preferred
-}
-
 // aiNodeHasModel reports whether the node exposes a model selector in its
 // settings header bar.
 func aiNodeHasModel(n *whiteboard.AINode) bool {
@@ -65,12 +54,22 @@ func aiSettingsContextNote(n *whiteboard.AINode) string {
 // editor (prompt, template, note picker, multi-view URLs, or model picker).
 func aiHasContentEditor(n *whiteboard.AINode) bool {
 	switch n.Role {
-	case whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIConcat, whiteboard.AI3DInput,
-		whiteboard.AIText, whiteboard.AIImage, whiteboard.AIEnhance, whiteboard.AILayers,
-		whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout, whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D:
+	case whiteboard.AIPrompt, whiteboard.AINote, whiteboard.AIConcat, whiteboard.AI3DInput, whiteboard.AICompare, whiteboard.AIImageInput,
+		whiteboard.AIBob3D, whiteboard.AIThree3D, whiteboard.AISculta3D:
 		return true
 	case whiteboard.AI3D:
 		return n.Connection != "comfyui-3d"
+	}
+	return aiHasInstructionEditor(n)
+}
+
+func aiHasInstructionEditor(n *whiteboard.AINode) bool {
+	switch n.Role {
+	case whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AIImage, whiteboard.AIOutpaint,
+		whiteboard.AIEnhance, whiteboard.AILayers, whiteboard.AIVideo, whiteboard.AIAudio, whiteboard.AICutout:
+		return true
+	case whiteboard.AIReframe:
+		return n.AcceptsPrompt()
 	default:
 		return false
 	}
@@ -80,6 +79,10 @@ const (
 	aiCommonView = iota
 	aiParametersView
 	aiConnectionsView
+	aiExtraView
+	aiOptionsView
+	aiDetailsView
+	aiResultsView
 )
 
 // Keep every setting in the same popover. Content, model parameters and native
@@ -98,9 +101,15 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 		details = true
 	}
 	winW, winH := c.Size()
+	narrow := winW < 640
 	hasContentCol := aiHasContentEditor(n) || n.Role == whiteboard.AILoRA && n.Params.LoRAStrength != nil
-	hasParamsCol := !simple && n.Role != whiteboard.AICutout
+	hasParamsCol := !simple && n.Role != whiteboard.AICutout && n.Role != whiteboard.AIConcat &&
+		(n.Role != whiteboard.AIAudio || n.Connection == "local-moss" || n.Connection == "comfyui-media")
 	hasDetailsCol := !simple && details
+	compactCompare := narrow && n.Role == whiteboard.AICompare
+	if compactCompare {
+		hasParamsCol = false
+	}
 	hasInputsCol := len(inputs) > 3
 	resultColumn := n.Output() != nil && !simple
 	count := func(groups ...bool) int {
@@ -116,68 +125,99 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 	columns := mainColumns + count(hasInputsCol, resultColumn)
 	// A result or a long list of inputs must not squeeze the working
 	// columns. Give them a separate view when there isn't room alongside.
-	separate := (resultColumn || hasInputsCol) && winW < float32(columns)*300+40 ||
-		len(inputs) > 0 && (winH < 600 || !hasContentCol || len(inputs) > 8 || n.Connection == "local-moss" || n.Role == whiteboard.AI3D)
+	separate := (resultColumn || hasInputsCol) && (winW < float32(columns)*320+220 || winH < 600) ||
+		len(inputs) > 0 && (narrow || winH < 600 || !hasContentCol || len(inputs) > 8 || n.Connection == "local-moss" || n.Role == whiteboard.AI3D)
 	if separate {
 		columns = mainColumns
 	}
 	hasNative := b.hasNativeControls(o, n)
 	views := []int{aiCommonView}
 	labels := []string{i18n.T("常用设置")}
+	// In a split pane, keep each working area full width. Reuse the
+	// existing field groups and keep the node name in the heading.
+	if narrow && mainColumns > 1 {
+		columns = 1
+		if hasContentCol && hasParamsCol {
+			views = append(views, aiOptionsView)
+			labels = append(labels, i18n.T("生成参数"))
+			hasParamsCol = false
+		}
+		if hasDetailsCol {
+			views = append(views, aiDetailsView)
+			labels = append(labels, i18n.T("生成细节"))
+			hasDetailsCol = false
+		}
+	}
 	if hasNative {
 		views = append(views, aiParametersView)
 		labels = append(labels, i18n.T("模型参数"))
 	}
-	if separate {
+	if aiHasExtraParams(effective) {
+		views = append(views, aiExtraView)
+		labels = append(labels, i18n.T("附加参数"))
+	}
+	splitResult := narrow && separate && resultColumn && len(inputs) > 0
+	if splitResult {
+		views = append(views, aiConnectionsView, aiResultsView)
+		labels = append(labels, i18n.T("输入"), i18n.T("结果"))
+	} else if separate {
 		views = append(views, aiConnectionsView)
 		labels = append(labels, i18n.T("输入与结果"))
-	}
-	// Right-docked studio inspector sizing (Figma Weave pattern): compact
-	// single-column width by default so the central canvas stays visible,
-	// expanding smoothly only for multi-group parameter nodes.
-	available := max(240, winW-24)
-	width := min(available, max(360, min(420, winW*.34)))
-	switch {
-	case columns == 2:
-		width = min(available, max(690, min(780, winW*.64)))
-	case columns > 2:
-		width = min(available, max(float32(columns)*304, min(float32(columns)*350, winW*.84)))
-	}
-	if hasNative && columns > 1 {
-		width = max(width, min(available, 740))
 	}
 	if !slices.Contains(views, s.settingsView) {
 		s.settingsView = aiCommonView
 	}
-	pad, colGap := float32(16), float32(12)
+	// Keep the writing surface and results wider than parameter columns.
+	available := max(1, winW-2*popupInset)
+	width := min(available, max(620, min(840, winW*.67)))
+	if columns == 2 {
+		width = min(available, max(920, min(1120, winW*.8)))
+	} else if columns >= 3 {
+		width = min(available, max(1120, min(float32(columns)*400+100, winW*.9)))
+	}
+	if n.Role == whiteboard.AICompare {
+		width = min(available, max(960, min(1500, winW*.92)))
+	}
+	pad, colGap := float32(24), float32(28)
 	switch {
 	case winH < 600:
-		pad, colGap = 8, 8
+		pad, colGap = 12, 16
 	case winH < 760 || winW < 900:
-		pad, colGap = 12, 10
+		pad, colGap = 16, 20
 	}
-	// Keep short forms readable by moving secondary image options below
-	// the prompt, leaving an entire line for each generation control.
 	compactImage := winH < 600 && n.Role == whiteboard.AIImage
-	_, cardPad, _ := aiCardSpacing(c)
-	o.aiFieldWidth = (width-2-2*pad-colGap*float32(columns-1))/float32(max(1, columns)) - 2*cardPad
-	s.settingsPopup.lockedRight = true
-	floatingAnchoredPopup(c, "board-ai-properties-popup", s.settingsAnchor, b.lastRect, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
-		popup.Width(width).NoShadow().Radius(12).Background(ins.shellBg).Border(1, st.border).Clip()
-		ui.Column(c.Key("board-ai-props")).WidthPercent(100).Role(ui.RoleGroup).Label(i18n.T("节点属性")).Children(func() {
-			ui.Row(c.Key("settings-heading")).WidthPercent(100).Padding(max(8, pad-4), pad, 0, pad).Gap(8).AlignItems(ui.Center).Children(func() {
+	bodyWidth := width - 2 - 2*pad
+	space := bodyWidth - colGap*float32(max(0, columns-1))
+	reading := count(hasContentCol, !separate && resultColumn)
+	fieldW := space / float32(max(1, columns))
+	if reading > 0 && columns > reading {
+		fieldW = min(fieldW, max(284, min(356, space/float32(columns+1))))
+	}
+	if n.Role == whiteboard.AICompare {
+		fieldW = min(fieldW, max(188, min(280, space*.25)))
+	}
+	o.aiFieldWidth = fieldW
+	floatingCenteredPopup(c, "board-ai-properties-popup", width, &s.panel, &s.settingsPopup, func(popup ui.Element, drag func(string, func()), togglePin func()) {
+		popup.NoShadow().Radius(14).Background(st.surface).Border(1, st.border).Clip()
+		maxH := winH - 2*popupInset - 2
+		props := ui.Column(c.Key("board-ai-props")).WidthPercent(100).MaxHeight(maxH).Role(ui.RoleGroup).Label(i18n.T("节点属性"))
+		if len(views) > 1 && aiHasInstructionEditor(n) {
+			props.MinHeight(min(maxH, min(780, max(520, winH*.72))))
+		}
+		props.Children(func() {
+			ui.Row(c.Key("settings-heading")).WidthPercent(100).Shrink(0).Padding(max(8, pad-4), pad, 0, pad).Gap(8).AlignItems(ui.Center).Children(func() {
 				drag("settings-drag", func() {
 					if icon := boardIcon(aiRoleIcons[n.Role]); icon != nil {
 						ui.Icon(c, icon).FontSize(16).TextColor(st.activeInk).Shrink(0)
 					}
-					ui.Text(c, i18n.T(aiNodeRoleName(n))).FontSize(16).FontWeight(600).TextColor(st.text).SingleLine()
+					ui.Text(c, i18n.T(aiNodeRoleName(n))).FontSize(16).FontWeight(600).TextColor(st.text).SingleLine().Shrink(0)
 					ui.Box(c).Width(1).Height(14).Background(st.divider).Shrink(0)
 					// Quiet inline node name input: transparent at rest, framed on hover/focus.
-					nameW := min(float32(320), width*.32)
-					if width < 720 {
-						nameW = 108
+					nameHint := i18n.T("自定义名称")
+					if width < 760 {
+						nameHint = i18n.T("名称")
 					}
-					nameWrap := ui.Row(c.Key("identity-name")).Width(nameW).MinWidth(0).Height(28).Radius(8).Padding(0, 8).AlignItems(ui.Center)
+					nameWrap := ui.Row(c.Key("identity-name")).Grow(1).Basis(0).MaxWidth(320).MinWidth(0).Height(28).Radius(8).Padding(0, 8).AlignItems(ui.Center)
 					nameFocus := ui.Local(nameWrap, "focused", func() bool { return false })
 					if *nameFocus {
 						nameWrap.Background(ins.fieldBg).Border(1, st.activeInk)
@@ -190,7 +230,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						in := ui.TextInputBase(c.Key("board-ai-title"), &s.buf.title).
 							WidthPercent(100).Height(24).FontSize(12.5).
 							TextColor(st.text).
-							Placeholder(i18n.T("自定义名称")).
+							Placeholder(nameHint).
 							Disabled(disabled).
 							Label(i18n.T("名称"))
 						*nameFocus = in.Focused()
@@ -204,7 +244,7 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Task3D = nil })
 					}
 				}
-				if len(views) > 1 {
+				if len(views) > 1 && !narrow {
 					view := slices.Index(views, s.settingsView)
 					boardSegmented(c, "settings-view", &view, labels, st)
 					if s.settingsView != views[view] {
@@ -220,34 +260,53 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 					s.panel = false
 				}
 			})
-			body := ui.Column(c.Key("settings-body")).WidthPercent(100).Padding(pad).Gap(colGap)
+			if narrow && len(views) > 1 {
+				ui.Box(c.Key("settings-page")).WidthPercent(100).Shrink(0).Padding(8, pad, 0, pad).Children(func() {
+					index := slices.Index(views, s.settingsView)
+					chosen := aiSelectField(c, o, "view", "选择设置页面", labels[index], labels, labels, false, true)
+					if chosen != labels[index] {
+						s.settingsView = views[slices.Index(labels, chosen)]
+						s.parameterPage = 0
+						s.nativeText = nil
+					}
+				})
+			}
+			body := ui.Column(c.Key("settings-body")).WidthPercent(100).Grow(1).MinHeight(0).Padding(pad).Gap(min(colGap, 20))
 			body.Children(func() {
-				if s.settingsView == aiParametersView {
-					b.aiNativeParameterFields(c, o, id, n, disabled, width)
+				if s.settingsView == aiExtraView {
+					b.aiExtraParams(c, o, id, disabled)
 					return
 				}
-				if s.settingsView == aiConnectionsView {
-					ui.Grid(c.Key("settings-connections")).Columns(count(len(inputs) > 0, n.Output() != nil)).WidthPercent(100).Gap(colGap).AlignItems(ui.Stretch).Children(func() {
-						if len(inputs) > 0 {
-							aiSettingsCard(c, o.Theme, "settings-inputs", func() {
+				if s.settingsView == aiParametersView {
+					b.aiNativeParameterFields(c, o, id, n, disabled, bodyWidth)
+					return
+				}
+				if s.settingsView == aiConnectionsView || s.settingsView == aiResultsView {
+					ui.Row(c.Key("settings-connections")).Grow(1).MinHeight(0).WidthPercent(100).Gap(colGap).AlignItems(ui.Stretch).Children(func() {
+						if len(inputs) > 0 && s.settingsView == aiConnectionsView {
+							aiSettingsColumn(c, "settings-inputs").Grow(1).Basis(0).Children(func() {
 								b.aiSettingsInputs(c, o, id, n, inputs, disabled)
+								if len(inputs) == 1 && inputs[0].Slot == "prompt" {
+									if source := b.aiLinkedText(n, "prompt"); source != "" {
+										b.aiPanelTextArea(c, "input-preview", &source, winH*.4, o.Theme).ReadOnly(true).Label(i18n.T("提示词"))
+									}
+								}
 							})
 						}
-						if n.Output() != nil {
-							aiSettingsCard(c, o.Theme, "settings-result", func() {
+						if n.Output() != nil && (!splitResult || s.settingsView == aiResultsView) {
+							aiSettingsColumn(c, "settings-result").Grow(1.5).Basis(0).Children(func() {
 								b.aiOutputActions(c, o, id, n)
 							})
 						}
 					})
 					return
 				}
-				// Model bar + contextual usage/cost strip on one unified horizontal band.
+				// Keep contextual notices next to the model they describe.
 				hasModel := aiNodeHasModel(n)
 				ctxNote := aiSettingsContextNote(n)
 				cloud3DWarn := n.Role == whiteboard.AI3D && n.Connection != "comfyui-3d"
-				if hasModel || ctxNote != "" || cloud3DWarn {
-					barPadV, barPadH, _ := aiCardSpacing(c)
-					bar := ui.Column(c.Key("settings-identity")).WidthPercent(100).Background(ins.cardBg).Radius(8).Padding(barPadV, barPadH).Gap(8)
+				if s.settingsView == aiCommonView && (hasModel || ctxNote != "" || cloud3DWarn) {
+					bar := ui.Column(c.Key("settings-identity")).WidthPercent(100).Shrink(0).Gap(8)
 					if cloud3DWarn && winH < 600 {
 						// Both model notices must fit above the multi-view controls.
 						bar.Gap(4)
@@ -272,12 +331,14 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 						}
 					})
 				}
-				// Elevated neutral cards for each active group — never allocate a blank column.
 				if columns > 0 {
-					ui.Grid(c.Key("settings-columns")).Columns(columns).WidthPercent(100).Gap(colGap).AlignItems(ui.Stretch).Children(func() {
-						if hasContentCol {
-							aiSettingsCard(c, o.Theme, "settings-content", func() {
+					ui.Row(c.Key("settings-columns")).WidthPercent(100).Grow(1).MinHeight(0).Gap(colGap).AlignItems(ui.Stretch).Children(func() {
+						if hasContentCol && s.settingsView == aiCommonView {
+							aiSettingsColumn(c, "settings-content").Grow(1).Basis(0).Children(func() {
 								b.aiSettingsContent(c, o, e, n)
+								if compactCompare {
+									b.aiCompareBar(c, o, e, n, ui.Row(c.Key("settings-compare")).WidthPercent(100).Height(26).Shrink(0), disabled)
+								}
 								if compactImage {
 									b.aiPlacementField(c, o, id, n)
 								}
@@ -285,7 +346,8 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 								if n.Connection == "local-moss" && winH < 800 {
 									b.aiVoiceLibrary(c, o, id, n, disabled)
 								}
-								if !separate && len(inputs) > 0 && len(inputs) <= 3 {
+								onlyPrompt := len(inputs) == 1 && inputs[0].Slot == "prompt" && aiHasInstructionEditor(n)
+								if !separate && !onlyPrompt && n.Role != whiteboard.AICompare && len(inputs) > 0 && len(inputs) <= 3 {
 									b.aiSettingsInputs(c, o, id, n, inputs, disabled)
 								}
 								if simple {
@@ -294,16 +356,24 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 								}
 							})
 						}
-						if hasParamsCol {
-							aiSettingsCard(c, o.Theme, "settings-parameters", func() {
+						if !separate && resultColumn {
+							aiSettingsColumn(c, "settings-result").Grow(1).Basis(0).Children(func() {
+								b.aiOutputActions(c, o, id, n)
+							})
+						}
+						if hasParamsCol && s.settingsView == aiCommonView || s.settingsView == aiOptionsView {
+							aiSettingsColumn(c, "settings-parameters").Width(fieldW).Shrink(0).Children(func() {
 								b.aiMainParamsFields(c, o, id, n)
+								if n.Role == whiteboard.AICompare && !separate {
+									b.aiSettingsInputs(c, o, id, n, inputs, disabled)
+								}
 								if !compactImage {
 									b.aiPlacementField(c, o, id, n)
 								}
 							})
 						}
-						if hasDetailsCol {
-							aiSettingsCard(c, o.Theme, "settings-details", func() {
+						if hasDetailsCol || s.settingsView == aiDetailsView {
+							aiSettingsColumn(c, "settings-details").Width(fieldW).Shrink(0).Children(func() {
 								if n.Role == whiteboard.AISculta3D {
 									b.aiScultaFields(c, o, id, n, disabled, false, true)
 								} else if n.Role == whiteboard.AI3D {
@@ -318,25 +388,21 @@ func (b *Board) aiSettingsPopup(c *ui.Context, o BoardOptions, e *whiteboard.Ele
 							})
 						}
 						if !separate && hasInputsCol {
-							aiSettingsCard(c, o.Theme, "settings-inputs", func() {
+							aiSettingsColumn(c, "settings-inputs").Width(fieldW).Shrink(0).Children(func() {
 								b.aiSettingsInputs(c, o, id, n, inputs, disabled)
 							})
 						}
-						if !separate && resultColumn {
-							aiSettingsCard(c, o.Theme, "settings-result", func() {
-								b.aiOutputActions(c, o, id, n)
-							})
-						}
+
 					})
 				}
 				if !separate && !resultColumn && (n.Output() != nil || n.Role == whiteboard.AIImageInput) {
-					aiSettingsCard(c, o.Theme, "settings-result-inline", func() {
+					aiSettingsColumn(c, "settings-result-inline").WidthPercent(100).Children(func() {
 						b.aiOutputActions(c, o, id, n)
 					})
 				}
 			})
 			if s.settingsView == aiCommonView && aiRunnableRole(n.Role) && winH >= 600 {
-				ui.Row(c.Key("settings-footer")).WidthPercent(100).Padding(0, pad, pad, pad).AlignItems(ui.Center).Children(func() {
+				ui.Row(c.Key("settings-footer")).WidthPercent(100).Shrink(0).Padding(0, pad, pad, pad).AlignItems(ui.Center).Children(func() {
 					b.aiRunControls(c, o, id)
 				})
 			}
@@ -348,11 +414,12 @@ func aiSettingsPager(c *ui.Context, theme *ui.Theme, page *int, pages int) {
 	if pages <= 1 {
 		return
 	}
-	if aiGhostAction(c, theme, "page-previous", "上一页", nil, *page == 0).Clicked() {
+	st := boardChromeFor(theme)
+	if boardFlatIconButton(c, "page-previous", iconChevronLeft, 14, i18n.T("上一页"), false, *page == 0, st, 0).Clicked() {
 		*page--
 	}
-	ui.Text(c, fmt.Sprintf("%d / %d", *page+1, pages)).FontSize(12).FontFeatures("tnum").TextColor(boardChromeFor(theme).muted)
-	if aiGhostAction(c, theme, "page-next", "下一页", nil, *page == pages-1).Clicked() {
+	ui.Text(c, fmt.Sprintf("%d / %d", *page+1, pages)).FontSize(12).FontFeatures("tnum").TextColor(st.muted)
+	if boardFlatIconButton(c, "page-next", iconChevronRight, 14, i18n.T("下一页"), false, *page == pages-1, st, 0).Clicked() {
 		*page++
 	}
 }

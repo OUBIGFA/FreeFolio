@@ -41,7 +41,7 @@ func textCard(s *Scene, text string) *Element {
 func TestAINodeRoundTripKeepsOtherCustomData(t *testing.T) {
 	e := NewAINode(AIImage, 10, 20)
 	n := AINodeOf(e)
-	if n == nil || n.Role != AIImage || e.W != 420 || e.H != 368 {
+	if n == nil || n.Role != AIImage || e.W != 512 || e.H != 656 {
 		t.Fatalf("new image node %gx%g: %+v", e.W, e.H, n)
 	}
 	// Existing boards must keep their original card dimensions on save.

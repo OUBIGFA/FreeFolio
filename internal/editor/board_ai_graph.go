@@ -35,9 +35,9 @@ const (
 	aiFooter       = 24
 	aiPad          = 12
 	aiPort         = 5
+	aiNodeGap      = 120
 	aiCardRadius   = 14
-	aiPromptHeight = 68
-	aiConcatHeight = 60
+	aiPromptHeight = 136
 	// A dragged text field stays between these heights, and a card
 	// resized by its text grip at least aiCardMinWidth wide.
 	aiTextMinHeight = 30
@@ -68,6 +68,9 @@ type aiCardLayout struct {
 	headerRun        ui.Rect
 	widgets, preview ui.Rect
 	history          ui.Rect
+	comparing        bool
+	promptWidth      float32
+	compactImage     bool
 }
 
 func aiRunnableRole(role whiteboard.AIRole) bool {
@@ -78,47 +81,11 @@ func aiRunnableRole(role whiteboard.AIRole) bool {
 	return false
 }
 
-// aiWidgetHeightFor is the height of a role's in-node controls.
-func aiWidgetHeightFor(role whiteboard.AIRole, linkedPrompt bool) float32 {
-	switch role {
-	case whiteboard.AIModel:
-		return 26
-	case whiteboard.AILoRA:
-		return 26 + 8 + 26
-	case whiteboard.AINote:
-		return 28
-	case whiteboard.AICutout:
-		return 62
-	case whiteboard.AIUpscale, whiteboard.AIRetopo:
-		return 26
-	case whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
-		return 26
-	case whiteboard.AICompare:
-		return 26
-	case whiteboard.AIConcat:
-		return aiConcatHeight
-	case whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
-		return 0
-	}
-	// Prompt/instruction field (collapsed when linked), model row, and settings row.
-	promptH := float32(aiPromptHeight)
-	if linkedPrompt {
-		promptH = 30
-	}
-	// The rows sit 6 apart, matching the inline control dock spacing.
-	return promptH + 6 + 26 + 6 + 26
-}
-
 // aiPromptHeightFor is the height of a card's text field: the one the
-// user dragged its grip to, else the role's default.
+// user dragged its grip to, else the default for a new card.
 func aiPromptHeightFor(n *whiteboard.AINode) float32 {
-	switch {
-	case n.Params.TextHeight > 0:
+	if n.Params.TextHeight > 0 {
 		return float32(min(max(n.Params.TextHeight, aiTextMinHeight), aiTextMaxHeight))
-	case n.Role == whiteboard.AIConcat:
-		return aiConcatHeight
-	case aiImageBatchCount(n) > 1:
-		return 44
 	}
 	return aiPromptHeight
 }
@@ -160,8 +127,14 @@ func aiNodeWidgetHeight(n *whiteboard.AINode, linkedPrompt bool) float32 {
 	switch n.Role {
 	case whiteboard.AIConcat:
 		return aiPromptHeightFor(n)
-	case whiteboard.AIModel, whiteboard.AILoRA, whiteboard.AINote, whiteboard.AICutout, whiteboard.AIUpscale, whiteboard.AIRetopo, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AICompare, whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
-		return aiWidgetHeightFor(n.Role, linkedPrompt)
+	case whiteboard.AIModel, whiteboard.AIUpscale, whiteboard.AIRetopo, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite, whiteboard.AICompare:
+		return 26
+	case whiteboard.AILoRA:
+		return 26 + 6 + 26
+	case whiteboard.AINote:
+		return 28
+	case whiteboard.AIPrompt, whiteboard.AIImageInput, whiteboard.AI3DInput:
+		return 0
 	}
 	var h float32
 	addRow := func(rowH float32) {
@@ -262,6 +235,9 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 	innerW := max(0, w-2*aiPad)
 	if aiRunnableRole(n.Role) && w >= 180 {
 		runW := float32(72)
+		if w < 248 && !n.Checkpoint.HasProgress() {
+			runW = 56
+		}
 		if n.Stale && len(n.Outputs) > 0 {
 			runW = 92
 		}
@@ -272,6 +248,9 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 	wh := aiNodeWidgetHeight(effective, linkedPrompt)
 	bodyTop := float32(aiHeader + 2)
 	bodyBottom := max(bodyTop, h-aiFooter-6)
+	if n.Role == whiteboard.AICompare || n.Role == whiteboard.AIPrompt {
+		bodyBottom = max(bodyTop, h-aiPad)
+	}
 	availTotal := max(0, bodyBottom-bodyTop)
 
 	if n.Role == whiteboard.AIPrompt {
@@ -286,32 +265,93 @@ func (b *Board) aiLayout(e *whiteboard.Element, n *whiteboard.AINode) aiCardLayo
 		return l
 	}
 
-	if aiMediaFirstRole(n.Role) {
+	// Only reserve space for rows that are on screen. History can be a
+	// single row or an expanded comparison with its own selectors.
+	var historyH float32
+	if n.ImageHistory() && len(n.Outputs) >= 2 {
+		historyH = 26
+		if hh := b.aiHistory(e, n); hh.compare {
+			// While comparing, lend the instruction area to the images.
+			// Exiting restores the exact text height, including custom sizes.
+			l.comparing = true
+			promptH := aiPromptHeightFor(effective)
+			if linkedPrompt || !effective.AcceptsPrompt() {
+				promptH = 30
+			}
+			wh = max(0, wh-promptH-6)
+			historyH = 72
+			if hh.mode != "two" && hh.mode != "four" {
+				historyH = 104
+			}
+			if h < 480 {
+				// On short cards keep just the comparison mode and its A/B
+				// selectors. Exit returns to the history and generation rows.
+				historyH -= 46
+				wh = 0
+			}
+		}
+		availTotal = max(0, availTotal-historyH-6)
+	}
+	if wh > 0 && n.Role == whiteboard.AIImage && innerW < 304 {
+		// On very short, narrow cards keep the model next to the prompt.
+		// The two rows of image options are available in All settings.
+		l.compactImage = h < 430 && !l.comparing
+		if l.compactImage {
+			wh -= 32
+		} else {
+			wh += 32 // Two rows of image options.
+		}
+	}
+
+	// Compact and legacy cards share the space left by fixed controls.
+	// The media gets priority unless the user set a specific text height.
+	media := aiMediaFirstRole(n.Role)
+	if !l.comparing && !linkedPrompt && aiHasInlineEditor(effective) {
+		fixed := wh - aiPromptHeightFor(effective)
+		room := max(0, availTotal-fixed-10)
+		// In a low, wide card two stacked strips leave neither a useful
+		// image nor a readable paragraph. Put them side by side instead.
+		if media && innerW >= 304 && room < 246 && effective.Params.TextHeight == 0 {
+			left := (innerW - 10) / 2
+			l.preview = ui.Rect{X: aiPad, Y: bodyTop, W: left, H: availTotal}
+			l.widgets = ui.Rect{X: aiPad + left + 10, Y: bodyTop, W: left, H: availTotal}
+			if innerW < 464 {
+				// Only the editor goes beside the image. Let the model
+				// and its options use the entire width below both.
+				l.widgets.X, l.widgets.W = aiPad, innerW
+				l.promptWidth = left
+				l.preview.H -= fixed
+			}
+			if historyH > 0 {
+				l.history = ui.Rect{X: aiPad, Y: bodyTop + availTotal + 6, W: innerW, H: historyH}
+			}
+			return l
+		}
+		textRoom := room - min(aiPreviewMin(n.Role), room/2)
+		if media && effective.Params.TextHeight == 0 {
+			textRoom = min(textRoom, max(80, room*.30))
+			if l.compactImage {
+				textRoom = min(textRoom, max(56, room-100))
+			}
+		}
+		wh = min(wh, fixed+max(aiTextMinHeight, textRoom))
+	}
+
+	if media {
 		gap := float32(10)
 		if wh == 0 {
 			gap = 0
 		}
-		previewAvail := max(0, availTotal-wh-gap)
-		if n.ImageHistory() && len(n.Outputs) >= 2 {
-			histH := float32(26)
-			if hh := b.aiHistory(e, n); hh.compare {
-				histH = 72
-				if hh.mode != "two" && hh.mode != "four" {
-					histH = 104
-				}
-			}
-			hGap := float32(6)
-			prevH := max(0, previewAvail-histH-hGap)
-			l.preview = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: prevH}
-			l.history = ui.Rect{X: aiPad, Y: bodyTop + prevH + hGap, W: innerW, H: histH}
-		} else {
-			l.preview = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: previewAvail}
+		prevH := max(0, availTotal-wh-gap)
+		l.preview = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: prevH}
+		widgetTop := bodyTop + prevH + gap
+		if historyH > 0 {
+			l.history = ui.Rect{X: aiPad, Y: bodyTop + prevH + 6, W: innerW, H: historyH}
+			widgetTop += historyH + 6
 		}
-		widgetTop := bodyTop + previewAvail + gap
 		l.widgets = ui.Rect{X: aiPad, Y: widgetTop, W: innerW, H: wh}
 		return l
 	}
-
 	// Text / prompt-refine / concat / note: controls on top, result below.
 	l.widgets = ui.Rect{X: aiPad, Y: bodyTop, W: innerW, H: wh}
 	outGap := float32(10)
@@ -405,6 +445,15 @@ func (b *Board) aiLinks() []aiLink {
 	}
 	s.linkScene, s.linkSignature, s.links = b.Scene, signature, out
 	return s.links
+}
+
+// The canvas adds a tolerance around cards. In a tight gap it can swallow
+// an exposed link, so only the actual card gets priority over that link.
+func (b *Board) visibleAILinkAt(p whiteboard.Point, hit *whiteboard.Element) *aiLink {
+	if hit != nil && b.aiNode(hit) != nil && b.elementBounds(hit).Contains(p) {
+		return nil
+	}
+	return b.aiLinkHit(p)
 }
 
 // aiLinkHit is the link under a board point, by the curve's distance.
@@ -681,6 +730,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 	if o.AI == nil || b.ReadOnly || b.Tool != ToolSelect || b.spaceDown || b.mode != "" || b.editing != nil {
 		return
 	}
+	hovered := b.aiLinkHit(b.hover)
 	for _, l := range b.aiLinks() {
 		mid := aiSplineAt(l.curve, .5)
 		x, y, _, _ := b.canvasRect(mid[0], mid[1], 0, 0)
@@ -689,7 +739,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 		}
 		node := b.Scene.ElementByID(l.node)
 		selected := b.ai.link != nil && *b.ai.link == l.aiLinkRef
-		hoveredLink := b.mode == "" && b.aiLinkHit(b.hover) != nil && b.aiLinkHit(b.hover).aiLinkRef == l.aiLinkRef
+		hoveredLink := hovered != nil && hovered.aiLinkRef == l.aiLinkRef
 		st := boardChromeFor(o.Theme)
 		color := aiTypeColor(l.typ, o.Theme.Dark)
 		button := ui.ButtonBase(c.Key("board-ai-link:"+l.node+":"+l.slot)).
@@ -699,7 +749,7 @@ func (b *Board) aiLinkControls(c *ui.Context, o BoardOptions) {
 		if node == nil || node.Locked {
 			button.Cursor(ui.CursorNotAllowed)
 		}
-		if selected && button.PressedOutside() && b.ai.link != nil && *b.ai.link == l.aiLinkRef {
+		if selected && button.PressedOutside() && !hoveredLink {
 			b.ai.link = nil
 			selected = false
 		}
@@ -770,7 +820,7 @@ func (b *Board) aiSlotHit(p whiteboard.Point) (id, slot string, output bool) {
 		l := b.aiLayout(e, n)
 		if l.out != "" {
 			op := aiOutputPoint(e, l)
-			if whiteboard.Distance(p, op) <= r || (p[0] >= op[0]-6 && p[0] <= op[0]+r+40 && math.Abs(p[1]-op[1]) <= aiSlotRow/2) {
+			if whiteboard.Distance(p, op) <= r || (p[0] >= op[0]-6 && p[0] <= op[0]+r+40 && math.Abs(p[1]-op[1]) <= aiSlotRow/2 && b.aiLinkHit(p) == nil) {
 				return e.ID, "", true
 			}
 		}
@@ -779,7 +829,7 @@ func (b *Board) aiSlotHit(p whiteboard.Point) (id, slot string, output bool) {
 				continue
 			}
 			ip := aiInputPoint(e, l, k)
-			if whiteboard.Distance(p, ip) <= r || (p[0] >= ip[0]-r-52 && p[0] <= ip[0]+6 && math.Abs(p[1]-ip[1]) <= aiSlotRow/2) {
+			if whiteboard.Distance(p, ip) <= r || (p[0] >= ip[0]-r-52 && p[0] <= ip[0]+6 && math.Abs(p[1]-ip[1]) <= aiSlotRow/2 && b.aiLinkHit(p) == nil) {
 				return e.ID, sl.Name, false
 			}
 		}

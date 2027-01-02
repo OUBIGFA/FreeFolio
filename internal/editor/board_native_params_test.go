@@ -62,8 +62,10 @@ func TestAdvancedParameterPagesFitSmallWindows(t *testing.T) {
 		} {
 			t.Run(fmt.Sprintf("%s/%d", model.model, size[0]), func(t *testing.T) {
 				b := NewBoard(nil)
+				defer b.Close()
 				o := (&fakeAI{}).options(t)
 				tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, size[0], size[1])
+				defer tt.Close()
 				tt.Frame()
 				b.Zoom = .4
 				id := b.AddAINode(model.role, b.viewCenter(), o)
@@ -90,6 +92,11 @@ func TestAdvancedParameterPagesFitSmallWindows(t *testing.T) {
 						t.Fatalf("page %d exceeds window: %v", page, r)
 					}
 					next, ok := tt.AccessByRole(ui.RoleButton, "下一页")
+					if size[1] == 420 && model.model == "z-image-gguf-q8" {
+						if _, found := tt.Access("降噪强度"); !found || ok {
+							t.Fatal("the compact parameter rows should fit on one page")
+						}
+					}
 					if !ok || next.Disabled {
 						break
 					}

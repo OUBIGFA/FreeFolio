@@ -458,13 +458,11 @@ func (b *Board) pointerDown(ev ui.InputEvent, o BoardOptions) bool {
 			b.mode = "ai-link"
 			return true
 		}
-		if hit == nil || b.aiNode(hit) == nil {
-			if l := b.aiLinkHit(p); l != nil {
-				ref := l.aiLinkRef
-				b.ai.link = &ref
-				b.Selected = map[string]bool{}
-				return true
-			}
+		if l := b.visibleAILinkAt(p, hit); l != nil {
+			ref := l.aiLinkRef
+			b.ai.link = &ref
+			b.Selected = map[string]bool{}
+			return true
 		}
 		b.ai.link = nil
 	}

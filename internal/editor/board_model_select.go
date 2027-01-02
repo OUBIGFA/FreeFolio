@@ -163,7 +163,7 @@ func (b *Board) aiModelSelectScaled(c *ui.Context, o BoardOptions, id string, n 
 		}
 		borderCol = st.border
 	}
-	if trig.Focused() {
+	if trig.FocusVisible() || !inlineCard && trig.Focused() {
 		borderCol = st.activeInk
 	}
 	trig.Border(1, borderCol).Children(func() {

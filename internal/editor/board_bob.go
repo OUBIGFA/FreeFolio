@@ -1,7 +1,6 @@
 package editor
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
@@ -13,22 +12,8 @@ import (
 func (b *Board) aiScultaContent(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, disabled bool) {
 	_, height := c.Size()
 	short := height < 600
-	s := b.aiState()
 	aiCardHeader(c, o.Theme, "建模要求", nil)
-	linked := b.aiPromptSource(n)
-	value, placeholder := &b.ai.buf.instruction, i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求")
-	if linked != "" {
-		value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
-	}
-	instrH := aiSettingsTextHeight(c, 120)
-	area := b.aiPanelTextArea(c, "sculta-prompt", value, instrH, o.Theme).Radius(8).FontSize(12.5).Placeholder(placeholder).Disabled(disabled || linked != "").Label(i18n.T("建模说明"))
-	if s.focusInstruction && linked == "" && !disabled {
-		area.Focus()
-		s.focusInstruction = false
-	}
-	if area.Changed() {
-		b.setAINodeText(o, id, b.ai.buf.instruction)
-	}
+	b.aiInstructionField(c, o, id, n, "sculta-prompt", i18n.T("建模说明"), i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求"), min(480, height*.44), disabled)
 	if !short {
 		aiHintStrip(c, o.Theme, i18n.T("在隔离工作目录中运行官方 Sculta 建模"))
 	}
@@ -81,26 +66,13 @@ func (b *Board) aiModelScriptContent(c *ui.Context, o BoardOptions, id string, n
 			})
 		}
 	}
-	linked := b.aiPromptSource(n)
-	value, placeholder := &b.ai.buf.instruction, i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求")
-	if linked != "" {
-		value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
-	}
-	instrH := aiSettingsTextHeight(c, 84)
-	area := b.aiPanelTextArea(c, "bob-prompt", value, instrH, o.Theme).Radius(8).FontSize(12.5).Placeholder(placeholder).Disabled(disabled || linked != "").Label(i18n.T("建模说明"))
-	if s.focusInstruction && linked == "" && !disabled {
-		area.Focus()
-		s.focusInstruction = false
-	}
-	if area.Changed() {
-		b.setAINodeText(o, id, b.ai.buf.instruction)
-	}
-	scriptH := aiSettingsTextHeight(c, 118)
+	b.aiInstructionField(c, o, id, n, "bob-prompt", i18n.T("建模说明"), i18n.T("描述目标 3D 造型、尺寸、材质、灯光，或输入修改要求"), aiSettingsTextHeight(c, 180), disabled)
+	scriptH := aiSettingsTextHeight(c, 360)
 	placeholder, label := i18n.T("Bob .pipe 脚本：AI 运行后自动写入，也可直接手改并重跑"), i18n.T("Bob 脚本")
 	if three {
 		placeholder, label = i18n.T("输入 JavaScript，或让 AI 根据建模说明生成脚本"), i18n.T("Three.js 脚本")
 	}
-	scriptArea := b.aiPanelTextArea(c, "model-script", &b.ai.buf.modelScript, scriptH, o.Theme).Radius(8).FontSize(12).Placeholder(placeholder).Disabled(disabled).Label(label)
+	scriptArea := b.aiPanelTextArea(c, "model-script", &b.ai.buf.modelScript, scriptH, o.Theme).FontSize(14).Placeholder(placeholder).Disabled(disabled).Label(label)
 	if scriptArea.Changed() {
 		b.editAINode(o, id, func(node *whiteboard.AINode) { node.SetModelScript(b.ai.buf.modelScript) })
 	}

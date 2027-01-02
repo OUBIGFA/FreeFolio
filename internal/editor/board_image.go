@@ -235,9 +235,6 @@ func (b *Board) AddAnnotatedReference(sourceID, rel string, width, height int, g
 	var inputID, generatorID string
 	b.edit(o, func() {
 		at := b.viewCenter()
-		if generate {
-			at[0] -= 230
-		}
 		input := b.newAINode(whiteboard.AIImageInput, at, o)
 		inputID = input.ID
 		fileID := digest([]byte(rel))
@@ -249,7 +246,9 @@ func (b *Board) AddAnnotatedReference(sourceID, rel string, width, height int, g
 		n.Title = i18n.T("标注参考图")
 		_ = whiteboard.SetAINode(input, n)
 		if generate {
-			gen := b.newAINode(whiteboard.AIImage, whiteboard.Point{input.X + input.W + 100 + 180, input.Y + 220}, o)
+			gen := b.newAINode(whiteboard.AIImage, at, o)
+			input.X = at[0] - (input.W+aiNodeGap+gen.W)/2
+			gen.X = input.X + input.W + aiNodeGap
 			generatorID = gen.ID
 			gn := whiteboard.AINodeOf(gen)
 			// An annotation must feed an image-capable model, even when the
@@ -334,65 +333,55 @@ func (b *Board) OpenAIImage(id string, edit bool, o BoardOptions) {
 	}
 }
 
-func (b *Board) aiImageButtons(c *ui.Context, o BoardOptions, id string, flat bool) {
-	if o.AI == nil {
-		return
-	}
+func (b *Board) aiImageInputButtons(c *ui.Context, o BoardOptions, id string) {
 	e := b.Scene.ElementByID(id)
+	disabled := b.ReadOnly || e.Locked || b.AIRunning()
 	st := boardChromeFor(o.Theme)
-	if b.canConvertNodeToImage(e, o) {
-		var button ui.Element
-		if flat {
-			button = boardFlatButton(c, "node-to-image", i18n.T("转为图片"), false, st).Height(26)
-		} else {
-			button = chrome.Button(c.Key("node-to-image"), i18n.T("转为图片")).Height(28)
+	ui.Row(c.Key("input-image-actions")).WidthPercent(100).Gap(8).Wrap().Children(func() {
+		if o.AI.OpenImage != nil {
+			if boardFlatButton(c, "view-node-image", i18n.T("查看图片"), false, st).Clicked() {
+				b.OpenAIImage(id, false, o)
+			}
+			if boardFlatButton(c, "annotate-node-image", i18n.T("标注图片"), false, st).Disabled(disabled).Clicked() {
+				b.OpenAIImage(id, true, o)
+			}
 		}
-		if button.Clicked() {
+		if o.AI.ReplaceImage != nil && boardFlatButton(c, "replace-node-image", i18n.T("更换图片"), false, st).Disabled(disabled).Clicked() {
+			o.AI.ReplaceImage(id)
+		}
+		if b.canConvertNodeToImage(e, o) && boardFlatButton(c, "node-to-image", i18n.T("转为图片"), false, st).Clicked() {
 			b.convertNodeToImage(id, o)
-			return
 		}
-	}
-	if rel := b.DisplayedAIImage(id); rel != "" && o.AI.SaveImage != nil {
-		var button ui.Element
-		if flat {
-			button = boardFlatButton(c, "save-image-as", i18n.T("另存为"), false, st).Height(26)
-		} else {
-			button = chrome.Button(c.Key("save-image-as"), i18n.T("另存为")).Height(28)
-		}
-		if button.Label(i18n.T("图片另存为")).Tooltip(i18n.T("另存当前历史图片")).Clicked() {
-			o.AI.SaveImage(rel)
-		}
-	}
-	if o.AI.OpenImage == nil {
+	})
+}
+
+func (b *Board) aiResultImageMenu(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, out *whiteboard.AIOutput) {
+	convert := b.canConvertNodeToImage(e, o)
+	save := o.AI.SaveImage != nil && out.Path != ""
+	open := o.AI.OpenFile != nil && out.Path != ""
+	batch := len(n.BatchImages()) > 1
+	if !convert && !save && !open && !batch && o.AI.OpenImage == nil {
 		return
 	}
-	annotateDisabled := b.ReadOnly || e == nil || e.Locked || b.AIRunning()
-	if n := b.aiNode(e); n != nil && n.Role == whiteboard.AIImageInput && o.AI.ReplaceImage != nil {
-		if flat {
-			if boardFlatButton(c, "replace-node-image", i18n.T("更换图片"), false, st).Height(26).Disabled(annotateDisabled).Clicked() {
-				o.AI.ReplaceImage(id)
-			}
-		} else {
-			if chrome.Button(c.Key("replace-node-image"), i18n.T("更换图片")).Height(28).Disabled(annotateDisabled).Clicked() {
-				o.AI.ReplaceImage(id)
-			}
+	disabled := b.ReadOnly || e.Locked
+	more := boardIconButton(c, "image-actions", "dots", i18n.T("更多图片操作"), false).Size(26, 26)
+	chrome.Menu(c, more, func(m *ui.Menu) {
+		if save && m.Item(i18n.T("图片另存为")).Chosen() {
+			o.AI.SaveImage(out.Path)
 		}
-	}
-	if flat {
-		if boardFlatButton(c, "view-node-image", i18n.T("查看图片"), false, st).Height(26).Clicked() {
-			b.OpenAIImage(id, false, o)
+		if o.AI.OpenImage != nil && m.Item(i18n.T("标注图片")).Disabled(disabled || b.AIRunning()).Chosen() {
+			b.OpenAIImage(e.ID, true, o)
 		}
-		if boardFlatButton(c, "annotate-node-image", i18n.T("标注图片"), false, st).Height(26).Disabled(annotateDisabled).Clicked() {
-			b.OpenAIImage(id, true, o)
+		if open && m.Item(i18n.T("打开文件")).Chosen() {
+			o.AI.OpenFile(out.Path)
 		}
-		return
-	}
-	if chrome.Button(c.Key("view-node-image"), i18n.T("查看图片")).Height(28).Clicked() {
-		b.OpenAIImage(id, false, o)
-	}
-	if chrome.Button(c.Key("annotate-node-image"), i18n.T("标注图片")).Height(28).Disabled(annotateDisabled).Clicked() {
-		b.OpenAIImage(id, true, o)
-	}
+		if batch && m.Item(i18n.T("全部铺开")).Disabled(disabled).Chosen() {
+			b.spreadAIBatch(e.ID, o)
+		}
+		if convert && m.Item(i18n.T("转为图片")).Chosen() {
+			b.convertNodeToImage(e.ID, o)
+		}
+	})
 }
 
 func (b *Board) DisplayedAIImage(id string) string {

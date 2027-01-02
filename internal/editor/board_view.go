@@ -161,7 +161,6 @@ func BoardView(c *ui.Context, b *Board, o BoardOptions) ui.Element {
 				b.annotationToolbar(c, o)
 			} else {
 				b.leftDock(c, o)
-				b.toolbar(c, o)
 			}
 			if !b.selectedAllAINodes() && !(b.ai.bar && o.AI != nil) {
 				if o.ImageAnnotation {
@@ -320,13 +319,28 @@ func (b *Board) leftDock(c *ui.Context, o BoardOptions) {
 	})
 }
 
-// toolbar is the bottom-centered floating drawing dock (FigJam / tldraw /
-// Figma Weave style).
-func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
+// Share the bottom row with zoom and undo. Balance the left controls with
+// space on the right only while the tools fit in the middle.
+func (b *Board) toolbar(c *ui.Context, o BoardOptions, width float32) {
 	st := boardChromeFor(o.Theme)
-	ui.Row(c.Key("board-toolbar-wrap")).Absolute().Bottom(12).Left(12).Right(12).Justify(ui.Center).PassThrough().Children(func() {
+	space := width - 24
+	reserved := float32(280)
+	if width < 640 {
+		reserved = 144
+	} else if width < 900 {
+		reserved = 208
+	}
+	if o.Done != nil {
+		reserved += 140
+	}
+	center := space >= 2*reserved+560
+	wrap := ui.Row(c.Key("board-toolbar-wrap")).Shrink(0).PassThrough()
+	if center {
+		wrap.Absolute().Left(0).Right(0).Bottom(0).Justify(ui.Center)
+	}
+	wrap.Children(func() {
 		boardDockSurface(ui.Row(c.Key("board-toolbar")).Height(boardToolSize+10).Padding(0, 6).Gap(3).AlignItems(ui.Center), st).Role(ui.RoleToolbar).Label(i18n.T("白板工具")).Children(func() {
-			capacity := b.toolCapacity(o)
+			capacity := b.toolCapacity(space - reserved)
 			last := capacity - 1
 			for index := capacity; index < len(boardTools); index++ {
 				if boardTools[index].tool == b.Tool {
@@ -429,61 +443,35 @@ func (b *Board) toolbar(c *ui.Context, o BoardOptions) {
 	})
 }
 
-// toolCapacity is how many tools fit in the bottom floating dock without
-// colliding with the left zoom bar or clipping the canvas edges.
-func (b *Board) toolCapacity(o BoardOptions) int {
-	w := b.lastRect.W
-	if w <= 0 {
-		return len(boardTools)
-	}
-	// Reserve symmetrical breathing room so the centered dock stays clear of
-	// the bottom-left zoom/undo dock on a single clean bottom baseline.
-	leftReserve := float32(280)
-	if w < 640 {
-		leftReserve = 128
-	} else if w < 900 {
-		leftReserve = 200
-	}
-	available := w - leftReserve - 88
-	if w >= 900 {
-		// Centered dock needs clearance on both sides equal to left dock width.
-		available = w - 2*leftReserve - 88
-	}
-	for index, def := range boardTools {
+// Include the dividers and both trailing buttons. When the current tool
+// replaces the last visible item, it may need its own group divider.
+func (b *Board) toolCapacity(available float32) int {
+	available -= 14 + 2*(boardToolSize+3) + 12
+	for i, def := range boardTools {
 		available -= boardToolSize + 3
 		switch def.tool {
 		case ToolRect, ToolArrow, ToolText, ToolImage:
-			if index > 0 {
-				available -= 11
-			}
+			available -= 12
 		}
-		if available < 0 {
-			return max(2, index)
+		if available < 12 {
+			return max(2, i)
 		}
 	}
 	return len(boardTools)
 }
+
 func (b *Board) boardBottomControls(c *ui.Context, o BoardOptions) {
 	width, height := b.lastRect.W, b.lastRect.H
 	if width <= 0 || height <= 0 {
 		width, height = c.Size()
 	}
-	// Keep the AI run status pill tucked quietly in the top-right corner so
-	// it never collides with bottom nodes or the centered drawing dock.
-	var topPillH float32
-	if o.AI != nil && !o.ImageAnnotation {
-		ui.Row(c.Key("board-top-right-status")).Absolute().Top(14).Left(64).Right(12).Justify(ui.End).PassThrough().Children(func() {
-			topPillH = b.aiRunStatusPill(c, o, max(240, width-76))
-		})
-	}
-	ui.Row(c.Key("board-bottom")).Absolute().Bottom(12).Left(12).Right(12).AlignItems(ui.End).PassThrough().Children(func() {
+	ui.Row(c.Key("board-bottom")).Absolute().Bottom(12).Left(12).Right(12).AlignItems(ui.End).Gap(12).Wrap().Justify(ui.SpaceBetween).PassThrough().Children(func() {
 		b.footer(c, o)
+		if !b.ReadOnly && !o.ImageAnnotation {
+			b.toolbar(c, o, width)
+		}
 	})
-	drawerBottom := float32(58)
-	if topPillH > 0 {
-		drawerBottom = max(drawerBottom, 58)
-	}
-	b.aiRunDrawer(c, o, width, height, drawerBottom)
+	b.aiRunDrawer(c, o, width, height, 58)
 }
 
 func (b *Board) footer(c *ui.Context, o BoardOptions) {

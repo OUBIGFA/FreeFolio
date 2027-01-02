@@ -37,7 +37,7 @@ func TestNodeErrorOpensFullSelectableCopyableText(t *testing.T) {
 	}
 }
 
-func TestAllSettingsPopupAnchorsToNode(t *testing.T) {
+func TestAllSettingsPopupCentersAwayFromTrigger(t *testing.T) {
 	b := NewBoard(nil)
 	o := (&fakeAI{}).options(t)
 	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1200, 900)
@@ -56,11 +56,9 @@ func TestAllSettingsPopupAnchorsToNode(t *testing.T) {
 	if !ok {
 		t.Fatal("settings popup missing")
 	}
-	// A wide form shifts left only far enough to keep its outer edge
-	// 12 DIP inside the window. The group lies inside a 1 DIP border.
-	wantX := min(anchor.Bounds.X+1, 1200-13-panel.Bounds.W)
-	if panel.Bounds.X < wantX-1 || panel.Bounds.X > wantX+1 {
-		t.Fatalf("settings detached from trigger: anchor=%v panel=%v", anchor.Bounds, panel.Bounds)
+	center := panel.Bounds.Center()
+	if center.X < 599 || center.X > 601 || center.Y < 449 || center.Y > 451 {
+		t.Fatalf("settings not centered: anchor=%v panel=%v", anchor.Bounds, panel.Bounds)
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()

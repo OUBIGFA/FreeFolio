@@ -209,13 +209,13 @@ func (b *Board) prepareImages(o BoardOptions) {
 	}
 	for _, e := range b.Scene.Elements {
 		if e.FileID != "" && b.mediaVisible(e) {
-			want(e.FileID, b.imageSide(e.W, e.H))
+			want(e.FileID, b.imageSide(e))
 		}
 		// A comparison shows its inputs at its own size.
 		if n := b.aiNode(e); n != nil && n.Role == whiteboard.AICompare && b.mediaVisible(e) {
 			for _, slot := range []string{"a", "b"} {
 				if from := b.Scene.AILinkSource(n, slot); from != nil && from.FileID != "" {
-					want(from.FileID, b.imageSide(e.W, e.H))
+					want(from.FileID, b.imageSide(e))
 				}
 			}
 		}
@@ -546,9 +546,9 @@ func (b *Board) paintSelection(p *ui.Painter, r ui.Rect, dark bool) {
 		for _, handle := range handles {
 			hx, hy := b.screenPoint(handle.point)
 			if singleAI != nil {
-				pal := aiNodePalette(singleAI.Kind(), dark)
-				p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, pal.cardBg, 2)
-				p.Stroke(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, pal.accent, 2, 1.5)
+				if b.mode == "resize" && b.handle == handle.index || whiteboard.Distance(b.hover, handle.point)*b.Zoom < 16 {
+					p.Fill(ui.Rect{X: hx - 3, Y: hy - 3, W: 6, H: 6}, aiNodePalette(singleAI.Kind(), dark).accent, 3)
+				}
 				continue
 			}
 			p.Fill(ui.Rect{X: hx - 3.5, Y: hy - 3.5, W: 7, H: 7}, boardColor("#ffffff", dark), 2)

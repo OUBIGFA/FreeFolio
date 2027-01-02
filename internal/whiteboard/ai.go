@@ -476,33 +476,27 @@ func AINodeSize(role AIRole) (float64, float64) {
 	case AILoRA:
 		return 320, 162
 	case AIPrompt:
-		return 290, 180
-	case AIImageInput:
-		return 280, 280
-	case AICutout:
-		return 330, 336
-	case AIUpscale:
-		return 330, 300
-	case AICrop, AIResize, AIAdjust, AIComposite:
-		return 330, 304
+		return 480, 344
+	case AIImageInput, AI3DInput:
+		return 480, 480
 	case AICompare:
-		return 400, 340
-	case AIImage:
-		return 420, 368
-	case AIOutpaint, AIReframe, AIEnhance, AILayers, AISVG:
-		return 390, 368
+		return 720, 560
+	case AIUpscale, AICrop, AIResize, AIAdjust, AIComposite, AISVG:
+		return 480, 472
+	case AICutout, AIRetopo:
+		return 496, 544
+	case AIImage, AIOutpaint, AIReframe, AIEnhance, AILayers:
+		return 512, 656
 	case AI3D, AIBob3D, AIThree3D, AISculta3D:
-		return 380, 456
-	case AI3DInput:
-		return 340, 340
-	case AIRetopo:
-		return 350, 368
-	case AIVideo, AIAudio:
-		return 390, 428
+		return 528, 704
+	case AIVideo:
+		return 600, 640
+	case AIAudio:
+		return 496, 576
 	case AIText, AIPromptRefine:
-		return 370, 384
+		return 448, 476
 	case AIConcat:
-		return 300, 228
+		return 416, 320
 	}
 	return 290, 180
 }

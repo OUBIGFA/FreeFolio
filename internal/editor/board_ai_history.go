@@ -50,11 +50,13 @@ func aiImageBatchCount(n *whiteboard.AINode) int {
 // Keep the board viewport and the node's position stable, and never shrink a
 // node the user made larger. Each tile gets the area of a full single image.
 func growAIImageGallery(e *whiteboard.Element, n *whiteboard.AINode) {
-	if n.ImageHistory() && len(n.Outputs) >= 2 {
-		e.H = max(e.H, aiMinHeight(n))
-	}
 	count := aiImageBatchCount(n)
 	if count < 2 {
+		// A second single-image run needs a history row, not a gallery.
+		// The compact layout also fits that row on a short canvas.
+		if n.ImageHistory() && len(n.Outputs) >= 2 {
+			e.H = max(e.H, 300)
+		}
 		return
 	}
 	e.W = max(e.W, 720)
@@ -215,6 +217,19 @@ func aiHistoryLabels(n *whiteboard.AINode) ([]string, []string) {
 	return values, labels
 }
 
+// In narrow cells keep the image number legible. The menu still identifies
+// the full image or layer and the run it came from.
+func (b *Board) aiHistorySelect(c *ui.Context, o BoardOptions, key, label string, index int, values, labels []string, width float32) (int, bool) {
+	shown := labels[index]
+	textW, _ := c.MeasureText(0, ui.Span{Text: shown, Font: c.Theme().Font, Size: 12})
+	if textW+36 > width {
+		shown = "#" + strconv.Itoa(index+1)
+	}
+	v, changed := b.aiInlineMenu(c, o, key, label, values[index], shown, values, labels, false)
+	next, _ := strconv.Atoi(v)
+	return next, changed
+}
+
 func (b *Board) aiHistoryImageControls(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, l aiCardLayout, x, y, z float32) {
 	if !n.ImageHistory() || len(n.Outputs) == 0 || l.preview.H <= 12 {
 		return
@@ -237,8 +252,7 @@ func (b *Board) aiHistoryImageControls(c *ui.Context, o BoardOptions, e *whitebo
 				ui.Box(c).Size(18, 18).Radius(8).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
 					ui.Text(c, string(rune('A'+i))).FontSize(11).FontWeight(600).TextColor(st.text)
 				})
-				if value, ok := b.aiInlineSelect(c, o, "image", i18n.T(field), strconv.Itoa(index), values, labels, false); ok {
-					selected, _ := strconv.Atoi(value)
+				if selected, ok := b.aiHistorySelect(c, o, "image", i18n.T(field), index, values, labels, r.W-96); ok {
 					*[]*int{&h.a, &h.b, &h.c, &h.d}[i] = selected
 				}
 			} else {
@@ -267,19 +281,20 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 	values, labels := aiHistoryLabels(n)
 	st := boardChromeFor(o.Theme)
 	ins := aiInspectorColors(o.Theme)
-	zoom := max(float32(b.Zoom), 0.01)
-	if b.Zoom <= 0 {
-		zoom = 1
-	}
 	navRow := func() {
-		if boardFlatIconButton(c, "previous", iconChevronLeft, 14, i18n.T("上张图片"), false, current == 0, st, zoom).Clicked() {
+		// The selected node already has fixed-size arrows in its toolbar.
+		inlineArrows := !b.Selected[e.ID] || len(b.Selected) != 1
+		if inlineArrows && boardFlatIconButton(c, "previous", iconChevronLeft, 14, i18n.T("上张图片"), false, current == 0, st, z).Clicked() {
 			b.aiSelectImage(o, e, n, current-1)
 		}
-		if v, ok := b.aiInlineSelect(c, o, "current", i18n.T("图片历史"), strconv.Itoa(current), values, labels, false); ok {
-			index, _ := strconv.Atoi(v)
+		width := l.history.W - 84
+		if inlineArrows {
+			width -= 64
+		}
+		if index, ok := b.aiHistorySelect(c, o, "current", i18n.T("图片历史"), current, values, labels, width); ok {
 			b.aiSelectImage(o, e, n, index)
 		}
-		if boardFlatIconButton(c, "next", iconChevronRight, 14, i18n.T("下张图片"), false, current == len(n.Outputs)-1, st, zoom).Clicked() {
+		if inlineArrows && boardFlatIconButton(c, "next", iconChevronRight, 14, i18n.T("下张图片"), false, current == len(n.Outputs)-1, st, z).Clicked() {
 			b.aiSelectImage(o, e, n, current+1)
 		}
 		text, label := i18n.T("对比"), i18n.T("对比图片")
@@ -320,14 +335,23 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 		ui.Row(c.Key("ai-history-"+e.ID)).Absolute().Left(x+l.history.X*z).Top(y+l.history.Y*z).Size(l.history.W, l.history.H).TransformOrigin(0, 0).Scale(z, z).Gap(6).AlignItems(ui.Center).Children(navRow)
 		return
 	}
-	ui.Column(c.Key("ai-history-"+e.ID)).Absolute().Left(x+l.history.X*z).Top(y+l.history.Y*z).Size(l.history.W, l.history.H).TransformOrigin(0, 0).Scale(z, z).
-		Padding(6, 8).Radius(8).Background(st.surfaceMuted).Border(1, st.divider).Gap(6).Children(func() {
-		ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center).Children(navRow)
-		ui.Row(c).Height(26).Gap(2).Padding(2).Radius(8).Background(st.surface).Border(1, st.divider).AlignItems(ui.Center).Children(func() {
+	history := ui.Column(c.Key("ai-history-"+e.ID)).Absolute().Left(x+l.history.X*z).Top(y+l.history.Y*z).Size(l.history.W, l.history.H).TransformOrigin(0, 0).Scale(z, z).Gap(6)
+	compact := l.widgets.H == 0
+	if !compact {
+		history.Padding(6, 8).Radius(8).Background(st.surfaceMuted)
+	}
+	history.Children(func() {
+		if !compact {
+			ui.Row(c).Height(26).Gap(6).AlignItems(ui.Center).Children(navRow)
+		}
+		ui.Row(c).Height(26).Gap(2).Padding(2).Radius(8).Background(st.surface).AlignItems(ui.Center).Children(func() {
 			for _, mode := range []struct{ value, label string }{{"slider", "滑杆"}, {"two", "两格"}, {"four", "四格"}} {
 				if boardFlatButton(c, mode.value, i18n.T(mode.label), h.mode == mode.value, st).Height(20).Grow(1).Radius(6).Label(i18n.T(mode.label)).Clicked() {
 					h.mode = mode.value
 				}
+			}
+			if compact && boardFlatIconButton(c, "exit", iconClose, 14, i18n.T("退出对比"), false, false, st, z).Size(22, 22).Clicked() {
+				h.compare = false
 			}
 		})
 		if h.mode == "two" || h.mode == "four" {
@@ -342,8 +366,8 @@ func (b *Board) aiHistoryControls(c *ui.Context, o BoardOptions, e *whiteboard.E
 				ui.Box(c).Size(18, 18).Radius(6).Background(st.surface).Border(1, st.border).Center().Shrink(0).Children(func() {
 					ui.Text(c, field.label).FontSize(11).FontWeight(600).TextColor(st.text)
 				})
-				if v, ok := b.aiInlineSelect(c, o, field.label, field.description, strconv.Itoa(*field.value), values, labels, false); ok {
-					*field.value, _ = strconv.Atoi(v)
+				if index, ok := b.aiHistorySelect(c, o, field.label, field.description, *field.value, values, labels, l.history.W/2-36); ok {
+					*field.value = index
 				}
 			}
 		})

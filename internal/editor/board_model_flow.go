@@ -12,23 +12,21 @@ func (b *Board) insertAIModelPreset(preset BoardAIPreset, label string, at white
 	}
 	m := preset.Model
 	b.edit(o, func() {
-		genAt := at
-		if m.BaseModel != "" {
-			genAt[0] += 400
-		}
-		gen := b.newAINode(preset.Role, genAt, o)
+		gen := b.newAINode(preset.Role, at, o)
 		n := whiteboard.AINodeOf(gen)
 		n.Title = label
 		n.Connection, n.Model = m.Connection, m.Model
 		n.Instruction = m.Instruction
 		n.Params.LoRAStrength = m.LoRAStrength
 		if m.BaseModel != "" {
-			base := b.newAINode(whiteboard.AIModel, whiteboard.Point{at[0] - 400, at[1]}, o)
+			base := b.newAINode(whiteboard.AIModel, at, o)
 			bn := whiteboard.AINodeOf(base)
 			bn.Connection, bn.Model = m.Connection, m.BaseModel
 			bn.Title = i18n.T("加载底模")
 			_ = whiteboard.SetAINode(base, bn)
 			lora := b.newAINode(whiteboard.AILoRA, at, o)
+			base.X = lora.X - aiNodeGap - base.W
+			gen.X = lora.X + lora.W + aiNodeGap
 			ln := whiteboard.AINodeOf(lora)
 			ln.Title = m.Name
 			ln.Connection, ln.Model = m.Connection, m.Model
@@ -47,7 +45,7 @@ func (b *Board) insertAIModelPreset(preset BoardAIPreset, label string, at white
 			n.Params.Quality = ""
 		}
 		gen.H = max(gen.H, aiMinHeight(n))
-		gen.Y = genAt[1] - gen.H/2
+		gen.Y = at[1] - gen.H/2
 		b.err = whiteboard.SetAINode(gen, n)
 		b.selectIDs([]string{gen.ID})
 	})

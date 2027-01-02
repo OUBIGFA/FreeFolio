@@ -55,7 +55,7 @@ func (b *Board) canvasCursor(mods ui.Modifiers, gesture bool) ui.Cursor {
 			if id, _, _ := b.aiSlotHit(b.hover); id != "" {
 				return ui.CursorCrosshair
 			}
-			if (hit == nil || b.aiNode(hit) == nil) && b.aiLinkHit(b.hover) != nil {
+			if b.visibleAILinkAt(b.hover, hit) != nil {
 				return ui.CursorPointer
 			}
 		}
@@ -145,6 +145,12 @@ func (b *Board) selectionHandles() (whiteboard.Box, []boardSelectionHandle) {
 		return bounds, nil
 	}
 	singleAI := len(ids) == 1 && b.aiNode(b.Scene.ElementByID(ids[0])) != nil
+	if singleAI {
+		e := b.Scene.ElementByID(ids[0])
+		if b.aiPromptExpanded(e, b.aiNode(e)) {
+			return bounds, nil
+		}
+	}
 	var handles []boardSelectionHandle
 	for i, point := range boardHandles(bounds) {
 		if singleAI && (i == 1 || i == 3 || i == 5 || i == 7 || i == 8) {

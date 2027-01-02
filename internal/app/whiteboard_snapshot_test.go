@@ -35,12 +35,14 @@ func TestWhiteboardImageInputSnapshot(t *testing.T) {
 			// Inserting a user picture already creates the image-input node.
 			source := b.SelectedIDs()[0]
 			o := a.boardOptionsWith(nil, a.doc)
-			target := b.AddAINode(whiteboard.AIImage, whiteboard.Point{750, 350}, o)
-			if err := b.Connect(o, source, target, "image.0"); err != nil {
+			if err := tt.Click("设为参考图"); err != nil {
 				t.Fatal(err)
 			}
+			if target := b.SelectedIDs(); len(target) != 1 || len(b.Scene.AIInputs(target[0])) != 1 {
+				t.Fatal("reference action did not connect the image to a generator")
+			}
 			b.Selected = map[string]bool{source: true}
-			b.Zoom, b.PanX, b.PanY = 1, 0, 0
+			b.RunAction("fit", o)
 			tt.SetDark(dark)
 			tt.Frame()
 			savePNG(t, filepath.Join(dir, name+".png"), tt)
@@ -97,17 +99,22 @@ func TestWhiteboardAISnapshot(t *testing.T) {
 				b.Scene.Elements = append(b.Scene.Elements, src, label)
 				_ = b.Scene.BindText(label.ID, src.ID, editor.BoardMeasure)
 			})
-			text := b.AddAINode(whiteboard.AIText, whiteboard.Point{500, 380}, o)
-			img := b.AddAINode(whiteboard.AIImage, whiteboard.Point{900, 400}, o)
-			_ = b.Connect(o, src.ID, text, "")
-			_ = b.Connect(o, text, img, "")
+			text := b.AddAINode(whiteboard.AIText, whiteboard.Point{640, 360}, o)
+			img := b.AddAINode(whiteboard.AIImage, whiteboard.Point{1280, 360}, o)
+			if err := b.Connect(o, src.ID, text, ""); err != nil {
+				t.Fatal(err)
+			}
+			if err := b.Connect(o, text, img, ""); err != nil {
+				t.Fatal(err)
+			}
+			b.RunAction("fit", o)
 			b.Edit(o, func() {
 				n := whiteboard.AINodeOf(b.Scene.ElementByID(text))
 				n.Instruction = "生成绘图提示词"
 				_ = whiteboard.SetAINode(b.Scene.ElementByID(text), n)
 			})
 			b.RunAI([]string{text}, false, false, o)
-			// The light shot shows the properties panel, the dark one the cards.
+			// Show selected and unselected cards at the same zoom.
 			b.Selected = map[string]bool{}
 			if !dark {
 				b.Selected[text] = true
@@ -138,16 +145,15 @@ func TestWhiteboardAIStudioPanelsSnapshot(t *testing.T) {
 			d := a.doc
 			b := d.board
 			o := a.boardOptionsWith(nil, d)
-			img := b.AddAINode(whiteboard.AIImage, whiteboard.Point{560, 380}, o)
+			img := b.AddAINode(whiteboard.AIImage, b.ViewCenter(), o)
 			b.Selected = map[string]bool{img: true}
 			tt.SetDark(dark)
 			a.boardChanged(d)
 			tt.Frame()
-			// Open both the left two-column AI node library and the right-docked inspector.
-			_ = tt.Click("AI 节点")
-			tt.Frame()
-			_ = tt.Click("全部设置")
-			tt.Frame()
+			// Open the centered settings directly from the selected card.
+			if err := tt.Click("全部设置"); err != nil {
+				t.Fatal(err)
+			}
 			tt.Frame()
 			savePNG(t, filepath.Join(dir, name+".png"), tt)
 		})

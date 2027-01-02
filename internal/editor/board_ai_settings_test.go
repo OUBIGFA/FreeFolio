@@ -7,10 +7,122 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/OUBIGFA/FreeFolio/internal/agent"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
+
+func TestAISettingsLinkedInstructionAndResult(t *testing.T) {
+	defer i18n.SetLanguage("zh-Hans")
+	for _, lang := range []string{"zh-Hans", "en"} {
+		t.Run(lang, func(t *testing.T) {
+			i18n.SetLanguage(lang)
+			b := NewBoard(nil)
+			defer b.Close()
+			o := (&fakeAI{}).options(t)
+			m := BoardAIModel{Connection: "studio", ConnectionName: "Studio", Model: "gpt-image-2.6-sunburst"}
+			m.Image = agent.ImageOptions(agent.Media, "", m.Model, agent.Capabilities{})
+			o.AI.Default = func(whiteboard.AIRole) BoardAIModel { return m }
+			o.AI.Models = func(whiteboard.AIRole) []BoardAIModel { return []BoardAIModel{m} }
+			o.AI.OpenFile = func(string) {}
+			o.AI.OpenImage = func(string, bool) {}
+			var saved string
+			o.AI.SaveImage = func(path string) { saved = path }
+			tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1440, 900)
+			defer tt.Close()
+			if lang == "en" {
+				tt.SetDark(true)
+				tt.SetScale(1.25)
+			}
+			tt.Frame()
+			instruction := "拍摄一家清晨刚开门的独立书店。窗外是刚下过雨的街道，灰蓝色的天空映在玻璃上。\n\n桌面上放着一本翻开的旧书和一杯咖啡。保留杯口的蒸汽、书页的折痕和手写铅笔批注。\n\n采用横向构图，让左侧自然光照亮纸张。画面右边留出放置标题的空间。"
+			result := "清晨，窗边的木桌上摆着一杯咖啡和一本打开的旧书。\n\n镜头略高于桌面，透过玻璃可以看到雨后的街景。光线从画面左侧进入，照亮带着铅笔批注的书页。背景中的书架轻微虚化。\n\n横幅构图，右侧留白，保留自然的反光和纸张纹理。"
+			if lang == "en" {
+				instruction = "Photograph a small bookshop just after opening. Rain has left a faint reflection in the window.\n\nKeep the handwritten notes on the page in focus. Leave some quiet space to the right of the cup for a title."
+				result = "Morning light falls across the pages of an old book next to a cup of coffee.\n\nUse a shallow depth of field. Keep the book in focus and the street beyond the glass slightly blurred. Leave the right side open."
+			}
+			source := b.AddAINode(whiteboard.AIPrompt, whiteboard.Point{390, 430}, o)
+			b.setAINodeText(o, source, instruction)
+			id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{1000, 430}, o)
+			b.updateAINode(o, id, func(n *whiteboard.AINode) {
+				n.Instruction = "Local draft"
+				n.Connect("prompt", source)
+				for i := range 4 {
+					n.Outputs = append(n.Outputs, whiteboard.AIOutput{Kind: "image", Path: fmt.Sprintf("image-%d.png", i), Prompt: result, Run: i + 1})
+				}
+				n.Current = 3
+			})
+			tt.Frame()
+			tt.Frame()
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(i18n.T(label)); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			click("全部设置")
+			snapshot := func(part string) {
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+					saveSnapshot(t, tt, filepath.Join(dir, "linked-"+lang+"-"+part+".png"))
+				}
+			}
+			snapshot("wide")
+			checkAISettingsBounds(t, tt, 1440, 900)
+			for _, text := range []string{instruction, result} {
+				found := false
+				for _, f := range tt.AccessAll() {
+					if f.Role == ui.RoleTextField && f.Value == text && f.ReadOnly && !f.Disabled {
+						found = true
+						if f.Bounds.W < 370 || f.Bounds.H < 240 {
+							t.Errorf("reading area is cramped: %v", f.Bounds)
+						}
+					}
+				}
+				if !found {
+					t.Error("linked text or result is not selectable")
+				}
+			}
+			tt.SetSize(640, 420)
+			tt.Frame()
+			snapshot("short")
+			checkAISettingsBounds(t, tt, 640, 420)
+			click("输入与结果")
+			snapshot("results")
+			checkAISettingsBounds(t, tt, 640, 420)
+			click("上一个结果")
+			click("更多图片操作")
+			snapshot("menu")
+			click("图片另存为")
+			if saved != "image-2.png" {
+				t.Fatalf("saved %q, expected the result selected in the panel", saved)
+			}
+			click("断开连接")
+			click("常用设置")
+			if n := b.aiNode(b.Scene.ElementByID(id)); n.Instruction != "Local draft" || n.LinkAt("prompt") != "" {
+				t.Fatal("disconnect failed to restore the local instruction")
+			}
+			click("附加参数")
+			snapshot("extra")
+			checkAISettingsBounds(t, tt, 640, 420)
+			extraField, ok := tt.AccessByRole(ui.RoleTextField, i18n.T("附加参数（JSON，可选）"))
+			if !ok {
+				t.Fatal("missing JSON editor")
+			}
+			tt.ClickAt(extraField.Bounds.Center().X, extraField.Bounds.Center().Y)
+			tt.Type(`{"style":"vivid"}`)
+			tt.Frame()
+			tt.Type("!")
+			tt.Frame()
+			snapshot("invalid")
+			if !tt.HasText(i18n.T("不是有效的 JSON 对象")) || b.aiNode(b.Scene.ElementByID(id)).Params.Extra["style"] != "vivid" {
+				t.Fatalf("invalid JSON must leave the last valid parameters in place: draft %q, error %q, saved %+v", b.ai.buf.extra, b.ai.extraErr, b.aiNode(b.Scene.ElementByID(id)).Params.Extra)
+			}
+			checkAISettingsBounds(t, tt, 640, 420)
+		})
+	}
+}
 
 func TestAllSettingsShowsMusicControlsWithoutScrolling(t *testing.T) {
 	for _, size := range [][2]int{{1200, 800}, {960, 640}, {640, 420}} {
@@ -265,7 +377,7 @@ func TestAISettingsLongInputListKeepsSourceNamesAndActions(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	checkAISettingsBounds(t, tt, 960, 640)
-	if tt.HasText(i18n.T("下一页")) || !tt.HasText(i18n.T("遮罩")) {
+	if _, paged := tt.AccessByRole(ui.RoleButton, i18n.T("下一页")); paged || !tt.HasText(i18n.T("遮罩")) {
 		t.Fatal("the full list should fit after resizing")
 	}
 }

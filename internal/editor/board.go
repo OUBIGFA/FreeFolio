@@ -472,6 +472,8 @@ func (b *Board) insertImageResource(data []byte, at whiteboard.Point, node bool,
 		e.Status = "saved"
 		if node {
 			b.makeImageNode(e)
+			b.fitNewCard(e)
+			e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
 		}
 		b.Scene.Files[id] = &whiteboard.FileData{ID: id, MIMEType: mime, DataURL: "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)}
 		if ref != "" {

@@ -1,11 +1,63 @@
 package editor
 
 import (
+	"bytes"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
+
+func TestAISettingsFirstFrame(t *testing.T) {
+	for _, role := range []whiteboard.AIRole{whiteboard.AIImage, whiteboard.AIPrompt} {
+		t.Run(string(role), func(t *testing.T) {
+			b := NewBoard(nil)
+			defer b.Close()
+			o := (&fakeAI{}).options(t)
+			tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1440, 900)
+			defer tt.Close()
+			tt.Frame()
+			b.AddAINode(role, b.viewCenter(), o)
+			tt.Frame()
+			for _, reduced := range []bool{false, true} {
+				tt.SetReduceMotion(reduced)
+				// Use the native driver so the wrapper cannot settle extra frames
+				// between the pointer release and the first visible layout.
+				if err := tt.Tester.Click("全部设置"); err != nil {
+					t.Fatal(err)
+				}
+				var first ui.Rect
+				var opening []byte
+				for frame := range 6 {
+					panel, ok := tt.AccessByRole(ui.RoleGroup, "节点属性")
+					if !ok {
+						t.Fatalf("settings missing on frame %d", frame)
+					}
+					r := panel.Bounds
+					if frame == 0 {
+						first = r
+						opening = tt.Image().Pix
+					} else if !bytes.Equal(opening, tt.Image().Pix) {
+						t.Errorf("frame %d: popup or background changed after opening", frame)
+					}
+					if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" && !reduced {
+						saveSnapshot(t, tt, filepath.Join(dir, fmt.Sprintf("opening-%s-%d.png", role, frame)))
+					}
+					if r != first || math.Abs(float64(r.Center().X-720)) > 1 || math.Abs(float64(r.Center().Y-450)) > 1 {
+						t.Errorf("frame %d: first %v, now %v, want a stable centered popup", frame, first, r)
+					}
+					tt.Tester.Frame()
+				}
+				tt.Key(0, ui.KeyEscape)
+				tt.Frame()
+			}
+		})
+	}
+}
 
 func dragTester(tt *ui.Tester, x0, y0, x1, y1 float32) {
 	tt.Press(x0, y0)
@@ -41,7 +93,7 @@ func TestAISettingsPopupDragPinAndOutsideDismiss(t *testing.T) {
 		t.Fatal("settings popup title missing")
 	}
 
-	// Drag freely away from its default right-docked position before pinning.
+	// Move the popup away from the center before pinning.
 	cx, cy := titleRect.X+24, titleRect.Y+titleRect.H/2
 	dragTester(tt, cx, cy, cx-80, cy+60)
 	tt.Frame()

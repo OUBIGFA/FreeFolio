@@ -22,7 +22,7 @@ func (b *Board) mediaVisible(e *whiteboard.Element) bool {
 	if e == nil || e.IsDeleted {
 		return false
 	}
-	if b.lastRect.W <= 0 || b.lastRect.H <= 0 {
+	if b.lastRect.W <= 0 || b.lastRect.H <= 0 || b.ai.panel && b.ai.edit == e.ID {
 		return true
 	}
 	view := whiteboard.Box{X: -b.PanX / b.Zoom, Y: -b.PanY / b.Zoom, W: float64(b.lastRect.W) / b.Zoom, H: float64(b.lastRect.H) / b.Zoom}
@@ -84,11 +84,9 @@ func (bb *boardBitmap) fits(side int) bool {
 	return side != 0 && bb.side >= side && bb.side <= 2*side
 }
 
-// imageSide is the longest side to decode a picture shown over a w by h box
-// of the scene at: its size on the screen, rounded up to a power of two so
-// that zooming redecodes only as it crosses one. 0 asks for the full
-// picture, as exports and boards not laid out yet do, which have no view.
-func (b *Board) imageSide(w, h float64) int {
+// Decode for the larger of the zoomed card and the unscaled settings
+// preview. Exports have no viewport and request the original pixels.
+func (b *Board) imageSide(e *whiteboard.Element) int {
 	if b.lastRect.W <= 0 || b.lastRect.H <= 0 {
 		return 0
 	}
@@ -96,7 +94,12 @@ func (b *Board) imageSide(w, h float64) int {
 	if scale <= 0 {
 		scale = 2 // before the first paint, the sharper of the usual screens
 	}
-	need := math.Max(math.Abs(w), math.Abs(h)) * b.Zoom * scale
+	need := math.Max(math.Abs(e.W), math.Abs(e.H)) * b.Zoom
+	if b.ai.panel && b.ai.edit == e.ID {
+		r := b.ai.settingsPreview.LayoutBounds()
+		need = max(need, float64(max(r.W, r.H)))
+	}
+	need *= scale
 	side := boardImageMinSide
 	for float64(side) < need {
 		if side >= 1<<14 {

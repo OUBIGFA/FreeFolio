@@ -116,7 +116,7 @@ func (b *Board) aiOpenClareFields(c *ui.Context, o BoardOptions, id string, node
 		choice("axis", "对称轴", values.Symmetry, []string{"", "x", "y", "z"}, []string{i18n.T("无"), "X", "Y", "Z"}, func(options *model3d.OpenClareOptions, value string) { options.Symmetry = value })
 		choice("uv", "UV 展开", values.UV, []string{"", "atlas", "grid"}, []string{i18n.T("无"), "Atlas", "Grid"}, func(options *model3d.OpenClareOptions, value string) { options.UV = value })
 		ui.Text(c, i18n.T("拓扑高级参数")).FontSize(12).TextColor(o.Theme.TextMuted)
-		area := b.aiPanelTextArea(c, "openclare-settings", &b.ai.buf.openClareSettings, aiSettingsTextHeight(c, 100), o.Theme).Radius(8).FontSize(12).Disabled(disabled).Label(i18n.T("拓扑高级参数")).Placeholder(i18n.T("每行一个参数，如 adaptivity = 0.5"))
+		area := b.aiPanelTextArea(c, "openclare-settings", &b.ai.buf.openClareSettings, aiSettingsTextHeight(c, 280), o.Theme).FontSize(14).Disabled(disabled).Label(i18n.T("拓扑高级参数")).Placeholder(i18n.T("每行一个参数，如 adaptivity = 0.5"))
 		if area.Changed() {
 			b.editAINode(o, id, func(current *whiteboard.AINode) { current.Params.OpenClare.Settings = b.ai.buf.openClareSettings })
 		}

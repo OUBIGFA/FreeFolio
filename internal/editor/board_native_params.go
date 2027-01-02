@@ -93,12 +93,20 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 	for key, value := range n.Params.Native {
 		effectiveValues[key] = value
 	}
-	_, winH := c.Size()
-	columns := max(1, min(3, int((width-52)/280)))
-	rows := max(1, int((winH-210)/80))
-	if openClare {
-		rows = max(1, int((winH-210)/96))
+	winW, winH := c.Size()
+	const columnGap, minColumnWidth, rowGap = 20, 280, 12
+	columns := max(1, min(3, int((width+columnGap)/(minColumnWidth+columnGap))))
+	reserved, rowHeight := float32(210), float32(80)
+	if winW < 640 {
+		reserved += aiFieldHeight + 8 // Page selector below the heading.
 	}
+	if winH < 600 {
+		// Compact fields put the caption beside the control, without a slider.
+		rowHeight = aiFieldHeight + rowGap
+	} else if openClare {
+		rowHeight = 96
+	}
+	rows := max(1, int((winH-reserved)/rowHeight))
 	perPage := columns * rows
 	pages := max(1, (len(controls)+perPage-1)/perPage)
 	s := b.aiState()
@@ -118,7 +126,7 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 			node.Params.Native[key] = value
 		})
 	}
-	aiSettingsCard(c, o.Theme, "native-card", func() {
+	aiSettingsColumn(c, "native-card").WidthPercent(100).Children(func() {
 		aiCardHeader(c, o.Theme, "模型参数", func() {
 			ui.Row(c.Key("native-navigation")).Gap(8).AlignItems(ui.Center).Children(func() {
 				aiSettingsPager(c, o.Theme, &s.parameterPage, pages)
@@ -134,15 +142,16 @@ func (b *Board) aiNativeParameterFields(c *ui.Context, o BoardOptions, id string
 		})
 		begin := s.parameterPage * perPage
 		end := min(begin+perPage, len(controls))
-		ui.Row(c.Key("native-columns")).WidthPercent(100).Gap(20).AlignItems(ui.Start).Children(func() {
-			for col := 0; col < columns; col++ {
-				columnRows := (end - begin + columns - 1) / columns
+		// This page has its own columns. A short final page can use fewer
+		// columns, so measure its pickers against the actual space they share.
+		columnRows := max(1, (end-begin+columns-1)/columns)
+		visibleColumns := (end - begin + columnRows - 1) / columnRows
+		o.aiFieldWidth = (width+columnGap)/float32(max(1, visibleColumns)) - columnGap
+		ui.Row(c.Key("native-columns")).WidthPercent(100).Gap(columnGap).AlignItems(ui.Start).Children(func() {
+			for col := range visibleColumns {
 				first := begin + col*columnRows
 				last := min(first+columnRows, end)
-				if first >= last {
-					break
-				}
-				ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).Basis(0).MinWidth(0).Gap(12).Children(func() {
+				ui.Column(c.Key(fmt.Sprint("native-column-", col))).Grow(1).Basis(0).MinWidth(0).Gap(rowGap).Children(func() {
 					for _, field := range controls[first:last] {
 						fieldDisabled := disabled || !field.Enabled(effectiveValues)
 						value, exists := n.Params.Native[field.Key]

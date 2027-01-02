@@ -186,9 +186,9 @@ func (b *Board) aiComfySamplingParams(c *ui.Context, o BoardOptions, id string, 
 	number("guidance", "提示词引导强度", guidance, 0, 100, .1, func(v float64) { set(func(p *whiteboard.AIParams) { p.Guidance = &v }) })
 	negative := n.Connection == "comfyui-layers" && base == "qwen-image-layered-fp8" || n.Connection == "comfyui-zimage" || n.Connection == "comfyui-qwen-image" || n.Connection == "comfyui-media" && (n.Model == "stable-audio3" || n.Model == "wan22-5b")
 	if negative {
-		ui.Column(c.Key("neg-field")).WidthPercent(100).Gap(6).Children(func() {
+		ui.Column(c.Key("neg-field")).WidthPercent(100).Grow(1).MinHeight(0).Gap(6).Children(func() {
 			ui.Text(c, i18n.T("避免内容（引导强度不为 1 时生效）")).FontSize(12).TextColor(o.Theme.TextMuted)
-			if b.aiPanelTextArea(c, "generation-negative", &b.ai.buf.negative, 76, o.Theme).Radius(8).FontSize(12.5).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {
+			if b.aiPanelTextArea(c, "generation-negative", &b.ai.buf.negative, aiSettingsTextHeight(c, 240), o.Theme).Disabled(disabled || guidance == 1).Label(i18n.T("避免内容")).Changed() {
 				v := b.ai.buf.negative
 				set(func(p *whiteboard.AIParams) { p.NegativePrompt = &v })
 			}

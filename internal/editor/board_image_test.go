@@ -216,6 +216,10 @@ func TestAnnotatedReferenceAddsConnectedNodesInOneUndo(t *testing.T) {
 	if len(inputs) != 1 || inputs[0].From != input {
 		t.Fatalf("unconnected generation: %+v", inputs)
 	}
+	ref, gen := b.Scene.ElementByID(input), b.Scene.ElementByID(generator)
+	if gap := gen.X - ref.X - ref.W; gap < 80 {
+		t.Fatalf("annotation and generator only %g apart", gap)
+	}
 	file := b.Scene.Files[b.Scene.ElementByID(input).FileID]
 	if file == nil || file.Path != "assets/marked.png" || file.DataURL != "" {
 		t.Fatal("annotation must reference an attachment")

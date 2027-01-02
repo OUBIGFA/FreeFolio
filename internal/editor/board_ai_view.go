@@ -11,12 +11,15 @@ import (
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/model3d"
+	"github.com/OUBIGFA/FreeFolio/internal/solar"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
 
 var (
-	aiStatusNames = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
-	aiRoleIcons   = map[whiteboard.AIRole]string{
+	iconBoardSettings = solar.Must("settings")
+	iconBoardView     = solar.Must("eye")
+	aiStatusNames     = map[string]string{"queued": "排队中", "running": "生成中", "done": "已完成", "cached": "输入未变化，沿用上次结果", "blocked": "上游节点失败，未运行", "stopped": "已停止"}
+	aiRoleIcons       = map[whiteboard.AIRole]string{
 		whiteboard.AI3D:           "rectangle",
 		whiteboard.AIBob3D:        "diamond",
 		whiteboard.AIThree3D:      "diamond",
@@ -188,7 +191,7 @@ func (b *Board) aiPrepareMedia(o BoardOptions) {
 		}
 		if n := b.aiNode(e); n != nil {
 			for _, rel := range b.aiPreviewPaths(e, n) {
-				side := b.imageSide(e.W, e.H)
+				side := b.imageSide(e)
 				if old, ok := needed[rel]; ok {
 					side = widerSide(old, side)
 				}
@@ -436,7 +439,8 @@ func (b *Board) aiCatalogAt(o BoardOptions, at whiteboard.Point) ([]aiBarItem, m
 			if title != "" && id != "" {
 				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Title = i18n.T(title) })
 			}
-			b.RequestFocus = true
+			b.ai.focusInstruction = role == whiteboard.AIPrompt && id != ""
+			b.RequestFocus = !b.ai.focusInstruction
 		}
 	}
 	unavailable := map[string]string{}
@@ -625,6 +629,8 @@ func (b *Board) aiCatalogAt(o BoardOptions, at whiteboard.Point) ([]aiBarItem, m
 
 // aiBar is the left studio node catalog & canvas outline drawer (Figma Weave /
 // FLORA pattern), docked beside the vertical left rail.
+const aiNodeLibraryWidth = 344
+
 func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	if !b.ai.bar || o.AI == nil || b.ReadOnly {
 		b.ai.barPopup.reset()
@@ -642,7 +648,7 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 	if b.lastRect.W > 0 && b.lastRect.W < 480 {
 		leftPos = 12
 	}
-	panelW := min(float32(344), max(1, b.lastRect.W-leftPos-12))
+	panelW := min(float32(aiNodeLibraryWidth), max(1, b.lastRect.W-leftPos-12))
 	panelMaxH := max(140, b.lastRect.H-82)
 	panel := boardDockSurface(ui.Scroll(c.Key("board-ai-bar")).Absolute().Top(14).Left(leftPos).Width(panelW).MaxHeight(panelMaxH).Padding(12).Gap(6).AlignItems(ui.Stretch), st).Role(ui.RoleGroup).Label(i18n.T("AI 节点"))
 	floatingBoardPanel(c, panel, b.lastRect, &b.ai.barPopup, func(drag func(string, func()), togglePin func()) {
@@ -796,6 +802,9 @@ func (b *Board) aiBar(c *ui.Context, o BoardOptions) {
 				})
 				if tile.Clicked() && reason == "" {
 					it.run()
+					if !b.ai.barPopup.pinned {
+						b.ai.bar = false
+					}
 				}
 			}
 			if useGrid {
@@ -972,6 +981,7 @@ func aiPropSection(c *ui.Context, o BoardOptions, title string) {
 // header, run controls, basic config, instruction/inputs, params, and output actions.
 func (b *Board) aiProperties(c *ui.Context, o BoardOptions) {
 	s := b.aiState()
+	s.settingsPreview = ui.Element{}
 	e, n := b.selectedAINode()
 	if (e == nil || n == nil) && s.panel && s.settingsPopup.pinned && s.edit != "" {
 		if pinnedEl := b.Scene.ElementByID(s.edit); pinnedEl != nil && !pinnedEl.IsDeleted {
@@ -1011,11 +1021,31 @@ func (b *Board) aiProperties(c *ui.Context, o BoardOptions) {
 	b.aiSettingsPopup(c, o, e, n)
 }
 
+func (b *Board) aiSettingsPreview(c *ui.Context, e *whiteboard.Element, n *whiteboard.AINode, dark bool, height float32) ui.Element {
+	preview := ui.Box(c.Key("settings-media")).WidthPercent(100).Height(height).Grow(1).MinHeight(0).Radius(10).Clip()
+	b.ai.settingsPreview = preview
+	measured := preview.LayoutBounds()
+	pal := aiNodePalette(n.Kind(), dark)
+	preview.Draw(func(p *ui.Painter, r ui.Rect) {
+		if r.W != measured.W || r.H != measured.H {
+			c.After(0)
+		}
+		p.Clip(r, 10, func() { b.paintAIPreview(p, e, n, r, pal, 1) })
+	})
+	return preview
+}
+
 func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode) {
 	id := e.ID
 	s := b.aiState()
 	edit := func(fn func(*whiteboard.AINode)) { b.editAINode(o, id, fn) }
 	switch n.Role {
+	case whiteboard.AICompare, whiteboard.AIImageInput:
+		_, height := c.Size()
+		preview := b.aiSettingsPreview(c, e, n, o.Theme.Dark, min(780, height*.70))
+		if n.Role == whiteboard.AICompare {
+			b.aiCompareHandle(preview, e, n)
+		}
 	case whiteboard.AI3D:
 		b.ai3DContent(c, o, id, n, b.ReadOnly || e.Locked)
 	case whiteboard.AIBob3D, whiteboard.AIThree3D:
@@ -1039,8 +1069,8 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 		ui.Text(c, i18n.T("连接 3D 节点的结果，在本机用 CPU 转换为四边面 OBJ")).FontSize(12).TextColor(o.Theme.TextMuted)
 		ui.Text(c, i18n.T("支持 GLB、OBJ 和 STL；结果不含 UV 与贴图")).FontSize(12).TextColor(o.Theme.TextMuted)
 	case whiteboard.AIPrompt:
-		aiPropSection(c, o, "文字内容")
-		area := b.aiPanelTextArea(c, "board-ai-text", &b.ai.buf.instruction, 260, o.Theme).Disabled(b.ReadOnly || e.Locked).Placeholder(i18n.T("输入提示词或文本")).Label(i18n.T("文字内容"))
+		_, height := c.Size()
+		area := b.aiPanelTextArea(c, "board-ai-text", &b.ai.buf.instruction, min(680, height*.6), o.Theme).Disabled(b.ReadOnly || e.Locked).Placeholder(i18n.T("输入提示词或文本")).Label(i18n.T("文字内容"))
 		if s.focusInstruction {
 			area.Focus()
 			s.focusInstruction = false
@@ -1070,44 +1100,67 @@ func (b *Board) aiSettingsContent(c *ui.Context, o BoardOptions, e *whiteboard.E
 	case whiteboard.AIConcat:
 		aiPropSection(c, o, "拼接模板")
 		ui.Text(c, i18n.T("{1}、{2} 为输入，{all} 为全部")).FontSize(12).TextColor(o.Theme.TextMuted)
-		if b.aiPanelTextArea(c, "board-ai-template", &b.ai.buf.template, 88, o.Theme).Disabled(b.ReadOnly || e.Locked).Changed() {
-			edit(func(n *whiteboard.AINode) { n.Params.Template = b.ai.buf.template })
+		_, height := c.Size()
+		if b.aiPanelTextArea(c, "board-ai-template", &b.ai.buf.template, min(480, height*.44), o.Theme).Label(i18n.T("拼接模板")).Disabled(b.ReadOnly || e.Locked).Changed() {
+			b.setAINodeText(o, id, b.ai.buf.template)
 		}
 	}
-	if n.Role == whiteboard.AIText || n.Role == whiteboard.AIImage || n.Role == whiteboard.AIEnhance || n.Role == whiteboard.AILayers || n.Role == whiteboard.AIVideo || n.Role == whiteboard.AIAudio || n.Role == whiteboard.AICutout {
-		aiPropSection(c, o, "指令")
-		value, placeholder := &b.ai.buf.instruction, i18n.T("输入指令或提示词")
+	if aiHasInstructionEditor(n) {
+		placeholder := i18n.T("输入指令或提示词")
 		if n.Role == whiteboard.AICutout {
 			placeholder = i18n.T("可选：指定对象或材质，如「左边的人」或「透明玻璃」")
 		}
 		linked := b.aiPromptSource(n)
-		unsupported := !n.AcceptsPrompt()
-		if unsupported {
-			value, placeholder = new(string), i18n.T("此模型不支持提示词")
-		} else if linked != "" {
-			// The linked slot feeds the instruction, so the field is
-			// disabled and shows the source, as ComfyUI's widget inputs.
-			value, placeholder = new(string), fmt.Sprintf(i18n.T("已连接：%s"), linked)
-		}
+		unsupported := !b.Scene.AIInputNode(n).AcceptsPrompt()
+		st := boardChromeFor(o.Theme)
+		ui.Row(c.Key("instruction-heading")).WidthPercent(100).Height(26).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, i18n.T("指令")).FontSize(13).FontWeight(600).TextColor(st.text).Shrink(0)
+			if linked != "" && !unsupported {
+				ui.Icon(c, iconLink).FontSize(13).TextColor(st.muted).Shrink(0)
+				source := fmt.Sprintf(i18n.T("已连接：%s"), linked)
+				ui.Text(c, source).FontSize(12).TextColor(st.muted).SingleLine().Grow(1).MinWidth(0).Tooltip(source)
+				if boardFlatIconButton(c, "disconnect-prompt", iconClose, 13, i18n.T("断开连接"), false, b.ReadOnly || e.Locked, st, 0).Clicked() {
+					b.deleteAILink(aiLinkRef{id, "prompt"}, o)
+				}
+			}
+		})
 		_, height := c.Size()
-		preferred := min(float32(320), height*.28)
-		if n.Role == whiteboard.AIAudio || len(n.Links) > 0 {
-			preferred = 128
+		preferred := min(float32(480), height*.44)
+		if n.Connection == "local-moss" || n.Connection == "comfyui-media" && n.Model == "ace15-turbo" {
+			preferred = min(200, height*.2)
 		}
-		if unsupported || linked != "" {
-			preferred = 52
+		if unsupported {
+			preferred = 72
 		}
-		area := b.aiPanelTextArea(c, "board-ai-instruction", value, preferred, o.Theme).Placeholder(placeholder).Disabled(unsupported || linked != "" || b.ReadOnly || e.Locked).Label(i18n.T("指令")).Description(placeholder)
-		if s.focusInstruction && !unsupported && linked == "" && !b.ReadOnly && !e.Locked {
-			area.Focus()
-			s.focusInstruction = false
-		}
-		if area.Changed() {
-			b.setAINodeText(o, id, b.ai.buf.instruction)
-		}
-		if (n.Role == whiteboard.AIImage || n.Role == whiteboard.AIVideo) && aiHasExtraParams(b.Scene.AIInputNode(n)) {
-			b.aiExtraParams(c, o, id, b.ReadOnly || e.Locked)
-		}
+		b.aiInstructionField(c, o, id, n, "board-ai-instruction", i18n.T("指令"), placeholder, preferred, b.ReadOnly || e.Locked)
+	}
+}
+
+// All prompt editors show the same input that will be used on the next run.
+// Keep a linked source selectable without writing into either node.
+func (b *Board) aiInstructionField(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode, key, label, placeholder string, preferred float32, disabled bool) {
+	s := b.aiState()
+	linked := b.aiPromptSource(n)
+	unsupported := !b.Scene.AIInputNode(n).AcceptsPrompt()
+	value := &s.buf.instruction
+	var sourceText string
+	if unsupported {
+		value, placeholder = &sourceText, i18n.T("此模型不支持提示词")
+	} else if linked != "" {
+		sourceText = b.aiLinkedText(n, "prompt")
+		value, placeholder = &sourceText, fmt.Sprintf(i18n.T("已连接：%s"), linked)
+	}
+	area := b.aiPanelTextArea(c, key, value, preferred, o.Theme).Placeholder(placeholder).
+		ReadOnly(linked != "").Disabled(unsupported || disabled).Label(label).Description(placeholder)
+	if unsupported || linked != "" || disabled {
+		return
+	}
+	if s.focusInstruction {
+		area.Focus()
+		s.focusInstruction = false
+	}
+	if area.Changed() {
+		b.setAINodeText(o, id, s.buf.instruction)
 	}
 }
 
@@ -1218,7 +1271,7 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	case whiteboard.AIEnhance:
 		return
 	case whiteboard.AIText:
-		b.aiPresetRow(c, o, id, disabled)
+		b.aiPresetRow(c, o, id, disabled || b.aiPromptSource(n) != "")
 		aiPropDivider(c, o)
 		aiPropSection(c, o, "输出方式")
 		if v := choice("write", "结果写到", p.Write, []string{"", "replace", "note"}, translated("仅节点内", "改写第一个文字输入", "节点旁新建便签")); v != p.Write {
@@ -1347,28 +1400,29 @@ func (b *Board) aiMainParamsFields(c *ui.Context, o BoardOptions, id string, n *
 	default:
 		return
 	}
-	if n.Role != whiteboard.AIImage && n.Role != whiteboard.AIVideo && aiHasExtraParams(n) {
-		b.aiExtraParams(c, o, id, disabled)
-	}
 }
 
 func aiHasExtraParams(n *whiteboard.AINode) bool {
 	switch n.Role {
-	case whiteboard.AIText, whiteboard.AIPromptRefine, whiteboard.AICrop, whiteboard.AIResize, whiteboard.AIAdjust, whiteboard.AIComposite:
-		return false
+	case whiteboard.AIImage, whiteboard.AIVideo, whiteboard.AIOutpaint, whiteboard.AIUpscale:
 	case whiteboard.AIReframe:
 		if n.Params.ReframeMode != "" && n.Params.ReframeMode != "ai" {
 			return false
 		}
+	default:
+		return false
 	}
 	return !strings.HasPrefix(n.Connection, "comfyui") && !strings.HasPrefix(n.Connection, "local")
 }
 
 // Services accept their own JSON options in addition to the visible fields.
 func (b *Board) aiExtraParams(c *ui.Context, o BoardOptions, id string, disabled bool) {
-	ui.Column(c.Key("extra-options")).WidthPercent(100).Gap(6).Children(func() {
-		ui.Text(c, i18n.T("附加参数（JSON，可选）")).FontSize(13).TextColor(o.Theme.TextMuted)
-		if chrome.TextInput(c.Key("board-ai-extra"), &b.ai.buf.extra).Placeholder(`{"style": "vivid"}`).WidthPercent(100).Height(aiFieldHeight).Disabled(disabled).Changed() {
+	ui.Column(c.Key("extra-options")).WidthPercent(100).MinHeight(0).Grow(1).Gap(8).Children(func() {
+		title := i18n.T("附加参数（JSON，可选）")
+		ui.Text(c, title).FontSize(13).TextColor(o.Theme.TextMuted)
+		_, height := c.Size()
+		h := min(float32(620), height*.56)
+		if b.aiPanelTextArea(c, "board-ai-extra", &b.ai.buf.extra, h, o.Theme).Label(title).Placeholder(`{"style": "vivid"}`).Disabled(disabled).Changed() {
 			raw := strings.TrimSpace(b.ai.buf.extra)
 			var extra map[string]any
 			b.ai.extraErr = ""
@@ -1421,10 +1475,11 @@ func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
 				b.ClearAICheckpoint(id, o)
 			}
 		}
-		if chrome.Button(c.Key("force"), i18n.T("强制重新运行")).Height(aiFieldHeight).Clicked() {
+		st := boardChromeFor(o.Theme)
+		if boardFlatButton(c, "force", i18n.T("强制重新运行"), false, st).Height(aiFieldHeight).Clicked() {
 			b.RunAI([]string{id}, false, true, o)
 		}
-		if chrome.Button(c.Key("run-up"), i18n.T("连同上游运行")).Height(aiFieldHeight).Clicked() {
+		if boardFlatButton(c, "run-up", i18n.T("连同上游运行"), false, st).Height(aiFieldHeight).Clicked() {
 			b.RunAI([]string{id}, true, false, o)
 		}
 		if canResume {
@@ -1437,36 +1492,90 @@ func (b *Board) aiRunControls(c *ui.Context, o BoardOptions, id string) {
 	})
 }
 
+// Use the same result order and permissions in the toolbar and in settings.
+// The toolbar lives in screen coordinates, independent of the canvas zoom.
+func (b *Board) aiResultNavigation(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, current int, counter bool) {
+	total := len(n.Outputs)
+	if total < 2 {
+		return
+	}
+	blocked := (b.ReadOnly || e.Locked) && !n.ImageHistory()
+	st := boardChromeFor(o.Theme)
+	selectResult := func(index int) {
+		if n.ImageHistory() {
+			b.aiSelectImage(o, e, n, index)
+		} else if !blocked {
+			b.updateAINode(o, e.ID, func(node *whiteboard.AINode) { node.Current = index })
+		}
+	}
+	if boardFlatIconButton(c, "result-prev", iconChevronLeft, 16, i18n.T("上一个结果"), false, blocked || current == 0, st, 0).Shrink(0).Clicked() {
+		selectResult(current - 1)
+	}
+	if counter {
+		width := float32(14 + 16*len(strconv.Itoa(total)))
+		ui.Text(c, fmt.Sprintf("%d/%d", current+1, total)).Width(width).TextAlign(ui.Center).FontSize(12).FontFeatures("tnum").TextColor(st.muted).SingleLine()
+	}
+	if boardFlatIconButton(c, "result-next", iconChevronRight, 16, i18n.T("下一个结果"), false, blocked || current == total-1, st, 0).Shrink(0).Clicked() {
+		selectResult(current + 1)
+	}
+}
+
 func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whiteboard.AINode) {
 	if n.Role == whiteboard.AIImageInput {
-		b.aiImageButtons(c, o, id, false)
+		b.aiImageInputButtons(c, o, id)
 		return
 	}
 	out := n.Output()
 	if out == nil {
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Children(func() {
-		aiPropSection(c, o, fmt.Sprintf(i18n.T("结果 %d/%d"), n.Current+1, len(n.Outputs)))
-		ui.Spacer(c)
-		if len(n.Outputs) > 1 {
-			st := boardChromeFor(o.Theme)
-			if boardFlatIconButton(c, "prop-prev", iconChevronLeft, 14, i18n.T("上一个结果"), false, n.Current <= 0, st, 0).Clicked() {
-				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Current-- })
-			}
-			if boardFlatIconButton(c, "prop-next", iconChevronRight, 14, i18n.T("下一个结果"), false, n.Current >= len(n.Outputs)-1, st, 0).Clicked() {
-				b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Current++ })
-			}
+	e := b.Scene.ElementByID(id)
+	disabled := b.ReadOnly || e.Locked
+	st := boardChromeFor(o.Theme)
+	current := max(0, min(n.Current, len(n.Outputs)-1))
+	if n.ImageHistory() {
+		current = b.aiHistoryCurrent(e, n)
+		out = &n.Outputs[current]
+	}
+	title := fmt.Sprintf(i18n.T("结果 %d/%d"), current+1, len(n.Outputs))
+	if out.Kind == "image" && out.Prompt != "" {
+		title = fmt.Sprintf(i18n.T("结果提示词 %d/%d"), current+1, len(n.Outputs))
+	}
+	ui.Row(c.Key("result-header")).WidthPercent(100).Height(26).AlignItems(ui.Center).Gap(2).Children(func() {
+		heading := ui.Text(c, title).FontSize(13).FontWeight(600).TextColor(st.text).SingleLine().Grow(1).MinWidth(0)
+		tooltipIfTruncated(heading, title)
+		b.aiResultNavigation(c, o, e, n, current, false)
+		if out.Kind == "text" && boardFlatIconButton(c, "copy", iconCopy, 14, i18n.T("复制文字"), false, false, st, 0).Clicked() {
+			b.services.WriteClipboard(out.Text)
+		}
+		if out.Kind == "image" && o.AI.OpenImage != nil && boardFlatIconButton(c, "view-node-image", iconImage, 15, i18n.T("查看图片"), false, false, st, 0).Clicked() {
+			b.OpenAIImage(id, false, o)
+		}
+		if (out.Kind == "image" || out.Kind == "text") && boardFlatIconButton(c, "place", boardIcon("sticky-note"), 15, i18n.T("放到白板"), false, disabled, st, 0).Clicked() {
+			b.placeAIOutput(id, o)
+		}
+		if out.Kind == "image" {
+			b.aiResultImageMenu(c, o, e, n, out)
+		}
+		if boardFlatIconButton(c, "remove", iconTrash, 14, i18n.T("移除此结果"), false, disabled, st, 0).Tooltip(i18n.T("只从节点移除，文件保留在附件中")).Clicked() {
+			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.RemoveOutput(current) })
 		}
 	})
-	if out.Prompt != "" {
-		prompt := out.Prompt
-		b.aiPanelTextArea(c, "output-prompt", &prompt, 64, o.Theme).ReadOnly(true).FontSize(12).Label(i18n.T("服务改写的提示词："))
+	content, label := out.Prompt, i18n.T("服务改写的提示词：")
+	if out.Kind == "text" {
+		content, label = out.Text, i18n.T("文字内容")
+	}
+	_, height := c.Size()
+	readingH := min(float32(440), height*.4)
+	if content != "" {
+		b.aiPanelTextArea(c, "output-prompt", &content, readingH, o.Theme).ReadOnly(true).Label(label)
+	} else if out.Kind == "image" {
+		b.aiSettingsPreview(c, e, n, st.dark, readingH)
+	}
+	if out.Kind == "text" || out.Kind == "image" {
+		return
 	}
 	ui.Row(c.Key("board-ai-out")).Gap(8).Wrap().Children(func() {
-		if out.Kind == "image" {
-			b.aiImageButtons(c, o, id, false)
-		}
 		if out.Kind == "3d" {
 			if o.AI.Open3D != nil && model3d.Previewable(out.Path) && chrome.Button(c.Key("preview-3d"), i18n.T("预览 3D")).Clicked() {
 				o.AI.Open3D(out.Path)
@@ -1495,24 +1604,11 @@ func (b *Board) aiOutputActions(c *ui.Context, o BoardOptions, id string, n *whi
 				o.AI.SaveImage(out.Path)
 			}
 		}
-		if out.Kind == "text" && chrome.Button(c.Key("copy"), i18n.T("复制文字")).Clicked() {
-			b.services.WriteClipboard(out.Text)
-		}
-		if (out.Kind == "text" || out.Kind == "image") && chrome.Button(c.Key("place"), i18n.T("放到白板")).Clicked() {
-			b.placeAIOutput(id, o)
-		}
-		if out.Kind == "image" && len(n.BatchImages()) > 1 && chrome.Button(c.Key("spread"), i18n.T("全部铺开")).Tooltip(i18n.T("把本次生成的全部图片放到白板并组合")).Disabled(b.ReadOnly).Clicked() {
-			b.spreadAIBatch(id, o)
-		}
 		if out.Kind == "audio" && out.Path != "" && o.AI.OpenFile != nil && chrome.Button(c.Key("play-audio"), i18n.T("播放音频")).Clicked() {
 			o.AI.OpenFile(out.Path)
 		}
 		if out.Path != "" && o.AI.OpenFile != nil && chrome.Button(c.Key("open"), i18n.T("打开文件")).Clicked() {
 			o.AI.OpenFile(out.Path)
-		}
-		if chrome.Button(c.Key("remove"), i18n.T("移除此结果")).Tooltip(i18n.T("只从节点移除，文件保留在附件中")).Clicked() {
-			i := n.Current
-			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.RemoveOutput(i) })
 		}
 	})
 }
@@ -1560,6 +1656,9 @@ func (b *Board) chooseAIModel(o BoardOptions, id string, n *whiteboard.AINode, m
 		node.Params.LoRAStrength = model.LoRAStrength
 		if node.Instruction == "" {
 			node.Instruction = model.Instruction
+			if b.ai.edit == id {
+				b.ai.buf.instruction = node.Instruction
+			}
 		}
 		if node.Role == whiteboard.AIImage {
 			resetImageOptions(&node.Params, previous, model)
@@ -1574,174 +1673,232 @@ func (b *Board) aiInlineModelSelect(c *ui.Context, o BoardOptions, id string, n 
 	b.aiModelSelectScaled(c, o, id, n, "inline-model-"+id, disabled, 26, max(float32(b.Zoom), 0.01))
 }
 
-// aiNodeOverlay is the compact Flora/Weave-style floating action bar above the
-// selected node: high-frequency actions as crisp buttons/icons, secondary
-// commands folded into a trailing overflow menu.
+// Share the top row when a node reaches the status area. The two surfaces
+// then lay out together, even on the first frame of a new run.
 func (b *Board) aiNodeOverlay(c *ui.Context, o BoardOptions) {
-	s := b.aiState()
 	e, n := b.selectedAINode()
-	if e == nil {
-		return
+	var anchor ui.Rect
+	if e != nil {
+		anchor.X, anchor.Y, anchor.W, anchor.H = b.canvasRect(e.X, e.Y, e.W, e.H)
+		if b.aiPromptExpanded(e, n) {
+			anchor = b.aiPromptExpandedRect(e)
+		}
 	}
-	x, y, w, h := b.canvasRect(e.X, e.Y, e.W, e.H)
-	anchor := ui.Rect{X: x, Y: y, W: w, H: h}
-	if b.aiPromptExpanded(e, n) {
-		anchor = b.aiPromptExpandedRect(e, n)
+	width := b.lastRect.W
+	if width <= 0 {
+		width, _ = c.Size()
 	}
+	st := boardChromeFor(o.Theme)
+	share := false
+	space := max(0, width-boardNodeSideClearance-12)
+	if o.AI != nil && !o.ImageAnnotation {
+		pillH := b.aiRunPillHeight()
+		share = pillH > 0 && e != nil && anchor.Y < pillH+72 && anchor.Y+anchor.H >= 0 && anchor.X < width && anchor.X+anchor.W >= 0
+		row := ui.Row(c.Key("board-top-row")).Absolute().Top(14).Left(boardNodeSideClearance).Right(12).Gap(10).AlignItems(ui.Start).Justify(ui.End).PassThrough()
+		if share {
+			row.Justify(ui.SpaceBetween)
+		}
+		row.Children(func() {
+			statusWidth := space
+			if share {
+				// Leave space for navigation, two image actions, settings and more.
+				statusWidth = min(400, max(36, space-280))
+				bar := boardSurface(ui.Row(c.Key("board-ai-node-bar")).Padding(4, 6).Gap(4).AlignItems(ui.Center).Shrink(0), st).Role(ui.RoleToolbar).Label(i18n.T("节点操作"))
+				bar.Children(func() { b.aiNodeActions(c, o, e, n, space-statusWidth-10) })
+			}
+			// On short canvases an expanded list would cover the node's
+			// header. Opening the details restores the individual run rows.
+			short := b.lastRect.H < 600 && anchor.Y < pillH+22 && !b.ai.runDrawerOpen
+			b.aiRunStatusPill(c, o, statusWidth, share && short)
+		})
+	}
+	if e != nil && !share {
+		b.selectionToolbar(c, "board-ai-node-bar", i18n.T("节点操作"), anchor, st).Children(func() {
+			b.aiNodeActions(c, o, e, n, space)
+		})
+	}
+}
+
+func (b *Board) aiNodeActions(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, available float32) {
+	s := b.aiState()
 	out := n.Output()
 	st := boardChromeFor(o.Theme)
 	hasImage := n.Role == whiteboard.AIImageInput || (out != nil && out.Kind == "image")
 	annotateDisabled := b.ReadOnly || e.Locked || b.AIRunning()
-	b.selectionToolbar(c, "board-ai-node-bar", i18n.T("节点操作"), anchor, st).Children(func() {
-		// High-priority recovery / resume actions appear first when relevant.
+	compact := available < 440 || len(n.Outputs) > 1 && available < 600
+	icons := available < 400
+	canBranch := !b.ReadOnly && !e.Locked && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AI3DInput
+	canSpread := out != nil && out.Kind == "image" && !b.ReadOnly && len(n.BatchImages()) > 1
+	limited := available < 268 && len(n.Outputs) > 1
+	action := func(key, short, name string, icon *ui.SVG, active, disabled bool) ui.Element {
+		if icons {
+			return boardFlatIconButton(c, key, icon, 15, name, active, disabled, st, 0)
+		}
+		btn := boardFlatButton(c, key, short, active, st).Label(name).Disabled(disabled)
+		if short != name {
+			btn.Tooltip(name)
+		}
+		return btn
+	}
+	if len(n.Outputs) > 1 {
+		current := max(0, min(n.Current, len(n.Outputs)-1))
+		if n.ImageHistory() {
+			current = b.aiHistoryCurrent(e, n)
+		}
+		b.aiResultNavigation(c, o, e, n, current, available >= 210)
+		if !icons {
+			boardToolbarDivider(c, "node-bar-results", st)
+		}
+	}
+	if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AINodeRunning(e.ID) {
+		if n.Checkpoint.HasProgress() && !e.Locked {
+			if action("board-ai-resume", i18n.T("继续生成"), i18n.T("继续生成"), iconPlay, true, false).Tooltip(i18n.T("从上次中断处继续，不重新开始")).Clicked() {
+				b.ResumeAI(e.ID, o)
+			}
+		}
+		if _, failed := b.aiStatus(e, n); failed && !e.Locked {
+			if action("board-ai-retry", i18n.T("重试"), i18n.T("重试"), iconRefreshCW, false, false).Clicked() {
+				b.RunAI([]string{e.ID}, false, true, o)
+			}
+		}
+	}
+	// Primary contextual media / output actions (clear concise chips & icons).
+	if hasImage && o.AI != nil {
+		if o.AI.OpenImage != nil {
+			if action("view-node-image", i18n.T("查看"), i18n.T("查看图片"), iconBoardView, false, false).Clicked() {
+				b.OpenAIImage(e.ID, false, o)
+			}
+			if !limited && action("annotate-node-image", i18n.T("标注"), i18n.T("标注图片"), iconPencil, false, annotateDisabled).Clicked() {
+				b.OpenAIImage(e.ID, true, o)
+			}
+		}
+		if rel := b.DisplayedAIImage(e.ID); !compact && rel != "" && o.AI.SaveImage != nil {
+			if boardFlatIconButton(c, "save-image-as", boardIcon("duplicate"), 14, i18n.T("图片另存为"), false, false, st, 0).Tooltip(i18n.T("另存当前历史图片")).Clicked() {
+				o.AI.SaveImage(rel)
+			}
+		}
+		if !b.ReadOnly && !compact {
+			if boardFlatIconButton(c, "board-ai-use-ref", boardIcon("image"), 14, i18n.T("设为参考图"), false, false, st, 0).Clicked() {
+				b.aiUseAsReference(e.ID, o)
+			}
+		}
+		if canSpread && !compact {
+			if boardFlatButton(c, "board-ai-spread", i18n.T("全部铺开"), false, st).Height(26).Tooltip(i18n.T("把本次生成的全部图片放到白板并组合")).Clicked() {
+				b.spreadAIBatch(e.ID, o)
+			}
+		}
+	}
+	if n.Role == whiteboard.AI3DInput && !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
+		label := i18n.T("更换 3D 模型")
+		if out == nil {
+			label = i18n.T("选择 3D 模型")
+		}
+		if action("board-3d-replace", label, label, iconRefreshCW, false, b.AIRunning()).Clicked() {
+			o.AI.Replace3D(e.ID)
+		}
+	}
+	if out != nil && out.Kind == "3d" && o.AI != nil {
+		if o.AI.Open3D != nil && model3d.Previewable(out.Path) && action("board-3d-preview", i18n.T("预览 3D"), i18n.T("预览 3D"), iconBoardView, false, false).Clicked() {
+			o.AI.Open3D(out.Path)
+		}
+		if !compact && strings.TrimSpace(n.ModelScript()) != "" && n.Role != whiteboard.AISculta3D && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
+			o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
+		}
+	}
+	if out != nil && (out.Kind == "text" || out.Kind == "image") {
+		if out.Kind == "text" {
+			if boardFlatIconButton(c, "board-ai-copy", boardIcon("duplicate"), 14, i18n.T("复制文字"), false, false, st, 0).Clicked() {
+				b.services.WriteClipboard(out.Text)
+			}
+		}
+		if !b.ReadOnly && !compact {
+			if boardFlatIconButton(c, "board-ai-place", boardIcon("sticky-note"), 14, i18n.T("放到白板"), false, false, st, 0).Clicked() {
+				b.placeAIOutput(e.ID, o)
+			}
+		}
+	}
+	if canBranch && !compact {
+		if boardFlatIconButton(c, "board-ai-branch", boardIcon("arrow"), 14, i18n.T("创建分支"), false, false, st, 0).Tooltip(i18n.T("复制当前节点并保留上游连线，方便 A/B 调试")).Clicked() {
+			b.BranchAINode(e.ID, o)
+		}
+	}
+	if !icons && (hasImage || canBranch && !compact || out != nil && (out.Kind == "text" || out.Kind == "3d")) {
+		boardToolbarDivider(c, "node-bar-sep-settings", st)
+	}
+	if s.edit != "" && s.edit != e.ID && !s.settingsPopup.pinned {
+		s.panel = false
+	}
+	// Apply the click before painting the toggle and the popup in this frame.
+	settingsButton := ui.ButtonBase(c.Key("board-ai-settings"))
+	if settingsButton.Clicked() {
+		s.settingsView = aiCommonView
+		s.parameterPage = 0
+		s.panel = !s.panel
+	}
+	var settingsIcon *ui.SVG
+	if icons {
+		settingsIcon = iconBoardSettings
+	}
+	boardFlatControl(c, settingsButton, i18n.T("全部设置"), settingsIcon, 15, s.panel, false, st, 0)
+	// Secondary actions neatly grouped inside the trailing overflow menu.
+	moreBtn := boardFlatIconButton(c, "board-ai-node-more", boardIcon("dots"), 14, i18n.T("更多操作"), false, false, st, 0)
+	chrome.Menu(c, moreBtn, func(m *ui.Menu) {
+		if compact && !b.ReadOnly {
+			if canBranch && m.Item(i18n.T("创建分支")).Chosen() {
+				b.BranchAINode(e.ID, o)
+			}
+			if hasImage && m.Item(i18n.T("设为参考图")).Chosen() {
+				b.aiUseAsReference(e.ID, o)
+			}
+			if canSpread && m.Item(i18n.T("全部铺开")).Chosen() {
+				b.spreadAIBatch(e.ID, o)
+			}
+			if out != nil && (out.Kind == "image" || out.Kind == "text") && m.Item(i18n.T("放到白板")).Chosen() {
+				b.placeAIOutput(e.ID, o)
+			}
+		}
 		if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AINodeRunning(e.ID) {
-			if n.Checkpoint.HasProgress() && !e.Locked {
-				if boardFlatButton(c, "board-ai-resume", i18n.T("继续生成"), true, st).Height(26).Tooltip(i18n.T("从上次中断处继续，不重新开始")).Clicked() {
-					b.ResumeAI(e.ID, o)
-				}
+			if m.Item(i18n.T("连同上游运行")).Chosen() {
+				b.RunAI([]string{e.ID}, true, false, o)
 			}
-			if _, failed := b.aiStatus(e, n); failed && !e.Locked {
-				if boardFlatButton(c, "board-ai-retry", i18n.T("重试"), false, st).Height(26).Clicked() {
-					b.RunAI([]string{e.ID}, false, true, o)
-				}
+			if len(b.Scene.AIDownstream([]string{e.ID})) > 0 && m.Item(i18n.T("运行及下游")).Chosen() {
+				b.RunAIDownstream(e.ID, false, o)
 			}
 		}
-		// Primary contextual media / output actions (clear concise chips & icons).
 		if hasImage && o.AI != nil {
-			if o.AI.OpenImage != nil {
-				if boardFlatButton(c, "view-node-image", i18n.T("查看"), false, st).Height(26).Label(i18n.T("查看图片")).Tooltip(i18n.T("查看图片")).Clicked() {
-					b.OpenAIImage(e.ID, false, o)
-				}
-				if boardFlatButton(c, "annotate-node-image", i18n.T("标注"), false, st).Height(26).Label(i18n.T("标注图片")).Tooltip(i18n.T("标注图片")).Disabled(annotateDisabled).Clicked() {
-					b.OpenAIImage(e.ID, true, o)
-				}
+			if limited && o.AI.OpenImage != nil && m.Item(i18n.T("标注图片")).Disabled(annotateDisabled).Chosen() {
+				b.OpenAIImage(e.ID, true, o)
 			}
-			if rel := b.DisplayedAIImage(e.ID); rel != "" && o.AI.SaveImage != nil {
-				if boardFlatIconButton(c, "save-image-as", boardIcon("duplicate"), 14, i18n.T("图片另存为"), false, false, st, 0).Tooltip(i18n.T("另存当前历史图片")).Clicked() {
-					o.AI.SaveImage(rel)
-				}
+			if n.Role == whiteboard.AIImageInput && o.AI.ReplaceImage != nil && m.Item(i18n.T("更换图片")).Disabled(annotateDisabled).Chosen() {
+				o.AI.ReplaceImage(e.ID)
 			}
-			if !b.ReadOnly {
-				if boardFlatIconButton(c, "board-ai-use-ref", boardIcon("image"), 14, i18n.T("设为参考图"), false, false, st, 0).Clicked() {
-					b.aiUseAsReference(e.ID, o)
-				}
+			if b.canConvertNodeToImage(e, o) && m.Item(i18n.T("转为图片")).Chosen() {
+				b.convertNodeToImage(e.ID, o)
 			}
-			if out != nil && out.Kind == "image" && !b.ReadOnly && len(n.BatchImages()) > 1 {
-				if boardFlatButton(c, "board-ai-spread", i18n.T("全部铺开"), false, st).Height(26).Tooltip(i18n.T("把本次生成的全部图片放到白板并组合")).Clicked() {
-					b.spreadAIBatch(e.ID, o)
-				}
-			}
-		}
-		if n.Role == whiteboard.AI3DInput && !b.ReadOnly && !e.Locked && o.AI != nil && o.AI.Replace3D != nil {
-			label := i18n.T("更换 3D 模型")
-			if out == nil {
-				label = i18n.T("选择 3D 模型")
-			}
-			if boardFlatButton(c, "board-3d-replace", label, false, st).Height(26).Disabled(b.AIRunning()).Clicked() {
-				o.AI.Replace3D(e.ID)
+			if rel := b.DisplayedAIImage(e.ID); rel != "" && o.AI.SaveImage != nil && m.Item(i18n.T("图片另存为")).Chosen() {
+				o.AI.SaveImage(rel)
 			}
 		}
 		if out != nil && out.Kind == "3d" && o.AI != nil {
-			if o.AI.Open3D != nil && model3d.Previewable(out.Path) && boardFlatButton(c, "board-3d-preview", i18n.T("预览 3D"), false, st).Height(26).Clicked() {
-				o.AI.Open3D(out.Path)
+			if o.AI.Save3D != nil && m.Item(i18n.T("导出 3D 文件")).Chosen() {
+				o.AI.Save3D(out.Path)
 			}
-			if strings.TrimSpace(n.ModelScript()) != "" && n.Role != whiteboard.AISculta3D && o.AI.SaveModelScript != nil && boardFlatButton(c, "board-bob-script", i18n.T("导出脚本"), false, st).Height(26).Clicked() {
+			if strings.TrimSpace(n.ModelScript()) != "" && n.Role != whiteboard.AISculta3D && o.AI.SaveModelScript != nil && m.Item(i18n.T("导出脚本")).Chosen() {
 				o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
 			}
 		}
-		if out != nil && (out.Kind == "text" || out.Kind == "image") {
-			if out.Kind == "text" {
-				if boardFlatIconButton(c, "board-ai-copy", boardIcon("duplicate"), 14, i18n.T("复制文字"), false, false, st, 0).Clicked() {
-					b.services.WriteClipboard(out.Text)
-				}
+		if out != nil && out.Kind == "cad" && o.AI != nil && o.AI.Save3D != nil && m.Item(i18n.T("导出 CAD 文件")).Chosen() {
+			o.AI.Save3D(out.Path)
+		}
+		if !b.ReadOnly && !e.Locked {
+			m.Separator()
+			if m.Item(i18n.T("复制图形")).Chosen() {
+				b.RunAction("duplicate", o)
 			}
-			if !b.ReadOnly {
-				if boardFlatIconButton(c, "board-ai-place", boardIcon("sticky-note"), 14, i18n.T("放到白板"), false, false, st, 0).Clicked() {
-					b.placeAIOutput(e.ID, o)
-				}
+			if m.Item(i18n.T("删除")).Chosen() {
+				b.RunAction("delete", o)
 			}
 		}
-		if !b.ReadOnly && !e.Locked && n.Role != whiteboard.AIImageInput && n.Role != whiteboard.AI3DInput {
-			if boardFlatIconButton(c, "board-ai-branch", boardIcon("arrow"), 14, i18n.T("创建分支"), false, false, st, 0).Tooltip(i18n.T("复制当前节点并保留上游连线，方便 A/B 调试")).Clicked() {
-				b.BranchAINode(e.ID, o)
-			}
-		}
-		if len(n.Outputs) > 1 && (!n.ImageHistory() || !b.aiInlineActive()) {
-			boardToolbarDivider(c, "node-bar-sep-1", st)
-			cur := n.Current
-			if n.ImageHistory() {
-				cur = b.aiHistoryCurrent(e, n)
-			}
-			if boardFlatIconButton(c, "board-ai-prev", iconChevronLeft, 14, i18n.T("上一个结果"), false, cur <= 0, st, 0).Clicked() {
-				if n.ImageHistory() {
-					b.aiSelectImage(o, e, n, cur-1)
-				} else {
-					b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current-- })
-				}
-			}
-			ui.Text(c, fmt.Sprintf("%d/%d", cur+1, len(n.Outputs))).FontSize(11.5).TextColor(st.muted).PaddingX(4)
-			if boardFlatIconButton(c, "board-ai-next", iconChevronRight, 14, i18n.T("下一个结果"), false, cur >= len(n.Outputs)-1, st, 0).Clicked() {
-				if n.ImageHistory() {
-					b.aiSelectImage(o, e, n, cur+1)
-				} else {
-					b.updateAINode(o, e.ID, func(n *whiteboard.AINode) { n.Current++ })
-				}
-			}
-		}
-		boardToolbarDivider(c, "node-bar-sep-settings", st)
-		settingsButton := boardFlatButton(c, "board-ai-settings", i18n.T("全部设置"), s.panel, st).Height(26).Label(i18n.T("全部设置"))
-		s.settingsAnchor = settingsButton
-		if s.edit != "" && s.edit != e.ID && !s.settingsPopup.pinned {
-			s.panel = false
-		}
-		if settingsButton.Clicked() {
-			s.settingsView = aiCommonView
-			s.parameterPage = 0
-			s.panel = !s.panel
-		}
-		// Secondary actions neatly grouped inside the trailing overflow menu.
-		moreBtn := boardFlatIconButton(c, "board-ai-node-more", boardIcon("dots"), 14, i18n.T("更多操作"), false, false, st, 0)
-		chrome.Menu(c, moreBtn, func(m *ui.Menu) {
-			if !b.ReadOnly && aiRunnableRole(n.Role) && !b.AINodeRunning(e.ID) {
-				if m.Item(i18n.T("连同上游运行")).Chosen() {
-					b.RunAI([]string{e.ID}, true, false, o)
-				}
-				if len(b.Scene.AIDownstream([]string{e.ID})) > 0 && m.Item(i18n.T("运行及下游")).Chosen() {
-					b.RunAIDownstream(e.ID, false, o)
-				}
-			}
-			if hasImage && o.AI != nil {
-				if n.Role == whiteboard.AIImageInput && o.AI.ReplaceImage != nil && m.Item(i18n.T("更换图片")).Disabled(annotateDisabled).Chosen() {
-					o.AI.ReplaceImage(e.ID)
-				}
-				if b.canConvertNodeToImage(e, o) && m.Item(i18n.T("转为图片")).Chosen() {
-					b.convertNodeToImage(e.ID, o)
-				}
-				if rel := b.DisplayedAIImage(e.ID); rel != "" && o.AI.SaveImage != nil && m.Item(i18n.T("图片另存为")).Chosen() {
-					o.AI.SaveImage(rel)
-				}
-			}
-			if out != nil && out.Kind == "3d" && o.AI != nil {
-				if o.AI.Save3D != nil && m.Item(i18n.T("导出 3D 文件")).Chosen() {
-					o.AI.Save3D(out.Path)
-				}
-				if strings.TrimSpace(n.ModelScript()) != "" && n.Role != whiteboard.AISculta3D && o.AI.SaveModelScript != nil && m.Item(i18n.T("导出脚本")).Chosen() {
-					o.AI.SaveModelScript(cmpOr(n.Title, "model")+n.ModelScriptExt(), n.ModelScript())
-				}
-			}
-			if out != nil && out.Kind == "cad" && o.AI != nil && o.AI.Save3D != nil && m.Item(i18n.T("导出 CAD 文件")).Chosen() {
-				o.AI.Save3D(out.Path)
-			}
-			if !b.ReadOnly && !e.Locked {
-				m.Separator()
-				if m.Item(i18n.T("复制图形")).Chosen() {
-					b.RunAction("duplicate", o)
-				}
-				if m.Item(i18n.T("删除")).Chosen() {
-					b.RunAction("delete", o)
-				}
-			}
-		})
 	})
 }
 

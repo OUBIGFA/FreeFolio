@@ -53,6 +53,13 @@ func TestAddingAINodesPreservesViewportAtCurrentCenter(t *testing.T) {
 				if middle == nil || math.Abs(middle.X+middle.W/2-center[0]) > 1e-6 || math.Abs(middle.Y+middle.H/2-center[1]) > 1e-6 {
 					t.Fatalf("node or workflow was not placed at the original viewport center: %+v, want %v", middle, center)
 				}
+				if flow {
+					base := b.Scene.ElementByID(b.aiNode(middle).LinkAt("model"))
+					gen := b.Scene.ElementByID(b.SelectedIDs()[0])
+					if middle.X-base.X-base.W < 80 || gen.X-middle.X-middle.W < 80 {
+						t.Errorf("model links have insufficient space at %g: %g, %g", zoom, middle.X-base.X-base.W, gen.X-middle.X-middle.W)
+					}
+				}
 			})
 		}
 	}

@@ -20,6 +20,12 @@ const (
 	aiPanelTextMax = 900
 )
 
+// Split the available writing space in forms with several text fields.
+func aiSettingsTextHeight(c *ui.Context, preferred float32) float32 {
+	_, height := c.Size()
+	return min(preferred, max(76, (height-270)*.38))
+}
+
 // aiTextGrip is the grip of the text field its parent box holds, drawn in
 // the box's bottom-right corner. It reports the pointer's move since the
 // last frame in the box's local axes, or a keyboard step, whether the
@@ -66,32 +72,43 @@ func aiTextGrip(c *ui.Context, key string, theme *ui.Theme, sideways bool) (dx, 
 // session, by key; the caller styles the returned field.
 func (b *Board) aiPanelTextArea(c *ui.Context, key string, value *string, preferred float32, theme *ui.Theme) ui.Element {
 	s := b.aiState()
-	// A saved drag height must not push other fields out of a smaller window.
-	// Constrain the displayed height only, so expanding the window restores it.
 	_, height := c.Size()
-	initial := aiSettingsTextHeight(c, preferred)
-	limit := initial + max(0, height-600)/2
-	if height < 600 {
-		limit = initial + max(0, height-420)/2
+	// Clamp only the displayed height. Keep the user's choice across resizes.
+	limit := max(aiPanelTextMin, height-156)
+	if key != "board-ai-text" && key != "board-ai-extra" {
+		limit = max(aiPanelTextMin, height-272)
+		if height < 600 {
+			limit = max(aiPanelTextMin, height-188)
+		}
 	}
-	if key == "board-ai-text" {
-		// A plain text node has neither a model bar nor a run footer.
-		limit = max(aiPanelTextMin, height-180)
-		initial = min(preferred, limit)
-	}
-	h := initial
-	if saved, ok := s.fieldHeights[key]; ok {
+	h := min(preferred, limit)
+	saved, custom := s.fieldHeights[key]
+	if custom {
 		h = min(saved, limit)
 	}
 	var area ui.Element
-	ui.Box(c.Key(key + "-box")).WidthPercent(100).Height(h).Shrink(0).Children(func() {
-		area = ui.TextArea(c.Key(key), value).Fill().MinHeight(0)
+	box := ui.Box(c.Key(key + "-box")).WidthPercent(100).MinWidth(0).Height(h).MinHeight(aiPanelTextMin).Radius(8)
+	if !custom {
+		box.Grow(1)
+	}
+	ins := aiInspectorColors(theme)
+	box.Background(ins.fieldBg).Padding(10, 12, 14, 14).Children(func() {
+		area = ui.TextAreaBase(c.Key(key), value).Fill().MinWidth(0).MinHeight(0).
+			FontSize(15).LineHeight(1.5).TextColor(ins.chrome.text).FocusRing(false).Padding(0, 12, 0, 0).Clip()
+		if area.Focused() {
+			box.Border(1, ins.chrome.activeInk)
+		} else {
+			box.Border(1, ins.fieldBorder)
+		}
 		_, dy, reset, _ := aiTextGrip(c, key+"-grip", theme, false)
 		switch {
 		case reset:
 			delete(s.fieldHeights, key)
 			c.After(0)
 		case dy != 0:
+			if actual := box.LayoutBounds().H; actual > 0 {
+				h = actual
+			}
 			if s.fieldHeights == nil {
 				s.fieldHeights = map[string]float32{}
 			}
@@ -116,10 +133,11 @@ func (b *Board) aiCardTextGrip(c *ui.Context, o BoardOptions, id string, field b
 	switch {
 	case reset && field:
 		b.updateAINode(o, id, func(n *whiteboard.AINode) {
-			if e := b.Scene.ElementByID(id); e != nil {
-				e.H = max(e.H-float64(aiPromptHeightFor(n))+float64(aiPromptHeight), aiMinHeight(n))
-			}
+			old := aiPromptHeightFor(n)
 			n.Params.TextHeight = 0
+			if e := b.Scene.ElementByID(id); e != nil {
+				e.H = max(e.H+float64(aiPromptHeight-old), aiMinHeight(n))
+			}
 		})
 	case dx != 0 || dy != 0:
 		b.resizeAICard(o, id, float64(dx), float64(dy), field)

@@ -878,16 +878,12 @@ func (b *Board) paintCompactRunSpinner(p *ui.Painter, box ui.Rect, col ui.Color)
 	p.AnimationFrame()
 }
 
-func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) float32 {
+func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, width float32, singleRow bool) {
 	s := b.aiState()
-	if o.AI == nil {
-		return 0
-	}
-	b.ensureRunHistoryLoaded(o)
 	s.pruneExpiredRunTraces(c.Now())
 	visible := s.visiblePillTraces()
 	if len(visible) == 0 {
-		return 0
+		return
 	}
 	st := boardChromeFor(o.Theme)
 	all := s.allRunTraces()
@@ -904,6 +900,56 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 		c.After(80 * time.Millisecond)
 	}
 
+	ink := o.Theme.Success
+	summary := fmt.Sprintf(i18n.T("已完成 %d 个任务"), len(visible))
+	switch {
+	case runningCount == len(visible):
+		ink = st.activeInk
+		summary = fmt.Sprintf(i18n.T("正在运行 %d 个任务"), runningCount)
+	case runningCount > 0:
+		ink = st.activeInk
+		summary = fmt.Sprintf(i18n.T("%d 个运行中 · 共 %d 个任务"), runningCount, len(visible))
+	case failedRuns > 0:
+		ink = st.danger
+		summary = fmt.Sprintf(i18n.T("%d 个任务结束 · %d 个失败"), len(visible), failedRuns)
+	}
+	// Keep the status and its details reachable beside the node toolbar.
+	if width < 252 {
+		if len(visible) == 1 {
+			summary, ink, _ = visible[0].statusSummary(st, o.Theme)
+		}
+		pill := boardDockSurface(ui.Row(c.Key("board-ai-status-pill")).Padding(4).Shrink(0).MaxWidth(width), st).Role(ui.RoleStatus)
+		pill.Children(func() {
+			label := i18n.T("运行详情")
+			details := ui.ButtonBase(c.Key("pill-details")).Height(26).MinWidth(26).Center().Focusable().Radius(6).Label(label).Description(summary).Tooltip(label + " · " + summary)
+			if width >= 108 {
+				details.PaddingX(8).Gap(6).MaxWidth(width - 10)
+			}
+			if details.Hovered() || details.FocusVisible() || s.runDrawerOpen {
+				details.Background(st.hover)
+			}
+			details.Children(func() {
+				if runningCount > 0 {
+					ui.Box(c).Size(16, 16).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+						b.paintCompactRunSpinner(p, r, st.activeInk)
+					})
+				} else if failedRuns > 0 {
+					ui.Icon(c, iconWarn).FontSize(15).TextColor(ink).Shrink(0)
+				} else {
+					ui.Box(c).Size(8, 8).Radius(4).Background(ink).Shrink(0)
+				}
+				if width >= 108 {
+					ui.Text(c, summary).FontSize(12).TextColor(st.text).SingleLine().MinWidth(0)
+				}
+			})
+			if details.Clicked() {
+				s.runDrawerOpen = !s.runDrawerOpen
+				s.runDrawerTab = runDataTab
+			}
+		})
+		return
+	}
+
 	if len(visible) == 1 {
 		tr := visible[0]
 		total := len(tr.Steps)
@@ -916,7 +962,7 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 		}
 		frac := tr.progressFraction()
 		pill := boardDockSurface(ui.Column(c.Key("board-ai-status-pill")).MinWidth(0).Shrink(1).
-			Clip().MaxWidth(min(float32(380), max(float32(0), winW-24))), st).Role(ui.RoleStatus)
+			Clip().MaxWidth(min(380, width)), st).Role(ui.RoleStatus)
 		pill.Children(func() {
 			ui.Row(c.Key("pill-row")).Height(34).Padding(0, 12).Gap(8).AlignItems(ui.Center).Children(func() {
 				if tr.Running {
@@ -930,7 +976,7 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 					ui.Text(c, fmt.Sprintf("#%d", tr.RunNumber)).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap().Shrink(0)
 				}
 				ui.Text(c, headline).FontSize(12.5).FontWeight(500).TextColor(st.text).SingleLine().Shrink(1).MinWidth(0)
-				if winW >= 410 {
+				if width >= 360 {
 					ui.Text(c, meta).FontSize(11.5).FontFeatures("tnum").TextColor(st.muted).NoWrap().Shrink(0)
 				}
 				if boardFlatButton(c, "pill-details", i18n.T("运行详情"), s.runDrawerOpen, st).Height(24).PaddingX(8).Clicked() {
@@ -955,28 +1001,13 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 				ui.Box(c.Key("pill-fill")).Height(2).WidthPercent(frac * 100).Background(trackCol)
 			})
 		})
-		return runPillSingleHeight
+		return
 	}
 
 	selected := s.selectedRunTrace()
-	cardW := min(float32(400), max(float32(0), winW-24))
+	cardW := min(float32(400), width)
 	rowsVisible := min(len(visible), maxVisiblePillTraces)
 	listH := float32(rowsVisible) * runPillItemHeight
-	pillH := runPillHeaderHeight + listH + 2
-
-	headerDot := o.Theme.Success
-	summary := fmt.Sprintf(i18n.T("已完成 %d 个任务"), len(visible))
-	switch {
-	case runningCount == len(visible):
-		headerDot = st.activeInk
-		summary = fmt.Sprintf(i18n.T("正在运行 %d 个任务"), runningCount)
-	case runningCount > 0:
-		headerDot = st.activeInk
-		summary = fmt.Sprintf(i18n.T("%d 个运行中 · 共 %d 个任务"), runningCount, len(visible))
-	case failedRuns > 0:
-		headerDot = st.danger
-		summary = fmt.Sprintf(i18n.T("%d 个任务结束 · %d 个失败"), len(visible), failedRuns)
-	}
 
 	panel := boardSurface(ui.Column(c.Key("board-ai-status-pill")).Width(cardW).MinWidth(0).Shrink(1).Clip(), st).
 		Role(ui.RoleStatus).Label(i18n.T("运行状态"))
@@ -987,7 +1018,7 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 					b.paintCompactRunSpinner(p, r, st.activeInk)
 				})
 			} else {
-				ui.Box(c.Key("pill-head-dot")).Size(7, 7).Radius(999).Background(headerDot).Shrink(0)
+				ui.Box(c.Key("pill-head-dot")).Size(7, 7).Radius(999).Background(ink).Shrink(0)
 			}
 			ui.Text(c, summary).FontSize(12).FontWeight(600).TextColor(st.text).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			if boardFlatButton(c, "pill-details", i18n.T("运行详情"), s.runDrawerOpen, st).Height(24).PaddingX(8).Clicked() {
@@ -1009,6 +1040,9 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 				}
 			}
 		})
+		if singleRow {
+			return
+		}
 		renderRows := func() {
 			ui.Column(c.Key("pill-multi-rows")).WidthPercent(100).Children(func() {
 				for _, item := range visible {
@@ -1022,7 +1056,6 @@ func (b *Board) aiRunStatusPill(c *ui.Context, o BoardOptions, winW float32) flo
 			renderRows()
 		}
 	})
-	return pillH
 }
 
 func (b *Board) aiRunPillRow(c *ui.Context, o BoardOptions, st boardChrome, item, selected *boardAIRunTrace, cardW float32) {

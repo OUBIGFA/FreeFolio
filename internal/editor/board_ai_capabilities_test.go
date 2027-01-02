@@ -80,6 +80,58 @@ func TestBoardModelMenuGroupsProviders(t *testing.T) {
 	}
 }
 
+func TestBoardDropdownFitsContentAtEveryZoom(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	f := &fakeAI{}
+	o := f.options(t)
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1100, 760)
+	defer tt.Close()
+	tt.Frame()
+	id := b.AddAINode(whiteboard.AIImage, b.viewCenter(), o)
+	e := b.Scene.ElementByID(id)
+	// A manually enlarged node viewed at 45% used to open a 950 DIP
+	// history menu for four short labels in a 430 DIP trigger.
+	e.X, e.Y, e.W, e.H = 0, 0, 1100, 1190
+	b.updateAINode(o, id, func(n *whiteboard.AINode) {
+		for i := range 4 {
+			path := fmt.Sprintf("assets/view-%d.png", i)
+			f.files[path] = galleryPNG(t, uint8(50+i*30))
+			n.AddOutputs([]whiteboard.AIOutput{{Kind: "image", Path: path}})
+		}
+		n.Current = 1
+	})
+	for _, zoom := range []float64{.45, .3, 1, 2} {
+		b.Zoom = zoom
+		l := b.aiLayout(e, b.aiNode(e))
+		b.PanX = 82
+		b.PanY = min(502, 650-210*zoom) - float64(l.history.Y)*zoom
+		tt.Frame()
+		tt.Frame()
+		for _, label := range []string{"图片历史", "模型", "画幅比例"} {
+			button, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+			if !ok || button.Offscreen {
+				t.Fatalf("missing %s at zoom %g", label, zoom)
+			}
+			tt.ClickAt(button.Bounds.X+10, button.Bounds.Center().Y)
+			tt.Frame()
+			list, ok := tt.AccessByRole(ui.RoleListBox, "")
+			if !ok {
+				t.Fatalf("missing %s menu at zoom %g: %v", label, zoom, tt.Texts())
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				saveSnapshot(t, tt, filepath.Join(dir, fmt.Sprintf("dropdown-%s-%.2f.png", label, zoom)))
+			}
+			r := list.Bounds
+			if r.W < 90 || r.W > 270 || r.X < 0 || r.X+r.W > 1100 || r.Y < 0 || r.Y+r.H > 760 {
+				t.Errorf("zoom %g: %s trigger %v opened oversized or clipped list %v", zoom, label, button.Bounds, r)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+		}
+	}
+}
+
 func TestBoardModelMenuOnImageCardAndSettings(t *testing.T) {
 	b := NewBoard(nil)
 	defer b.Close()

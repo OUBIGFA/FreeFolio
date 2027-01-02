@@ -17,8 +17,6 @@ import (
 // FreeFolio's quiet neutral card system in both light and dark modes.
 type aiInspectorPalette struct {
 	chrome      boardChrome
-	shellBg     ui.Color
-	cardBg      ui.Color
 	fieldBg     ui.Color
 	fieldHover  ui.Color
 	fieldBorder ui.Color
@@ -34,8 +32,6 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 	if theme.Dark {
 		return aiInspectorPalette{
 			chrome:      st,
-			shellBg:     chrome.Panel(true),
-			cardBg:      st.surface,
 			fieldBg:     chrome.Well(true),
 			fieldHover:  st.hover,
 			fieldBorder: st.border,
@@ -43,13 +39,8 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 			dark:        true,
 		}
 	}
-	// On light paper themes, theme.Background is pure white (#FFFFFF) and
-	// theme.Surface is neutral gray (#F5F5F5); use muted gray for the modal
-	// shell and pure white for elevated section cards (matching modalCard).
 	return aiInspectorPalette{
 		chrome:      st,
-		shellBg:     st.surfaceMuted,
-		cardBg:      st.surface,
 		fieldBg:     st.surfaceMuted,
 		fieldHover:  st.hover,
 		fieldBorder: st.border.Alpha(0.75),
@@ -58,31 +49,20 @@ func aiInspectorColors(theme *ui.Theme) aiInspectorPalette {
 	}
 }
 
-// aiCardSpacing returns vertical/horizontal padding and internal gap tuned to
-// the current viewport height so every control stays visible without scrolling.
-func aiCardSpacing(c *ui.Context) (padV, padH, gap float32) {
-	winW, winH := c.Size()
-	switch {
-	case winH < 600:
-		return 8, 12, 8
-	case winH < 760 || winW < 900:
-		return 12, 14, 10
-	default:
-		return 16, 20, 16
+// The popup is a single surface. Column spacing groups its fields without
+// another layer of cards around the editors.
+func aiSettingsColumn(c *ui.Context, key string) ui.Element {
+	_, height := c.Size()
+	gap := float32(12)
+	if height < 600 {
+		gap = 8
 	}
-}
-
-// aiSettingsCard renders one elevated neutral surface group inside the
-// inspector canvas, eliminating nested borders and raw flat form walls.
-func aiSettingsCard(c *ui.Context, theme *ui.Theme, key string, fill func()) {
-	ins := aiInspectorColors(theme)
-	padV, padH, gap := aiCardSpacing(c)
-	ui.Column(c.Key(key)).WidthPercent(100).MinWidth(0).Background(ins.cardBg).Radius(8).Padding(padV, padH).Gap(gap).Children(fill)
+	return ui.Column(c.Key(key)).MinWidth(0).MinHeight(0).Gap(gap)
 }
 
 func aiCardHeader(c *ui.Context, theme *ui.Theme, title string, action func()) {
 	st := boardChromeFor(theme)
-	ui.Row(c.Key("hdr-row-" + title)).WidthPercent(100).Gap(8).AlignItems(ui.Center).Children(func() {
+	ui.Row(c.Key("hdr-row-" + title)).WidthPercent(100).MinHeight(26).Gap(8).AlignItems(ui.Center).Children(func() {
 		ui.Text(c, i18n.T(title)).FontSize(13).FontWeight(600).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
 		if action != nil {
 			action()
@@ -217,7 +197,7 @@ func aiMenuPanel(c *ui.Context, panel, trigger ui.Element, theme *ui.Theme, text
 	winW, winH := c.Size()
 	r := trigger.Bounds()
 	height = min(320, max(60, max(r.Y, winH-r.Y-r.H)-20))
-	padding = 8
+	padding = 6
 	if height < 240 {
 		padding = 4
 	}
@@ -226,7 +206,11 @@ func aiMenuPanel(c *ui.Context, panel, trigger ui.Element, theme *ui.Theme, text
 	if sourceMark {
 		w += 16
 	}
-	chrome.DropdownPanel(panel, theme).Padding(4).Radius(8).Width(min(max(0, winW-24), w)).MaxHeight(height)
+	// SelectBase inherits the unscaled trigger width as its minimum. The
+	// popup is in window coordinates, so size it from the labels and use
+	// only the visible trigger width for alignment on short controls.
+	w = min(max(0, winW-24), max(96, min(180, r.W), float32(math.Ceil(float64(w)))))
+	chrome.DropdownPanel(panel, theme).Padding(4).Radius(8).MinWidth(0).Width(w).MaxHeight(height)
 	return height - 10, padding
 }
 
@@ -259,7 +243,7 @@ func aiChoiceMenu(c *ui.Context, sel *ui.SelectParts[string], key, selected stri
 					if val == selected {
 						weight = 600
 					}
-					ui.Text(c, text).FontSize(13).FontWeight(weight).TextColor(st.text).Grow(1).MinWidth(0).SingleLine()
+					tooltipIfTruncated(ui.Text(c, text).FontSize(13).FontWeight(weight).TextColor(st.text).Grow(1).MinWidth(0).SingleLine(), text)
 					if val == selected {
 						ui.Icon(c, iconCheck).FontSize(13).TextColor(st.activeInk).Shrink(0)
 					}

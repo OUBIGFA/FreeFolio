@@ -52,9 +52,9 @@ func (b *Board) aiLocalMediaFields(c *ui.Context, o BoardOptions, id string, n *
 			if v := choice("language", "语言", language, langs, labels); v != language {
 				set(func(p *whiteboard.AIParams) { p.Language = v })
 			}
-			ui.Column(c.Key("voice-style-field")).WidthPercent(100).Gap(6).Children(func() {
+			ui.Column(c.Key("voice-style-field")).WidthPercent(100).Grow(1).MinHeight(0).Gap(6).Children(func() {
 				ui.Text(c, i18n.T("语气与情绪")).FontSize(12.5).TextColor(o.Theme.TextMuted)
-				if b.aiPanelTextArea(c, "voice-style", &b.ai.buf.voiceStyle, 84, o.Theme).Radius(8).FontSize(13).Disabled(disabled).Label(i18n.T("语气与情绪")).Placeholder(i18n.T("例如：轻快、热情，语速稍快")).Changed() {
+				if b.aiPanelTextArea(c, "voice-style", &b.ai.buf.voiceStyle, aiSettingsTextHeight(c, 240), o.Theme).Disabled(disabled).Label(i18n.T("语气与情绪")).Placeholder(i18n.T("例如：轻快、热情，语速稍快")).Changed() {
 					set(func(p *whiteboard.AIParams) { p.VoiceStyle = b.ai.buf.voiceStyle })
 				}
 			})
@@ -160,9 +160,15 @@ func (b *Board) aiLyricsField(c *ui.Context, o BoardOptions, id string, n *white
 	if n.Connection != "comfyui-media" || n.Model != "ace15-turbo" {
 		return
 	}
-	ui.Column(c.Key("lyrics-field")).WidthPercent(100).Gap(6).Children(func() {
+	ui.Column(c.Key("lyrics-field")).WidthPercent(100).Grow(1).MinHeight(0).Gap(6).Children(func() {
 		ui.Text(c, i18n.T("歌词，留空生成纯音乐")).FontSize(12.5).TextColor(o.Theme.TextMuted)
-		if b.aiPanelTextArea(c, "audio-lyrics", &b.ai.buf.lyrics, 100, o.Theme).Radius(8).FontSize(13).Disabled(disabled || n.LinkAt("lyrics") != "").Label(i18n.T("歌词")).Changed() {
+		value := &b.ai.buf.lyrics
+		linked := b.Scene.AILinkSource(n, "lyrics") != nil
+		if linked {
+			lyrics := b.aiLinkedText(n, "lyrics")
+			value = &lyrics
+		}
+		if b.aiPanelTextArea(c, "audio-lyrics", value, aiSettingsTextHeight(c, 360), o.Theme).Disabled(disabled).ReadOnly(linked).Label(i18n.T("歌词")).Changed() && !linked {
 			b.updateAINode(o, id, func(n *whiteboard.AINode) { n.Params.Lyrics = b.ai.buf.lyrics })
 		}
 	})

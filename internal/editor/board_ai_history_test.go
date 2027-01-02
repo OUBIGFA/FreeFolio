@@ -245,7 +245,7 @@ func TestBoardAIImageRunButtonAppendsHistory(t *testing.T) {
 	if _, ok := tt.Access("图片历史"); !ok {
 		t.Fatal("history selector missing from node")
 	}
-	if err := tt.Click("上张图片"); err != nil {
+	if err := tt.Click("上一个结果"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -296,35 +296,72 @@ func TestBoardAIImageHistoryBarCollapsesAndExpandsLayout(t *testing.T) {
 	}
 	tt.Frame()
 	l2 := b.aiLayout(e, b.aiNode(e))
-	if l2.history.H <= l1.history.H || l2.preview.H >= l1.preview.H {
-		t.Fatalf("compare mode did not update layout immediately: before=%+v after=%+v", l1, l2)
+	if l2.history.H <= l1.history.H || l2.preview.H <= l1.preview.H || l2.widgets.H >= l1.widgets.H {
+		t.Fatalf("comparison should give the preview more room: before=%+v after=%+v", l1, l2)
+	}
+	if err := tt.Click("退出对比"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if restored := b.aiLayout(e, b.aiNode(e)); restored.widgets != l1.widgets || restored.preview != l1.preview {
+		t.Fatal("leaving comparison did not restore the prompt and preview")
 	}
 }
 
-func TestAIImageHistoryToolbarAvailableAtLowZoom(t *testing.T) {
-	b := NewBoard(nil)
-	defer b.Close()
-	o := BoardOptions{AI: &BoardAI{}}
-	id := b.AddAINode(whiteboard.AIImage, whiteboard.Point{200, 200}, o)
-	b.updateAINode(o, id, func(n *whiteboard.AINode) {
-		n.Outputs = []whiteboard.AIOutput{
-			{Kind: "image", Path: "assets/1.png"},
-			{Kind: "image", Path: "assets/2.png"},
-		}
-		n.Current = 1
-	})
-	b.selectIDs([]string{id})
-	b.Zoom, b.PanX, b.PanY = 0.15, 100, 100
-	b.fitted = true
-	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1200, 800)
-	tt.Frame()
-	tt.Frame()
-	if err := tt.Click("上一个结果"); err != nil {
-		t.Fatalf("expected low-zoom history prev button on AIImage node: %v", err)
-	}
-	tt.Frame()
-	if got := b.aiNode(b.Scene.ElementByID(id)).Current; got != 0 {
-		t.Fatalf("Current = %d, want 0", got)
+func TestAIResultNavigationStaysVisibleAtEveryZoom(t *testing.T) {
+	for _, role := range []whiteboard.AIRole{whiteboard.AIImage, whiteboard.AIText, whiteboard.AIVideo} {
+		t.Run(string(role), func(t *testing.T) {
+			b := NewBoard(nil)
+			defer b.Close()
+			o := (&fakeAI{}).options(t)
+			tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1200, 800)
+			defer tt.Close()
+			tt.Frame()
+			id := b.AddAINode(role, b.viewCenter(), o)
+			b.updateAINode(o, id, func(n *whiteboard.AINode) {
+				for i := range 3 {
+					n.Outputs = append(n.Outputs, whiteboard.AIOutput{Kind: string(role), Path: fmt.Sprintf("assets/%d.png", i), Run: i + 1})
+				}
+				n.Current = 1
+			})
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			for _, zoom := range []float64{1, .15, .29, .30, .65, 1.5, 2} {
+				b.zoomAt(600, 400, zoom/b.Zoom)
+				tt.Frame()
+				tt.Frame()
+				if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" && role == whiteboard.AIImage {
+					saveSnapshot(t, tt, filepath.Join(dir, fmt.Sprintf("arrows-%.2f.png", zoom)))
+				}
+				for i, name := range []string{"上一个结果", "下一个结果"} {
+					button, ok := tt.AccessByRole(ui.RoleButton, name)
+					if !ok || button.Offscreen || button.Disabled || button.Bounds.W < 25 || button.Bounds.H < 25 {
+						t.Fatalf("%s at zoom %v: %+v", name, zoom, button)
+					}
+					click(name)
+					end, ok := tt.AccessByRole(ui.RoleButton, name)
+					if !ok || !end.Disabled || end.Bounds != button.Bounds || b.aiNode(b.Scene.ElementByID(id)).Current != i*2 {
+						t.Fatalf("navigation moved or failed at zoom %v: %v -> %v", zoom, button, end)
+					}
+					click([]string{"下一个结果", "上一个结果"}[i])
+				}
+			}
+			o.ReadOnly = true
+			tt.Frame()
+			if role == whiteboard.AIImage {
+				click("上一个结果")
+				if b.DisplayedAIImage(id) != "assets/0.png" || b.aiNode(b.Scene.ElementByID(id)).Current != 1 {
+					t.Fatal("read-only browsing must be temporary")
+				}
+			} else if btn, ok := tt.Access("上一个结果"); !ok || !btn.Disabled {
+				t.Fatal("read-only result navigation must not write into the node")
+			}
+		})
 	}
 }
 
@@ -352,7 +389,7 @@ func TestBoardAIImageHistoryCompareControlsStayWithinHistoryBounds(t *testing.T)
 	histRight := x + (l.history.X+l.history.W)*z
 	histTop := y + l.history.Y*z
 	histBottom := y + (l.history.Y+l.history.H)*z
-	for _, name := range []string{"上张图片", "图片历史", "下张图片", "退出对比", "滑杆", "对比图片 A", "对比图片 B"} {
+	for _, name := range []string{"图片历史", "退出对比", "滑杆", "对比图片 A", "对比图片 B"} {
 		info, ok := tt.Access(name)
 		if !ok {
 			t.Fatalf("missing control %q", name)

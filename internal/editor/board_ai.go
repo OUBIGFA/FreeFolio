@@ -227,13 +227,13 @@ type boardAIState struct {
 	drag   *aiDrag
 	link   *aiLinkRef
 	picker *aiPicker
-	// panel shows the selected node's full settings beside the board.
+	// panel shows the selected node's full settings over the board.
 	panel                 bool
 	settingsView          int
 	parameterPage         int
 	nativeText            map[string]*string
-	settingsAnchor        ui.Element
 	settingsPopup         floatingPopupState
+	settingsPreview       ui.Element
 	barPopup              floatingPopupState
 	errorOpen             bool
 	errorFocus            bool
@@ -447,9 +447,8 @@ func (b *Board) aiUseAsReference(sourceID string, o BoardOptions) string {
 	}
 	var createdID string
 	b.edit(o, func() {
-		w, h := whiteboard.AINodeSize(whiteboard.AIImage)
-		center := whiteboard.Point{src.X + src.W + 120 + w/2, src.Y + h/2}
-		dst := b.newAINode(whiteboard.AIImage, center, o)
+		dst := b.newAINode(whiteboard.AIImage, whiteboard.Point{src.X, src.Y}, o)
+		dst.X, dst.Y = src.X+src.W+aiNodeGap, src.Y
 		b.err = b.connectAI(src, dst, true)
 		b.selectIDs([]string{dst.ID})
 		b.ai.focusInstruction = true
@@ -496,6 +495,7 @@ func (b *Board) Insert3DNode(rel, mime, summary, title string, at whiteboard.Poi
 		}
 		n.AddOutputs([]whiteboard.AIOutput{{Kind: "3d", Path: rel, MIME: mime, Text: summary}})
 		_ = whiteboard.SetAINode(e, n)
+		b.fitNewCard(e)
 		e.X, e.Y = at[0]-e.W/2, at[1]-e.H/2
 		b.Scene.Elements = append(b.Scene.Elements, e)
 		b.selectIDs([]string{e.ID})
@@ -552,8 +552,7 @@ func (b *Board) AddAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 // newAINode appends a node of the role centered at a scene point, with the
 // role's remembered model, inside the caller's edit.
 func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOptions) *whiteboard.Element {
-	w, h := whiteboard.AINodeSize(role)
-	e := whiteboard.NewAINode(role, at[0]-w/2, at[1]-h/2)
+	e := whiteboard.NewAINode(role, at[0], at[1])
 	n := whiteboard.AINodeOf(e)
 	var model BoardAIModel
 	if o.AI != nil && o.AI.Default != nil && (role == whiteboard.AI3D || role == whiteboard.AIBob3D || role == whiteboard.AIThree3D || role == whiteboard.AISculta3D || role == whiteboard.AISVG || role == whiteboard.AIText || role == whiteboard.AIPromptRefine || role == whiteboard.AIImage || role == whiteboard.AIOutpaint || role == whiteboard.AIReframe || role == whiteboard.AIEnhance || role == whiteboard.AILayers || role == whiteboard.AIModel || role == whiteboard.AILoRA || role == whiteboard.AIVideo || role == whiteboard.AIAudio || role == whiteboard.AICutout || role == whiteboard.AIUpscale || role == whiteboard.AIRetopo) {
@@ -591,11 +590,24 @@ func (b *Board) newAINode(role whiteboard.AIRole, at whiteboard.Point, o BoardOp
 		n.Params.Scale = 4
 	}
 	e.H = max(e.H, aiMinHeight(n))
+	if aiMediaFirstRole(role) || aiHasInlineEditor(n) || role == whiteboard.AIPrompt {
+		b.fitNewCard(e)
+	}
 	// Center the final card size, including any extra room for its controls.
+	e.X = at[0] - e.W/2
 	e.Y = at[1] - e.H/2
 	_ = whiteboard.SetAINode(e, n)
 	b.Scene.Elements = append(b.Scene.Elements, e)
 	return e
+}
+
+// Give new cards room between the toolbars. Never resize saved nodes on
+// load, zoom or window resize.
+func (b *Board) fitNewCard(e *whiteboard.Element) {
+	if b.lastRect.H > 0 && b.lastRect.W > 0 && b.Zoom > 0 {
+		e.H = min(e.H, max(300, float64(b.lastRect.H-2*boardNodeClearance)/b.Zoom))
+		e.W = min(e.W, max(aiCardMinWidth, float64(b.lastRect.W-2*boardNodeSideClearance)/b.Zoom))
+	}
 }
 
 // selectedImagesForNodes keeps conversion available only for editable,
@@ -751,7 +763,7 @@ func (b *Board) insertAITemplate(key string, at whiteboard.Point, o BoardOptions
 				width += 420
 			default:
 				w, _ := whiteboard.AINodeSize(step.role)
-				width += w + 120
+				width += w + aiNodeGap
 			}
 		}
 		if len(t.steps) > 0 {
@@ -759,7 +771,7 @@ func (b *Board) insertAITemplate(key string, at whiteboard.Point, o BoardOptions
 			if last.role == "" || last.role == "frame" {
 				width -= 80
 			} else {
-				width -= 120
+				width -= aiNodeGap
 			}
 		}
 		x := at[0] - width/2
@@ -786,7 +798,7 @@ func (b *Board) insertAITemplate(key string, at whiteboard.Point, o BoardOptions
 				n := whiteboard.AINodeOf(e)
 				n.Instruction = i18n.T(step.instr)
 				_ = whiteboard.SetAINode(e, n)
-				x += w + 120
+				x += w + aiNodeGap
 				last = e.ID
 			}
 			if prev != nil {

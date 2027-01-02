@@ -6,11 +6,140 @@ import (
 	"image/color"
 	"image/png"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/whiteboard"
 )
+
+func TestBoardAIMediaRoomAndSelection(t *testing.T) {
+	for _, role := range whiteboard.AIRoles {
+		if !aiMediaFirstRole(role) {
+			continue
+		}
+		t.Run(string(role), func(t *testing.T) {
+			o := (&fakeAI{}).options(t)
+			b := NewBoard(nil)
+			defer b.Close()
+			tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1280, 880)
+			defer tt.Close()
+			tt.Frame()
+			id := b.AddAINode(role, b.viewCenter(), o)
+			e := b.Scene.ElementByID(id)
+			l := b.aiLayout(e, b.aiNode(e))
+			if l.preview.W < 440 || l.preview.H < 290 || l.preview.H < float32(e.H)*.50 {
+				t.Fatalf("small preview on a %gx%g card: %+v", e.W, e.H, l.preview)
+			}
+			if role == whiteboard.AICompare && (l.preview.W/2-1 < 330 || l.preview.H < 440) {
+				t.Fatalf("insufficient room for side-by-side comparison: %v", l.preview)
+			}
+			// Sample the middle of the left edge, clear of the ports. Only
+			// the stroke itself should change, never the pixels outside it.
+			b.selectIDs(nil)
+			tt.Frame()
+			x, y, _, _ := b.canvasRect(e.X, e.Y+e.H/2, 0, 0)
+			line := func() []byte {
+				img := tt.Image()
+				i := img.PixOffset(int(x)-6, int(y))
+				return bytes.Clone(img.Pix[i : i+32])
+			}
+			idle := line()
+			b.selectIDs([]string{id})
+			tt.Frame()
+			active := line()
+			if !bytes.Equal(idle[:16], active[:16]) || bytes.Equal(idle[16:], active[16:]) {
+				t.Fatalf("selection needs a single visible stroke: idle %x, selected %x", idle, active)
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				saveSnapshot(t, tt, filepath.Join(dir, "media-"+string(role)+".png"))
+			}
+		})
+	}
+}
+
+func TestCompactImageCardKeepsMediaAndControlsClear(t *testing.T) {
+	for _, size := range [][2]int{{360, 500}, {390, 420}, {480, 430}, {560, 480}, {640, 420}} {
+		b := NewBoard(nil)
+		defer b.Close()
+		o := (&fakeAI{}).options(t)
+		o.AI.OpenImage = func(string, bool) {}
+		tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, size[0], size[1])
+		defer tt.Close()
+		tt.Frame()
+		id := b.AddAINode(whiteboard.AIImage, b.viewCenter(), o)
+		b.updateAINode(o, id, func(n *whiteboard.AINode) {
+			for i := range 112 {
+				n.Outputs = append(n.Outputs, whiteboard.AIOutput{Kind: "image", Path: "preview.png", Run: i + 1})
+			}
+			n.Current = 109
+		})
+		tt.Frame()
+		tt.Frame()
+		e := b.Scene.ElementByID(id)
+		l := b.aiLayout(e, b.aiNode(e))
+		x, y, _, _ := b.canvasRect(e.X, e.Y, e.W, e.H)
+		dock, ok := tt.AccessByRole(ui.RoleToolbar, "AI 节点")
+		if !ok || x-aiPort < dock.Bounds.X+dock.Bounds.W+6 {
+			t.Errorf("%v: input ports at %v overlap the tool rail %v", size, x, dock.Bounds)
+		}
+		if l.preview.H < 100 || l.preview.W < 140 {
+			t.Errorf("%v: cramped image preview %v", size, l.preview)
+		}
+		preview := l.preview
+		preview.X += x
+		preview.Y += y
+		for _, label := range []string{"指令", "图片历史", "模型", "对比图片"} {
+			control, ok := tt.Access(label)
+			r := control.Bounds
+			if !ok || control.Offscreen || r.X < x || r.X+r.W > x+float32(e.W) || r.Y+r.H > y+float32(e.H)-aiFooter ||
+				r.X < preview.X+preview.W && r.X+r.W > preview.X && r.Y < preview.Y+preview.H && r.Y+r.H > preview.Y {
+				t.Errorf("%v: %s at %v clashes with preview %v or card edge", size, label, r, preview)
+			}
+		}
+		for _, run := range []int{1, 2} {
+			b.ai.addRunTrace(newBoardAIRunTrace(b.Scene, run, []string{id}, []string{id}, false))
+		}
+		tt.Frame()
+		actions, found := tt.Find("节点操作")
+		status, visible := tt.AccessByRole(ui.RoleStatus, "")
+		if !found || !visible || actions.X+actions.W+8 > status.Bounds.X ||
+			status.Bounds.X+status.Bounds.W > float32(size[0])-10 {
+			t.Errorf("%v: toolbar %v and run status %v need separate space", size, actions, status.Bounds)
+		}
+		for _, label := range []string{"上一个结果", "下一个结果"} {
+			if err := tt.Click(label); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, hasSize := tt.AccessByRole(ui.RolePopUpButton, "尺寸"); !hasSize {
+			if err := tt.Click("全部设置"); err != nil {
+				t.Fatal(err)
+			}
+			openField := func(label string) {
+				t.Helper()
+				tt.Frame()
+				f, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+				if !ok {
+					t.Fatalf("%v: missing %s", size, label)
+				}
+				tt.ClickAt(f.Bounds.Center().X, f.Bounds.Center().Y)
+				tt.Frame()
+			}
+			openField("选择设置页面")
+			if err := tt.Click("生成参数"); err != nil {
+				t.Fatal(err)
+			}
+			openField("尺寸")
+			if _, ok := tt.AccessByRole(ui.RoleListBox, ""); !ok {
+				t.Errorf("%v: no size choices in the settings", size)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			checkAISettingsBounds(t, tt, size[0], size[1])
+		}
+	}
+}
 
 func testColoredPNG(t *testing.T, w, h int, c color.NRGBA) []byte {
 	t.Helper()
@@ -31,16 +160,16 @@ func TestBoardAICompareModesSwapAndReadOnly(t *testing.T) {
 	f := &fakeAI{}
 	o := f.options(t)
 	b := NewBoard(whiteboard.NewScene())
-	if err := b.InsertImage(testColoredPNG(t, 8, 8, color.NRGBA{R: 220, G: 40, B: 40, A: 255}), whiteboard.Point{120, 200}); err != nil {
+	if err := b.InsertImage(testColoredPNG(t, 24, 16, color.NRGBA{R: 220, G: 40, B: 40, A: 255}), whiteboard.Point{-320, 80}); err != nil {
 		t.Fatal(err)
 	}
 	imgA := b.Scene.ElementByID(b.SelectedIDs()[0])
-	if err := b.InsertImage(testColoredPNG(t, 8, 8, color.NRGBA{R: 40, G: 80, B: 220, A: 255}), whiteboard.Point{120, 420}); err != nil {
+	if err := b.InsertImage(testColoredPNG(t, 24, 16, color.NRGBA{R: 40, G: 80, B: 220, A: 255}), whiteboard.Point{-320, 700}); err != nil {
 		t.Fatal(err)
 	}
 	imgB := b.Scene.ElementByID(b.SelectedIDs()[0])
 
-	cmpID := b.AddAINode(whiteboard.AICompare, whiteboard.Point{600, 320}, o)
+	cmpID := b.AddAINode(whiteboard.AICompare, whiteboard.Point{600, 400}, o)
 	cmpEl := b.Scene.ElementByID(cmpID)
 	b.setAILink(cmpID, "a", imgA.ID)
 	b.setAILink(cmpID, "b", imgB.ID)
@@ -66,6 +195,9 @@ func TestBoardAICompareModesSwapAndReadOnly(t *testing.T) {
 		cmpEl = b.Scene.ElementByID(cmpID)
 		if got := b.aiCompareMode(cmpEl, b.aiNode(cmpEl)); got != mode {
 			t.Fatalf("compare mode = %q, want %q", got, mode)
+		}
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			saveSnapshot(t, tt, filepath.Join(dir, "compare-"+mode+".png"))
 		}
 	}
 	for _, bg := range compareBgValues {
@@ -94,6 +226,37 @@ func TestBoardAICompareModesSwapAndReadOnly(t *testing.T) {
 	if n.LinkAt("a") != imgA.ID || n.LinkAt("b") != imgB.ID {
 		t.Fatalf("undo swap failed: a=%s b=%s", n.LinkAt("a"), n.LinkAt("b"))
 	}
+
+	// Saved small nodes have a full-size interactive view in settings.
+	cmpEl.W, cmpEl.H = 400, 340
+	b.setCompareMode(o, cmpEl, "slide")
+	tt.Frame()
+	if err := tt.Click("全部设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	checkAISettingsBounds(t, tt, 1200, 800)
+	var slider ui.Rect
+	for _, item := range tt.AccessAll() {
+		if item.Name == "图片对比分隔线" && item.Bounds.W > slider.W {
+			slider = item.Bounds
+		}
+	}
+	if slider.W < 590 || slider.H < 430 {
+		t.Fatalf("small comparison in settings: %+v", slider)
+	}
+	drag(tt, slider.Center().X, slider.Center().Y, slider.X+slider.W*.75, slider.Center().Y)
+	if b.aiCompare(cmpEl).split < .70 || cmpEl.W != 400 || cmpEl.H != 340 {
+		t.Fatal("settings divider did not move independently of the saved card")
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		saveSnapshot(t, tt, filepath.Join(dir, "compare-settings.png"))
+	}
+	tt.SetSize(640, 420)
+	tt.Frame()
+	checkAISettingsBounds(t, tt, 640, 420)
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
 
 	// Read-only browsing allows temporary mode/background inspection without mutating the node.
 	o.ReadOnly = true
@@ -182,6 +345,51 @@ func TestBoardAICompareKeepsOffscreenUpstreamImageLoadedAtHighZoom(t *testing.T)
 	if b.ai.media["assets/a.png"] == nil || b.ai.media["assets/b.png"] == nil {
 		t.Fatalf("compare node evicted or failed to load offscreen upstream bitmaps: a=%v b=%v", b.ai.media["assets/a.png"] != nil, b.ai.media["assets/b.png"] != nil)
 	}
+}
+
+func TestComparisonSettingsLoadBothImagesAtPreviewResolution(t *testing.T) {
+	b := NewBoard(nil)
+	defer b.Close()
+	f := &fakeAI{}
+	o := f.options(t)
+	tt := ui.NewTester(func(c *ui.Context) { BoardView(c, b, o) }, 1440, 900)
+	defer tt.Close()
+	tt.Frame()
+	b.Zoom = .2
+	photo := boardMediaSizedPNG(t, 1600, 900)
+	if err := b.InsertImage(photo, whiteboard.Point{-3000, 0}); err != nil {
+		t.Fatal(err)
+	}
+	img := b.Scene.ElementByID(b.SelectedIDs()[0])
+	const path = "assets/landscape.png"
+	f.files[path] = photo
+	generated := b.AddAINode(whiteboard.AIImage, whiteboard.Point{-3000, 900}, o)
+	b.updateAINode(o, generated, func(n *whiteboard.AINode) {
+		n.AddOutputs([]whiteboard.AIOutput{{Kind: "image", Path: path}})
+	})
+	id := b.AddAINode(whiteboard.AICompare, b.viewCenter(), o)
+	b.setAILink(id, "a", img.ID)
+	b.setAILink(id, "b", generated)
+	check := func(minWidth, maxWidth int) {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		for _, picture := range []*boardBitmap{b.images[img.FileID], b.ai.media[path]} {
+			if picture == nil {
+				t.Fatal("missing comparison image")
+			}
+			if w, _ := picture.bm.Size(); w < minWidth || w > maxWidth {
+				t.Errorf("decoded width %d, want %d..%d", w, minWidth, maxWidth)
+			}
+		}
+	}
+	check(256, 256)
+	if err := tt.Click("全部设置"); err != nil {
+		t.Fatal(err)
+	}
+	check(920, 1600)
+	tt.Key(0, ui.KeyEscape)
+	check(256, 256)
 }
 
 func TestBoardAICompareHandleUsableAtLowZoom(t *testing.T) {

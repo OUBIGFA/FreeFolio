@@ -69,8 +69,8 @@ func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.
 	measured := bar.LayoutBounds()
 	width, height := b.lastRect.W, b.lastRect.H
 	topSafe := float32(12)
-	leftSafe := float32(68)
-	if width < 520 || b.ReadOnly || b.options.ImageAnnotation {
+	leftSafe := float32(boardNodeSideClearance)
+	if width < 520 && key != "board-ai-node-bar" || b.ReadOnly || b.options.ImageAnnotation {
 		leftSafe = 12
 	}
 	if b.options.ImageAnnotation {
@@ -103,11 +103,6 @@ func (b *Board) selectionToolbar(c *ui.Context, key, label string, selection ui.
 		bottomSafe = 58
 	}
 	bottom := height - bottomSafe - barH
-	if width < 620 {
-		if pillH := b.aiRunPillHeight(); pillH > 0 {
-			bottom -= pillH + 10
-		}
-	}
 	var top float32
 	if preferBelow {
 		top = selection.Y + selection.H + 10
@@ -204,22 +199,20 @@ func boardSectionLabel(c *ui.Context, st boardChrome, text string) {
 }
 
 func boardFlatButton(c *ui.Context, id, label string, active bool, st boardChrome) ui.Element {
-	e := ui.ButtonBase(c.Key(id)).Height(26).PaddingX(8).Center().Radius(6).Focusable().Label(label)
-	textColor := st.text
-	if active {
-		e.Background(st.activeBg)
-		textColor = st.activeInk
-	} else if e.Hovered() || e.FocusVisible() {
-		e.Background(st.hover)
-	}
-	e.Children(func() {
-		ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(textColor).NoWrap()
-	})
-	return e
+	return boardFlatControl(c, ui.ButtonBase(c.Key(id)), label, nil, 0, active, false, st, 0)
 }
 
 func boardFlatIconButton(c *ui.Context, id string, icon *ui.SVG, iconSize float32, label string, active, disabled bool, st boardChrome, zoom float32) ui.Element {
-	e := ui.ButtonBase(c.Key(id)).Size(26, 26).Center().Radius(6).Focusable().Disabled(disabled).Label(label).Tooltip(label)
+	return boardFlatControl(c, ui.ButtonBase(c.Key(id)), label, icon, iconSize, active, disabled, st, zoom)
+}
+
+func boardFlatControl(c *ui.Context, e ui.Element, label string, icon *ui.SVG, iconSize float32, active, disabled bool, st boardChrome, zoom float32) ui.Element {
+	e.Height(26).Center().Radius(6).Focusable().Disabled(disabled).Label(label)
+	if icon == nil {
+		e.PaddingX(8)
+	} else {
+		e.Width(26).Tooltip(label)
+	}
 	ink := st.text
 	switch {
 	case disabled:
@@ -231,7 +224,9 @@ func boardFlatIconButton(c *ui.Context, id string, icon *ui.SVG, iconSize float3
 		e.Background(st.hover)
 	}
 	e.Children(func() {
-		if zoom > 0 {
+		if icon == nil {
+			ui.Text(c, label).FontSize(12).FontWeight(500).TextColor(ink).NoWrap()
+		} else if zoom > 0 {
 			boardScaledIcon(c, icon, iconSize, ink, zoom)
 		} else {
 			ui.Icon(c, icon).FontSize(iconSize).TextColor(ink)

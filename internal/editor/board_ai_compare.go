@@ -273,28 +273,33 @@ func computeCompareDiffImage(imgA, imgB image.Image, cropA, cropB *whiteboard.Im
 	return out
 }
 
-func paintCompareBackground(p *ui.Painter, r ui.Rect, bg string) {
+func paintCompareBackground(p *ui.Painter, r ui.Rect, bg string, pal aiNodeColors) {
 	switch bg {
 	case "dark":
 		p.Fill(r, ui.Hex("#181818"), 0)
 	case "light":
 		p.Fill(r, ui.Hex("#F5F5F5"), 0)
 	default:
-		p.Fill(r, ui.Hex("#EBEBEB"), 0)
-		p.Clip(r, 0, func() {
-			step := max(float32(12), min(float32(24), r.W/36))
-			cols := int(math.Ceil(float64(r.W / step)))
-			rows := int(math.Ceil(float64(r.H / step)))
-			tile := ui.Hex("#D6D6D6")
-			for row := range rows {
-				for col := range cols {
-					if (row+col)%2 == 1 {
-						p.Fill(ui.Rect{X: r.X + float32(col)*step, Y: r.Y + float32(row)*step, W: step, H: step}, tile, 0)
-					}
+		p.Fill(r, pal.mediaBg, 0)
+	}
+}
+
+// A checkerboard denotes transparent pixels, not unused space around a photo.
+func paintCompareChecker(p *ui.Painter, r ui.Rect) {
+	p.Fill(r, ui.Hex("#EFEFF1"), 0)
+	p.Clip(r, 0, func() {
+		step := max(float32(12), min(float32(24), r.W/36))
+		cols := int(math.Ceil(float64(r.W / step)))
+		rows := int(math.Ceil(float64(r.H / step)))
+		tile := ui.Hex("#DDDEE2")
+		for row := range rows {
+			for col := range cols {
+				if (row+col)%2 == 1 {
+					p.Fill(ui.Rect{X: r.X + float32(col)*step, Y: r.Y + float32(row)*step, W: step, H: step}, tile, 0)
 				}
 			}
-		})
-	}
+		}
+	})
 }
 
 func compareBadgeScale(zoom float32) float32 {
@@ -356,7 +361,7 @@ func paintCompareDivider(p *ui.Painter, r ui.Rect, split, zoom float32) {
 	}, stroke, ink)
 }
 
-func (b *Board) paintCompareInput(p *ui.Painter, e *whiteboard.Element, r ui.Rect, in aiCompareInput, alpha float32, pal aiNodeColors, tag string, zoom float32) {
+func (b *Board) paintCompareInput(p *ui.Painter, e *whiteboard.Element, r ui.Rect, in aiCompareInput, alpha float32, pal aiNodeColors, tag string, zoom float32, checker bool) {
 	if in.bm == nil {
 		msg := i18n.T("正在加载图片")
 		if in.err != nil {
@@ -379,17 +384,20 @@ func (b *Board) paintCompareInput(p *ui.Painter, e *whiteboard.Element, r ui.Rec
 	if alpha < 0.999 {
 		opts.Tint = ui.RGB(255, 255, 255).Alpha(alpha)
 	}
-	p.ImageRegion(in.bm.bm, region, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, opts)
+	dst := ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}
+	if checker {
+		paintCompareChecker(p, dst)
+	}
+	p.ImageRegion(in.bm.bm, region, dst, opts)
 }
 
 func (b *Board) paintAIComparePreview(p *ui.Painter, e *whiteboard.Element, n *whiteboard.AINode, r ui.Rect, pal aiNodeColors, zoom float32) {
 	bg := b.aiCompareBg(e, n)
-	paintCompareBackground(p, r, bg)
 	inA := b.aiCompareInputAt(n, "a")
 	inB := b.aiCompareInputAt(n, "b")
-	drawBorder := func() { p.Stroke(r, pal.divider.Alpha(0.75), 8, 1) }
 
 	if !inA.ok && !inB.ok {
+		p.Fill(r, pal.mediaBg, 8)
 		hint := i18n.T("连接图片 A 与图片 B 进行对比")
 		fontScale := min(float32(1.75), 1/max(float32(0.45), min(float32(1), zoom)))
 		ts := boardTextScale(zoom)
@@ -401,22 +409,23 @@ func (b *Board) paintAIComparePreview(p *ui.Painter, e *whiteboard.Element, n *w
 		} else {
 			paintScaledTextLayout(p, hl, r.X+(r.W-hw)/2, r.Y+(r.H-hh)/2, pal.muted, ts)
 		}
-		drawBorder()
 		return
+	}
+	paintCompareBackground(p, r, bg, pal)
+	draw := func(area ui.Rect, in aiCompareInput, key string) {
+		b.paintCompareInput(p, e, area, in, 1, pal, key, zoom, bg == "checker")
 	}
 	pad := 8 * compareBadgeScale(zoom)
 	if inA.ok && !inB.ok {
-		b.paintCompareInput(p, e, r, inA, 1, pal, "a", zoom)
+		draw(r, inA, "a")
 		b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, "A")
 		b.paintCompareBadgeRight(p, r.X+r.W-pad, r.Y+pad, zoom, i18n.T("缺图片 B"))
-		drawBorder()
 		return
 	}
 	if !inA.ok && inB.ok {
-		b.paintCompareInput(p, e, r, inB, 1, pal, "b", zoom)
+		draw(r, inB, "b")
 		b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, i18n.T("缺图片 A"))
 		b.paintCompareBadgeRight(p, r.X+r.W-pad, r.Y+pad, zoom, "B")
-		drawBorder()
 		return
 	}
 
@@ -426,14 +435,14 @@ func (b *Board) paintAIComparePreview(p *ui.Painter, e *whiteboard.Element, n *w
 		half := r.W / 2
 		left := ui.Rect{X: r.X, Y: r.Y, W: max(0, half-1), H: r.H}
 		right := ui.Rect{X: r.X + half + 1, Y: r.Y, W: max(0, half-1), H: r.H}
-		p.Clip(left, 0, func() { b.paintCompareInput(p, e, left, inA, 1, pal, "a", zoom) })
-		p.Clip(right, 0, func() { b.paintCompareInput(p, e, right, inB, 1, pal, "b", zoom) })
+		p.Clip(left, 0, func() { draw(left, inA, "a") })
+		p.Clip(right, 0, func() { draw(right, inB, "b") })
 		p.Line(r.X+half, r.Y, r.X+half, r.Y+r.H, max(1.5, 1.5/max(float32(0.2), min(float32(1), zoom))), pal.divider)
 		b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, "A")
 		b.paintCompareBadge(p, r.X+half+pad, r.Y+pad, zoom, "B")
 	case "overlay":
-		b.paintCompareInput(p, e, r, inA, 1, pal, "a", zoom)
-		b.paintCompareInput(p, e, r, inB, cs.split, pal, "b", zoom)
+		draw(r, inA, "a")
+		b.paintCompareInput(p, e, r, inB, cs.split, pal, "b", zoom, false)
 		b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, fmt.Sprintf("B %.0f%%", cs.split*100))
 	case "diff":
 		key, _, _, _ := b.aiCompareDiffKey(e, n)
@@ -450,29 +459,32 @@ func (b *Board) paintAIComparePreview(p *ui.Painter, e *whiteboard.Element, n *w
 			iw, ih := entry.bitmap.Size()
 			scale := min(r.W/float32(iw), r.H/float32(ih))
 			w, h := float32(iw)*scale, float32(ih)*scale
-			p.ImageRegion(entry.bitmap, ui.Rect{}, ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}, ui.ImageOptions{})
+			dst := ui.Rect{X: r.X + (r.W-w)/2, Y: r.Y + (r.H-h)/2, W: w, H: h}
+			if bg == "checker" {
+				paintCompareChecker(p, dst)
+			}
+			p.ImageRegion(entry.bitmap, ui.Rect{}, dst, ui.ImageOptions{})
 		}
 		b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, i18n.T("差异"))
 	case "toggle":
 		if cs.holdA {
-			b.paintCompareInput(p, e, r, inA, 1, pal, "a", zoom)
+			draw(r, inA, "a")
 			b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, i18n.T("当前 A"))
 		} else {
-			b.paintCompareInput(p, e, r, inB, 1, pal, "b", zoom)
+			draw(r, inB, "b")
 			b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, i18n.T("B · 按住看 A"))
 		}
 	default:
-		b.paintCompareInput(p, e, r, inA, 1, pal, "a", zoom)
+		draw(r, inA, "a")
 		splitX := r.X + r.W*cs.split
 		p.Clip(ui.Rect{X: splitX, Y: r.Y, W: r.W * (1 - cs.split), H: r.H}, 0, func() {
-			paintCompareBackground(p, r, bg)
-			b.paintCompareInput(p, e, r, inB, 1, pal, "b", zoom)
+			paintCompareBackground(p, r, bg, pal)
+			draw(r, inB, "b")
 		})
 		paintCompareDivider(p, r, cs.split, zoom)
 		b.paintCompareBadge(p, r.X+pad, r.Y+pad, zoom, "A")
 		b.paintCompareBadgeRight(p, r.X+r.W-pad, r.Y+pad, zoom, "B")
 	}
-	drawBorder()
 }
 
 func (b *Board) setCompareMode(o BoardOptions, e *whiteboard.Element, mode string) {
@@ -512,15 +524,11 @@ func (b *Board) swapCompareInputs(o BoardOptions, e *whiteboard.Element) {
 	})
 }
 
-func (b *Board) aiCompareBarControls(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, l aiCardLayout, x, y, z float32, disabled bool) {
+func (b *Board) aiCompareBar(c *ui.Context, o BoardOptions, e *whiteboard.Element, n *whiteboard.AINode, row ui.Element, disabled bool) {
 	st := boardChromeFor(o.Theme)
 	mode := b.aiCompareMode(e, n)
 	bg := b.aiCompareBg(e, n)
-	w := l.widgets
-	if w.W < 120 || w.H < 24 {
-		return
-	}
-	ui.Row(c.Key("ai-compare-bar-"+e.ID)).Absolute().Left(x+w.X*z).Top(y+w.Y*z).Size(w.W, w.H).TransformOrigin(0, 0).Scale(z, z).Gap(8).AlignItems(ui.Center).Children(func() {
+	row.Gap(8).AlignItems(ui.Center).Children(func() {
 		if v, ok := b.aiInlineSelect(c, o, "cmp-mode-"+e.ID, i18n.T("对比模式"), mode, compareModeValues, translated(compareModeLabels...), false); ok {
 			b.setCompareMode(o, e, v)
 		}
@@ -533,13 +541,11 @@ func (b *Board) aiCompareBarControls(c *ui.Context, o BoardOptions, e *whiteboar
 	})
 }
 
-func (b *Board) aiCompareHandleControls(c *ui.Context, e *whiteboard.Element, n *whiteboard.AINode, l aiCardLayout, x, y, z float32) {
+// The card and the enlarged settings preview share the same divider position
+// and keyboard controls. Pointer coordinates are local to each view.
+func (b *Board) aiCompareHandle(handle ui.Element, e *whiteboard.Element, n *whiteboard.AINode) {
 	cs := b.aiCompare(e)
 	mode := b.aiCompareMode(e, n)
-	r := l.preview
-	if r.H < 12 {
-		return
-	}
 	inA := b.aiCompareInputAt(n, "a")
 	inB := b.aiCompareInputAt(n, "b")
 	if !inA.ok || !inB.ok {
@@ -552,10 +558,10 @@ func (b *Board) aiCompareHandleControls(c *ui.Context, e *whiteboard.Element, n 
 		if mode == "overlay" {
 			label = i18n.T("叠化透明度")
 		}
-		handle := ui.Box(c.Key("ai-compare-handle-"+e.ID)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Focusable().Role(ui.RoleSlider).Label(label).Value(fmt.Sprintf("%.0f%%", cs.split*100)).Cursor(ui.CursorResizeEW)
+		handle.Focusable().Role(ui.RoleSlider).Label(label).Value(fmt.Sprintf("%.0f%%", cs.split*100)).Cursor(ui.CursorResizeEW)
 		if _, _, held := handle.Dragged(); held {
 			if px, _, ok := handle.PointerPosition(); ok {
-				cs.split = max(0, min(1, px/r.W))
+				cs.split = max(0, min(1, px/max(1, handle.LayoutBounds().W)))
 			}
 		}
 		if handle.Shortcut(0, ui.KeyLeft) {
@@ -571,7 +577,7 @@ func (b *Board) aiCompareHandleControls(c *ui.Context, e *whiteboard.Element, n 
 			cs.split = 1
 		}
 	case "toggle":
-		handle := ui.Box(c.Key("ai-compare-toggle-"+e.ID)).Absolute().Left(x+r.X*z).Top(y+r.Y*z).Size(r.W, r.H).TransformOrigin(0, 0).Scale(z, z).Focusable().Role(ui.RoleButton).Label(i18n.T("按住查看图片 A")).Cursor(ui.CursorPointer)
+		handle.Focusable().Role(ui.RoleButton).Label(i18n.T("按住查看图片 A")).Cursor(ui.CursorPointer)
 		cs.holdA = handle.Pressed()
 	default:
 		cs.holdA = false
