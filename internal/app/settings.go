@@ -758,6 +758,17 @@ func (a *App) settingsAppearance(c *ui.Context) {
 			a.setSidebarPosition(side)
 		})
 		settingsSeparator(c)
+		settingRow(c, "workspace-toolbar", i18n.T("工作区工具栏位置"), i18n.T("侧边栏位于左侧或右侧时生效"), func() {
+			at := 1
+			if a.prefs.WorkspaceToolbarTop {
+				at = 0
+			}
+			if segmentedChoice(c.Key("choice"), &at, i18n.T("顶部"), i18n.T("底部")).Label(i18n.T("工作区工具栏位置")).Changed() {
+				a.prefs.WorkspaceToolbarTop = at == 0
+				a.savePrefs()
+			}
+		})
+		settingsSeparator(c)
 		toggleRow(c, "gray-folder-icons", i18n.T("侧边栏文件夹图标使用浅灰色"), "", &a.prefs.GrayFolderIcons, a.savePrefs)
 		settingsSeparator(c)
 		settingRow(c, "density", i18n.T("侧边栏行高"), "", func() {
@@ -900,6 +911,7 @@ func (a *App) appearancePreview(c *ui.Context) {
 	}
 	horizontal := a.sidebarHorizontal()
 	bottomBar := a.prefs.SidebarEdge == "bottom"
+	toolbarTop := !horizontal && a.prefs.WorkspaceToolbarTop
 	threeCol := a.navigation.three && !horizontal
 
 	rowH := float32(22)
@@ -976,11 +988,11 @@ func (a *App) appearancePreview(c *ui.Context) {
 		})
 	}
 	previewMain := func() {
-		brandInLeftOneBot := position == oneBotLeft && (bottomBar || (!horizontal && !a.prefs.SidebarLeft))
+		brandInLeftOneBot := !toolbarTop && position == oneBotLeft && (bottomBar || (!horizontal && !a.prefs.SidebarLeft))
 		previewPage := func() {
 			ui.Column(c.Key("preview-page")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
 				if !horizontal || bottomBar {
-					previewToolbar((bottomBar || !a.prefs.SidebarLeft) && !brandInLeftOneBot)
+					previewToolbar((bottomBar || !a.prefs.SidebarLeft) && !toolbarTop && !brandInLeftOneBot)
 				}
 				previewSheet()
 			})
@@ -1113,6 +1125,9 @@ func (a *App) appearancePreview(c *ui.Context) {
 	// Vertical modes share a single divider between adjacent panes.
 	frame := ui.Column(c.Key("appearance-sample")).Height(300).Radius(panelRadius).Border(1, t.Border).
 		Background(t.Background).Clip().Label(i18n.T("外观预览")).AlignItems(ui.Stretch)
+	if toolbarTop {
+		frame.Reverse()
+	}
 	frame.Children(func() {
 		body := ui.Row(c.Key("preview-body")).Grow(1).MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 		if !a.prefs.SidebarLeft {
@@ -1125,8 +1140,10 @@ func (a *App) appearancePreview(c *ui.Context) {
 			side.Children(func() {
 				height := float32(30)
 				ui.Row(c).Height(height).AlignItems(ui.Center).Children(func() {
-					if a.prefs.SidebarLeft {
+					if a.prefs.SidebarLeft && !toolbarTop {
 						previewBrand()
+					}
+					if a.prefs.SidebarLeft {
 						ui.Spacer(c)
 					}
 					icon(a.sidebarIcon(false))
@@ -1182,9 +1199,18 @@ func (a *App) appearancePreview(c *ui.Context) {
 			}
 			previewMain()
 		})
-		ui.Row(c.Key("preview-utility-bar")).Height(30).Shrink(0).Padding(4, 8, 4, 8).Gap(6).AlignItems(ui.Center).
-			BorderWidth(workspaceGutter, 0, 0, 0).BorderColor(paneDivider(t)).Children(func() {
+		toolbar := ui.Row(c.Key("preview-utility-bar")).Height(30).Shrink(0).Padding(4, 8, 4, 8).Gap(6).AlignItems(ui.Center).
+			BorderColor(paneDivider(t))
+		if toolbarTop {
+			toolbar.BorderWidth(0, 0, workspaceGutter, 0)
+		} else {
+			toolbar.BorderWidth(workspaceGutter, 0, 0, 0)
+		}
+		toolbar.Children(func() {
 			ui.Row(c.Key("preview-utility-left")).Grow(1).AlignItems(ui.Center).Gap(6).Children(func() {
+				if toolbarTop {
+					previewBrand()
+				}
 				icon(iconBack)
 				icon(iconForward)
 				icon(iconReload)

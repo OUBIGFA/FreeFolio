@@ -65,7 +65,7 @@ func (ob *qaState) oneBotHeadHeight(c *ui.Context) float32 {
 	if ob.host.fileLocations() != nil || ob.host.sidebarBarVisible(false) {
 		return fileQAHeadHeight
 	}
-	return max(ob.host.titleBar(c).Height, mainBarHeight)
+	return max(ob.host.workspaceTitleBar(c).Height, mainBarHeight)
 }
 
 // qaPanel is the question panel beside the document: its header level
@@ -86,7 +86,7 @@ func (ob *qaState) qaPanel(c *ui.Context, docked, gripOpacity float32) {
 		if w < 0.5 || sp == nil {
 			return
 		}
-		bar := ob.host.titleBar(c)
+		bar := ob.host.workspaceTitleBar(c)
 		position := ob.oneBotPosition()
 		left := position == oneBotLeft
 		top := position == oneBotTop

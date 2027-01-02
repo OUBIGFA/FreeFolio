@@ -2,7 +2,7 @@
 
 Source: [microsoft/FreeHand](https://github.com/microsoft/FreeHand), MIT,
 Copyright (c) Microsoft Corporation.
-Pinned revision: `4bfb4f83f31cbc080b4df2388724be999de60efa`.
+Pinned revision: `491416c552d450bd9301ad904f6e62c387207004`.
 
 Compaction logic in Freehand is adapted from [badlogic/pi-mono](https://github.com/badlogic/pi-mono),
 MIT, Copyright (c) 2026 Earendil Inc. (retained in [PI-MONO-LICENSE](PI-MONO-LICENSE)).

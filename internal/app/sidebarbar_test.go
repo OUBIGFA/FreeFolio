@@ -136,7 +136,7 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			if next, err := New(a.cfg); err != nil || next.prefs.SidebarEdge != edge.value {
 				t.Fatalf("setting not kept: %v", err)
 			}
-			bar, ok := tt.Find("侧边栏工具栏")
+			bar, ok := tt.Find("工作区工具栏")
 			if !ok || edge.value == "top" && bar.Y > 120 || edge.value == "bottom" && bar.Y < 700 {
 				t.Fatalf("bar at %+v", bar)
 			}
@@ -275,7 +275,7 @@ func TestSidebarAcrossWindow(t *testing.T) {
 
 			tt.Click("收起侧边栏")
 			settle(tt)
-			if _, ok := tt.Find("侧边栏工具栏"); ok {
+			if _, ok := tt.Find("工作区工具栏"); ok {
 				t.Fatal("folded bar stayed")
 			}
 			if err := tt.Click("展开侧边栏"); err != nil {
@@ -284,8 +284,59 @@ func TestSidebarAcrossWindow(t *testing.T) {
 			settle(tt)
 			tt.SetSize(700, 600)
 			settle(tt)
-			if _, ok := tt.Find("侧边栏工具栏"); !ok || a.folded() {
+			if _, ok := tt.Find("工作区工具栏"); !ok || a.folded() {
 				t.Fatal("a narrow window folded the bar")
+			}
+		})
+	}
+}
+
+func TestWorkspaceToolbarOnTop(t *testing.T) {
+	for _, tc := range []struct {
+		width int
+		side  int
+		bar   ui.TitleBar
+	}{
+		{640, sidebarLeft, windowsTitleBar},
+		{1400, sidebarRight, windowsTitleBar},
+		{1700, sidebarLeft, ui.TitleBar{Left: 88, Height: 34}},
+	} {
+		t.Run(fmt.Sprint(tc.width), func(t *testing.T) {
+			a, tt := newTestApp(t)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.SetTitleBar(tc.bar)
+			tt.SetSize(tc.width, 800)
+			a.prefs.WorkspaceToolbarTop = true
+			a.setSidebarPosition(tc.side)
+			settle(tt)
+			if a.folded() {
+				a.toggleSidebar()
+			}
+			if tc.width > 1000 {
+				a.qa.open, a.prefs.OneBotLeft = true, true
+				a.openSplit(a.state.ActiveSpace(), "Journal/Ideas.md", false, false)
+			}
+			for i := 0; i < 20; i++ {
+				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
+			}
+			settle(tt)
+			bar, ok := tt.Find("工作区工具栏")
+			if !ok || bar.Y != 0 || bar.W != float32(tc.width) {
+				t.Fatalf("top toolbar bounds %v", bar)
+			}
+			last := tc.bar.Left
+			for _, name := range []string{"FreeFolio", "后退", "空间栏", "搜索或打开文档", "设置"} {
+				r, ok := tt.Find(name)
+				if !ok || r.X < last || r.Y < 0 || r.Y+r.H > bar.H || r.X+r.W > bar.W-tc.bar.Right {
+					t.Fatalf("%s overlaps its neighbor or title controls: %v, previous edge=%g, bar=%v", name, r, last, bar)
+				}
+				last = r.X + r.W
+			}
+			if action, ok := tt.Find("收起侧边栏"); !ok || action.Y < bar.H {
+				t.Fatalf("sidebar header collides with toolbar: %v", action)
+			}
+			if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+				savePNG(t, filepath.Join(dir, fmt.Sprintf("workspace-top-%d.png", tc.width)), tt)
 			}
 		})
 	}
@@ -301,7 +352,7 @@ func TestVerticalSidebarUtilityBar(t *testing.T) {
 			a.prefs.SidebarLeft = left
 			tt.SetSize(1400, 850)
 			settle(tt)
-			bar, ok := tt.AccessByRole(ui.RoleToolbar, "侧边栏工具栏")
+			bar, ok := tt.AccessByRole(ui.RoleToolbar, "工作区工具栏")
 			if !ok || bar.Bounds.Y < 780 {
 				t.Fatalf("utility bar is not at the window foot: %+v", bar.Bounds)
 			}
@@ -393,7 +444,7 @@ func TestSidebarAcrossWindowFullWidthWithOneBotAndSplit(t *testing.T) {
 			a.prefs.SidebarEdge = edge
 			settle(tt)
 
-			barClosed, ok := tt.Find("侧边栏工具栏")
+			barClosed, ok := tt.Find("工作区工具栏")
 			if !ok {
 				t.Fatal("sidebar bar missing")
 			}
@@ -405,7 +456,7 @@ func TestSidebarAcrossWindowFullWidthWithOneBotAndSplit(t *testing.T) {
 			// Opening OneBot must not squeeze the horizontal sidebar bar.
 			a.qa.open = true
 			settle(tt)
-			barOpen, ok := tt.Find("侧边栏工具栏")
+			barOpen, ok := tt.Find("工作区工具栏")
 			if !ok {
 				t.Fatal("sidebar bar missing with OneBot open")
 			}
@@ -445,7 +496,7 @@ func TestSidebarAcrossWindowFullWidthWithOneBotAndSplit(t *testing.T) {
 			// Split view + OneBot keeps the bar full width and clear of window caption buttons.
 			a.addSplitPane()
 			settle(tt)
-			barSplit, ok := tt.Find("侧边栏工具栏")
+			barSplit, ok := tt.Find("工作区工具栏")
 			if !ok {
 				t.Fatal("sidebar bar missing in split view")
 			}
@@ -540,7 +591,7 @@ func TestSidebarAcrossWindowSpaceBarAdaptiveWidthAndOverflow(t *testing.T) {
 				a.state.Add(fmt.Sprintf("Space %d", i), t.TempDir())
 			}
 			settle(tt)
-			barRect, _ := tt.Find("侧边栏工具栏")
+			barRect, _ := tt.Find("工作区工具栏")
 			rect24, ok := tt.Find("空间栏")
 			if !ok {
 				t.Fatal("space bar missing with 24 spaces")
@@ -721,9 +772,14 @@ func TestSpaceBarFirstFrame(t *testing.T) {
 		a.narrowShown = true
 		settle(tt)
 		for _, side := range []int{sidebarBottom, sidebarTop, sidebarRight, sidebarLeft} {
+			a.prefs.WorkspaceToolbarTop = false
 			a.setSidebarPosition(side)
 			a.revealSidebar()
 			check(fmt.Sprintf("width %d side %d", width, side))
+			if !a.sidebarHorizontal() {
+				a.prefs.WorkspaceToolbarTop = true
+				check(fmt.Sprintf("top toolbar width %d side %d", width, side))
+			}
 			settle(tt)
 		}
 	}
@@ -758,24 +814,35 @@ func TestSpaceBarKeepsRoomForAddAndPicker(t *testing.T) {
 	a.prefs.Language = "en"
 	a.applyLanguage()
 	a.prefs.SidebarWidth = 460
-	a.setSidebarPosition(sidebarBottom)
+	tt.SetTitleBar(windowsTitleBar)
+	check := func(count, width int, adjacent string) {
+		t.Helper()
+		tt.SetSize(width, 650)
+		a.narrowShown = true
+		settle(tt)
+		bar, _ := tt.Find(i18n.T("空间栏"))
+		first, _ := tt.Find(i18n.T("切换到 ") + "Personal")
+		picker, _ := tt.Find(i18n.T("全部空间"))
+		add, _ := tt.Find(i18n.T("新建空间"))
+		side, _ := tt.Find(adjacent)
+		if first.W < 29.99 || picker.W == 0 || add.W < 27.99 ||
+			first.X+first.W > picker.X || picker.X+picker.W > add.X ||
+			add.X+add.W > bar.X+bar.W-5.9 || bar.X+bar.W > side.X {
+			t.Fatalf("%d spaces at %d: bar=%v first=%v picker=%v add=%v %s=%v", count, width, bar, first, picker, add, adjacent, side)
+		}
+	}
 	for _, count := range []int{8, 100} {
 		for len(a.state.Spaces) < count {
 			a.state.Add(fmt.Sprintf("Space %d", len(a.state.Spaces)+1), t.TempDir())
 		}
+		a.setSidebarPosition(sidebarBottom)
 		for _, width := range []int{640, 676, 976, 1136, 1296} {
-			tt.SetSize(width, 650)
-			settle(tt)
-			bar, _ := tt.Find(i18n.T("空间栏"))
-			first, _ := tt.Find(i18n.T("切换到 ") + "Personal")
-			picker, _ := tt.Find(i18n.T("全部空间"))
-			add, _ := tt.Find(i18n.T("新建空间"))
-			side, _ := tt.Find(i18n.T("侧边栏"))
-			if first.W < 29.99 || picker.W == 0 || add.W < 27.99 ||
-				first.X+first.W > picker.X || picker.X+picker.W > add.X ||
-				add.X+add.W > bar.X+bar.W-5.9 || bar.X+bar.W > side.X {
-				t.Fatalf("%d spaces at %d: bar=%v first=%v picker=%v add=%v sidebar=%v", count, width, bar, first, picker, add, side)
-			}
+			check(count, width, i18n.T("侧边栏"))
+		}
+		a.setSidebarPosition(sidebarLeft)
+		a.prefs.WorkspaceToolbarTop = true
+		for _, width := range []int{640, 820, 956, 1036} {
+			check(count, width, i18n.T("搜索或打开文档"))
 		}
 	}
 }
@@ -789,6 +856,7 @@ func TestSidebarBarDoesNotSelfScheduleFrames(t *testing.T) {
 		{name: "right", side: sidebarRight},
 		{name: "top", side: sidebarTop},
 		{name: "bottom", side: sidebarBottom},
+		{name: "workspace-top", side: sidebarRight},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -799,6 +867,7 @@ func TestSidebarBarDoesNotSelfScheduleFrames(t *testing.T) {
 			other := a.state.Add("Other", t.TempDir())
 			external := a.state.EnsureExternal("Files", t.TempDir())
 			normal := a.state.ActiveSpace()
+			a.prefs.WorkspaceToolbarTop = tc.name == "workspace-top"
 			a.setSidebarPosition(tc.side)
 			if tc.side == sidebarLeft || tc.side == sidebarRight {
 				// A narrow vertical sidebar folds automatically. Reveal it so the
@@ -809,7 +878,7 @@ func TestSidebarBarDoesNotSelfScheduleFrames(t *testing.T) {
 
 			readBar := func() (ui.Rect, ui.Rect) {
 				t.Helper()
-				bar, ok := tt.AccessByRole(ui.RoleToolbar, "侧边栏工具栏")
+				bar, ok := tt.AccessByRole(ui.RoleToolbar, "工作区工具栏")
 				if !ok {
 					t.Fatal("sidebar toolbar missing")
 				}

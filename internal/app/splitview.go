@@ -28,7 +28,7 @@ func (a *App) addSplitButton(c *ui.Context, add func()) ui.Element {
 func (a *App) splitView(c *ui.Context, border workspaceBorder) {
 	a.syncSplit()
 	s := a.split
-	bar := a.titleBar(c)
+	bar := a.workspaceTitleBar(c)
 	height := max(mainBarHeight, bar.Height)
 	if a.files != nil || a.sidebarBarVisible(false) {
 		// The file browser or full-width top sidebar already owns the title bar
@@ -54,7 +54,7 @@ func (a *App) splitView(c *ui.Context, border workspaceBorder) {
 			ui.Spacer(c)
 			a.moreMenu(c)
 		})
-	} else if (!a.prefs.SidebarLeft || a.sidebarHorizontal()) && !a.brandInLeftOneBot() {
+	} else if (!a.prefs.SidebarLeft || a.sidebarHorizontal()) && !a.workspaceToolbarOnTop() && !a.brandInLeftOneBot() {
 		ui.Row(c.Key("split-window-bar")).Height(height).Padding(0, 0, 0, bar.Left+4).AlignItems(ui.Center).DragWindow().Children(func() {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() { brand(c, "", true) })
 		})

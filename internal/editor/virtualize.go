@@ -859,14 +859,17 @@ func (e *Editor) blockSpans(b *document.Block, font ui.Font, header bool, theme 
 		}
 		if !style.Kbd && style.Background != "" {
 			if c, ok := pg.Highlights[style.Background]; ok {
-				span.Background = c
+				span.Highlight = c
 			} else if c, ok := document.ParseInlineHex(style.Background); ok {
-				span.Background = chartColor(c)
+				span.Highlight = chartColor(c)
 			}
-			span.Radius = 2
 		}
 		if c, ok := pg.Highlights[style.Highlight]; ok && !style.Kbd {
-			span.Background, span.Radius = c, 2
+			span.Highlight = c
+		}
+		if span.Highlight.A != 0 {
+			span.Background = ui.Color{}
+			span.Radius = 0
 		}
 		switch {
 		case header:

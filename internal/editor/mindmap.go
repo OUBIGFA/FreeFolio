@@ -8,7 +8,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/OUBIGFA/FreeFolio/internal/chrome"
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 	"github.com/OUBIGFA/FreeFolio/internal/document"
 	"github.com/OUBIGFA/FreeFolio/internal/i18n"
@@ -37,6 +36,12 @@ type MindMap struct {
 	matches              []string
 	hits                 map[string]bool
 	match                int
+	searchRevision       uint64
+	onlyMatches          bool
+	overview             bool
+	branch               string
+	filter               *mindmap.Filter
+	layout               string
 	viewport             ui.Rect
 	gestureChanged       bool
 	movingUntil          time.Time
@@ -145,6 +150,7 @@ func (m *MindMap) HasFoldable() bool {
 
 // CenterAndFit centers and fits the map into its viewport.
 func (m *MindMap) CenterAndFit() {
+	m.tree.Release()
 	m.autoFit = true
 	m.fitRequested = true
 	m.locatePending = true
@@ -1270,7 +1276,7 @@ func (m *MindMap) locate(v ui.Rect) {
 
 func mapControlButton(c *ui.Context, key string, icon *ui.SVG, tip string) ui.Element {
 	t := c.Theme()
-	b := ui.ButtonBase(c.Key(key)).Size(26, 26).Radius(8).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
+	b := ui.ButtonBase(c.Key(key)).Size(26, 26).Shrink(0).Radius(8).Center().Label(tip).Tooltip(tip).KeepFocus().Cursor(ui.CursorPointer)
 	color := t.Text.Alpha(.68)
 	if b.Hovered() {
 		b.Background(t.Text.Alpha(.06))
@@ -1280,38 +1286,9 @@ func mapControlButton(c *ui.Context, key string, icon *ui.SVG, tip string) ui.El
 	return b
 }
 
-func mapLayoutSwitch(c *ui.Context, both bool) bool {
-	selected := 0
-	if both {
-		selected = 1
-	}
-	t := c.Theme()
-	parts := ui.SegmentedBase(c, &selected, 2)
-	parts.Track.Label(i18n.T("导图布局")).AlignItems(ui.Stretch).Padding(4).Radius(8).Background(t.Surface).Border(1, t.Border).Children(func() {
-		for i, icon := range []*ui.SVG{iconMapOneSide, iconMapBothSides} {
-			name := i18n.T("单侧布局")
-			if i == 1 {
-				name = i18n.T("双侧布局")
-			}
-			segment := parts.Segment(i).Size(27, 20).Radius(8).Label(name).Tooltip(name)
-			ink := t.TextMuted
-			if i == selected {
-				fill := t.Background
-				if t.Dark {
-					fill = t.SurfacePressed
-				}
-				segment.Background(fill)
-				ink = t.Text
-			}
-			segment.Children(func() { ui.Icon(c, icon).FontSize(16).TextColor(ink) })
-		}
-	})
-	return selected == 1
-}
-
 // View lays out a mygo-native-ui map inside a native two-axis scroll view.
 // Switching between document blocks reveals their map nodes, even under a fold.
-func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, colors []ui.Color, bothSides bool, setBothSides func(bool), closeTip string, onClose func()) {
+func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, colors []ui.Color, layout string, setLayout func(string), closeTip string, onClose func()) {
 	if m.zoom == 0 {
 		m.zoom = 1
 		m.autoFit = true
@@ -1319,13 +1296,26 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 	// Like StackMind's max-width:35em, this is a wrapping ceiling, not a
 	// node width. Leave room in the dock for the root and branch connectors.
 	share := float32(.68)
-	if bothSides {
+	switch layout {
+	case mindmap.LayoutBoth, mindmap.LayoutTimeline:
 		share = .50
+	case mindmap.LayoutOrg:
+		share = .42
+	}
+	if m.layout != layout {
+		m.layout = layout
+		m.tree.Release()
+		m.autoFit, m.locatePending = true, true
 	}
 	m.wrapWidth = max(80, min(35*14, float32(math.Floor(float64((width-12)*share)))))
+	previous := m.layoutRevision
 	m.sync(e, o)
-	if c.Shortcut(ui.Cmd, ui.KeyF) {
-		m.finding, m.focusSearch = true, true
+	if m.branch != "" && previous != m.layoutRevision {
+		if i, ok := m.itemIndex[m.branch]; !ok || i < 0 {
+			m.focusBranch("")
+		} else {
+			m.refreshFilter()
+		}
 	}
 	caretOwner := e.Engine.LeafAt(e.Caret).Owner
 	if mapped, ok := m.ownerMap[caretOwner]; ok {
@@ -1337,138 +1327,41 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 	reveal := caretOwner != m.caretOwner || e.Caret != m.caret
 	m.caretOwner, m.caret = caretOwner, e.Caret
 	if reveal || m.selected == "" {
-		m.selected = caretOwner
+		if m.branch != "" && caretOwner != m.branch {
+			index, ok := m.itemIndex[caretOwner]
+			first, end := m.branchRange()
+			if !ok || index < first || index >= end {
+				m.focusBranch("")
+			}
+		}
+		if !m.finding || len(m.matches) == 0 {
+			m.selected = caretOwner
+		}
 	}
-	id := m.selected
 	if !m.foldInitialized && len(m.items) > 0 {
 		m.foldInitialized = true
 		if len(m.items) > 80 {
 			m.collapseBranches(true)
 		}
 	}
-	locate := m.locatePending
-	m.locatePending = false
-	focusID := m.focusID
-	m.focusID = ""
 	t := o.Theme
-	ui.Column(c.Key("map-pane")).Width(width).HeightPercent(100).MinWidth(0).MinHeight(0).Clip().Children(func() {
-		controls := ui.Row(c.Key("map-controls")).Height(36).Padding(0, 12, 0, 20).Gap(4).AlignItems(ui.Center)
+	pane := ui.Column(c.Key("map-pane")).Width(width).HeightPercent(100).MinWidth(0).MinHeight(0).Clip()
+	if pane.Shortcut(ui.Cmd, ui.KeyF) {
+		m.Find()
+	}
+	if m.branch != "" && !m.finding && pane.Shortcut(0, ui.KeyEscape) {
+		m.focusBranch("")
+	}
+	pane.Children(func() {
+		controls := ui.Row(c.Key("map-controls")).Height(36).Shrink(0).PaddingX(8).Gap(2).AlignItems(ui.Center)
 		controls.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, t.Border.Alpha(.45))
 		})
 		controls.Children(func() {
-			if m.finding {
-				in := chrome.TextInput(c.Key("node-search"), &m.query).Label(i18n.T("搜索节点")).Placeholder(i18n.T("搜索节点")).Height(26).Grow(1).MinWidth(0)
-				if m.focusSearch {
-					in.Focus()
-					m.focusSearch = false
-				}
-				changed := m.query != m.lastQuery
-				if changed {
-					m.lastQuery = m.query
-					m.matches = nil
-					m.hits = map[string]bool{}
-					m.match = 0
-					q := strings.ToLower(strings.TrimSpace(m.query))
-					if q != "" {
-						for _, it := range append([]mindmap.Item{m.title}, m.items...) {
-							title := it.Text
-							if b := e.Engine.BlockByID(it.ID); b != nil {
-								title = b.Text()
-							}
-							if strings.Contains(strings.ToLower(title), q) {
-								m.matches = append(m.matches, it.ID)
-								m.hits[it.ID] = true
-							}
-						}
-					}
-				}
-				if len(m.matches) > 0 {
-					prev := chrome.Button(c, "‹").Label(i18n.T("上一个")).Clicked()
-					next := chrome.Button(c, "›").Label(i18n.T("下一个")).Clicked() || in.Submitted()
-					if prev || next || changed {
-						if prev {
-							m.match = (m.match + len(m.matches) - 1) % len(m.matches)
-						} else if next {
-							m.match = (m.match + 1) % len(m.matches)
-						}
-						id = m.matches[m.match]
-						m.selected = id
-						m.tree.UnfoldAncestors(m.items, id)
-						locate = true
-						c.After(0)
-					}
-					ui.Text(c, fmt.Sprintf("%d/%d", m.match+1, len(m.matches))).FontSize(12)
-				}
-				if chrome.Button(c, "×").Label(i18n.T("关闭")).Clicked() || in.Shortcut(0, ui.KeyEscape) {
-					m.finding = false
-					m.hits = nil
-					m.lastQuery = ""
-				}
-				return
-			}
-			if width >= 320 {
-				ui.Text(c, i18n.T("思维导图")).Grow(1).MinWidth(0).SingleLine().FontSize(12).FontWeight(500).TextColor(t.TextMuted)
-			} else {
-				ui.Spacer(c)
-			}
-			if next := mapLayoutSwitch(c.Key("map-layout"), bothSides); next != bothSides {
-				bothSides = next
-				setBothSides(bothSides)
-				locate = true
-				c.After(0)
-			}
-			if m.tree.HasFoldable() {
-				if m.tree.HasFolded() {
-					if mapControlButton(c, "map-fold", iconMapExpand, i18n.T("全部展开")).Clicked() {
-						m.UnfoldAll()
-						locate = true
-					}
-				} else {
-					if mapControlButton(c, "map-fold", iconMapCollapse, i18n.T("折叠分支")).Clicked() {
-						m.CollapseBranches()
-						locate = true
-					}
-				}
-			}
-			if mapControlButton(c, "map-minus", iconMinusLine, i18n.T("缩小")).Clicked() {
-				m.zoomAt(m.viewW/2, m.viewH/2, 1/1.2)
-			}
-			if width >= 270 {
-				pct := fmt.Sprintf("%d%%", int(math.Round(float64(m.zoom*100))))
-				zb := ui.ButtonBase(c.Key("map-zoom-reset")).Height(24).PaddingX(8).Radius(8).Center().
-					Label(i18n.T("重置缩放")).Tooltip(i18n.T("重置缩放 (100%)")).KeepFocus().Cursor(ui.CursorPointer)
-				if zb.Hovered() {
-					zb.Background(t.Text.Alpha(.06))
-				}
-				zb.Children(func() { ui.Text(c, pct).FontSize(11).FontWeight(500).TextColor(t.TextMuted).NoWrap() })
-				if zb.Clicked() {
-					m.autoFit = false
-					m.fitRequested = false
-					m.zoom = 1
-					locate = true
-					c.After(0)
-				}
-			}
-			if mapControlButton(c, "map-plus", iconPlus, i18n.T("放大")).Clicked() {
-				m.zoomAt(m.viewW/2, m.viewH/2, 1.2)
-			}
-			if mapControlButton(c, "map-fit", iconMapCenter, i18n.T("居中并适应画布")).Clicked() {
-				m.autoFit = true
-				m.fitRequested = true
-				reveal = true
-			}
-			if onClose != nil {
-				tip := closeTip
-				if tip == "" {
-					tip = i18n.T("关闭思维导图")
-				}
-				if mapControlButton(c, "map-close", iconClose, tip).Label(i18n.T("关闭思维导图")).Clicked() {
-					onClose()
-				}
-			}
+			m.controls(c, e, width, setLayout, closeTip, onClose)
 		})
-
+		id, locate, focusID := m.selected, m.locatePending, m.focusID
+		m.locatePending, m.focusID = false, ""
 		canvasBg := t.Background.Mix(t.Text, .016)
 		if t.Dark {
 			canvasBg = t.Background.Mix(t.Text, .028)
@@ -1482,8 +1375,7 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 			sc.Cursor(ui.CursorGrabbing)
 		}
 		if sc.DoubleClicked() {
-			m.autoFit = true
-			m.fitRequested = true
+			m.CenterAndFit()
 			reveal = true
 			c.After(0)
 		}
@@ -1513,18 +1405,17 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 		sc.Children(func() {
 			m.viewport = v
 			tree := mindmap.View(c.Key("map-tree"), &m.tree, m.title, m.items, mindmap.Options{
-				Highlights: m.hits,
-				Moved:      func(dx, dy float32) { m.autoFit = false; m.panX -= dx * m.zoom; m.panY -= dy * m.zoom },
+				Highlights: m.hits, Filter: m.filter, Layout: layout,
+				Moved: func(dx, dy float32) { m.autoFit = false; m.panX -= dx * m.zoom; m.panY -= dy * m.zoom },
 				OnNodeKey: func(id string, ev ui.InputEvent) bool {
-					if m.nodeEdit(e, id, ev) {
+					if (m.filter == nil || m.filter.Keep == nil) && m.nodeEdit(e, id, ev) {
 						return true
 					}
 					if ev.Mods == ui.Cmd && ev.Key == ui.KeyF {
-						m.finding, m.focusSearch = true, true
+						m.Find()
 						return true
 					}
-					if ev.Mods == ui.Cmd && ev.Key == ui.KeySlash {
-						m.tree.Hold(id)
+					if ev.Mods == ui.Cmd && ev.Key == ui.KeySlash && (m.filter == nil || !m.filter.Open[id]) {
 						m.tree.SetFolded(id, !m.tree.IsFolded(id))
 						return true
 					}
@@ -1535,7 +1426,7 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 					}
 					return false
 				},
-				LayoutRevision: m.layoutRevision, Colors: colors, MaxWidth: m.wrapWidth, Locate: locate, BothSides: bothSides, Zoom: m.zoom, Selected: id, FocusID: focusID, Reveal: reveal, Pan: m.pan,
+				LayoutRevision: m.layoutRevision, Colors: colors, MaxWidth: m.wrapWidth, Locate: locate, Zoom: m.zoom, Selected: id, FocusID: focusID, Reveal: reveal, Pan: m.pan,
 				Visible: ui.Rect{X: -m.panX, Y: -m.panY, W: v.W, H: v.H},
 				Prepare: func(i int) bool {
 					item := &m.items[i]
@@ -1558,8 +1449,10 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 				},
 				Chosen: func(id string) {
 					if id != "" {
-						m.selected = id
+						m.selected, m.focusID = id, id
 						e.RevealBlock(id)
+						// Reveal the source without redirecting the next key to it.
+						e.RequestFocus = false
 						c.After(0)
 					}
 				},
@@ -1599,6 +1492,14 @@ func (m *MindMap) View(c *ui.Context, e *Editor, o Options, width float32, color
 				m.locate(v)
 			}
 			tree.Absolute().Left(0).Top(0).Transform(ui.Scaling(m.zoom, m.zoom).Then(ui.Translation(m.panX, m.panY))).TransformOrigin(0, 0)
+			if m.overview && len(m.items) > 0 {
+				view := ui.Rect{X: -m.panX / m.zoom, Y: -m.panY / m.zoom, W: v.W / m.zoom, H: v.H / m.zoom}
+				delta := m.tree.Overview(c.Key("map-overview"), view, m.zoom, i18n.T("导图缩略图"))
+				if delta != (ui.Point{}) {
+					m.pan(delta.X*m.zoom, delta.Y*m.zoom)
+					c.After(0)
+				}
+			}
 			if len(m.items) == 0 && e.Blank() {
 				ui.Column(c.Key("map-empty-hint")).Absolute().Left(16).Right(16).Bottom(24).AlignItems(ui.Center).Children(func() {
 					ui.Text(c, i18n.T("输入标题、列表或段落，实时生成思维导图")).FontSize(12).TextColor(t.TextMuted).TextAlign(ui.Center)

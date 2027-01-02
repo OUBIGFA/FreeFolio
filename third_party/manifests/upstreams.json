@@ -58,7 +58,7 @@
       "name": "OpenCode",
       "purpose": "Native file editing tool algorithms, patch grammar, compatibility fixtures, prompt caching breakpoints, Retry-After backoff, tool-output spillover, interactive question/todo/history-search tools, space instructions/commands, and protocol-specific reasoning variants for OneBot",
       "sourceUrl": "https://github.com/anomalyco/opencode",
-      "revision": "a30004d305956ce6115fe40085bcc31d810d579d",
+      "revision": "7457139e5c4c85062e88607b4b4636780ffa73a0",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/opencode/LICENSE",
       "trackedEvidence": [
@@ -703,7 +703,7 @@
       "name": "Freehand",
       "purpose": "Pure-Go compaction, context meter, runtime fault-recovery, and opt-in next-turn prompt suggestion patterns adapted for OneBot",
       "sourceUrl": "https://github.com/microsoft/FreeHand",
-      "revision": "4bfb4f83f31cbc080b4df2388724be999de60efa",
+      "revision": "491416c552d450bd9301ad904f6e62c387207004",
       "spdxLicenseId": "MIT",
       "licensePath": "third_party/freehand/LICENSE",
       "trackedEvidence": [
@@ -738,6 +738,54 @@
           "path": "src/freehand/suggestions.py",
           "sha256": "78871f9adaadd1926531fd9545065f058ec89d7dde5b2a2e34cb647a1418fa50",
           "destination": "internal/agent/suggest.go"
+        }
+      ]
+    },
+    {
+      "name": "Ramo",
+      "sourceUrl": "https://github.com/wang5333/ramo",
+      "tag": "0.20.2",
+      "revision": "8c159e8816fb75bd7621252c737eab36247b625b",
+      "purpose": "Native document mind map layouts, branch navigation and filtering, search and overview",
+      "spdxLicenseId": "MIT",
+      "licensePath": "third_party/ramo/LICENSE",
+      "trackedEvidence": [
+        {
+          "path": "third_party/ramo/LICENSE",
+          "bytes": 1108,
+          "sha256": "7f6d3604aa7217b504c2b9f6243d4590e6a32b2cdfbe4aa3e5549c2db4f6b2ed"
+        }
+      ],
+      "adaptedFiles": [
+        {
+          "path": "crates/layout/src/engine.rs",
+          "sha256": "fe81b5b32c57be97b5b3a330e5cb9f406810ffb16bf0e5020fc71aa3e8253cfb",
+          "destination": "internal/mindmap/layout.go"
+        },
+        {
+          "path": "crates/layout/src/only.rs",
+          "sha256": "94c6e569fe8910b7e86b6e4376640d079480fcc31d00b867c624b56c0bb8627c",
+          "destination": "internal/mindmap/mindmap.go"
+        },
+        {
+          "path": "crates/desktop/src/canvas_focus.rs",
+          "sha256": "02fd697f45c3c0bd057a048272fa013e9ae04bc9b454821c78d2e971a0eb2246",
+          "destination": "internal/mindmap/mindmap.go"
+        },
+        {
+          "path": "crates/desktop/src/overview.rs",
+          "sha256": "e87e2c839c6b5150270b5fe2e791df2126ee476d704857c05dc687b330c692f5",
+          "destination": "internal/mindmap/overview.go"
+        },
+        {
+          "path": "crates/desktop/src/search.rs",
+          "sha256": "2c31711ebe4f3cc30d1048cef32839be92181b40863ba01ea05a5a91d2881bd8",
+          "destination": "internal/editor/mindmap_search.go"
+        },
+        {
+          "path": "crates/desktop/src/filtering.rs",
+          "sha256": "b6a4efd16919a84cf5da9a15efc3bb8f64399304e0435c36cf283f06d3fd7951",
+          "destination": "internal/editor/mindmap_search.go"
         }
       ]
     }
@@ -890,6 +938,13 @@
       "sourceUrl": "https://github.com/microsoft/FreeHand",
       "revision": "4bfb4f83f31cbc080b4df2388724be999de60efa",
       "scope": "MIT. Adapted additional context overflow messages, summary failure reasons and cancellation of pending follow-up suggestions on opt-out. See third_party/freehand/README.md."
+    },
+    {
+      "name": "Ramo",
+      "sourceUrl": "https://github.com/wang5333/ramo",
+      "tag": "0.20.2",
+      "revision": "8c159e8816fb75bd7621252c737eab36247b625b",
+      "scope": "MIT. Adapted subtree balancing, organization chart, tree and vertical timeline, selected paths, focus and search filtering, and overview navigation to the Go document map. See third_party/ramo/README.md."
     }
   ],
   "maintainerCodeReuse": [

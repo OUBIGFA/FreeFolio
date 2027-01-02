@@ -454,3 +454,22 @@ func TestStickyTableHeadersMigrateOn(t *testing.T) {
 		t.Fatalf("table preferences after migration: %+v, %v", p, err)
 	}
 }
+
+func TestWorkspaceToolbarAndMapLayoutMigration(t *testing.T) {
+	store := Store{Path: filepath.Join(t.TempDir(), "prefs.json")}
+	if err := os.WriteFile(store.Path, []byte(`{"version":56,"mindMapBothSides":true,"mindMapOpen":true,"sidebarLeft":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p, err := store.Load()
+	if err != nil || p.Version != CurrentVersion || p.WorkspaceToolbarTop || !p.SidebarLeft || !p.MindMapOpen || p.MindMapLayout != "both" {
+		t.Fatalf("migrating workspace and map: %+v, %v", p, err)
+	}
+	p.WorkspaceToolbarTop, p.MindMapLayout = true, "org"
+	if err := store.Save(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Load()
+	if err != nil || !got.WorkspaceToolbarTop || got.MindMapLayout != "org" {
+		t.Fatalf("reloading workspace and map: %+v, %v", got, err)
+	}
+}

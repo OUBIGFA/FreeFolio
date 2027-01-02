@@ -419,6 +419,7 @@ func (a *App) tourCard(c *ui.Context, step tourStep, target ui.Rect, has bool, t
 	layout := tourLayout{
 		sidebarLeft: a.prefs.SidebarLeft,
 		sidebarEdge: a.prefs.SidebarEdge,
+		toolbarTop:  a.prefs.WorkspaceToolbarTop,
 		threeCol:    a.navigation.three && !a.sidebarHorizontal(),
 	}
 	card.Children(func() {

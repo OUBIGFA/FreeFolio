@@ -201,7 +201,7 @@ func TestToolbarCorner(t *testing.T) {
 		t.Fatal("the source toggle is missing from the toolbar")
 	}
 	word, ok := tt.Find("148 字")
-	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, "侧边栏工具栏")
+	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, "工作区工具栏")
 	if !ok || !utilityOK || word.Y < utility.Bounds.Y || word.Y+word.H > utility.Bounds.Y+utility.Bounds.H+0.5 || word.X < utility.Bounds.X || word.X > 120 {
 		t.Fatalf("word count is not at the left of the bottom utility bar: %+v found=%v bar=%+v", word, ok, utility.Bounds)
 	}

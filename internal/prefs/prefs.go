@@ -98,7 +98,8 @@ import (
 // no file identity, so it is ignored and unrecorded notes start expanded.
 // Version 55 adds the style used for new tables only.
 // Version 56 lets readers turn off sticky table headers.
-const CurrentVersion = 56
+// Version 57 adds the workspace toolbar edge and additional mind map layouts.
+const CurrentVersion = 57
 
 // FloatingSidebar is where the pinned floating sidebar is, as the user left
 // it: its left and top in the window, its note list beside it not counted,
@@ -187,12 +188,14 @@ type Prefs struct {
 	StickyStrip              bool                         `json:"stickyStrip,omitempty"`
 	StickyUnpinned           map[string]bool              `json:"stickyUnpinned,omitempty"`
 	MindMapOpen              bool                         `json:"mindMapOpen,omitempty"`
-	MindMapBothSides         bool                         `json:"mindMapBothSides,omitempty"`
+	MindMapLayout            string                       `json:"mindMapLayout,omitempty"`
 	// SidebarLeft opts out of the default right-hand workspace sidebar.
 	SidebarLeft bool `json:"sidebarLeft,omitempty"`
 	// SidebarEdge lays the sidebar across the window, "top" under the title
 	// bar or "bottom" at its foot; empty keeps it at SidebarLeft's side.
 	SidebarEdge string `json:"sidebarEdge,omitempty"`
+	// WorkspaceToolbarTop moves the shared toolbar for left/right sidebars.
+	WorkspaceToolbarTop bool `json:"workspaceToolbarTop,omitempty"`
 	// GrayFolderIcons renders sidebar folder icons in a uniform light gray
 	// instead of the active space's accent color.
 	GrayFolderIcons bool `json:"grayFolderIcons,omitempty"`
@@ -358,10 +361,14 @@ func (s Store) Load() (*Prefs, error) {
 	if err != nil {
 		return nil, err
 	}
-	var p Prefs
-	if err := json.Unmarshal(data, &p); err != nil {
+	var stored struct {
+		Prefs
+		MindMapBothSides bool `json:"mindMapBothSides"`
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
 		return nil, fmt.Errorf("prefs: %w", err)
 	}
+	p := &stored.Prefs
 	if p.Version > CurrentVersion || p.Version < 1 {
 		return nil, fmt.Errorf("prefs: unsupported version %d", p.Version)
 	}
@@ -380,12 +387,19 @@ func (s Store) Load() (*Prefs, error) {
 	if p.Version < 56 {
 		p.NoStickyTableHeaders = false
 	}
+	if p.Version < 57 {
+		p.WorkspaceToolbarTop = false
+		p.MindMapLayout = ""
+		if stored.MindMapBothSides {
+			p.MindMapLayout = "both"
+		}
+	}
 	p.Version = CurrentVersion
 	if err := p.AI.Validate(); err != nil {
 		return nil, err
 	}
 	p.normalizeReading()
-	return &p, nil
+	return p, nil
 }
 
 // Marshal validates, normalizes, and encodes preferences as JSON.

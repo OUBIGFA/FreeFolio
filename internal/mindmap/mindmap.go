@@ -1,10 +1,11 @@
 // Adapted from mygo-native-ui/ui/mindmap (MIT); see third_party/mygo-native-ui.
-// Package mindmap lays out a native two-sided map of a document outline.
+// Package mindmap lays out native maps of a document outline.
 package mindmap
 
 import (
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
 )
@@ -30,18 +31,19 @@ type cachedLabel struct {
 }
 
 type State struct {
-	held            string
-	heldAt          ui.Point
-	layoutRevision  uint64
-	layoutBothSides bool
-	nodes           []node
-	nodeIndex       map[string]int
-	labelCache      map[string]cachedLabel
-	ox, oy          float32
-	dragID          string
-	Target          ui.Rect // selected node in unscaled map coordinates
-	closed          map[string]bool
-	Width, Height   float32 // natural size, independent of zoom
+	held           string
+	heldAt         ui.Point
+	layoutRevision uint64
+	layoutKind     string
+	layoutFilter   *Filter
+	nodes          []node
+	nodeIndex      map[string]int
+	labelCache     map[string]cachedLabel
+	ox, oy         float32
+	dragID         string
+	Target         ui.Rect // selected node in unscaled map coordinates
+	closed         map[string]bool
+	Width, Height  float32 // natural size, independent of zoom
 }
 
 type Options struct {
@@ -53,7 +55,8 @@ type Options struct {
 	MaxWidth       float32    // width ceiling in logical DIP, before zoom
 	Pan            func(float32, float32)
 	Locate         bool
-	BothSides      bool
+	Layout         string
+	Filter         *Filter
 	Zoom           float32
 	Selected       string
 	FocusID        string // optional node ID to focus once on this frame
@@ -70,15 +73,15 @@ type Options struct {
 type node struct {
 	kids   []int
 	parent int
-	// w and h are the item's size, tall the height of the tree under it.
-	w, h, tall                 float32
-	x, y                       float32
-	subX0, subY0, subX1, subY1 float32
-	descendants                int
-	leaves                     int
-	left                       bool
-	branch                     int
-	shown                      bool
+	// span is the space taken by this subtree along the sibling axis.
+	w, h, span                     float32
+	x, y                           float32
+	subX0, subY0, subX1, subY1     float32
+	descendants                    int
+	folded, forcedOpen, underlined bool
+	left                           bool
+	branch                         int
+	shown                          bool
 }
 
 func labelFont(t *ui.Theme, i int, items []Item) (float32, int) {
@@ -98,7 +101,7 @@ func (s *State) HasFolded() bool {
 	}
 	n := len(s.nodes) - 1
 	for id := range s.closed {
-		if idx, ok := s.nodeIndex[id]; ok && idx >= 0 && idx < n && len(s.nodes[idx].kids) > 0 {
+		if idx, ok := s.nodeIndex[id]; ok && idx >= 0 && idx < n && !s.nodes[idx].forcedOpen && len(s.nodes[idx].kids) > 0 {
 			return true
 		}
 	}
@@ -109,7 +112,7 @@ func (s *State) HasFolded() bool {
 func (s *State) HasFoldable() bool {
 	n := len(s.nodes) - 1
 	for i := 0; i < n; i++ {
-		if len(s.nodes[i].kids) > 0 {
+		if !s.nodes[i].forcedOpen && len(s.nodes[i].kids) > 0 {
 			return true
 		}
 	}
@@ -178,7 +181,7 @@ func (s *State) hasClosedAncestor(items []Item, id string) bool {
 	}
 	n := len(items)
 	for p := s.nodes[idx].parent; p >= 0 && p < len(s.nodes); p = s.nodes[p].parent {
-		if p < n && s.closed[items[p].ID] {
+		if p < n && s.nodes[p].folded {
 			return true
 		}
 	}
@@ -193,8 +196,7 @@ func (s *State) layout(c *ui.Context, rootItem Item, items []Item, o Options) {
 	if s.labelCache == nil {
 		s.labelCache = make(map[string]cachedLabel, len(items)+1)
 	}
-	gapX, gapY, pad := t.Space(5.5), t.Space(.75), t.Space(2)
-	mainGapX, mainGapY := t.Space(8), t.Space(1.5)
+	pad := t.Space(2)
 	title := rootItem.Text
 	padX, padY := t.Space(.75), t.Space(.5)
 	// The title is node n, after the items.
@@ -208,6 +210,14 @@ func (s *State) layout(c *ui.Context, rootItem Item, items []Item, o Options) {
 		for len(stack) > 0 && items[stack[len(stack)-1]].Depth >= it.Depth {
 			stack = stack[:len(stack)-1]
 		}
+		if o.Filter != nil {
+			if o.Filter.Keep != nil && !o.Filter.Keep[it.ID] {
+				nodes[i].parent = -1
+				continue
+			}
+			nodes[i].forcedOpen = o.Filter.Open[it.ID]
+		}
+		nodes[i].underlined = it.Depth > 0 && !it.Panel && o.Layout != LayoutOrg && o.Layout != LayoutTree
 		parent := n
 		if len(stack) > 0 {
 			parent = stack[len(stack)-1]
@@ -217,7 +227,9 @@ func (s *State) layout(c *ui.Context, rootItem Item, items []Item, o Options) {
 		nodeIndex[it.ID] = i
 		if o.Reveal && it.ID == o.Selected {
 			for _, ancestor := range stack {
-				delete(s.closed, items[ancestor].ID)
+				if !nodes[ancestor].forcedOpen {
+					delete(s.closed, items[ancestor].ID)
+				}
 			}
 		}
 		stack = append(stack, i)
@@ -225,6 +237,10 @@ func (s *State) layout(c *ui.Context, rootItem Item, items []Item, o Options) {
 	for i := range nodes {
 		text := title
 		if i < n {
+			if nodes[i].parent < 0 {
+				continue
+			}
+			nodes[i].folded = s.closed[items[i].ID] && !nodes[i].forcedOpen
 			text = items[i].Text
 		}
 		fs, wt := labelFont(t, i, items)
@@ -264,119 +280,13 @@ func (s *State) layout(c *ui.Context, rootItem Item, items []Item, o Options) {
 		}
 	}
 
-	// Compute height, descendant count, and leaf weight in one bottom-up pass.
-	var measure func(i int)
-	measure = func(i int) {
-		nd := &nodes[i]
-		nd.tall = nd.h
-		if i < n && items[i].CodeBlock {
-			nd.tall += 2 * t.Space(2)
-		}
-		closed := i < n && s.closed[items[i].ID]
-		var sum float32
-		for k, j := range nd.kids {
-			measure(j)
-			nd.descendants += 1 + nodes[j].descendants
-			nd.leaves += nodes[j].leaves
-			if !closed {
-				if k > 0 {
-					sum += gapY
-				}
-				sum += nodes[j].tall
-			}
-		}
-		nd.leaves = max(1, nd.leaves)
-		if !closed {
-			nd.tall = max(nd.tall, sum)
-		}
-	}
-
+	arrange(nodes, items, o.Layout, t)
 	root := &nodes[n]
-	total := 0
-	for k, j := range root.kids {
-		measure(j)
-		nodes[j].branch = k
-		total += nodes[j].leaves
-	}
-	var right, left []int
-	acc := 0
-	for k, j := range root.kids {
-		w := nodes[j].leaves
-		if !o.BothSides || (len(left) == 0 && (k == 0 || 2*acc+w <= total)) {
-			right = append(right, j)
-			acc += w
-		} else {
-			left = append(left, j)
-		}
-	}
-
-	// place puts node i with its middle at y, its side toward the title
-	// at x, and the tree under it beyond, accumulating subtree bounds.
-	var place func(i int, x, y float32, left bool, branch int)
-	place = func(i int, x, y float32, left bool, branch int) {
-		nd := &nodes[i]
-		nd.left, nd.branch, nd.shown = left, branch, true
-		nd.y = y - nd.h/2
-		nd.x = x
-		if left {
-			nd.x = x - nd.w
-		}
-		nd.subX0, nd.subY0 = nd.x-4, nd.y-4
-		nd.subX1, nd.subY1 = nd.x+nd.w+4, nd.y+nd.h+4
-		if len(nd.kids) > 0 {
-			if left {
-				nd.subX0 -= 28
-			} else {
-				nd.subX1 += 28
-			}
-		}
-		if s.closed[items[i].ID] {
-			return
-		}
-		next := x + nd.w + gapX
-		if left {
-			next = x - nd.w - gapX
-		}
-		stackKids(nodes, nd.kids, next, y, gapY, left, branch, place)
-		for _, j := range nd.kids {
-			kid := &nodes[j]
-			nd.subX0 = min(nd.subX0, kid.subX0)
-			nd.subY0 = min(nd.subY0, kid.subY0)
-			nd.subX1 = max(nd.subX1, kid.subX1)
-			nd.subY1 = max(nd.subY1, kid.subY1)
-		}
-	}
-	root.shown = true
-	root.x, root.y = -root.w/2, -root.h/2
-	root.subX0, root.subY0 = root.x-4, root.y-4
-	root.subX1, root.subY1 = root.x+root.w+4, root.y+root.h+4
-	stackKids(nodes, right, root.w/2+mainGapX, 0, mainGapY, false, -1, place)
-	stackKids(nodes, left, -root.w/2-mainGapX, 0, mainGapY, true, -1, place)
-	for _, j := range root.kids {
-		kid := &nodes[j]
-		root.subX0 = min(root.subX0, kid.subX0)
-		root.subY0 = min(root.subY0, kid.subY0)
-		root.subX1 = max(root.subX1, kid.subX1)
-		root.subY1 = max(root.subY1, kid.subY1)
-	}
-
 	minX, minY, maxX, maxY := root.subX0+4, root.subY0+4, root.subX1-4, root.subY1-4
-	if minX > root.x {
-		minX = root.x
-	}
-	if minY > root.y {
-		minY = root.y
-	}
-	if maxX < root.x+root.w {
-		maxX = root.x + root.w
-	}
-	if maxY < root.y+root.h {
-		maxY = root.y + root.h
-	}
 	ox, oy := pad-minX, pad-minY
 	s.Width, s.Height = maxX-minX+2*pad, maxY-minY+2*pad
 	s.nodes, s.nodeIndex, s.ox, s.oy = nodes, nodeIndex, ox, oy
-	s.layoutRevision, s.layoutBothSides = o.LayoutRevision, o.BothSides
+	s.layoutRevision, s.layoutKind, s.layoutFilter = o.LayoutRevision, o.Layout, o.Filter
 }
 
 func (s *State) hitTest(items []Item, x, y, slack float32) string {
@@ -397,7 +307,7 @@ func (s *State) hitTest(items []Item, x, y, slack float32) string {
 		if i < n && x >= nd.x-slack && x <= nd.x+nd.w+slack && y >= nd.y-slack && y <= nd.y+nd.h+slack {
 			return items[i].ID
 		}
-		if i < n && s.closed[items[i].ID] {
+		if nd.folded {
 			return ""
 		}
 		for _, j := range nd.kids {
@@ -466,9 +376,71 @@ func navVerticalTarget(nodes []node, items []Item, i, dir int) string {
 	return ""
 }
 
+// Arrow keys follow the layout. Organization charts exchange the child and
+// sibling axes, and a timeline's top-level siblings alternate across the spine.
+func (s *State) arrowTarget(el ui.Element, items []Item, root string, i int) string {
+	nd := &s.nodes[i]
+	n := len(items)
+	prev, next, out, in := ui.KeyUp, ui.KeyDown, ui.KeyRight, ui.KeyLeft
+	if s.layoutKind == LayoutOrg {
+		prev, next, out, in = ui.KeyLeft, ui.KeyRight, ui.KeyDown, ui.KeyUp
+	} else if nd.left {
+		out, in = ui.KeyLeft, ui.KeyRight
+	}
+	dir := 0
+	switch {
+	case el.Shortcut(0, prev):
+		dir = -1
+	case el.Shortcut(0, next):
+		dir = 1
+	case el.Shortcut(0, out):
+		for _, j := range nd.kids {
+			if i == n && s.nodes[j].left {
+				continue
+			}
+			if nd.folded {
+				delete(s.closed, items[i].ID)
+				s.invalidate()
+			}
+			return items[j].ID
+		}
+	case el.Shortcut(0, in):
+		switch nd.parent {
+		case -1:
+			for _, j := range nd.kids {
+				if s.nodes[j].left {
+					return items[j].ID
+				}
+			}
+		case n:
+			return root
+		default:
+			return items[nd.parent].ID
+		}
+	}
+	if dir == 0 {
+		return ""
+	}
+	if s.layoutKind == LayoutOrg || s.layoutKind == LayoutTimeline && nd.parent == n {
+		if nd.parent < 0 {
+			return ""
+		}
+		siblings := s.nodes[nd.parent].kids
+		pos := slices.Index(siblings, i) + dir
+		if pos >= 0 && pos < len(siblings) {
+			return items[siblings[pos]].ID
+		}
+		if s.layoutKind == LayoutTimeline && pos < 0 {
+			return root
+		}
+		return ""
+	}
+	return navVerticalTarget(s.nodes, items, i, dir)
+}
+
 // View reuses unscaled geometry while panning and zooming.
 func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.Element {
-	if o.LayoutRevision == 0 || o.LayoutRevision != s.layoutRevision || s.layoutBothSides != o.BothSides || len(s.nodes) != len(items)+1 || (o.Reveal && s.hasClosedAncestor(items, o.Selected)) {
+	if o.LayoutRevision == 0 || o.LayoutRevision != s.layoutRevision || s.layoutKind != o.Layout || s.layoutFilter != o.Filter || len(s.nodes) != len(items)+1 || (o.Reveal && s.hasClosedAncestor(items, o.Selected)) {
 		s.layout(c, rootItem, items, o)
 		s.followHeld(o.Moved)
 	}
@@ -479,6 +451,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 	if z <= 0 {
 		z = 1
 	}
+	s.Target = ui.Rect{}
 	if o.Selected != "" {
 		if idx, ok := s.nodeIndex[o.Selected]; ok && idx >= 0 && idx < len(nodes) && nodes[idx].shown {
 			nd := nodes[idx]
@@ -498,6 +471,13 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 		}
 	}
 
+	var path map[int]bool
+	if idx, ok := s.nodeIndex[o.Selected]; ok && nodes[idx].shown {
+		path = make(map[int]bool)
+		for p := idx; p >= 0; p = nodes[p].parent {
+			path[p] = true
+		}
+	}
 	box.Draw(func(p *ui.Painter, r ui.Rect) {
 		var drawBranch func(i int)
 		drawBranch = func(i int) {
@@ -519,7 +499,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					}
 					p.Fill(ui.Rect{X: r.X + ox + nd.x, Y: r.Y + oy + nd.y, W: nd.w, H: nd.h}, ink, min(nd.h/2, 4))
 				}
-			} else if i < n && item.Depth > 0 && !item.Panel && visible(nd.x, nd.y+nd.h, nd.x+nd.w, nd.y+nd.h) {
+			} else if nd.underlined && visible(nd.x, nd.y+nd.h, nd.x+nd.w, nd.y+nd.h) {
 				// In whole pixels of the display, for the painter moves both edges to
 				// them: a line not quite a pixel thick is not there in some places.
 				px := p.Scale()
@@ -527,55 +507,53 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 				y := float32(math.Round(float64((r.Y+oy+nd.y+nd.h)*px - h/2)))
 				p.Fill(ui.Rect{X: r.X + ox + nd.x, Y: y / px, W: nd.w, H: h / px}, branchInk(t, o.Colors, nd.branch).Alpha(.42), 0)
 			}
-			if i < n && s.closed[item.ID] {
+			if nd.folded || len(nd.kids) == 0 {
 				return
+			}
+			width := float32(1.15)
+			if i == n {
+				width = 1.75
+			}
+			x, y := r.X+ox, r.Y+oy
+			spine := o.Layout == LayoutOrg || o.Layout == LayoutTree || o.Layout == LayoutTimeline && i == n
+			if spine {
+				s.strokeSpine(p, x, y, nd, width, t.Background.Mix(branchInk(t, o.Colors, nd.branch), .72))
 			}
 			for _, j := range nd.kids {
 				kid := nodes[j]
-				x0, x1 := nd.x+nd.w, kid.x
-				if kid.left {
-					x0, x1 = nd.x, kid.x+kid.w
-				}
-				y0, y1 := nd.y+nd.h/2, kid.y+kid.h/2
-				if i < n && item.Depth > 0 && !item.Panel {
-					y0 = nd.y + nd.h
-				}
-				if items[j].Depth > 0 && !items[j].Panel {
-					y1 = kid.y + kid.h
+				x0, y0, x1, y1 := s.endpoints(nd, kid)
+				if spine && !path[j] {
+					if o.Layout == LayoutOrg {
+						x0, y0 = x1, (y0+y1)/2
+					} else {
+						y0 = y1
+					}
 				}
 				if visible(x0, y0, x1, y1) {
-					px0, py0, px1, py1 := r.X+ox+x0, r.Y+oy+y0, r.X+ox+x1, r.Y+oy+y1
-					dx := (px1 - px0) * .58
-					var rise float32
-					if py0-py1 < 2 && py1-py0 < 2 {
-						rise = t.Space(.8)
+					w := width
+					ink := branchInk(t, o.Colors, kid.branch)
+					if path[j] {
+						w++
+					} else {
+						ink = t.Background.Mix(ink, .72)
 					}
-					// Opaque polylines use MyGo's GPU segment renderer while
-					// retaining the cubic shape and its color on the canvas.
-					from, to := [2]float32{px0, py0}, [2]float32{px1, py1}
-					var buf [32][2]float32
-					curve := appendCurve(append(buf[:0], from), from, [2]float32{px0 + dx, py0 - rise}, [2]float32{px1 - dx, py1 - rise}, to, .05/max(.1, z), 8)
-					width := float32(1.75)
-					if i < n {
-						width = 1.15
+					switch {
+					case !spine:
+						strokeCurve(p, x+x0, y+y0, x+x1, y+y1, z, w, ink)
+					case !path[j]:
+						p.Line(x+x0, y+y0, x+x1, y+y1, w, ink)
+					case o.Layout == LayoutOrg:
+						middle := y + (y0+y1)/2
+						p.StrokePolyline([][2]float32{{x + x0, y + y0}, {x + x0, middle}, {x + x1, middle}, {x + x1, y + y1}}, w, ink)
+					default:
+						p.StrokePolyline([][2]float32{{x + x0, y + y0}, {x + x0, y + y1}, {x + x1, y + y1}}, w, ink)
 					}
-					p.StrokePolyline(curve, width, t.Background.Mix(branchInk(t, o.Colors, kid.branch), .72))
 				}
 				drawBranch(j)
 			}
 		}
 		drawBranch(n)
 	})
-
-	var revealPath map[int]bool
-	if (o.Reveal || o.Locate) && o.Selected != "" {
-		if idx, ok := s.nodeIndex[o.Selected]; ok {
-			revealPath = map[int]bool{}
-			for p := idx; p >= 0 && p < len(nodes); p = nodes[p].parent {
-				revealPath[p] = true
-			}
-		}
-	}
 
 	box.Children(func() {
 		var buildBranch func(i int)
@@ -584,7 +562,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 			if !nd.shown {
 				return
 			}
-			onPath := revealPath[i]
+			onPath := (o.Reveal || o.Locate) && path[i]
 			if !onPath && !visible(nd.subX0, nd.subY0, nd.subX1, nd.subY1) {
 				return
 			}
@@ -642,7 +620,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 						el.Background(t.SurfaceHover)
 					}
 				}
-				if o.Highlights[item.ID] {
+				if o.Highlights[item.ID] && i < n {
 					el.Background(t.Accent.Alpha(.18))
 				}
 				if o.OnNodeKey != nil {
@@ -665,7 +643,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 				if s.dragID == item.ID && !el.Pressed() {
 					s.dragID = ""
 				}
-				if i < n && len(nd.kids) > 0 && el.Shortcut(0, ui.KeySpace) {
+				if i < n && !nd.forcedOpen && len(nd.kids) > 0 && el.Shortcut(0, ui.KeySpace) {
 					s.Hold(item.ID)
 					if s.closed[item.ID] {
 						delete(s.closed, item.ID)
@@ -676,56 +654,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					c.After(0)
 				}
 				if o.Navigate != nil {
-					target := ""
-					switch {
-					case el.Shortcut(0, ui.KeyUp):
-						target = navVerticalTarget(nodes, items, i, -1)
-					case el.Shortcut(0, ui.KeyDown):
-						target = navVerticalTarget(nodes, items, i, 1)
-					case el.Shortcut(0, ui.KeyRight):
-						if i == n {
-							for _, j := range nd.kids {
-								if !nodes[j].left {
-									target = items[j].ID
-									break
-								}
-							}
-						} else if !nd.left {
-							if len(nd.kids) > 0 {
-								if s.closed[item.ID] {
-									delete(s.closed, item.ID)
-									s.layoutRevision = 0
-								}
-								target = items[nd.kids[0]].ID
-							}
-						} else if nd.parent == n {
-							target = rootItem.ID
-						} else if nd.parent >= 0 {
-							target = items[nd.parent].ID
-						}
-					case el.Shortcut(0, ui.KeyLeft):
-						if i == n {
-							for _, j := range nd.kids {
-								if nodes[j].left {
-									target = items[j].ID
-									break
-								}
-							}
-						} else if nd.left {
-							if len(nd.kids) > 0 {
-								if s.closed[item.ID] {
-									delete(s.closed, item.ID)
-									s.layoutRevision = 0
-								}
-								target = items[nd.kids[0]].ID
-							}
-						} else if nd.parent == n {
-							target = rootItem.ID
-						} else if nd.parent >= 0 {
-							target = items[nd.parent].ID
-						}
-					}
-					if target != "" {
+					if target := s.arrowTarget(el, items, rootItem.ID, i); target != "" {
 						o.Navigate(target)
 						c.After(0)
 					}
@@ -744,7 +673,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 						}
 					})
 				}
-				if i < n && len(nd.kids) > 0 {
+				if i < n && !nd.forcedOpen && len(nd.kids) > 0 {
 					count := 0
 					if s.closed[item.ID] {
 						count = nd.descendants
@@ -752,7 +681,7 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 					fold(c.Key("fold:"+item.ID), s, item.ID, nd, ox, oy, item.Depth == 0 || item.Panel, count, o)
 				}
 			}
-			if i < n && s.closed[item.ID] {
+			if nd.folded {
 				return
 			}
 			for _, j := range nd.kids {
@@ -762,26 +691,6 @@ func View(c *ui.Context, s *State, rootItem Item, items []Item, o Options) ui.El
 		buildBranch(n)
 	})
 	return box
-}
-
-// stackKids places kids one under another, the middle of them all at y.
-func stackKids(nodes []node, kids []int, x, y, gapY float32, left bool, branch int, place func(int, float32, float32, bool, int)) {
-	var total float32
-	for k, j := range kids {
-		if k > 0 {
-			total += gapY
-		}
-		total += nodes[j].tall
-	}
-	top := y - total/2
-	for _, j := range kids {
-		b := branch
-		if b < 0 {
-			b = nodes[j].branch
-		}
-		place(j, x, top+nodes[j].tall/2, left, b)
-		top += nodes[j].tall + gapY
-	}
 }
 
 // fold shows the dot at the outer end of item i that folds the count
@@ -811,6 +720,12 @@ func fold(c *ui.Context, s *State, id string, nd node, ox, oy float32, branch bo
 	cy := oy + nd.y + nd.h
 	if branch {
 		cy = oy + nd.y + nd.h/2
+	}
+	switch s.layoutKind {
+	case LayoutOrg:
+		cx, cy = ox+nd.x+nd.w/2, oy+nd.y+nd.h+2+pillH/2
+	case LayoutTree:
+		cx, cy = ox+nd.x+min(nd.w/2, 12), oy+nd.y+nd.h+2+pillH/2
 	}
 	tip := o.FoldLabel
 	if closed {
@@ -875,12 +790,8 @@ func (s *State) eachPart(v ui.Rect, zoom float32, f func(part [2]extent)) {
 			continue
 		}
 		up := &s.nodes[nd.parent]
-		x0, x1 := up.x+up.w, nd.x
-		if nd.left {
-			x0, x1 = nd.x+nd.w, up.x
-		}
-		y0, y1 := up.y+up.h/2, nd.y+nd.h/2
-		place(x0, min(y0, y1), x1, max(y0, y1))
+		x0, y0, x1, y1 := s.endpoints(*up, *nd)
+		place(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
 	}
 }
 

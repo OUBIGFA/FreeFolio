@@ -334,3 +334,22 @@ func TestTourArtUsesNeutralSurfacesAcrossModes(t *testing.T) {
 		}
 	}
 }
+
+func TestTourTracksWorkspaceToolbar(t *testing.T) {
+	for _, top := range []bool{false, true} {
+		a, tt := newTourApp(t)
+		a.prefs.WorkspaceToolbarTop = top
+		tt.SetDark(top)
+		tt.SetSize(1280, 800)
+		settleTour(tt)
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" && top {
+			savePNG(t, filepath.Join(dir, "workspace-top-tour.png"), tt)
+		}
+		tt.Key(0, ui.KeyRight)
+		settleTour(tt)
+		r := a.tour.marks["spaces"]
+		if r.W <= 0 || (r.Y < 60) != top || !a.tour.holed {
+			t.Fatalf("top=%v: tour space anchor %v, hole=%v", top, r, a.tour.hole)
+		}
+	}
+}

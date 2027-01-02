@@ -77,7 +77,6 @@ type oneBotHost interface {
 	docNodes() []*vault.Node
 	fileLocations() *space.Space
 	sidebarBarVisible(foot bool) bool
-	sidebarUtilityBarVisible() bool
 	brandInLeftOneBot() bool
 	filePicker() func(done func(paths []string))
 	isDocOf(d dragged) bool
@@ -106,7 +105,7 @@ type oneBotHost interface {
 	savePrefsAsync()
 	saveState()
 	spaces() *space.State
-	titleBar(c *ui.Context) ui.TitleBar
+	workspaceTitleBar(c *ui.Context) ui.TitleBar
 	recycleDocument(sp *space.Space, rel, full string) (trashbin.Item, error)
 	window() *mygo.Window
 	windowWidth() float32

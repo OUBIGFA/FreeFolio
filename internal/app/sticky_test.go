@@ -152,7 +152,7 @@ func TestStickyHorizontalBarKeepsTrailingActions(t *testing.T) {
 		for _, width := range []int{640, 676, 976, 1136, 1296} {
 			tt.SetSize(width, 470)
 			settle(tt)
-			bar, ok := tt.Find(i18n.T("侧边栏工具栏"))
+			bar, ok := tt.Find(i18n.T("工作区工具栏"))
 			if !ok {
 				t.Fatal("missing horizontal bar")
 			}

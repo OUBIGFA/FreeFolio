@@ -986,11 +986,20 @@ func (e *Editor) exportVectorRowText(
 
 	kRuns := kbdRuns(r.leaf.Block.Runs)
 
+	drawHighlights := func(l *ui.TextLayout, x, y float32) {
+		for _, h := range l.Highlights() {
+			rect := h.Rect
+			if y+rect.Y+rect.H >= top && y+rect.Y <= bottom {
+				vp.FillRect(px(x+rect.X), py(y+rect.Y), pw(rect.W), ph(rect.H), float64(h.Radius)*sc, pdfRGBA(h.Color))
+			}
+		}
+	}
+	drawHighlights(r.layout.TextLayout, r.x-scrollX, r.y)
 	for _, line := range r.layout.Lines() {
 		if r.y+line.Rect.Y+line.Rect.H < top-2 || r.y+line.Rect.Y > bottom+2 {
 			continue
 		}
-		// Pass 1: inline span backgrounds (code pills, highlights, tags) and 3D keycaps.
+		// Pass 1: code and tag backgrounds and 3D keycaps.
 		for _, sg := range segs {
 			if sg.span.Background.A == 0 {
 				continue
@@ -1125,6 +1134,7 @@ func (e *Editor) exportVectorRowText(
 			if !o.script {
 				ox += 2
 			}
+			drawHighlights(o.label, ox, r.y+o.rect.Y)
 			vp.DrawText(labelText, px(ox), py(r.y+o.rect.Y+base), pw(o.rect.W), float64(font.Size*0.72)*sy, pdfTextStyleFor(font, ui.Span{}), pdfRGBA(col))
 		}
 	}

@@ -246,7 +246,7 @@ func TestSidebarActionRowFitsAtEveryWidth(t *testing.T) {
 				a.prefs.Language = language
 				a.applyLanguage()
 				settle(tt)
-				bar, ok := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
+				bar, ok := tt.AccessByRole(ui.RoleToolbar, i18n.T("工作区工具栏"))
 				if !ok {
 					t.Fatalf("width=%g left=%v: missing bottom utility bar", width, left)
 				}
@@ -578,7 +578,7 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 				a.doc.ed.SetSelection(0, 7)
 				settle(tt)
 				wordLabel := fmt.Sprintf(i18n.T("已选 %d / %d 字"), 1, 148)
-				utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
+				utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("工作区工具栏"))
 				spaces, spacesOK := tt.AccessByRole(ui.RoleGroup, i18n.T("空间栏"))
 				if !utilityOK || !spacesOK {
 					t.Fatalf("width=%g left=%v lang=%s: missing bottom bar (%v) or space bar (%v)", width, left, language, utilityOK, spacesOK)
@@ -612,7 +612,7 @@ func TestWordCountPlacementAndGoalPopover(t *testing.T) {
 	setWordCountFixture(a)
 	settle(tt)
 	wordBefore, ok := tt.Find("148 字")
-	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("侧边栏工具栏"))
+	utility, utilityOK := tt.AccessByRole(ui.RoleToolbar, i18n.T("工作区工具栏"))
 	if !ok || !utilityOK || wordBefore.Y < utility.Bounds.Y || wordBefore.Y+wordBefore.H > utility.Bounds.Y+utility.Bounds.H+0.5 {
 		t.Fatalf("expected bottom bar word count, got %+v ok=%v bar=%+v", wordBefore, ok, utility.Bounds)
 	}

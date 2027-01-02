@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/OUBIGFA/FreeFolio/internal/chrome/ui"
+	"github.com/OUBIGFA/FreeFolio/internal/i18n"
 	"github.com/OUBIGFA/FreeFolio/internal/prefs"
 	"github.com/OUBIGFA/FreeFolio/internal/space"
 )
@@ -217,6 +218,68 @@ func TestAppearancePreviewBrandStaysAtWindowStart(t *testing.T) {
 	}
 }
 
+func TestWorkspaceToolbarPositionSetting(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1440, 1020)
+	a.openSettings(tabAppearance)
+	settle(tt)
+	if a.prefs.WorkspaceToolbarTop {
+		t.Fatal("new workspace toolbar should start at the bottom")
+	}
+	for _, top := range []bool{true, false} {
+		row, ok := tt.Find("工作区工具栏位置")
+		if !ok {
+			t.Fatal("missing toolbar position setting")
+		}
+		name := "底部"
+		if top {
+			name = "顶部"
+		}
+		for _, el := range tt.AccessAll() {
+			if el.Name == name && !el.Offscreen && math.Abs(float64(el.Bounds.Y+el.Bounds.H/2-row.Y-row.H/2)) < 12 {
+				tt.ClickAt(el.Bounds.X+el.Bounds.W/2, el.Bounds.Y+el.Bounds.H/2)
+				break
+			}
+		}
+		settle(tt)
+		a.waitPrefsSave()
+		p, err := a.prefStore.Load()
+		if err != nil || p.WorkspaceToolbarTop != top || p.SidebarEdge != "" {
+			t.Fatalf("top=%t: position not saved independently: %v", top, err)
+		}
+		preview, ok := tt.Find("外观预览")
+		settings, hasSettings := tt.Find("新建便签")
+		if !ok || !hasSettings || settings.Y < preview.Y || settings.Y > preview.Y+preview.H || (settings.Y < preview.Y+32) != top {
+			t.Fatalf("top=%t: preview=%v sticky action=%v", top, preview, settings)
+		}
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			savePNG(t, filepath.Join(dir, fmt.Sprintf("appearance-toolbar-top-%t.png", top)), tt)
+		}
+	}
+}
+
+func TestWorkspaceToolbarNarrowAppearance(t *testing.T) {
+	a, tt := newTestApp(t)
+	defer i18n.SetLanguage("zh-Hans")
+	a.prefs.Language = "en"
+	a.applyLanguage()
+	tt.SetSize(640, 420)
+	tt.SetDark(true)
+	tt.SetScale(1.25)
+	a.prefs.WorkspaceToolbarTop = true
+	a.openSettings(tabAppearance)
+	settle(tt)
+	label := i18n.T("工作区工具栏位置")
+	scrollIntoView(tt, label, 640, 420)
+	r, ok := tt.Find(label)
+	if !ok || r.Y < 0 || r.Y+r.H > 420 || r.X+r.W > 640 {
+		t.Fatalf("narrow toolbar setting: %v", r)
+	}
+	if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+		savePNG(t, filepath.Join(dir, "appearance-narrow-en.png"), tt)
+	}
+}
+
 func TestAppearancePreviewFollowsOpenOneBot(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.prefs.SidebarLeft = true
@@ -404,7 +467,7 @@ func TestWorkspaceDividerContinuity(t *testing.T) {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.SetScale(tc.scale)
 			settle(tt)
-			bar, ok := tt.Find("侧边栏工具栏")
+			bar, ok := tt.Find("工作区工具栏")
 			if !ok || bar.Y < 600 || a.navigation.three != tc.three {
 				t.Fatalf("unexpected layout: bar=%v three=%v", bar, a.navigation.three)
 			}

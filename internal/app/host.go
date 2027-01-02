@@ -120,7 +120,7 @@ func (a *App) navigationOpen(rel string) {
 	})
 }
 
-func (a *App) navigationTitleBar(c *ui.Context) ui.TitleBar { return a.titleBar(c) }
+func (a *App) navigationTitleBar(c *ui.Context) ui.TitleBar { return a.workspaceTitleBar(c) }
 
 func (a *App) navigationTemplateMenu(m *ui.Menu) { a.templateMenu(m, a.creationDir()) }
 

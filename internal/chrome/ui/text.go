@@ -21,7 +21,7 @@ type Span struct {
 	Weight                                                                            int
 	Italic, Underline, WavyUnderline, DottedUnderline, Strikethrough, NoLetterSpacing bool
 	DecorationThickness, UnderlineOffset, Radius, PaddingX, PaddingY, PaddingStart    float32
-	Color, Background, DecorationColor                                                Color
+	Color, Background, Highlight, DecorationColor                                     Color
 	ObjectWidth, ObjectHeight, ObjectDescent                                          float32
 }
 
@@ -104,9 +104,10 @@ func runs(in []Span) []n.Span {
 // FreeFolio stores editor positions in UTF-16 units. Only native layout
 // queries use rune indexes, including the glyph clusters of inline objects.
 type TextLayout struct {
-	layout *n.TextLayout
-	units  []int
-	spans  []n.Span
+	layout     *n.TextLayout
+	units      []int
+	spans      []n.Span
+	highlights []TextHighlight
 }
 type TextLine struct {
 	Rect                      Rect
@@ -146,7 +147,11 @@ func ShapeRichText(a []Span, f Font, w float32) *TextLayout {
 }
 func ShapeRichTextWith(a []Span, f Font, shape TextShape) *TextLayout {
 	spans := runs(a)
-	return wrapLayout(n.ShapeRichTextWith(spans, f.style(), shape), spans)
+	l := wrapLayout(n.ShapeRichTextWith(spans, f.style(), shape), spans)
+	if slices.ContainsFunc(a, func(sp Span) bool { return sp.Highlight.A != 0 }) {
+		l.layoutHighlights(a)
+	}
+	return l
 }
 func (t *TextLayout) unit(i int) int {
 	if t.units == nil {
@@ -251,6 +256,12 @@ func (p *Painter) MeasureText(width float32, spans ...Span) (float32, float32) {
 	return l.Width, l.Height
 }
 func (p *Painter) TextLayout(l *TextLayout, x, y float32, color Color) {
+	for _, h := range l.highlights {
+		r := h.Rect
+		r.X += x
+		r.Y += y
+		p.Fill(r, h.Color, h.Radius)
+	}
 	if len(l.spans) > 0 {
 		p.Painter.TextSpans(l.layout, l.spans, x, y, color)
 	} else {

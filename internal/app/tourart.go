@@ -35,6 +35,7 @@ var tourArts = map[string]tourArt{
 type tourLayout struct {
 	sidebarLeft bool
 	sidebarEdge string
+	toolbarTop  bool
 	threeCol    bool
 }
 
@@ -171,34 +172,41 @@ func (d *tourDraw) miniWindow(win ui.Rect, sideW float32, showNoteList bool) (si
 			barH = 14
 		}
 		bodyH := win.H - barH
+		bar = ui.Rect{X: win.X, Y: win.Y + bodyH, W: win.W, H: barH}
+		bodyY := win.Y
+		dividerY := bar.Y
+		if d.layout.toolbarTop {
+			bar.Y = bodyY
+			bodyY += barH
+			dividerY = bodyY - w
+		}
 		noteW := float32(0)
 		if showNoteList {
 			noteW = 36
 		}
 		if d.layout.sidebarLeft {
-			side = ui.Rect{X: win.X, Y: win.Y, W: sideW, H: bodyH}
+			side = ui.Rect{X: win.X, Y: bodyY, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
-			d.p.Fill(ui.Rect{X: side.X + side.W - w, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
+			d.p.Fill(ui.Rect{X: side.X + side.W - w, Y: bodyY, W: w, H: bodyH}, tl.divider, 0)
 			if noteW > 0 {
-				note := ui.Rect{X: side.X + side.W, Y: win.Y, W: noteW, H: bodyH}
+				note := ui.Rect{X: side.X + side.W, Y: bodyY, W: noteW, H: bodyH}
 				d.p.Fill(note, tl.noteList, 0)
-				d.p.Fill(ui.Rect{X: note.X + note.W - w, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: note.X + note.W - w, Y: bodyY, W: w, H: bodyH}, tl.divider, 0)
 			}
 			px := win.X + sideW + noteW
-			page = ui.Rect{X: px, Y: win.Y + 14, W: win.X + win.W - px, H: bodyH - 14}
+			page = ui.Rect{X: px, Y: bodyY + 14, W: win.X + win.W - px, H: bodyH - 14}
 		} else {
-			side = ui.Rect{X: win.X + win.W - sideW, Y: win.Y, W: sideW, H: bodyH}
+			side = ui.Rect{X: win.X + win.W - sideW, Y: bodyY, W: sideW, H: bodyH}
 			d.p.Fill(side, tl.sidebar, 0)
-			d.p.Fill(ui.Rect{X: side.X, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
+			d.p.Fill(ui.Rect{X: side.X, Y: bodyY, W: w, H: bodyH}, tl.divider, 0)
 			if noteW > 0 {
-				note := ui.Rect{X: side.X - noteW, Y: win.Y, W: noteW, H: bodyH}
+				note := ui.Rect{X: side.X - noteW, Y: bodyY, W: noteW, H: bodyH}
 				d.p.Fill(note, tl.noteList, 0)
-				d.p.Fill(ui.Rect{X: note.X, Y: win.Y, W: w, H: bodyH}, tl.divider, 0)
+				d.p.Fill(ui.Rect{X: note.X, Y: bodyY, W: w, H: bodyH}, tl.divider, 0)
 			}
-			page = ui.Rect{X: win.X, Y: win.Y + 14, W: win.W - sideW - noteW, H: bodyH - 14}
+			page = ui.Rect{X: win.X, Y: bodyY + 14, W: win.W - sideW - noteW, H: bodyH - 14}
 		}
-		bar = ui.Rect{X: win.X, Y: win.Y + bodyH, W: win.W, H: barH}
-		d.p.Fill(ui.Rect{X: win.X, Y: bar.Y, W: win.W, H: w}, tl.divider, 0)
+		d.p.Fill(ui.Rect{X: win.X, Y: dividerY, W: win.W, H: w}, tl.divider, 0)
 	})
 	d.p.Stroke(win, tl.border, 10, 1)
 	return side, page, bar
@@ -244,7 +252,7 @@ func (d *tourDraw) welcome() {
 		for i := range 2 {
 			d.p.Fill(ui.Rect{X: inX, Y: side.Y + 69 + float32(i)*11, W: inW * 0.78, H: 7}, tl.ink.Alpha(0.1), 3)
 		}
-		// Shared bottom utility bar: left history dots, centered space capsule,
+		// Shared workspace toolbar: left history dots, centered space capsule,
 		// right search field + sticky note icon.
 		for i := range 3 {
 			d.dot(bar.X+10+float32(i)*7, bar.Y+bar.H/2, 1.5, tl.ink.Alpha(0.28))

@@ -451,14 +451,16 @@ func (a *App) actions() []action {
 		}
 		cmd(mm, a.keyLabel("mindmap"), a.toggleActiveDocumentMap)
 		if a.doc.mindMap != nil {
-			layoutCmd := i18n.T("思维导图：切换为双侧布局")
-			if a.prefs.MindMapBothSides {
-				layoutCmd = i18n.T("思维导图：切换为单侧布局")
+			for _, opt := range editor.MapLayouts() {
+				if opt.ID == a.prefs.MindMapLayout {
+					continue
+				}
+				cmd(fmt.Sprintf(i18n.T("思维导图：切换为%s"), opt.Name), "", func() {
+					a.prefs.MindMapLayout = opt.ID
+					a.savePrefs()
+				})
 			}
-			cmd(layoutCmd, "", func() {
-				a.prefs.MindMapBothSides = !a.prefs.MindMapBothSides
-				a.savePrefs()
-			})
+			cmd(i18n.T("思维导图：搜索节点"), "", a.doc.mindMap.Find)
 			cmd(i18n.T("思维导图：居中并适应画布"), "", func() {
 				if a.doc != nil && a.doc.mindMap != nil {
 					a.doc.mindMap.CenterAndFit()

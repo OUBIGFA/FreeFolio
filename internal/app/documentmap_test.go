@@ -109,6 +109,46 @@ func TestDocumentMapSnapshot(t *testing.T) {
 	}
 }
 
+func TestDocumentMapLayoutSwitchAndRestore(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1680, 850)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	openSample(t, a, "Map.arcmd", mapSample)
+	toggleDocumentMap(a.doc)
+	settle(tt)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "算法"); !ok {
+		t.Fatal("map fixture is missing its headings")
+	}
+	revision := a.doc.ed.Revision()
+	for _, opt := range editor.MapLayouts() {
+		if err := tt.Click(opt.Name); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+		a.waitPrefsSave()
+		saved, err := a.prefStore.Load()
+		if err != nil || saved.MindMapLayout != opt.ID {
+			t.Fatalf("saving %s: %v", opt.Name, err)
+		}
+		if dir := os.Getenv("FREEFOLIO_SNAPSHOT"); dir != "" {
+			savePNG(t, filepath.Join(dir, "layout-"+opt.ID+".png"), tt)
+		}
+		if err := tt.Click("关闭思维导图"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tt.Click("思维导图"); err != nil {
+			t.Fatal(err)
+		}
+		settle(tt)
+		if choice, ok := tt.AccessByRole(ui.RoleRadio, opt.Name); !ok || !choice.Checked {
+			t.Fatalf("reopened map lost %s", opt.Name)
+		}
+	}
+	if a.doc.ed.Revision() != revision {
+		t.Fatal("changing layout edited the document")
+	}
+}
+
 func TestDocumentMapLayoutPreference(t *testing.T) {
 	a, tt := newTestApp(t)
 	openSample(t, a, "Layout.arcmd", "# Root\n\n## First\n\nOne\n\n## Second\n\nTwo")
@@ -117,7 +157,7 @@ func TestDocumentMapLayoutPreference(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.prefs.MindMapBothSides {
+	if a.prefs.MindMapLayout != "" {
 		t.Fatal("new installations must open on one side")
 	}
 	if err := tt.Click("双侧布局"); err != nil {
@@ -128,7 +168,7 @@ func TestDocumentMapLayoutPreference(t *testing.T) {
 		t.Fatal("two-sided segment not selected")
 	}
 	saved, err := a.prefStore.Load()
-	if err != nil || !saved.MindMapBothSides {
+	if err != nil || saved.MindMapLayout != "both" {
 		t.Fatalf("layout not saved: %v", err)
 	}
 	if err := tt.Click("思维导图"); err != nil {
@@ -140,7 +180,7 @@ func TestDocumentMapLayoutPreference(t *testing.T) {
 	if err := tt.Click("单侧布局"); err != nil {
 		t.Fatal(err)
 	}
-	if a.prefs.MindMapBothSides {
+	if a.prefs.MindMapLayout != "" {
 		t.Fatal("single-side toggle did not clear preference")
 	}
 }
@@ -223,7 +263,7 @@ func TestDocumentMapShortcutPaletteCloseAndResponsive(t *testing.T) {
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !a.prefs.MindMapBothSides {
+	if a.prefs.MindMapLayout != "both" {
 		t.Fatal("command palette did not toggle mind map layout")
 	}
 
@@ -248,5 +288,45 @@ func TestDocumentMapShortcutPaletteCloseAndResponsive(t *testing.T) {
 		if a.rebind("mindmap", &editor.Combo{Mods: ui.Cmd | ui.Alt, Key: ui.KeyM}) {
 			t.Fatal("rebind allowed macOS Minimize All shortcut ⌥⌘M")
 		}
+	}
+}
+
+func TestDocumentMapFindFocus(t *testing.T) {
+	a, tt := newTestApp(t)
+	tt.SetSize(1680, 850)
+	openSample(t, a, "MapSearch.arcmd", mapSample)
+	toggleDocumentMap(a.doc)
+	a.doc.ed.ReadOnly = true
+	rev := a.doc.ed.Revision()
+	settle(tt)
+	focusDocument(a, tt)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if _, open := a.doc.ed.FindQuery(); !open {
+		t.Fatal("Ctrl+F on the page did not open document search")
+	}
+	if _, ok := tt.Find("关闭节点搜索"); ok {
+		t.Fatal("Ctrl+F on the page opened map search")
+	}
+	tt.Key(0, ui.KeyEscape)
+	settle(tt)
+	if err := tt.Click("算法"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyDelete)
+	tt.Key(ui.Cmd, ui.KeyF)
+	tt.Frame()
+	if _, ok := tt.Find("关闭节点搜索"); !ok {
+		t.Fatal("Ctrl+F on a node did not open map search")
+	}
+	tt.Type("公式")
+	tt.Frame()
+	if _, open := a.doc.ed.FindQuery(); open || !tt.HasText("1/1") {
+		t.Fatalf("map search routed to document: %v", tt.Texts())
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if _, ok := tt.Find("关闭节点搜索"); ok || a.doc.ed.Revision() != rev {
+		t.Fatal("map search did not close cleanly in read-only mode")
 	}
 }

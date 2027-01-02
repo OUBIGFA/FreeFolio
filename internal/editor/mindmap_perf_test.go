@@ -51,7 +51,7 @@ func TestMapLongBlocksAreBounded(t *testing.T) {
 	}
 	tt := ui.NewTester(func(c *ui.Context) {
 		opts.Theme = c.Theme()
-		m.View(c, ed, opts, 520, nil, false, func(bool) {}, "", nil)
+		m.View(c, ed, opts, 520, nil, "", func(string) {}, "", nil)
 	}, 520, 640)
 	for range 4 {
 		tt.Frame()
@@ -124,7 +124,7 @@ func TestMapLargeDocAutoFoldBudgetAndIncrementalSync(t *testing.T) {
 	ed := New(sb.String()) // 1500+ blocks
 	m := &MindMap{}
 	tt := ui.NewTester(func(c *ui.Context) {
-		m.View(c, ed, Options{Theme: c.Theme()}, 600, nil, false, func(bool) {}, "", nil)
+		m.View(c, ed, Options{Theme: c.Theme()}, 600, nil, "", func(string) {}, "", nil)
 	}, 600, 520)
 	tt.Frame()
 	tt.Frame()
@@ -174,7 +174,7 @@ func TestMapHeaderControlsEmptyStateAndArrowNav(t *testing.T) {
 	blankEd := New("")
 	blankMap := &MindMap{}
 	btt := ui.NewTester(func(c *ui.Context) {
-		blankMap.View(c, blankEd, Options{Theme: c.Theme(), DocTitle: "日记"}, 480, nil, false, func(bool) {}, "", nil)
+		blankMap.View(c, blankEd, Options{Theme: c.Theme(), DocTitle: "日记"}, 480, nil, "", func(string) {}, "", nil)
 	}, 480, 420)
 	btt.Frame()
 	if len(blankMap.items) != 0 {
@@ -202,7 +202,7 @@ func TestMapHeaderControlsEmptyStateAndArrowNav(t *testing.T) {
 	m := &MindMap{}
 	closed := false
 	tt := ui.NewTester(func(c *ui.Context) {
-		m.View(c, ed, Options{Theme: c.Theme()}, 560, nil, false, func(bool) {}, "关闭", func() { closed = true })
+		m.View(c, ed, Options{Theme: c.Theme()}, 560, nil, "", func(string) {}, "关闭", func() { closed = true })
 	}, 560, 480)
 	tt.Frame()
 
@@ -257,9 +257,6 @@ func TestMapHeaderControlsEmptyStateAndArrowNav(t *testing.T) {
 	}
 	tt.ClickAt(r.X+r.W/2, r.Y+r.H/2)
 	tt.Frame()
-	// Focus Alpha button explicitly to drive arrow navigation inside the map.
-	m.focusID = ed.Doc.Blocks[1].ID
-	tt.Frame()
 	tt.Key(0, ui.KeyDown)
 	tt.Frame()
 	betaID := ""
@@ -313,7 +310,7 @@ func BenchmarkLargeDocTypingWithMindMap(b *testing.B) {
 	ed := New(sb.String())
 	m := &MindMap{}
 	tt := ui.NewTester(func(c *ui.Context) {
-		m.View(c, ed, Options{Theme: c.Theme()}, 600, nil, false, func(bool) {}, "", nil)
+		m.View(c, ed, Options{Theme: c.Theme()}, 600, nil, "", func(string) {}, "", nil)
 	}, 600, 520)
 	tt.Frame()
 	leaf, _ := ed.Engine.LeafByID(ed.Doc.Blocks[2].ID)

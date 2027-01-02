@@ -47,17 +47,27 @@ type barFileLayout struct {
 // lists drop down from it.
 func (a *App) sidebarHorizontal() bool { return a.prefs.SidebarEdge != "" }
 
-// sidebarUtilityBarVisible keeps the space switcher and global utility icons
-// pinned at the window foot when the main sidebar is docked on the left or
-// right.
+// The shared workspace toolbar belongs to the expanded left and right sidebars.
 func (a *App) sidebarUtilityBarVisible() bool {
-	return !a.sidebarHorizontal() && !a.folded() && !a.trashView.open && !a.focus
+	return a.files == nil && !a.sidebarHorizontal() && !a.folded() && !a.trashView.open && !a.focus
+}
+
+func (a *App) workspaceToolbarOnTop() bool {
+	return a.prefs.WorkspaceToolbarTop && a.sidebarUtilityBarVisible()
+}
+
+// When the toolbar owns the window controls, the panels below use their full width.
+func (a *App) workspaceTitleBar(c *ui.Context) ui.TitleBar {
+	if a.workspaceToolbarOnTop() {
+		return ui.TitleBar{}
+	}
+	return a.titleBar(c)
 }
 
 // brandInLeftOneBot reports whether a left-docked OneBot panel occupies the
 // window's top-left corner and therefore owns the top-left brand row.
 func (a *App) brandInLeftOneBot() bool {
-	if a.files != nil || a.focus || a.sidebarBarVisible(false) {
+	if a.files != nil || a.focus || a.sidebarBarVisible(false) || a.workspaceToolbarOnTop() {
 		return false
 	}
 	if a.spaceForm.open && a.spaceForm.id == "" {
@@ -69,25 +79,26 @@ func (a *App) brandInLeftOneBot() bool {
 	return !(!a.sidebarHorizontal() && a.prefs.SidebarLeft && !a.folded())
 }
 
-// sidebarBarFrame is the shared shell for the top, bottom, and reduced footer
-// variants. Keeping one frame preserves the same height, margin, and toolbar
-// surface across all sidebar positions.
+// The horizontal sidebar at the top sits below an existing title bar.
 func (a *App) sidebarBarFrame(c *ui.Context, bottom bool, key string) ui.Element {
 	bar := ui.Row(c.Key(key)).Height(sidebarBarHeight).Gap(4).AlignItems(ui.Center).Shrink(0).
-		Role(ui.RoleToolbar).Label(i18n.T("侧边栏工具栏"))
+		Role(ui.RoleToolbar).Label(i18n.T("工作区工具栏"))
 	if bottom {
 		bar.Height(sidebarBarHeight+2*sidebarBarMargin).
 			Padding(sidebarBarMargin, sidebarBarMargin, sidebarBarMargin, sidebarBarMargin).
 			BorderWidth(workspaceGutter, 0, 0, 0).BorderColor(paneDivider(c.Theme()))
+	} else if a.workspaceToolbarOnTop() {
+		caption := a.titleBar(c)
+		bar.Height(max(sidebarBarHeight+2*sidebarBarMargin, caption.Height)).
+			Padding(sidebarBarMargin, sidebarBarMargin+caption.Right, sidebarBarMargin, sidebarBarMargin+caption.Left).
+			BorderWidth(0, 0, workspaceGutter, 0).BorderColor(paneDivider(c.Theme())).DragWindow()
 	} else {
 		bar.Margin(0, sidebarBarMargin, sidebarBarMargin, sidebarBarMargin)
 	}
 	return bar
 }
 
-// All three toolbars span the window, with the same inset applied as
-// padding at the bottom or margin at the top. Bounds still has the old inset
-// on the first frame after changing sides.
+// Bounds still has the old inset on the first frame after changing sides.
 func sidebarBarContentWidth(c *ui.Context) float32 {
 	w, _ := c.Size()
 	return max(0, w-2*sidebarBarMargin)
@@ -127,7 +138,7 @@ func barSpacePickerWidth(c *ui.Context, count int) float32 {
 }
 
 // sidebarBarUtilityIcons renders the five shared trailing actions used by
-// the horizontal toolbar, its dropdown and the vertical-mode bottom bar.
+// the horizontal toolbar, its dropdown and the workspace toolbar.
 func (a *App) sidebarBarUtilityIcons(c *ui.Context) {
 	a.cloud.sidebarCloudActions(c)
 	if iconButton(c, "open-file", iconFolderOpen, i18n.T("打开文件"), i18n.T("打开文件")+" ("+combo(ui.Cmd, ui.KeyO).Label()+")", false).Size(28, 28).Shrink(0).Clicked() {
@@ -192,11 +203,7 @@ func (a *App) sidebarBarTrailingActions(c *ui.Context, sp *space.Space, enabled 
 	a.sidebarBarUtilityIcons(c)
 }
 
-// sidebarUtilityBar is the bottom window bar used by left and right sidebars:
-// history navigation and optional word count at the left, the full space
-// switcher (with +) centered across the window, and the shared bottom-bar
-// trailing actions (search, sticky, new, sort, and the five utility icons)
-// pinned to the right.
+// Anchor the spaces to the window center, even with asymmetric title buttons.
 func (a *App) sidebarUtilityBar(c *ui.Context) {
 	if !a.sidebarUtilityBarVisible() {
 		return
@@ -204,8 +211,21 @@ func (a *App) sidebarUtilityBar(c *ui.Context) {
 	sp := a.state.ActiveSpace()
 	drafting := a.spaceForm.open && a.spaceForm.id == ""
 	hasActions := sp != nil && !drafting
-	bar := a.sidebarBarFrame(c, true, "sidebar-utility-bar")
+	top := a.prefs.WorkspaceToolbarTop
+	bar := a.sidebarBarFrame(c, !top, "sidebar-utility-bar")
 	width := sidebarBarContentWidth(c)
+	center := width / 2
+	var brandW float32
+	if top {
+		caption := a.titleBar(c)
+		width -= caption.Left + caption.Right
+		center -= caption.Left
+		brandW = 28 // logo and trailing gap
+		if width >= 800 {
+			word, _ := c.MeasureText(0, ui.Span{Text: "FreeFolio", Size: 13, Weight: 600})
+			brandW += 8 + word
+		}
+	}
 	actions := a.barActions(c, sp, hasActions, width, false)
 	historyW := float32(0)
 	if hasActions {
@@ -215,12 +235,25 @@ func (a *App) sidebarUtilityBar(c *ui.Context) {
 	// the word count. Fit the count into the remaining leading slot.
 	const leftGap, rightGap = 8, 16 // includes the row gaps and spacer
 	const compactCount = 52
-	room := width - historyW - actions.width - leftGap - rightGap - compactCount - actions.gap
+	leading := historyW + brandW
+	room := width - leading - actions.width - leftGap - rightGap - actions.gap
+	if room >= barFirstSpaceWidth+barSpacePickerWidth(c, len(a.state.Spaces))+compactCount {
+		room -= compactCount
+	}
 	spacesW := min(a.barSpaceWidth(drafting), room)
-	left := max(historyW+leftGap, min((width-spacesW)/2, width-actions.width-rightGap-spacesW))
-	wordMaxW := min(220, left-leftGap-historyW-actions.gap)
+	left := max(leading+leftGap, min(center-spacesW/2, width-actions.width-rightGap-spacesW))
+	wordMaxW := min(220, left-leftGap-leading-actions.gap)
 	bar.Children(func() {
 		ui.Row(c.Key("utility-left-group")).Width(left - 4).Gap(actions.gap).AlignItems(ui.Center).Shrink(0).Children(func() {
+			if top {
+				ui.Row(c.Key("brand")).Width(brandW).Shrink(0).Children(func() {
+					if width >= 800 {
+						brand(c, "", true)
+					} else {
+						ui.Image(c, brandLogo()).Size(20, 20).Label("FreeFolio")
+					}
+				})
+			}
 			if hasActions {
 				ui.Row(c.Key("history-bar")).Gap(0).Shrink(0).Children(func() { a.historyButtons(c) })
 			}
@@ -228,7 +261,7 @@ func (a *App) sidebarUtilityBar(c *ui.Context) {
 				a.doc.ed.WordButtonFit(c, wordMaxW, 28)
 			}
 		})
-		a.barSpaceBar(c, spacesW, true)
+		a.barSpaceBar(c, spacesW, !top)
 		ui.Spacer(c).MinWidth(8)
 		ui.Row(c.Key("utility-right-group")).Gap(actions.gap).AlignItems(ui.Center).Shrink(0).Children(func() {
 			a.sidebarBarTrailingActions(c, sp, hasActions, actions)

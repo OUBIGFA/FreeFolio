@@ -11,11 +11,12 @@ import (
 func TestSingleSideDefaultAndBothSides(t *testing.T) {
 	var s State
 	var selected, clicked string
-	var dual, reveal bool
+	var layout string
+	var reveal bool
 	items := []Item{{ID: "a", Text: "Alpha"}, {ID: "leaf", Text: "Leaf", Depth: 1}, {ID: "b", Text: "Beta"}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.ScrollBoth(c).Fill().Children(func() {
-			View(c, &s, Item{ID: "r", Text: "Root"}, items, Options{Zoom: 1, BothSides: dual, Selected: selected, Reveal: reveal,
+			View(c, &s, Item{ID: "r", Text: "Root"}, items, Options{Zoom: 1, Layout: layout, Selected: selected, Reveal: reveal,
 				FoldLabel: "Fold", UnfoldLabel: "Unfold", Chosen: func(id string) { clicked = id }})
 		})
 	}, 1000, 550)
@@ -37,7 +38,7 @@ func TestSingleSideDefaultAndBothSides(t *testing.T) {
 	if _, ok := tt.Find("Leaf"); ok {
 		t.Fatal("branch did not fold")
 	}
-	dual = true
+	layout = LayoutBoth
 	tt.Frame()
 	if x("Alpha") <= x("Root") || x("Beta") >= x("Root") {
 		t.Fatal("expected two-sided branches")
@@ -55,6 +56,30 @@ func TestSingleSideDefaultAndBothSides(t *testing.T) {
 	}
 	if err := tt.Click("Leaf"); err != nil || clicked != "leaf" {
 		t.Fatalf("click got %q: %v", clicked, err)
+	}
+}
+
+func TestOverviewAvoidsSelectedNode(t *testing.T) {
+	view := ui.Rect{X: 90, Y: 190, W: 600, H: 400}
+	s := State{Width: 1200, Height: 800}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Box(c).Fill().Children(func() {
+			s.Overview(c, view, .5, "Overview")
+		})
+	}, 300, 200)
+	defer tt.Close()
+	for _, target := range []ui.Rect{
+		{X: 500, Y: 460, W: 86, H: 48},
+		{X: 500, Y: 200, W: 86, H: 330},
+		{X: 210, Y: 460, W: 440, H: 48},
+	} {
+		s.Target = target
+		tt.Frame()
+		box, ok := tt.Find("Overview")
+		node := ui.Rect{X: (target.X - view.X) * .5, Y: (target.Y - view.Y) * .5, W: target.W * .5, H: target.H * .5}
+		if overlap := box.Intersect(node); !ok || overlap.W > 0 && overlap.H > 0 {
+			t.Fatalf("overview %v obscures selected node %v", box, node)
+		}
 	}
 }
 
@@ -292,6 +317,10 @@ func TestPanBringsTheMapBack(t *testing.T) {
 }
 
 func spreadMap(bothSides bool) *State {
+	layout := LayoutSingle
+	if bothSides {
+		layout = LayoutBoth
+	}
 	var items []Item
 	for i := range 6 {
 		items = append(items, Item{ID: fmt.Sprint("b", i), Text: "A branch"})
@@ -301,7 +330,7 @@ func spreadMap(bothSides bool) *State {
 	}
 	s := &State{}
 	ui.NewTester(func(c *ui.Context) {
-		View(c, s, Item{ID: "r", Text: "Root"}, items, Options{Zoom: 1, BothSides: bothSides})
+		View(c, s, Item{ID: "r", Text: "Root"}, items, Options{Zoom: 1, Layout: layout})
 	}, 800, 600).Frame()
 	return s
 }

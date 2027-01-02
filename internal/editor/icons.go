@@ -124,6 +124,15 @@ var iconMapCollapse = solar.Must("chevrons-down-up")
 
 var iconMapExpand = solar.Must("chevrons-up-down")
 
+var (
+	iconMapOrg      = lucide(`<rect x="8" y="2" width="8" height="5" rx="1.5"/><path d="M12 7v5M5 17v-5h14v5"/><rect x="2" y="17" width="6" height="5" rx="1.5"/><rect x="16" y="17" width="6" height="5" rx="1.5"/>`)
+	iconMapTree     = lucide(`<path d="M4 4v15h5M4 11h5M8 4h12M12 11h8M12 19h8"/>`)
+	iconMapTimeline = lucide(`<path d="M12 2v20M15 7h7M2 17h7"/><circle cx="12" cy="7" r="2.5"/><circle cx="12" cy="17" r="2.5"/>`)
+	iconMapSearch   = solar.Must("magnifier")
+	iconMapFilter   = lucide(`<path d="M3 4h18l-7 9v6l-4 2v-8z"/>`)
+	iconMapBack     = solar.Must("arrow-left")
+)
+
 var iconMinusLine = solar.Must("minus")
 
 var iconDatabase = solar.Must("database")

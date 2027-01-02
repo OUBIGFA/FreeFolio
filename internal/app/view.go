@@ -189,6 +189,9 @@ func (a *App) View(c *ui.Context) {
 		reserved += 400
 	}
 	window := ui.Column(c).Fill().MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
+	if a.workspaceToolbarOnTop() {
+		window.Reverse()
+	}
 	window.Children(func() {
 		frame := ui.Row(c.Key("window-frame")).Fill().MinWidth(0).MinHeight(0).AlignItems(ui.Stretch)
 		if !a.prefs.SidebarLeft {
@@ -285,9 +288,7 @@ func (a *App) View(c *ui.Context) {
 			}
 			a.main(c, docked)
 		})
-		if a.sidebarUtilityBarVisible() {
-			a.sidebarUtilityBar(c)
-		}
+		a.sidebarUtilityBar(c)
 	})
 	if a.folded() && docked <= navigationRailWidth+0.5 && !a.trashView.open && !a.focus && !a.sidebarHorizontal() {
 		a.peekSidebar(c, reserved)
@@ -911,7 +912,7 @@ func (a *App) documentContent(c *ui.Context, d *document, cardWidth float32, bor
 // toolbar builds the window controls and returns the title layout to bind
 // once the document card exists, even when a top sidebar separates them.
 func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
-	bar := a.titleBar(c)
+	bar := a.workspaceTitleBar(c)
 	// The sidebar reserves the left controls; Windows and Linux can keep
 	// their window buttons on the right, over this toolbar instead.
 	left, right := bar.Left, bar.Right
@@ -943,7 +944,7 @@ func (a *App) toolbar(c *ui.Context, docked float32) func(ui.Element) {
 		toolbar.Clip()
 	}
 	leading := func() {
-		if (!a.prefs.SidebarLeft || a.sidebarHorizontal() || a.folded()) && !a.brandInLeftOneBot() && !(a.folded() && toolbar.LayoutBounds().W < 680) {
+		if (!a.prefs.SidebarLeft || a.sidebarHorizontal() || a.folded()) && !a.workspaceToolbarOnTop() && !a.brandInLeftOneBot() && !(a.folded() && toolbar.LayoutBounds().W < 680) {
 			ui.Row(c.Key("brand")).PaddingX(8).Shrink(0).Children(func() {
 				// With a narrow docked editor and left-side window controls,
 				// keep the logo but leave room for document and window actions.

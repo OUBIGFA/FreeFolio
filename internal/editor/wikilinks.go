@@ -82,7 +82,10 @@ func (e *Editor) wikiSpans(span ui.Span, run document.Run, b *document.Block, of
 		piece(text[last:m.start], nil)
 		if m.tag {
 			piece(text[m.start:m.end], func(s *ui.Span) {
-				s.Color, s.Background, s.Radius = t.Accent, e.page.TagFill, 4
+				s.Color = t.Accent
+				if s.Highlight.A == 0 {
+					s.Background, s.Radius = e.page.TagFill, 4
+				}
 			})
 		} else {
 			bracket := func(s *ui.Span) { s.Color = e.page.Caption }

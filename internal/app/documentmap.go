@@ -97,8 +97,8 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32, bo
 	}
 	onClose := func() { a.toggleDocumentMap(d) }
 	closeTip := a.withKey(i18n.T("关闭思维导图"), "mindmap")
-	setBoth := func(both bool) {
-		a.prefs.MindMapBothSides = both
+	setLayout := func(layout string) {
+		a.prefs.MindMapLayout = layout
 		a.savePrefs()
 	}
 
@@ -135,7 +135,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32, bo
 				c.After(0)
 			}
 			ui.Column(c.Key("map-bottom")).Grow(1).MinWidth(0).MinHeight(0).Clip().Children(func() {
-				d.mindMap.View(c.Key("document-map-panel"), d.ed, opts, width, colors, a.prefs.MindMapBothSides, setBoth, closeTip, onClose)
+				d.mindMap.View(c.Key("document-map-panel"), d.ed, opts, width, colors, a.prefs.MindMapLayout, setLayout, closeTip, onClose)
 			})
 		})
 		return
@@ -172,7 +172,7 @@ func (a *App) documentMapWorkspace(c *ui.Context, d *document, width float32, bo
 			d.mapFraction = .42
 			c.After(0)
 		}
-		d.mindMap.View(c.Key("document-map-panel"), d.ed, opts, side, colors, a.prefs.MindMapBothSides, setBoth, closeTip, onClose)
+		d.mindMap.View(c.Key("document-map-panel"), d.ed, opts, side, colors, a.prefs.MindMapLayout, setLayout, closeTip, onClose)
 	})
 }
 

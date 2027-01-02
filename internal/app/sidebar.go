@@ -171,7 +171,7 @@ func (a *App) sidebarIcon(folded bool) *ui.SVG {
 
 func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 	sp := a.state.ActiveSpace()
-	bar := a.titleBar(c)
+	bar := a.workspaceTitleBar(c)
 	if sideW <= 0 {
 		sideW = a.sidebarW()
 	}
@@ -191,7 +191,7 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 			height = 40
 		}
 		onLeft := a.prefs.SidebarLeft
-		showBrand := !floating && onLeft
+		showBrand := !floating && onLeft && !a.workspaceToolbarOnTop()
 		wordmarkOnly := false
 		if !floating {
 			if onLeft {
@@ -276,8 +276,7 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		})
 		// Keep navigation, search and document actions on one row. Compact
 		// labels give the search room without moving either edge's controls.
-		// Docked left and right sidebars move this row into the shared bottom
-		// bar (sidebarUtilityBar); floating sidebars keep it here.
+		// Docked sidebars move these actions into the workspace toolbar.
 		if floating {
 			newDocHere := sp != nil && !(a.spaceForm.open && a.spaceForm.id == "")
 			actions := ui.Row(c.Key("workspace-actions")).PaddingX(12).Gap(4).AlignItems(ui.Center)
@@ -322,7 +321,7 @@ func (a *App) sidebar(c *ui.Context, floating bool, sideW float32) {
 		}
 		a.updates.updateBanner(c)
 		// Docked left and right sidebars move their space bar and utility
-		// icons into the shared window-foot bar (sidebarUtilityBar).
+		// icons into the shared workspace toolbar.
 		if !floating && !a.sidebarHorizontal() {
 			return
 		}
